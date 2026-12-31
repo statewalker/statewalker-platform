@@ -18,6 +18,7 @@ import {
   apiPath,
   connectionPath,
   contentPath,
+  fragmentPath,
   type Kind,
   type Port,
   socketPort,
@@ -25,6 +26,7 @@ import {
 import { type CommandToken, failureOf } from "@statewalker/core.sdk";
 import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
+import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
 import { personAt, type SignedIn } from "./person.js";
@@ -351,7 +353,7 @@ async function sendSigned(
 ): Promise<Response> {
   const user = await holder(name);
   const token = await tokenFor(name);
-  const as = (its: string) => send(path, { ...init, headers: bearer(its) });
+  const as = (its: string) => send(path, { ...init, headers: { ...init.headers, ...bearer(its) } });
   const res = await as(token);
   if (res.status !== 401) return res;
   const session = sessions.get(user);
@@ -403,6 +405,10 @@ export const content = {
     if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
   },
 };
+
+/** A request to the HTTP routes of a fragment of this page's runtime (`ClientContext.request`). */
+export const request: NonNullable<ClientContext["request"]> = (fragment, path, init = {}) =>
+  sendSigned(RUNTIME, fragmentPath(RUNTIME, fragment, path), { method: "GET", ...init });
 
 /** A method of this page's app runtime. */
 export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIME, method, ...args);

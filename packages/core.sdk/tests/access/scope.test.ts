@@ -1,0 +1,110 @@
+// An agent held to chosen files (statewalker/statewalker-platform#388): its token says which, and it
+// reaches no other, whatever the rules give and whatever is added to the token later.
+
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { describe, expect, test } from "vitest";
+import { type Access, agentOf, type PathRule, pathAccess } from "../../src/access/index.js";
+import {
+  asAgent,
+  attenuate,
+  hex,
+  issueToken,
+  verifyToken,
+  withinFiles,
+} from "../../src/access/tokens.js";
+
+const root = generateKeypair();
+const SECRET = hex(root.secretKey);
+const PUBLIC = hex(root.publicKey);
+const alice = issueToken(SECRET, "alice");
+
+/** What the token's agent may do where. */
+const reach = (token: string, rules: PathRule[] = []) => {
+  const { agent } = verifyToken(token, PUBLIC);
+  const access = pathAccess(rules, { user: "alice", level: "write", ...(agent ? { agent } : {}) });
+  return (path: string): Access => access(`resource://${path}`);
+};
+
+describe("an agent held to files", () => {
+  test("reaches the chosen ones as its user does, lists the way to them, and nothing else", () => {
+    const at = reach(asAgent(withinFiles(alice, ["notes/guide", "notes/*.md"]), "assistant"));
+    expect(at("notes/guide/a/b.pdf")).toBe("write");
+    expect(at("notes/guide")).toBe("write");
+    expect(at("notes/readme.md")).toBe("write");
+    expect(at("notes")).toBe("read");
+    expect(at("notes/readme.txt")).toBe("hidden");
+    expect(at("notes/other")).toBe("hidden");
+    expect(at("notes/guides/a.md")).toBe("hidden");
+    expect(at("work")).toBe("hidden");
+    // however the address is written
+    expect(at("notes/guide/../other/x.md")).toBe("hidden");
+    expect(at("notes/%67uide/a.md")).toBe("write");
+  });
+
+  test("what is left out is hidden, its folder too", () => {
+    const at = reach(withinFiles(alice, ["notes/**/*.md", "!notes/private", "!notes/guide/b.md"]));
+    expect(at("notes/guide/a.md")).toBe("write");
+    expect(at("notes/guide")).toBe("read");
+    expect(at("notes/guide/b.md")).toBe("hidden");
+    expect(at("notes/private")).toBe("hidden");
+    expect(at("notes/private/a.md")).toBe("hidden");
+  });
+
+  test("a folder left out by a mask holds no file for it either", () => {
+    const at = reach(withinFiles(alice, ["notes", "!notes/draft*", "!notes/**/old?"]));
+    expect(at("notes/a.md")).toBe("write");
+    for (const path of ["drafts", "drafts/c.md", "drafts/deep/c.md", "guide/old1/x.md"])
+      expect(at(`notes/${path}`), path).toBe("hidden");
+  });
+
+  test("a long path left out is; a mask too long to be read leaves out everything", () => {
+    const long = `notes/${"folder/".repeat(90)}a.md`;
+    expect(reach(withinFiles(alice, ["notes", `!${long}`]))(long)).toBe("hidden");
+    expect(reach(withinFiles(alice, [long]))(long)).toBe("write");
+    const unread = reach(withinFiles(alice, ["notes", `!notes/${"a".repeat(600)}*`]));
+    expect(unread("notes/a.md")).toBe("hidden");
+  });
+
+  test("the rules hold on: nobody gets more by choosing", () => {
+    const rules: PathRule[] = [
+      { path: "resource://notes/guide/secret", mode: "hidden" },
+      { path: "resource://notes/guide/law", mode: "read", agent: true },
+    ];
+    const at = reach(withinFiles(alice, ["notes/guide"]), rules);
+    expect(at("notes/guide/secret/a.md")).toBe("hidden");
+    expect(at("notes/guide/law/a.md")).toBe("read");
+    expect(at("notes/guide/a.md")).toBe("write");
+  });
+
+  test("a second choice only narrows; so does one that says nothing readable", () => {
+    const held = withinFiles(alice, ["notes/guide"]);
+    const both = reach(withinFiles(held, ["notes/*/a.md", "work"]));
+    expect(both("notes/guide/a.md")).toBe("write");
+    expect(both("notes/guide/b.md")).toBe("hidden");
+    expect(both("notes/other/a.md")).toBe("hidden");
+    expect(both("work/a.md")).toBe("hidden");
+    for (const more of ['only("[]");', 'only("no list");', "only(1);", 'only("[\\"work\\"]", 2);'])
+      expect(reach(attenuate(held, more))("notes/guide/a.md"), more).toBe("hidden");
+    expect(reach(withinFiles(alice, []))("notes")).toBe("hidden");
+  });
+
+  test("it is an agent's token before it is given a name, and keeps the name it has", () => {
+    const nameOf = (token: string) => agentOf(verifyToken(token, PUBLIC).agent ?? "").name;
+    const held = withinFiles(alice, ["notes"]);
+    expect(nameOf(held)).toBe("agent");
+    expect(nameOf(asAgent(held, "assistant"))).toBe("assistant");
+    expect(nameOf(withinFiles(asAgent(alice, "assistant"), ["notes"]))).toBe("assistant");
+    expect(agentOf("assistant")).toEqual({ name: "assistant", within: [] });
+  });
+
+  test("names with spaces, accents and signs are the names they are", () => {
+    const at = reach(withinFiles(alice, ["notes/Mes idées/50% & plus.md"]));
+    expect(at("notes/Mes%20id%C3%A9es/50%25%20&%20plus.md")).toBe("write");
+    expect(at("notes/Mes%20id%C3%A9es/autre.md")).toBe("hidden");
+  });
+
+  test("too many are refused, in words that help", () => {
+    expect(() => withinFiles(alice, Array(201).fill("notes/a.md"))).toThrow(/name the folders/);
+    expect(() => withinFiles(alice, ["x".repeat(30_000)])).toThrow(/name the folders/);
+  });
+});

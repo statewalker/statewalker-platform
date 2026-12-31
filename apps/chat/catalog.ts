@@ -15,12 +15,20 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import collections from "@statewalker/fragment.collections";
+import collectionsTexts from "@statewalker/fragment.collections/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
+import mcpServersRuntime from "@statewalker/fragment.mcp-servers";
+import mcpServersTexts from "@statewalker/fragment.mcp-servers/l10n";
+import mcpServersPackage from "@statewalker/fragment.mcp-servers/package.json" with {
+  type: "json",
+};
+import { server as mcpServersServer } from "@statewalker/fragment.mcp-servers/server";
 import ocrRuntime from "@statewalker/fragment.ocr";
 import ocrTexts from "@statewalker/fragment.ocr/l10n";
 import ocrPackage from "@statewalker/fragment.ocr/package.json" with { type: "json" };
@@ -31,6 +39,10 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -81,8 +93,9 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
-// the chain and the sites, whose Workflows run as jobs
+// the chain, the sites and the reports, whose Workflows run as jobs
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
@@ -92,13 +105,21 @@ const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.
 // so are the help's
 const help = withServer(helpRuntime, helpServer, { version: helpPackage.version });
 
+// the outside MCP servers' tools, for the agents
+const mcpServers = withServer(mcpServersRuntime, mcpServersServer, {
+  version: mcpServersPackage.version,
+});
+
 export const catalog = newCatalog(
   [chatApp],
   [
     agents,
     assistant,
+    mcpServers,
     build,
     chat,
+    collections,
+    reports,
     image,
     markdown,
     office,
@@ -117,6 +138,9 @@ export const catalog = newCatalog(
     members,
     agentsTexts,
     chatTexts,
+    mcpServersTexts,
+    collectionsTexts,
+    reportsTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

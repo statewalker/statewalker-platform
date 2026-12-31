@@ -65,8 +65,11 @@ export interface AgentsStatus {
 export interface AgentMember {
   user: string;
   level: CommandAccess;
-  /** The member's token: their files are read through it, narrowed for an agent. */
+  /** The member's token: their files are read through it, narrowed for an agent. One held to chosen
+   * files (`withinFiles`) holds the turn's agent to them. */
   caller: string;
+  /** The agent that token names already (the runtime's principal), if any. */
+  agent?: string;
 }
 
 /** A tool of the runtime's the member's agent may call beside the harness's own (statewalker/
@@ -84,6 +87,25 @@ export interface AgentTool {
     args: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<{ output: string; isError?: boolean }>;
+}
+
+/** One run of a command of the shell's. */
+export interface AgentShellRun {
+  /** The words after its name. */
+  args: string[];
+  /** What is piped into it. */
+  stdin?: string;
+  /** The shell's folder: `/<project>/…`. */
+  cwd: string;
+}
+
+/** A command of the agent's `bash` tool that the runtime runs (statewalker/statewalker-root#1190):
+ * its output pipes into the shell's others. It runs in the runtime's realm and decides itself
+ * whether it may: the gate sees the `bash` call alone. */
+export interface AgentShellCommand {
+  /** Letters, digits, `.`, `_` and `-`; a name the shell has already is left out. */
+  name: string;
+  run(run: AgentShellRun): Promise<{ stdout?: string; stderr?: string; exitCode?: number }>;
 }
 
 /** The rule for one tool call: nothing (or allow) leaves it to the harness. */
@@ -113,6 +135,8 @@ export interface AgentApproval {
  * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
 export interface AgentTurnHost {
   tools?(): Promise<AgentTool[]>;
+  /** The runtime's commands of the agent's shell. */
+  commands?(): Promise<AgentShellCommand[]>;
   gate?(call: AgentCall): Promise<AgentRule | undefined>;
   /** Once before the turn's first tool call; a throw refuses that call with its message. */
   beforeTools?(): Promise<void>;
@@ -141,7 +165,9 @@ export interface AgentsApi {
     host?: AgentTurnHost,
     thread?: string,
   ): Promise<AgentEvent[]>;
-  /** The approvals the member's turns wait on. */
+  /** The approvals the member's turns wait on: not those of a conversation held to chosen files
+   * (`withinFiles`), which only its own turn asks (`host.approve`), so that no answer given later
+   * lets it go on held to nothing. */
   approvals(member: AgentMember): Promise<AgentApproval[]>;
   /** Answers an approval of the member's and follows the turn it continues: its events. */
   answer(

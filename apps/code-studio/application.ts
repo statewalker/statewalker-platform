@@ -19,10 +19,12 @@ import { ID as BUILD_NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api
 import { ID as BUILD_TESTS, ShowTests } from "@statewalker/fragment.build-tests/api";
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
+import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
@@ -66,10 +68,13 @@ export const codeStudioApp: Application = {
     PREVIEW,
     // a project's TypeScript files that run on the platform (statewalker/statewalker-root#1143)
     SCRIPTS,
+    DEPLOY,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
     AGENTS,
     ASSISTANT,
     CHAT,
+    // tools of outside MCP servers, for the agents (statewalker/statewalker-root#1191)
+    MCP_SERVERS,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)
     GIT,
     COMPARE,

@@ -2,14 +2,15 @@
 // view's panel, flat, drawn with the shadcn kit. It draws the view's data model (the scripts of a
 // project, the runs of the one chosen, a run's answer, log and error) and runs the view's actions;
 // its texts are the view's `labels`. When something moved, the runtime marks the view stale and the
-// panel reads it again as its member.
+// panel reads it again as its member. The Data view's panel is data.tsx.
 
-import type { ClientRenderer } from "@statewalker/core.sdk/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
   Button,
+  Checkbox,
   cn,
   Icon,
   NativeSelect,
@@ -19,21 +20,38 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useId } from "react";
 import {
+  ACCESS_PANEL,
+  ACCESS_VIEW_PREFIX,
+  DATA_PANEL,
+  DATA_VIEW_PREFIX,
+  type Deploy,
   type RunState,
   SCRIPTS_PANEL,
   SCRIPTS_VIEW_PREFIX,
+  type Schedule,
   type Script,
   type ScriptRun,
   type ScriptRunDetails,
   type ScriptsHost,
+  type ScriptsVersion,
 } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+import { AccessPanel } from "./access.js";
+import { DataPanel, usePage } from "./data.js";
+import { ScheduleOf } from "./schedule.js";
+import { ROW, TEXT, TITLE, timeOf } from "./styles.js";
 
 interface Model {
   labels?: Record<string, string>;
   projects?: { uri: string; name: string }[] | null;
   project?: string | null;
   host?: ScriptsHost | null;
+  versions?: ScriptsVersion[] | null;
+  deploy?: Deploy | null;
+  schedules?: Schedule[] | null;
+  /** The script that answers the project's requests; whether there is a preview to open it in. */
+  page?: string | null;
+  opens?: boolean | null;
   scripts?: Script[] | null;
   file?: string;
   runs?: ScriptRun[] | null;
@@ -49,6 +67,7 @@ const ICONS: Record<RunState, [name: string, className: string]> = {
   failed: ["circle-x", "text-destructive"],
   stopped: ["square", "text-muted-foreground"],
   interrupted: ["alert", "text-amber-600 dark:text-amber-500"],
+  waiting: ["lock", "text-amber-600 dark:text-amber-500"],
 };
 
 function State({ state, say }: { state: RunState; say: Say }) {
@@ -61,8 +80,6 @@ function State({ state, say }: { state: RunState; say: Say }) {
   );
 }
 
-const timeOf = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
 const lasted = ({ started, ended }: ScriptRun) =>
   ended === undefined
     ? ""
@@ -73,10 +90,6 @@ function shown(answer: string): string {
   const value = JSON.parse(answer) as unknown;
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
-
-const TITLE = "px-2 pt-2 pb-1 font-medium text-muted-foreground";
-const ROW = "flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-start hover:bg-accent";
-const TEXT = "whitespace-pre-wrap font-mono [overflow-wrap:anywhere]";
 
 /** A run: its error with a way to its place, its answer and its log. */
 function Run({ run, project, say }: { run: ScriptRunDetails; project: string; say: Say }) {
@@ -134,6 +147,7 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
                 TEXT,
                 level === "error" && "text-destructive",
                 level === "warn" && "text-amber-600 dark:text-amber-500",
+                level === "act" && "italic text-muted-foreground",
                 level === "debug" && "text-muted-foreground",
               )}
             >
@@ -151,6 +165,56 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
   );
 }
 
+/** The versions: which runs, a way to another, and whether each save is put in use. */
+function Versions(props: {
+  versions: ScriptsVersion[];
+  deploy: Deploy;
+  say: Say;
+  act: (action: string, input: Record<string, unknown>) => void;
+}) {
+  const { versions, deploy, say, act } = props;
+  const save = useId();
+  return (
+    <>
+      <label htmlFor={save} className="flex items-center gap-2 px-2 pb-1">
+        <Checkbox
+          id={save}
+          checked={deploy === "save"}
+          onCheckedChange={(on) => act("deploy", { deploy: on === true ? "save" : "hand" })}
+        />
+        {say("versions.save")}
+      </label>
+      <ul
+        aria-label={say("versions.title")}
+        className="max-h-40 shrink-0 overflow-auto border-b pb-1"
+      >
+        {versions.map(({ id, at, commit, used }) => (
+          <li key={id} className="flex h-7 items-center gap-2 px-2" title={id}>
+            <span>{timeOf(at)}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+              {commit ? (
+                <span title={say("versions.commit", { commit })}>{commit.slice(0, 7)}</span>
+              ) : null}
+            </span>
+            {used ? (
+              <span className="text-muted-foreground">{say("versions.used")}</span>
+            ) : (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-label={`${say("versions.use")}: ${timeOf(at)}`}
+                onClick={() => act("use", { version: id })}
+              >
+                {say("versions.use")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const m = useModel(client, surfaceId) as Model;
   const say: Say = (key, params = {}) =>
@@ -164,10 +228,18 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   const projects = m.projects ?? [];
   const scripts = m.scripts ?? [];
   const runs = m.runs ?? [];
+  const versions = m.versions ?? [];
+  const schedules = m.schedules ?? [];
+  const deploy = m.deploy ?? "save";
+  const newest = versions[0];
+  const [open, setOpen] = useViewState<boolean>(surfaceId, "versions", false);
+  const makes = scripts.find((s) => s.file === file)?.makes;
+  const next = (of: string) => schedules.find((s) => s.file === of)?.next;
   const [inputs, setInputs] = useViewState<Record<string, string>>(surfaceId, "inputs", {});
   const key = `${project}/${file}`;
   const input = inputs[key] ?? "";
   const inputTitle = useId();
+  const answers = useId();
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -189,6 +261,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           {say(`host.${host}`)}
         </p>
       )}
+      {newest && !newest.used && deploy === "hand" ? (
+        <div role="status" className="flex items-center gap-2 border-b px-2 py-1.5">
+          <span className="flex-1">{say("versions.newer")}</span>
+          <Button size="xs" onClick={() => act("use", { version: newest.id })}>
+            {say("versions.usenewest")}
+          </Button>
+        </div>
+      ) : null}
       {projects.length > 1 ? (
         <NativeSelect
           size="sm"
@@ -204,6 +284,30 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
           ))}
         </NativeSelect>
       ) : null}
+      {project ? (
+        <div className="flex flex-wrap gap-1 px-2 py-1">
+          <Button size="xs" variant="outline" onClick={() => act("data")}>
+            <Icon name="database" plain />
+            {say("view.data")}
+          </Button>
+          <Button size="xs" variant="outline" onClick={() => act("access")}>
+            <Icon name="lock" plain />
+            {say("view.access")}
+          </Button>
+          {newest ? (
+            <Button
+              size="xs"
+              variant={open ? "secondary" : "outline"}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              <Icon name="history" plain />
+              {say("versions.title")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {newest && open ? <Versions versions={versions} deploy={deploy} say={say} act={act} /> : null}
       {scripts.length ? (
         <ul aria-label={say("view.title")}>
           {scripts.map(({ file: name, uri, last }) => (
@@ -220,12 +324,14 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                 <span className="min-w-0 flex-1 truncate" title={name}>
                   {name}
                 </span>
-                {last ? (
-                  <>
-                    <span className="text-muted-foreground">{timeOf(last.started)}</span>
-                    <State state={last.state} say={say} />
-                  </>
+                {next(name) ? (
+                  <span className="truncate text-muted-foreground">
+                    {say("schedule.next", { at: timeOf(next(name) as number) })}
+                  </span>
+                ) : last ? (
+                  <span className="text-muted-foreground">{timeOf(last.started)}</span>
                 ) : null}
+                {last ? <State state={last.state} say={say} /> : null}
               </button>
               <Button
                 size="icon-xs"
@@ -252,6 +358,16 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
       ) : (
         <p className="px-2 py-1.5 text-muted-foreground">
           {say(project ? "view.empty" : "view.noproject")}
+          {project ? null : (
+            <Button
+              size="xs"
+              variant="outline"
+              className="mt-1 flex"
+              onClick={() => act("create", {})}
+            >
+              {say("view.new")}
+            </Button>
+          )}
         </p>
       )}
       {file ? (
@@ -281,6 +397,48 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
               </Button>
             ) : null}
           </div>
+          <ScheduleOf
+            of={key}
+            surfaceId={surfaceId}
+            schedule={schedules.find((s) => s.file === file)}
+            say={say}
+            act={act}
+          />
+          {makes ? (
+            <>
+              <h3 className={TITLE}>{say("made.title")}</h3>
+              <p className="px-2 pb-1">
+                {say("made.file", { file: makes.path })}{" "}
+                <span className="text-muted-foreground">
+                  {makes.at === undefined
+                    ? say("made.none")
+                    : say("made.at", { at: timeOf(makes.at), bytes: makes.bytes ?? 0 })}
+                </span>
+              </p>
+              {makes.failed ? (
+                <p className="px-2 pb-1 text-destructive">{say("made.failed")}</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <h3 className={TITLE}>{say("page.title")}</h3>
+              <div className="flex items-center gap-2 px-2 pb-1">
+                <label htmlFor={answers} className="flex min-w-0 flex-1 items-center gap-2">
+                  <Checkbox
+                    id={answers}
+                    checked={m.page === file}
+                    onCheckedChange={(on) => act("page", { on: on === true })}
+                  />
+                  {say("page.answers")}
+                </label>
+                {m.page === file && m.opens ? (
+                  <Button size="xs" variant="outline" onClick={() => act("open")}>
+                    {say("page.open")}
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          )}
           <h3 className={TITLE}>{say("runs.title")}</h3>
           {runs.length ? (
             <ul aria-label={say("runs.title")} className="max-h-40 shrink-0 overflow-auto border-b">
@@ -295,7 +453,12 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                     <State state={r.state} say={say} />
                     <span>{timeOf(r.started)}</span>
                     <span className="text-muted-foreground">{lasted(r)}</span>
-                    <span className="ms-auto truncate text-muted-foreground">{r.by}</span>
+                    <span className="ms-auto truncate text-muted-foreground">
+                      {r.request ??
+                        (r.scheduled
+                          ? say("run.scheduled")
+                          : [r.by, r.agent].filter(Boolean).join(", "))}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -310,8 +473,28 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   );
 }
 
+export function start(context: ClientContext): void {
+  usePage(context);
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SCRIPTS_PANEL, ScriptsPanel);
+  renderer.component?.(DATA_PANEL, DataPanel);
+  renderer.component?.(ACCESS_PANEL, AccessPanel);
+  renderer.surface?.({
+    match: (id) => id.startsWith(ACCESS_VIEW_PREFIX),
+    title: (_id, model) =>
+      String((model as { title?: string } | undefined)?.title ?? TEXTS["access.title"]),
+    icon: "lock",
+    zone: "aside",
+  });
+  renderer.surface?.({
+    match: (id) => id.startsWith(DATA_VIEW_PREFIX),
+    title: (_id, model) =>
+      String((model as { title?: string } | undefined)?.title ?? "Scripts' data"),
+    icon: "database",
+    zone: "aside",
+  });
   // the tab says the view's own title, already in the interface language
   renderer.surface?.({
     match: (id) => id.startsWith(SCRIPTS_VIEW_PREFIX),

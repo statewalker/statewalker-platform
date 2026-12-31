@@ -4,7 +4,7 @@
 import { testHost } from "@statewalker/core.host.node/testing";
 import type { WorkerCode, WorkerLoader } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
-import { HARNESS_MODULE } from "../src/harness.js";
+import { HARNESS_MODULE, type RunCalls } from "../src/harness.js";
 import { runScript } from "../src/runner.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
@@ -37,8 +37,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const scripts = { "a.ts": async () => ({ default: ${script} }) };
 `,
     file: "a.ts",
+    given: { values: {}, secrets: [], withheld: [] },
     time,
-    calls: { log: async () => {} },
+    calls: { log: async () => {} } as unknown as RunCalls,
   });
   const beats = (): Promise<number> => {
     const worker = loader.get(id, () => {

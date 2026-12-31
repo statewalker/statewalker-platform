@@ -2,7 +2,8 @@
 // Worker Loader is the host's own (statewalker/statewalker-root#1147).
 
 import { testHost } from "@statewalker/core.host.node/testing";
-import { expect, test } from "vitest";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { SITE, start } from "./app.js";
 
@@ -103,13 +104,11 @@ export function check(n: number): void {
   expect(run.error?.stack).toMatch(/at check \(lib\/check\.ts:3:\d+\)\nat .*fails\.ts:7:\d+/);
 });
 
-inWorkerd("a run over its time fails, one without end by its steps, and others go on", async () => {
+inWorkerd("a run over its time fails", async () => {
   const { make, on } = await start(
     {
       "slow.ts":
         "export default async () => { while (true) await new Promise((r) => setTimeout(r, 20)); };\n",
-      "loop.ts": "export default () => { while (true) {} };\n",
-      "ok.ts": "export default () => 'ok';\n",
     },
     { settings: { [`${ID}/seconds`]: "2" } },
   );
@@ -118,6 +117,14 @@ inWorkerd("a run over its time fails, one without end by its steps, and others g
     state: "failed",
     error: { message: "It took more than 2 s, the most a run may take" },
   });
+});
+
+inWorkerd("a loop without end fails by its steps, and others go on", async () => {
+  const { make, on } = await start({
+    "loop.ts": "export default () => { while (true) {} };\n",
+    "ok.ts": "export default () => 'ok';\n",
+  });
+  await make();
   const loop = await on.runScript({ file: "loop.ts" });
   expect(loop).toMatchObject({ state: "failed", error: { path: "loop.ts", line: 1 } });
   expect(loop.error?.message).toMatch(/too long without a pause/);
@@ -183,6 +190,21 @@ export default () => { for (let i = 0; i < 20_000; i++) console.log(row); return
   expect(run.log).toHaveLength(1000);
 });
 
+inWorkerd("the longest log fits in a message, whatever its lines hold", async () => {
+  const { make, on } = await start(
+    {
+      "wide.ts": `const row = "\u4e16".repeat(4000);
+export default () => { for (let i = 0; i < 5000; i++) console.log(row); };
+`,
+    },
+    { settings: { [`${ID}/lines`]: "5000" } },
+  );
+  await make();
+  const run = await on.runScript({ file: "wide.ts" });
+  expect(run).toMatchObject({ state: "ok", dropped: 3750 });
+  expect(run.log).toHaveLength(1250);
+});
+
 inWorkerd("an error too long is kept short, with its place", async () => {
   const { make, on } = await start({
     "body.ts": `export default () => {
@@ -206,6 +228,29 @@ inWorkerd("removed with its data and added again, it runs", async () => {
   expect((await on.listRuns({})).runs).toEqual([]);
   await make();
   expect(await on.runScript({ file: "a.ts" })).toMatchObject({ state: "ok", answer: "1" });
+});
+
+inWorkerd("the length of a log and how long runs are kept are settings", async () => {
+  const { app, make, on } = await start(
+    { "log.ts": "export default () => { for (let i = 0; i < 300; i++) console.log(i); };\n" },
+    { settings: { [`${ID}/lines`]: "200", [`${ID}/days`]: "3" } },
+  );
+  await make();
+  const run = await on.runScript({ file: "log.ts" });
+  expect(run).toMatchObject({ state: "ok", dropped: 100 });
+  expect(run.log).toHaveLength(200);
+  const DAY = 24 * 60 * 60 * 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 4 * DAY });
+  try {
+    await app.run(SetSetting, { key: `${ID}/days`, value: "10", scope: "workspace" });
+    await on.runScript({ file: "log.ts" });
+    expect((await on.listRuns({})).runs).toHaveLength(2);
+    await app.run(SetSetting, { key: `${ID}/days`, value: "3", scope: "workspace" });
+    await on.runScript({ file: "log.ts" });
+    expect((await on.listRuns({})).runs).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 inWorkerd("who may run, and what is refused", async () => {

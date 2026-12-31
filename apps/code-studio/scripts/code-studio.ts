@@ -45,8 +45,9 @@ export const FILES: Record<string, string> = {
 /** A project of notebooks (statewalker/statewalker-root#1159): two pages, their data, and a module
  * their cells import. */
 export const LAB = "resource://notes/lab";
+const MANIFEST = ".project/manifest.json";
 export const NOTEBOOKS: Record<string, string> = {
-  ".project/manifest.json": JSON.stringify(
+  [MANIFEST]: JSON.stringify(
     { name: "lab", builders: [{ id: "org.statewalker.build-notebooks", title: "Weather lab" }] },
     null,
     2,
@@ -82,6 +83,53 @@ Plot.plot({
   "data/paris.csv":
     "month,high\nJan,7\nFeb,8\nMar,12\nApr,16\nMay,20\nJun,23\nJul,25\nAug,25\nSep,21\nOct,16\nNov,11\nDec,8\n",
 };
+
+/** The same project with a script behind its pages (statewalker/statewalker-root#1161): a page whose
+ * form posts to it, and whose cell reads its rows. */
+export const GUESTS: Record<string, string> = {
+  "guests.md": `# Guests
+
+<form method="post" action="/api/guests"><input name="name" placeholder="Your name"> <button>Sign</button></form>
+
+\`\`\`js
+const guests = await fetch("/api/guests").then((r) => r.json());
+\`\`\`
+
+\${guests.length} signed: \${guests.map((g) => g.name).join(", ")}.
+
+\`\`\`js
+const today = await FileAttachment("data/now.json").json();
+\`\`\`
+
+It is \${today.high} °C in \${today.city}.
+`,
+  // the data that the page reads as a file (statewalker/statewalker-root#1162)
+  "data/now.json.ts": `export default async () => ({ city: "Paris", high: 12 });
+`,
+  "server/guests.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (request: Request, { sql }: ScriptContext) => {
+  if (new URL(request.url).pathname !== "/api/guests") return new Response(null, { status: 404 });
+  await sql("create table if not exists guests (name)");
+  if (request.method === "POST") {
+    await sql\`insert into guests values (\${String((await request.formData()).get("name"))})\`;
+    return new Response(null, { status: 303, headers: { location: "/guests.html" } });
+  }
+  return Response.json(await sql("select name from guests"));
+};
+`,
+};
+/** The manifest `text` of the project, with that script answering its requests. */
+export const withGuests = (text: string): string =>
+  JSON.stringify(
+    {
+      ...JSON.parse(text),
+      natures: ["org.statewalker.scripts"],
+      scripts: { triggers: [{ file: "server/guests.ts", on: "http" }] },
+    },
+    null,
+    2,
+  );
 
 /** Its tests: one file reaches src/greet.ts, the other does not. */
 export const TESTS: Record<string, string> = {
@@ -164,7 +212,13 @@ export async function codeStudioScenario(run: HostRun, remote: string, bare: () 
   ok(`the preview of "web": built from ${tab.model(preview.surfaceId).output}`);
 
   step("A project of notebooks becomes a site, with the modules its cells import");
-  for (const [path, text] of Object.entries(NOTEBOOKS))
+  // its packages stay on the CDN: these steps ask for nothing outside of the machine
+  const manifest = JSON.parse(NOTEBOOKS[MANIFEST] ?? "{}");
+  manifest.builders[0].packages = "cdn";
+  for (const [path, text] of Object.entries({
+    ...NOTEBOOKS,
+    [MANIFEST]: JSON.stringify(manifest, null, 2),
+  }))
     await call(WriteFile, { uri: `${LAB}/${path}`, text });
   const site = await call(Build, { project: "lab" });
   expect(

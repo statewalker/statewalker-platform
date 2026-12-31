@@ -4,10 +4,11 @@
 // output as its member, through the content route: what they may not read, the preview does
 // not show. The view reloads when the change stream touches the output.
 
+import type { ProjectData } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.preview";
-const { command, key } = declare(ID);
+const { adapter, change, command, key } = declare(ID);
 
 /** The preview view's component (the client half's). */
 export const PREVIEW_PANEL = "PreviewPanel";
@@ -52,3 +53,27 @@ export const ShowPreview = command("show", {
   input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
   output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),
 });
+
+/** The page a fragment answers itself for a project: it gets each request that the project's build
+ * output has no file for, and all that send something. With no output, it is the whole page. */
+export interface PreviewPage {
+  /** The URI of the file that answers: a member it is hidden from has no page. */
+  file?: string;
+  /** The URIs of the files that answer one address each, by its path in the page's site
+   * ("data/weather.json"): read there, before `file` is asked. One needs neither. */
+  files?: Record<string, string>;
+  /** What answers now: another one, and the open previews load the page again. */
+  version: string;
+  /** Why it can't answer, in the interface language: shown in its place when there is no output. */
+  problem?: string;
+}
+
+/** Contributed by a fragment whose server part answers a project's requests (`./pages`): its page,
+ * if the project has one. Asked as the runtime. */
+export interface PreviewSourceSpec {
+  page(project: ProjectData): Promise<PreviewPage | undefined>;
+}
+export const PreviewSource = adapter<PreviewSourceSpec>("source");
+
+/** A project has a page, another version of it, or none any more: its open previews look again. */
+export const PageChanged = change<{ project: string }>("page-changed");

@@ -29,7 +29,17 @@ import {
 } from "@statewalker/fragment.build/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
-import { PREVIEW_PANEL, PREVIEW_TYPE, pageView, previewView, sessionName } from "./api.js";
+import {
+  PageChanged,
+  PREVIEW_PANEL,
+  PREVIEW_TYPE,
+  type PreviewPage,
+  PreviewSource,
+  type PreviewSourceSpec,
+  pageView,
+  previewView,
+  sessionName,
+} from "./api.js";
 import { TEXTS } from "./texts.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -104,6 +114,28 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
   };
 }
 
+/** The page a fragment answers itself for `project`, and that fragment, when the caller may read
+ * the file that answers. */
+async function pageOf(
+  ctx: Ctx,
+  project: ProjectData | undefined,
+): Promise<(PreviewPage & { fragment: string }) | null> {
+  const { workspace, caller } = ctx;
+  if (!project) return null;
+  for (const provider of workspace.registry.match(workspace, PreviewSource.id)) {
+    const source = provider.create(workspace) as PreviewSourceSpec | undefined;
+    const page = await source?.page(project);
+    if (!page || !provider.source) continue;
+    const access = ctx.get(Access).of(caller ? { caller } : {});
+    const { file, files = {}, ...rest } = page;
+    const seen = Object.entries(files).filter(([, uri]) => access(uri) !== "hidden");
+    const own = file && access(file) !== "hidden" ? { file } : {};
+    if (!own.file && !seen.length) continue;
+    return { ...rest, ...own, files: Object.fromEntries(seen), fragment: provider.source };
+  }
+  return null;
+}
+
 /** The view's data for `user`'s preview of `project`, read as the scope's caller. */
 export async function dataOf(
   ctx: Ctx,
@@ -112,9 +144,11 @@ export async function dataOf(
   file?: string,
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
+  // a file's own page is the output's, whoever answers for the project
+  const page = file ? null : await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
-  if (ctx.caller) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
+  if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
   const projects = (await visible(ctx)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await ctx.runtime
     .run(StatFile, { uri: output })
@@ -125,6 +159,7 @@ export async function dataOf(
     projects,
     output,
     built: stat.exists,
+    page,
     // two frames of one page can't answer for one origin: a file's own page has its own
     session: sessionName(user, file ?? project.uri),
     error: "",
@@ -189,7 +224,14 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
   const project = name ? await projectFor(ctx, name) : await followed(ctx, user, { pinned });
   if (!project) {
     const surfaceId = await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
-    await views.update(id, { project: "", name: "", projects: [], built: false, error: "" });
+    await views.update(id, {
+      project: "",
+      name: "",
+      projects: [],
+      built: false,
+      page: null,
+      error: "",
+    });
     watch(ctx.workspace, id, "");
     return surfaceId;
   }
@@ -225,7 +267,7 @@ export async function showPage(ctx: Ctx, user: string, uri: string): Promise<str
   return surfaceId;
 }
 
-/** How often the builds of a workspace moved on, counted from a time: more than in any wake before. */
+/** How often the builds and the pages of a workspace moved on, counted from a time: more than in any wake before. */
 const moves = new WeakMap<Workspace, { n: number }>();
 function movesOf(workspace: Workspace) {
   let known = moves.get(workspace);
@@ -234,7 +276,7 @@ function movesOf(workspace: Workspace) {
     known = counted;
     moves.set(workspace, counted);
     workspace.onPublish((change) => {
-      if (change === BuildsChanged.id) counted.n++;
+      if (change === BuildsChanged.id || change === PageChanged.id) counted.n++;
     });
   }
   return known;
@@ -272,7 +314,15 @@ export const views = () => {
   const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
     const at = { pinned: object.fields.pinned, shown: object.data.project };
     const shown = await followed(ctx, userOf(object), at);
-    const none = { project: "", name: "", projects: [], output: "", built: false, error: "" };
+    const none = {
+      project: "",
+      name: "",
+      projects: [],
+      output: "",
+      built: false,
+      page: null,
+      error: "",
+    };
     const data = shown ? await dataOf(ctx, userOf(object), shown, fileOf(object)) : none;
     Object.assign(object.data, data);
     watch(ctx.workspace, object.id, String(data.output));
@@ -286,6 +336,7 @@ export const views = () => {
       fields: ["pinned"],
       on: [
         BuildsChanged,
+        PageChanged,
         changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? "")),
       ],
       data: [
@@ -296,6 +347,7 @@ export const views = () => {
         "projects",
         "output",
         "built",
+        "page",
         "session",
         "only",
         "version",
@@ -324,9 +376,13 @@ export const views = () => {
       readerActions: ["refresh", "builds", "projects", "follow", "project", "pin"],
       actions: {
         refresh: shows,
-        /** Where the builds of the project shown stand. */
+        /** Where the builds of the project shown stand, and its page. */
         builds: async ({ object, ctx }: ActionContext) => {
-          Object.assign(object.data, await buildsOf(ctx, String(object.data.project ?? "")));
+          const { project } = object.data;
+          const shown = (await visible(ctx)).find((p) => p.uri === project);
+          Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
+            page: await pageOf(ctx, shown),
+          });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */
         projects: follow,

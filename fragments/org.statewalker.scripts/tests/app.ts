@@ -1,20 +1,45 @@
 // The scripts' test application: this fragment and what it requires, with a project of the nature
 // "Scripts" in the mount "w". esbuild runs as a WASM module where the tests run inside workerd.
 
+import { servePageFiles } from "@statewalker/core.host/page";
 import { fragmentPackage, testApplication, testHost } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { command, commandsOf, defineFragment, withServer } from "@statewalker/core.sdk";
+import { declare, s } from "@statewalker/core.sdk/schema";
+import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import build from "@statewalker/fragment.build";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import git from "@statewalker/fragment.git";
+import { server as gitServer } from "@statewalker/fragment.git/server";
+import preview from "@statewalker/fragment.preview";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import * as api from "../src/api.js";
+import { Building } from "../src/scripts.js";
 
 export const SITE = "resource://w/tools";
+
+const TESTS = `${api.ID}.tests`;
+/** The commits of the project's versions as its instance keeps them, "" where none is known. */
+export const KeptCommits = declare(TESTS).command("kept-commits", {
+  title: "Kept Commits",
+  access: "read",
+  input: {},
+  output: s.object({ commits: s.array(s.string()) }),
+});
+const probe = defineFragment({
+  id: TESTS,
+  contributes: [
+    command(KeptCommits, async (ctx) => {
+      const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
+      return { commits: versions.map((v) => v.commit ?? "") };
+    }),
+  ],
+});
 
 if (testHost !== "node") {
   const { default: wasmModule } = await import("esbuild-wasm/esbuild.wasm?module");
@@ -27,7 +52,16 @@ export async function start(
 ) {
   const scripts = await fragmentPackage(new URL("..", import.meta.url));
   const app = await testApplication(
-    [l10n, workbench, withServer(files, filesServer), withServer(build, buildServer), scripts],
+    [
+      l10n,
+      workbench,
+      withServer(files, filesServer),
+      withServer(build, buildServer),
+      withServer(git, gitServer),
+      preview,
+      scripts,
+      probe,
+    ],
     // created here, with a mount
     { owner: "alice", again: true, settings },
   );
@@ -42,4 +76,39 @@ export async function start(
     return (await app.run(ListProblems, { project: "tools" })).problems;
   };
   return { app, write, make, on: commandsOf(app, api) };
+}
+
+// ---- secrets ------------------------------------------------------------------------------------
+
+export const SECRET = 's3cr3t-"value"';
+
+/** A script that tells the secret API_KEY wherever it can, its name in a file it imports. */
+export const TELLS = `import { key } from "./lib/key.ts";
+export default async (_, { vars }) => {
+  const secret = key(vars);
+  console.log("the key", secret, { secret });
+  if (_ === "throw") throw new Error("bad " + secret);
+  if (_ === "name") return { [secret]: 1 };
+  return { secret, n: secret.length, lang: vars.LANG, none: vars.NONE ?? null };
+};
+`;
+export const KEY = "export const key = (vars) => vars.API_KEY;\n";
+
+/** The owner's page, which holds the vault's password, given after `delay` ms. */
+export async function vaultPage(app: Awaited<ReturnType<typeof start>>["app"], delay = 0) {
+  const port = await app.host.connect(app.runtime, "storage");
+  let there = true;
+  const agent = vaultAgent(async () => "correct horse");
+  servePageFiles(port as never, async () => ({}) as never, {
+    answer: async (request) => {
+      if (!there) throw new Error("The vault is locked: no password");
+      await new Promise((r) => setTimeout(r, delay));
+      return agent.answer(request);
+    },
+  });
+  return {
+    close: () => {
+      there = false;
+    },
+  };
 }

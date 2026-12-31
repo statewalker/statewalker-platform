@@ -12,6 +12,14 @@ export interface ClientContext extends RuntimeLink {
   run(command: string, args?: unknown): Promise<unknown>;
   /** Resources' bytes, by URI, through the runtime's content route. */
   content: ResourceContent;
+  /** A request to the HTTP routes of fragment `fragment` (its server part's `fetch`), under the
+   * page's token, which the server part never gets. The answer's bytes; what the runtime refuses
+   * comes as its status. Optional: a page with no such route has none. */
+  request?(
+    fragment: string,
+    path: string,
+    init?: { method?: string; headers?: Record<string, string>; body?: Uint8Array },
+  ): Promise<Response>;
   /** A link to the same runtime under the page's token narrowed by `code`: a Biscuit block of
    * facts and checks (core.sdk/access `attenuate`), its values in `params`, never spliced into the
    * text. A narrowing can only take rights away, so what the runtime allows the link is what both

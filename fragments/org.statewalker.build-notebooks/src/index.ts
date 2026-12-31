@@ -4,17 +4,20 @@
 // instance; its server part is the package's `./server` entry (the host pairs the halves).
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, type NotebooksServerApi, State } from "./api.js";
+import { notebooksHelp } from "./help.js";
 import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
 import type { server } from "./server.js";
+import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "3" };
+const BUILDER = { id: ID, title: "Notebooks", version: "5" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -29,21 +32,26 @@ export default defineFragment({
         storage: instanceStorage(runtime),
         page: (path, text, urls, site) => runtime.server.page(path, text, urls, site),
         module: (path, source, cdn) => runtime.server.module(path, source, cdn),
+        fetched: (url, origin) => runtime.server.fetched(url, origin),
       };
     }),
     provide(Builder, {
       level: "workspace",
       facts: BUILDER,
       create: (workspace) => {
-        const { storage, page, module } = workspace.requireFor(State, undefined);
+        const { storage, page, module, fetched } = workspace.requireFor(State, undefined);
         return {
           ...BUILDER,
           storage,
-          pipeline: (target) => pipeline(target, page, module),
+          pipeline: (target) => pipeline(target, { storage, page, module, fetched }),
           pageOf: (path) => (isMarkdown(path) ? pagePath(path) : undefined),
         };
       },
     }),
+    ...TEMPLATES.map((template) =>
+      provide(ProjectTemplate, { level: "workspace", create: () => template }),
+    ),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => notebooksHelp }) }),
     provide(Nature, {
       level: "workspace",
       facts: NATURE,

@@ -10,16 +10,51 @@ import { TEXTS } from "../src/texts.js";
 const KEYS = [
   ...Object.keys(TEXTS),
   `menus.view.${api.ShowScripts.id}`,
+  `menus.view.${api.ShowData.id}`,
+  `menus.view.${api.ShowAccess.id}`,
   `menus.run.${api.RunFile.id}`,
-  ...["not-found", "not-built", "no-script", "off", "none", "no-run"].map((c) => `error.${c}`),
+  ...[
+    "not-found",
+    "not-built",
+    "no-script",
+    "off",
+    "none",
+    "no-run",
+    "writes",
+    "bad-sql",
+    "no-version",
+    "no-schedule",
+    "bad-schedule",
+    "not-used",
+    "bad-manifest",
+    "no-blob",
+    ...["locked", "still-locked", "too-many", "no-variable", "bad-folder", "not-offered"],
+    ...["bad-source", "many-sources", "no-source"],
+    "has-data",
+  ].map((c) => `error.${c}`),
+  ...["scripts", "api"].flatMap((name) => [
+    `template.${name}.title`,
+    `template.${name}.description`,
+  ]),
   "views.scripts",
+  "views.data",
+  "views.access",
   "settingsGroups.scripts.title",
-  "settings.seconds.title",
-  ...["10", "60", "300"].map((value) => `settings.seconds.choices.${value}`),
+  ...Object.entries({
+    seconds: ["10", "60", "300"],
+    minutes: ["1", "5", "15", "60"],
+    lines: ["200", "1000", "5000"],
+    days: ["3", "10", "30"],
+  }).flatMap(([key, values]) => [
+    `settings.${key}.title`,
+    ...values.map((value) => `settings.${key}.choices.${value}`),
+  ]),
 ];
 
 test.each(Object.entries({ de, fr, ru }))("%s has every key, and only those", (_, texts) => {
-  expect(Object.keys(texts).sort()).toEqual([...KEYS].sort());
+  // the help pages are checked with every fragment's (the repository's tests/help.test.ts)
+  const own = Object.keys(texts).filter((key) => !key.startsWith("help."));
+  expect(own.sort()).toEqual([...KEYS].sort());
   for (const [key, text] of Object.entries(texts)) {
     expect(text.trim(), key).not.toBe("");
     const english = (TEXTS as Record<string, string>)[key];

@@ -10,6 +10,7 @@
 
 import type { WorkerCode, WorkerLoader } from "@statewalker/core.sdk";
 import {
+  type Given,
   HARNESS_MODULE,
   type Harness,
   harness,
@@ -17,6 +18,7 @@ import {
   type Outcome,
   type RunCalls,
   SCRIPTS_MODULE,
+  type ScriptRequest,
 } from "./harness.js";
 import { countSteps, STEPS_MODULE, stepsModule } from "./steps.js";
 
@@ -46,9 +48,15 @@ export interface RunOf {
   file: string;
   /** What the script is given, as JSON. */
   input?: string;
+  /** Or the request it answers. */
+  request?: ScriptRequest;
+  /** What it answers is a data file. */
+  makes?: boolean;
   /** How long it may take (ms). */
   time: number;
   calls: RunCalls;
+  /** The project's variables. */
+  given: Given;
 }
 
 export interface RunningScript {
@@ -132,19 +140,36 @@ export function runScript(run: RunOf): RunningScript {
       }),
     run.time,
   );
-  const calls: RunCalls = {
-    // nothing a run given up still says is heard
-    log: async (lines, dropped) => {
-      if (!over) await run.calls.log(lines, dropped);
-    },
-  };
+  // nothing a run given up still says is heard, nor does it change the data
+  const live =
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (over) throw new Error("This run is over");
+      return call(...args);
+    };
+  const calls = Object.fromEntries(
+    Object.entries(run.calls).map(([name, call]) => [name, live(call)]),
+  ) as unknown as RunCalls;
   const its = (async (): Promise<Outcome & { well?: true }> => {
     const entrypoint = worker.getEntrypoint() as unknown as Harness;
     try {
-      const told = await entrypoint.run(run.file, run.input, calls);
-      const { answer, error } = told;
+      const told = await entrypoint.run(
+        run.file,
+        run.input,
+        calls,
+        run.given,
+        run.request,
+        run.makes,
+      );
+      const { answer, error, response, made } = told;
       letGo(told);
-      return { ...(answer !== undefined && { answer }), ...(error && { error }), well: true };
+      return {
+        ...(answer !== undefined && { answer }),
+        ...(error && { error }),
+        ...(response && { response }),
+        ...(made && { made }),
+        well: true,
+      };
     } catch (e) {
       return { error: { message: messageOf(e) } };
     } finally {

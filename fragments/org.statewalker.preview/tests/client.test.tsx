@@ -14,6 +14,7 @@ import { activate, PreviewPanel, setOpener, start } from "../client/client.js";
 import { MESSAGE } from "../client/frame.js";
 import { PREVIEW_PANEL } from "../src/api.js";
 import fragment from "../src/index.js";
+import { pageAnswer, pageRequest } from "../src/pages.js";
 import { TEXTS } from "../src/texts.js";
 
 globalThis.ResizeObserver ??= class {
@@ -142,12 +143,11 @@ async function previewed(id: string, over: object, files: Record<string, string>
   start({ content: { read, write: vi.fn() } } as never);
   const session = `pv-${id}`;
   const origin = `http://ps-${session}.localhost`;
-  setOpener(async (name) => ({
-    name,
-    origin,
-    url: (p = "/") => `${origin}${p}`,
-    close: async () => {},
-  }));
+  let answer: (r: Request) => Promise<Response>;
+  setOpener(async (name, its) => {
+    answer = its;
+    return { name, origin, url: (p = "/") => `${origin}${p}`, close: async () => {} };
+  });
   const shown: Record<string, unknown> = { ...model(session), ...over };
   const { props, run } = clientWith(`preview-${id}`, shown);
   const view = render(<PreviewPanel {...props} />);
@@ -175,7 +175,7 @@ async function previewed(id: string, over: object, files: Record<string, string>
     view.rerender(<PreviewPanel {...props} />);
     await act(async () => void (await new Promise((r) => setTimeout(r, 200))));
   };
-  return { run, frame, asked, tell, move, origin, read };
+  return { run, frame, asked, tell, move, origin, read, handler: () => answer };
 }
 
 test("a new build loads the page again where it is; new styles alone are taken in place", async () => {
@@ -315,6 +315,100 @@ test("a failed build says so over the last good one, with its errors", async () 
   await waitFor(() =>
     expect(run).toHaveBeenCalledWith("preview-failed", { name: "builds", context: {} }),
   );
+});
+
+test("a page that a fragment answers: asked as this member, loaded again with each version", async () => {
+  const { frame, asked, tell, move, origin, handler } = await previewed("page", {
+    built: false,
+    page: { fragment: "org.x", file: `${WEB}/main.ts`, version: "a" },
+  });
+  const request = vi.fn(async (_fragment: string, path: string, init: object) => {
+    const query = Object.fromEntries(new URLSearchParams(path.split("?")[1]));
+    const got = pageRequest({ path: "page", query, ...init } as never);
+    const headers: [string, string][] = [["content-type", "text/html"]];
+    const body = new TextEncoder().encode(`<p>${got?.method} ${got?.url}</p>`);
+    return new Response(pageAnswer({ status: 200, headers, body }).body as BodyInit);
+  });
+  start({ request } as never);
+  const shown = await handler()(new Request(`${origin}/a?b=1`));
+  expect(await shown.text()).toBe(
+    `<script src="/_preview/frame.js"></script><p>GET ${origin}/a?b=1</p>`,
+  );
+  expect(request).toHaveBeenCalledWith(
+    "org.x",
+    expect.stringContaining("page?"),
+    expect.anything(),
+  );
+  const first = frame();
+  await tell({ kind: "start", path: "/a" });
+  await move({ page: { fragment: "org.x", file: `${WEB}/main.ts`, version: "b" } });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "reload" } }, origin]]);
+  expect(frame()).toBe(first);
+  // what answered a form is not sent again: its address is loaded anew
+  await tell({ kind: "start", path: "/a" });
+  await handler()(new Request(`${origin}/a`, { method: "POST", body: "x" }));
+  await move({ page: { fragment: "org.x", file: `${WEB}/main.ts`, version: "c" } });
+  expect(frame()).not.toBe(first);
+  // it can't answer: why, in its place
+  await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
+  expect(screen.getByText("Not built")).toBeTruthy();
+  expect(screen.queryByTitle("web")).toBeNull();
+});
+
+test("a built page asks the fragment that answers for the project for what the output has not", async () => {
+  const { frame, asked, tell, move, origin, handler } = await previewed(
+    "both",
+    { page: { fragment: "org.x", file: `${WEB}/api.ts`, version: "a" } },
+    { [`${WEB}/build/index.html`]: "<p>built</p>" },
+  );
+  const request = vi.fn(async (_fragment: string, path: string, init: object) => {
+    const query = Object.fromEntries(new URLSearchParams(path.split("?")[1]));
+    const got = pageRequest({ path: "page", query, ...init } as never);
+    const body = new TextEncoder().encode(`${got?.method} ${got?.url}`);
+    return new Response(pageAnswer({ status: 200, headers: [], body }).body as BodyInit);
+  });
+  start({
+    request,
+    content: {
+      read: async (uri: string) =>
+        uri === `${WEB}/build/index.html` ? new TextEncoder().encode("<p>built</p>") : undefined,
+    },
+  } as never);
+  const says = async (path: string, init?: RequestInit) =>
+    (await handler()(new Request(`${origin}${path}`, init))).text();
+  expect(await says("/")).toContain("<p>built</p>");
+  expect(request).not.toHaveBeenCalled();
+  expect(await says("/api/rows?n=1")).toBe(`GET ${origin}/api/rows?n=1`);
+  // what sends something is the fragment's, at any address
+  expect(await says("/", { method: "POST", body: "x" })).toBe(`POST ${origin}/`);
+  // another version of either loads the page again
+  for (const next of [
+    { version: 2 },
+    { page: { fragment: "org.x", file: `${WEB}/api.ts`, version: "b" } },
+  ]) {
+    await tell({ kind: "start", path: "/" });
+    await move(next);
+  }
+  expect(asked.mock.calls).toEqual(Array(2).fill([{ [MESSAGE]: { do: "reload" } }, origin]));
+  // while it can't answer, the output still shows
+  await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
+  expect(screen.queryByText("Not built")).toBeNull();
+  expect(frame()).toBeTruthy();
+  // an address with a file of its own is asked of that file
+  await move({
+    page: {
+      fragment: "org.x",
+      file: `${WEB}/api.ts`,
+      files: { "d/a b.json": `${WEB}/d/a b.json.ts` },
+      version: "a",
+    },
+  });
+  const askedFor = () =>
+    new URLSearchParams(String(request.mock.calls.at(-1)?.[1]).split("?")[1]).get("file");
+  await says("/d/a%20b.json");
+  expect(askedFor()).toBe(`${WEB}/d/a b.json.ts`);
+  await says("/d/other.json");
+  expect(askedFor()).toBe(`${WEB}/api.ts`);
 });
 
 test("a file's own page starts there, without the preview's bar", async () => {

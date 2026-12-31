@@ -6,31 +6,93 @@
 import {
   changed,
   defineServer,
+  type ForwardedRequest,
+  type ForwardedResponse,
   failed,
+  fromBase64,
+  instancesOf,
+  isFailed,
+  pathIn,
   type ServerContext,
   type ServerOf,
+  toBase64,
 } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
+import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
 import {
+  AT_A_TIME,
+  type Connection,
+  DEFAULT_LIMITS,
+  type Deploy,
   ID,
-  KEPT_DAYS,
+  KEPT_REQUESTS,
   KEPT_VERSIONS,
+  type Limits,
   type LogLine,
-  MAX_LINES,
+  MAX_ACTS,
+  MAX_BODY,
+  MAX_LINE,
+  MAX_LOG,
+  MAX_SOURCES,
+  MAX_VARIABLES,
+  MadeMoved,
+  type ProjectData,
   type ProjectScripts,
   type RunError,
   type RunState,
+  RunsWait,
+  type Schedule,
+  ScheduleFailing,
+  ScheduleRan,
   type ScriptRun,
   type ScriptRunDetails,
+  type ScriptsBundle,
   ScriptsChanged,
   type ScriptsState,
+  type ScriptsVersion,
 } from "./api.js";
-import { bundleScripts, type Pins } from "./bundling.js";
-import { SCRIPTS_MODULE } from "./harness.js";
+import { bundleScripts, hashOf, type Pins } from "./bundling.js";
+import {
+  batch,
+  blobs,
+  type DataExport,
+  deleteBlob,
+  exported,
+  getBlob,
+  imported,
+  putBlob,
+  query,
+  tables,
+} from "./data.js";
+import { EMPTY_GRANT, notesIn, type ScriptGrant } from "./grant.js";
+import {
+  type Answered,
+  type DataAsk,
+  type Given,
+  type PlatformAsk,
+  type RunCalls,
+  SCRIPTS_MODULE,
+  type ScriptRequest,
+} from "./harness.js";
 import { scriptsHost } from "./host.js";
+import { type Made, type MadeProblem, madeBy, madeKey, typeOf, usedFirst } from "./loaders.js";
+import type { Answering } from "./page.js";
+import type { Asked, secretsOf } from "./platform.js";
 import { type RunningScript, runScript } from "./runner.js";
+import { nextRun, type Trigger } from "./schedules.js";
+import {
+  ACTING,
+  ANSWERING,
+  dataKey,
+  FOLLOWED,
+  isDataKey,
+  type Portable,
+  projectKey,
+  SECRETS,
+} from "./scripts.js";
+import { makeTables } from "./tables.js";
 import { traced } from "./trace.js";
 
 interface Version {
@@ -38,7 +100,20 @@ interface Version {
   /** When it was built (ms). */
   at: number;
   files: string[];
+  /** The git commit it was built from, once known. */
+  commit?: string;
 }
+
+/** A schedule as it is kept: as the manifest has it, and where it stands. */
+interface Kept extends Schedule {
+  /** Who turned it on. */
+  by?: string;
+  /** They were told that it fails. */
+  told?: boolean;
+}
+
+/** A variable as it is kept: a secret's value is in the owner's vault alone. */
+type KeptVariable = { name: string; value: string } | { name: string; secret: true };
 
 /** What a project's instance keeps besides its runs. */
 const state = {
@@ -48,8 +123,33 @@ const state = {
   versions: s.json<Version[]>({ type: "array" }, { default: [] }),
   /** The version in use. */
   inUse: s.string({ default: "" }),
+  /** What the last good build made: building the same again puts nothing in use. */
+  built: s.string({ default: "" }),
+  schedules: s.json<Kept[]>({ type: "array" }, { default: [] }),
+  /** The limits of the runs, as the runtime last said. */
+  limits: s.json<Limits>({ type: "object" }, { default: DEFAULT_LIMITS }),
   /** The versions of the packages it was built with. */
   pins: s.json<Pins>({ type: "object" }, { default: {} }),
+  variables: s.json<KeptVariable[]>({ type: "array" }, { default: [] }),
+  /** The data sources, by name; a key is in the owner's vault. */
+  sources: s.json<Record<string, Connection>>({ type: "object" }, { default: {} }),
+  grant: s.json<ScriptGrant>({ type: "object" }, { default: EMPTY_GRANT }),
+  /** The data files that its scripts made, by the script's path; their bytes are blobs. */
+  made: s.json<Record<string, Made>>({ type: "object" }, { default: {} }),
+  /** Whether a script's schedule is on, as someone set it last, or the release that brought it: the
+   * releases after leave it so, also one that changes its times. */
+  choices: s.json<Record<string, boolean>>({ type: "object" }, { default: {} }),
+  /** The owner was told that runs wait for a secret. */
+  toldWaiting: s.boolean({ default: false }),
+  /** The main instance's: the keys of the projects whose folders were moved, by where they are now
+   * (`keyOf`). */
+  moved: s.json<Record<string, string>>({ type: "object" }, { default: {} }),
+  /** The main instance's: the addresses asked of `keyOf`, so where projects are, or were. A folder
+   * that is moved takes those in it along, also where it is no project for a while. */
+  known: s.json<string[]>({ type: "array" }, { default: [] }),
+  /** The main instance's: the keys no address leads to any more, as another project was moved where
+   * theirs was. What they hold is not erased. */
+  displaced: s.json<{ uri: string; key: string; at: number }[]>({ type: "array" }, { default: [] }),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -66,19 +166,13 @@ const ANNOUNCE = 300;
 const withTables = new WeakSet<object>();
 function sql(ctx: Ctx, query: string, ...values: unknown[]): Record<string, unknown>[] {
   if (!withTables.has(ctx.state)) {
-    ctx.storage.sql.exec(
-      "create table if not exists runs (id text primary key, file text not null, version text not null, state text not null, started integer not null, ended integer, by text, input text, answer text, error text, dropped integer not null default 0)",
-    );
-    ctx.storage.sql.exec("create index if not exists runs_started on runs (started)");
-    ctx.storage.sql.exec(
-      "create table if not exists log (run text not null, n integer not null, at integer not null, level text not null, text text not null, primary key (run, n))",
-    );
+    makeTables(ctx.storage.sql);
     withTables.add(ctx.state);
   }
   return ctx.storage.sql.exec(query, ...values).toArray();
 }
 
-const COLUMNS = "id, file, version, state, started, ended, by, error";
+const COLUMNS = "id, file, version, state, started, ended, by, agent, error, scheduled, request";
 
 const runOf = (row: Record<string, unknown>): ScriptRun => ({
   id: row.id as string,
@@ -88,11 +182,27 @@ const runOf = (row: Record<string, unknown>): ScriptRun => ({
   started: Number(row.started),
   ...(row.ended != null && { ended: Number(row.ended) }),
   ...(row.by != null && { by: row.by as string }),
+  ...(row.agent != null && { agent: row.agent as string }),
+  ...(Number(row.scheduled) && { scheduled: true }),
+  ...(row.request != null && { request: row.request as string }),
   ...(row.error != null && { error: JSON.parse(row.error as string) as RunError }),
 });
 
+type Log = RunCalls["log"];
+
 /** The runs of this process, by the instance's name and the run's id. */
-const running = new Map<string, { its: RunningScript; ended: Promise<void> }>();
+const running = new Map<
+  string,
+  {
+    its: RunningScript;
+    ended: Promise<void>;
+    version: string;
+    log: Log;
+    scheduled?: string;
+    /** The script whose data file it makes. */
+    makes?: string;
+  }
+>();
 const nameOf = (ctx: Ctx, run: string) => `${ctx.appRuntime}:${ctx.key}/${run}`;
 
 /** Ends the runs that another process, stopped since, left unfinished. */
@@ -120,25 +230,39 @@ function details(ctx: Ctx, run: string): ScriptRunDetails | null {
   };
 }
 
-/** Forgets the runs older than `KEPT_DAYS`. */
+/** Forgets the runs older than the setting says, and of the requests all but the last. */
 function forget(ctx: Ctx): void {
-  const before = Date.now() - KEPT_DAYS * DAY;
-  sql(ctx, "delete from log where run in (select id from runs where started < ?)", before);
-  sql(ctx, "delete from runs where started < ?", before);
+  const old =
+    "started < ? or (request is not null and state <> 'running' and rowid not in (select rowid from runs where request is not null order by started desc, rowid desc limit ?))";
+  const values = [Date.now() - ctx.state.get("limits").days * DAY, KEPT_REQUESTS];
+  sql(ctx, `delete from log where run in (select id from runs where ${old})`, ...values);
+  sql(ctx, `delete from runs where ${old}`, ...values);
 }
 
-const announce = (ctx: Ctx) =>
-  ctx.emit(changed(ScriptsChanged, { project: ctx.state.get("project") }));
+/** `version`: it came in use. */
+const announce = (ctx: Ctx, version?: string) =>
+  ctx.emit(
+    changed(ScriptsChanged, { project: ctx.state.get("project"), ...(version && { version }) }),
+  );
 
-/** Keeps a run's log as it comes, `MAX_LINES` of it, and tells the open views now and then. */
-function logger(ctx: Ctx, run: string) {
+/** Keeps a run's log as it comes, `most` lines of it and all it did of the platform, and tells the
+ * open views now and then. */
+function logger(ctx: Ctx, run: string, most: number) {
   let kept = 0;
+  let size = 0;
+  let n = 0;
   let told = 0;
   return async (lines: { at: number; level: string; text: string }[], dropped: number) => {
-    const fits = lines.slice(0, MAX_LINES - kept);
-    for (const { at, level, text } of fits)
-      sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, kept++, at, level, text);
-    const left = lines.length - fits.length + dropped;
+    let left = dropped;
+    for (const { at, level, text } of lines) {
+      if (level !== "act" && (kept >= most || size >= MAX_LOG)) {
+        left++;
+        continue;
+      }
+      if (level !== "act") kept++;
+      size += text.length;
+      sql(ctx, "insert into log values (?, ?, ?, ?, ?)", run, n++, at, level, text);
+    }
     if (left) sql(ctx, "update runs set dropped = dropped + ? where id = ?", left, run);
     if (Date.now() - told < ANNOUNCE) return;
     told = Date.now();
@@ -147,12 +271,6 @@ function logger(ctx: Ctx, run: string) {
 }
 
 // ---- the versions --------------------------------------------------------------------------------
-
-const hashOf = async (text: string) =>
-  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
-    .slice(0, 6)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 
 const inUse = ({ state }: Ctx): Version | undefined =>
   state.get("versions").find((v) => v.id === state.get("inUse"));
@@ -163,43 +281,1047 @@ const textOf = async (ctx: Ctx, path: string) => {
   return text;
 };
 
-/** What the builder asks of a project's instance, as the runtime. */
+/** What the build noted of each script of a version. */
+const notesOf = async (ctx: Ctx, version: string) =>
+  notesIn((await readText(await ctx.files(VERSIONS), `${version}.json`)) || undefined);
+
+/** What the files of `file` were at `version`; the version itself where that was not noted. */
+const codeOf = async (ctx: Ctx, version: string, file: string) =>
+  (await notesOf(ctx, version)).codes[file] ?? version;
+
+const shownVersion = (ctx: Ctx, { id, at, commit }: Version): ScriptsVersion => ({
+  id,
+  at,
+  ...(commit && { commit }),
+  used: id === ctx.state.get("inUse"),
+});
+
+/** Keeps `versions`, the newest first: the last ones, the one in use and those that run. */
+async function keep(ctx: Ctx, versions: Version[]): Promise<void> {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  const needed = new Set([ctx.state.get("inUse")]);
+  for (const [name, { version }] of running) if (name.startsWith(mine)) needed.add(version);
+  const kept = versions.filter(({ id }, i) => i < KEPT_VERSIONS || needed.has(id));
+  ctx.state.put("versions", kept);
+  if (kept.length === versions.length) return;
+  const storage = await ctx.files(VERSIONS);
+  for (const old of versions.filter((v) => !kept.includes(v))) {
+    await storage.remove(`/${old.id}.js`);
+    await storage.remove(`/${old.id}.js.map`);
+    await storage.remove(`/${old.id}.json`);
+  }
+}
+
+/** What the runtime asks of a project's instance: the builder, and what follows its commits. */
 export interface BuildApi {
-  /** Bundles the scripts of project `uri`, its files lent under `files`; a good bundle is in use
-   * from then on. */
+  /** Bundles the scripts of project `uri`, its files lent under `files`. A good bundle is a version,
+   * in use from then on with `deploy` "save". */
   build(
     uri: string,
     files: string,
     scripts: string[],
+    deploy: Deploy,
   ): Promise<{ version?: string; problems: Problem[] }>;
+  /** `version` was built from the files of `commit`. */
+  committed(version: string, commit: string): Promise<void>;
+  /** The schedules of project `uri` as its manifest has them; a new one is off. */
+  follow(uri: string, now: Followed): Promise<void>;
+  /** Who turned on the schedule of `file` was told that it fails. */
+  told(file: string): Promise<void>;
+  /** The owner was told that runs wait for a secret. */
+  toldWaiting(): Promise<void>;
+  /** The scripts whose data file was not made, by the code in use. */
+  notMade(): Promise<MadeProblem[]>;
+  /** The version in use, to run elsewhere; none for a project without one. */
+  take(): Promise<ScriptsBundle | null>;
+  /** The same, with what is set for it. */
+  portable(): Promise<(ScriptsBundle & Portable) | null>;
+  /** Puts a bundle that was built elsewhere in use, for the project at `uri`; null: no version is. */
+  install(uri: string, bundle: ScriptsBundle | null, now: Followed, by?: string): Promise<void>;
+  /** Starts the runs that wait for a secret, if the vault gives it now. */
+  resumeNow(): Promise<{ runs: string[]; locked?: string }>;
+}
+
+/** What the main instance asks of the instance of a project whose page is asked something. */
+export interface PageCalls {
+  answer(asked: ScriptRequest, by: Answering): Promise<PageAnswer>;
+  /** The data file that the script `by.file` makes. */
+  load(by: Answering): Promise<PageAnswer>;
+}
+
+/** What a script's run asks of its project's data instance. */
+export interface DataCalls {
+  asked(ask: DataAsk): Promise<Answered>;
+}
+const ASKED = { batch, blobs, getBlob, deleteBlob, putBlob } as unknown as Record<
+  string,
+  (ctx: Ctx, ...args: unknown[]) => unknown
+>;
+
+// ---- what a run gets of the platform -------------------------------------------------------------
+
+/** What a run is given, and the keys of the sources it names, which stay on this side. */
+interface GivenHere extends Given {
+  keys: Record<string, KeptKey>;
+}
+
+/** A source's key as a run keeps it, and where it is sent: another address has another key. */
+interface KeptKey {
+  key: string;
+  where: string;
+}
+const whereOf = (to: Connection | undefined) =>
+  JSON.stringify([to?.kind, to && "url" in to && to.url, to && "header" in to && to.header]);
+
+const hasKey = (to: Connection | undefined) => !!to && "key" in to && to.key;
+
+/** The variables for a run of `file`, its secrets asked of the vault: those that its files name.
+ * `quick`: without waiting for a person to unlock it. */
+async function givenTo(
+  ctx: Ctx,
+  file: string,
+  quick: boolean,
+): Promise<GivenHere | { names: string; reason: string }> {
+  const variables = ctx.state.get("variables");
+  const values: Record<string, string> = {};
+  for (const v of variables) if ("value" in v) values[v.name] = v.value;
+  const secrets = variables.flatMap((v) => ("value" in v ? [] : [v.name]));
+  const keyed = Object.entries(ctx.state.get("sources")).filter(([, to]) => hasKey(to));
+  if (!secrets.length && !keyed.length) return { values, secrets, withheld: [], keys: {} };
+  const version = inUse(ctx);
+  const words = version ? (await notesOf(ctx, version.id)).words[file] : undefined;
+  const needed = secrets.filter((name) => words?.includes(name));
+  const withheld = secrets.filter((name) => !needed.includes(name));
+  const sources = keyed.map(([name]) => name).filter((name) => words?.includes(name));
+  const wanted = [...needed, ...sources];
+  if (!wanted.length) return { values, secrets: [], withheld, keys: {} };
+  const answer = (await ctx.ask(SECRETS, [
+    ctx.appRuntime,
+    ctx.state.get("project"),
+    wanted,
+    quick,
+  ])) as { values: Record<string, string> } | { locked: string };
+  if ("locked" in answer) return { names: wanted.join(", "), reason: answer.locked };
+  const of = (names: string[]) =>
+    Object.fromEntries(names.map((name) => [name, answer.values[name] as string]));
+  const now = ctx.state.get("sources");
+  const keys = Object.fromEntries(
+    keyed.flatMap(([name, to]) => {
+      const [key, where] = [answer.values[name], whereOf(to)];
+      // one that was connected anew meanwhile is asked for when the run needs it
+      return key !== undefined && whereOf(now[name]) === where ? [[name, { key, where }]] : [];
+    }),
+  );
+  return { values: { ...values, ...of(needed) }, secrets: needed, withheld, keys };
+}
+
+const DID = { write: "Wrote", delete: "Deleted", run: "Ran" } as const;
+
+/** What a run does of the platform, for its log; undefined for what only reads. */
+function deedOf(ask: PlatformAsk): { does: keyof typeof DID; to: string } | undefined {
+  const [what, target] = ask;
+  if (what === "write" || what === "delete" || what === "run") return { does: what, to: target };
+  if (what !== "source") return undefined;
+  const [how, at] = ask[2];
+  if (how === "write" || how === "delete") return { does: how, to: `${target}: ${at}` };
+  if (how !== "fetch" || at.method === "GET" || at.method === "HEAD") return undefined;
+  return { does: "run", to: `${target}: ${at.method} ${at.url}` };
+}
+
+/** The source `name` and its key: one that the script's files do not write is asked of the vault. */
+async function sourceFor(ctx: Ctx, name: string, keys: GivenHere["keys"]): Promise<Asked> {
+  const to = ctx.state.get("sources")[name];
+  if (!to || !hasKey(to)) return { ...(to && { to }) };
+  const where = whereOf(to);
+  if (keys[name]?.where !== where) {
+    const { appRuntime, state } = ctx;
+    const asked = [appRuntime, state.get("project"), [name], true];
+    const answer = (await ctx.ask(SECRETS, asked)) as Awaited<ReturnType<typeof secretsOf>>;
+    if ("locked" in answer) throw new Error(`The source "${name}": ${answer.locked}`);
+    // connected anew while the vault was asked: the key may be the one of the other address
+    if (whereOf(ctx.state.get("sources")[name]) !== where) return sourceFor(ctx, name, keys);
+    keys[name] = { key: answer.values[name] as string, where };
+  }
+  return { to, key: keys[name]?.key };
+}
+
+/** What a run asks of the platform: the runtime does it, under the grant as it stands now. Each
+ * write and each command is noted in the run's log, done or refused. */
+function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere) {
+  let acts = 0;
+  const hide = (text: string) =>
+    secrets.reduce((t, name) => t.replaceAll(values[name] as string, "•••"), text);
+  return async (ask: PlatformAsk): Promise<Answered> => {
+    const deed = deedOf(ask);
+    if (deed && ++acts > MAX_ACTS)
+      return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
+    let answer: Answered;
+    try {
+      const { appRuntime, state } = ctx;
+      const source = ask[0] === "source" ? await sourceFor(ctx, ask[1], keys) : undefined;
+      const asked = [appRuntime, state.get("project"), state.get("grant"), ask, source];
+      answer = (await ctx.ask(ACTING, asked)) as Answered;
+    } catch (e) {
+      answer = { refused: String((e as Error)?.message ?? e) };
+    }
+    if (deed) {
+      const text =
+        "refused" in answer ? `Refused: ${answer.refused}` : `${DID[deed.does]} ${deed.to}`;
+      await log([{ at: Date.now(), level: "act", text: hide(text).slice(0, MAX_LINE) }], 0);
+    }
+    return answer;
+  };
+}
+
+/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers. */
+function begin(
+  ctx: Ctx,
+  file: string,
+  input: string | undefined,
+  limits: Limits,
+  { keys, ...given }: GivenHere,
+  { schedule, request }: { schedule?: Kept; request?: ScriptRequest } = {},
+) {
+  const { loader, envelope } = ctx;
+  const host = scriptsHost(loader);
+  if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
+  const version = inUse(ctx);
+  if (!version) return failed(ctx.state.get("built") ? "not-used" : "not-built", {});
+  if (!version.files.includes(file)) return failed("no-script", { file });
+  settle(ctx);
+  ctx.state.put("limits", limits);
+  forget(ctx);
+  const id = crypto.randomUUID();
+  const started = Date.now();
+  const makes = request ? undefined : madeBy(file);
+  if (makes) input ??= JSON.stringify({ lastRunAt: ctx.state.get("made")[file]?.at ?? null });
+  sql(
+    ctx,
+    "insert into runs (id, file, version, state, started, by, input, scheduled, request, agent) values (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)",
+    id,
+    file,
+    version.id,
+    started,
+    (schedule ? schedule.by : envelope.principal) ?? null,
+    input ?? null,
+    schedule ? 1 : 0,
+    request ? asLine(request) : null,
+    (!schedule && envelope.agent) || null,
+  );
+  const log = logger(ctx, id, limits.lines);
+  const its = runScript({
+    loader,
+    bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
+    code: () => textOf(ctx, `${version.id}.js`),
+    file,
+    ...(input !== undefined && { input }),
+    ...(request && { request }),
+    ...(makes && { makes: true }),
+    time: limits.seconds * 1000,
+    given,
+    calls: {
+      log,
+      platform: platform(ctx, log, { ...given, keys }),
+      data: (ask) => dataOf(ctx).asked(ask),
+    },
+  });
+  const name = nameOf(ctx, id);
+  const ended = its.done
+    .then(async ({ answer, error, stopped, made }) => {
+      let told =
+        error &&
+        traced(error, SCRIPTS_MODULE, await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"));
+      if (makes && !stopped)
+        told = await keepMade(ctx, { file, makes, at: started, version: version.id }, made, told);
+      sql(
+        ctx,
+        "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
+        stopped ? "stopped" : told ? "failed" : "ok",
+        Date.now(),
+        (!told && answer) || null,
+        told ? JSON.stringify(told) : null,
+        id,
+      );
+    })
+    .catch((e) => console.error(`${ID}: a run's end was not kept:`, e))
+    .then(() => {
+      running.delete(name);
+      const state = details(ctx, id)?.state;
+      if (schedule && (state === "ok" || state === "failed")) went(ctx, file, state === "ok", id);
+      announce(ctx);
+    });
+  running.set(name, {
+    its,
+    ended,
+    version: version.id,
+    log,
+    ...(schedule && { scheduled: file }),
+    ...(makes && { makes: file }),
+  });
+  announce(ctx);
+  return details(ctx, id) as ScriptRunDetails;
+}
+
+// ---- the data files ------------------------------------------------------------------------------
+
+/** After a run that failed, how long a page is answered without another try (ms). */
+const RETRY = 30_000;
+
+const dataOf = (ctx: Ctx) => instancesOf<typeof server>(ctx).get(dataKey(ctx.key ?? ""));
+
+/** The last of the data being kept, by the instance and the data file. */
+const keeping = new Map<string, Promise<unknown>>();
+
+/** `keepNow`, one at a time for a data file: two runs that end together would mix the bytes of one
+ * with what is noted of the other. */
+async function keepMade(...args: Parameters<typeof keepNow>): Promise<RunError | undefined> {
+  const [ctx, { makes }] = args;
+  const name = nameOf(ctx, makes);
+  const now = (keeping.get(name) ?? Promise.resolve()).then(() => keepNow(...args));
+  const settled = now.catch(() => {});
+  keeping.set(name, settled);
+  try {
+    return await now;
+  } finally {
+    if (keeping.get(name) === settled) keeping.delete(name);
+  }
+}
+
+/** The script that makes the data file `makes`: the first by name of those in use. */
+const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeBy(f) === makes);
+
+/** Keeps what a run made of its data file, or that it failed: the data before it stays. Answers why
+ * it failed. A run that started before the one whose data is kept changes nothing, nor does one of a
+ * script whose data file another one makes. */
+async function keepNow(
+  ctx: Ctx,
+  run: { file: string; makes: string; at: number; version: string },
+  bytes: Uint8Array | undefined,
+  failure: RunError | undefined,
+): Promise<RunError | undefined> {
+  const { file, makes, at } = run;
+  const first = makerOf(ctx, makes);
+  if (first && first !== file) return failure ?? { message: usedFirst(first, makes) };
+  const code = await codeOf(ctx, run.version, file);
+  const before = () => ctx.state.get("made")[file];
+  let error = failure;
+  if (!error && bytes && (before()?.at ?? 0) <= at) {
+    const kept = await dataOf(ctx).asked(["putBlob", madeKey(makes), bytes]);
+    if ("refused" in kept) error = { message: kept.refused };
+  }
+  const had = before();
+  if ((had?.at ?? 0) > at) return error;
+  const { message = "", path, line } = error ?? {};
+  const now: Made = error
+    ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
+    : { at, bytes: bytes?.length ?? 0, code };
+  // the bytes of another script that made it before are gone
+  const others = Object.entries(ctx.state.get("made")).filter(
+    ([other]) => error || madeBy(other) !== makes,
+  );
+  ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
+  if (error || had?.failed)
+    ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
+  return error;
+}
+
+/** The runs that a request of a data file started or waits for, by the instance, the script and its
+ * code: one asked for after a save does not wait for the code before it. */
+const making = new Map<string, Promise<PageAnswer | undefined>>();
+
+/** Runs the script of a data file; answers why it could not start. */
+async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer | undefined> {
+  const given = await givenTo(ctx, file, true);
+  if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
+  const run = begin(ctx, file, undefined, limits, given);
+  if (isFailed(run)) return told(503, run["~failed"].code);
+  await running.get(nameOf(ctx, run.id))?.ended;
+  return undefined;
+}
+
+/** The data file that the script `file` makes: as it was made last by the code in use, else made
+ * now. When that fails, the data before it, which says so (`x-data: failed`). */
+async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> {
+  // one that goes on already, by its schedule or by hand
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
+  const version = inUse(ctx);
+  const makes = madeBy(file);
+  if (!makes || !version || makerOf(ctx, makes) !== file) return { status: 404, headers: [] };
+  const code = await codeOf(ctx, version.id, file);
+  const name = `${nameOf(ctx, file)}@${code}`;
+  const kept = async () => {
+    const its = ctx.state.get("made")[file];
+    const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
+    return { its, bytes };
+  };
+  let { its, bytes } = await kept();
+  const failedNow = its?.failed?.code === code && Date.now() - (its?.failed?.at ?? 0) < RETRY;
+  let refused: PageAnswer | undefined;
+  if (!(bytes && its?.code === code) && !failedNow) {
+    const now =
+      making.get(name) ?? inTurn(`${ctx.appRuntime}:${ctx.key}`, () => make(ctx, file, by.limits));
+    making.set(name, now);
+    refused = await now.finally(() => {
+      if (making.get(name) === now) making.delete(name);
+    });
+    ({ its, bytes } = await kept());
+  }
+  if (!bytes) {
+    if (refused) return refused;
+    const { message = "It was not made", path, line } = its?.failed ?? {};
+    return told(500, `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`);
+  }
+  return {
+    status: 200,
+    headers: [
+      ["content-type", typeOf(makes)],
+      ["last-modified", new Date(its?.at ?? 0).toUTCString()],
+      ["x-data", refused || its?.failed || its?.code !== code ? "failed" : "ok"],
+    ],
+    body: bytes,
+  };
+}
+
+// ---- the schedules -------------------------------------------------------------------------------
+
+/** Keeps the schedules, and sets the alarm to the first that is due. */
+function plan(ctx: Ctx, schedules: Kept[]): void {
+  const left = waiting(ctx).filter(({ file }) => !schedules.some((s) => s.on && s.file === file));
+  for (const { id } of left) dropWaiting(ctx, id);
+  // the run that waited never was: the last one is still the one before it
+  const kept = schedules.map(({ last, ...s }) => {
+    const run = left.find(({ file }) => file === s.file);
+    const its = run ? (JSON.parse(run.input).lastRunAt ?? undefined) : last;
+    return { ...s, ...(its !== undefined && { last: its }) };
+  });
+  ctx.state.put("schedules", kept);
+  settleWaiting(ctx);
+  const next = schedules.flatMap((s) => (s.on && s.next ? [s.next] : []));
+  if (next.length) ctx.alarm.set(Math.min(...next));
+  else ctx.alarm.delete();
+}
+
+/** `schedule` as it goes on from now: when it runs next, or why it can't. */
+function onward(ctx: Ctx, { next: due, problem: _, ...schedule }: Kept): Kept {
+  try {
+    const now = Date.now();
+    const least = ctx.state.get("limits").minutes * 60_000;
+    // the times that come sooner after its last run than the setting lets them are passed over
+    const from = least > 60_000 && schedule.last ? Math.max(now, schedule.last + least - 1) : now;
+    const next = nextRun(schedule, from, due);
+    return { ...schedule, ...(schedule.on && { next }) };
+  } catch (e) {
+    return { ...schedule, problem: (e as Error).message };
+  }
+}
+
+/** A scheduled run went well or not: who turned it on hears of the first that did not. */
+function went(ctx: Ctx, file: string, well: boolean, run?: string): void {
+  const schedules = ctx.state.get("schedules");
+  const its = schedules.find((s) => s.file === file);
+  if (!its || (well ? !its.failing : its.told)) return;
+  const { failing: _, told: __, ...rest } = its;
+  const now = well ? rest : { ...its, failing: true };
+  ctx.state.put(
+    "schedules",
+    schedules.map((s) => (s === its ? now : s)),
+  );
+  ctx.emit(
+    changed(ScheduleFailing, {
+      project: ctx.state.get("project"),
+      file,
+      ...(its.by && { by: its.by }),
+      ...(run && { run }),
+      failing: !well,
+    }),
+  );
+}
+
+/** The scheduled runs that wait for a secret, one a schedule at most. */
+const waiting = (ctx: Ctx) =>
+  sql(ctx, "select id, file, input from runs where state = 'waiting'") as {
+    id: string;
+    file: string;
+    input: string;
+  }[];
+
+function dropWaiting(ctx: Ctx, run: string): void {
+  sql(ctx, "delete from log where run = ?", run);
+  sql(ctx, "delete from runs where id = ? and state = 'waiting'", run);
+}
+
+/** The owner, told that runs wait, hears it once none does any more. */
+function settleWaiting(ctx: Ctx): void {
+  if (!ctx.state.get("toldWaiting") || waiting(ctx).length) return;
+  ctx.state.put("toldWaiting", false);
+  ctx.emit(changed(RunsWait, { project: ctx.state.get("project"), waiting: false }));
+}
+
+/** Tells the runtime of the runs that wait, until it told the owner. */
+function tellWaiting(ctx: Ctx): void {
+  if (waiting(ctx).length && !ctx.state.get("toldWaiting"))
+    ctx.emit(changed(RunsWait, { project: ctx.state.get("project"), waiting: true }));
+}
+
+/** Keeps the run of `schedule` that a locked secret holds back. */
+function wait(ctx: Ctx, schedule: Kept, input: string, names: string, reason: string): void {
+  if (waiting(ctx).some(({ file }) => file === schedule.file)) return;
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  sql(
+    ctx,
+    "insert into runs (id, file, version, state, started, by, input, scheduled) values (?, ?, ?, 'waiting', ?, ?, ?, 1)",
+    ...[id, schedule.file, inUse(ctx)?.id ?? "", now, schedule.by ?? null, input],
+  );
+  const text = `It waits for a secret, ${names}: ${reason}`;
+  sql(ctx, "insert into log values (?, 0, ?, 'warn', ?)", id, now, text);
+}
+
+/** Starts a scheduled run, or keeps it waiting for its secret; answers the run that started. */
+async function go(ctx: Ctx, schedule: Kept, input: string): Promise<string | undefined> {
+  const { file } = schedule;
+  const given = await givenTo(ctx, file, true);
+  if ("reason" in given) return void wait(ctx, schedule, input, given.names, given.reason);
+  // what was asked before now may have changed it: paused, or gone on already
+  const its = ctx.state.get("schedules").find((s) => s.file === file && s.on);
+  if (!its || itsRun(ctx, file)) return undefined;
+  // it goes on for the one that waited, with what that one was given: the time of the last that ran
+  const waited = waiting(ctx).find((run) => run.file === file);
+  if (waited) dropWaiting(ctx, waited.id);
+  const run = begin(ctx, file, waited?.input ?? input, ctx.state.get("limits"), given, {
+    schedule: its,
+  });
+  if (!isFailed(run)) return run.id;
+  went(ctx, file, false);
+  return undefined;
+}
+
+/** Tells the runtime which runs it is to wait for, and what waits for the owner. */
+function gone(ctx: Ctx, started: (string | undefined)[]): string[] {
+  const runs = started.filter((run) => run !== undefined);
+  if (runs.length) ctx.emit(changed(ScheduleRan, { project: ctx.state.get("project"), runs }));
+  settleWaiting(ctx);
+  tellWaiting(ctx);
+  announce(ctx);
+  return runs;
+}
+
+/** Starts the runs that wait, if the vault gives their secrets. `quick`: now, or not at all. */
+async function resume(ctx: Ctx, quick: boolean) {
+  const started: (string | undefined)[] = [];
+  let locked: string | undefined;
+  for (const { file, input } of waiting(ctx)) {
+    const schedule = ctx.state.get("schedules").find((s) => s.file === file);
+    if (!schedule) continue;
+    // one question to the person for all of them
+    const given = locked === undefined ? await givenTo(ctx, file, quick) : undefined;
+    if (given && "reason" in given) locked = given.reason;
+    else if (given) started.push(await go(ctx, schedule, input));
+  }
+  return { runs: gone(ctx, started), ...(locked !== undefined && { locked }) };
+}
+
+/** The scheduled run of `file` that goes on now. */
+const itsRun = (ctx: Ctx, file: string) =>
+  [...running].find(
+    ([name, r]) => r.scheduled === file && name.startsWith(`${ctx.appRuntime}:${ctx.key}/`),
+  )?.[1];
+
+const shownSchedule = ({ by: _, told: __, ...schedule }: Kept): Schedule => schedule;
+
+/** Runs what is due. The next times are kept before anything runs, so ending the host in the middle
+ * of a run loses none; those missed while it was off run once. */
+async function ring(ctx: Ctx): Promise<void> {
+  const now = Date.now();
+  const all = ctx.state.get("schedules");
+  const due = all.filter((s) => s.on && s.next && s.next <= now);
+  const goes = new Set(due.filter(({ file }) => !itsRun(ctx, file)).map((s) => s.file));
+  // also with nothing due: the alarm that came is over
+  plan(
+    ctx,
+    all.map((s) =>
+      due.includes(s) ? onward(ctx, { ...s, ...(goes.has(s.file) && { last: now }) }) : s,
+    ),
+  );
+  const started: Promise<string | undefined>[] = [];
+  for (const schedule of due) {
+    const { file, last } = schedule;
+    const still = itsRun(ctx, file);
+    if (still) {
+      const text = "Its schedule came again while it was still running: skipped";
+      void still.log([{ at: now, level: "warn", text }], 0);
+      continue;
+    }
+    const input = JSON.stringify({ lastRunAt: last ?? null });
+    // one that can't start stops no other
+    const failed = (e: unknown) => {
+      console.error(`${ID}: a scheduled run did not start:`, e);
+      return void went(ctx, file, false);
+    };
+    started.push(go(ctx, schedule, input).catch(failed));
+  }
+  if (started.length) gone(ctx, await Promise.all(started));
+}
+
+// ---- the page ------------------------------------------------------------------------------------
+
+/** "GET /notes?page=2" */
+function asLine({ method, url }: ScriptRequest): string {
+  const { pathname, search } = new URL(url);
+  return `${method} ${pathname}${search}`.slice(0, 1000);
+}
+
+const told = (status: number, text: string): PageAnswer => ({
+  status,
+  headers: [["content-type", "text/plain; charset=utf-8"]],
+  body: new TextEncoder().encode(text),
+});
+
+/** The requests that wait for one of `AT_A_TIME` to be answered, by the instance's name: a host may
+ * let an instance run only so many Workers at once. */
+const queues = new Map<string, { now: number; waiting: (() => void)[] }>();
+
+async function inTurn<T>(name: string, answer: () => Promise<T>): Promise<T> {
+  const queue = queues.get(name) ?? { now: 0, waiting: [] };
+  queues.set(name, queue);
+  if (queue.now < AT_A_TIME) queue.now++;
+  else await new Promise<void>((go) => queue.waiting.push(go));
+  try {
+    return await answer();
+  } finally {
+    // its place goes to the next one
+    const next = queue.waiting.shift();
+    if (next) next();
+    else if (--queue.now === 0) queues.delete(name);
+  }
+}
+
+/** Runs the page's script on a request. Why it failed is told: who asks may read the script. */
+async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<PageAnswer> {
+  const given = await givenTo(ctx, by.file, true);
+  if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
+  const run = begin(ctx, by.file, undefined, by.limits, given, { request });
+  if (isFailed(run)) return told(503, run["~failed"].code);
+  const now = running.get(nameOf(ctx, run.id));
+  const outcome = await now?.its.done;
+  if (outcome?.response) return outcome.response;
+  await now?.ended;
+  const { error, state } = details(ctx, run.id) ?? {};
+  if (!error) return told(503, state ?? "");
+  const { path, line, message } = error;
+  return told(500, `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`);
+}
+
+/** What the runtime answers an alarm: the schedules as the manifest has them now, and the limits
+ * of the runs. */
+export interface Followed {
+  triggers: Trigger[];
+  limits: Limits;
+}
+
+/** Where the projects are whose folders were moved, as a runtime's export has it. */
+interface MovedExport {
+  moved: Record<string, string>;
+}
+
+interface Move {
+  from: string;
+  to: string;
+}
+
+const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
+  ctx.state.get("moved")[uri] ?? (await projectKey(uri));
+
+/** A key that no address leads to by itself. */
+const newKey = () => `project-${crypto.randomUUID().replaceAll("-", "")}`;
+
+/** Whether the project of instance `key` has anything: a version, a run, what somebody gave it, what
+ * a script wrote. */
+async function holds(ctx: Ctx, key: string): Promise<boolean> {
+  const all = instancesOf<typeof server>(ctx);
+  if (await all.get(key).used()) return true;
+  const data = all.get(dataKey(key));
+  return (await data.tables()).length > 0 || (await data.blobs("")).length > 0;
+}
+
+/** Whether `uri` is `folder` or in it. */
+const isIn = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
+
+/** The version in use, to run elsewhere. */
+async function bundleOf(ctx: Ctx): Promise<ScriptsBundle | null> {
+  const version = inUse(ctx);
+  if (!version) return null;
+  const { id, files } = version;
+  const [code = "", map = ""] = await Promise.all(
+    ["js", "js.map"].map((kind) => textOf(ctx, `${id}.${kind}`)),
+  );
+  const notes = JSON.stringify(await notesOf(ctx, id));
+  const scheduled = ctx.state.get("schedules").flatMap((s) => (s.on ? [s.file] : []));
+  const newest = id === ctx.state.get("built");
+  return { version: { ...shownVersion(ctx, version), files }, newest, code, map, notes, scheduled };
 }
 
 const methods = {
-  build: async (ctx, uri, files, scripts) => {
+  /** The main instance's: a request of the preview to the page of the project it names. The runtime
+   * let through a caller who may read that project and the script. */
+  fetch: async (ctx, forwarded: ForwardedRequest): Promise<ForwardedResponse> => {
+    const asked = pageRequest(forwarded);
+    // no agent runs a script unseen (statewalker/statewalker-root#1153)
+    if (!asked || ctx.key !== undefined || ctx.envelope.agent !== undefined) return { status: 404 };
+    const { project, file, ...request } = asked;
+    const its = pathIn(project, file);
+    if (!its) return { status: 404 };
+    const by = (await ctx.ask(ANSWERING, [ctx.appRuntime, project, its])) as Answering | null;
+    if (!by) return { status: 404 };
+    if ((request.body?.length ?? 0) > MAX_BODY) return { status: 413 };
+    const scripts = instancesOf<typeof server>(ctx).get(await keyOf(ctx, project));
+    if (!by.makes) return pageAnswer(await scripts.answer(request, by));
+    if (request.method !== "GET" && request.method !== "HEAD") return { status: 405 };
+    return pageAnswer(await scripts.load(by));
+  },
+  answer: (ctx, asked, by) => inTurn(`${ctx.appRuntime}:${ctx.key}`, () => answer(ctx, asked, by)),
+
+  load: (ctx, by) => load(ctx, by.file, by),
+  notMade: async (ctx) => {
+    const version = inUse(ctx);
+    if (!version) return [];
+    const failing = Object.entries(ctx.state.get("made")).filter(([, { failed }]) => failed);
+    if (!failing.length) return [];
+    const { codes } = await notesOf(ctx, version.id);
+    return failing.flatMap(([file, { failed }]) => {
+      // another code since: it was not tried yet
+      if (!failed || (codes[file] ?? version.id) !== failed.code) return [];
+      const { message, path, line } = failed;
+      return [{ file, message, ...(path && { path }), ...(line && { line }) }];
+    });
+  },
+
+  // the data instance's
+  tables: (ctx) => tables(ctx),
+  blobs: (ctx, prefix) => blobs(ctx, prefix),
+  query: async (ctx, sql, values, writes) => {
+    try {
+      const rows = await query(ctx, sql, values, writes);
+      return rows === "writes" ? failed("writes", {}) : rows;
+    } catch (e) {
+      return failed("bad-sql", { reason: String((e as Error)?.message ?? e) });
+    }
+  },
+  getBlob: (ctx, key) => getBlob(ctx, key),
+  deleteBlob: (ctx, key) => deleteBlob(ctx, key),
+  asked: async (ctx, [name, ...args]): Promise<Answered> => {
+    try {
+      return {
+        value: await (Object.hasOwn(ASKED, name) ? ASKED[name] : undefined)?.(ctx, ...args),
+      };
+    } catch (e) {
+      return { refused: String((e as Error)?.message ?? e) };
+    }
+  },
+
+  /** The main instance's: erases all that the project at `uri` keeps. */
+  eraseAll: async (ctx, uri: string): Promise<void> => {
+    const key = await keyOf(ctx, uri);
+    // the first key of this address may be that of a project that was moved away
+    if (key !== (await projectKey(uri)))
+      ctx.state.put("moved", { ...ctx.state.get("moved"), [uri]: newKey() });
+    ctx.state.put(
+      "known",
+      ctx.state.get("known").filter((known) => known !== uri),
+    );
+    // its runs would write in what is erased
+    await instancesOf<typeof server>(ctx).get(key).stopAll();
+    await ctx.instances.delete(dataKey(key));
+    await ctx.instances.delete(key);
+  },
+  /** The main instance's: erases a data instance. */
+  eraseOf: async ({ instances }, key: string): Promise<void> => {
+    if (isDataKey(key)) await instances.delete(key);
+  },
+
+  tablesOf: (ctx): Promise<DataExport> => exported(ctx, toBase64, true),
+  /** The main instance's: copies a project's data to one that keeps none. */
+  copyOf: async (ctx, from: string, to: string): Promise<void> => {
+    const all = instancesOf<typeof server>(ctx);
+    const source = all.get(dataKey(await keyOf(ctx, from)));
+    const target = all.get(dataKey(await keyOf(ctx, to)));
+    await target.import(await source.tablesOf());
+    // one at a time: they may be large
+    for (const { key } of await source.blobs("")) {
+      const bytes = await source.getBlob(key);
+      if (bytes) await target.asked(["putBlob", key, bytes]);
+    }
+  },
+
+  /** The main instance's: the key of the instance of the project whose folder is `uri` now. */
+  keyOf: (ctx, uri: string) => {
+    const known = ctx.state.get("known");
+    if (!known.includes(uri)) ctx.state.put("known", [...known, uri]);
+    return keyOf(ctx, uri);
+  },
+  /** The main instance's: folders were moved, and `projects` are in them now, by where they were. */
+  moved: async (ctx, folders: Move[], projects: Move[]): Promise<void> => {
+    for (const folder of folders) {
+      const inIt = ctx.state.get("known").filter((uri) => isIn(uri, folder.from));
+      const listed = projects.filter((p) => isIn(p.from, folder.from)).map((p) => p.from);
+      for (const from of new Set([...inIt, ...listed])) {
+        const to = folder.to + from.slice(folder.from.length);
+        const key = await keyOf(ctx, from);
+        const there = await keyOf(ctx, to);
+        // one with nothing at all takes what is kept there, as one made there does: it was moved
+        // by git, say, and comes back by a command
+        const taken = await holds(ctx, there);
+        const stays = taken && !(await holds(ctx, key));
+        const own = await projectKey(to);
+        const { [to]: _, ...moved } = ctx.state.get("moved");
+        const its = stays ? there : key;
+        ctx.state.put("moved", {
+          ...moved,
+          ...(its !== own && { [to]: its }),
+          // a project made there later has nothing of this one
+          [from]: newKey(),
+        });
+        if (taken && !stays)
+          ctx.state.put("displaced", [
+            ...ctx.state.get("displaced"),
+            { uri: to, key: there, at: Date.now() },
+          ]);
+        ctx.state.put("known", [
+          ...ctx.state.get("known").filter((uri) => uri !== from && uri !== to),
+          to,
+        ]);
+      }
+    }
+  },
+  /** Whether it has a version, a run, a variable, a data source, a grant or a schedule that is on. */
+  used: (ctx): boolean => {
+    const { folder, commands } = ctx.state.get("grant");
+    return (
+      ctx.state.get("versions").length > 0 ||
+      ctx.state.get("variables").length > 0 ||
+      Object.keys(ctx.state.get("sources")).length > 0 ||
+      ctx.state.get("schedules").some((s) => s.on) ||
+      folder !== undefined ||
+      commands.length > 0 ||
+      sql(ctx, "select 1 from runs limit 1").length > 0
+    );
+  },
+
+  // the runtime's export and import: the data, and where it belongs; versions are built anew, runs
+  // stay behind
+  export: async (ctx): Promise<DataExport | MovedExport | null> => {
+    if (isDataKey(ctx.key)) return exported(ctx, toBase64);
+    const moved = ctx.state.get("moved");
+    return ctx.key === undefined && Object.keys(moved).length ? { moved } : null;
+  },
+  import: async (ctx, data: DataExport | MovedExport | null): Promise<void> => {
+    if (!data) return;
+    if ("moved" in data) {
+      if (ctx.key !== undefined) return;
+      ctx.state.put("moved", data.moved);
+      ctx.state.put("known", Object.keys(data.moved));
+    } else if (isDataKey(ctx.key)) await imported(ctx, data, fromBase64);
+  },
+
+  stopAll: async (ctx): Promise<void> => {
+    plan(ctx, []);
+    const mine = `${ctx.appRuntime}:${ctx.key}/`;
+    const its = [...running].filter(([name]) => name.startsWith(mine)).map(([, r]) => r);
+    for (const run of its) run.its.stop();
+    await Promise.all(its.map((run) => run.ended));
+  },
+
+  take: (ctx) => bundleOf(ctx),
+  portable: async (ctx) => {
+    const bundle = await bundleOf(ctx);
+    if (!bundle) return null;
+    const variables = ctx.state.get("variables");
+    return {
+      ...bundle,
+      variables: Object.fromEntries(
+        variables.flatMap((v) => ("value" in v ? [[v.name, v.value]] : [])),
+      ),
+      secrets: variables.flatMap((v) => ("value" in v ? [] : [v.name])),
+      sources: ctx.state.get("sources"),
+      commands: ctx.state.get("grant").commands,
+      made: ctx.state.get("made"),
+    };
+  },
+  install: async (ctx, uri, bundle, now, by) => {
+    if (!bundle) {
+      ctx.state.put("inUse", "");
+      methods.follow(ctx, uri, { ...now, triggers: [] });
+      return announce(ctx, "");
+    }
+    const { version, code, map, notes, scheduled } = bundle;
+    const { used: _, ...its } = version;
+    const { id } = its;
+    ctx.state.put("project", uri);
+    const storage = await ctx.files(VERSIONS);
+    await writeBytes(storage, `${id}.json`, notes);
+    await writeBytes(storage, `${id}.js`, code);
+    await writeBytes(storage, `${id}.js.map`, map);
+    ctx.state.put("built", id);
+    ctx.state.put("inUse", id);
+    await keep(ctx, [its, ...ctx.state.get("versions").filter((v) => v.id !== id)]);
+    methods.follow(ctx, uri, now);
+    const choices = { ...ctx.state.get("choices") };
+    const schedules = ctx.state.get("schedules").map((s) => {
+      const on = choices[s.file] ?? scheduled?.includes(s.file);
+      if (on === undefined) return s;
+      choices[s.file] = on;
+      return on === s.on ? s : onward(ctx, { ...(by && { by }), ...s, on });
+    });
+    ctx.state.put("choices", choices);
+    plan(ctx, schedules);
+    announce(ctx, id);
+  },
+
+  build: async (ctx, uri, files, scripts, deploy) => {
     const { state } = ctx;
     const bundled = await bundleScripts(lentFiles(ctx.ask, files), scripts, state.get("pins"));
     const { built, problems } = bundled;
     if (!built) return { problems };
-    const { code, map, pins } = built;
+    const { code, map, pins, words, codes } = built;
     const id = await hashOf(code);
     state.put("project", uri);
     state.put("pins", pins);
-    if (id === state.get("inUse")) return { version: id, problems };
     const storage = await ctx.files(VERSIONS);
+    await writeBytes(storage, `${id}.json`, JSON.stringify({ words, codes }));
+    // the same again: an earlier version that a person put in use stays
+    if (id === state.get("built")) return { version: id, problems };
     await writeBytes(storage, `${id}.js`, code);
     await writeBytes(storage, `${id}.js.map`, map);
     const all = [
       { id, at: Date.now(), files: scripts },
       ...state.get("versions").filter((v) => v.id !== id),
     ];
-    state.put("versions", all.slice(0, KEPT_VERSIONS));
-    state.put("inUse", id);
-    for (const old of all.slice(KEPT_VERSIONS)) {
-      await storage.remove(`/${old.id}.js`);
-      await storage.remove(`/${old.id}.js.map`);
-    }
-    announce(ctx);
+    state.put("built", id);
+    if (deploy === "save") state.put("inUse", id);
+    await keep(ctx, all);
+    announce(ctx, deploy === "save" ? id : undefined);
     return { version: id, problems };
+  },
+
+  follow: (ctx, uri, { triggers, limits }): void => {
+    const moved = ctx.state.get("project") !== uri;
+    ctx.state.put("project", uri);
+    ctx.state.put("limits", limits);
+    // a runtime that wakes, its owner there perhaps
+    tellWaiting(ctx);
+    const all = ctx.state.get("schedules");
+    const now = triggers.map((t): Kept => {
+      const had = all.find((s) => s.file === t.file);
+      if (had?.every === t.every && had.timeZone === t.timeZone) return had;
+      // who wrote the manifest may be an agent: its new times wait for a person, as a new one does
+      const { next: _, timeZone: __, ...rest } = had ?? {};
+      return onward(ctx, { ...rest, ...t, on: false });
+    });
+    const same = JSON.stringify(now) === JSON.stringify(all);
+    if (same && !moved) return;
+    if (!same) plan(ctx, now);
+    announce(ctx);
+  },
+
+  told: (ctx, file): void =>
+    ctx.state.put(
+      "schedules",
+      ctx.state.get("schedules").map((s) => (s.file === file ? { ...s, told: true } : s)),
+    ),
+
+  turn: (ctx, file, on) => {
+    const all = ctx.state.get("schedules");
+    const had = all.find((s) => s.file === file);
+    if (!had) return failed("no-schedule", { file });
+    const { by: _, next: __, failing: ___, told: ____, ...rest } = had;
+    const by = ctx.envelope.principal;
+    const its = had.on === on ? had : onward(ctx, { ...rest, on, ...(on && by && { by }) });
+    ctx.state.put("choices", { ...ctx.state.get("choices"), [file]: on });
+    plan(
+      ctx,
+      all.map((s) => (s === had ? its : s)),
+    );
+    announce(ctx);
+    return shownSchedule(its);
+  },
+
+  /** A schedule is due: the host calls it, asleep or not. */
+  alarm: async (ctx): Promise<void> => {
+    const project = ctx.state.get("project");
+    try {
+      const now = (await ctx.ask(FOLLOWED, [ctx.appRuntime, project, ctx.key])) as Followed;
+      methods.follow(ctx, project, now);
+    } catch (e) {
+      console.error(`${ID}: the schedules of ${project} are those last known:`, e);
+    }
+    await ring(ctx);
+  },
+
+  toldWaiting: (ctx): void => ctx.state.put("toldWaiting", true),
+  resumeNow: (ctx) => resume(ctx, true),
+  resume: (ctx) => resume(ctx, false),
+
+  variables: (ctx) =>
+    ctx.state
+      .get("variables")
+      .map((v) => ("value" in v ? { ...v, secret: false } : { name: v.name, secret: true })),
+
+  setVariable: (ctx, { name, secret, value = "" }) => {
+    const others = ctx.state.get("variables").filter((v) => v.name !== name);
+    if (others.length >= MAX_VARIABLES) return false;
+    const its: KeptVariable = secret ? { name, secret: true } : { name, value };
+    ctx.state.put(
+      "variables",
+      [...others, its].sort((a, b) => (a.name < b.name ? -1 : 1)),
+    );
+    announce(ctx);
+    return true;
+  },
+
+  removeVariable: (ctx, name): void => {
+    ctx.state.put(
+      "variables",
+      ctx.state.get("variables").filter((v) => v.name !== name),
+    );
+    announce(ctx);
+  },
+
+  sources: (ctx) => ctx.state.get("sources"),
+  setSource: (ctx, name, to) => {
+    const { [name]: _, ...others } = ctx.state.get("sources");
+    if (to && Object.keys(others).length >= MAX_SOURCES) return false;
+    ctx.state.put("sources", to ? { ...others, [name]: to } : others);
+    announce(ctx);
+    return true;
+  },
+  grant: (ctx) => ctx.state.get("grant"),
+  setGrant: (ctx, grant): void => {
+    ctx.state.put("grant", grant);
+    announce(ctx);
+  },
+
+  committed: (ctx, version, commit): void => {
+    const versions = ctx.state.get("versions");
+    if (!versions.some((v) => v.id === version && !v.commit)) return;
+    ctx.state.put(
+      "versions",
+      versions.map((v) => (v.id === version ? { ...v, commit } : v)),
+    );
+    announce(ctx);
+  },
+
+  versions: (ctx) => ctx.state.get("versions").map((v) => shownVersion(ctx, v)),
+
+  use: (ctx, version) => {
+    const all = ctx.state.get("versions");
+    const wanted = version === undefined ? all[0] : all.find((v) => v.id === version);
+    if (!wanted) return failed("no-version", { version: version ?? "" });
+    if (wanted.id !== ctx.state.get("inUse")) {
+      ctx.state.put("inUse", wanted.id);
+      announce(ctx, wanted.id);
+    }
+    return shownVersion(ctx, wanted);
   },
 
   state: (ctx): ScriptsState => {
@@ -213,67 +1335,22 @@ const methods = {
       host: scriptsHost(ctx.loader),
       ...(version && { version: version.id, built: version.at }),
       files: version?.files ?? [],
+      waits: !version && ctx.state.get("versions").length > 0,
+      schedules: ctx.state.get("schedules").map(shownSchedule),
       last: Object.fromEntries(last.map((run) => [run.file, run])),
+      made: Object.fromEntries(
+        Object.entries(ctx.state.get("made")).map(([file, { at, bytes, failed }]) => [
+          file,
+          { ...(at !== undefined && { at, bytes }), failed: !!failed },
+        ]),
+      ),
     };
   },
 
-  start: (ctx, file, input, seconds) => {
-    const { loader, envelope } = ctx;
-    const host = scriptsHost(loader);
-    if (host !== "on" || !loader) return failed(host === "off" ? "off" : "none", {});
-    const version = inUse(ctx);
-    if (!version) return failed("not-built", {});
-    if (!version.files.includes(file)) return failed("no-script", { file });
-    settle(ctx);
-    forget(ctx);
-    const id = crypto.randomUUID();
-    sql(
-      ctx,
-      "insert into runs (id, file, version, state, started, by, input) values (?, ?, ?, 'running', ?, ?, ?)",
-      id,
-      file,
-      version.id,
-      Date.now(),
-      envelope.principal ?? null,
-      input ?? null,
-    );
-    const its = runScript({
-      loader,
-      bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
-      code: () => textOf(ctx, `${version.id}.js`),
-      file,
-      ...(input !== undefined && { input }),
-      time: seconds * 1000,
-      calls: { log: logger(ctx, id) },
-    });
-    const name = nameOf(ctx, id);
-    const ended = its.done
-      .then(async ({ answer, error, stopped }) => {
-        const told =
-          error &&
-          traced(
-            error,
-            SCRIPTS_MODULE,
-            await textOf(ctx, `${version.id}.js.map`).catch(() => "{}"),
-          );
-        sql(
-          ctx,
-          "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
-          stopped ? "stopped" : error ? "failed" : "ok",
-          Date.now(),
-          answer ?? null,
-          told ? JSON.stringify(told) : null,
-          id,
-        );
-      })
-      .catch((e) => console.error(`${ID}: a run's end was not kept:`, e))
-      .then(() => {
-        running.delete(name);
-        announce(ctx);
-      });
-    running.set(name, { its, ended });
-    announce(ctx);
-    return details(ctx, id) as ScriptRunDetails;
+  start: async (ctx, file, input, limits) => {
+    const given = await givenTo(ctx, file, false);
+    if ("reason" in given) return failed("locked", given);
+    return begin(ctx, file, input, limits, given);
   },
 
   wait: async (ctx, run) => {
@@ -297,9 +1374,11 @@ const methods = {
   stop: async (ctx, run) => {
     const now = running.get(nameOf(ctx, run));
     now?.its.stop();
+    sql(ctx, "update runs set state = 'stopped' where id = ? and state = 'waiting'", run);
+    settleWaiting(ctx);
     await now?.ended;
     return details(ctx, run);
   },
-} satisfies ServerOf<ProjectScripts & BuildApi, typeof state>;
+} satisfies ServerOf<ProjectScripts & ProjectData & DataCalls & BuildApi & PageCalls, typeof state>;
 
 export const server = defineServer({ ...stateServer, ...methods }, { state });

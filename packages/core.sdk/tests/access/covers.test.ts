@@ -3,7 +3,7 @@
 // and the fragments' defaults.
 
 import { expect, test } from "vitest";
-import { covers, type PathRule } from "../../src/access/paths.js";
+import { covers, hidesWithin, type PathRule } from "../../src/access/paths.js";
 
 const OUT = "resource://w/web/build";
 
@@ -40,6 +40,39 @@ test("a rule under the output folder: hiding narrows it (covered), anything else
       [],
       "resource://w/web/a.ts",
       OUT,
+    ),
+  ).toBe(true);
+});
+
+test("hidesWithin: a file hidden from someone who sees its folder, whatever else is restricted", () => {
+  const folder = "resource://w/web";
+  const readOnly: PathRule[] = [{ path: "resource://w/web/docs", mode: "read" }];
+  expect(hidesWithin(readOnly, [], "resource://w/web/a.ts", folder)).toBe(false);
+  const hides: PathRule[] = [{ path: "resource://w/web/private", mode: "hidden", user: "bob" }];
+  expect(hidesWithin(hides, [], "resource://w/web/private/a.txt", folder)).toBe(true);
+  expect(hidesWithin(hides, [], "resource://w/web/a.ts", folder)).toBe(false);
+  // who does not see the folder is shown nothing of it
+  const all: PathRule[] = [{ path: "resource://w", mode: "hidden", user: "bob" }];
+  expect(hidesWithin([], all, "resource://w/web/a.ts", folder)).toBe(false);
+});
+
+test("hidesWithin: a folder elsewhere that another rule hides from the same people", () => {
+  const [from, to] = ["resource://w/web", "resource://deployed/web"];
+  const hides = (...rules: PathRule[]) => hidesWithin(rules, [], `${from}/a.ts`, to);
+  const bob: PathRule = { path: from, mode: "hidden", user: "bob" };
+  const there: PathRule = { path: to, mode: "hidden" };
+  expect(hides(bob)).toBe(true);
+  expect(hides(bob, { ...there, user: "bob" })).toBe(false);
+  expect(hides(bob, there)).toBe(false);
+  // from somebody else, from fewer of them, or lifted by a closer rule
+  expect(hides(bob, { ...there, user: "carol" })).toBe(true);
+  expect(hides(bob, { ...there, user: "bob", agent: true })).toBe(true);
+  expect(hides({ ...bob, user: undefined }, { ...there, user: "bob" })).toBe(true);
+  expect(
+    hides(
+      bob,
+      { path: "resource://deployed", mode: "hidden", user: "bob" },
+      { path: to, mode: "read", user: "bob" },
     ),
   ).toBe(true);
 });

@@ -3,7 +3,8 @@
 // makes the index of a site that has none with it.
 
 import { NOTEBOOK_KIT, type NotebooksConfig, type PageUrls, type SiteEntry } from "./api.js";
-import { hrefOf, pagePath, relativeTo } from "./names.js";
+import { hrefOf, pagePath, placed, relativeTo } from "./names.js";
+import { SEARCH_BOX, SEARCH_SCRIPT } from "./search.js";
 
 /** An entry of the menu: a page, or a group of them. */
 export interface MenuItem {
@@ -101,17 +102,29 @@ function menuHtml(menu: readonly MenuItem[], here: string): string {
 const count = (menu: readonly MenuItem[]): number =>
   menu.reduce((n, { items }) => n + (items ? count(items) : 1), 0);
 
-/** notebook-kit's themes for a light and a dark page, or the stylesheet the manifest names. */
-export function stylesHtml({ cdn, styles }: Pick<PageUrls, "cdn" | "styles">): string {
+/** notebook-kit's styles, its inputs' (the CDN's module of them brings none), and its themes for a
+ * light and a dark page; or the stylesheet the manifest names. */
+const KIT_STYLES = [
+  ["styles/index"],
+  ["runtime/stdlib/inputs"],
+  ["styles/theme-air", "light"],
+  ["styles/theme-near-midnight", "dark"],
+] as const;
+type Styles = Pick<PageUrls, "cdn" | "origin" | "styles">;
+const kitStyle = (cdn: string, name: string) => `${cdn}${NOTEBOOK_KIT}/dist/src/${name}.css`;
+
+/** The addresses of the style sheets that pages link. */
+export const stylesOf = ({ cdn, styles }: Styles): string[] =>
+  styles ? [styles] : KIT_STYLES.map(([name]) => kitStyle(cdn, name));
+
+export function stylesHtml(page: string, urls: Styles): string {
+  const { cdn, styles } = urls;
   const link = (href: string, media = "") =>
     `<link rel="stylesheet" href="${escapeHtml(href)}"${media && ` media="(prefers-color-scheme: ${media})"`}>`;
-  if (styles) return link(styles);
-  const kit = `${cdn}${NOTEBOOK_KIT}/dist/src/styles`;
-  return [
-    link(`${kit}/index.css`),
-    link(`${kit}/theme-air.css`, "light"),
-    link(`${kit}/theme-near-midnight.css`, "dark"),
-  ].join("\n");
+  if (styles) return link(placed(page, styles, urls));
+  return KIT_STYLES.map(([name, media]) =>
+    link(placed(page, kitStyle(cdn, name), urls), media),
+  ).join("\n");
 }
 
 const STYLES = `
@@ -128,6 +141,12 @@ body { margin: 0; padding: 0; }
 .site nav li > span { display: block; padding-top: .75rem; opacity: .7; }
 .site summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
 .site .menu { margin-bottom: 1rem; }
+.site .search { position: relative; margin-bottom: .5rem; }
+.site .search input { width: 100%; box-sizing: border-box; padding: .375rem .5rem; font: inherit; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .375rem; }
+.site .search ol { list-style: none; margin: .25rem 0 0; padding: 0; }
+.site .search li a { padding: .375rem .5rem; border-radius: .375rem; }
+.site .search li a:hover, .site .search li a:focus-visible { background: color-mix(in srgb, currentColor 10%, transparent); }
+.site .search small { display: block; opacity: .75; }
 .site .outline { display: none; }
 .site .outline .deeper { padding-left: .75rem; }
 .site pre { overflow-x: auto; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
@@ -164,7 +183,7 @@ export interface PageParts {
 }
 
 /** A page of the site. */
-export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles">): string {
+export function pageHtml(parts: PageParts, urls: Styles): string {
   const { page, title, site, outline = [], main, script } = parts;
   const menu = count(site.menu) > 1;
   const classes = [
@@ -183,15 +202,16 @@ export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles"
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(title === site.title ? title : `${title} | ${site.title}`)}</title>`,
-    stylesHtml(urls),
+    stylesHtml(page, urls),
     `<style>${STYLES}</style>`,
     "</head>",
     "<body>",
     `<div class="${classes.join(" ")}">`,
     ...(menu
       ? [
-          `<nav class="menu"><details><summary>${escapeHtml(site.title)}</summary>${menuHtml(site.menu, page)}</details></nav>`,
+          `<nav class="menu">${SEARCH_BOX}<details><summary>${escapeHtml(site.title)}</summary>${menuHtml(site.menu, page)}</details></nav>`,
           `<script>${OPEN_MENU}</script>`,
+          `<script type="module" src="${escapeHtml(encodeURI(relativeTo(page, SEARCH_SCRIPT)))}"></script>`,
         ]
       : []),
     `<main>\n${main}\n</main>`,
@@ -205,7 +225,7 @@ export function pageHtml(parts: PageParts, urls: Pick<PageUrls, "cdn" | "styles"
 }
 
 /** The first page of a site that has none of its own: the list of its notebooks. */
-export const indexHtml = (site: Site, urls: Pick<PageUrls, "cdn" | "styles">): string =>
+export const indexHtml = (site: Site, urls: Styles): string =>
   pageHtml(
     {
       page: "index.html",

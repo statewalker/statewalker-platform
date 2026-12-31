@@ -15,13 +15,31 @@ import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/s
 import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Approvals, ChooseCommands, Send } from "@statewalker/fragment.assistant/api";
+import {
+  AnswerApproval,
+  Approvals,
+  ChooseCommands,
+  Send,
+} from "@statewalker/fragment.assistant/api";
+import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { ListCheckpoints } from "@statewalker/fragment.git/api";
+import {
+  EraseData,
+  ListRuns,
+  ListScripts,
+  QueryData,
+  ReadGuide,
+  RunScript,
+  ID as SCRIPTS,
+  SetGrant,
+  SetSchedule,
+  SetVariable,
+} from "@statewalker/fragment.scripts/api";
 import { FindCommands } from "@statewalker/fragment.search/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { codeStudioApp } from "../application.ts";
 import { app } from "../scripts/build.ts";
 import { FILES, GREET, PROJECT, RT } from "../scripts/code-studio.ts";
@@ -96,41 +114,48 @@ const runs = (command: string, args: object) =>
   `CALL run_command ${JSON.stringify({ command, args })}`;
 const call = (id: string, args: object = {}) => `CALL ${tool(id)} ${JSON.stringify(args)}`;
 
+/** The runtime of alice, whose agents may write unasked and work with the scripted model; answers
+ * what runs a command as her. */
+async function studio(h: HostRun) {
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: codeStudioApp.id,
+  });
+  const run = (token: { id: string }, args: object = {}) =>
+    h.api("runtime", RT, "run", token.id, args) as Promise<Json>;
+  expect(await run(GetAgentsStatus)).toMatchObject({ available: true });
+
+  // the owner's model: her vault's key (a page holding her password), her own settings
+  const { header } = await createVault(PASSWORD);
+  await h.api("profile", "alice", "vaultCreate", header);
+  servePageFiles(
+    (await h.connect(RT, "storage")) as never,
+    async () => {
+      throw new Error("no storages here");
+    },
+    vaultAgent(async () => PASSWORD),
+  );
+  await run(SetProviderKey, { key: KEY });
+  for (const [key, value] of Object.entries({
+    provider: "openai",
+    endpoint: `${endpoint.base}/v1`,
+    model: "scripted-model",
+  }))
+    await run(SetSetting, { key: `${AGENTS}/${key}`, value, scope: "user" });
+  await run(SetSetting, {
+    key: "org.statewalker.assistant/policy-write",
+    value: "allow",
+    scope: "user",
+  });
+  return run;
+}
+
 test.each(HOSTS)(
   "%s: an agent edits a project after a checkpoint, on the harness",
   async (host) => {
     await runOnHost(app, host, async (h: HostRun) => {
-      await h.api("runtime", RT, "create", {
-        id: RT,
-        owner: "alice",
-        application: codeStudioApp.id,
-      });
-      const run = (token: { id: string }, args: object = {}) =>
-        h.api("runtime", RT, "run", token.id, args) as Promise<Json>;
-      expect(await run(GetAgentsStatus)).toMatchObject({ available: true });
-
-      // the owner's model: her vault's key (a page holding her password), her own settings
-      const { header } = await createVault(PASSWORD);
-      await h.api("profile", "alice", "vaultCreate", header);
-      servePageFiles(
-        (await h.connect(RT, "storage")) as never,
-        async () => {
-          throw new Error("no storages here");
-        },
-        vaultAgent(async () => PASSWORD),
-      );
-      await run(SetProviderKey, { key: KEY });
-      for (const [key, value] of Object.entries({
-        provider: "openai",
-        endpoint: `${endpoint.base}/v1`,
-        model: "scripted-model",
-      }))
-        await run(SetSetting, { key: `${AGENTS}/${key}`, value, scope: "user" });
-      await run(SetSetting, {
-        key: "org.statewalker.assistant/policy-write",
-        value: "allow",
-        scope: "user",
-      });
+      const run = await studio(h);
 
       // the web app's project
       for (const [path, text] of Object.entries(FILES))
@@ -191,6 +216,76 @@ test.each(HOSTS)(
       await run(Send, { text: runs(WriteFile.id, { uri: GREET, text: "never" }) });
       expect(JSON.stringify((await run(Approvals)).approvals)).toContain(WriteFile.id);
       expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
+    });
+  },
+  600_000,
+);
+
+const SCRIPT = `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async ({ name }: { name: string }, { sql }: ScriptContext) => {
+  await sql("create table if not exists met (name text)");
+  await sql\`insert into met values (\${name})\`;
+  const rows = await sql("select count(*) as n from meet");
+  return \`Hello \${name}, the \${rows[0].n}\`;
+};
+`;
+
+test.each(HOSTS)(
+  "%s: an agent writes a script, reads its error and corrects it; a schedule asks first",
+  async (host) => {
+    // on Node and Bun scripts run where the server's operator says so
+    vi.stubEnv("STATEWALKER_SCRIPTS", "on");
+    await runOnHost(app, host, async (h: HostRun) => {
+      const run = await studio(h);
+      const said = async (text: string) => {
+        const { events } = await run(Send, { text });
+        return (events as Json[]).map((e) => `${e.role}: ${e.text}`).join("\n");
+      };
+      const TOOLS = "resource://notes/tools";
+      const ran = { project: "tools", file: "greet.ts" };
+
+      // told of the scripts in every session, with the guide among its tools
+      const guide = await said(call(ReadGuide.id));
+      expect(guide).toContain("export default async");
+      const sent = model.requests.at(-1);
+      expect(sent?.system).toContain(ReadGuide.id);
+      expect(sent?.tools).toContain(tool(ReadGuide.id));
+
+      // as the guide says: the project, the file, a build, a run
+      const manifest = JSON.stringify({ name: "tools", natures: [SCRIPTS] });
+      await said(runs(WriteFile.id, { uri: `${TOOLS}/.project/manifest.json`, text: manifest }));
+      await said(runs(WriteFile.id, { uri: `${TOOLS}/greet.ts`, text: SCRIPT }));
+      await said(runs(Build.id, { project: "tools" }));
+      expect(await said(runs(ListProblems.id, { project: "tools" }))).toContain('"problems":[]');
+      const go = runs(RunScript.id, { ...ran, input: { name: "Ada" } });
+      const failed = await said(go);
+      expect(failed).toContain("no such table: meet");
+      await said(
+        runs(WriteFile.id, { uri: `${TOOLS}/greet.ts`, text: SCRIPT.replace("meet", "met") }),
+      );
+      await said(runs(Build.id, { project: "tools" }));
+      expect(await said(go)).toContain("Hello Ada, the 2");
+      expect(
+        await said(runs(QueryData.id, { project: "tools", sql: "select * from met" })),
+      ).toContain("Ada");
+      // the runs say who ran them, and through whom
+      const kept = (await run(ListRuns, { project: "tools" })).runs as Json[];
+      expect(kept.map((r) => r.state)).toEqual(["ok", "failed"]);
+      expect(kept[0]).toMatchObject({ by: "alice", agent: expect.any(String) });
+
+      // a schedule asks, though writes run unasked: nothing is set before the answer
+      await run(Send, { text: runs(SetSchedule.id, { ...ran, every: "1 day" }) });
+      const [asked] = (await run(Approvals)).approvals;
+      expect(JSON.stringify(asked)).toContain(SetSchedule.id);
+      const schedules = async () => (await run(ListScripts, { project: "tools" })).schedules;
+      expect(await schedules()).toEqual([]);
+      await run(AnswerApproval, { id: asked.id, allow: true });
+      expect(await schedules()).toMatchObject([{ file: "greet.ts", every: "1 day", on: true }]);
+
+      // what is for people alone
+      for (const { id } of [SetVariable, SetGrant, EraseData])
+        expect(await said(runs(id, { project: "tools" })), id).toContain("There is no command");
     });
   },
   600_000,
