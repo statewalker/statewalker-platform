@@ -107,6 +107,14 @@ test("an isolated page frames the preview's session origin, which serves the out
       },
     ]);
 
+  // what it shows, for an agent that asks
+  await page.evaluate(() =>
+    (globalThis as unknown as { ask(r: object): void }).ask({ do: "read", id: "q" }),
+  );
+  await expect
+    .poll(async () => (await told()).filter((m) => m.kind === "page"), { timeout: 20_000 })
+    .toEqual([{ kind: "page", id: "q", title: "preview", text: "one" }]);
+
   // new styles, in the same document
   const mark = () => (globalThis as { kept?: boolean }).kept;
   await frame?.evaluate(() => {

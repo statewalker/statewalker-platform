@@ -144,8 +144,15 @@ async function previewed(id: string, over: object, files: Record<string, string>
   const session = `pv-${id}`;
   const origin = `http://ps-${session}.localhost`;
   let answer: (r: Request) => Promise<Response>;
+  /** Another project's session opens once this is done. */
+  let slow: Promise<unknown> = Promise.resolve();
   setOpener(async (name, its) => {
     answer = its;
+    if (name !== session) {
+      await slow;
+      const other = `http://ps-${name}.localhost`;
+      return { name, origin: other, url: (p = "/") => `${other}${p}`, close: async () => {} };
+    }
     return { name, origin, url: (p = "/") => `${origin}${p}`, close: async () => {} };
   });
   const shown: Record<string, unknown> = { ...model(session), ...over };
@@ -175,7 +182,10 @@ async function previewed(id: string, over: object, files: Record<string, string>
     view.rerender(<PreviewPanel {...props} />);
     await act(async () => void (await new Promise((r) => setTimeout(r, 200))));
   };
-  return { run, frame, asked, tell, move, origin, read, handler: () => answer };
+  const opens = (after: Promise<unknown>) => {
+    slow = after;
+  };
+  return { run, frame, asked, opens, tell, move, origin, read, handler: () => answer };
 }
 
 test("a new build loads the page again where it is; new styles alone are taken in place", async () => {
@@ -423,4 +433,80 @@ test("a file's own page starts there, without the preview's bar", async () => {
   const frame = (await screen.findByTitle("web")) as HTMLIFrameElement;
   expect(frame.src).toBe("http://ps-pv-9.localhost/notes/a.html");
   expect(screen.getByLabelText("Reload").closest(".hidden")).toBeTruthy();
+});
+
+test("an agent's question is answered by the page of the last build, with its console", async () => {
+  const asks = { id: "q1", project: WEB, path: "/sales.html" };
+  const { run, asked, tell, move, origin } = await previewed("asked", {});
+  const told = () =>
+    run.mock.calls
+      .map(([, a]) => a as { name: string; context: object })
+      .filter((a) => a.name === "told");
+  const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 200))));
+  await tell({ kind: "start", path: "/" });
+  // it goes to the page asked for, then reads it
+  await move({ asked: asks });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "go", path: "/sales.html" } }, origin]]);
+  asked.mockClear();
+  await tell({ kind: "start", path: "/sales.html" });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "read", id: "q1" } }, origin]]);
+  // a build wrote it meanwhile: what the old page says is not told
+  asked.mockClear();
+  await tell({ kind: "page", id: "q1", title: "Sales", text: "old" });
+  await move({ version: 2 });
+  await wait();
+  expect(told()).toEqual([]);
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "reload" } }, origin]]);
+  await tell({ kind: "start", path: "/sales.html" });
+  await tell({ kind: "log", level: "error", text: "Uncaught Error: no" });
+  await tell({ kind: "log", level: "log", text: "again" });
+  await tell({ kind: "log", level: "log", text: "again" });
+  await tell({ kind: "page", id: "other", title: "Sales", text: "not asked" });
+  await tell({ kind: "page", id: "q1", title: "Sales", text: "new" });
+  await wait();
+  expect(told().map((a) => a.context)).toEqual([
+    {
+      id: "q1",
+      title: "Sales",
+      text: "new",
+      path: "/sales.html",
+      version: 2,
+      errors: 1,
+      console: [
+        { level: "error", text: "Uncaught Error: no" },
+        { level: "log", text: "again", times: 2 },
+      ],
+    },
+  ]);
+});
+
+test("a question about another project shows that one, once", async () => {
+  const { run, asked, tell, move } = await previewed("other", {});
+  await tell({ kind: "start", path: "/" });
+  await move({ asked: { id: "q2", project: "resource://w/api" } });
+  await move({ builds: 9 });
+  const shown = run.mock.calls.filter(([, a]) => (a as { name: string }).name === "project");
+  expect(shown).toEqual([
+    ["preview-other", { name: "project", context: { project: "resource://w/api" } }],
+  ]);
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("a page of another project is asked of that project's own frame, once it is there", async () => {
+  const { asked, opens, tell, move } = await previewed("next", {});
+  await tell({ kind: "start", path: "/" });
+  let open = () => {};
+  opens(new Promise<void>((done) => (open = done)));
+  const api = "resource://w/api";
+  await move({ asked: { id: "q3", project: api, path: "/nb.html" } });
+  await move({ project: api, name: "api", output: `${api}/build`, session: "pv-next-api" });
+  // the frame still shows the project before: it is asked nothing
+  expect(asked).not.toHaveBeenCalled();
+  open();
+  await waitFor(() =>
+    expect((screen.getByTitle("api") as HTMLIFrameElement).src).toBe(
+      "http://ps-pv-next-api.localhost/nb.html",
+    ),
+  );
+  expect(asked).not.toHaveBeenCalled();
 });
