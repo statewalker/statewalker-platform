@@ -78,6 +78,8 @@ test("the owner's view adds someone, switches their role, and asks before removi
   expect(lines(model().fixed)).toEqual(["alice: Owner · you · here now"]);
   expect(model().alone).toBe("Nobody else has access yet.");
 
+  await tab.act(id, "add");
+  await tab.until(() => model().status === "Type a name first.");
   await tab.write(id, "/name", "bob");
   await tab.write(id, "/role", ["editor"]);
   expect(await tab.act(id, "add")).toEqual({ ok: true });
@@ -262,4 +264,20 @@ test("an owner follows the invites and cancels one; nobody else reads them", asy
   await carol.tab.until(
     () => (carol.tab.model(api.invitationsView("carol")) as Json)?.invitations?.length === 2,
   );
+}, 60_000);
+
+test("a name is found in small letters, on a host whose people sign in with keys", async () => {
+  const { app, m } = await team();
+  const takes = (name: string, key: string) =>
+    (app.host.env as Json).PROFILE.getByName(name).call("enroll", [
+      key,
+      { id: `invite-${name}`, expires: Date.now() + 60_000 },
+    ]);
+  await takes("alice", "key-of-alice");
+  await takes("bob", "key-of-bob");
+  await expect(m.setRole({ name: "Zoe", role: "viewer" })).rejects.toThrow(
+    'Nobody called "Zoe" has joined yet',
+  );
+  const { members: all } = await m.setRole({ name: "Bob", role: "editor" });
+  expect(all.map((x) => x.name)).toEqual(["alice", "bob"]);
 }, 60_000);
