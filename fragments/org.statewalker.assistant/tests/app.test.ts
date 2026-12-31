@@ -186,6 +186,13 @@ test("the properties of a SKILL.md: plain, quoted, folded; without any, all is t
   expect(body).toBe("# Release");
   expect(skillFile("# Only text\n").body).toBe("# Only text");
   expect(skillFile("---\nname: x\n---").body).toBe("");
+  expect(skillFile("---\n---\nText").body).toBe("Text");
+  // a text made to be slow
+  const at = Date.now();
+  for (const head of [`x:${" ".repeat(200_000)}a\rb`, `x:${"\n  - tag".repeat(100_000)}`])
+    expect(skillFile(`---\n${head}\n---\nText`).body).toContain("Text");
+  expect(skillFile(`---\nx:${" ".repeat(7000)}a\rb\n---\nText`).body).toBe("Text");
+  expect(Date.now() - at).toBeLessThan(500);
 });
 
 test("where no agents run, a turn says why, before anything is kept", async () => {
