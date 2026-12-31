@@ -9,6 +9,7 @@
 import type { ModelApi } from "@statewalker/system.agents/api";
 import type { WriteParams } from "./api.js";
 import { CHARTS, chartOf, type DataFolder, headOf, keepCopy, type PageCharts } from "./charts.js";
+import { type CommitNow, settle } from "./commits.js";
 import type { Contents, SitePage, Topic } from "./contents.js";
 import type { Corpus, PassageOf, SitePlace } from "./corpus.js";
 import { bare, namesOf, type PageFlow, STEPS, wrongStep } from "./diagrams.js";
@@ -82,6 +83,8 @@ export interface RunOptions {
   charts?: DataFolder;
   /** The files as a repository of code, when they are one: its pages may have diagrams. */
   repository?: Repository;
+  /** The last commit of the files' project; none: it is no repository. */
+  commit?(): Promise<CommitNow | undefined>;
   /** What a chart is called when the model's own title does not hold. */
   chartTitle(chart: { x: string; y: string; by?: string }): string;
   log(line: string): void;
@@ -763,6 +766,7 @@ export class Writer {
       ([key, d]) =>
         [key, d.written.map((p) => p.filter(stands)).filter((p) => p.length)] as [string, Written],
     );
+    settle(record.facts, this.#o.corpus, await this.#o.commit?.());
     // another evidence than it was begun with
     if (!run.key) record.mark = "outdated";
     const present = await this.#o.read(page.file);

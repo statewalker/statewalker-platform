@@ -3,6 +3,7 @@
 
 import { chosen } from "@statewalker/core.sdk/access";
 import { expect, test } from "vitest";
+import { linkTo } from "../src/addresses.js";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { emptyCoverage, takeTicks } from "../src/coverage.js";
 import {
@@ -11,7 +12,6 @@ import {
   type Fact,
   type Kept,
   keptBlocks,
-  linkTo,
   quoteOf,
   renderPage,
 } from "../src/page.js";

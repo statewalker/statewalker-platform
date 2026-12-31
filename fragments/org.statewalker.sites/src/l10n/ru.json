@@ -118,6 +118,7 @@
   "page.modules": "Стрелка ведёт от части кода к той, которую она импортирует.",
   "page.nothing": "В источниках ничего не найдено.",
   "page.sources": "Источники",
+  "place.line": "строка {from}",
   "place.lines": "строки {from}–{to}",
   "place.page": "страница {page}",
   "place.sheet": "{sheet}, строки {from}–{to}",

@@ -188,6 +188,7 @@ const pageShape = has({
       path: str,
       section: str,
       place: record(() => true),
+      at: maybe(has({ commit: str, web: maybe(str) })),
     }),
   ),
   saved: maybe(savedShape),

@@ -46,8 +46,8 @@ export default defineFragment({
   requires: [L10n, Model, Products, ProjectFiles, Views, Workbench],
   steps: {
     begin: ({ workspace, job }, params: WriteParams) => sitesOf(workspace).begin(job.id, params),
-    work: ({ workspace, job, caller }, params: WriteParams) =>
-      sitesOf(workspace).work(job.id, params, caller, job.starter),
+    work: ({ workspace, runtime, job, caller }, params: WriteParams) =>
+      sitesOf(workspace).work(job.id, params, caller, job.starter, runtime),
     finish: ({ workspace, job }, params: WriteParams & { error?: string }) =>
       sitesOf(workspace).finish(job.id, params),
   },

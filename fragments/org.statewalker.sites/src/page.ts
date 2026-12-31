@@ -3,6 +3,7 @@
 // is kept where it is: under its heading, with the headings of its own.
 
 import type { SectionPlace } from "@statewalker/system.files/api";
+import { linesOf, linkTo, webAddress } from "./addresses.js";
 import { cellOf, notYours, type PageChart } from "./charts.js";
 import type { SitePage, Topic } from "./contents.js";
 import { flowBlock, LEAST, modulesOf, notTheirs, type PageFlow } from "./diagrams.js";
@@ -20,6 +21,8 @@ export interface Fact {
   path: string;
   section: string;
   place: SectionPlace;
+  /** The commit it was read from, and where that commit's files are on the web. */
+  at?: { commit: string; web?: string };
 }
 
 /** A total or a difference that stands in no file: code works it out again. */
@@ -110,21 +113,9 @@ export function quoteOf({ path, quote }: Pick<Fact, "path" | "quote">): string {
     .replace(/\uE000(\d+)\uE001/g, (_, n) => codes[Number(n)] ?? "");
 }
 
-/** The address of `path` from a page in `folder` (both in the project). */
-export function linkTo(folder: string, path: string): string {
-  const from = folder.split("/").filter(Boolean);
-  const to = path.split("/");
-  while (from.length && to.length > 1 && from[0] === to[0]) {
-    from.shift();
-    to.shift();
-  }
-  return [
-    ...from.map(() => ".."),
-    ...to.map((p) =>
-      encodeURIComponent(p).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16)}`),
-    ),
-  ].join("/");
-}
+/** The address of a fact's words from a page in `folder`: its file, and its lines in one of code. */
+const linkOf = (folder: string, { path, place }: Fact) =>
+  `${linkTo(folder, path)}${linesOf(path, place)}`;
 
 /** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
  * may end it too early (after a backslash, say): what follows is then text, no image. */
@@ -150,7 +141,7 @@ function sourcesOf(folder: string, facts: ReadonlyMap<string, Fact>, texts: Page
     nameOne,
     reference(id: string): string {
       const fact = facts.get(id);
-      return fact ? `[${nameOne(id)}](${linkTo(folder, fact.path)} "${titleText(fact)}")` : "";
+      return fact ? `[${nameOne(id)}](${linkOf(folder, fact)} "${titleText(fact)}")` : "";
     },
     list(): string[] {
       if (!numbers.size) return [];
@@ -158,7 +149,10 @@ function sourcesOf(folder: string, facts: ReadonlyMap<string, Fact>, texts: Page
         const fact = facts.get(id) as Fact;
         const where = texts.place(fact.place);
         const name = escaped(`${fact.path}${where ? `, ${where}` : ""}`);
-        return `${n}. [${name}](${linkTo(folder, fact.path)}): “${escaped(short(quoteOf(fact)))}”`;
+        const web = webAddress(fact);
+        const commit = fact.at?.commit.slice(0, 7);
+        const at = commit ? ` (${web ? `[${commit}](${web})` : commit})` : "";
+        return `${n}. [${name}](${linkOf(folder, fact)})${at}: “${escaped(short(quoteOf(fact)))}”`;
       });
       return [`## ${texts.sources}`, lines.join("\n")];
     },

@@ -28,6 +28,7 @@ import {
   type WriteParams,
 } from "./api.js";
 import { type DataFolder, followTables } from "./charts.js";
+import { commitOf, type Runs } from "./commits.js";
 import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
 import {
   addressOf,
@@ -99,7 +100,9 @@ export const pageTexts = (say: Say): PageTexts => ({
         ? p.sheet
         : say("place.sheet", { sheet: p.sheet, from: p.startRow, to: p.endRow ?? p.startRow });
     if (p.startLine !== undefined)
-      return say("place.lines", { from: p.startLine, to: p.endLine ?? p.startLine });
+      return p.endLine === undefined || p.endLine === p.startLine
+        ? say("place.line", { from: p.startLine })
+        : say("place.lines", { from: p.startLine, to: p.endLine });
     return "";
   },
 });
@@ -313,7 +316,9 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
-  ): Promise<Worked> => this.#inTurn(params.site, () => this.#work(job, params, caller, user));
+    runtime: Runs,
+  ): Promise<Worked> =>
+    this.#inTurn(params.site, () => this.#work(job, params, caller, user, runtime));
   finish = (job: string, params: WriteParams & { error?: string }) =>
     this.#inTurn(params.site, () => this.#finish(job, params));
 
@@ -396,6 +401,7 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
+    runtime: Runs,
   ): Promise<Worked> {
     const log: string[] = [];
     const over = (error?: string): Worked => ({
@@ -450,6 +456,7 @@ export class Sites {
         read: (file) => textAt(ws, `${site.uri}/${file}`),
         save,
         ...(repository && { repository }),
+        commit: () => commitOf(runtime, ws, site.project),
         ...((await isNotebooks(ws, site)) && { charts: this.#data(site, corpus, save) }),
         chartTitle: ({ x, y, by }) =>
           by ? say("chart.title.by", { x, y, by }) : say("chart.title", { x, y }),

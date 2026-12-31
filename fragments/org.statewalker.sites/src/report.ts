@@ -2,8 +2,9 @@
 // what was rewritten or removed and why, what disagrees, what people wrote that the files do not
 // support, and some statements picked at random for a person to check.
 
+import { linkTo } from "./addresses.js";
 import { CONTENTS, type Contents } from "./contents.js";
-import { escaped, type Fact, linkTo, quoteOf } from "./page.js";
+import { escaped, type Fact, quoteOf } from "./page.js";
 import { type Change, type SiteState, statementsOf } from "./state.js";
 import type { Say } from "./texts.js";
 import { hashOf } from "./words.js";

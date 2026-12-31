@@ -118,6 +118,7 @@
   "page.modules": "Ein Pfeil führt von einem Teil des Codes zu einem, den er importiert.",
   "page.nothing": "In den Quellen wurde nichts gefunden.",
   "page.sources": "Quellen",
+  "place.line": "Zeile {from}",
   "place.lines": "Zeilen {from}–{to}",
   "place.page": "Seite {page}",
   "place.sheet": "{sheet}, Zeilen {from}–{to}",

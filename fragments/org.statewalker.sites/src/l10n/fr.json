@@ -118,6 +118,7 @@
   "page.modules": "Une flèche mène d’une partie du code à une autre qu’elle importe.",
   "page.nothing": "Rien trouvé dans les sources.",
   "page.sources": "Sources",
+  "place.line": "ligne {from}",
   "place.lines": "lignes {from}–{to}",
   "place.page": "page {page}",
   "place.sheet": "{sheet}, lignes {from}–{to}",

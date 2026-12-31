@@ -76,6 +76,7 @@ export const TEXTS = {
   "page.modules": "An arrow leads from a part of the code to one it imports.",
   "chart.title": "{y} by {x}",
   "chart.title.by": "{y} by {x} and {by}",
+  "place.line": "line {from}",
   "place.lines": "lines {from}–{to}",
   "place.page": "page {page}",
   "place.sheet": "{sheet}, rows {from}–{to}",
