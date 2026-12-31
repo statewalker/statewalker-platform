@@ -59,6 +59,7 @@ test("its menu items and key", () => {
   );
   expect(menus.map((m) => [m.menu, m.title, m.command, m.group, m.icon, m.key])).toEqual([
     ["file", "New Chat", api.NewSession.id, "new", undefined, "Ctrl+Alt+C"],
+    ["system.workbench/start", "New Chat", api.StartChat.id, undefined, "square-pen", undefined],
     [
       "system.explorer/context",
       "Ask About This File",
@@ -67,7 +68,6 @@ test("its menu items and key", () => {
       "messages-square",
       undefined,
     ],
-    ["system.workbench/start", "New Chat", api.StartChat.id, undefined, "square-pen", undefined],
     ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });

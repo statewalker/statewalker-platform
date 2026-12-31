@@ -11,7 +11,7 @@ provider the user configured, with the key kept in the user's vault.
 
 **Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.planner`](../../fragments/org.statewalker.planner).
 
-**Opens on:** `org.statewalker.chat/last`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
+**Opens on:** `org.statewalker.chat/sessions` (column), `org.statewalker.chat/start`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
 
 **Hosts:** `browser`.
 <!-- provides:end -->
