@@ -5,6 +5,7 @@
 import type { SectionPlace } from "@statewalker/system.files/api";
 import { cellOf, notYours, type PageChart } from "./charts.js";
 import type { SitePage, Topic } from "./contents.js";
+import type { SavedPage } from "./state.js";
 import { hashOf } from "./words.js";
 
 /** What a source says: one short statement, and the exact words it rests on. */
@@ -56,8 +57,13 @@ export interface PageTexts {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The name of code within a line. What could make a link, an image or HTML is no name: a reader
- * of Markdown may take a backquote for part of an address before it, and read on. */
-const CODE = /(?<!`)(`[^`[\]<>!\\]+`)(?!`)/;
+ * of Markdown may take a backquote for part of an address before it, and read on. Nor is what
+ * would begin an expression in a page of notebooks (`plainBraces`). */
+const CODE = /(?<!`)(`(?![^`]*\$\{)[^`[\]<>!\\]+`)(?!`)/;
+
+/** `${` begins code in a page of notebooks, and where its text is code or not depends on all marks
+ * before it: so it is never written, its brace is. */
+const plainBraces = (text: string) => text.replace(/\$\{/g, () => "$&#123;");
 
 const ADDRESS = /(?:https?:|www\.)\S*$/i;
 
@@ -75,15 +81,15 @@ const marked = (text: string, start: boolean) =>
     .join("");
 
 const escapedPart = (text: string, first: boolean) => {
-  // `${` begins code in a page of notebooks
-  const marks = text.replace(/[\\`*_[\]<>|~]|\$(?=\{)/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
+  const marks = plainBraces(text.replace(/[\\`*_[\]<>|~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&"));
   return first
     ? marks.replace(/^([#+-]|\d+[.)])(?=\s|$)/, (m) => `\\${m}`.replace(/^\\(\d+)/, "$1\\"))
     : marks;
 };
 
 /** A text without the marks `escaped` adds, to compare pages saved before and since. */
-export const unescaped = (text: string) => text.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "");
+export const unescaped = (text: string) =>
+  text.replace(/(?<!\\)&#123;/g, "{").replace(/\\(?=[^\p{L}\p{N}\s])/gu, "");
 
 /** A fact's exact words as they are shown: those of a Markdown file without the marks of its bold
  * and slanted words, headings and links. */
@@ -118,7 +124,11 @@ export function linkTo(folder: string, path: string): string {
 /** A link's title: the words a number shows, where nothing is drawn as code. A reader of Markdown
  * may end it too early (after a backslash, say): what follows is then text, no image. */
 const titleText = (fact: Fact) =>
-  oneLine(short(quoteOf(fact)).replace(/`/g, "")).replace(/[\\"[\]<>]|\$(?=\{)/g, "\\$&");
+  plainBraces(
+    oneLine(short(quoteOf(fact)).replace(/`/g, ""))
+      .replace(/[\\"[\]<>~]/g, "\\$&")
+      .replace(/&(?=#?\w+;)/g, "\\&"),
+  );
 const QUOTE_SHOWN = 300;
 const short = (text: string) =>
   text.length > QUOTE_SHOWN ? `${text.slice(0, QUOTE_SHOWN).trimEnd()}…` : text;
@@ -201,7 +211,7 @@ export function renderGiven(o: {
   };
   const body = o.text.replace(/\r\n?/g, "\n").trim().split("\n").map(line).join("\n");
   for (const { id } of facts) sources.nameOne(id);
-  return `${[`# ${escaped(o.title)}`, body, ...sources.list()].join("\n\n")}\n`;
+  return plainBraces(`${[`# ${escaped(o.title)}`, body, ...sources.list()].join("\n\n")}\n`);
 }
 
 export function renderPage(o: {
@@ -298,7 +308,7 @@ function blocksOf(text: string, sources: string, known?: ReadonlySet<string>): B
     const [, level, written] = /^(#{1,6})\s+(\S.*)$/.exec(line) ?? [];
     if (level && written) {
       close();
-      const title = written.replace(/\\(?=[^\p{L}\p{N}\s])/gu, "").trim();
+      const title = unescaped(written).trim();
       if (!known || known.has(hashLine(line)))
         place =
           level === "##" && title === sources
@@ -342,6 +352,30 @@ export function keptBlocks(text: string, saved: readonly string[], sources: stri
           : block.text;
     return own ? [{ ...block, text: own }] : [];
   });
+}
+
+/** A page written before `${` was kept out of it, without those the runtime wrote: a person's stay.
+ * Undefined: there is none. */
+export function withoutCode(
+  text: string,
+  saved: Pick<SavedPage, "blocks" | "sources">,
+): { text: string; blocks: string[] } | undefined {
+  const known = new Set(saved.blocks);
+  const theirs = new Set(
+    keptBlocks(text, saved.blocks, saved.sources).flatMap((k) => k.text.split("\n")),
+  );
+  const next = text
+    .split("\n")
+    .map((line) =>
+      line.includes("${") && !theirs.has(line.trimEnd())
+        ? plainBraces(line.replace(/`[^`]*\$\{[^`]*`/g, (code) => code.replace(/`/g, "\\`")))
+        : line,
+    )
+    .join("\n");
+  if (next === text) return undefined;
+  const own = new Set(blockHashes(text, saved.sources).filter((hash) => !known.has(hash)));
+  const made = blockHashes(next, saved.sources).filter((hash) => !own.has(hash));
+  return { text: next, blocks: [...new Set([...saved.blocks, ...made])] };
 }
 
 const CELL = /^\s{0,3}(?:```+|~~~+)\s*(?:js|ts|jsx|tsx|ojs|sql|javascript|typescript|html)\b/i;

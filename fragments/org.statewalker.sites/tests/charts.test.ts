@@ -1,5 +1,7 @@
 // The charts of a page: what the model asks for against the table, the cell, and the copies.
 
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: words of a file
+
 import { expect, test } from "vitest";
 import {
   cellOf,
@@ -84,6 +86,30 @@ test("a person's own chart takes the place of the one it was made of", () => {
   const theirs = cellOf(other).replace("Other", "Mine");
   expect(notYours(charts, [theirs]).map((c) => c.title)).toEqual(['A "title"']);
   expect(notYours(charts, ["Some words."])).toHaveLength(2);
+});
+
+test("a column no page draws any more goes from the copy; one a person's cell reads stays", async () => {
+  const files = new Map<string, string>();
+  const folder: DataFolder = {
+    rows: async () => rows,
+    read: async (file) => files.get(file),
+    save: async (file, text) => void files.set(file, text),
+    remove: async (file) => void files.delete(file),
+  };
+  const state = emptyState();
+  await keepCopy(state, folder, "a.csv", ["room", "cost", "year"]);
+  files.set("p.md", `# The year\n\n${cellOf(chart)}\n`);
+  await followTables(state, folder, ["p.md"]);
+  expect(files.get("data/a.csv")).toBe("room,cost\nBath,1.5\nHall,2\n");
+  await keepCopy(state, folder, "a.csv", ["year", "note"]);
+  const theirs = '```js\nFileAttachment("data/a.csv").csv().then((t) => t.map((r) => r.year))\n```';
+  files.set("q.md", theirs);
+  await followTables(state, folder, ["p.md", "q.md"]);
+  expect(files.get("data/a.csv")?.split("\n")[0]).toBe("room,cost,year");
+});
+
+test("a title is no code of the notebook", () => {
+  expect(cellOf({ ...chart, title: "${fetch(1)}" })).not.toContain("${");
 });
 
 test("copies take no file of a person's, and go with their table and their charts", async () => {

@@ -119,12 +119,24 @@ export function copyOf(rows: readonly Row[], columns: readonly string[]): string
   return `${[columns, ...lines].map((line) => line.map(field).join(",")).join("\n")}\n`;
 }
 
+/** A name or a title as the text of a cell: "${" would be code to a reader of notebooks. */
+const quoted = (text: string) => JSON.stringify(text).replace(/\$(?=\{)/g, "\\u0024");
+
+/** Whether a cell of `text` that reads the copy `data` names `column`: as a string, or in code. */
+function namesIt(text: string, data: string, column: string): boolean {
+  const name = column.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const inCode = new RegExp(`['"\`]${name}['"\`]|\\.${name}(?![\\w$])|[{,]\\s*${name}\\s*(?=[,}])`);
+  const cells = text.match(/^\s{0,3}(```+|~~~+)[\s\S]*?^\s{0,3}\1/gm) ?? [];
+  const reading = cells.some((c) => c.includes(data));
+  return reading && cells.some((c) => c.includes(quoted(column)) || inCode.test(c));
+}
+
 /** The first colour of the charts' own palette, where one series needs no other. */
 const COLOUR = "#4269d0";
 
 /** The cell that draws `chart`: one expression, so that it takes no name from another. */
 export function cellOf(chart: PageChart): string {
-  const q = JSON.stringify;
+  const q = quoted;
   const { kind, x, y, by, along, letters = 0 } = chart;
   const names = along === "names";
   // long names stand beside their bars
@@ -232,7 +244,7 @@ export async function keepCopy(
 }
 
 /** Brings the copies up to date with their tables, and removes those no page reads and those whose
- * table went, or is hidden from a reader of the site. */
+ * table went, or is hidden from a reader of the site. A column no chart draws any more goes too. */
 export async function followTables(
   state: SiteState,
   folder: DataFolder,
@@ -241,10 +253,14 @@ export async function followTables(
   const copies = Object.entries(state.data ?? {});
   if (!copies.length) return;
   const texts = await Promise.all(pages.map((file) => folder.read(file)));
-  for (const [name, { path }] of copies) {
-    const read = texts.some((text) => text?.includes(`${DATA}/${name}`));
-    if (read && (await folder.rows(path))) await keepCopy(state, folder, path, []);
-    else {
+  for (const [name, { path, columns }] of copies) {
+    const reads = texts.flatMap((text) => (text?.includes(`${DATA}/${name}`) ? [text] : []));
+    if (reads.length && (await folder.rows(path))) {
+      const drawn = columns.filter((c) => reads.some((t) => namesIt(t, `${DATA}/${name}`, c)));
+      // a cell that names none reads them in a way unknown here
+      if (drawn.length && state.data) state.data[name] = { path, columns: drawn };
+      await keepCopy(state, folder, path, []);
+    } else {
       await folder.remove(`${DATA}/${name}`);
       delete state.data?.[name];
     }

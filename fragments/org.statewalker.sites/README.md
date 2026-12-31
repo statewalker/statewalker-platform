@@ -14,7 +14,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `rewrite` | Rewrite with a Remark… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `measure` | Measure What It Uses of Its Files… | write |  | `no-site`, `read-only`, `no-model`, `busy` |
 | `add-facts` | Add the Facts Left Out | write |  | `no-site`, `read-only`, `no-model`, `busy`, `nothing-left` |
-| `build` | Build as a Notebook Site | write | agent, mcp | `no-site`, `read-only`, `in-project`, `no-builder`, `bad-manifest` |
+| `build` | Build as a Notebook Site | write | agent, mcp | `no-site`, `read-only`, `in-project`, `busy`, `no-builder`, `bad-manifest` |
 | `list` | List Sites | read | agent, mcp |  |
 | `show` | Sites | read |  |  |
 | `status` | Site Status | read | agent, mcp | `no-site` |

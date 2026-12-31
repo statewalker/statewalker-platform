@@ -182,6 +182,7 @@ export const BuildSite = command("build", {
           "{uri} is in the project {project}, and a project holds no other. Write the site in a folder beside that project",
       },
     ),
+    busy: Busy,
     "no-builder": s.object({}, { description: "Nothing here builds notebooks" }),
     "bad-manifest": s.object(
       { uri: s.string() },
