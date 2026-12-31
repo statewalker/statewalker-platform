@@ -37,6 +37,7 @@ import {
   MAX_LOG,
   MAX_SOURCES,
   MAX_VARIABLES,
+  MAX_WAITING,
   MadeMoved,
   type ProjectData,
   type ProjectScripts,
@@ -795,8 +796,7 @@ async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> 
   const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
   let refused: PageAnswer | undefined;
   if (!(bytes && its?.code === code && !stale) && !failedNow) {
-    const now =
-      making.get(name) ?? inTurn(`${ctx.appRuntime}:${ctx.key}`, () => make(ctx, file, by.limits));
+    const now = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, by.limits));
     making.set(name, now);
     refused = await now.finally(() => {
       if (making.get(name) === now) making.delete(name);
@@ -1008,15 +1008,34 @@ function asLine({ method, url }: ScriptRequest): string {
   return `${method} ${pathname}${search}`.slice(0, 1000);
 }
 
-const told = (status: number, text: string): PageAnswer => ({
+/** An answer that says why there is none. */
+type Told = PageAnswer & { told?: true };
+const told = (status: number, text: string): Told => ({
+  told: true,
   status,
   headers: [["content-type", "text/plain; charset=utf-8"]],
   body: new TextEncoder().encode(text),
 });
 
+/** The answer as who asks may have it: a visitor is not told of the scripts. */
+function shownTo({ visitor }: Answering, { told: why, ...answer }: Told): PageAnswer {
+  if (!why || !visitor) return answer;
+  const { told: _, ...plain } = told(
+    answer.status,
+    answer.status === 503
+      ? "This page can't answer now: try again later"
+      : "This page could not be shown",
+  );
+  return plain;
+}
+
 /** The requests that wait for one of `AT_A_TIME` to be answered, by the instance's name: a host may
  * let an instance run only so many Workers at once. */
 const queues = new Map<string, { now: number; waiting: (() => void)[] }>();
+const waits = ({ appRuntime, key }: Ctx) => `${appRuntime}:${key}`;
+/** Whether more visitors ask than are answered in time. */
+const crowded = (ctx: Ctx, { visitor }: Answering) =>
+  !!visitor && (queues.get(waits(ctx))?.waiting.length ?? 0) >= MAX_WAITING;
 
 async function inTurn<T>(name: string, answer: () => Promise<T>): Promise<T> {
   const queue = queues.get(name) ?? { now: 0, waiting: [] };
@@ -1116,9 +1135,15 @@ const methods = {
     if (request.method !== "GET" && request.method !== "HEAD") return { status: 405 };
     return pageAnswer(await scripts.load(by));
   },
-  answer: (ctx, asked, by) => inTurn(`${ctx.appRuntime}:${ctx.key}`, () => answer(ctx, asked, by)),
+  answer: async (ctx, asked, by) =>
+    shownTo(
+      by,
+      crowded(ctx, by)
+        ? told(503, "Too many requests wait")
+        : await inTurn(waits(ctx), () => answer(ctx, asked, by)),
+    ),
 
-  load: (ctx, by) => load(ctx, by.file, by),
+  load: async (ctx, by) => shownTo(by, await load(ctx, by.file, by)),
   touched: async (ctx, paths) => touched(ctx, paths),
   notMade: async (ctx) => {
     const version = inUse(ctx);

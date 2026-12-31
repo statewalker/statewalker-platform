@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { connectionOf, type Port } from "@statewalker/core.host";
+import { connectionOf, type Port, publicNameAt } from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
@@ -39,17 +39,18 @@ const APART_POLICY =
 /** The longest body of a request whose caller is not known (`ServePageOptions.known`). */
 const UNKNOWN_BODY = 1024 * 1024;
 
-/** A request's address, or undefined for one that is none ("//"). */
-const addressOf = (url: string | undefined) => {
+/** A request's address, at the host that its `Host` names; undefined for one that is none. Its target
+ * is only ever a path: `//other/api/x`, taken as a link is, would name another host than the one whose
+ * origin the browser gives the answer. */
+const addressOf = ({ url = "/", headers }: IncomingMessage) => {
   try {
-    return new URL(url ?? "/", "http://local");
+    return url.startsWith("/") ? new URL(`http://${headers.host || "local"}${url}`) : undefined;
   } catch {
     return undefined;
   }
 };
 
-const hostnameOf = (host: string | undefined) =>
-  (host ?? "").replace(/\.?(:\d+)?$/, "").toLowerCase();
+const hostnameOf = ({ hostname }: URL) => hostname.replace(/\.$/, "");
 
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
@@ -64,6 +65,9 @@ export interface ServePageOptions {
   /** The host's HTTP entry (the edge): the JSON API and login. None for a page whose runtime is
    * in the tab (CellB in the browser). */
   fetch?(request: Request): Promise<Response>;
+  /** The host's `PUBLIC_ORIGIN`: what comes to one of its public addresses is `fetch`'s, whatever
+   * the path, and gets nothing of the page's. `own`: the page's own host. */
+  sites?: { origin: string; own?: string };
   /** Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is
    * refused before it is held in memory: for a server on the internet. */
   known?(authorization: string | undefined): boolean;
@@ -95,6 +99,7 @@ export async function servePage({
   fetch,
   connect,
   known,
+  sites,
   hosts = [],
   hosting = {},
   sessionZone,
@@ -103,21 +108,25 @@ export async function servePage({
   const pageHeaders = hostingHeaders(hosting);
   const frameHeaders = hostingHeaders(hosting, "frame");
   const zone = sessionZone && `.${sessionZone.toLowerCase()}`;
+  const isSession = (hostname: string) => !!zone && hostname.endsWith(zone);
+  const isSite = (hostname: string) =>
+    !isSession(hostname) && publicNameAt(sites?.origin, hostname, sites?.own) !== undefined;
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const url = addressOf(req.url);
+    const url = addressOf(req);
     if (!url) return void res.writeHead(400).end();
-    let hostname = hostnameOf(req.headers.host);
-    const inZone = zone && hostname.endsWith(zone);
-    if (inZone) hostname = `ps-${hostname.slice(0, -zone.length)}.localhost`;
-    const own = hosts.find((h) => h.match.test(hostname));
+    let hostname = hostnameOf(url);
+    const site = isSite(hostname);
+    const inZone = isSession(hostname);
+    if (zone && inZone) hostname = `ps-${hostname.slice(0, -zone.length)}.localhost`;
+    const own = site ? undefined : hosts.find((h) => h.match.test(hostname));
     if (own) {
       for (const [k, v] of Object.entries(frameHeaders)) res.setHeader(k, v);
       return serveFolder(resolve(own.root), url.pathname, res);
     }
     // a name of the zone that is no session's: neither the page nor its API
     if (inZone) return void res.writeHead(404).end();
-    for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
-    const routed = ROUTED.some((p) => url.pathname.startsWith(p));
+    if (!site) for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
+    const routed = site || ROUTED.some((p) => url.pathname.startsWith(p));
     if (APART.test(hostname)) {
       res.setHeader("content-security-policy", APART_POLICY);
       if (routed) return void res.writeHead(404).end();
@@ -141,7 +150,7 @@ export async function servePage({
       try {
         response = await fetch(
           // under the host the page is on, which a person's sign-in names
-          new Request(new URL(req.url ?? "/", `http://${req.headers.host ?? "local"}`), {
+          new Request(url, {
             method: req.method,
             headers,
             body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
@@ -153,10 +162,12 @@ export async function servePage({
         res.end(JSON.stringify({ error: String((e as Error)?.message ?? e) }));
         return;
       }
-      const out: Record<string, string> = {};
+      const out: Record<string, string | string[]> = {};
       response.headers.forEach((value, key) => {
         if (key !== "content-length" && key !== "transfer-encoding") out[key] = value;
       });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) out["set-cookie"] = cookies;
       out["content-type"] ??= "application/octet-stream";
       res.writeHead(response.status, out);
       res.end(Buffer.from(await response.arrayBuffer()));
@@ -189,7 +200,7 @@ export async function servePage({
     });
   });
   const upgrade = async (req: IncomingMessage, socket: Duplex): Promise<void> => {
-    const url = addressOf(req.url);
+    const url = addressOf(req);
     if (!url) return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     let at: ReturnType<typeof connectionOf>;
     try {
@@ -198,8 +209,8 @@ export async function servePage({
       // a malformed name: refused, never thrown out of the listener (it would stop the server)
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
-    const hostname = hostnameOf(req.headers.host);
-    if (!at || !connect || APART.test(hostname) || (zone && hostname.endsWith(zone)))
+    const hostname = hostnameOf(url);
+    if (!at || !connect || APART.test(hostname) || isSession(hostname) || isSite(hostname))
       return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = url.searchParams.get("token") ?? "";
     const runtime = await connect(at.name, at.kind, token).catch(
