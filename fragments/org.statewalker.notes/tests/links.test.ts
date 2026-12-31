@@ -274,22 +274,23 @@ test("renames made while the links of others are followed", async () => {
   expect(await text("w.md")).toContain("[[B]] [[A]] [a](B.md) [b](A.md)");
 }, 60_000);
 
-test("a file renamed while the move that took it there still asks about another", async () => {
+test("a file renamed while a move of it asks its question is followed to its new name, not to the move's folder", async () => {
   const { app, run, text } = await vault({
     "Lamp.md": "x\n",
     "f.md": "x\n",
+    "g.md": "x\n",
     "d/f.md": "y\n",
-    "w.md": "[l](Lamp.md) [[Lamp]]\n",
+    "w.md": "[l](Lamp.md) [[Lamp]] [g](g.md)\n",
   });
   const page = new Subscriber("a", await app.connect("alice"));
-  const moving = run(MoveTo, { from: [at("Lamp.md"), at("f.md")], to: at("d") });
+  const moving = run(MoveTo, { from: [at("Lamp.md"), at("f.md"), at("g.md")], to: at("d") });
   await page.until(() => (page.model("workbench") as Json)?.dialog);
-  await run(Rename, { uri: at("d/Lamp.md"), name: "L2.md" });
-  expect(await text("w.md")).toBe("[l](d/L2.md) [[L2]]\n");
+  await run(Rename, { uri: at("Lamp.md"), name: "L2.md" });
+  expect(await text("w.md")).toBe("[l](L2.md) [[L2]] [g](g.md)\n");
   const { id } = (page.model("workbench") as Json).dialog;
   await page.act("workbench", "answer", { id, choice: "skip" });
-  await moving;
-  expect(await text("w.md")).toBe("[l](d/L2.md) [[L2]]\n");
+  expect(await moving).toMatchObject({ failed: [{ uri: at("Lamp.md") }] });
+  expect(await text("w.md")).toBe("[l](L2.md) [[L2]] [g](d/g.md)\n");
 }, 60_000);
 
 test("two applications with a runtime of the same name follow their own files", async () => {
