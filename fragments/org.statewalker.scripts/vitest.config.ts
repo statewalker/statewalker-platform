@@ -19,4 +19,5 @@ export default fragmentConfig(import.meta.url, {
     "tests/waiting.test.ts",
   ],
   testTimeout: 60_000,
+  node: { globalSetup: ["tests/setup.ts"] },
 });

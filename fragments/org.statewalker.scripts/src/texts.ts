@@ -5,9 +5,6 @@ export const TEXTS = {
   "view.title": "Scripts",
   "view.noproject":
     "No project with scripts. Turn on the kind “Scripts” of a project: each of its TypeScript files with a default export is then a script.",
-  "new.title": "New Scripts Project",
-  "new.name": "Name",
-  "new.ok": "Create",
   "view.new": "New Scripts project…",
   "view.empty": "No scripts yet: a script is a file with a default export.",
   "view.project": "Project",
