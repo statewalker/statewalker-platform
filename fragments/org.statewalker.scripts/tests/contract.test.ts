@@ -1,12 +1,14 @@
 // The fragment's contract as a package: its id is its api's ID, every command is under it, the
 // tokens are plain data, and the package pairs its halves.
 
+import { readFileSync } from "node:fs";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import runtimeHalf from "../src/index.js";
+import { SCRIPT_TYPES } from "../src/script-types.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 const commands = Object.values(api).filter(
@@ -81,6 +83,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "adapter",
     "adapter",
     "adapter",
+    "adapter",
     ...commands.map(() => "command"),
     "viewType",
     "viewType",
@@ -106,4 +109,10 @@ test("the runtime half stands alone; the package pairs it with its server part",
       ...["export", "import"],
     ].sort(),
   );
+});
+
+test("the editor is told what a script is given, word for word", () => {
+  const api = readFileSync(new URL("../src/api.ts", import.meta.url), "utf8");
+  const from = api.indexOf("/** A script's second argument");
+  expect(SCRIPT_TYPES.trim()).toBe(api.slice(from, api.indexOf("// ---- the contract")).trim());
 });

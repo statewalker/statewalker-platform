@@ -43,6 +43,7 @@ import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
 import { releases } from "./releases.js";
+import { scriptTypes } from "./script-types.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
 import { TEMPLATES } from "./templates.js";
@@ -103,6 +104,7 @@ export default defineFragment({
     };
   },
   contributes: [
+    scriptTypes(),
     adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
       of: async (uri) => f.instance(await f.server.keyOf(uri)).server,
       data: async (uri) => f.instance(dataKey(await f.server.keyOf(uri))).server,

@@ -5070,6 +5070,9 @@ importers:
       '@statewalker/fragment.preview':
         specifier: workspace:^
         version: link:../org.statewalker.preview
+      '@statewalker/fragment.typescript':
+        specifier: workspace:^
+        version: link:../org.statewalker.typescript
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
