@@ -2,8 +2,9 @@
 // are. The page asks for all of it with commands, as its member (../client/client.tsx): the view's
 // data holds only the texts.
 
-import { type Ctx, viewType } from "@statewalker/core.sdk";
-import { REPORTS_PANEL, REPORTS_TYPE, ReportsChanged } from "./api.js";
+import { type Ctx, childUri, viewType } from "@statewalker/core.sdk";
+import { DocumentEditor } from "@statewalker/system.files/api";
+import { FORMATS, REPORTS_PANEL, REPORTS_TYPE, ReportsChanged } from "./api.js";
 
 const readsOnly = (ctx: Ctx, user: string) => {
   try {
@@ -11,6 +12,12 @@ const readsOnly = (ctx: Ctx, user: string) => {
   } catch {
     return false; // nobody's: the runtime's own view
   }
+};
+
+/** Whether something here makes files of a format from Markdown. */
+const madeHere = ({ workspace }: Ctx, format: string) => {
+  const root = workspace.storages()[0]?.root;
+  return !!root && !!workspace.resource(childUri(root, `x.${format}`)).get(DocumentEditor)?.make;
 };
 
 export const views = () => [
@@ -23,11 +30,12 @@ export const views = () => [
       { zone: "side", width: 360 },
     ],
     on: [ReportsChanged],
-    data: ["reader", "rev", "labels"],
+    data: ["reader", "rev", "labels", "formats"],
     async load(object, ctx) {
       // another one with each change: the page asks again
       object.data.rev = Number(object.data.rev ?? 0) + 1;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.formats = FORMATS.filter((format) => madeHere(ctx, format));
       object.data.labels = {
         collection: await ctx.t("view.collection", "Collection"),
         about: await ctx.t("view.about", "What it should be about (all, when empty)"),
@@ -43,6 +51,10 @@ export const views = () => [
         outdated: await ctx.t("view.outdated", "its documents have changed"),
         unknown: await ctx.t("view.unknown", "its collection can't be read"),
         again: await ctx.t("view.again", "Make again"),
+        saveAs: await ctx.t("view.saveAs", "Save as an Office file"),
+        docx: await ctx.t("view.docx", "Word document"),
+        xlsx: await ctx.t("view.xlsx", "Excel workbook"),
+        pptx: await ctx.t("view.pptx", "Presentation"),
         loading: await ctx.t("view.loading", "Loading…"),
       };
     },

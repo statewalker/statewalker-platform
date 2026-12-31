@@ -74,14 +74,16 @@ const embed = (call: EmbeddedCall, instead: string) =>
  * `embeds`: the calls it names (`view` blocks, pictures that are files) are places the page fills
  * (`InstanceContext.embed`, `ViewSlot.call`). `remote: false`: pictures of other sites are links,
  * for loading one tells its site that the text was read, and what its address says. `cells`: each
- * live cell is a place too (`data-cell`), its code there until it is filled. */
+ * live cell is a place too (`data-cell`), its code there until it is filled. `diagrams`: so is each
+ * Mermaid diagram (`data-diagram`). */
 export function createRenderer(
   baseUri: string | undefined,
   {
     embeds = false,
     remote = true,
     cells = false,
-  }: { embeds?: boolean; remote?: boolean; cells?: boolean } = {},
+    diagrams = false,
+  }: { embeds?: boolean; remote?: boolean; cells?: boolean; diagrams?: boolean } = {},
 ): (text: string) => string {
   const marked = new Marked({
     gfm: true,
@@ -99,8 +101,14 @@ export function createRenderer(
             )
           : undefined;
         if (call) return embed(call, `<code>${escapeHtml(token.text)}</code>`);
-        return cells && isCell(token.lang)
-          ? `<div data-cell><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
+        const place =
+          cells && isCell(token.lang)
+            ? "data-cell"
+            : diagrams && /^mermaid$/i.test(token.lang?.trim() ?? "")
+              ? "data-diagram"
+              : undefined;
+        return place
+          ? `<div ${place}><pre><code>${escapeHtml(token.text)}\n</code></pre></div>\n`
           : false;
       },
       link(token: Tokens.Link): string {

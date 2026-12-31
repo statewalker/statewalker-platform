@@ -52,14 +52,14 @@ Edits Markdown files: an editor with the source in CodeMirror beside a live prev
 - `resource+html://<project>/<path>.md` (`Html`): the note rendered with `marked` as `<article class="theme-<theme>">`, themed by the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
 - Adapters in `/api`: `Outline` on a `text/markdown` resource, and `RecentNotes` on the workspace.
 - system.files' `MarkdownAdapter` for `.md`, `.markdown` and `.mdx` files: a section for each heading, its Markdown as it is written, its blocks in Portable Text without the properties at the top.
-- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. The preview runs the note's live cells (`js cell` code blocks) where the application has the rich-text editor, which draws them (system.files' `./cells`), after the same question and under the same setting; only the parts of a preview whose text changed are drawn anew. `./formatting` gives the Format and Insert tools and their keys to another CodeMirror editor of Markdown (the Notes view). Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, the properties at the top are shown as they are, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
+- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. The preview runs the note's live cells (`js cell` code blocks) where the application has the rich-text editor, which draws them (system.files' `./cells`), after the same question and under the same setting; only the parts of a preview whose text changed are drawn anew. A `mermaid` code block is drawn as a diagram (`src/diagrams.ts`): Mermaid is loaded when a text has one, and the diagram is shown as a picture, which runs no script and loads nothing from other sites; one that can't be drawn keeps its code, with the reason under it. `./formatting` gives the Format and Insert tools and their keys to another CodeMirror editor of Markdown (the Notes view). Links to files open them with `OpenResource`, `#heading` links scroll, images are read through the runtime, the properties at the top are shown as they are, and a todo (`- [ ]`) is ticked in the preview: its line changes as if typed there, so it is saved after the pause and Undo takes it back. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
 - A link to a file may name a section after its `#`, by its key: a heading's words (`plan.md#the-budget`), a page of a PDF (`offers.pdf#page-3`), a slide or a sheet by its title. It opens the file there. A key the file does not have opens it at its start.
 - system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
 
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, `OpenResource`, `./content` to read a note as a document, and `./code-editor` for the editor) and `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.sdk` (with `./a2ui`), and `marked` for the HTML and the preview.
+- `@statewalker/core.sdk` (with `./a2ui`), `marked` for the HTML and the preview, and `mermaid` for the diagrams.
 - Its settings (the theme) are changed through `system.workbench`.
 
 ## Use
@@ -98,6 +98,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and its client half and assets are in the package.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note's outline and its HTML rendition follow its writes; a note opened in its editor shows its text, saves, the open editor follows the write, and it is listed among the notes opened last across a sleep; a stranger neither reads a note's outline nor saves it.
+- `tests/diagrams.test.ts` (jsdom): a diagram drawn for the light and the dark theme, left as it is while text beside it is typed, and one that can't be drawn.
 - `tests/tasks.test.ts` (jsdom for the editor): each todo's source line as the preview draws them (nested, numbered, quoted; none in a code block, none where two lines could be it), the one character a tick changes, and a box of the preview ticking its line, in notes with Windows line ends too, and after the note changed elsewhere.
 - `tests/formatting.test.ts` (jsdom): Bold and Link put around the selection, and Bold taken off again.
 - Opening, saving and the HTML view also run in the files and notes applications' tests.

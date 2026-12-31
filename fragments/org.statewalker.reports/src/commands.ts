@@ -1,8 +1,18 @@
 // The commands of the reports. Each reads and writes as its caller; a report is a job of theirs.
 
-import { type Ctx, command, fail, isFail, type JobInfo, Jobs, Views } from "@statewalker/core.sdk";
+import {
+  Access,
+  type Ctx,
+  command,
+  fail,
+  isFail,
+  type JobInfo,
+  Jobs,
+  Views,
+} from "@statewalker/core.sdk";
 import { ListDocuments } from "@statewalker/fragment.collections/api";
 import { Model } from "@statewalker/system.agents/api";
+import { DocumentEditor, NewDocument, ReadFile, StatFile } from "@statewalker/system.files/api";
 import {
   ID,
   ListRecipes,
@@ -14,9 +24,11 @@ import {
   type Report,
   ReportJobs,
   reportsView,
+  SaveReportAs,
   ShowReports,
 } from "./api.js";
 import { documentsFor, documentsOf, freeFor, nothingSeen, rightsOf, tableOf } from "./make.js";
+import { textFor } from "./office.js";
 import { allRecipes, allReports, findRecipe, pageFor, reportAt, titleOf } from "./reports.js";
 import { sayIn } from "./texts.js";
 
@@ -83,6 +95,26 @@ export const commands = () => [
     return start(ctx, RemakeReport, { collection, recipe, ...(about && { about }), uri });
   }),
 
+  command(SaveReportAs, async (ctx, { report: uri, format }) => {
+    if (!(await reportAt(ctx, uri))) return fail(SaveReportAs, "not-a-report", { report: uri });
+    const { workspace, runtime } = ctx;
+    const at = (n: number) => uri.replace(/\.md$/, `${n > 1 ? `-${n}` : ""}.${format}`);
+    let n = 1;
+    while ((await runtime.run(StatFile, { uri: at(n) })).exists) n++;
+    const file = at(n);
+    if (!workspace.resource(file).get(DocumentEditor)?.make)
+      return fail(SaveReportAs, "no-format", { format });
+    // who reads the file reads the report: a path rule may tell the two apart
+    if (!(ctx.get(Access).covers?.(uri, file) ?? true))
+      return fail(SaveReportAs, "not-for-all", { page: file });
+    const text = (await runtime.run(ReadFile, { uri })).text ?? "";
+    const { left } = await runtime.run(NewDocument, {
+      uri: file,
+      markdown: textFor(text, format),
+    });
+    return { uri: file, ...(left?.length && { left }) };
+  }),
+
   command(ListReports, async (ctx, { collection }) => {
     const [found, jobs] = await Promise.all([allReports(ctx, collection), making(ctx)]);
     // each collection's documents as they are now, looked up once for all its reports
@@ -94,11 +126,11 @@ export const commands = () => [
       ]),
     );
     const reports = await Promise.all(
-      found.map(async ({ uri, title, recipe, collection, made, sources }): Promise<Report> => {
+      found.map(async ({ uri, title, recipe, collection, made, sources, csv }): Promise<Report> => {
         const documents = await now.get(collection);
         const is = documents && documentsFor(ctx, documents, uri).sources;
         const state = is === undefined ? "unknown" : is === sources ? "current" : "outdated";
-        return { uri, title, recipe, collection, made, state };
+        return { uri, title, recipe, collection, made, state, table: csv !== undefined };
       }),
     );
     return {

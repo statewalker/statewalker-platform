@@ -150,12 +150,12 @@ export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, arg
  * writes nothing: `EditDocument` and `NewDocument` do. */
 export interface DocumentEditor {
   /** `bytes` with `edits` made, in their order, all of them or none; all they do not name stays.
-   * Throws `NotEdited` or `Unreadable` (`./content`). */
-  edit(
+   * Throws `NotEdited` or `Unreadable` (`./content`). Absent for a type that is only made. */
+  edit?: (
     bytes: Uint8Array,
     edits: readonly DocumentEdit[],
     picture: Pictures,
-  ): Promise<EditedDocument>;
+  ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
   make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
@@ -647,14 +647,27 @@ export const EditDocument = command("edit-document", {
   },
 });
 
-/** Makes a document of the type its name says (`.docx`) from Markdown. */
+/** Makes a document of the type its name says (`.docx`, `.xlsx`, `.pptx`) from Markdown. */
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx) from Markdown: headings, lists, tables, links and pictures. It overwrites no file.",
+    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "create", "export", "report", "letter", "convert"],
+  keywords: [
+    "word",
+    "docx",
+    "excel",
+    "xlsx",
+    "powerpoint",
+    "pptx",
+    "slides",
+    "create",
+    "export",
+    "report",
+    "letter",
+    "convert",
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,

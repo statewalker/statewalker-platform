@@ -220,6 +220,36 @@ else if (command === "browser") {
       if (!text.includes("7900 euros")) throw new Error(`Not made again: ${text}`);
       console.log("   made again with the new price");
 
+      console.log("\nThe report as a workbook and as slides, and a mind map");
+      const saveAs = async (as: string, name: string) => {
+        await page
+          .getByRole("button", { name: "Save as an Office file: Comparison Table: New roof" })
+          .click();
+        await page.getByRole("menuitem", { name: as }).click();
+        await tab(page, name).waitFor();
+        await shot(name);
+        const { markdown } = await runIn(page, "system.files/read-document", {
+          uri: `resource://notes/reports/${name}`,
+        });
+        if (!/7900/.test(markdown)) throw new Error(`Not what the report says: ${markdown}`);
+      };
+      await saveAs("Excel workbook", "new-roof-table.xlsx");
+      await saveAs("Presentation", "new-roof-table.pptx");
+      const uri = "resource://notes/map.md";
+      await runIn(page, "system.files/write", {
+        uri,
+        text: '# Map\n\n```mermaid\nmindmap\n  root(("Offers"))\n    n0["zinc"]\n      n1["7900 euros"]\n    n2["slate"]\n```\n',
+      });
+      await runIn(page, "system.files/open", { uri });
+      const map = page.locator("[data-preview]:visible img[alt^=mindmap]:visible");
+      await map.waitFor();
+      if (
+        !(await map.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth)))
+      )
+        throw new Error("The mind map is not drawn");
+      await shot("mind-map");
+      console.log("   made beside its page, and drawn");
+
       console.log("\nA source opens at the page that says it");
       await made.click();
       await report

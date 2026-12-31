@@ -28,7 +28,8 @@ Its page opens on three columns, at phone width one at a time:
   keeps a good answer in the project's folder `answers`.
 - **Reports** ([`org.statewalker.reports`](../../fragments/org.statewalker.reports)): what can be made
   of a collection, what is being made, and the reports there are. One whose documents have changed
-  says so, and a button makes it again.
+  says so, and a button makes it again. Another saves one as a Word document, slides or, for a table,
+  an Excel workbook.
 - **Summaries** ([`org.statewalker.summaries`](../../fragments/org.statewalker.summaries), under
   View): off until the owner turns them on for a project. The model then writes what each file,
   folder and collection is about; the search and the agents use it, and a collection shows it, with
@@ -77,7 +78,7 @@ Then, in the page:
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `node scripts/run.ts browser` (the CI job `research (browser)`), with a scripted model: the three
   columns; a collection that starts empty and gets a page of the web; a table made from a collection of Markdown pages, a PDF and a workbook of two offers, each cell with the words it rests on; a source
-  opened from it and changed, the report told out of date and made again; a
+  opened from it and changed, the report told out of date and made again, then saved as a workbook and as slides; a mind map drawn; a
   source opened at the second page of a PDF; a chat that rests on the
   collection, whose search finds the offers and not the diary beside them;
   its answer saved as a page, whose links open its sources; the summary of the collection and its first
