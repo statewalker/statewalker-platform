@@ -272,9 +272,11 @@ export function pageRegistry(
     Text: { render: Text },
     CopyText: {
       render: CopyText,
-      schema: schema("CopyText", { text: def("DynamicString"), label: def("DynamicString") }, [
-        "text",
-      ]),
+      schema: schema(
+        "CopyText",
+        { text: def("DynamicString"), label: def("DynamicString"), opens: { type: "boolean" } },
+        ["text"],
+      ),
     },
     CopyButton: {
       render: CopyButton,
