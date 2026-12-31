@@ -9,6 +9,8 @@ import {
   type PiecesRow,
   type StepSpec,
   type StepTarget,
+  SUMMARIES,
+  type SummaryRow,
 } from "@statewalker/fragment.build/api";
 import { ID } from "./api.js";
 import { type IndexedBlock, indexed } from "./blocks.js";
@@ -53,6 +55,8 @@ export async function choiceFor(
 
 type BuilderDef = Awaited<ReturnType<StepSpec["builders"]>>[number];
 type TaskContext = Parameters<BuilderDef["run"]>[0];
+const summaryOf = async (ctx: TaskContext) =>
+  (await ctx.get(SUMMARIES, ctx.key)) as SummaryRow | undefined;
 /** The step after the index of words that takes each file there once more. */
 const after = (
   { pieces }: StepTarget,
@@ -61,11 +65,14 @@ const after = (
 ) => [
   {
     id,
-    inputs: [WORDS_ROWS],
+    inputs: [WORDS_ROWS, SUMMARIES],
     outputs: [`${id}-done`],
     async run(ctx: TaskContext) {
       const row = (await ctx.get(WORDS_ROWS, ctx.key)) as WordsRow | undefined;
-      if (row) await add(ctx.key, row.rev, indexed((await pieces(ctx.key)) ?? []).blocks);
+      if (row) {
+        const { blocks } = indexed((await pieces(ctx.key)) ?? [], await summaryOf(ctx));
+        await add(ctx.key, row.rev, blocks);
+      }
     },
   },
 ];
@@ -111,14 +118,16 @@ export function searchSteps(ws: Workspace): StepSpec[] {
         if (!choice.on) return [];
         const words: BuilderDef = {
           id: WORDS_STEP,
-          inputs: [PIECES],
+          inputs: [PIECES, SUMMARIES],
           outputs: [WORDS_ROWS],
           async run(ctx) {
             if (!takes(choice, ctx.key)) return store().server.remove(project.uri, ctx.key);
             const row = (await ctx.get(PIECES, ctx.key)) as PiecesRow | undefined;
             if (!row) return;
-            const { sections, blocks } = indexed((await pieces(ctx.key)) ?? []);
-            const file = { path: ctx.key, hash: `${VERSION}:${row.hash}`, sections };
+            const summary = await summaryOf(ctx);
+            const { sections, blocks } = indexed((await pieces(ctx.key)) ?? [], summary);
+            const hash = `${VERSION}:${row.hash}${summary ? `:${JSON.stringify(summary)}` : ""}`;
+            const file = { path: ctx.key, hash, sections };
             const { all } = choice.drops;
             const rev = await store().server.put(project.uri, file, blocks, all);
             if (rev !== undefined) ctx.emit(WORDS_ROWS, ctx.key, { rev } satisfies WordsRow);

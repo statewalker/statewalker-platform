@@ -58,6 +58,8 @@ import deployRuntime from "@statewalker/fragment.deploy";
 import deployTexts from "@statewalker/fragment.deploy/l10n";
 import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
+import developer from "@statewalker/fragment.developer";
+import developerTexts from "@statewalker/fragment.developer/l10n";
 import docVersionsRuntime from "@statewalker/fragment.doc-versions";
 import docVersionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json" with {
@@ -142,6 +144,10 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import summariesRuntime from "@statewalker/fragment.summaries";
+import summariesTexts from "@statewalker/fragment.summaries/l10n";
+import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
+import { server as summariesServer } from "@statewalker/fragment.summaries/server";
 import todosRuntime from "@statewalker/fragment.todos";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
@@ -245,6 +251,9 @@ const search = withServer(searchRuntime, searchServer, { version: searchPackage.
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+const summaries = withServer(summariesRuntime, summariesServer, {
+  version: summariesPackage.version,
+});
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -293,6 +302,7 @@ export const catalog = newCatalog(
     preview,
     scripts,
     deploy,
+    developer,
     agents,
     assistant,
     chat,
@@ -302,6 +312,7 @@ export const catalog = newCatalog(
     wiki,
     sites,
     reports,
+    summaries,
     notes,
     notesExport,
     todos,
@@ -340,6 +351,7 @@ export const catalog = newCatalog(
     previewTexts,
     scriptsTexts,
     deployTexts,
+    developerTexts,
     agentsTexts,
     chatTexts,
     mcpServersTexts,
@@ -348,6 +360,7 @@ export const catalog = newCatalog(
     wikiTexts,
     sitesTexts,
     reportsTexts,
+    summariesTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,

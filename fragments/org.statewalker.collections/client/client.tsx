@@ -34,6 +34,17 @@ type Labels = Record<string, string>;
 /** Runs a command as the page's member; held from the page's start. */
 let run: ClientContext["run"] | undefined;
 
+/** The summaries' command, by its id: they are another fragment's, which builds on this one, and an
+ * application may have none. */
+const OVERVIEW = "org.statewalker.summaries/overview";
+interface Overview {
+  state: string;
+  summary?: string;
+  entries: { uri: string; summary?: string }[];
+}
+/** As many as an overview tells at most. */
+const ALL = { limit: 200, size: 50_000 };
+
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** How soon the documents are asked for again while the search reads some, and while some wait for
@@ -235,6 +246,19 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     const timer = setInterval(reload, soon);
     return () => clearInterval(timer);
   }, [soon, reload]);
+  // what the documents are about, where an owner has them summed up
+  const { answer: about, reload: tell } = useAnswer<Overview>(
+    OVERVIEW,
+    { uri: collection, ...ALL },
+    `${model.rev} ${answer?.documents.length}`,
+  );
+  const making = about?.state === "making";
+  useEffect(() => {
+    if (!making) return;
+    const timer = setInterval(tell, WAITING_MS);
+    return () => clearInterval(timer);
+  }, [making, tell]);
+  const summaries = new Map(about?.entries.map((e) => [e.uri, e.summary]));
   const save = async ({ title, files }: Draft) => {
     const before = answer?.collection.files ?? [];
     const after = linesOf(files);
@@ -367,6 +391,12 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
       </div>
       <p className="text-sm text-muted-foreground">{labels.drop}</p>
       <Alert>{refused || failed}</Alert>
+      {about?.summary && (
+        <section aria-label={labels.summary} className="flex flex-col gap-1">
+          <h3 className="text-muted-foreground text-xs">{labels.summary}</h3>
+          <p className="text-sm">{about.summary}</p>
+        </section>
+      )}
       <p className="text-sm text-muted-foreground">
         {answer.documents.length
           ? labels.documents?.replace("{count}", String(answer.documents.length))
@@ -383,6 +413,11 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
             >
               <span className="min-w-0 break-all">{document.path}</span>
               <span className="text-muted-foreground text-xs">{saidOf(document, labels)}</span>
+              {summaries.get(document.uri) && (
+                <span className="line-clamp-2 w-full text-muted-foreground text-xs">
+                  {summaries.get(document.uri)}
+                </span>
+              )}
             </button>
           </li>
         ))}

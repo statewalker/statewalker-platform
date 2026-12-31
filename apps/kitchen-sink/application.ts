@@ -16,6 +16,7 @@ import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COLLECTIONS, ShowCollections } from "@statewalker/fragment.collections/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
+import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
@@ -38,6 +39,7 @@ import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
+import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
@@ -99,17 +101,19 @@ export const kitchenSinkApp: Application = {
     PREVIEW,
     SCRIPTS,
     DEPLOY,
-    // agents: the harness, the chats, outside tools
+    // agents: the harness, the chats, outside tools, their work on projects
     AGENTS,
     ASSISTANT,
     CHAT,
     MCP_SERVERS,
+    DEVELOPER,
     // search, and what is made from documents
     SEARCH,
     COLLECTIONS,
     WIKI,
     SITES,
     REPORTS,
+    SUMMARIES,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,
