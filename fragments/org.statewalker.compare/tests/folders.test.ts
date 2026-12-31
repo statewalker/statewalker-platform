@@ -3,12 +3,19 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { localHost } from "@statewalker/core.host.node";
 import "@statewalker/core.host.node/backends";
-import { type AnyFragment, type Application, newCatalog, withServer } from "@statewalker/core.sdk";
+import {
+  type AnyFragment,
+  type Application,
+  newCatalog,
+  shownPath,
+  withServer,
+} from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { FileActionsFor, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
 import { type ComparedFile, CompareFolders, CompareWith, ID, ShowFolders } from "../src/api.js";
 import compare from "../src/index.js";
@@ -32,7 +39,7 @@ afterEach(async () => {
 });
 
 /** A runtime of alice's, shared with carol who only reads: `notes` and `other`. */
-async function start(files: Record<string, string>) {
+async function start(files: Record<string, string>, more: object[] = []) {
   const h = localHost(newCatalog([application], FRAGMENTS), {});
   close = () => h.close();
   await h.login("alice");
@@ -40,7 +47,7 @@ async function start(files: Record<string, string>) {
     id: RT,
     owner: "alice",
     application: application.id,
-    mounts: ["notes", "other"],
+    mounts: ["notes", "other", ...more],
   });
   await h.api("runtime", RT, "share", "carol", "viewer");
   const run = async (command: { id: string }, args: object = {}, user = "alice"): Promise<Json> => {
@@ -104,7 +111,7 @@ test("two folders are compared with the right one as the base; what is no folder
   expect(said(two.files)).toEqual({ "a.txt": "changed changed/same", "new.txt": "new new/same" });
   for (const uri of [`${N}/none`, `${N}/mine/a.txt`, "resource://nowhere"])
     await expect(run(CompareFolders, { left: uri, right: `${N}/base` })).rejects.toThrow(
-      `${uri} is not a folder`,
+      `${shownPath(uri)} is not a folder`,
     );
 });
 
@@ -161,4 +168,39 @@ test("a file or a folder hidden from the caller is not told of", async () => {
   expect(said(files)).toEqual({ "a.txt": "changed changed/same" });
   for (const command of [CompareFolders, ShowFolders])
     await expect(run(command, folders, "carol")).rejects.toThrow(/theirs/);
+});
+
+test("the folder to compare with is chosen from a list, or typed as the explorer shows it", async () => {
+  const { h, run } = await start(THREE, [
+    { name: "far", mountPoint: "far-files", title: "Far Files" },
+  ]);
+  await run(WriteFile, { uri: "resource://far-files/mine/a.txt", text: "A" });
+  await run(ShowWorkbench);
+  const tab = new Subscriber("alice", await h.connectWith(await h.login("alice"), RT));
+  const view = dialogsView("alice");
+  const dialog = () => (tab.model(view) as Json)?.dialog;
+  const answer = (values: object) =>
+    tab.act(view, "answer", { id: dialog().id, choice: "ok", values });
+  const asked = run(CompareWith, { uri: `${N}/mine` });
+  await tab.until(() => !!dialog());
+  const [listed] = dialog().inputs;
+  // the same folder elsewhere, what is beside it, then the storages
+  expect(listed.options.map((o: Json) => o.label)).toEqual([
+    "Far Files/mine",
+    "notes/base",
+    "other",
+    "Far Files",
+  ]);
+  expect(listed.value).toBe("resource://far-files/mine");
+  const first = dialog().id;
+  await answer({ listed: listed.value, other: "Far Files/none" });
+  await tab.until(() => dialog() && dialog().id !== first);
+  expect(dialog().problem).toBe("There is no folder /far-files/none");
+  await answer({ listed: listed.value, other: "Far Files/mine" });
+  const { surfaceId } = (await asked) as { surfaceId: string };
+  await tab.until(() => !!(tab.model(surfaceId) as Json)?.right);
+  expect(tab.model(surfaceId)).toMatchObject({
+    left: `${N}/mine`,
+    right: "resource://far-files/mine",
+  });
 });
