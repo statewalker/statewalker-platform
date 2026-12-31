@@ -4,7 +4,7 @@
 import { type Area, areaOf, letters, MAX_COLUMN, MAX_ROW } from "./excel/formula.js";
 
 /** The most rows, columns and letters one answer has. */
-const MOST = { rows: 500, columns: 100, letters: 60_000 };
+const MOST = { rows: 500, columns: 100, letters: 60_000, cell: 2000 };
 
 export interface NamedCells {
   /** The rows that hold something, in order, and their columns. */
@@ -13,7 +13,10 @@ export interface NamedCells {
   text(row: number, column: number): string;
 }
 
-const inTable = (text: string) => text.replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+const inTable = (text: string) =>
+  (text.length > MOST.cell ? `${text.slice(0, MOST.cell)}…` : text)
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, "<br>");
 
 /** The cells of `range` ("B2:F40"; all when absent) as Markdown, and where the rest begins;
  * undefined for a range that names no cells. */

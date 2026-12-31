@@ -61,10 +61,13 @@ export interface Formula {
 
 const NAME = "[\\p{L}_\\\\][\\p{L}\\p{N}_.\\\\?]*";
 const at = (pattern: string) => new RegExp(pattern, "uy");
+const ITEM =
+  '\\s*(?:"[^"]*(?:""[^"]*)*"|[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?|TRUE|FALSE|#[A-Z/0!?]+)\\s*';
 const PIECES = {
   text: at('"(?:[^"]|"")*"'),
   constant: at("#(?:REF!|N/A|NAME\\?|VALUE!|DIV/0!|NUM!|NULL!)"),
-  array: at('\\{(?:"(?:[^"]|"")*"|[^{}"])*\\}'),
+  // only constants, parted by commas and lines by semicolons
+  array: at(`\\{${ITEM}(?:[,;]${ITEM})*\\}`),
   sheet: at(`(?:'((?:[^']|'')+)'|(${NAME}))!`),
   cells: at(
     "\\$?[A-Za-z]{1,3}\\$?\\d{1,7}(?::\\$?[A-Za-z]{1,3}\\$?\\d{1,7})?(?![\\p{L}\\p{N}_.(!\\[\\\\?])|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}(?![\\p{L}\\p{N}_.(!\\[$])|\\$?\\d{1,7}:\\$?\\d{1,7}(?![\\p{L}\\p{N}_.(!])",
@@ -76,13 +79,38 @@ const PIECES = {
   space: at("\\s+"),
 };
 
-/** Functions that find their cells while they run. */
-const FINDS = /^(INDIRECT|OFFSET|INDEX|CHOOSE|GETPIVOTDATA|CELL)$/;
+/** Functions that find their cells while they run, or stretch a range to the size of another. */
+const FINDS = /^(SUMIF|AVERAGEIF|INDIRECT|OFFSET|INDEX|CHOOSE|GETPIVOTDATA|CELL)$/;
+
+/** Functions that take nothing, and how many arguments common others take: Excel opens no file with
+ * another count. */
+const NOTHING = /^(TODAY|NOW|RAND|PI|TRUE|FALSE|NA|ROW|COLUMN|SHEET|SHEETS)$/;
+const COUNTS = new Map<string, [number, number]>();
+for (const [names, least, most] of [
+  ["ABS INT SQRT LEN TRIM UPPER LOWER PROPER VALUE NOT YEAR MONTH DAY HOUR MINUTE SECOND", 1, 1],
+  ["ISBLANK ISNUMBER ISTEXT ISERROR ISNA COUNTBLANK TRANSPOSE EXP LN ROWS COLUMNS", 1, 1],
+  ["LEFT RIGHT WEEKDAY WEEKNUM TRUNC LOG", 1, 2],
+  ["ROUND ROUNDUP ROUNDDOWN MOD POWER COUNTIF IFERROR IFNA TEXT EDATE EOMONTH LARGE SMALL", 2, 2],
+  ["DAYS PERCENTILE QUARTILE CEILING FLOOR", 2, 2],
+  ["IF SUMIF AVERAGEIF MATCH FIND SEARCH RANK NETWORKDAYS WORKDAY", 2, 3],
+  ["MID DATE TIME DATEDIF", 3, 3],
+  ["VLOOKUP HLOOKUP SUBSTITUTE", 3, 4],
+  ["PMT FV PV", 3, 5],
+  ["XLOOKUP", 3, 6],
+  ["REPLACE", 4, 4],
+] as const)
+  for (const name of names.split(" ")) COUNTS.set(name, [least, most]);
+
+/** The longest text in a formula, and the longest formula read: Excel's own limit, with room for
+ * the longer names a file gives to functions. */
+const MAX_TEXT = 255;
+export const MAX_READ = 32_768;
 
 /** The formula `text`, without its "=". */
 export function readFormula(text: string): Formula {
   const found: Formula = { cells: [], names: [], tables: [], functions: [], vague: false };
   const wrong = (why: string): Formula => ({ ...found, vague: true, wrong: why });
+  if (text.length > MAX_READ) return wrong("it is too long");
   let i = 0;
   const take = (kind: keyof typeof PIECES) => {
     const pattern = PIECES[kind];
@@ -91,57 +119,84 @@ export function readFormula(text: string): Formula {
     if (match) i = pattern.lastIndex;
     return match;
   };
-  /** What is open: a function's arguments, or a bracket alone. */
-  const open: ("f" | "(")[] = [];
+  /** What is open: a function's arguments, or a bracket alone, which has no name. */
+  const open: { name?: string; count: number }[] = [];
   let value = true;
+  /** Whether what stands before names cells, and what comes must: a space takes what both have. */
+  let cells = false;
+  let must = false;
   while (i < text.length) {
-    const from = i;
     const spaced = !!take("space");
     if (i >= text.length) break;
     const c = text[i] as string;
     if (c === ")") {
       const what = open.pop();
-      if (!what || (value && what !== "f")) return wrong("a bracket too many, or an empty one");
+      if (!what || must || (value && what.name === undefined))
+        return wrong("a bracket too many, or an empty one");
+      if (what.name !== undefined) {
+        const none = value && !what.count;
+        const count = none ? 0 : what.count + 1;
+        const [least, most] = COUNTS.get(what.name) ?? [NOTHING.test(what.name) ? 0 : 1, 255];
+        if (count < least || count > most) return wrong(`${what.name} takes other arguments`);
+      }
       i++;
       value = false;
+      cells = what.name === undefined;
     } else if (c === ",") {
-      if (!open.length || (value && open.at(-1) !== "f")) return wrong("a comma out of place");
+      const last = open.at(-1);
+      if (!last || must || (value && last.name === undefined)) return wrong("a comma out of place");
+      last.count++;
       i++;
       value = true;
     } else if (!value) {
-      if (c === "%") i++;
-      else if (take("operator")) {
+      if (c === "%") {
+        i++;
+        cells = false;
+      } else if (take("operator")) {
         if (c === ":") found.vague = true;
         value = true;
-      }
-      // a space between two ranges takes what both have
-      else if (spaced && i > from && /[\p{L}_$'\\(]/u.test(c)) value = true;
-      else return wrong(c === ";" ? "arguments are parted by commas" : `"${c}" out of place`);
-    } else if (c === "+" || c === "-") i++;
+      } else if (spaced && cells && /[\p{L}\d_$'\\(]/u.test(c)) {
+        value = true;
+        must = true;
+      } else return wrong(c === ";" ? "arguments are parted by commas" : `"${c}" out of place`);
+    } else if (!must && (c === "+" || c === "-")) i++;
     else if (c === "(") {
-      open.push("(");
+      open.push({ count: 0 });
+      must = false;
       i++;
-    } else if (take("text") || take("constant") || take("array")) value = false;
-    else {
+    } else if (!must && (c === '"' || c === "#" || c === "{")) {
+      const said = take("text");
+      if (said && said[0].length > MAX_TEXT + 2) return wrong(`a text of over ${MAX_TEXT} letters`);
+      if (!said && !take("constant") && !take("array"))
+        return wrong(c === "{" ? "only constants stand in { }" : `"${c}" out of place`);
+      value = cells = false;
+    } else {
       const named = take("sheet");
       const sheet = named ? (named[1]?.replaceAll("''", "'") ?? named[2]) : undefined;
       const start = i;
-      const cells = take("cells");
-      const area = cells && areaOf(cells[0]);
-      if (area) found.cells.push({ ...(sheet ? { sheet } : {}), area, from: start, to: i });
-      else {
+      const area = areaOf(take("cells")?.[0] ?? "");
+      if (area) {
+        found.cells.push({ ...(sheet ? { sheet } : {}), area, from: start, to: i });
+        cells = true;
+      } else {
         i = start;
-        const call = !sheet && take("function");
+        const call = !sheet && !must && take("function");
         if (call) {
-          found.functions.push({ name: (call[1] as string).toUpperCase(), from: start });
-          if (FINDS.test((call[1] as string).toUpperCase())) found.vague = true;
-          open.push("f");
+          const name = (call[1] as string).toUpperCase();
+          found.functions.push({ name, from: start });
+          if (FINDS.test(name)) found.vague = true;
+          open.push({ name: name.replace(/^(_XLFN\.|_XLWS\.)+/, ""), count: 0 });
           continue;
         }
-        if (!(sheet ? take("constant") : take("number"))) {
+        cells = false;
+        if (must || !(sheet ? take("constant") : take("number"))) {
           const name = take("name")?.[0];
-          if (!name) return wrong(c === "@" ? "@" : `"${c}" out of place`);
+          if (!name) return wrong(`"${c}" out of place`);
+          cells = !/^(TRUE|FALSE)$/i.test(name);
+          if (must && !cells) return wrong(`"${name}" out of place`);
           if (text[i] === "[") {
+            if (text[i + 1] === "@")
+              return wrong("a cell of the same row is written Table[[#This Row],[Column]]");
             // a table's cells: its brackets hold others, and ' makes the next letter plain
             let depth = 0;
             do {
@@ -152,10 +207,10 @@ export function readFormula(text: string): Formula {
             } while (depth && i < text.length);
             if (depth) return wrong("a bracket that does not close");
             found.tables.push(name);
-          } else if (!/^(TRUE|FALSE)$/i.test(name)) found.names.push(name);
+          } else if (cells) found.names.push(name);
         }
       }
-      value = false;
+      value = must = false;
     }
   }
   if (open.length) return wrong("a bracket that does not close");
@@ -189,7 +244,7 @@ export function shifted(text: string, rows: number, columns: number): string {
 
 /** Functions Excel got after the format was made: a file names them so. */
 const LATER = new Set(
-  "CONCAT IFNA IFS MAXIFS MINIFS SWITCH TEXTJOIN XLOOKUP XMATCH DAYS NUMBERVALUE ISFORMULA FORMULATEXT SHEET SHEETS XOR ARABIC BASE DECIMAL PDURATION RRI UNICHAR UNICODE ENCODEURL TEXTBEFORE TEXTAFTER ACOT ACOTH COT COTH CSC CSCH SEC SECH COMBINA PERMUTATIONA GAMMA GAUSS PHI MUNIT ISOWEEKNUM BITAND BITOR BITXOR BITLSHIFT BITRSHIFT".split(
+  "CONCAT IFNA IFS MAXIFS MINIFS SWITCH TEXTJOIN XLOOKUP XMATCH DAYS NUMBERVALUE ISFORMULA FORMULATEXT SHEET SHEETS XOR ARABIC BASE DECIMAL PDURATION RRI UNICHAR UNICODE ENCODEURL TEXTBEFORE TEXTAFTER ACOT ACOTH COT COTH CSC CSCH SEC SECH COMBINA PERMUTATIONA GAMMA GAUSS PHI MUNIT ISOWEEKNUM BITAND BITOR BITXOR BITLSHIFT BITRSHIFT AGGREGATE ARRAYTOTEXT VALUETOTEXT FILTERXML IMTAN IMSEC IMCSC IMCOT IMSINH IMCOSH IMSECH IMCSCH".split(
     " ",
   ),
 );

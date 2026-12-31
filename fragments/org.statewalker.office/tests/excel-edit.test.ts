@@ -282,6 +282,13 @@ test("what cannot be changed is refused, with the reason", () => {
     ['=WEBSERVICE("https://a.b?"&B2)', "outside of the file"],
     ["=cmd|'/c calc'!A0", "out of place"],
     ["=[1]Sheet1!A1", "out of place"],
+    ["=T[@P]*2", "[#This Row]"],
+    ["={SUM(A1:A2)}", "only constants"],
+    ['="Total " A2', "out of place"],
+    ["=5 A2", "out of place"],
+    ["=IF()", "IF takes other arguments"],
+    ["=ROUND(A2)", "ROUND takes other arguments"],
+    [`="${"a".repeat(256)}"`, "255 letters"],
   ] as const)
     expect(no(set({ B2: formula })), formula).toContain(why);
 });
@@ -297,7 +304,9 @@ test("formulas are read as Excel writes them", () => {
     'VLOOKUP(A1,{1,"a}";2,"b"},2,FALSE)',
     "T[[#Headers],[a']b]]",
     "1.5E+3+.5",
-    "TODAY()",
+    "TODAY()+ROUND(A1,2)+IF(A1,,)",
+    "{1,-2.5;TRUE,#N/A}",
+    "A:A 2:2",
     "LOG10(TAX)",
     "#REF!+#N/A",
   ])
@@ -310,4 +319,69 @@ test("formulas are read as Excel writes them", () => {
     'B3+$A3+B$1+$A$1+"A1"+S!C4:D5+E:E+7:7',
   );
   expect(shifted("A1", -1, 0)).toBe("#REF!");
+});
+
+test("a file made to harm its reader is refused, or read in time", () => {
+  const start = performance.now();
+  expect(readFormula(`{${'"'.repeat(5000)}`).wrong).toBeDefined();
+  expect(readFormula(`{${'"'.repeat(5001)}}`).wrong).toBeDefined();
+  const damaged = (budget: string) =>
+    expect(() => editExcel(workbook({ budget }), [set({ A1: 1 })])).toThrow("damaged");
+  damaged('<row r="9999999"><c><v>1</v></c></row>');
+  damaged(`<row r="1">${"<c/>".repeat(16_400)}</row>`);
+  damaged('<row r="1"><c r="XFE1"/></row>');
+  const long = `<row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="0">${"A1+".repeat(20_000)}1</f></c></row><row r="2"><c r="A2"><f t="shared" si="0"/></c></row>`;
+  expect(() => cells(workbook({ budget: long }))).toThrow("damaged");
+  const types = `<Types>${'<Override x="y"'.repeat(1)}${' PartName="/a"'.repeat(40_000)}`;
+  editExcel(workbook({ more: { "[Content_Types].xml": `${types}<a/></Types>` } }), [
+    set({ D4: 1 }),
+  ]);
+  expect(performance.now() - start).toBeLessThan(5000);
+});
+
+test("attributes in single quotes are read, and written once", () => {
+  const { bytes } = editExcel(
+    workbook({
+      budget: "<row r='1'><c r='A1' s = '1'><v>46143</v></c><c r='C1'><v>3</v></c></row>",
+    }),
+    [set({ B1: 2 })],
+  );
+  expect(partOf(bytes, "xl/worksheets/sheet1.xml")).toContain(
+    '<row r="1"><c r="A1" s="1"><v>46143</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row>',
+  );
+});
+
+test("a range stretched by SUMIF counts, and formulas are always worked out again", () => {
+  const given = workbook({
+    budget:
+      '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>10</v></c><c r="C1"><f>SUMIF(A1:A2,1,B1)</f><v>30</v></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>20</v></c></row>',
+  });
+  const { bytes, stale } = editExcel(given, [set({ B2: 500 })]);
+  expect(stale).toBe(1);
+  expect(partOf(bytes, "xl/worksheets/sheet1.xml")).not.toContain("<v>30</v>");
+  const other = editExcel(workbook(), [set({ Z99: 1 })]);
+  expect(other.stale).toBeUndefined();
+  expect(partOf(other.bytes, "xl/workbook.xml")).toContain("fullCalcOnLoad");
+});
+
+test("added rows look as the row above, also where columns have a look, on long sheets too", () => {
+  const rows = Array.from(
+    { length: 130_000 },
+    (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="2"><v>1</v></c></row>`,
+  );
+  const given = workbook({ budget: rows.join("") });
+  const parts = unzipSync(given);
+  const sheet = strFromU8(parts["xl/worksheets/sheet1.xml"] as Uint8Array);
+  parts["xl/worksheets/sheet1.xml"] = strToU8(
+    sheet.replace("<sheetData>", '<cols><col min="1" max="1" style="0"/></cols><sheetData>'),
+  );
+  const { bytes } = editExcel(zipSync(parts), [{ do: "add-rows", rows: [[0.5]] }]);
+  expect(partOf(bytes, "xl/worksheets/sheet1.xml")).toContain(
+    '<c r="A130001" s="2"><v>0.5</v></c>',
+  );
+}, 30_000);
+
+test("only the sign before = is a sign", () => {
+  const { bytes } = editExcel(workbook(), [set({ F1: "'90s music", G1: "'=x" })]);
+  expect(cells(bytes, undefined, "F1:G1")).toContain("| '90s music | =x |");
 });

@@ -24,6 +24,7 @@ import {
   areaOf,
   contains,
   MAX_COLUMN,
+  MAX_READ,
   MAX_ROW,
   nameOf,
   oneCell,
@@ -91,7 +92,8 @@ export class Sheet {
     this.#read(file.text(part));
   }
 
-  #read(xml: string): void {
+  #read(given: string): void {
+    const xml = quoted(given);
     this.xml = xml;
     const root = treeOf(xml, this.#file.tick);
     this.root = root;
@@ -110,13 +112,18 @@ export class Sheet {
       if (r.name !== `${p}row`) continue;
       const named = Number(attr(xml, r, "r"));
       row = named || row + 1;
+      if (!(row <= MAX_ROW)) throw new Unreadable("damaged");
       if (!named) say(r, String(row));
       const cells = new Map<number, El>();
       let column = -1;
       for (const c of r.kids) {
         if (c.name !== `${p}c`) continue;
-        const area = areaOf(attr(xml, c, "r") ?? "");
+        const name = attr(xml, c, "r");
+        const area = areaOf(name ?? "");
+        // one outside of what a sheet holds
+        if (name && !area) throw new Unreadable("damaged");
         column = area?.column ?? column + 1;
+        if (column > MAX_COLUMN) throw new Unreadable("damaged");
         if (!area) say(c, nameOf(row, column));
         cells.set(column, c);
         const f = kid(c, `${p}f`);
@@ -199,6 +206,21 @@ export class Sheet {
   }
 }
 
+/** The text of a part, its attributes in double quotes with nothing around their "=": other ones are
+ * XML too, which no Office program writes. */
+function quoted(xml: string): string {
+  if (!/=\s*'|\s=/.test(xml)) return xml;
+  return xml.replace(/<[^<>!?]*>/g, (tag) =>
+    /=\s*'|\s=/.test(tag)
+      ? tag.replace(
+          /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+          (_, name: string, double?: string, single = "") =>
+            `${name}="${double ?? single.replaceAll('"', "&quot;")}"`,
+        )
+      : tag,
+  );
+}
+
 interface Written {
   sheet: Sheet;
   row: number;
@@ -259,6 +281,8 @@ export class Workbook {
     const own = decode(sheet.xml.slice(f.inner, f.close));
     if (own) return own;
     const master = this.#master(sheet, f);
+    if (master && master.text.length > MAX_READ) throw new Unreadable("damaged");
+    this.file.tick();
     return master && shifted(master.text, row - master.row, column - master.column);
   }
 
@@ -331,7 +355,10 @@ export class Workbook {
     const line = sheet.rows.get(row)?.el;
     if (line && /^(1|true)$/.test(attr(xml, line, "customFormat") ?? ""))
       return Number(attr(xml, line, "s") ?? 0);
-    for (const col of (root && kid(root, `${prefix}cols`)?.kids) ?? []) {
+    const columns = (root && kid(root, `${prefix}cols`)?.kids) ?? [];
+    // each names one column at least
+    if (columns.length > MAX_COLUMN + 1) throw new Unreadable("damaged");
+    for (const col of columns) {
       const [min, max] = [Number(attr(xml, col, "min")), Number(attr(xml, col, "max"))];
       if (column + 1 >= min && column + 1 <= max) {
         const style = attr(xml, col, "style");
@@ -397,7 +424,7 @@ export class Workbook {
       // in a cell for text Excel would show the formula itself
       return { formula, style: now.text ? (this.#restyle(style, 0) ?? style) : style };
     }
-    const text = value.replace(/^'/, "");
+    const text = value.replace(/^'(?==)/, "");
     if (text.length > MAX_CELL) throw cannot(edit, `a text of more than ${MAX_CELL} letters`);
     const as = text === value && !now.text ? this.#number(text, now, number) : undefined;
     if (as) {
@@ -460,7 +487,8 @@ export class Workbook {
     return undefined;
   }
 
-  /** Sets one cell. `style` for a cell that has none of its own. */
+  /** Sets one cell. `style` for one that is not there yet; without, it takes its row's or its
+   * column's. */
   set(
     sheet: Sheet,
     row: number,
@@ -469,6 +497,7 @@ export class Workbook {
     edit: number,
     style?: number,
   ): void {
+    this.file.tick();
     if (row > MAX_ROW || column > MAX_COLUMN) throw new NotEdited("no-cell", { edit });
     if (sheet.locked) throw cannot(edit, `the protected sheet "${sheet.name}"`);
     const name = nameOf(row, column);
@@ -487,7 +516,8 @@ export class Workbook {
     const el = sheet.cell(row, column);
     const v = el && kid(el, `${sheet.prefix}v`);
     const number = !!v && /^n?$/.test(attr(sheet.xml, el, "t") ?? "");
-    const own = this.styleOf(sheet, row, column) ?? style;
+    const there = el || sheet.made.get(row)?.has(column);
+    const own = (there ? undefined : style) ?? this.styleOf(sheet, row, column);
     sheet.put(row, column, this.#cellOf(value, own, number, edit));
   }
 
@@ -507,7 +537,10 @@ export class Workbook {
       if (formula && !table && readFormula(formula.slice(1)).cells.some(over))
         throw cannot(edit, totals);
     }
-    const first = Math.min(...rows.map((row) => sheet.filled(row)[0] as number));
+    const first = rows.reduce(
+      (least, row) => Math.min(least, sheet.filled(row)[0] as number),
+      MAX_COLUMN,
+    );
     return {
       row: last + 1,
       column: table?.area.column ?? first,
@@ -591,7 +624,7 @@ export class Workbook {
   }
 
   /** The formulas of the file whose results the new cells may change. */
-  #stale(): Written[] {
+  #stale(): { stale: Written[]; any: boolean } {
     const left: Written[] = [];
     for (const sheet of this.sheets) {
       if (!sheet.xml.includes(`<${sheet.prefix}f`)) continue;
@@ -656,7 +689,7 @@ export class Workbook {
       if (next.length === rest.length) break;
       rest = next;
     }
-    return stale;
+    return { stale, any: left.length > 0 };
   }
 
   // ---- writing ---------------------------------------------------------------------------------
@@ -754,7 +787,7 @@ export class Workbook {
 
   /** The file with the new cells, and how many formulas lost their results. */
   write(): { bytes: Uint8Array; stale: number } {
-    const stale = this.#stale();
+    const { stale, any } = this.#stale();
     let formulas = stale.length;
     let gone = false;
     const results = new Map<Sheet, Set<El>>();
@@ -790,15 +823,15 @@ export class Workbook {
       // the table and its filter: the first of the two is the table
       this.file.write(
         part,
-        xml.replace(
-          /(<(?:\w+:)?(?:table|autoFilter)\s[^<>]*?ref="[A-Z]+\d+:[A-Z]+)\d+"/g,
-          `$1${lastRow}"`,
+        xml.replace(/<(?:\w+:)?(?:table|autoFilter)\s[^<>]*>/g, (tag) =>
+          tag.replace(/(\sref="[A-Z]+\d+:[A-Z]+)\d+"/, `$1${lastRow}"`),
         ),
       );
     }
     // the order they were worked out in names cells that have no formula any more
     if (gone) this.file.drop("xl/calcChain.xml");
-    if (formulas) this.#again();
+    // also where none seems to depend on what changed
+    if (formulas || any) this.#again();
     return { bytes: this.file.bytes(), stale: formulas };
   }
 

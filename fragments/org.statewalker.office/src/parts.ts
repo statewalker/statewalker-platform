@@ -125,14 +125,20 @@ export class OfficeFile {
     if (!this.has(name)) return;
     this.#made.delete(name);
     this.#gone.add(name);
-    const file = name.slice(name.lastIndexOf("/") + 1).replace(/\./g, "\\.");
+    const file = name.slice(name.lastIndexOf("/") + 1);
     const rels = relsOf(this.main);
     for (const [part, tag] of [
-      [TYPES, new RegExp(`<Override\\s[^<>]*PartName="[^"<>]*/${file}"[^<>]*/>`, "g")],
-      [rels, new RegExp(`<Relationship\\s[^<>]*Target="(?:[^"<>]*/)?${file}"[^<>]*/>`, "g")],
+      [TYPES, /<Override\s[^<>]*\/>/g],
+      [rels, /<Relationship\s[^<>]*\/>/g],
     ] as const) {
       const text = this.text(part);
-      if (text) this.write(part, text.replace(tag, ""));
+      if (text)
+        this.write(
+          part,
+          text.replace(tag, (all) =>
+            all.includes(`/${file}"`) || all.includes(`"${file}"`) ? "" : all,
+          ),
+        );
     }
   }
 

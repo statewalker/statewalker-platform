@@ -57,8 +57,14 @@ test("the file keeps its encoding", () => {
   expect([...run(wide, [set("B1", "ö")]).bytes]).toEqual([0xff, 0xfe, 0xe4, 0, 0x2c, 0, 0xf6, 0]);
   const old = Uint8Array.from([0xe4, 0x2c, 0x62]);
   expect([...run(old, [set("B1", "ö€")]).bytes]).toEqual([0xe4, 0x2c, 0xf6, 0x80]);
-  // a letter it has none for
-  expect(run(old, [set("B1", "я")]).text).toBe("\ufeffä,я");
+  // a letter it has none for: nobody knows which encoding it is
+  expect(() => run(old, [set("B1", "я")])).toThrow("cannot-change");
+});
+
+test("what parts the fields stays what it was", () => {
+  const tabs = "City, Country\tPop\nParis, France\t2\n";
+  expect(run(tabs, [set("B2", 3)], "a.tsv").text).toBe("City, Country\tPop\nParis, France\t3\n");
+  expect(run("name,b\n1,2\n", [set("A1", "x; y; z")]).text).toBe('"x; y; z",b\n1,2\n');
 });
 
 test("what a CSV file cannot hold is refused", () => {

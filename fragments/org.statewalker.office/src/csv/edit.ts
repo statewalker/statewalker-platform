@@ -12,7 +12,7 @@ import { type NamedCells, rowsShown } from "../table.js";
 const cannot = (edit: number, what: string) => new NotEdited("cannot-change", { edit, what });
 
 /** The file's text, and how it is written back. */
-function textOf(bytes: Uint8Array): { text: string; encode(text: string): Uint8Array } {
+function textOf(bytes: Uint8Array): { text: string; encode(text: string): Uint8Array | undefined } {
   if (bytes.length > MAX_FILE) throw new Unreadable("too-large");
   const text = decodeText(bytes);
   const [a, b, c] = bytes;
@@ -39,7 +39,8 @@ function textOf(bytes: Uint8Array): { text: string; encode(text: string): Uint8A
   } catch {
     if (bytes.includes(0)) throw new Unreadable("not-text");
   }
-  // Windows-1252, a byte a letter; a letter it has none for makes the file UTF-8, with its mark
+  // read as Windows-1252, a byte a letter. It may be another of its kind (1251 for Russian): its bytes
+  // are written back as they are, and a letter that is none of its own has no byte to be written as
   const known = new Map(
     [...new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, i) => i))].map(
       (letter, i) => [letter, i],
@@ -51,7 +52,7 @@ function textOf(bytes: Uint8Array): { text: string; encode(text: string): Uint8A
       const made = new Uint8Array(next.length);
       for (let i = 0; i < next.length; i++) {
         const byte = known.get(next[i] as string);
-        if (byte === undefined) return new TextEncoder().encode(`\ufeff${next}`);
+        if (byte === undefined) return undefined;
         made[i] = byte;
       }
       return made;
@@ -90,8 +91,9 @@ function rawRows(text: string, separator: string): { fields: string[]; end: stri
 
 const separatorFor = (name: string, text: string) => {
   const found = separatorOf(text);
+  const first = /^[^\r\n]*/.exec(text)?.[0] ?? "";
   // one column says nothing of what parts them
-  return /\.tsv$/i.test(name) && !text.split(/[\r\n]/, 1)[0]?.includes(found) ? "\t" : found;
+  return /\.tsv$/i.test(name) && (first.includes("\t") || !first.includes(found)) ? "\t" : found;
 };
 
 export function editCsv(
@@ -104,7 +106,7 @@ export function editCsv(
   const rows = rawRows(text, separator);
   const line = rows[0]?.end || "\n";
   const plain = (field: string) => parseCsv(field, separator)[0]?.[0] ?? "";
-  const written = (value: CellValue, edit: number, old = "") => {
+  const written = (value: CellValue, edit: number, row: number, old = "") => {
     const said = typeof value === "boolean" ? String(value).toUpperCase() : String(value);
     if (typeof value === "string" && /^=./s.test(value))
       throw cannot(edit, "a CSV file, which holds no formulas");
@@ -112,7 +114,11 @@ export function editCsv(
     // what a spreadsheet would run as a formula is not brought in as text either
     if (/^\s*=/.test(words)) throw cannot(edit, "a CSV file, which holds no formulas");
     const quoted =
-      old.startsWith('"') || /["\r\n]|^\s|\s$/.test(words) || words.includes(separator);
+      old.startsWith('"') ||
+      /["\r\n]|^\s|\s$/.test(words) ||
+      words.includes(separator) ||
+      // the first line tells what parts the fields: nothing else in it may seem to
+      (row === 1 && /[,;\t|]/.test(words));
     return quoted ? `"${words.replaceAll('"', '""')}"` : words;
   };
   const places: ChangedPlace[] = [];
@@ -127,7 +133,7 @@ export function editCsv(
       const from = rows.length + 1;
       const width = Math.max(1, rows[0]?.fields.length ?? 1);
       for (const row of edit.rows) {
-        const fields = row.map((value) => written(value, n));
+        const fields = row.map((value) => written(value, n, rows.length + 1));
         while (fields.length < width) fields.push("");
         rows.push({ fields, end: line });
       }
@@ -149,13 +155,19 @@ export function editCsv(
       const old = fields[column] ?? "";
       while (fields.length <= column) fields.push("");
       const before = plain(old);
-      fields[column] = written(value, n, old);
+      fields[column] = written(value, n, row, old);
       const after = plain(fields[column] as string);
       if (before !== after) places.push({ edit: n, where: nameOf(row, column), before, after });
     }
   }
   const next = rows.map(({ fields, end }) => fields.join(separator) + end).join("");
-  return { bytes: encode(next), places, left: [] };
+  const made = encode(next);
+  if (!made)
+    throw cannot(
+      1,
+      "a CSV file in an older encoding, which has no such letters: save it as UTF-8 first",
+    );
+  return { bytes: made, places, left: [] };
 }
 
 /** The cells of a CSV file by their names. */
