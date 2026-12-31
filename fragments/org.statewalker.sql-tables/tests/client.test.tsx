@@ -11,8 +11,8 @@ import { unsavedEdits } from "@statewalker/core.shell.browser";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { chartOf } from "../client/chart.js";
 import { activate, start } from "../client/client.js";
 import { completes } from "../client/completion.js";
@@ -129,6 +129,9 @@ const write = (text: string) => {
   const view = editor();
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 };
+
+// what stays drawn would draw on when the test's page is gone
+afterEach(cleanup);
 
 test("activate registers the panel", () => {
   const component = vi.fn();
