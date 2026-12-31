@@ -45,5 +45,16 @@
   "view.review": "Посмотреть",
   "view.rollback": "Вернуть прежнюю версию",
   "view.search": "Искать в репозиториях",
-  "views.fragments": "Фрагменты"
+  "views.fragments": "Фрагменты",
+  "view.repositories": "Репозитории",
+  "view.folder": "Выбрать папку…",
+  "view.new": "Создать…",
+  "view.own.show": "Показать",
+  "view.own.hide": "Скрыть",
+  "offer.own": "входит в приложение",
+  "add.address": "Введите адрес репозитория git (https://…) или выберите папку этого рабочего пространства.",
+  "add.no-folder": "В этом рабочем пространстве ещё нет папок.",
+  "add.folder.title": "Добавить репозиторий фрагментов",
+  "add.folder.label": "Папка",
+  "add.folder.help": "Репозиторий git или папка, в которой лежат репозитории git или их архивы (bundle)."
 }

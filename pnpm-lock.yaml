@@ -2413,6 +2413,9 @@ importers:
       '@statewalker/system.fragments':
         specifier: workspace:^
         version: link:../system.fragments
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-builder':
         specifier: 'catalog:'
         version: 0.5.1
@@ -2465,9 +2468,6 @@ importers:
       '@statewalker/system.s3':
         specifier: workspace:^
         version: link:../system.s3
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
