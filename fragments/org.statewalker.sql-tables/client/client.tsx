@@ -3,15 +3,21 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { lazy, Suspense } from "react";
-import { SQL_PANEL } from "../src/api.js";
+import { SQL_PANEL, SQL_RESULT } from "../src/api.js";
 import { setPage } from "./page.js";
 
 const Panel = lazy(() => import("./panel.js"));
+const Result = lazy(() => import("./result.js"));
 
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(SQL_PANEL, (props: ComponentProps) => (
     <Suspense fallback={null}>
       <Panel {...props} />
+    </Suspense>
+  ));
+  renderer.component?.(SQL_RESULT, (props: ComponentProps) => (
+    <Suspense fallback={null}>
+      <Result {...props} />
     </Suspense>
   ));
 }

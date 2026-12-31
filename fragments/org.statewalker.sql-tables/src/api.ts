@@ -8,6 +8,8 @@ const { command, adapter, key } = declare(ID);
 /** The component of the view, drawn by the client half. */
 export const SQL_PANEL = "SqlPanel";
 export const SQL_TYPE = key("query");
+/** The component of what a query answered, wherever a call of it shows its answer. */
+export const SQL_RESULT = "SqlResult";
 
 /** The most rows an answer has, in the page and of a command. */
 export const MAX_ROWS = 10_000;
@@ -23,6 +25,9 @@ export const MAX_SECONDS = 120;
 /** The most files a question names, and the most tables a database's file has. */
 export const MAX_FILES = 10;
 export const MAX_TABLES = 50;
+/** The most databases that are listed, and the most files beside them. */
+export const MAX_DATABASES = 50;
+export const MAX_LISTED = 200;
 /** The most bytes of an answer that a command saves as a file. */
 export const MAX_SAVED = 30_000_000;
 
@@ -66,6 +71,7 @@ const AnswerSchema = s.object({
   rows: s.array(s.array(s.json<unknown>({}))),
   more: s.boolean(),
   took: s.integer(),
+  sql: s.optional(s.string({ description: "The query, when a .sql file held it" })),
 });
 export type SqlAnswer = Infer<typeof AnswerSchema>;
 
@@ -146,10 +152,22 @@ const Seconds = s.optional(
 export const QuerySql = command("query", {
   title: "Query Files with SQL",
   description:
-    "Runs a SQL query (DuckDB's SQL) over data files as tables: CSV, TSV, Parquet, JSON, Arrow, Excel tabs, several together. It reads those files alone and changes nothing. Ask for the tables first to know their columns.",
+    "Runs a SQL query (DuckDB's SQL) over data files as tables: CSV, TSV, Parquet, JSON, Arrow, Excel tabs, several together. It reads those files alone and changes nothing. org.statewalker.sql-tables/databases finds the files, org.statewalker.sql-tables/tables tells their columns.",
   categories: ["Files"],
-  keywords: ["sql", "duckdb", "csv", "parquet", "excel", "table", "query", "join"],
+  keywords: [
+    "sql",
+    "duckdb",
+    "csv",
+    "parquet",
+    "excel",
+    "table",
+    "query",
+    "join",
+    "sum",
+    "average",
+  ],
   access: "read",
+  embed: "at-once",
   expose: ["agent", "mcp"],
   input: s.strict({
     files: Files,
@@ -277,6 +295,50 @@ export const ChangeDatabase = command("change", {
     ),
     "too-many": TooMany,
   },
+});
+
+/** The databases of the projects, and the data files that are in none. */
+export const ListDatabases = command("databases", {
+  title: "Databases and Data Files",
+  description:
+    "Finds what can be asked in SQL (org.statewalker.sql-tables/query): the databases of files (.database.json) with their tables, and the data files that are in none of them (CSV, TSV, Parquet, JSON lines, Arrow, Excel).",
+  categories: ["Files"],
+  keywords: ["sql", "find", "database", "tables", "data", "csv", "excel", "parquet", "schema"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    under: s.optional(
+      s.string({
+        pattern: /^resource:\/\/[^/]+/,
+        description:
+          "A project's or a folder's resource URI, to look there only; everywhere when absent",
+      }),
+    ),
+  }),
+  output: s.object({
+    databases: s.array(
+      s.object({
+        uri: s.string({
+          description: "What org.statewalker.sql-tables/query takes among its files",
+        }),
+        tables: s.array(
+          s.object({
+            name: s.string(),
+            file: s.nullable(s.string(), {
+              description: "The URI of the file it is of; null when you may not read that file",
+            }),
+            tab: s.optional(s.string({ description: "The tab of an Excel file" })),
+          }),
+        ),
+        problem: s.optional(s.string({ description: "Why it is no database" })),
+      }),
+    ),
+    files: s.array(s.string(), {
+      description:
+        "The URIs of the data files in no database, .json files aside, which are most often something else",
+    }),
+    more: s.boolean({ description: "There are others: look under a folder" }),
+  }),
 });
 
 /** The tables of files: their columns and how many rows they have. */

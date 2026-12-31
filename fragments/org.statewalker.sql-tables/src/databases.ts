@@ -14,10 +14,10 @@ import {
   FileContent,
   type FileMove,
   FileMoves,
-  FindFiles,
   ReadFile,
   WriteFile,
 } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
 import { ChangeDatabase, MAX_TABLES, MakeDatabase } from "./api.js";
 import { isDatabase, nameIn } from "./engine/kinds.js";
 import { sheetsOf } from "./engine/sheets.js";
@@ -143,7 +143,7 @@ const moved = new WeakMap<Workspace, Map<string | undefined, FileMove[]>>();
 
 /** Writes where the files are now into the databases that name them, those the mover may write. */
 async function follow(ctx: Ctx, moves: readonly FileMove[]): Promise<void> {
-  const { projects } = await ctx.runtime.run(FindFiles, {});
+  const projects = await projectPaths(ctx);
   const all = projects.flatMap(({ uri, paths }) =>
     paths.filter(isDatabase).map((path) => childUri(uri, path)),
   );

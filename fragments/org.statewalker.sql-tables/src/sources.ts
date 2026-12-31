@@ -6,7 +6,7 @@
 import { Access, type Ctx, childUri, plainUri } from "@statewalker/core.sdk";
 import { FileContent } from "@statewalker/system.files/api";
 import { MAX_TABLES } from "./api.js";
-import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
+import { DATABASE, isDatabase, isDataFile, isQuery, nameIn } from "./engine/kinds.js";
 import type { Wanted } from "./engine/sheets.js";
 import { Refused } from "./refused.js";
 
@@ -120,10 +120,6 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
-const isData = (name: string) =>
-  ["csv", "parquet", "xlsx", "arrow"].includes(kindOf(name) ?? "") ||
-  /\.(ndjson|jsonl)$/i.test(name);
-
 /** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
 export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
   const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
@@ -132,7 +128,7 @@ export function mayBeAsked(uri: string, other: string, database: boolean): boole
     other.slice(0, other.lastIndexOf("/") + 1) === folder &&
     !name.startsWith(".") &&
     // data files count where there is no database
-    (isDatabase(name) || (!database && isData(name)))
+    (isDatabase(name) || (!database && isDataFile(name)))
   );
 }
 
@@ -150,8 +146,7 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const data = its.filter((f) => isData(f.name));
-  return { sources: data.slice(0, MAX_TABLES) };
+  return { sources: its.filter((f) => isDataFile(f.name)).slice(0, MAX_TABLES) };
 }
 
 /** The files that `uris` ask. */
