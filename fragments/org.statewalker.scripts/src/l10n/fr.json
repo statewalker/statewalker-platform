@@ -72,6 +72,8 @@
   "error.no-blob": "Aucun blob « {key} »",
   "error.bad-sql": "L’instruction a échoué : {reason}",
   "page.title": "Page",
+  "page.other": "{file} y répond actuellement : il s’arrête si vous choisissez celui-ci.",
+  "page.mark": "répond aux requêtes",
   "page.answers": "Il répond aux requêtes du projet : une Request entre, une Response sort",
   "page.open": "Ouvrir la page",
   "page.notbuilt": "Ce projet n’est pas encore construit. Sa page s’affiche ici ensuite.",

@@ -72,6 +72,8 @@
   "error.no-blob": "Kein Blob „{key}“",
   "error.bad-sql": "Die Anweisung ist fehlgeschlagen: {reason}",
   "page.title": "Seite",
+  "page.other": "Jetzt beantwortet sie {file}: Es hört damit auf, wenn Sie dieses wählen.",
+  "page.mark": "beantwortet Anfragen",
   "page.answers": "Es beantwortet die Anfragen des Projekts: Request hinein, Response heraus",
   "page.open": "Seite öffnen",
   "page.notbuilt": "Dieses Projekt ist noch nicht gebaut. Danach erscheint seine Seite hier.",

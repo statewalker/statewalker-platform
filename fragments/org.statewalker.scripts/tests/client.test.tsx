@@ -193,6 +193,12 @@ test("the project's page: a script made it, opened, and taken away; a request na
   expect(last()).toContain('"open"');
   fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
   expect(last()).toContain('"on":false');
+  // another answers: the list marks it, and choosing this one says what it takes over
+  document.body.innerHTML = "";
+  const [first] = model.scripts;
+  draw({ ...model, page: "b.ts", scripts: [first, { file: "b.ts", uri: `${SITE}/b.ts` }] });
+  expect(screen.getByText("answers requests").closest("button")?.textContent).toContain("b.ts");
+  expect(screen.getByText(/^b\.ts answers them now: it stops/)).toBeTruthy();
 });
 
 test("a script that makes a data file says which, how old it is, and that it failed since", () => {

@@ -60,7 +60,7 @@
   "visitors.help": "Kleinbuchstaben, Ziffern und -. Standard: {name}",
   "visitors.ok": "Speichern",
   "view.visitors": "Besucher…",
-  "view.everyone": "Offen für alle: {url}",
+  "view.everyone": "Offen für alle",
   "view.nobody": "Für Besucher geschlossen: {url}",
-  "view.link": "Offen für alle, die den Link haben: {url}"
+  "view.link": "Offen für alle, die den Link haben"
 }

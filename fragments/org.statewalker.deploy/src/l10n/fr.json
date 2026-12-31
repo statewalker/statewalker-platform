@@ -60,7 +60,7 @@
   "visitors.help": "Minuscules, chiffres et -. Par défaut {name}",
   "visitors.ok": "Enregistrer",
   "view.visitors": "Visiteurs…",
-  "view.everyone": "Ouvert à tout le monde : {url}",
+  "view.everyone": "Ouvert à tout le monde",
   "view.nobody": "Fermé aux visiteurs : {url}",
-  "view.link": "Ouvert à qui a le lien : {url}"
+  "view.link": "Ouvert à qui a le lien"
 }

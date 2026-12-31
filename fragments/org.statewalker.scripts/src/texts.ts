@@ -58,6 +58,8 @@ export const TEXTS = {
   "waiting.resume": "Unlock and run",
   "page.title": "Page",
   "page.answers": "It answers the project's requests: Request in, Response out",
+  "page.other": "{file} answers them now: it stops when you choose this one.",
+  "page.mark": "answers requests",
   "page.open": "Open the page",
   "page.notbuilt": "This project is not built yet. Its page shows here once it is.",
   "page.noscript":
