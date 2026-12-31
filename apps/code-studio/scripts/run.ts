@@ -194,11 +194,16 @@ async function runTests(page: Page) {
   if (now["tests/sum.test.ts"].at !== before["tests/sum.test.ts"].at)
     throw new Error("the edit ran a test file it does not reach");
   console.log(`   an edit of src/greet.ts ran tests/greet.test.ts alone, its failure in ${ms} ms`);
-  await page
+  const tab = page
     .locator(".dv-tab")
     .filter({ hasText: /^Tests$/ })
-    .first()
-    .click();
+    .first();
+  if (await tab.isVisible()) await tab.click();
+  else
+    await page
+      .locator("[data-rail]")
+      .and(page.getByRole("button", { name: "Tests", exact: true }))
+      .click();
   await page
     .locator('[data-panel^="tests-"]')
     .getByRole("button", { name: /tests\/greet\.test\.ts:6/ })
@@ -353,6 +358,14 @@ async function onThePage(page: Page, preview: string) {
   );
 }
 
+/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
+const beside = async (page: Page, title: string) => {
+  const icon = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
+  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
+};
+
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
   const run = commandOn(page);
@@ -364,6 +377,7 @@ const inUse = async (page: Page) => {
   await run("org.statewalker.preview/show", { project: "web" });
   await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
   await page.locator(".cm-content").first().waitFor();
+  await beside(page, "Preview");
   await page.waitForTimeout(2000);
 };
 
@@ -473,14 +487,28 @@ const notebooksShot = async (page: Page) => {
     await run("system.files/write", { uri: `${LAB}/${path}`, text });
   await run("org.statewalker.build/build", { project: "lab" });
   await run("org.statewalker.preview/show", { project: "lab" });
+  await beside(page, "Preview");
   await run("system.files/open", { uri: `${LAB}/index.md` });
   const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
   await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
   // a page with a form, and a cell that reads what its script keeps
   const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // the build that just ended loads the page again, over a form that is being filled
+  const kept = () =>
+    site
+      .locator("html")
+      .evaluate(() => fetch("/api/guests").then((r) => r.text()))
+      .catch(() => "");
+  for (let left = 10; left > 0 && !(await kept()).includes("Alice"); left--)
+    try {
+      // followed again, the link would load the page over the form
+      const name = site.getByPlaceholder("Your name");
+      if (!(await name.isVisible())) await toGuests(site);
+      await name.fill("Alice", { timeout: 5000 });
+      await site.getByRole("button", { name: "Sign" }).click({ timeout: 5000 });
+      await page.waitForTimeout(1000);
+    } catch {}
   await toGuests(site);
-  await site.getByPlaceholder("Your name").fill("Alice");
-  await site.getByRole("button", { name: "Sign" }).click();
   await site.getByText("1 signed: Alice.").waitFor({ timeout: 60_000 });
   await site.getByText("It is 12 °C in Paris.").waitFor({ timeout: 60_000 });
   await page.waitForTimeout(2000);
@@ -516,7 +544,7 @@ const fixShot = async (page: Page) => {
   await write("index.md", EXAMPLE.replace("typed: true });", "typed: true );"));
   await run("org.statewalker.build/build", { project: "rain" });
   await run("system.files/open", { uri: `${folder}/index.md` });
-  await run("org.statewalker.build/show", {});
+  await beside(page, "Problems");
   // its notification covers the view
   await page.getByRole("button", { name: "Close toast" }).first().click();
   await page.getByLabel("Fix with the assistant").first().click();
@@ -700,7 +728,7 @@ const askNewProject = async (page: Page) => {
 
 /** The spec's scenario by clicks (statewalker/statewalker-root#1158): a dashboard from its template,
  * its page seen, deployed, then changed: the deployment is as it was. */
-async function dashboard(page: Page) {
+async function dashboard(page: Page, tab = /index\.md · sales/) {
   const run = commandOn(page);
   await askNewProject(page);
   const dialog = page.getByRole("dialog");
@@ -710,8 +738,8 @@ async function dashboard(page: Page) {
   await dialog.getByRole("button", { name: "Create" }).click();
   await page
     .locator(".dv-tab")
-    // another project has one of the same name
-    .filter({ hasText: /index\.md · sales/ })
+    // where another project's file of the same name is open, its folder is told
+    .filter({ hasText: tab })
     // opens after the first build, which takes over a minute in a tab of a busy machine
     .waitFor({ timeout: 240_000 });
   await run("org.statewalker.deploy/deploy", { project: "sales" });
@@ -725,6 +753,7 @@ async function dashboard(page: Page) {
   const shows = (name: string) =>
     site.getByRole("heading", { name, exact: true }).waitFor({ timeout: 60_000 });
   await run("org.statewalker.preview/show", { project: "sales" });
+  await beside(page, "Preview");
   await shows("Sales, in work");
   await run("org.statewalker.deploy/open", { deployment: "sales" });
   await shows("Sales");
@@ -864,7 +893,7 @@ else if (command === "browser" || command === "node") {
     {
       name: "15-dashboard",
       act: async (page) => {
-        const site = await dashboard(page);
+        const site = await dashboard(page, /^index\.md$/);
         await site.getByText("orders brought").waitFor();
         await site.locator("figure svg, svg[class^=plot]").first().waitFor({ timeout: 60_000 });
         await page.waitForTimeout(1500);

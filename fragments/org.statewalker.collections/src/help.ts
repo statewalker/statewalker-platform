@@ -9,7 +9,7 @@ export const collectionsHelp: HelpContribution = {
       id: "collections",
       group: "files",
       title: "Collections of documents",
-      text: `A collection names the documents of one subject, from any project you can see, so that you can work with them alone. View › Collections lists yours and makes new ones.
+      text: `A collection names the documents of one subject, from any project you can see, so that you can work with them alone. View › Collections lists yours and makes new ones: a title is enough, and its documents may come later.
 
 Each line of a collection is a path, the project first:
 

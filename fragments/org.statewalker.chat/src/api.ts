@@ -213,6 +213,29 @@ export const SessionHistory = command("history", {
   output: EventsSchema,
   errors: { "not-found": NotFound },
 });
+/** Keeps an answer as a page: in the project of what the session rests on or is about, else in the
+ * first one its member may write to. Kept twice, it is the same page. Only where all who may read
+ * the page may read what the answer was made from. */
+export const KeepAnswer = command("keep-answer", {
+  title: "Save the Answer as a Page",
+  input: {
+    id: Id,
+    event: s.integer({ minimum: 0, description: "The answer: its place in the history, from 0" }),
+  },
+  output: s.object({ uri: s.string({ description: "The page" }) }),
+  errors: {
+    "not-found": NotFound,
+    "no-answer": s.object({}, { description: "There is no answer to save there" }),
+    "not-for-all": s.object(
+      {},
+      {
+        description:
+          "Not everyone who could read the page may read the documents of this answer: see the path rules",
+      },
+    ),
+    "no-project": s.object({}, { description: "There is no project you may write to" }),
+  },
+});
 /** Renames a session. */
 export const RenameSession = command("rename", {
   title: "Rename Chat",

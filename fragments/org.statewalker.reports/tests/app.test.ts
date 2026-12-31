@@ -4,14 +4,14 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { commandsOf, defineFragment, provide, withServer } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import collections from "@statewalker/fragment.collections";
 import { MakeCollection } from "@statewalker/fragment.collections/api";
 import filesRuntime from "@statewalker/system.files";
-import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { DocumentEditor, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import { CancelJob, GetJob } from "@statewalker/system.jobs/api";
@@ -21,7 +21,21 @@ import { beforeEach, expect, test } from "vitest";
 import * as api from "../src/api.js";
 import modelFragment, { model, reset } from "./model.js";
 
+/** Makes files that hold the Markdown they are made of; there is no Word here. */
+const maker = defineFragment({
+  id: "test.maker",
+  contributes: [
+    provide(DocumentEditor, {
+      level: "resource",
+      extensions: [".xlsx", ".pptx"],
+      create: () => ({
+        make: async (markdown: string) => ({ bytes: new TextEncoder().encode(markdown), left: [] }),
+      }),
+    }),
+  ],
+});
 const fragments = [
+  maker,
   l10n,
   workbench,
   withServer(filesRuntime, filesServer),
@@ -86,10 +100,10 @@ test("a summary: its statements cite exact words, what is not in them is left ou
   const body = bodyOf(text);
   expect(body).toMatch(/^# Summary: House\n\n## All\n\n/);
   expect(body).toContain(
-    'The budget agreed is 1200 euros. [3](../papers/contract.md "The budget agreed is 1200 euros.")',
+    'The budget agreed is 1200 euros. [3](../papers/contract.md#p1 "The budget agreed is 1200 euros.")',
   );
   expect(body).toMatch(
-    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md\): “The budget/,
+    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md#p1\): “The budget/,
   );
   for (const out of ["green", "1300", "new", "nice"]) expect(body).not.toContain(out);
   expect(body).toContain("clearly say it: 3.");
@@ -132,6 +146,38 @@ test("a table is a CSV too; a cell that is not confirmed is empty", async () => 
   );
   expect(plain).not.toContain("Eve");
   expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid,Mood\r\nAnna,300,\r\nBen,500,\r\n");
+}, 60_000);
+
+test("a report is saved as an Office file beside its page, which is no document of its own", async () => {
+  const { make, c, app, collection } = await start();
+  const made = async (uri: string) =>
+    atob((await app.run(ReadFile, { uri, encoding: "base64" })).base64 ?? "");
+  model.report = () => ({
+    columns: ["Who", "Paid"],
+    rows: [
+      [
+        { text: "Anna", facts: [1] },
+        { text: "300", facts: [1] },
+      ],
+    ],
+  });
+  const { uri } = await make("table");
+  const book = await c.saveReportAs({ report: uri, format: "xlsx" });
+  expect(book).toEqual({ uri: uri.replace(".md", ".xlsx") });
+  // the values alone: the numbers of the sources would make text of them
+  expect(await made(book.uri)).toContain("| Anna | 300 |");
+  const slides = await c.saveReportAs({ report: uri, format: "pptx" });
+  expect(await made(slides.uri)).toMatch(/\| Anna \\\[\d\\\] \| 300 \\\[\d\\\] \|/);
+  // the next one is written beside it
+  const next = await c.saveReportAs({ report: uri, format: "pptx" });
+  expect(next.uri).toBe(uri.replace(".md", "-2.pptx"));
+  expect((await c.listReports({ collection })).reports).toMatchObject([
+    { state: "current", table: true },
+  ]);
+  await expect(c.saveReportAs({ report: uri, format: "docx" })).rejects.toThrow("makes .docx");
+  await expect(
+    c.saveReportAs({ report: `${N}/papers/contract.md`, format: "pptx" }),
+  ).rejects.toThrow("is no report");
 }, 60_000);
 
 test("a timeline is in order; questions, a quiz and a mind map", async () => {

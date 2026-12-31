@@ -72,7 +72,8 @@ const Named = ({ action }: { action: PhoneAction }) => (
       "flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
       action.pressed && "text-primary",
     )}
-    aria-label={action.label}
+    // the words it shows come first, for who says them to press it
+    aria-label={action.short ? `${action.short}: ${action.label}` : action.label}
     aria-pressed={action.pressed}
     onClick={action.run}
   >

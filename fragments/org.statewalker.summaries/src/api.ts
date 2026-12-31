@@ -72,6 +72,11 @@ export const Overview = command("overview", {
         "ready: it has a summary; making: it will have one; off: no summaries are made there; none: it has none (too few files, or nothing to read)",
     }),
     summary: s.optional(s.string()),
+    questions: s.optional(
+      s.array(s.string(), {
+        description: "Of a collection: first questions that its documents answer",
+      }),
+    ),
     partly: s.optional(s.boolean({ description: "Only parts of the long file were read for it" })),
     entries: s.array(EntrySchema, { description: "What it holds: folders first, then files" }),
     more: s.optional(s.integer({ description: "How many more entries there are" })),
@@ -178,6 +183,8 @@ export interface Choice {
 export interface Kept {
   text: string;
   topics: string[];
+  /** Of a collection: what someone may ask of its documents first. */
+  questions?: string[];
   /** It is short: `text` is the content itself, and no model was asked. */
   own?: boolean;
   /** Only parts of it were read. */

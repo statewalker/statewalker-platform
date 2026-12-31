@@ -30,6 +30,10 @@
   /* the ground of the row, the icon or the tool that is chosen */
   --selected: color-mix(in oklab, var(--sw-accent) 12%, var(--background));
   --radius: 0.5rem;
+  /* the tabs' height and text, and the corners of a floating window */
+  --sw-tab-height: 2.125rem;
+  --sw-tab-text: 0.8125rem;
+  --sw-window-radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.205 0.008 262);
   --card: oklch(1 0 0);
@@ -219,8 +223,8 @@
 .dockview-theme-shadcn {
   color-scheme: light;
   --dv-paneview-active-outline-color: var(--ring);
-  --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: 2.125rem;
+  --dv-tabs-and-actions-container-font-size: var(--sw-tab-text);
+  --dv-tabs-and-actions-container-height: var(--sw-tab-height);
   --dv-tabs-and-actions-container-background-color: var(--tabs);
   --dv-group-view-background-color: var(--background);
   --dv-activegroup-visiblepanel-tab-background-color: var(--background);
@@ -283,7 +287,7 @@ button.h-7.justify-start {
 }
 
 .dockview-theme-shadcn .dv-resize-container {
-  border-radius: 10px;
+  border-radius: var(--sw-window-radius);
   overflow: hidden;
 }
 
