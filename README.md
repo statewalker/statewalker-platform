@@ -132,6 +132,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 | --- | --- |
 | `pnpm run build` | `pnpm -r run build` (tsdown) |
 | `pnpm run test` | `pnpm -r run test` (vitest), then `test:repo` |
+| `pnpm run test:changed` | the same for the packages with changes since `origin/main` only (built first), then `test:repo`: a check while you work, as it leaves out the packages that depend on them |
 | `pnpm run test:repo` | the tests of `tests/`, which span modules |
 | `pnpm run map` | the module map in this README (`scripts/repo-map.mjs`) |
 | `pnpm run archives` | every fragment's archive, for loading at run time |
