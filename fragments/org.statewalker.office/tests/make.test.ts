@@ -122,6 +122,43 @@ test("pictures are on slides, and one that is not there is told", async () => {
   expect(parts["ppt/slides/slide1.xml"]).toContain("[Gone]");
 });
 
+test("a table wider than a slide keeps the columns that can be read, and says so", async () => {
+  const row = (cell: (i: number) => string) =>
+    `|${Array.from({ length: 60 }, (_, i) => cell(i)).join("|")}|\n`;
+  const table = row((i) => `c${i}`) + row(() => "---") + row((i) => (i ? `${i}` : "x".repeat(80)));
+  const { bytes, left } = await makePowerPoint(`## Load\n\n${table}`, none);
+  expect(left).toEqual(["the columns of a table past the first 28"]);
+  const slide = partsOf(bytes)["ppt/slides/slide1.xml"] as string;
+  expect(slide.match(/<a:gridCol /g)).toHaveLength(28);
+  expect(slide).not.toMatch(/Infinity|NaN|"-\d/);
+});
+
+test("the pictures and links of titles are shown or told", async () => {
+  const seen: string[] = [];
+  const text =
+    "# ![logo](logo.png) Product\n\n## [Chart](https://a.example) ![pic](chart.png)\n\nText\n";
+  const { left } = await makePowerPoint(text, async (src) => {
+    seen.push(src);
+    return undefined;
+  });
+  expect(seen).toEqual(["chart.png"]);
+  expect(left).toEqual([
+    "the picture logo.png (in the title)",
+    "the links in titles",
+    "the picture chart.png (not found)",
+  ]);
+});
+
+test("an address longer than Excel takes is left out, its words stay", () => {
+  const { bytes, left } = makeExcel(
+    `| A |\n| --- |\n| [l](https://e.example/${"a".repeat(3000)}) |\n`,
+  );
+  expect(left).toEqual(["a link longer than Excel takes"]);
+  const sheet = partsOf(bytes)["xl/worksheets/sheet1.xml"] as string;
+  expect(sheet).toContain(">l<");
+  expect(sheet).not.toContain("<hyperlink");
+});
+
 test("an empty text makes files that open", async () => {
   expect(blocksOf(" ")).toEqual([]);
   expect(partsOf(makeExcel(" ").bytes)["xl/workbook.xml"]).toContain("Sheet 1");

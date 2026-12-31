@@ -42,6 +42,9 @@ const [LINE, GAP, LETTER] = [1.2, 6, 0.5];
 const [BETWEEN, SIDE, EDGE] = [14, 7, 4];
 /** The least room a picture is drawn in. */
 const SMALL = 160;
+/** The least width of a table's column, and so how many of them a slide holds. */
+const COLUMN = 30;
+const COLUMNS = Math.floor(CONTENT.width / COLUMN);
 /** The longest text under a title page's title. */
 const SUBTITLE = 300;
 
@@ -241,8 +244,16 @@ function widthsOf(rows: readonly string[][]): number[] {
     Math.min(60, Math.max(6, ...rows.map((row) => widthOf(row[i] ?? "")))),
   );
   const sum = longest.reduce((a, b) => a + b, 0);
-  return longest.map((n) => (n / sum) * CONTENT.width);
+  const shared = CONTENT.width - COLUMN * longest.length;
+  return longest.map((n) => COLUMN + (n / sum) * shared);
 }
+
+/** A heading's words, without its pictures. */
+const titleOf = (block: ContentBlock) =>
+  runsOf(block)
+    .runs.map((r) => r.text)
+    .join("")
+    .trim();
 
 /** A paragraph's words as runs, and the pictures in it. */
 function runsOf(block: ContentBlock): { runs: Run[]; pictures: Span[] } {
@@ -273,6 +284,8 @@ export async function makePowerPoint(
   if (first && headingOf(first) === 1) {
     blocks.shift();
     // the paragraphs before the next heading stand under the title, when they are few
+    for (const { src = "" } of runsOf(first).pictures) left.picture(src, "in the title");
+    if (linksOf(first).size) left.add("the links in titles");
     const next = blocks.findIndex((b) => headingOf(b) || b._type === "horizontal-rule");
     const under = next < 0 ? [] : blocks.slice(0, next);
     const words = under.map(wordsOf).join("\n");
@@ -280,7 +293,7 @@ export async function makePowerPoint(
       (b) => b._type === "block" && !b.listItem && !runsOf(b).pictures.length && !linksOf(b).size,
     );
     const fits = plain && words.length <= SUBTITLE;
-    cover = { title: wordsOf(first), under: fits ? words : "" };
+    cover = { title: titleOf(first), under: fits ? words : "" };
     if (fits) blocks.splice(0, under.length);
     else deck.begin(cover.title);
   }
@@ -301,8 +314,11 @@ export async function makePowerPoint(
     for (const block of all) {
       if (!block.listItem) numbers = [];
       const level = headingOf(block);
-      if (level && level <= top && !indent) deck.begin(wordsOf(block));
-      else if (block._type === "horizontal-rule") {
+      if (level && level <= top && !indent) {
+        deck.begin(titleOf(block));
+        if (linksOf(block).size) left.add("the links in titles");
+        for (const one of runsOf(block).pictures) await show(one);
+      } else if (block._type === "horizontal-rule") {
         if (!indent) deck.begin("");
       } else if (block._type === "table") {
         const { rows, heads, sides } = tableOf(block);
@@ -310,7 +326,11 @@ export async function makePowerPoint(
           if (linksOf(p).size) left.add("the links in tables");
           for (const { src = "" } of runsOf(p).pictures) left.picture(src, "in a table");
         }
-        const texts = rows.map((row) => row.map(({ value }) => value.map(wordsOf).join("\n")));
+        if (rows[0] && rows[0].length > COLUMNS)
+          left.add(`the columns of a table past the first ${COLUMNS}`);
+        const texts = rows.map((row) =>
+          row.slice(0, COLUMNS).map(({ value }) => value.map(wordsOf).join("\n")),
+        );
         if (texts.length) deck.table(texts, Math.min(heads, texts.length), sides);
       } else if (block._type === "image") await show(block as unknown as Span);
       else if (block._type === "code")

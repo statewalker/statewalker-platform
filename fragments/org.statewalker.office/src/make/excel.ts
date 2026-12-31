@@ -9,7 +9,14 @@ import { blocksOf, headingOf, insideOf, Left, linksOf, tableOf, widthOf, wordsOf
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 /** What one cell, one sheet and one name may hold: Excel's own limits. */
-const LIMITS = { cell: 32_767, name: 31, rows: 1_048_576, columns: 16_384, links: 60_000 };
+const LIMITS = {
+  cell: 32_767,
+  name: 31,
+  rows: 1_048_576,
+  columns: 16_384,
+  links: 60_000,
+  href: 2079,
+};
 /** The cell styles, by their place in `STYLES`. */
 const STYLE = { text: 1, head: 2, link: 3, date: 4, number: 5 } as const;
 /** How many digits after the point a number may have, to stay one: each count has its two styles, so
@@ -203,8 +210,10 @@ function sheetXml(sheet: Sheet, part: string, file: NewFile, left: Left, first: 
   const widths: number[] = [];
   const links: string[] = [];
   const lines = rows.map((row, r) => {
-    const cells = row.map(({ text, href, head }, c) => {
+    const cells = row.map(({ text, href: address, head }, c) => {
       if (!text) return "";
+      const href = address && address.length <= LIMITS.href ? address : undefined;
+      if (address && !href) left.add("a link longer than Excel takes");
       const at = `${letters(c)}${r + 1}`;
       widths[c] = Math.max(widths[c] ?? 0, ...text.split("\n").map(widthOf));
       if (href && links.length < LIMITS.links)
