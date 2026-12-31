@@ -263,5 +263,8 @@
   "page.tools.breakpoint": "تبديل نقطة التوقف",
   "page.tools.position": "السطر {line}، العمود {column}",
   "page.reading.refused": "يمكنك القراءة فقط هنا. اطلب من المالك السماح لك بالتغيير.",
-  "page.reading.file": "يمكنك قراءة هذا الملف. لتغييره، اطلب من المالك السماح لك بالتحرير."
+  "page.reading.file": "يمكنك قراءة هذا الملف. لتغييره، اطلب من المالك السماح لك بالتحرير.",
+  "views.browser-data": "البيانات المحفوظة في هذا المتصفح",
+  "views.you": "أنت",
+  "menus.view.system.workbench/outline": "المخطط"
 }

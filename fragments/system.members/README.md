@@ -30,6 +30,12 @@ this fragment stores nothing.
 
 - View: Team (`show`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.workbench/help-source` | workspace | any |  |
+
 **Halves**
 
 - Client half (`../client/client.tsx`): the components `InviteSomeone`, `InvitationsPanel`.

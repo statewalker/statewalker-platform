@@ -7,13 +7,7 @@
 // is its English message, `{field}` filled from its data; other languages say it as
 // `error.<code>` (the `./l10n` sidecar). One code means one message across every command.
 
-import type {
-  CommandToken,
-  FilesSpec,
-  ProjectData,
-  ProjectManifest,
-  Writer,
-} from "@statewalker/core.sdk";
+import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -1425,7 +1419,7 @@ export interface ProjectChangesApi {
   version(uri: string): number;
   /** Who made the last change of `uri` the runtime heard of since it woke; undefined when
    * it was the runtime's own work, or came from outside. */
-  writer(uri: string): Writer | undefined;
+  writer(uri: string): { user: string; agent?: string } | undefined;
   /** Watches the storage that holds `uri` for changes from outside until the returned function
    * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
   open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;
