@@ -29,7 +29,7 @@ import {
   waitingFiles,
   waitingOf,
 } from "./api.js";
-import { CHANGED_NOW, chosenEntries, draftWrites } from "./drafts.js";
+import { AGAIN_NOW, CHANGED_NOW, chosenEntries, draftWrites } from "./drafts.js";
 import { allow, beforeRun, changesOf, decide, overOf, previewOf, toolsOf } from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
@@ -129,12 +129,13 @@ async function decideFiles(
     return told(entries.map((entry) => ({ entry, failed })));
   }
   // the agent went on, and changed them after they were shown: they are shown anew
+  const again = await ctx.t(
+    "review.later",
+    "The agent changed it again meanwhile: look at it again before you accept it.",
+  );
   const later = entries.filter((entry) => entry.at > shown && !isFolderEntry(entry));
   if (later.length) {
-    const failed = await ctx.t(
-      "review.later",
-      "The agent changed it again meanwhile: look at it again before you accept it.",
-    );
+    const failed = again;
     await drafts.decide(
       user,
       thread,
@@ -150,9 +151,10 @@ async function decideFiles(
     "review.changedNow",
     "Somebody changed this file just now: it was not replaced.",
   );
+  const worded: Record<string, string> = { [CHANGED_NOW]: changedNow, [AGAIN_NOW]: again };
   const written = (await writes.write(over)).map(({ entry, failed }) => ({
     entry,
-    ...(failed ? { failed: failed === CHANGED_NOW ? changedNow : failed } : {}),
+    ...(failed ? { failed: worded[failed] ?? failed } : {}),
   }));
   await drafts.decide(
     user,

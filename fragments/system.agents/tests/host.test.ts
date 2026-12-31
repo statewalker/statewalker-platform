@@ -4,7 +4,14 @@ import { writeText } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { type AgentTurnHost, DRAFT_MODE } from "../src/api.js";
-import { answers, type MemberGrant, registry, remoteHost, sessionKey } from "../src/host.js";
+import {
+  answers,
+  type MemberGrant,
+  registry,
+  remoteHost,
+  sessionKey,
+  tellMode,
+} from "../src/host.js";
 
 const turn = (name: string): AgentTurnHost => ({
   tools: async () => [
@@ -82,7 +89,13 @@ test("a session's files are its own turn's alone; under Review, one that keeps n
   await expect(write()).rejects.toThrow("EACCES");
   expect(await (await of("ask")).exists("/a")).toBe(false);
   expect(await base.exists("/a")).toBe(false);
+  await tellMode(ws, DRAFT_MODE, async () => {});
   registry().grants.set(ws, { ...grant, turn: { mode: "default" } });
+  // the harness has the mode of before until it took the new one
+  await expect(write("ask")).rejects.toThrow("EACCES");
+  await expect(tellMode(ws, "default", () => Promise.reject(new Error("lost")))).rejects.toThrow();
+  await expect(write("ask")).rejects.toThrow("EACCES");
+  await tellMode(ws, "default", async () => {});
   await write("ask");
   expect(await base.exists("/a")).toBe(true);
 });

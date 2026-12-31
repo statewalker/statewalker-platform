@@ -596,7 +596,8 @@ export interface DraftsApi {
   lately(user: string): Promise<DecidedChange[]>;
   /** The entries of one conversation, or of all; without their bytes. */
   entries(user: string, thread?: string): Promise<DraftEntry[]>;
-  content(user: string, thread: string, path: string): Promise<Uint8Array | null>;
+  /** A file's bytes; with `at`, only those kept then: none when the agent changed it since. */
+  content(user: string, thread: string, path: string, at?: number): Promise<Uint8Array | null>;
   /** Keeps an entry in place of the one at its path; false when the draft would be too large. */
   put(user: string, entry: DraftEntry, content?: Uint8Array): Promise<boolean>;
   /** Forgets entries: nothing waits there any more. */

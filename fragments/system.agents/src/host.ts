@@ -68,6 +68,8 @@ interface Registry {
   /** What each harness session's turn is given, while it runs (`sessionKey`): a member's turns run
    * at once, and `grants` holds the latest one's. */
   turns: Map<string, AgentTurnHost>;
+  /** The mode the harness has for each of its workspaces, as far as it was told (`tellMode`). */
+  modes: Map<string, { mode: string | undefined; last: Promise<unknown> }>;
   tokens: Map<string, HostCaller>;
   /** The files of each grant, served as webrun-files-rpc. */
   servers: WeakMap<FilesApi, FilesRpcServer>;
@@ -79,8 +81,34 @@ const KEY = Symbol.for("@statewalker/system.agents/registry");
 /** This realm's registry. */
 export function registry(): Registry {
   const g = globalThis as { [KEY]?: Registry };
-  g[KEY] ??= { grants: new Map(), turns: new Map(), tokens: new Map(), servers: new WeakMap() };
+  g[KEY] ??= {
+    grants: new Map(),
+    turns: new Map(),
+    modes: new Map(),
+    tokens: new Map(),
+    servers: new WeakMap(),
+  };
   return g[KEY];
+}
+
+/** Tells the harness the mode of `workspace` with `tell`, one after the other, so that the last told
+ * is the one it has. Until it took another, it counts as `DRAFT_MODE`: no session that keeps no
+ * files apart writes then (`filesOf`). */
+export async function tellMode(
+  workspace: string,
+  mode: string,
+  tell: () => Promise<unknown>,
+): Promise<void> {
+  const { modes } = registry();
+  const known = modes.get(workspace) ?? { mode: undefined, last: Promise.resolve() };
+  modes.set(workspace, known);
+  const told = known.last.then(async () => {
+    if (mode === DRAFT_MODE) known.mode = mode;
+    await tell();
+    known.mode = mode;
+  });
+  known.last = told.catch(() => {});
+  await told;
 }
 
 /** Where the turn of a harness session is kept (`turns`). */
@@ -174,7 +202,9 @@ async function filesOf(workspace: string, session: unknown): Promise<FilesApi> {
       : registry().turns.get(sessionKey(workspace, String(session)));
   if (session !== undefined && !turn)
     throw coded("EAGAIN", "the application runtime does not follow this conversation's turn now");
-  if (latest?.mode === DRAFT_MODE && turn?.mode !== DRAFT_MODE) {
+  // (the latest turn's is told to the harness a moment after its grant is here)
+  const modes = [latest?.mode, registry().modes.get(workspace)?.mode];
+  if (modes.includes(DRAFT_MODE) && turn?.mode !== DRAFT_MODE) {
     const kept = locked.get(base) ?? readOnly(base);
     locked.set(base, kept);
     return kept;
