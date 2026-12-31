@@ -51,6 +51,9 @@ export interface DialogInput {
    * is a text of several lines. */
   type?: "text" | "multiline" | "password" | "checkbox" | "select" | "folder";
   placeholder?: string;
+  /** What of a text's `value` is selected as the dialog opens: "stem", a file's name without its
+   * extension. */
+  select?: "stem";
   /** A line under the field. */
   help?: string;
   /** The page asks for it before it takes the primary choice. */

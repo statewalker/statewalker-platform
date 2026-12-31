@@ -29,6 +29,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `system.files/storage-type` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
 
 **Requires**
 

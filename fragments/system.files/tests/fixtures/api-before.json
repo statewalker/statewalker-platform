@@ -260,6 +260,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
+          }
         }
       },
       "required": ["done"]
@@ -1317,6 +1332,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
+          }
         }
       },
       "required": ["done"]
@@ -2320,6 +2350,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },

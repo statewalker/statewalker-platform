@@ -80,6 +80,13 @@ import {
 /** The setting: the links of a note under its text. */
 const LINKS_BELOW = "links-below";
 
+/** A note in a few words: its first line that says something, at most 80 characters. */
+const firstWords = (text: string) => {
+  const line = text.split("\n").find((l) => /[\p{L}\p{N}]/u.test(l)) ?? text;
+  const said = line.replace(/^[#>\s*-]+/, "").trim();
+  return said.length > 80 ? `${said.slice(0, 79)}…` : said;
+};
+
 export default defineFragment({
   id: ID,
   title: "Notes",
@@ -136,7 +143,7 @@ export default defineFragment({
         // Undo removes the note it added (apps/notes' Undo)
         workbench.notify(
           "info",
-          await ctx.t("newNote.added", "Note added: {text}", { text: note.text }),
+          await ctx.t("newNote.added", "Note added: {text}", { text: firstWords(note.text) }),
           {
             actions: [
               {

@@ -4,12 +4,13 @@
 // them as on any other storage; a page to add, test, edit and remove them (views.ts), and menu
 // items in File, the explorer's toolbar, View and Settings (commands.ts).
 
-import { defineFragment, Views } from "@statewalker/core.sdk";
+import { defineFragment, provide, Views } from "@statewalker/core.sdk";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { ID as S3 } from "./api.js";
 import { commands } from "./commands.js";
+import { s3Help } from "./help.js";
 import { storageType } from "./storage-type.js";
 import { views } from "./views.js";
 
@@ -19,5 +20,10 @@ export default defineFragment({
   requires: [ProjectFiles, Views, Workbench, L10n],
   // its commands with their menu items (File, the explorer's toolbar, View, Settings), and its
   // storages page, whose view type names its tab: no client half. Its contributions are data.
-  contributes: [...commands(), storageType(), ...views()],
+  contributes: [
+    ...commands(),
+    storageType(),
+    ...views(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => s3Help }) }),
+  ],
 });

@@ -3,6 +3,7 @@
 // fragment, with every locale), bundled with the Worker.
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantTexts from "@statewalker/fragment.assistant/l10n";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import buildRuntime from "@statewalker/fragment.build";
@@ -140,6 +141,7 @@ export const catalog = newCatalog(
     help,
     members,
     agentsTexts,
+    assistantTexts,
     chatTexts,
     mcpServersTexts,
     collectionsTexts,

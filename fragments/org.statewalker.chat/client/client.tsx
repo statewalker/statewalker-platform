@@ -5,6 +5,7 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
+  DRAG_TYPE,
   Embed,
   openFile,
   runOn,
@@ -39,6 +40,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { answerOf, argsOf, type SessionStep, stepsOf } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
+import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -48,6 +50,7 @@ import {
   DRAFT,
   FindFiles,
   type FoundSession,
+  NameFiles,
   type Rests as OnThese,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
@@ -207,14 +210,46 @@ function Words({ text, view }: { text: string; view: ComponentProps }) {
   );
 }
 
+/** Keeps an answer as a quick note, a file the person owns; a notification says so, with Undo. */
+function SaveAsNote({ text, labels }: { text: string; labels: Labels }) {
+  const [saved, setSaved] = useState<"saving" | "saved">();
+  const [failed, setFailed] = useState("");
+  const save = () => {
+    setSaved("saving");
+    setFailed("");
+    Promise.resolve(page?.run(NewNote.id, { text }))
+      .then(() => setSaved("saved"))
+      .catch((e: unknown) => {
+        setSaved(undefined);
+        setFailed(String((e as Error)?.message ?? e));
+      });
+  };
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Button size="sm" variant="ghost" className="-ms-2" disabled={!!saved} onClick={save}>
+        <Icon name={saved === "saved" ? "check" : "notebook-pen"} plain />
+        {saved === "saved" ? labels.noted : labels.note}
+      </Button>
+      {failed ? (
+        <span role="alert" className="text-destructive">
+          {failed}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function Message({
   event,
   labels,
   view,
+  noting,
 }: {
   event: SessionEvent;
   labels: Labels;
   view: ComponentProps;
+  /** It can be kept as a note: an answer that is whole. */
+  noting?: boolean;
 }) {
   const mine = event.role === "user";
   return (
@@ -228,6 +263,7 @@ function Message({
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
       {mine ? event.text : <Words text={event.text} view={view} />}
+      {noting && !mine ? <SaveAsNote text={event.text} labels={labels} /> : null}
     </div>
   );
 }
@@ -367,6 +403,23 @@ export function ChatSession(view: ComponentProps) {
     setCaret(before.length);
     // once the new text is drawn
     requestAnimationFrame(() => box.current?.setSelectionRange(before.length, before.length));
+  };
+  /** Names the files dragged from the explorer where the caret is, as `@` does. */
+  const [over, setOver] = useState(false);
+  const name = (uris: string[]) => {
+    Promise.resolve(page?.run(NameFiles.id, { uris }))
+      .then((r) => {
+        const named = ((r as { files: NamedFile[] } | undefined)?.files ?? []).map(written);
+        if (!named.length) return;
+        const at = box.current?.selectionStart ?? caret;
+        setText((now) => {
+          const before = now.slice(0, at);
+          const space = before && !/\s$/.test(before) ? " " : "";
+          return `${before}${space}${named.join(" ")} ${now.slice(at).replace(/^ /, "")}`;
+        });
+        box.current?.focus();
+      })
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
   // what was sent while a turn runs waits here, in the page, so that it can still be taken back
   const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
@@ -530,6 +583,9 @@ export function ChatSession(view: ComponentProps) {
                 event={step.event}
                 labels={labels}
                 view={view}
+                noting={
+                  model.noting === true && !!step.event.text.trim() && !current.includes(step.event)
+                }
               />
             ),
           )}
@@ -638,8 +694,26 @@ export function ChatSession(view: ComponentProps) {
           value={text}
           placeholder={labels.placeholder}
           aria-label={labels.placeholder}
-          className="max-h-40 min-h-10 flex-1 resize-none"
+          className={cn(
+            "max-h-40 min-h-10 flex-1 resize-none",
+            over && "border-primary ring-2 ring-primary/40",
+          )}
           rows={2}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            setOver(false);
+            const uris = e.dataTransfer.getData(DRAG_TYPE);
+            if (!uris) return;
+            e.preventDefault();
+            e.stopPropagation();
+            name(uris.split("\n"));
+          }}
           onFocus={() => {
             // a model may be chosen by now
             if (silent?.settings) runOn(client, surfaceId, "look", {});

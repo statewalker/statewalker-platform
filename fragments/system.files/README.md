@@ -62,7 +62,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 **View types**
 
-`system.files/rendition-viewer`, `system.files/file-link`, `system.files/text-editor`
+`system.files/rendition-viewer`, `system.files/file-link`, `system.files/no-viewer`, `system.files/text-editor`
 
 **Menu items and keys**
 
@@ -105,7 +105,7 @@ The files of every application: reading and writing the storage behind each Moun
 **Halves**
 
 - Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `export`, `import`.
-- Client half (`client.ts`): the components `CodeEditor`.
+- Client half (`client.ts`): the components `CodeEditor`, `FileDownload`.
 
 **Requires**
 
@@ -125,7 +125,7 @@ The files of every application: reading and writing the storage behind each Moun
 - Natures (`Nature`, `NatureSpec`, `ProjectListing`): fragments contribute them with `provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`. `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on or off; `SetNatures` writes the manifest's (each on, off, or `null`: the files decide again), and refuses a project whose declaration names its natures. The fragments a project's natures and manifest ask for, when the runtime lacks them, are its `missing`: `projects` and `project-of` propose them to the owner, never install them. `natures` lists the natures and, for a folder, those detected.
 - What other fragments know about files. Any number of fragments provide `FileProgress`, `FileStatus`, `FileFields`, `FileMarks` and `FilePreview` (each a `FileInfoSource`: `read(uris, { caller })` answers for many files at once, for the member who asks) and `FileActions` (`offer(uris, { caller })`: the actions on those files together), all at the workspace level. The command `info` asks every source about up to 500 files and merges the answers, previews only when asked for `detailed` (a preview names an image, or a file whose MIME type a client half draws thumbnails of), the heaviest status first (`SEVERITIES`: error, conflict, warning, changed, ok); `actions-for` gathers the actions. A mark is a lasting property of a file, such as a tie to another folder: an icon that opens a box of lines and buttons; what a person has to act on is a status instead. A mark may have a `text` shown beside its icon ("main ↑2"); a status a `sign` of one to three characters shown instead of its word ("M") and a `tone` (`added`, `modified`, `conflict`, `ignored`), the colour of the sign and of the file's name; an action a `submenu` it is under. Both answer only for the files their caller sees. A source is told `detailed` too, and leaves out of a list what takes reading a whole file. One that fails, or takes more than 5 seconds, is logged and left out. A source is created for each question, so what it keeps lives outside it. It publishes `FileInfoChanged` when its answers change for another reason than a change of the files.
 - Project settings: every resource in a Project gets its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all. Delete reads `confirm-delete` for its first target.
-- View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`) and the read-only rendition viewer.
+- View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`); a page with Download for a file that is no text and that no other editor takes; and the read-only rendition viewer.
 - `./cells`: the live cells of a note, drawn in a Markdown preview by whichever fragment runs them: it gives how with `provideCells`, and the preview asks `cellsDrawer`, which answers undefined where none does.
 - `BuiltPage` gives, for a file that a project's build makes a page of, the call whose view is that page (`callOf(uri)`), which an editor shows in a slot beside the text; nothing for any other file. The previewer provides it.
 - `FileBaseline` (a `FileInfoSource` of texts) gives the text a file is compared with while it is edited, the last commit's say; the command `baseline` answers the first source's that has one.
