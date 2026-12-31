@@ -77,8 +77,9 @@ export async function fileThere(
   throw new Refused("not-found", { file: name });
 }
 
-/** The same with its data: a script's are made now where they are old and a person asks. */
-export async function fileAt(ctx: Ctx, source: Source, may: May): Promise<HeldFile> {
+/** The same with its data: a script's are made now where they are old and a person asks. `among`:
+ * beside other files, which are asked all the same when the script made none. */
+export async function fileAt(ctx: Ctx, source: Source, may: May, among = false): Promise<HeldFile> {
   if (!source.made) return fileThere(ctx, source, may);
   const { uri, name, tables } = source;
   const given = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
@@ -88,7 +89,7 @@ export async function fileAt(ctx: Ctx, source: Source, may: May): Promise<HeldFi
     throw new Refused("not-found", { file: nameIn(uri) });
   }
   if ("refused" in its) {
-    if (tables) return { ...given, problem: `${NOT_MADE}${its.refused}` };
+    if (tables || among) return { ...given, problem: `${NOT_MADE}${its.refused}` };
     throw new Refused("not-made", { file: nameIn(uri), reason: its.refused });
   }
   const { bytes, ...made } = its;
@@ -145,7 +146,9 @@ export async function onEngine<T extends object>(
 ): Promise<T> {
   const may = mayRead(ctx);
   const { sources } = "sources" in uris ? uris : await sourcesOf(ctx, uris, may);
-  const files = await Promise.all(sources.map((source) => fileAt(ctx, source, may)));
+  const files = await Promise.all(
+    sources.map((source) => fileAt(ctx, source, may, sources.length > 1)),
+  );
   if (files.reduce((sum, f) => sum + f.size, 0) > MAX_BYTES)
     throw new Refused("too-large", { megabytes: MAX_BYTES / 1e6 });
   const owner = whose(ctx);
@@ -178,7 +181,14 @@ export async function onEngine<T extends object>(
       }
     const answer = await ask(engine, key, owner);
     if (answer === "gone") continue;
-    if ("problem" in answer) throw refusalOf(answer, files[0]?.name ?? "", seconds);
+    if ("problem" in answer) {
+      // the table asked may be one that a script did not make
+      const none = files.filter((f) => f.problem?.startsWith(NOT_MADE));
+      const why = none.map((f) => `${nameIn(f.uri)}: ${f.problem}`);
+      const message =
+        answer.problem === "sql" ? [answer.message, ...why].join("\n") : answer.message;
+      throw refusalOf({ ...answer, message }, files[0]?.name ?? "", seconds);
+    }
     if (isFailed(answer)) throw new Error("The engine failed");
     return dated(answer as T, files);
   }

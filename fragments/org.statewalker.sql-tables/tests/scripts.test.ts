@@ -101,6 +101,55 @@ inWorkerd("in a database it stands beside files, and follows its script", async 
   });
 });
 
+inWorkerd("a script without data stops no question of the files beside it", async () => {
+  const { app, write, make } = await lab();
+  await write("data/bad.csv.ts", "export default () => { throw new Error('no wind'); };\n");
+  await write("data/q.sql", "select count(*) from cities");
+  await make();
+  const query = { files: [uri("lab/data/q.sql")] };
+  const agents = await asked(app, QuerySql, query);
+  expect(agents.value).toMatchObject({ rows: [[4]] });
+  expect(await runs(app)).toBe(0);
+  expect((await app.run(QuerySql, query)).rows).toEqual([[4]]);
+  // the table that is not there says why
+  await expect(app.run(QuerySql, { ...query, sql: "from bad" })).rejects.toMatchObject({
+    code: "sql",
+    message: expect.stringContaining("no wind"),
+  });
+});
+
+inWorkerd(
+  "scripts that read what the other writes are no news to the view that asked",
+  async () => {
+    const { app, write, make } = await lab();
+    for (const name of ["a", "b"])
+      await write(
+        `data/${name}.json.ts`,
+        `export default async (_, { files }) => {
+  await files.write("cache/${name}.txt", String(Math.random()));
+  return [{ n: (await files.list("cache")).length }];
+};
+`,
+      );
+    await make();
+    await app.run(SetGrant, { project: "lab", folder: "/" });
+    const files = [uri("lab/data/a.json.ts"), uri("lab/data/b.json.ts")];
+    const { uri: database } = await app.run(MakeDatabase, { files });
+    const { surfaceId } = await app.run(OpenSql, { file: database });
+    const tab = new Subscriber("alice", await app.connect("alice"));
+    await tab.until(() => tab.model(surfaceId)?.uri);
+    const { rev } = tab.model(surfaceId);
+    await app.run(ListTables, { files: [database] });
+    expect(await runs(app)).toBe(2);
+    // what they wrote is told a moment later: heard of as news, the page would ask again, for ever
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(tab.model(surfaceId).rev).toBe(rev);
+    // made by hand it is news
+    await app.run(RunScript, { project: "lab", file: "data/a.json.ts" });
+    await tab.until(() => tab.model(surfaceId).rev !== rev);
+  },
+);
+
 inWorkerd("an agent asks the data as it is, told how old it is, and runs no script", async () => {
   const { app, write } = await lab();
   const query = { files: [script], sql: SUM };

@@ -565,14 +565,19 @@ function platform(ctx: Ctx, log: Log, { values, secrets, keys }: GivenHere, read
   };
 }
 
-/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers. */
+/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers; `awaited`: who
+ * asks for its data file waits for it. */
 function begin(
   ctx: Ctx,
   file: string,
   input: string | undefined,
   limits: Limits,
   { keys, ...given }: GivenHere,
-  { schedule, request }: { schedule?: Kept; request?: ScriptRequest } = {},
+  {
+    schedule,
+    request,
+    awaited,
+  }: { schedule?: Kept; request?: ScriptRequest; awaited?: boolean } = {},
 ) {
   const { loader, envelope } = ctx;
   const host = scriptsHost(loader);
@@ -625,7 +630,14 @@ function begin(
       if (makes && !stopped)
         told = await keepMade(
           ctx,
-          { file, makes, at: started, version: version.id, ...(reads && { reads }) },
+          {
+            file,
+            makes,
+            at: started,
+            version: version.id,
+            ...(reads && { reads }),
+            ...(awaited && { awaited }),
+          },
           made,
           told,
         );
@@ -692,7 +704,14 @@ const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeB
  * script whose data file another one makes. */
 async function keepNow(
   ctx: Ctx,
-  run: { file: string; makes: string; at: number; version: string; reads?: Reads },
+  run: {
+    file: string;
+    makes: string;
+    at: number;
+    version: string;
+    reads?: Reads;
+    awaited?: boolean;
+  },
   bytes: Uint8Array | undefined,
   failure: RunError | undefined,
 ): Promise<RunError | undefined> {
@@ -730,7 +749,9 @@ async function keepNow(
   ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
   if (error || had?.failed || again)
     ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
-  if (!error) dataMoved(ctx);
+  // who waits for it has it: told as well, a view of two scripts that read what the other writes would
+  // have them run for ever
+  if (!error && (!run.awaited || again)) dataMoved(ctx);
   return error;
 }
 
@@ -742,7 +763,7 @@ const making = new Map<string, Promise<PageAnswer | undefined>>();
 async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer | undefined> {
   const given = await givenTo(ctx, file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
-  const run = begin(ctx, file, undefined, limits, given);
+  const run = begin(ctx, file, undefined, limits, given, { awaited: true });
   if (isFailed(run)) return told(503, whyNot(ctx, run["~failed"]));
   await running.get(nameOf(ctx, run.id))?.ended;
   return undefined;
@@ -779,7 +800,8 @@ function touched(ctx: Ctx, paths: string[]): boolean {
       ]),
     ),
   });
-  dataMoved(ctx);
+  // not for what scripts write themselves, as for the pages
+  if (old.some((file) => reads(file, outside))) dataMoved(ctx);
   return true;
 }
 
