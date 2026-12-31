@@ -14,7 +14,7 @@ import {
   toBase64,
 } from "@statewalker/core.sdk";
 import { CallPreview } from "@statewalker/system.workbench/api";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {
   EditFile,
   type Entry,
@@ -47,7 +47,9 @@ async function replaced(
   const { resource, files, path } = located(by, uri);
   if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
   const content = resource.require(FileContent);
-  const before = (await content.bytes()) ?? new Uint8Array();
+  // from the storage itself: what is kept of it may be older
+  const read = async () => (await tryReadFile(files, path)) ?? new Uint8Array();
+  const before = await read();
   let text: string;
   try {
     // with its byte order mark, if it has one: what is not replaced stays as it is
@@ -66,7 +68,7 @@ async function replaced(
     const where = `Line ${line}${count > 1 ? `, and wherever else it is (${count} places)` : ""}`;
     return { edit, where, before: old, after: next, count };
   });
-  return { content, before, text, places };
+  return { content, before, read, text, places };
 }
 
 /** How many files of a project are found at most. */
@@ -180,9 +182,8 @@ export const commands = () => [
     EditFile,
     refusing(EditFile, (ctx, { uri, edits }) =>
       inTurn(ctx, uri, async () => {
-        const { content, before, text, places } = await replaced(ctx, uri, edits);
-        const now = (await content.bytes()) ?? new Uint8Array();
-        if (!same(before, now)) return fail(EditFile, "changed-meanwhile", { uri });
+        const { content, before, read, text, places } = await replaced(ctx, uri, edits);
+        if (!same(before, await read())) return fail(EditFile, "changed-meanwhile", { uri });
         const bytes = new TextEncoder().encode(text);
         await content.write(bytes);
         return { uri, size: bytes.length, replaced: places.reduce((n, p) => n + p.count, 0) };
