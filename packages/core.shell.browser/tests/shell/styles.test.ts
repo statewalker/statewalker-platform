@@ -50,6 +50,21 @@ test("it holds the shadcn tokens, light and dark, and the editors' colours", () 
   expect(css).toContain(".dark {");
 });
 
+// A brand without a style gives the documents' colours alone: its bars follow them, as they did before
+// bars had colours of their own (statewalker/statewalker-root#1211).
+test("the bars' colours are the documents' until a brand gives others, light and dark", () => {
+  const block = (selector: string) =>
+    css.slice(css.indexOf(`\n${selector} {`)).split("\n}")[0] ?? "";
+  for (const theme of [":root", ".dark"])
+    for (const name of ["foreground", "border"])
+      expect(block(theme), theme).toContain(`--sidebar-${name}: var(--${name});`);
+  const taken = [...css.matchAll(/^ {2}--([\w-]+): var\(--sidebar-([\w-]+)\);/gm)].map((m) => m[2]);
+  for (const name of ["selected", "card", "muted-foreground", "primary", "input", "destructive"]) {
+    expect(taken).toContain(name);
+    expect(block(":root")).toContain(`--sidebar-${name}: var(--${name});`);
+  }
+});
+
 // Right-to-left (statewalker/statewalker-root#914): a rich-text list's markers sit in the gutter
 // by a shift along the line, `translateX(-1.65em)`, physical by nature. Under rtl every marker
 // that gets it must get the opposite one, or it is drawn over its item's text (gate pass 1, H2 of
