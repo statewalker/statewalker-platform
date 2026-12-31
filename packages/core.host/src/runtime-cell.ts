@@ -1446,8 +1446,35 @@ export class RuntimeCell {
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
    * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's
-   * connection when its access is taken back. Returns what stops it. */
+   * connection when its access is taken back, or its code gives way (`leave`). Returns what stops
+   * it. */
   connect(
+    kind: ConnectionKind,
+    port: Port & FramePort,
+    as?: { user: string; readOnly: boolean; token?: string },
+    revoked?: () => void,
+  ): () => void {
+    const stop = this.#connect(kind, port, as, revoked);
+    if (!revoked) return stop;
+    this.#connections.add(revoked);
+    return () => {
+      this.#connections.delete(revoked);
+      stop();
+    };
+  }
+
+  /** What closes each connection served. */
+  #connections = new Set<() => void>();
+
+  /** This code gives way to another: every connection closes, and its page connects again, to the
+   * new code. The supervisor asks before it aborts the facet, for not every host closes an aborted
+   * facet's connections: a page would go on with the code that is gone. */
+  leave() {
+    for (const close of [...this.#connections]) close();
+    this.#connections.clear();
+  }
+
+  #connect(
     kind: ConnectionKind,
     port: Port & FramePort,
     as?: { user: string; readOnly: boolean; token?: string },
