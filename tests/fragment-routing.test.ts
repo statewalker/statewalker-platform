@@ -65,13 +65,14 @@ function isBareId(arg: string): boolean {
 const FRAGMENT_NAMESPACE = /(^|\.)(FRAGMENT|INSTANCE|fragments)$/;
 
 /** The platform's namespaces (the app runtime's `RUNTIME`, `FRAGMENT` and `PROFILE`, the host's
- * archive store `STORE` (statewalker-root#980, its one object named by `STORE_OBJECT`), a fragment
+ * archive store `STORE` (statewalker-root#980, its one object named by `STORE_OBJECT`), its public
+ * addresses `ADDRESSES` (statewalker-root#1166, one object too, `ADDRESSES_OBJECT`), a fragment
  * Worker's `INSTANCE`, a Workflow's `fragments`, an instance's `runtimes`), or one picked by kind
  * (`env[BINDINGS[kind]]`): a namespace of its own, a fragment's binding, is the old model. */
 const isPlatformNamespace = (file: string, receiver: string) =>
   /[\])]$/.test(receiver) ||
   BY_KIND[file] === receiver ||
-  /^(RUNTIME|FRAGMENT|PROFILE|STORE|INSTANCE|fragments|runtimes)$/.test(
+  /^(RUNTIME|FRAGMENT|PROFILE|STORE|ADDRESSES|INSTANCE|fragments|runtimes)$/.test(
     (receiver.split(".").pop() ?? "").replace(/[?!]+$/, ""),
   );
 

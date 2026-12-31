@@ -99,7 +99,7 @@ async function moveJobs(page: Page) {
   await tab.waitFor();
   if ((await place()) !== "start") throw new Error(`Jobs opened again at the ${await place()}`);
   await pick("Reset location");
-  if (start !== "end" || (await place()) !== "end")
+  if (start !== "below" || (await place()) !== "below")
     throw new Error(`Reset location left Jobs at the ${await place()}, not the ${start}`);
 }
 
@@ -124,7 +124,7 @@ if ((HOSTS as readonly string[]).includes(command)) {
         .filter({ hasText: /^Jobs$/ })
         .first()
         .waitFor();
-      console.log("   and, from its icon in the bar, alice's Jobs list beside it (system.jobs)");
+      console.log("   and, from its icon in the bar, alice's Jobs list under it (system.jobs)");
       await moveJobs(run.page.page);
       console.log(
         "   moved by its tab's menu with the keyboard, and opened again where it was moved",

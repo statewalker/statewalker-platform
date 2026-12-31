@@ -95,7 +95,7 @@ it("registers its components and places the Sessions view aside; a session's tab
   );
   expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([
     [SESSIONS_TYPE, "Chats", "messages-square"],
-    [REVIEWS_TYPE, "Changes to Review", "list-checks"],
+    [REVIEWS_TYPE, "Changes to Review", "shield-check"],
     [SESSION_TYPE, "Chat", "messages-square"],
   ]);
 });

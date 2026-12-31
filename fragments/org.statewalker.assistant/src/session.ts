@@ -30,8 +30,6 @@ import {
   AGENT,
   AgentCommands,
   type AgentCommandsApi,
-  AgentPlugin,
-  type AgentPluginApi,
   type AgentRunHook,
   AgentRunHooks,
   type AllowedCallsApi,
@@ -44,6 +42,7 @@ import {
   MAX_CALL,
   MAX_WAITING,
   OUTSIDE,
+  ReadSkill,
   type RunChanges,
   type SessionEvent,
   TurnStreams,
@@ -53,6 +52,7 @@ import {
 import { draftFiles } from "./drafts.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
 import { shellCommands, shellInstructions } from "./shell.js";
+import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
@@ -104,14 +104,6 @@ async function commandsReady({ workspace }: Turn): Promise<void> {
       }),
     ),
   );
-}
-
-/** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
-export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: string })[] {
-  const ws = scope.workspace;
-  return ws.registry
-    .match(ws, AgentPlugin.id)
-    .map((p) => ({ ...(p.create(ws) as AgentPluginApi), source: p.source }));
 }
 
 const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
@@ -471,7 +463,11 @@ A command that opens a view, or an error "unavailable: no page", needs a page of
 /** What an outside agent (an MCP client) is told before its first call: how addresses, projects and
  * approvals work here, then the agent plugins' instructions. */
 export async function instructions(scope: CommandScope): Promise<string> {
-  return [OUTSIDE_AGENT, ...(await pluginInstructions(scope))].join("\n\n");
+  const [skills, plugins] = await Promise.all([
+    skillsInstructions(scope),
+    pluginInstructions(scope),
+  ]);
+  return [OUTSIDE_AGENT, ...(skills ? [skills] : []), ...plugins].join("\n\n");
 }
 
 /** What an agent is told of its files under Review. */
@@ -511,15 +507,19 @@ export function turnHost(
   let decided: Promise<Outcomes> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
+  let known: Promise<string | undefined> | undefined;
+  /** What the agent is told of its skills, the same for the whole turn. */
+  const skills = () => {
+    known ??= skillsInstructions(scope);
+    return known;
+  };
   const offered = async () => {
     await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
-    return turnTools(
-      scope,
-      [...commands().values()],
-      choice === "all" ? "all" : "find",
-      pluginsOf(scope).flatMap((p) => p.tools ?? []),
-    );
+    return turnTools(scope, [...commands().values()], choice === "all" ? "all" : "find", [
+      ...((await skills()) ? [ReadSkill.id] : []),
+      ...pluginsOf(scope).flatMap((p) => p.tools ?? []),
+    ]);
   };
   const wrong = (c: Command, args: unknown) => {
     const errors = c.input ? validate(c.input, args) : [];
@@ -713,6 +713,7 @@ export function turnHost(
       const all = [
         finding,
         shell,
+        await skills(),
         ...(await plugins()),
         (await decided)?.text,
         (await writesAre()) === "review" ? DRAFTED : "",

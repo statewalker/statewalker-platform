@@ -37,6 +37,12 @@
       "import": "./dist/vault/index.js",
       "default": "./dist/vault/index.js"
     },
+    "./styles": {
+      "source": "./src/styles/index.ts",
+      "types": "./dist/styles/index.d.ts",
+      "import": "./dist/styles/index.js",
+      "default": "./dist/styles/index.js"
+    },
     "./styles.css": "./src/styles.css"
   },
   "files": [
@@ -54,6 +60,10 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/google-sans-flex": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/source-serif-4": "catalog:",
     "@observablehq/plot": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",

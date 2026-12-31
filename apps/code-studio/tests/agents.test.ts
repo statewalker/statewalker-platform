@@ -20,14 +20,12 @@ import {
   AnswerApproval,
   Approvals,
   ChooseCommands,
+  ReadSkill,
   Send,
   UndoRun,
 } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
-import {
-  ID as NOTEBOOKS,
-  ReadGuide as ReadNotebooksGuide,
-} from "@statewalker/fragment.build-notebooks/api";
+import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
 import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
 import { Check } from "@statewalker/fragment.developer/api";
 import { Commit, Init, ListCheckpoints, Log } from "@statewalker/fragment.git/api";
@@ -37,7 +35,6 @@ import {
   ListRuns,
   ListScripts,
   QueryData,
-  ReadGuide,
   RunScript,
   ID as SCRIPTS,
   SetGrant,
@@ -262,12 +259,12 @@ test.each(HOSTS)(
       const TOOLS = "resource://notes/tools";
       const ran = { project: "tools", file: "greet.ts" };
 
-      // told of the scripts in every session, with the guide among its tools
-      const guide = await said(call(ReadGuide.id));
+      // told of the scripts in every session, whose guide it reads as a skill
+      const guide = await said(call(ReadSkill.id, { skill: "scripts" }));
       expect(guide).toContain("export default async");
       const sent = model.requests.at(-1);
-      expect(sent?.system).toContain(ReadGuide.id);
-      expect(sent?.tools).toContain(tool(ReadGuide.id));
+      expect(sent?.system).toContain("- scripts: ");
+      expect(sent?.tools).toContain(tool(ReadSkill.id));
 
       // as the guide says: the project, the file, a build, a run
       const manifest = JSON.stringify({ name: "tools", natures: [SCRIPTS] });
@@ -329,10 +326,12 @@ test.each(HOSTS)(
       const RAIN = "resource://notes/rain";
       const project = "rain";
 
-      // told in every session how to work, with the check and the notebooks' guide among its tools
-      expect(await said(call(ReadNotebooksGuide.id))).toContain("Its blocks of code are cells");
+      // told in every session how to work, with the check among its tools; the notebooks' guide is a skill
+      expect(await said(call(ReadSkill.id, { skill: "notebooks" }))).toContain(
+        "Its blocks of code are cells",
+      );
       const tools = model.requests.at(-1)?.tools;
-      expect(tools).toEqual(expect.arrayContaining([tool(Check.id), tool(ReadNotebooksGuide.id)]));
+      expect(tools).toEqual(expect.arrayContaining([tool(Check.id), tool(ReadSkill.id)]));
       expect(model.requests.at(-1)?.system).toContain(`Run ${Check.id} after each change`);
 
       // as the guide says; the packages stay on the CDN, since nothing here opens the page

@@ -94,7 +94,7 @@ export const PhoneBar = ({
 }) => (
   <nav
     aria-label={label}
-    className="flex shrink-0 items-center overflow-x-auto border-t bg-sidebar px-1 pb-[env(safe-area-inset-bottom)] [scrollbar-width:none]"
+    className="sw-bar flex shrink-0 items-center overflow-x-auto border-t px-1 pb-[env(safe-area-inset-bottom)] [scrollbar-width:none]"
   >
     {actions.map((action) => (
       <Named key={action.id} action={action} />
@@ -168,7 +168,7 @@ export function Drawer({
         )}
       >
         {views.length > 1 ? (
-          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-sidebar px-2">
+          <div className="sw-bar flex shrink-0 gap-1 overflow-x-auto border-b px-2">
             {views.map((view) => (
               <Action key={view.id} action={view} />
             ))}

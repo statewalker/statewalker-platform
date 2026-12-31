@@ -790,13 +790,62 @@ export interface AllowedCallsApi {
 }
 export const AllowedCalls = adapter<AllowedCallsApi>("allowed-calls");
 
+/** What an agent reads before a kind of work, and only then: it is told the name and the
+ * description of each at every turn, and reads the text with `ReadSkill`. */
+export interface AgentSkill {
+  /** Lower-case words joined by "-"; one of a name in an application. */
+  name: string;
+  /** One line: what it is for, and when to use it. */
+  description: string;
+  /** Markdown. */
+  text: string;
+}
+
+/** The longest text of a skill, in letters: a longer one is read as the file it is. */
+export const MAX_SKILL = 50_000;
+
+/** Reads a skill: one a fragment gives (`AgentPluginApi.skills`), or one of a project's own
+ * (`.agents/skills/<name>/SKILL.md`), as its caller's agent may read it. */
+export const ReadSkill = command("read-skill", {
+  title: "Read a Skill",
+  description:
+    "Reads a skill: how some kind of work is done here. To be read before you begin work that its line fits.",
+  categories: ["Commands"],
+  tags: ["commands.inspect"],
+  keywords: ["guide", "how", "instructions", "learn", "procedure"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    skill: s.string({
+      description:
+        "Its name, as you were told; for a project's own, its file's URI (<project>/.agents/skills/<name>/SKILL.md)",
+    }),
+  },
+  output: s.object({
+    skill: s.string({ description: "Its name" }),
+    text: s.string({ description: "Markdown" }),
+    partial: s.optional(
+      s.boolean({ description: "Only its beginning: read the file for the rest" }),
+    ),
+    files: s.optional(
+      s.array(s.string(), { description: "What lies beside it, that its text may name (URIs)" }),
+    ),
+  }),
+  errors: {
+    "no-skill": s.object(
+      { skill: s.string(), known: s.string() },
+      { description: 'No skill "{skill}". There are: {known}' },
+    ),
+  },
+});
+
 /** An agent plugin a fragment carries (A6): instructions every session gets (as a function, those
  * for the turns of `thread`, `RunTurn`'s: none for the others), the ids of the commands those tell it
- * to call (each a tool of its own, even where the agent finds the others: tools.ts), the skills it
- * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
+ * to call (each a tool of its own, even where the agent finds the others: tools.ts), and skills: what
+ * it needs for some work only, which costs a line at every turn and not its text. A fragment provides one on the workspace; it joins while the fragment is installed. */
 export interface AgentPluginApi {
   name: string;
-  instructions:
+  instructions?:
     | string
     | ((turn: {
         thread?: string;
@@ -805,8 +854,7 @@ export interface AgentPluginApi {
         caller?: string;
       }) => string | undefined | Promise<string | undefined>);
   tools?: string[];
-  skills?: string[];
-  agents?: string[];
+  skills?: AgentSkill[];
 }
 export const AgentPlugin = adapter<AgentPluginApi>("plugin");
 

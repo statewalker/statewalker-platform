@@ -2,12 +2,12 @@
 // @statewalker/system.files/cells): each cell's result in the element the preview keeps for it.
 
 import type { PortableTextBlock } from "@portabletext/editor";
-import type { DrawCells } from "@statewalker/system.files/cells";
+import { cellOf, type DrawCells } from "@statewalker/system.files/cells";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { frontMatter, isProperties, readDocument } from "../document.js";
-import { cellOf } from "./note.js";
+import { summaryOf } from "./note.js";
 import { CellBlock, CellsOfNote, type Tell } from "./page.js";
 
 interface Shown {
@@ -48,6 +48,8 @@ function Cells({ shown, ask }: { shown: Shown; ask: boolean }) {
                 id={cell._key}
                 empty={false}
                 echo={!!cellOf(String(cell.language))?.echo}
+                hidden={!!cellOf(String(cell.language))?.hidden}
+                summary={summaryOf(code)}
                 code={<pre className="sw-pt-pre">{code || " "}</pre>}
               />,
               places[i] as HTMLElement,

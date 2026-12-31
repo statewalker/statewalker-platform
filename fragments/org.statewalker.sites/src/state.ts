@@ -3,7 +3,9 @@
 // it goes on after a restart). It goes with the folder: synced, versioned and shared with it. A
 // member may have changed the file: what does not read as it should is as if it were not there.
 
+import { WEB } from "./addresses.js";
 import type { PageCharts } from "./charts.js";
+import type { PageFlow } from "./diagrams.js";
 import type { Fact, Statement, Written } from "./page.js";
 import { hashOf } from "./words.js";
 
@@ -52,6 +54,8 @@ export interface PageRecord {
   unsupported: Change[];
   /** Its charts, in a site of notebooks; none: not chosen yet, or its tables changed under them. */
   charts?: PageCharts;
+  /** The flow drawn on a page about code; none: not looked for. */
+  flow?: PageFlow;
   /** A page added with its text (`add-page`): its blocks as they were added, which the page gives
    * up when it is asked to be written from the site's files. */
   given?: { blocks: string[]; sources: string };
@@ -82,6 +86,7 @@ export type Phase =
   | "coherence"
   | "rewrite"
   | "charts"
+  | "flow"
   | "save"
   | "put"
   | "yours";
@@ -134,6 +139,10 @@ export const emptyPage = (): PageRecord => ({
 
 export type Shape = (value: unknown) => boolean;
 export const str: Shape = (v) => typeof v === "string";
+const like =
+  (form: RegExp): Shape =>
+  (v) =>
+    typeof v === "string" && form.test(v);
 export const num: Shape = (v) => typeof v === "number";
 export const each =
   (is: Shape): Shape =>
@@ -171,6 +180,7 @@ const savedShape = has({
   written: each((v) => Array.isArray(v) && str(v[0]) && written(v[1])),
   at: num,
 });
+const steps = { from: str, to: str, does: str, facts: each(str) };
 const pageShape = has({
   topics: record(
     has({ searches: each(str), seen: each(str), facts: each(str), wanted: maybe(each(str)) }),
@@ -182,7 +192,16 @@ const pageShape = has({
       quote: str,
       path: str,
       section: str,
-      place: record(() => true),
+      place: has({
+        ...Object.fromEntries(
+          ["startLine", "endLine", "page", "startRow", "endRow", "slide"].map((k) => [
+            k,
+            maybe(num),
+          ]),
+        ),
+        sheet: maybe(str),
+      }),
+      at: maybe(has({ commit: like(/^[0-9a-f]{40,64}$/), web: maybe(like(WEB)) })),
     }),
   ),
   saved: maybe(savedShape),
@@ -192,6 +211,13 @@ const pageShape = has({
   changes,
   unsupported: changes,
   given: maybe(has({ blocks: each(str), sources: str })),
+  flow: maybe(
+    has({
+      topic: str,
+      steps: each(has(steps)),
+      dropped: each(has({ ...steps, reason: str })),
+    }),
+  ),
   charts: maybe(
     has({
       drawn: each(

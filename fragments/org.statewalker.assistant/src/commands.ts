@@ -31,6 +31,7 @@ import {
   ID,
   Questions,
   type QuestionsApi,
+  ReadSkill,
   RunTurn,
   Send,
   ShowRunChange,
@@ -42,6 +43,7 @@ import {
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
 import { hookOf, progressOf, turnHost, withCommands } from "./session.js";
+import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
@@ -239,6 +241,17 @@ export const commands = () => [
     ctx.get(Suggested).set(whose(ctx), questions);
     return { questions };
   }),
+  command(
+    ReadSkill,
+    async (ctx, { skill }) =>
+      (await readSkill(ctx, skill)) ??
+      fail(ReadSkill, "no-skill", {
+        skill,
+        known: skillsOf(ctx)
+          .map(({ name }) => name)
+          .join(", "),
+      }),
+  ),
   command(RunTurn, async (ctx, { text, stream, thread, within }) => {
     const said = text.trim();
     const agents = await ready(ctx, RunTurn);

@@ -83,7 +83,8 @@ export interface EditorLanguage {
     | "json"
     | "css"
     | "html"
-    | "xml";
+    | "xml"
+    | "sql";
   readonly name: string;
 }
 
@@ -96,6 +97,7 @@ const LANGUAGES: Record<EditorLanguage["id"], string> = {
   css: "CSS",
   html: "HTML",
   xml: "XML",
+  sql: "SQL",
 };
 
 const BY_EXTENSION: Record<string, EditorLanguage["id"]> = {
@@ -116,6 +118,7 @@ const BY_EXTENSION: Record<string, EditorLanguage["id"]> = {
   htm: "html",
   svg: "xml",
   xml: "xml",
+  sql: "sql",
 };
 
 const BY_MIME: Record<string, EditorLanguage["id"]> = {
@@ -130,6 +133,7 @@ const BY_MIME: Record<string, EditorLanguage["id"]> = {
   "image/svg+xml": "xml",
   "application/xml": "xml",
   "text/xml": "xml",
+  "application/sql": "sql",
 };
 
 /** The last path segment of a `file:///…` URI (or a path), decoded. */
@@ -163,6 +167,7 @@ const IN_MARKDOWN = (
     ["css", []],
     ["html", ["htm"]],
     ["xml", ["svg"]],
+    ["sql", []],
   ] as const
 ).map(([name, alias]) =>
   LanguageDescription.of({
@@ -202,6 +207,10 @@ async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
     case "xml": {
       const m = await import("@codemirror/lang-html");
       return m.html();
+    }
+    case "sql": {
+      const m = await import("@codemirror/lang-sql");
+      return m.sql({ dialect: m.PostgreSQL });
     }
     default:
       return [];
@@ -357,6 +366,7 @@ const PAIRED = new Set<EditorLanguage["id"]>([
   "css",
   "html",
   "xml",
+  "sql",
 ]);
 
 /** How long the status bar waits for the cursor to rest, in ms. */

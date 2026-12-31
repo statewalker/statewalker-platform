@@ -294,6 +294,28 @@ test.each(HOSTS)(
       );
       expect((await run(ReadDocument, { uri: report })).markdown).toContain("Coffee costs 4 euros");
 
+      // a cell of a workbook: the approval shows it before and after, and what depends on it
+      const budget = "resource://notes/budget.xlsx";
+      const markdown = "| Item | Euros |\n| --- | --- |\n| Tea | 3 |\n";
+      await run(NewDocument, { uri: budget, markdown });
+      const sum = { do: "set-cells", cells: [{ cell: "B4", value: "=SUM(B2:B3)" }] };
+      await run(EditDocument, { uri: budget, edits: [sum] });
+      const counted = run(SendMessage, {
+        id: w.id,
+        text: `CALL run_command ${JSON.stringify({
+          command: EditDocument.id,
+          args: {
+            uri: budget,
+            edits: [{ do: "set-cells", cells: [{ cell: "B2", value: 4.5 }] }],
+          },
+        })}`,
+      });
+      await page.until(() => page.model(bench)?.dialog, 30_000);
+      const cells = page.model(bench).dialog;
+      expect(cells.changes).toMatch(/!B2\n- 3\n\+ 4\.5\n1 formula depends on these cells/);
+      await page.act(bench, "answer", { id: cells.id, choice: "allow" });
+      expect(texts((await counted).events).join("\n")).toContain('"stale":1');
+
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
         expect((await bob("run", ListSessions.id, {})).sessions).toEqual([]);

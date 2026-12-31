@@ -199,6 +199,8 @@ export interface Proposed {
   title: string;
   description?: string;
   sections?: { title: string; description?: string }[];
+  /** The title of the page it stands below. */
+  under?: string;
 }
 
 /** A file's name for a title, unlike those in `taken`. */
@@ -240,12 +242,20 @@ export function writeContents(
     `# ${oneLine(title)}`,
     "",
   ];
-  for (const page of pages) {
+  // each page once: one that would stand below itself, or below none, stands at the top
+  const left = new Set(pages);
+  const add = (page: Proposed, indent: string) => {
+    left.delete(page);
     lines.push(
-      `- [${titleOf(page.title)}](${encodeURI(fileFor(page.title, taken))})${said(page.description)}`,
+      `${indent}- [${titleOf(page.title)}](${encodeURI(fileFor(page.title, taken))})${said(page.description)}`,
     );
     for (const s of page.sections ?? [])
-      lines.push(`  - ${titleOf(s.title)}${said(s.description)}`);
-  }
+      lines.push(`${indent}  - ${titleOf(s.title)}${said(s.description)}`);
+    for (const below of pages)
+      if (left.has(below) && below.under === page.title) add(below, `${indent}  `);
+  };
+  const titles = new Set(pages.map((p) => p.title));
+  for (const page of pages) if (!page.under || !titles.has(page.under)) add(page, "");
+  for (const page of pages) if (left.has(page)) add(page, "");
   return `${lines.join("\n")}\n`;
 }

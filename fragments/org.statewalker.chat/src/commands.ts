@@ -507,7 +507,7 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "list-checks" } },
+    { menu: { menu: "view", group: "assistant", order: 2, icon: "shield-check" } },
   ),
   command(
     ShowSessions,

@@ -3,7 +3,7 @@
     "kind": "command",
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
-    "description": "Answers a question from the documents of the wikis, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
+    "description": "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
     "categories": ["Wikis"],
     "tags": ["wikis.ask"],
     "keywords": ["question", "documents", "knowledge", "answer", "source"],
@@ -20,6 +20,10 @@
         "wiki": {
           "type": "string",
           "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Answers from the documents of a collection instead: its file's URI (org.statewalker.collections/list), of any project"
         },
         "steps": {
           "type": "string",
@@ -96,6 +100,9 @@
         "wiki": {
           "type": "string"
         },
+        "collection": {
+          "type": "string"
+        },
         "unread": {
           "type": "integer",
           "minimum": 0
@@ -116,6 +123,16 @@
         },
         "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
+      },
+      "no-collection": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          }
+        },
+        "required": ["collection"],
+        "description": "No collection {collection}"
       },
       "no-question": {
         "type": "object",

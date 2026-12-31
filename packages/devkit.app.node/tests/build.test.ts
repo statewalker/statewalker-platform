@@ -5,7 +5,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
-import { binOf, copyAssets, copyShipped, shippedTo, webInputs } from "../src/index.js";
+import {
+  binOf,
+  copyAssets,
+  copyShipped,
+  copyStyleFonts,
+  shippedTo,
+  webInputs,
+} from "../src/index.js";
 
 const fragment = (assets?: string[]) => ({ id: "org.example.f", assets }) as never;
 
@@ -94,4 +101,17 @@ test("the files shipped for a fragment: only for one that declares them, each un
   copyShipped(root, to, ids);
   expect(readFileSync(`${to}/org.example.model/model/a.bin`, "utf8")).toBe("org.example.model");
   expect(existsSync(`${to}/org.example.plain`)).toBe(false);
+});
+
+// The fonts of a named style (statewalker/statewalker-root#1211): copied beside the page.
+test("a style's fonts are copied with the files their stylesheet names", async () => {
+  const to = mkdtempSync(`${tmpdir()}/fonts-`);
+  // an application that has the shell among its dependencies
+  await copyStyleFonts(new URL("../../../apps/template/", import.meta.url).pathname, "paper", to);
+  for (const font of ["geist", "source-serif-4"]) {
+    const css = readFileSync(`${to}/fonts/${font}/wght.css`, "utf8");
+    const files = [...css.matchAll(/url\(\.\/([^)]+)\)/g)].map((m) => m[1]);
+    expect(files.length).toBeGreaterThan(1);
+    for (const file of files) expect(existsSync(`${to}/fonts/${font}/${file}`), file).toBe(true);
+  }
 });

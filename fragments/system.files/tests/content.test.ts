@@ -12,6 +12,7 @@ import {
   ReadDocument,
   WriteFile,
 } from "../src/api.js";
+import { symbolsOf } from "../src/content/code.js";
 import {
   blocksToMarkdown,
   decodeText,
@@ -216,6 +217,114 @@ test("text: prose as paragraphs, code in a fence nothing in it closes, chunks wi
   ]);
 });
 
+test("code: a section for each symbol at the top level, with its comment, by its name", () => {
+  const sections = (name: string, text: string) =>
+    textDocument(name, text).sections.map((s) => [s.key, s.place.startLine, s.place.endLine]);
+  const text = [
+    "// What it does.",
+    'import { a } from "./a.js";',
+    "",
+    "/** The most. */",
+    "export const MAX = 3;",
+    "",
+    "const text = `",
+    "const no = 1;",
+    "`;",
+    "export function sum(a: number): number;",
+    "export function sum(a: string): number;",
+    "export function sum(a: unknown) {",
+    "  const inner = /[`{]/;",
+    "  return 1;",
+    "}",
+    "sum(2);",
+    "",
+    "@decorated",
+    "export abstract class Shape {}",
+    "class p1 {}",
+    "namespace Shape {}",
+    "export default defineFragment({",
+    "  id,",
+    "});",
+  ].join("\n");
+  expect(sections("a.ts", text)).toEqual([
+    ["p1", 1, 3],
+    ["MAX", 4, 5],
+    ["text", 7, 9],
+    ["sum", 10, 16],
+    ["Shape", 18, 19],
+    ["p1-1", 20, 20],
+    ["Shape-2", 21, 21],
+    ["default", 22, 24],
+  ]);
+  const sum = textDocument("a.ts", text);
+  expect(sum.sections[3]).toMatchObject({ title: "sum", level: 0, code: true });
+  expect(sum.markdown("MAX")).toBe("```ts\n/** The most. */\nexport const MAX = 3;\n```");
+  // brackets that do not close: by the starts of the lines alone
+  expect(sections("a.js", "function a() {\n  (\n}\nfunction b() {}\n").map(([k]) => k)).toEqual([
+    "a",
+    "b",
+  ]);
+  // data is no code, and a file of a thousand symbols is cut in chunks
+  expect(sections("a.css", "class a {}\n")).toEqual([["p1", 1, 2]]);
+  expect(sections("a.ts", "const a = 1;\nconst b = 2;\n".repeat(400))[0]?.[0]).toBe("p1");
+});
+
+test.each([
+  [
+    "a.py",
+    "import os\n\n@cached\ndef load(x):\n    def inner(): pass\n\nclass Repo(Base):\n    pass\n\nasync def go(): ...\n",
+    ["p1", "load", "Repo", "go"],
+  ],
+  [
+    "a.go",
+    "package a\n\n// Repo is one.\ntype Repo struct {\n}\n\nfunc (r *Repo) Load(x int) error {\n}\n\nfunc New() {}\n",
+    ["p1", "Repo", "Load", "New"],
+  ],
+  [
+    "a.rs",
+    "use a;\n\n#[derive(Debug)]\npub(crate) struct Repo<T> {\n}\n\nimpl<T> Repo<T> {\n}\n\npub async unsafe fn go() {}\n",
+    ["p1", "Repo", "go"],
+  ],
+  [
+    "A.java",
+    "package a;\n\n/** One. */\n@Entity\npublic final class A {\n  void b() {}\n}\ninterface B {}\n",
+    ["p1", "A", "B"],
+  ],
+  [
+    "a.c",
+    '#include "a.h"\n\nstatic int count;\n\nstatic char *name_of(int a) {\n  return f(a);\n}\n\nint main(void)\n{\n}\n',
+    ["p1", "name_of", "main"],
+  ],
+  [
+    "a.sh",
+    "set -e\nbuild() {\n  if (true); then a; fi\n}\nfunction clean {\n}\nbuild\n",
+    ["p1", "build", "clean"],
+  ],
+  ["a.rb", "require 'a'\n\nmodule Works\nend\n\ndef self.go\nend\n", ["p1", "Works", "self.go"]],
+  [
+    "a.sql",
+    "CREATE TABLE IF NOT EXISTS met (name text);\n\ncreate or replace view seen as select 1;\n",
+    ["met", "seen"],
+  ],
+  ["a.kt", "package a\n\ndata class A(val b: Int)\n\nfun go() {}\n", ["p1", "A", "go"]],
+])("code: the symbols of %s", (name, text, keys) => {
+  expect(textDocument(name, text).sections.map((s) => s.key)).toEqual(keys);
+});
+
+test("a long line of code is read in no time, whatever it holds", () => {
+  const start = performance.now();
+  for (const line of [
+    "const ".repeat(50_000),
+    "a(".repeat(100_000),
+    `/${"[".repeat(100_000)}`,
+    "x`${".repeat(50_000),
+    "* ".repeat(100_000),
+    "a::".repeat(60_000),
+  ])
+    for (const name of ["a.ts", "a.c", "a.sh"]) textDocument(name, `${line}\n${line}`);
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
 test("bytes: UTF-8, UTF-16 and Windows-1252; neither binary nor more than the limit", () => {
   expect(decodeText(new TextEncoder().encode("é\r\nb\rc"))).toBe("é\nb\nc");
   expect(decodeText(new Uint8Array([0xff, 0xfe, 0x61, 0, 0x62, 0]))).toBe("ab");
@@ -393,4 +502,10 @@ test("a section's key finds its heading again, one of the same title too", () =>
   expect(["budget", "budget-2", "budget-3", ""].map((key) => headingAt(key, titles))).toEqual([
     0, 2, -1, -1,
   ]);
+});
+
+test("a script of many slashes takes no more time than another", () => {
+  const started = Date.now();
+  symbolsOf([`x=${"[/".repeat(200_000)}`], "js");
+  expect(Date.now() - started).toBeLessThan(2000);
 });

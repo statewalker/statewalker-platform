@@ -9,9 +9,17 @@ import {
   isActiveDecorator,
 } from "@portabletext/editor/selectors";
 import type { EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
+import {
+  BLOCKS,
+  deleteBlock,
+  duplicate,
+  insertBlock,
+  moveBlock,
+  type Path,
+  pathAtCursor,
+} from "./blocks.js";
 import type { CellsState } from "./cells/page.js";
-import { table } from "./table.js";
 
 const MARKS = [
   { name: "strong", id: "bold", title: "Bold", icon: "bold", key: "Ctrl+B" },
@@ -41,28 +49,6 @@ export const LISTS = [
   { name: "bullet", id: "bulleted-list", title: "Bulleted List", icon: "list" },
   { name: "number", id: "numbered-list", title: "Numbered List", icon: "list-ordered" },
   { name: "task", id: "task-list", title: "Task List", icon: "list-checks" },
-] as const;
-
-export const BLOCKS = [
-  {
-    id: "table",
-    title: "Table",
-    icon: "table",
-    block: table.createBlock({ rows: 3, columns: 2, headerRows: 1 }),
-  },
-  {
-    id: "code-block",
-    title: "Code Block",
-    icon: "code-xml",
-    block: { _type: "code", language: "", code: "" },
-  },
-  {
-    id: "cell",
-    title: "Live Cell",
-    icon: "play",
-    block: { _type: "code", language: "js cell", code: "" },
-  },
-  { id: "rule", title: "Horizontal Rule", icon: "minus", block: { _type: "horizontal-rule" } },
 ] as const;
 
 const apple = () =>
@@ -104,10 +90,14 @@ export function PageTools({
   editLink,
   onSave,
   openSource,
+  first,
+  page,
   cells,
   codes,
   setCodes,
   keys,
+  root,
+  onTools,
 }: {
   context: InstanceContext;
   reading: boolean;
@@ -117,11 +107,20 @@ export function PageTools({
   onSave(): void;
   /** Opens the same file as its Markdown, where there is an editor of that. */
   openSource?: () => void;
+  /** Whether Markdown files open in this editor, and what makes them; absent where there is no
+   * other. */
+  first?: { on: boolean; set(): void };
+  /** Whether the page a build makes of the note is in view; absent where there is none. */
+  page?: { on: boolean; set(on: boolean): void };
   /** The note's live cells, and whether their code is in view. */
   cells?: CellsState;
   codes: boolean;
   setCodes(on: boolean): void;
   keys: Keys;
+  /** The editor's element. */
+  root: RefObject<HTMLElement | null>;
+  /** Hears the tools, as the page does. */
+  onTools(tools: readonly EditorTool[]): void;
 }) {
   const editor = useEditor();
   // one text, so that the tools are told again only when it changes
@@ -134,8 +133,30 @@ export function PageTools({
       LISTS.find((l) => l.name === getActiveListItem(snapshot))?.id ?? "",
     ].join(" "),
   );
-  const now = useRef({ setReading, addProperty, editLink, onSave, openSource, setCodes });
-  now.current = { setReading, addProperty, editLink, onSave, openSource, setCodes };
+  const now = useRef({
+    setReading,
+    addProperty,
+    editLink,
+    onSave,
+    openSource,
+    setCodes,
+    root,
+    first,
+    page,
+  });
+  now.current = {
+    setReading,
+    addProperty,
+    editLink,
+    onSave,
+    openSource,
+    setCodes,
+    root,
+    first,
+    page,
+  };
+  const opensFirst = first?.on;
+  const beside = page?.on;
   useEffect(() => {
     const active = new Set(on.split(" "));
     const act = (run: () => void) => () => {
@@ -227,19 +248,41 @@ export function PageTools({
         run: act(() => editor.send({ type: "style.toggle", style: "blockquote" })),
       },
       ...BLOCKS.map(
-        ({ id, title, icon, block }): EditorTool => ({
+        ({ id, title, icon, make, words }): EditorTool => ({
           id,
           label: [`tools.${id}`, title],
           icon,
           group: "insert",
           menu: "insert",
-          run: act(() =>
-            editor.send({
-              type: "insert.block",
-              block: structuredClone(block) as never,
-              placement: "auto",
-            }),
-          ),
+          // the toolbox has room for one special block: the others are in the menu
+          menuOnly: !!words && !["note", "cell", "rule"].includes(id),
+          run: () => insertBlock(editor, now.current.root.current ?? undefined, make()),
+        }),
+      ),
+      ...(
+        [
+          ["move-up", "Move Up", "Alt+Shift+ArrowUp", (path) => moveBlock(editor, path, "up")],
+          [
+            "move-down",
+            "Move Down",
+            "Alt+Shift+ArrowDown",
+            (path) => moveBlock(editor, path, "down"),
+          ],
+          ["duplicate", "Duplicate", "Ctrl+Shift+D", (path) => duplicate(editor, path)],
+          ["delete-block", "Delete Block", undefined, (path) => deleteBlock(editor, path)],
+        ] as [string, string, string | undefined, (path: Path) => void][]
+      ).map(
+        ([id, title, key, change]): EditorTool => ({
+          id,
+          label: [`tools.${id}`, title],
+          group: "blocks",
+          menu: "edit",
+          menuOnly: true,
+          ...(key ? { key } : {}),
+          run: act(() => {
+            const path = pathAtCursor(editor);
+            if (path) change(path);
+          }),
         }),
       ),
       {
@@ -282,6 +325,35 @@ export function PageTools({
           },
         ]
       : [];
+    const whole: EditorTool[] = [
+      ...(beside !== undefined
+        ? [
+            {
+              id: "page",
+              label: ["tools.page", "Page Beside"] as const,
+              icon: "columns-2",
+              group: "reading",
+              menu: "view",
+              pressed: beside,
+              run: () => now.current.page?.set(!beside),
+            },
+          ]
+        : []),
+      ...source,
+      ...(opensFirst !== undefined
+        ? [
+            {
+              id: "default-editor",
+              label: ["tools.default-editor", "Default Markdown Editor"] as const,
+              group: "reading",
+              menu: "view",
+              menuOnly: true,
+              pressed: opensFirst,
+              run: () => now.current.first?.set(),
+            },
+          ]
+        : []),
+    ];
     const ofCells: EditorTool[] = [
       ...(cells?.waiting
         ? [
@@ -311,8 +383,8 @@ export function PageTools({
         : []),
     ];
     const tools = reading
-      ? [view, ...source, ...ofCells]
-      : [save, ...writing, view, ...source, ...ofCells];
+      ? [view, ...whole, ...ofCells]
+      : [save, ...writing, view, ...whole, ...ofCells];
     // Undo and Redo are the editor's own keys
     const pressed = tools.filter((tool) => tool.key && tool.group !== "undo");
     keys.press = (e, where) => {
@@ -322,7 +394,8 @@ export function PageTools({
       return !!tool;
     };
     // one who only reads has nothing to change or save
+    onTools(tools);
     context.tools?.(context.reading ? tools.filter((tool) => tool.group === "cells") : tools);
-  }, [editor, context, keys, on, reading, cells, codes]);
+  }, [editor, context, keys, on, reading, cells, codes, opensFirst, beside, onTools]);
   return null;
 }

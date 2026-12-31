@@ -10,7 +10,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { openPicker, type PickerItem } from "@statewalker/core.shell.browser";
 import { breakpointsOf } from "@statewalker/system.files/breakpoints";
 import { expect, test, vi } from "vitest";
-import { activate, type Run } from "../client/client.js";
+import { activate, type Run, typeScriptHelp } from "../client/client.js";
 import { LanguageServerRequest, RenameSymbol, TYPESCRIPT_EDITOR } from "../src/api.js";
 
 vi.mock("@statewalker/core.shell.browser", () => ({ openPicker: vi.fn() }));
@@ -60,6 +60,35 @@ const at = (line: number, character: number) => {
   const place = { line, character };
   return { start: place, end: place };
 };
+
+test("code inside another file is asked about between the code around it, in its own lines", async () => {
+  const { run, calls } = runtime({
+    "textDocument/diagnostic": {
+      items: [
+        { range: at(0, 0), severity: 1, message: "In a cell above" },
+        { range: { ...at(2, 6), end: { line: 2, character: 7 } }, severity: 1, message: "Its own" },
+        { range: at(4, 0), severity: 1, message: "In a cell below" },
+      ],
+    },
+  });
+  const { extensions, dispose } = typeScriptHelp({
+    uri: "resource://notes/costs.md",
+    language: "typescript",
+    around: () => ({ before: "const a = 1;\nconst b = 2;", after: "const z = a;" }),
+    run,
+  });
+  const view = new EditorView({ doc: "const c: string = a;", extensions, parent: document.body });
+  await vi.waitFor(() => expect(view.dom.querySelectorAll(".cm-lintRange-error")).toHaveLength(1), {
+    timeout: 3000,
+  });
+  expect(calls[0]?.[1]).toMatchObject({
+    uri: "resource://notes/costs.md",
+    language: "typescript",
+    text: "const a = 1;\nconst b = 2;\nconst c: string = a;\n;const z = a;",
+  });
+  view.destroy();
+  dispose();
+});
 
 test("problems are the runtime's, of the unsaved text, and counted", async () => {
   const { run, calls } = runtime({
