@@ -47,7 +47,8 @@ async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
   await answer.getByText("Terrace").waitFor();
   await page.locator(".cm-content[aria-label=SQL]").click();
   await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.type('select Item, "Left" from Budget\nwhere "Left" > 1000 order by Plann');
+  // on one line: Enter would take what the list offers just then
+  await page.keyboard.type('select Item, "Left" from Budget where "Left" > 1000 order by Plann');
   await page.locator(".cm-tooltip-autocomplete").getByText("Planned").waitFor();
   // the list takes keys a moment after it is shown
   await page.waitForTimeout(200);
