@@ -132,7 +132,15 @@ inWorkerd("its page answers; what is kept is told and erased with it", async () 
   await scripts.setVariable({ project: uri, name: "A", value: "1" });
   expect(await on.removeDeployment({ deployment: "guests", confirm: false })).toEqual({
     removed: true,
-    erased: { releases: 1, tables: 1, blobs: 0, variables: 1, sources: 0, schedules: 0 },
+    erased: {
+      releases: 1,
+      tables: 1,
+      blobs: 0,
+      objects: 0,
+      variables: 1,
+      sources: 0,
+      schedules: 0,
+    },
   });
   expect((await on.listDeployments({})).deployments).toEqual([]);
   // one of that name again starts with nothing

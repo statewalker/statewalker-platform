@@ -34,6 +34,7 @@ import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WIKI } from "@statewalker/fragment.wiki/api";
+import { ID as WORKERS } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -75,6 +76,7 @@ export const codeStudioApp: Application = {
     PREVIEW,
     // a project's TypeScript files that run on the platform (statewalker/statewalker-root#1143)
     SCRIPTS,
+    WORKERS,
     DEPLOY,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
     AGENTS,

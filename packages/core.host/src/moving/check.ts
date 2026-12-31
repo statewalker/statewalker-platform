@@ -47,11 +47,40 @@ const storageOf = (p: Part) =>
       ? "AppRuntimeDO"
       : "FragmentDO";
 
-/** An object's databases: its own, and its facets' (a supervised object's state is there). */
-async function stored(host: MovingHost, o: MovedObject): Promise<StoredDatabase[]> {
+/** The files of the facets that a fragment runs a project's Durable Objects in, named
+ * `<class>/<id>`: theirs to fill as they like, and never read as the platform's. The platform's own
+ * facets have no "/" in their names. The index (`.facets`) is read as CellB reads it: its magic
+ * number, then `[parent u16, length u16, name]` for each facet from 1 on, up to a damaged one. */
+function projectFiles(o: MovedObject): Set<string> {
+  const out = new Set<string>();
+  const bytes = o.files.find((f) => f.name === ".facets")?.bytes;
+  if (!bytes) return out;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const seen = new Set<string>();
+  /** Whether each facet is a project's, or inside one; the root is 0. */
+  const theirs = [false];
+  for (let at = 8; at + 4 <= bytes.byteLength; ) {
+    const [parent, length] = [view.getUint16(at, true), view.getUint16(at + 2, true)];
+    const end = at + 4 + length;
+    if (!length || end > bytes.byteLength || parent >= theirs.length) break;
+    const name = new TextDecoder().decode(bytes.subarray(at + 4, end));
+    if (seen.has(`${parent}/${name}`)) break;
+    seen.add(`${parent}/${name}`);
+    const its = !!theirs[parent] || (parent === 0 && name.includes("/"));
+    if (its) out.add(`.${theirs.length}.sqlite`);
+    theirs.push(its);
+    at = end;
+  }
+  return out;
+}
+
+/** An object's databases: its own, and its facets' (a supervised object's state is there), but
+ * those of a project's code. */
+async function stored(host: MovingHost, p: Part, o: MovedObject): Promise<StoredDatabase[]> {
   const out: StoredDatabase[] = [];
+  const skipped = p.kind === "fragment" ? projectFiles(o) : new Set<string>();
   for (const f of o.files)
-    if (f.name.endsWith(".sqlite") && f.bytes.byteLength) {
+    if (f.name.endsWith(".sqlite") && f.bytes.byteLength && !skipped.has(f.name)) {
       const db = await host.read(f.bytes);
       out.push(db);
       // an index that says otherwise than its table: the object would read what no check here saw
@@ -141,7 +170,7 @@ export async function checkArrival(
       continue;
     }
     if (o.name !== undefined && o.name !== p.name) throw refuse(`${p.name} goes by ${o.name}`);
-    for (const db of await stored(host, o))
+    for (const db of await stored(host, p, o))
       try {
         if (p.kind === "runtime") queue.push(...runtimeSays(db, { id, owner }));
         else if (p.kind === "fragment") queue.push(...(await fragmentSays(db, id, p)));

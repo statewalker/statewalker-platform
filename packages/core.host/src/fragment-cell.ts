@@ -22,6 +22,7 @@ import {
   type Envelope,
   type FilesSpec,
   type HostBindings,
+  type InstanceFacets,
   instanceName,
   type JobStart,
   type Kv,
@@ -89,6 +90,8 @@ const SELF = "_self";
 const REGISTERED = "_registered";
 /** The main instance's registry of keyed instances: one entry per key. */
 const KEYS = "_instances/";
+/** Each facet the fragment started here (`ctx.facets`): the purge erases it. */
+const FACETS = "_facets/";
 
 type Self = { appRuntime: string; fragmentId: string; key?: string };
 
@@ -251,7 +254,7 @@ export class FragmentCell {
       );
     }
     // Workflows and jobs start from the main instance only (their runs call it back)
-    const { workflows, ...others } = bindingsOf(
+    const { workflows, facets, ...others } = bindingsOf(
       fragment,
       this.#bindings,
       appRuntime,
@@ -259,6 +262,7 @@ export class FragmentCell {
     );
     const ctx: ServerContext = {
       ...others,
+      ...(facets && { facets: this.#facetsOf(facets) }),
       ...(workflows && key === undefined
         ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
         : {}),
@@ -274,6 +278,23 @@ export class FragmentCell {
       watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
     };
     return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
+  }
+
+  /** The object's facets, each noted when it first starts, so that the purge finds it. */
+  #facetsOf(facets: InstanceFacets): InstanceFacets {
+    return {
+      get: (name, start) => {
+        if (!this.kv.get(FACETS + name)) this.kv.put(FACETS + name, true);
+        return facets.get(name, start);
+      },
+      abort: (name, reason) => facets.abort(name, reason),
+      ...(facets.delete && {
+        delete: async (name) => {
+          await facets.delete?.(name);
+          this.kv.delete(FACETS + name);
+        },
+      }),
+    };
   }
 
   #stateOf(fragmentId: string, server: unknown): State {
@@ -589,6 +610,8 @@ export class FragmentCell {
     }
     // what a loaded server half stored, in its facet
     await this.#loaded?.purge();
+    for (const [name] of this.kv.list(FACETS))
+      await this.#bindings.facets?.delete?.(name.slice(FACETS.length));
     this.#files.clear();
     forgetMemory(this.#storage);
     dropTables(this.#storage);

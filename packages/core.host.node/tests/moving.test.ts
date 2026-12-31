@@ -723,3 +723,39 @@ test("a public address answers no step of a move: its paths are the site's own",
   expect((await at(THERE)).status).toBe(200);
   expect((await at("https://shop.sites.test")).status).toBe(404);
 });
+
+test("what a project's own Durable Objects keep is not read as the platform's", async () => {
+  const [from, to] = [host(), host()];
+  await create(from);
+  await run(from, Start, { id: "j", nap: "1 hour" });
+  const file = join(mkdtempSync(join(tmpdir(), "sw-forge-")), "db.sqlite");
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE kv (k ANY COLLATE NOCASE, v); INSERT INTO kv VALUES ('_self', 'mine')");
+  db.close();
+  const own = new Uint8Array(readFileSync(file));
+  /** The index of an object with one facet. */
+  const index = (name: string) => {
+    const magic = [0x57, 0xef, 0xb0, 0xc5, 0x5b, 0xce, 0xcd, 0xc4];
+    return Uint8Array.from([...magic, 0, 0, name.length, 0, ...new TextEncoder().encode(name)]);
+  };
+  const withFacet = async (name: string) =>
+    between(from, to, async (r, send) => {
+      if (stepOf(r) !== "receive") return send();
+      const sent = decodeMove(new Uint8Array(await r.arrayBuffer()));
+      const o = sent.moved.objects.find((x) => x.cellKey.startsWith("FragmentDO/"));
+      const added = { ".facets": index(name), ".1.sqlite": own };
+      for (const [file, bytes] of Object.entries(added))
+        o?.files.push({
+          name: file,
+          bytes,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        });
+      return to.fetch(
+        new Request(r.url, { method: "POST", headers: r.headers, body: encodeMove(sent) }),
+      );
+    });
+  const platforms = await withFacet("server");
+  await expect(platforms.move(platforms.request)).rejects.toThrow("not one of ours");
+  const projects = await withFacet("Counter/1f");
+  expect(await projects.move(projects.request)).toMatchObject({ ok: true });
+});

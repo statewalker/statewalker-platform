@@ -160,7 +160,7 @@ The `log` keeps one note per application, written before each step: `moveLog` of
 
 The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused. So is a database that SQLite finds damaged, such as one whose index says otherwise than its table, and one whose platform tables are not as the platform makes them.
 
-A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host.
+A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host, and so do the public addresses of what an application opened to visitors: while it is away, they show nothing of it. The Durable Objects of a project that the application runs go with it from a server; from a tab they can't go yet, and the application stays there.
 
 These hosts take applications: a server started with `cellbHost` or `serverCommand` ([devkit.app.node](devkit.app.node.md)), and `localHost`. A browser tab sends them. Bun, workerd and Cloudflare take none.
 

@@ -14,7 +14,7 @@
   "error.no-release": "Keine Version „{release}“",
   "error.no-preview": "Diese Anwendung zeigt keine Seiten",
   "remove.title": "{name} entfernen?",
-  "remove.message": "Es hält an, und Folgendes wird endgültig gelöscht: Versionen {releases}, Datentabellen {tables}, Blobs {blobs}, Variablen und Geheimnisse {variables}, Datenquellen {sources}, aktive Zeitpläne {schedules} und das Protokoll der Ausführungen. Das Projekt, aus dem es entstand, bleibt.",
+  "remove.message": "Es hält an, und Folgendes wird endgültig gelöscht: Versionen {releases}, Datentabellen {tables}, Blobs {blobs}, Durable Objects {objects}, Variablen und Geheimnisse {variables}, Datenquellen {sources}, aktive Zeitpläne {schedules} und das Protokoll der Ausführungen. Das Projekt, aus dem es entstand, bleibt.",
   "remove.ok": "Löschen",
   "remove.cancel": "Abbrechen",
   "view.open": "Öffnen",
@@ -40,7 +40,7 @@
   "view.export": "Exportieren…",
   "help.groups.deployments": "Bereitstellungen",
   "help.deploy.title": "Ein Projekt bereitstellen",
-  "help.deploy.text": "**Projekt bereitstellen** im Menü Ausführen macht ein **Release** des Projekts, in dem Sie arbeiten: seine Seiten und Skripte, wie sie jetzt sind. Das Release läuft getrennt vom Projekt, Ihre nächsten Änderungen ändern dort nichts.\n\n- Eine Bereitstellung hat eigene Daten, Variablen, Geheimnisse und Zeitpläne. Stellen Sie sie in ihren Skripten ein, geöffnet aus der Ansicht **Bereitstellungen**. Ihre Zeitpläne sind zuerst angehalten.\n- Stellen Sie erneut bereit für ein neues Release: Die Daten bleiben.\n- **Verwenden** kehrt zu einem früheren Release zurück, mit denselben Daten.\n- **Entfernen** stoppt sie und löscht endgültig, was sie behielt. Das Projekt bleibt.\n\nDie Mitglieder dieses Arbeitsbereichs öffnen sie, sonst zunächst niemand. **Besucher…** gibt ihr eine eigene öffentliche Adresse, an der Personen ohne Konto sie öffnen: alle, oder wer den geheimen Link hat.",
+  "help.deploy.text": "**Projekt bereitstellen** im Menü Ausführen macht ein **Release** des Projekts, in dem Sie arbeiten: seine Seiten und Skripte, wie sie jetzt sind. Das Release läuft getrennt vom Projekt, Ihre nächsten Änderungen ändern dort nichts.\n\n- Eine Bereitstellung hat eigene Daten, Variablen, Geheimnisse und Zeitpläne. Stellen Sie sie in ihren Skripten ein, geöffnet aus der Ansicht **Bereitstellungen**. Ihre Zeitpläne sind zuerst angehalten.\n- Der Worker einer Web-App kommt mit, mit eigenen Durable Objects, Variablen und Geheimnissen.\n- Stellen Sie erneut bereit für ein neues Release: Die Daten bleiben.\n- **Verwenden** kehrt zu einem früheren Release zurück, mit denselben Daten.\n- **Entfernen** stoppt sie und löscht endgültig, was sie behielt. Das Projekt bleibt.\n\nDie Mitglieder dieses Arbeitsbereichs öffnen sie, sonst zunächst niemand. **Besucher…** gibt ihr eine eigene öffentliche Adresse, an der Personen ohne Konto sie öffnen: alle, oder wer den geheimen Link hat.",
   "help.deploy.keywords": "veröffentlichen, release, produktion, version, zurück, dashboard, anwendung",
   "help.export.title": "Anderswo betreiben",
   "help.export.text": "**Exportieren…** in der Ansicht Bereitstellungen schreibt das verwendete Release in einen Ordner, der ohne diese Anwendung läuft: mit `wrangler` auf Cloudflare oder mit CellB auf einem eigenen Server. Seine README sagt, wie.\n\n- Der Ordner enthält die Seiten, die Skripte und auf Wunsch die Daten, die sie behalten.\n- Geheimnisse sind nie darin: Die README nennt die, die zu setzen sind.",
@@ -61,5 +61,6 @@
   "view.visitors": "Besucher…",
   "view.everyone": "Offen für alle: {url}",
   "view.nobody": "Für Besucher geschlossen: {url}",
-  "view.link": "Offen für alle, die den Link haben: {url}"
+  "view.link": "Offen für alle, die den Link haben: {url}",
+  "view.worker": "Worker"
 }

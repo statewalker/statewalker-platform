@@ -45,6 +45,7 @@ import { ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ID as WIKI } from "@statewalker/fragment.wiki/api";
+import { ID as WORKERS } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -102,6 +103,7 @@ export const kitchenSinkApp: Application = {
     BUILD_TESTS,
     PREVIEW,
     SCRIPTS,
+    WORKERS,
     DEPLOY,
     // agents: the harness, the chats, outside tools, their work on projects
     AGENTS,
