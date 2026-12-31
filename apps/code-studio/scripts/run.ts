@@ -358,6 +358,14 @@ async function onThePage(page: Page, preview: string) {
   );
 }
 
+/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
+const beside = async (page: Page, title: string) => {
+  const icon = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
+  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
+};
+
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
   const run = commandOn(page);
@@ -369,6 +377,7 @@ const inUse = async (page: Page) => {
   await run("org.statewalker.preview/show", { project: "web" });
   await run("system.files/open", { uri: `${PROJECT}/src/main.ts` });
   await page.locator(".cm-content").first().waitFor();
+  await beside(page, "Preview");
   await page.waitForTimeout(2000);
 };
 
@@ -478,6 +487,7 @@ const notebooksShot = async (page: Page) => {
     await run("system.files/write", { uri: `${LAB}/${path}`, text });
   await run("org.statewalker.build/build", { project: "lab" });
   await run("org.statewalker.preview/show", { project: "lab" });
+  await beside(page, "Preview");
   await run("system.files/open", { uri: `${LAB}/index.md` });
   const frame = page.locator('[data-embed="note.page"]').frameLocator("iframe");
   await frame.getByText("9 months are warmer than 10 °C.").waitFor({ timeout: 60_000 });
