@@ -94,6 +94,16 @@ test("a failed run shows its error, a way to its place, and its log", () => {
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"file":"c.ts"');
 });
 
+test("a project that is not built yet says so and is built from there", () => {
+  const none = { ...model, scripts: [], file: "", runs: [], run: null };
+  const run = draw({ ...none, build: "none" });
+  expect(screen.queryByText(TEXTS["view.empty"])).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: TEXTS["view.build"] }));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"build"');
+  draw({ ...none, build: "running" });
+  expect(screen.getByText(TEXTS["view.building"])).toBeTruthy();
+});
+
 test("a view opened before its data came draws no script", () => {
   const none = Object.fromEntries(Object.keys(model).map((key) => [key, null]));
   draw(none);
