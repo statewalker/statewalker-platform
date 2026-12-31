@@ -33,7 +33,7 @@ import {
   type WriteParams,
 } from "./api.js";
 import { commands } from "./commands.js";
-import { INSTRUCTIONS, TOOLS } from "./guide.js";
+import { INSTRUCTIONS, SKILL, TOOLS } from "./guide.js";
 import { sitesHelp } from "./help.js";
 import { fileActions, fileStatus } from "./info.js";
 import type { server } from "./server.js";
@@ -67,7 +67,7 @@ export default defineFragment({
     // where agents work: how they keep a wiki
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "sites", instructions: INSTRUCTIONS, tools: TOOLS }),
+      create: () => ({ name: "sites", instructions: INSTRUCTIONS, tools: TOOLS, skills: [SKILL] }),
     }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => sitesHelp }) }),
     fileStatus(),

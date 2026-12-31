@@ -22,7 +22,6 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
 | `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
-| `guide` | Scripts: How to Write One | read | agent, mcp |  |
 | `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |
 | `set-variable` | Scripts: Set a Variable | write |  | `not-found`, `still-locked`, `too-many` |
 | `remove-variable` | Scripts: Remove a Variable | write |  | `not-found`, `no-variable` |
@@ -240,7 +239,7 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 
 **Agents.** The assistant's agents, and outside agents over MCP, have the commands people have: they list, run and stop scripts, read runs and their logs, query and change the data, set schedules, the page and the version in use.
 
-- `guide` tells how a script is written, built, run and corrected. The assistant names it in every session.
+- The skill `scripts` tells how a script is written, built, run and corrected. An agent is told a line on it in every session, and reads it with the assistant's `read-skill`.
 - The owner's agent policy decides as for every command: reads run, writes ask, unless the owner chose otherwise. **`set-schedule` asks also where writes are allowed**, since a schedule goes on by itself; "Allow" for that very command, in the settings, ends the question.
 - Not for agents: the grant, connecting or removing a data source, setting or removing a variable, erasing all the data, going on with runs that wait. They read which variables there are, never a secret's value.
 - A script that an agent writes runs with the project's grant and variables, as one that a person writes. Leave writes and `run` to be asked about where that matters.

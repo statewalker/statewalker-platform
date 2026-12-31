@@ -4,6 +4,7 @@
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
+  AgentGate,
   type AnyFragment,
   command,
   defineFragment,
@@ -97,7 +98,7 @@ const own = declare("test.probe");
 const Told = own.command("told", {
   title: "Told",
   input: {},
-  output: s.object({ text: s.string(), tools: s.array(s.string()) }),
+  output: s.object({ text: s.string(), tools: s.array(s.string()), all: s.string() }),
 });
 const WorkOn = own.command("work-on", {
   title: "Work on",
@@ -115,7 +116,8 @@ const probe = defineFragment({
         .map((p) => p.create(ws) as Json)[0];
       const user = ctx.runtime.principal({ caller: ctx.caller as string }).user;
       const text = await plugin.instructions({ user, caller: ctx.caller });
-      return { text, tools: plugin.tools };
+      const all = (await ws.require(AgentGate).instructions?.(ctx)) ?? "";
+      return { text, tools: plugin.tools, all };
     }),
     command(WorkOn, async (ctx, { uri }) => {
       const user = ctx.runtime.principal({ caller: ctx.caller as string }).user ?? "";
@@ -204,7 +206,7 @@ export async function start({ builds = true, tested = true, shown = true } = {})
     write,
     asked,
     run: app.run as (token: { id: string }, args?: object) => Promise<Json>,
-    told: () => app.run(Told) as Promise<{ text: string; tools: string[] }>,
+    told: () => app.run(Told) as Promise<{ text: string; tools: string[]; all: string }>,
     workOn: (uri: string) => app.run(WorkOn, { uri }),
   };
 }

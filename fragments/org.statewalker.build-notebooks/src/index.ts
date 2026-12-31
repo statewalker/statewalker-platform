@@ -3,14 +3,14 @@
 // (`builders`) or it has its nature (a `notebooks` folder). Its engines' state is in its own
 // instance; its server part is the package's `./server` entry (the host pairs the halves).
 
-import { adapter, command, defineFragment, provide } from "@statewalker/core.sdk";
+import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { ID, type NotebooksServerApi, ReadGuide, State } from "./api.js";
-import { GUIDE, INSTRUCTIONS } from "./guide.js";
+import { ID, type NotebooksServerApi, State } from "./api.js";
+import { SKILL } from "./guide.js";
 import { notebooksHelp } from "./help.js";
 import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
@@ -55,10 +55,9 @@ export default defineFragment({
     ),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => notebooksHelp }) }),
     // where agents work: how they come to write notebooks
-    command(ReadGuide, async () => ({ guide: GUIDE })),
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "notebooks", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+      create: () => ({ name: "notebooks", skills: [SKILL] }),
     }),
     provide(Nature, {
       level: "workspace",

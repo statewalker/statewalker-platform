@@ -1,13 +1,10 @@
-// How a notebook is written, for an agent (statewalker/statewalker-root#1173): in this application
-// (`AgentPlugin`) and over MCP alike by the command that answers it. tests/guide.test.ts builds its
-// example.
+// How a notebook is written, for an agent (statewalker/statewalker-root#1173): a skill, read before it
+// writes one, in this application and over MCP alike. tests/guide.test.ts builds its example.
 
+import type { AgentSkill } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems, NewProject } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { ID, ReadGuide } from "./api.js";
-
-/** What every session of an agent is told. */
-export const INSTRUCTIONS = `To show data with text, charts and controls (a report, a dashboard, an explanation that runs), write a notebook: a Markdown file whose blocks of code run in its page. Read ${ReadGuide.id} before you write or change one.`;
+import { ID } from "./api.js";
 
 /** The guide's example, whole: a notebook that works. */
 export const EXAMPLE = `# Rain in Paris
@@ -72,3 +69,11 @@ The site: \`[Next](next.md)\` leads to another notebook's page. In the manifest'
 
 Write for the reader: say first what the notebook shows, name the units and the source of the data, and keep one idea to a chart.
 `;
+
+/** What an agent is told of it at every turn is its one line. */
+export const SKILL: AgentSkill = {
+  name: "notebooks",
+  description:
+    "to show data with text, charts and controls (a report, a dashboard, an explanation that runs), write a notebook: a Markdown file whose blocks of code run in its page. Read this before you write or change one.",
+  text: GUIDE,
+};

@@ -4,7 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { viewStateId } from "@statewalker/core.sdk/views";
-import { FirstQuestions } from "@statewalker/fragment.assistant/api";
+import { FirstQuestions, ReadSkill } from "@statewalker/fragment.assistant/api";
 import { Build } from "@statewalker/fragment.build/api";
 import { DRAFT, ListSessions, SessionHistory } from "@statewalker/fragment.chat/api";
 import { expect, test } from "vitest";
@@ -39,6 +39,39 @@ test("an agent is told how to work, and with a project in front its rules", asyn
   expect(hidden).not.toContain("project-rules");
   await app.call("setRules", [{ path: SITE, mode: "hidden", agent: true }]);
   expect((await told()).text).not.toContain('"site"');
+});
+
+test("the skills of the project in front are told in a line, and read when needed, as the agent may", async () => {
+  const { app, run, write, told, workOn } = await start();
+  const folder = `${SITE}/.agents/skills`;
+  const uri = `${folder}/release/SKILL.md`;
+  await write(
+    ".agents/skills/release/SKILL.md",
+    "---\nname: release\ndescription: >\n  Cut a release.\n  Use when asked to ship.\n---\n\nRun scripts/tag.sh.\n",
+  );
+  await write(".agents/skills/release/notes.md", "Notes.");
+  await write(".agents/skills/plain/SKILL.md", "Only a text.");
+  await write(".agents/skills/empty/other.md", "No skill.");
+  expect((await told()).all).not.toContain("Skills:");
+
+  await workOn(SITE);
+  const { all } = await told();
+  expect(all).toContain(`- ${uri}: Cut a release. Use when asked to ship.\n`);
+  expect(all).toContain(`- ${folder}/plain/SKILL.md: plain`);
+  expect(all).not.toMatch(/tag\.sh|skills\/empty/);
+  expect(await run(ReadSkill, { skill: uri })).toEqual({
+    skill: "release",
+    text: "Run scripts/tag.sh.",
+    files: [`${folder}/release/notes.md`],
+  });
+  // a file elsewhere is no skill
+  await write("SKILL.md", "None.");
+  for (const skill of [`${SITE}/SKILL.md`, `${folder}/empty/SKILL.md`])
+    await expect(run(ReadSkill, { skill })).rejects.toMatchObject({ code: "no-skill" });
+  // hidden from agents, it is neither told nor read
+  await app.call("setRules", [{ path: `${folder}/release`, mode: "hidden", agent: true }]);
+  expect((await told()).all).not.toContain("release");
+  await expect(run(ReadSkill, { skill: uri })).rejects.toMatchObject({ code: "no-skill" });
 });
 
 test("the first questions are about the project in front, and about its failure", async () => {

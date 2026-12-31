@@ -485,7 +485,9 @@ const fixShot = async (page: Page) => {
     run("system.files/write", { uri: `${folder}/${path}`, text });
   const check = () => run("org.statewalker.developer/check", { project: "rain" });
   // the example of the guide that agents read, out of the guide
-  const { guide } = await run("org.statewalker.build-notebooks/guide");
+  const { text: guide } = await run("org.statewalker.assistant/read-skill", {
+    skill: "notebooks",
+  });
   const [EXAMPLE = "", EXAMPLE_DATA = ""] = [...guide.matchAll(/~~~~\w+\n([\s\S]*?)~~~~/g)].map(
     (m) => m[1],
   );

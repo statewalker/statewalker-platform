@@ -40,9 +40,11 @@ import {
   GetContext,
   History,
   Questions,
+  ReadSkill,
   RunTurn,
   Send,
 } from "../src/api.js";
+import { skillFile } from "../src/skills.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const assistant = await fragmentPackage(new URL("..", import.meta.url));
@@ -98,6 +100,11 @@ const notesServer = defineServer(
   },
   { state: notesState },
 );
+const NOTE_TAKING = {
+  name: "note-taking",
+  description: "to take notes. Read this before you take one.",
+  text: "# Notes\n\nOne thought to a note.\n",
+};
 /** The notebook's gateway to its server part. */
 const Notebook = adapterToken<{
   list(): Promise<string[]>;
@@ -123,7 +130,7 @@ const notebook = defineFragment({
     }),
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "notebook", instructions: "Keep notes.", skills: ["note-taking"] }),
+      create: () => ({ name: "notebook", instructions: "Keep notes.", skills: [NOTE_TAKING] }),
     }),
   ],
 });
@@ -150,6 +157,35 @@ test("the first questions take one of each fragment in turn, at most four; one t
   ]);
   expect(await app.run(FirstQuestions)).toEqual({ questions: ["a", "x", "b", "c"] });
   app.sleep();
+});
+
+test("a skill of a fragment is read by its name; for another, those there are", async () => {
+  const app = await assistantApp();
+  expect(await app.run(ReadSkill, { skill: "note-taking" })).toEqual({
+    skill: "note-taking",
+    text: NOTE_TAKING.text,
+  });
+  for (const skill of ["cooking", "resource://notes/a.md", "resource://notes/SKILL.md"])
+    await expect(app.run(ReadSkill, { skill })).rejects.toMatchObject({
+      code: "no-skill",
+      message: expect.stringContaining("There are: note-taking"),
+    });
+  app.sleep();
+});
+
+test("the properties of a SKILL.md: plain, quoted, folded; without any, all is text", () => {
+  const { properties, body } = skillFile(
+    '---\r\nname: release\r\ndescription: >-\r\n  Cut a release.\r\n  Use when asked: "ship it".\r\nlicense: "a \\"b\\""\r\nmetadata:\r\n  by: me\r\n---\r\n\r\n# Release\r\n',
+  );
+  expect(Object.fromEntries(properties)).toEqual({
+    name: "release",
+    description: 'Cut a release. Use when asked: "ship it".',
+    license: 'a "b"',
+    metadata: "by: me",
+  });
+  expect(body).toBe("# Release");
+  expect(skillFile("# Only text\n").body).toBe("# Only text");
+  expect(skillFile("---\nname: x\n---").body).toBe("");
 });
 
 test("where no agents run, a turn says why, before anything is kept", async () => {
