@@ -374,19 +374,22 @@ test.each(HOSTS)(
       // the project in front of its user, and its rules
       expect(model.requests.at(-1)?.system).toContain("Rain is in millimetres.");
 
-      // git is not an agent's until the owner says so, with a rule for agents
-      expect(await said(runs(Init.id, { project: RAIN }))).toContain("failed: No ");
-      await h.api("runtime", RT, "setRules", [
-        { path: `${RAIN}/.git`, mode: "write", agent: true },
-      ]);
-      await said(runs(Init.id, { project: RAIN }));
-      await said(runs(Commit.id, { project: RAIN, message: "The rain" }));
-      expect(JSON.stringify(await run(Log, { project: RAIN }))).toContain("The rain");
-
-      // a deployment asks, though writes run unasked: nothing runs before the answer
-      const sent = said(runs(Deploy.id, { project }));
+      // a repository is its user's to make; an agent commits to it, asking though writes run
+      // unasked: nothing runs before the answer
       const dialogs = dialogsView("alice");
       const asked = () => page.model(dialogs)?.dialog;
+      expect(await said(runs(Init.id, { project: RAIN }))).toContain("failed: No ");
+      await run(Init, { project: RAIN });
+      const committed = said(runs(Commit.id, { project: RAIN, message: "The rain" }));
+      await page.until(() => asked()?.message?.includes(Commit.id), 30_000);
+      expect(asked().changes).toContain("The rain\n\n? .project/");
+      expect((await run(Log, { project: RAIN })).commits).toEqual([]);
+      await page.act(dialogs, "answer", { id: asked().id, choice: "allow" });
+      await committed;
+      expect(await said(runs(Log.id, { project: RAIN }))).toContain("The rain");
+
+      // so does a deployment
+      const sent = said(runs(Deploy.id, { project }));
       await page.until(() => asked()?.message?.includes(Deploy.id), 30_000);
       expect((await run(ListDeployments)).deployments).toEqual([]);
       await page.act(dialogs, "answer", { id: asked().id, choice: "allow" });
