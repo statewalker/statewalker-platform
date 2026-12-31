@@ -1,14 +1,30 @@
 // The files of a question in the page: read as its member through the page's content route, and open
 // as tables in the page's own engine. They are read again only when one of them changed.
 
-import { PAGE_BYTES } from "../src/api.js";
+import { type MadeInfo, NOT_MADE, PAGE_BYTES } from "../src/api.js";
 import type { Source } from "../src/sources.js";
 import { EngineProblem, type GivenFile, type Opened, PageEngine } from "./engine.js";
-import { readFile, statFile } from "./page.js";
+import { readFile, readMade, statFile } from "./page.js";
 
-/** The size of a source's content, and what tells it from another's; undefined for one that is not
- * there, or that the member may not read. */
-const statSource = (source: Source) => statFile(source.uri);
+/** The size of a source's content, and what tells it from another's. */
+interface Stat {
+  size: number;
+  stamp: string;
+  /** Of a script: its data, which comes at once, and how old it is; or why there is none. */
+  bytes?: Uint8Array;
+  made?: MadeInfo;
+  refused?: string;
+}
+/** Undefined for one that is not there, or that the member may not read. */
+async function statSource({ uri, made }: Source): Promise<Stat | undefined> {
+  if (!made) return statFile(uri);
+  const its = await readMade(made).catch((e: Error) => ({ refused: e.message }));
+  if (!its) return undefined;
+  if ("refused" in its) return { size: 0, stamp: its.refused, refused: its.refused };
+  const { bytes, ...told } = its;
+  const stamp = JSON.stringify([bytes.length, told]);
+  return { size: bytes.length, stamp, bytes, made: { ...told, old: !!told.failed } };
+}
 const readSource = (source: Source): Promise<Uint8Array | undefined> =>
   readFile(source.uri).catch(() => undefined);
 
@@ -33,7 +49,7 @@ export class OpenFiles {
 
   /** The tables of `sources`: "same" when they are open already; undefined when other files were asked
    * meanwhile, or none any more. Files that can't be asked are an `EngineProblem`: "no-files",
-   * "too-large", "unread", or what the engine says. */
+   * "too-large", "unread", "not-made" (by its script), or what the engine says. */
   async read(
     sources: readonly Source[],
     { cells = {}, tries = 0, reads, replaced }: Reading = {},
@@ -41,6 +57,8 @@ export class OpenFiles {
     const turn = ++this.#turn;
     const live = () => turn === this.#turn;
     try {
+      // a script may take a while
+      if (sources.some((s) => s.made)) reads?.();
       const stats = await Promise.all(sources.map(statSource));
       if (!live()) return;
       if (!sources.length) throw new EngineProblem("no-files", "");
@@ -53,8 +71,14 @@ export class OpenFiles {
       const files = await Promise.all(
         sources.map(async (source, i): Promise<GivenFile> => {
           const { uri, name, tables } = source;
+          const stat = stats[i];
+          const refused = stat?.refused;
+          if (refused !== undefined && !tables && sources.length === 1)
+            throw new EngineProblem("not-made", refused);
           const bytes =
-            stats[i] && (this.#bytes.get(keys[i] as string) ?? (await readSource(source)));
+            refused === undefined &&
+            stat &&
+            (stat.bytes ?? this.#bytes.get(keys[i] as string) ?? (await readSource(source)));
           if (!bytes && !tables && sources.length === 1) throw new EngineProblem("unread", "");
           return {
             id: uri,
@@ -62,6 +86,7 @@ export class OpenFiles {
             ranges: cells,
             ...(tables && { tables }),
             ...(bytes && { bytes }),
+            ...(refused !== undefined && { problem: `${NOT_MADE}${refused}` }),
           };
         }),
       );
@@ -78,7 +103,11 @@ export class OpenFiles {
       this.#bytes = new Map(
         files.flatMap(({ bytes }, i) => (bytes ? [[keys[i] as string, bytes]] : [])),
       );
-      return opened;
+      const tables = opened.tables.map((t) => {
+        const made = stats[sources.findIndex((s) => s.uri === t.file)]?.made;
+        return made ? { ...t, made } : t;
+      });
+      return { ...opened, tables };
     } catch (e) {
       if (!live()) return;
       this.close();

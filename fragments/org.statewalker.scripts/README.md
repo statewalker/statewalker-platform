@@ -64,6 +64,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/nature` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.scripts/made-data` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -80,7 +81,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `made`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -165,6 +166,7 @@ export default async ({ lastRunAt }: { lastRunAt: number | null }) =>
 - **Where it is:** a blob of the project's data, `made/data/weather.json`, never a file of the project. So a refresh is no change in git and builds nothing, and other scripts read it with `blobs.get`. The script's source is not among what a build publishes.
 - **A file of the project goes first:** where `data/weather.json` exists, the script is not used, and Problems says so. Of two scripts for one file the first by name is used, and Problems names the other.
 - **Who is answered** is as for the page: a member who may read the project and the script.
+- **For other fragments** the adapter `MadeData` reads it as their caller, and `@statewalker/fragment.scripts/made` in a page; the change `DataMade` tells that it is another one. `org.statewalker.sql-tables` asks it in SQL. An agent, and the runtime's own work, get what is there and start no script.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -321,5 +323,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

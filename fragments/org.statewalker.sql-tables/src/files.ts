@@ -2,9 +2,19 @@
 // has them already.
 
 import { type Ctx, isFailed } from "@statewalker/core.sdk";
+import { MadeData } from "@statewalker/fragment.scripts/api";
 import { FileContent } from "@statewalker/system.files/api";
-import { type EngineFile, type EngineProblem, MAX_BYTES, MAX_SAVED, SqlEngine } from "./api.js";
-import { kindOf } from "./engine/kinds.js";
+import {
+  type EngineFile,
+  type EngineProblem,
+  MAX_BYTES,
+  MAX_SAVED,
+  type MadeInfo,
+  NOT_MADE,
+  SqlEngine,
+  type TableInfo,
+} from "./api.js";
+import { kindOf, nameIn } from "./engine/kinds.js";
 import { Refused } from "./refused.js";
 import { type May, mayRead, type Source, type Sources, sourcesOf, textAt } from "./sources.js";
 
@@ -14,10 +24,33 @@ const PART = 8 * 1024 * 1024;
 export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
-/** A data file that `may` be read, and what tells its content from another's. One that can't be read
- * is refused, unless it is a database's: its tables say so then. */
-export async function fileAt(ctx: Ctx, { uri, name, tables }: Source, may: May) {
-  const given = { uri, name, size: 0, date: 0, content: undefined, tables, problem: undefined };
+/** A file's content, all at once or as it comes. */
+interface Content {
+  bytes(): Promise<Uint8Array | undefined>;
+  chunks(): AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
+}
+/** A file of a question, and what tells its content from another's. */
+export interface HeldFile {
+  uri: string;
+  name: string;
+  size: number;
+  date: number;
+  content?: Content;
+  tables?: Source["tables"];
+  /** Why it can't be read. */
+  problem?: string;
+  /** Of a script's data. */
+  made?: MadeInfo;
+}
+
+/** A data file that `may` be read; for a script, its file. One that can't be read is refused, unless it
+ * is a database's: its tables say so then. */
+export async function fileThere(
+  ctx: Ctx,
+  { uri, name, tables }: Source,
+  may: May,
+): Promise<HeldFile> {
+  const given = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
   const kind = kindOf(name);
   if (!kind || kind === "xls") {
     if (tables) return { ...given, problem: kind ? "old-excel" : "not-a-table" };
@@ -30,10 +63,49 @@ export async function fileAt(ctx: Ctx, { uri, name, tables }: Source, may: May) 
     if (!tables) throw e; // a project that is gone
   }
   const stats = await content?.files.stats(content.path);
-  if (content && stats?.kind === "file")
-    return { ...given, content, size: stats.size ?? 0, date: stats.lastModified ?? 0 };
+  if (content && stats?.kind === "file") {
+    const { files, path } = content;
+    const its = content;
+    return {
+      ...given,
+      content: { bytes: () => its.bytes(), chunks: () => files.read(path) },
+      size: stats.size ?? 0,
+      date: stats.lastModified ?? 0,
+    };
+  }
   if (tables) return { ...given, problem: "not-found" };
   throw new Refused("not-found", { file: name });
+}
+
+/** The same with its data: a script's are made now where they are old and a person asks. */
+export async function fileAt(ctx: Ctx, source: Source, may: May): Promise<HeldFile> {
+  if (!source.made) return fileThere(ctx, source, may);
+  const { uri, name, tables } = source;
+  const given = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
+  const its = may(uri) ? await ctx.get(MadeData).read(ctx, uri) : undefined;
+  if (!its) {
+    if (tables) return { ...given, problem: "not-found" };
+    throw new Refused("not-found", { file: nameIn(uri) });
+  }
+  if ("refused" in its) {
+    if (tables) return { ...given, problem: `${NOT_MADE}${its.refused}` };
+    throw new Refused("not-made", { file: nameIn(uri), reason: its.refused });
+  }
+  const { bytes, ...made } = its;
+  const content = { bytes: async () => bytes, chunks: () => [bytes] };
+  return { ...given, content, size: bytes.length, date: made.at, made };
+}
+
+/** `answer` with how old the data of scripts are that it is of. */
+function dated<T extends object>(answer: T, files: readonly HeldFile[]): T {
+  const made = files.flatMap(({ uri, made }) => (made ? [{ file: uri, ...made }] : []));
+  if (!made.length) return answer;
+  if (!("tables" in answer)) return { ...answer, made };
+  const tables = (answer.tables as TableInfo[]).map((t) => {
+    const its = files.find((f) => f.uri === t.file)?.made;
+    return its ? { ...t, made: its } : t;
+  });
+  return { ...answer, tables };
 }
 
 const refusalOf = ({ problem, message }: EngineProblem, name: string, seconds: number): Refused =>
@@ -108,7 +180,7 @@ export async function onEngine<T extends object>(
     if (answer === "gone") continue;
     if ("problem" in answer) throw refusalOf(answer, files[0]?.name ?? "", seconds);
     if (isFailed(answer)) throw new Error("The engine failed");
-    return answer as T;
+    return dated(answer as T, files);
   }
   throw new Refused("unreadable", { reason: "it changed while it was read" });
 }
@@ -117,7 +189,7 @@ async function bring(
   engine: Engine,
   key: string,
   load: number,
-  files: Awaited<ReturnType<typeof fileAt>>[],
+  files: readonly HeldFile[],
 ): Promise<void> {
   for (const [i, { content, size }] of files.entries()) {
     if (!content) continue;
@@ -131,7 +203,7 @@ async function bring(
       part = new Uint8Array(Math.min(PART, Math.max(size - at, 0)));
       filled = 0;
     };
-    for await (const chunk of content.files.read(content.path)) {
+    for await (const chunk of content.chunks()) {
       for (let from = 0; from < chunk.length; ) {
         // more than it had when it was looked at: what came first is taken
         if (at + filled >= size) break;

@@ -8,6 +8,7 @@ import { CompletionContext, type CompletionSource } from "@codemirror/autocomple
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { unsavedEdits } from "@statewalker/core.shell.browser";
+import { RunScript } from "@statewalker/fragment.scripts/api";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -77,7 +78,21 @@ const run = async (command: string, args: { uri: string }) => {
       : { uri: args.uri, exists: true, kind: "file", size, mtime: 1 };
   }
   asked.push([command, args]);
+  if (command === RunScript.id) return ran();
   return {};
+};
+/** What the script's route answers: its data as it is now, or why there is none. */
+let made: { at: number; text?: string; failed?: string } = { at: 0 };
+let ran = async () => ({ state: "ok" });
+const request = async (fragment: string, path: string) => {
+  asked.push([fragment, Object.fromEntries(new URLSearchParams(path.split("?")[1]))]);
+  const { at, text, failed = "" } = made;
+  const headers = [
+    ["x-made", String(at)],
+    ...(failed ? [["x-failed", encodeURIComponent(failed)]] : []),
+  ];
+  const head = { status: text === undefined ? 500 : 200, headers };
+  return new Response(`${JSON.stringify(head)}\n${text ?? failed}`);
 };
 
 beforeEach(async () => {
@@ -101,7 +116,7 @@ beforeEach(async () => {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(600);
   // jsdom measures no text, which the editor asks for
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  start({ content, run } as never);
+  start({ content, run, request } as never);
 });
 
 let last = 0;
@@ -304,6 +319,66 @@ test("an answer is saved beside its file, and shown as a chart", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Chart" }));
   expect(await screen.findByRole("figure")).toBeTruthy();
+});
+
+const SCRIPT = "resource://notes/data/wind.json.ts";
+const wind = (more: object = {}) => ({
+  uri: SCRIPT,
+  name: "wind.json",
+  made: { project: "resource://notes", file: "data/wind.json.ts" },
+  ...more,
+});
+
+test("a script's data: when it was made, made again, and what went wrong since", async () => {
+  made = { at: Date.UTC(2026, 11, 31, 10, 20), text: '[{"day": 1, "speed": 4}]' };
+  const change = draw({ uri: SCRIPT, sources: [wind()] });
+  await screen.findByRole("cell", { name: "4" }, { timeout: 10_000 });
+  // asked as the member, of the script's own fragment
+  expect(asked[0]).toEqual([
+    "org.statewalker.scripts",
+    { project: "resource://notes", file: SCRIPT },
+  ]);
+  const at = new Date(made.at).toLocaleString();
+  expect(screen.getByText(`Made by a script: ${at}`)).toBeTruthy();
+  // it runs again; then the view hears that the data is another one
+  let end = (_: { state: string }) => {};
+  ran = () => new Promise((done) => (end = done));
+  fireEvent.click(screen.getByRole("button", { name: "Make Again" }));
+  expect((await screen.findByRole("button", { name: "Making…" })).matches(":disabled")).toBe(true);
+  expect(asked.at(-1)).toEqual([RunScript.id, wind().made]);
+  made = { at: made.at + 1000, text: '[{"day": 2, "speed": 7}]' };
+  end({ state: "ok" });
+  change({ rev: 2 });
+  await screen.findByRole("cell", { name: "7" }, { timeout: 10_000 });
+  // it fails: the data before, and why
+  made = { ...made, failed: "no wind" };
+  ran = async () => ({ state: "failed" });
+  fireEvent.click(await screen.findByRole("button", { name: "Make Again" }));
+  await screen.findByText(
+    /the data before, as the script failed since: no wind/,
+    {},
+    { timeout: 10_000 },
+  );
+  expect(screen.getByRole("cell", { name: "7" })).toBeTruthy();
+});
+
+test("a script with no data yet: why, alone and beside other tables", async () => {
+  made = { at: 0, failed: "no wind" };
+  draw({ uri: SCRIPT, sources: [wind()] });
+  await screen.findByText("The script did not make its data: no wind", {}, { timeout: 10_000 });
+  document.body.innerHTML = "";
+  draw({
+    uri: "resource://notes/a.database.json",
+    database: "resource://notes/a.database.json",
+    sources: [
+      wind({ tables: [{ name: "wind" }] }),
+      { uri: "resource://notes/cities.csv", name: "cities.csv", tables: [{ name: "cities" }] },
+    ],
+  });
+  await screen.findByText("The script did not make its data: no wind", {}, { timeout: 10_000 });
+  // the others are asked all the same
+  await screen.findByRole("cell", { name: "Oslo" }, { timeout: 10_000 });
+  expect(screen.getByRole("button", { name: "Make Again" })).toBeTruthy();
 });
 
 test("a chart is along the first column", () => {

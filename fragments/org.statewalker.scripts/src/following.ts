@@ -76,6 +76,13 @@ export const nowOf = (workspace: Workspace, uri: string): Promise<Followed> => {
   return now(ctx, uri);
 };
 
+/** The limits, for who asks from another fragment. */
+export const limitsNow = (workspace: Workspace): Promise<Limits> => {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  return limits(ctx);
+};
+
 /** What the scripts of the project at `uri` answer a visitor who has no account; undefined when none
  * is for that request. */
 export async function visited(

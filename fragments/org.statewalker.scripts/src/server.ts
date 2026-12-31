@@ -24,6 +24,7 @@ import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.
 import {
   AT_A_TIME,
   type Connection,
+  DataMade,
   DEFAULT_LIMITS,
   type Deploy,
   ID,
@@ -38,10 +39,12 @@ import {
   MAX_SOURCES,
   MAX_VARIABLES,
   MAX_WAITING,
+  type MadeFile,
   MadeMoved,
   type ProjectData,
   type ProjectScripts,
   type RunError,
+  RunScript,
   type RunState,
   RunsWait,
   type Schedule,
@@ -253,10 +256,13 @@ function forget(ctx: Ctx): void {
 }
 
 /** `version`: it came in use. */
-const announce = (ctx: Ctx, version?: string) =>
-  ctx.emit(
-    changed(ScriptsChanged, { project: ctx.state.get("project"), ...(version && { version }) }),
-  );
+const announce = (ctx: Ctx, version?: string) => {
+  const project = ctx.state.get("project");
+  ctx.emit(changed(ScriptsChanged, { project, ...(version && { version }) }));
+  // other code makes other data
+  if (version !== undefined) dataMoved(ctx);
+};
+const dataMoved = (ctx: Ctx) => ctx.emit(changed(DataMade, { project: ctx.state.get("project") }));
 
 /** Keeps a run's log as it comes, `most` lines of it and all it did of the platform, and tells the
  * open views now and then. */
@@ -724,6 +730,7 @@ async function keepNow(
   ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
   if (error || had?.failed || again)
     ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
+  if (!error) dataMoved(ctx);
   return error;
 }
 
@@ -736,7 +743,7 @@ async function make(ctx: Ctx, file: string, limits: Limits): Promise<PageAnswer 
   const given = await givenTo(ctx, file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
   const run = begin(ctx, file, undefined, limits, given);
-  if (isFailed(run)) return told(503, run["~failed"].code);
+  if (isFailed(run)) return told(503, whyNot(ctx, run["~failed"]));
   await running.get(nameOf(ctx, run.id))?.ended;
   return undefined;
 }
@@ -772,51 +779,112 @@ function touched(ctx: Ctx, paths: string[]): boolean {
       ]),
     ),
   });
+  dataMoved(ctx);
   return true;
 }
+
+/** Why a script does not start, as its command says it. */
+const whyNot = (ctx: Ctx, { code, data }: { code: string; data: unknown }): string => {
+  const errors: Record<string, { description?: string }> = RunScript.errors ?? {};
+  const given = { project: ctx.state.get("project").split("/").at(-1), ...(data as object) };
+  return (errors[code]?.description ?? code).replace(/\{(\w+)\}/g, (_, name) =>
+    String((given as Record<string, unknown>)[name] ?? ""),
+  );
+};
+
+interface Found {
+  makes: string;
+  code: string;
+  its: Made | undefined;
+  bytes: Uint8Array | null;
+  old: boolean;
+  refused?: PageAnswer;
+}
+/** What is kept of the data file that the script `file` makes; with `limits` it is made first, when
+ * there is none, another code made it, or a file it was made of changed. `refused`: it could not
+ * start. Undefined for a script that makes none. */
+async function madeNow(
+  ctx: Ctx,
+  file: string,
+  limits: Limits | undefined,
+): Promise<Found | undefined> {
+  // one that goes on already, by its schedule or by hand
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  if (limits)
+    for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
+  const version = inUse(ctx);
+  const makes = madeBy(file);
+  if (!makes || !version || makerOf(ctx, makes) !== file) return undefined;
+  const code = await codeOf(ctx, version.id, file);
+  const name = `${nameOf(ctx, file)}@${code}`;
+  const now = async (): Promise<Found> => {
+    const its = ctx.state.get("made")[file];
+    const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
+    return { makes, code, its, bytes, old: its?.code !== code || !!its.stale };
+  };
+  const there = await now();
+  const { failed, stale = 0 } = there.its ?? {};
+  const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
+  if (!limits || (there.bytes && !there.old) || failedNow) return there;
+  const work = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, limits));
+  making.set(name, work);
+  const refused = await work.finally(() => {
+    if (making.get(name) === work) making.delete(name);
+  });
+  return { ...(await now()), ...(refused && { refused }) };
+}
+
+/** Why the data of a script that failed was not made, and where. */
+const failureOf = (its: Made | undefined): string => {
+  const { message = "It was not made", path, line } = its?.failed ?? {};
+  return `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`;
+};
+
+/** Why what is kept is not made anew: its script could not start, or failed. */
+const whyOld = ({ refused, its }: Found): string | undefined =>
+  refused ? new TextDecoder().decode(refused.body) : its?.failed && failureOf(its);
 
 /** The data file that the script `file` makes: as it was made last by the code in use, of the files
  * as they are, else made now. When that fails, the data before it, which says so (`x-data: failed`). */
 async function load(ctx: Ctx, file: string, by: Answering): Promise<PageAnswer> {
-  // one that goes on already, by its schedule or by hand
-  const mine = `${ctx.appRuntime}:${ctx.key}/`;
-  for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
-  const version = inUse(ctx);
-  const makes = madeBy(file);
-  if (!makes || !version || makerOf(ctx, makes) !== file) return { status: 404, headers: [] };
-  const code = await codeOf(ctx, version.id, file);
-  const name = `${nameOf(ctx, file)}@${code}`;
-  const kept = async () => {
-    const its = ctx.state.get("made")[file];
-    const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
-    return { its, bytes };
-  };
-  let { its, bytes } = await kept();
-  const { failed, stale = 0 } = its ?? {};
-  const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
-  let refused: PageAnswer | undefined;
-  if (!(bytes && its?.code === code && !stale) && !failedNow) {
-    const now = making.get(name) ?? inTurn(waits(ctx), () => make(ctx, file, by.limits));
-    making.set(name, now);
-    refused = await now.finally(() => {
-      if (making.get(name) === now) making.delete(name);
-    });
-    ({ its, bytes } = await kept());
-  }
-  if (!bytes) {
-    if (refused) return refused;
-    const { message = "It was not made", path, line } = its?.failed ?? {};
-    return told(500, `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`);
-  }
+  const found = await madeNow(ctx, file, by.limits);
+  if (!found) return { status: 404, headers: [] };
+  const { makes, its, bytes, refused } = found;
+  if (!bytes) return refused ?? told(500, failureOf(its));
+  const at = its?.at ?? 0;
+  const why = whyOld(found);
   return {
     status: 200,
     headers: [
       ["content-type", typeOf(makes)],
-      ["last-modified", new Date(its?.at ?? 0).toUTCString()],
-      ["x-data", refused || its?.failed || its?.code !== code ? "failed" : "ok"],
+      ["last-modified", new Date(at).toUTCString()],
+      ["x-made", String(at)],
+      // its code alone: a file that changed while it was made is told as a change
+      ["x-data", refused || its?.failed || its?.code !== found.code ? "failed" : "ok"],
+      ...(why !== undefined && !by.visitor
+        ? [["x-failed", encodeURIComponent(why)] as [string, string]]
+        : []),
     ],
     body: bytes,
   };
+}
+
+/** The same for another fragment. */
+async function made(
+  ctx: Ctx,
+  file: string,
+  limits: Limits | null,
+): Promise<MadeFile | { refused: string }> {
+  const found = await madeNow(ctx, file, limits ?? undefined);
+  if (!found) {
+    const { files } = inUse(ctx) ?? {};
+    const code = files ? "no-script" : ctx.state.get("built") ? "not-used" : "not-built";
+    return { refused: whyNot(ctx, { code, data: { file } }) };
+  }
+  const { its, bytes, old } = found;
+  const why = whyOld(found);
+  if (!bytes) return { refused: why ?? "The script has not run yet: run it to make its data" };
+  return { at: its?.at ?? 0, bytes, old, ...(why !== undefined && { failed: why }) };
 }
 
 // ---- the schedules -------------------------------------------------------------------------------
@@ -1057,7 +1125,7 @@ async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<
   const given = await givenTo(ctx, by.file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
   const run = begin(ctx, by.file, undefined, by.limits, given, { request });
-  if (isFailed(run)) return told(503, run["~failed"].code);
+  if (isFailed(run)) return told(503, whyNot(ctx, run["~failed"]));
   const now = running.get(nameOf(ctx, run.id));
   const outcome = await now?.its.done;
   if (outcome?.response) return outcome.response;
@@ -1144,6 +1212,7 @@ const methods = {
     ),
 
   load: async (ctx, by) => shownTo(by, await load(ctx, by.file, by)),
+  made: (ctx, file, limits) => made(ctx, file, limits),
   touched: async (ctx, paths) => touched(ctx, paths),
   notMade: async (ctx) => {
     const version = inUse(ctx);

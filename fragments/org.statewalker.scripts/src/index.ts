@@ -27,6 +27,7 @@ import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
+  MadeData,
   Releases,
   SCRIPTS_PANEL,
   Scripts,
@@ -38,6 +39,7 @@ import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
 import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
+import { madeData } from "./made-data.js";
 import { followMoves } from "./moves.js";
 import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
@@ -194,6 +196,7 @@ export default defineFragment({
     ...TEMPLATES.map((template) =>
       provide(ProjectTemplate, { level: "workspace", create: () => template }),
     ),
+    provide(MadeData, { level: "workspace", create: madeData }),
     provide(Releases, { level: "workspace", create: releases }),
     provide(ProblemSource, {
       level: "workspace",

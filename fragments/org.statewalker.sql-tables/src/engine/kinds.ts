@@ -19,6 +19,16 @@ export function kindOf(name: string): Kind | "xls" | undefined {
   return end === "xls" ? "xls" : undefined;
 }
 
+/** Whether a file is a table, or several, by its name. */
+export const isTable = (name: string) => !["xls", undefined].includes(kindOf(name));
+
+/** The data file that the script `name` makes, when that is a table: "weather.json" of
+ * "weather.json.ts" (org.statewalker.scripts). */
+export function madeName(name: string): string | undefined {
+  const made = /^(.*[^/.][^/]*\.\w+)\.[cm]?[jt]sx?$/i.exec(name)?.[1];
+  return made && isTable(made) ? made : undefined;
+}
+
 /** The name of the file at `uri`. */
 export function nameIn(uri: string): string {
   const last = uri.split("/").at(-1) ?? uri;

@@ -30,7 +30,7 @@ const Files = s.array(s.string(), {
   minItems: 1,
   maxItems: MAX_FILES,
   description:
-    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab. Or a database of several files (.database.json), or a query kept in a file (.sql), which asks the database of its folder, else the folder's data files",
+    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab. Or a script named after the data file it makes (data/weather.json.ts, of org.statewalker.scripts): its data, as that file. Or a database of several files (.database.json), or a query kept in a file (.sql), which asks the database of its folder, else the folder's data files",
 });
 const Ranges = s.optional(
   s.describe(
@@ -38,6 +38,20 @@ const Ranges = s.optional(
     'For Excel tabs whose table was not found right: its cells by the tab\'s name, { "Costs": "A3:F120" }',
   ),
 );
+const Made = {
+  at: s.number({ description: "When a script made the data (ms since 1970)" }),
+  old: s.boolean({
+    description:
+      "Whether the script, or a file it is made of, changed since. A person's question makes it anew; an agent runs the script (org.statewalker.scripts/run)",
+  }),
+  failed: s.optional(
+    s.string({ description: "Why the script failed since: this is the data before" }),
+  ),
+};
+/** How the problem of a table begins whose script did not make its data; why follows. */
+export const NOT_MADE = "not-made: ";
+const MadeSchema = s.object(Made);
+export type MadeInfo = Infer<typeof MadeSchema>;
 const Column = s.object({ name: s.string(), type: s.string() });
 const TableSchema = s.object({
   name: s.string(),
@@ -58,6 +72,7 @@ const TableSchema = s.object({
     }),
   ),
   problem: s.optional(s.string()),
+  made: s.optional(MadeSchema),
 });
 export type TableInfo = Infer<typeof TableSchema>;
 
@@ -66,6 +81,11 @@ const AnswerSchema = s.object({
   rows: s.array(s.array(s.json<unknown>({}))),
   more: s.boolean(),
   took: s.integer(),
+  made: s.optional(
+    s.array(s.object({ file: s.string({ description: "The script" }), ...Made }), {
+      description: "Of the files that are data made by scripts: how old it is",
+    }),
+  ),
 });
 export type SqlAnswer = Infer<typeof AnswerSchema>;
 
@@ -93,6 +113,10 @@ const reading = {
   "too-large": s.object(
     { megabytes: s.integer() },
     { description: "Too large: the files of a query have at most {megabytes} MB together" },
+  ),
+  "not-made": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: "The script {file} did not make its data: {reason}" },
   ),
   "no-engine": s.object(
     {},

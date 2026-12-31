@@ -4,9 +4,10 @@
 // tab and cells.
 
 import { Access, type Ctx, childUri, plainUri } from "@statewalker/core.sdk";
+import { MadeData } from "@statewalker/fragment.scripts/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { MAX_TABLES } from "./api.js";
-import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
+import { DATABASE, isDatabase, isQuery, kindOf, madeName, nameIn } from "./engine/kinds.js";
 import type { Wanted } from "./engine/sheets.js";
 import { Refused } from "./refused.js";
 
@@ -59,7 +60,10 @@ export { Refused };
 /** A file whose tables are asked. */
 export interface Source {
   uri: string;
+  /** The data file's: of a script, the one it makes. */
   name: string;
+  /** For a script whose data it is: its project's folder, and its file there. */
+  made?: { project: string; file: string };
   /** The tables wanted of it; every one when absent. */
   tables?: Wanted[];
 }
@@ -120,6 +124,14 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
+/** `source`, of a script that makes data where it is one. */
+export async function sourceOf(ctx: Pick<Ctx, "workspace">, source: Source): Promise<Source> {
+  const name = madeName(source.name);
+  if (!name || !ctx.workspace.registry.has(MadeData.id)) return source;
+  const its = await ctx.workspace.requireFor(MadeData, undefined).script(source.uri);
+  return its ? { ...source, name, made: { project: its.project, file: its.file } } : source;
+}
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
  * folder's data files, JSON's aside, which are most often something else. */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
@@ -135,9 +147,15 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
   const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const data = its.filter(
-    (f) => kinds.includes(kindOf(f.name) ?? "") || /\.(ndjson|jsonl)$/i.test(f.name),
-  );
+  const isData = (name: string) =>
+    kinds.includes(kindOf(name) ?? "") || /\.(ndjson|jsonl)$/i.test(name);
+  // a script's data, unless the file is there
+  const made = its.filter((f) => {
+    const name = madeName(f.name);
+    return name && isData(name) && !names.includes(name);
+  });
+  const scripts = await Promise.all(made.map((f) => sourceOf(ctx, f)));
+  const data = [...its.filter((f) => isData(f.name)), ...scripts.filter((s) => s.made)];
   return { sources: data.slice(0, MAX_TABLES) };
 }
 
@@ -160,6 +178,8 @@ export async function sourcesOf(ctx: Ctx, uris: readonly string[], may: May): Pr
       add(await besides(ctx, uri, may));
     } else add({ sources: [{ uri, name }] });
   }
+  // (those of a folder are known already)
+  all.sources = await Promise.all(all.sources.map((s) => (s.made ? s : sourceOf(ctx, s))));
   return all;
 }
 

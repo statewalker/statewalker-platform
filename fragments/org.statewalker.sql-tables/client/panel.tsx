@@ -22,6 +22,7 @@ import {
   Icon,
   NativeSelect,
 } from "@statewalker/core.ui.view-shadcn";
+import type { RunScript } from "@statewalker/fragment.scripts/api";
 import { FindFiles } from "@statewalker/system.files/api";
 import {
   type CodeEditor,
@@ -31,7 +32,7 @@ import {
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChangeDatabase, MAX_ROWS, MakeDatabase, PAGE_BYTES, type SqlAnswer } from "../src/api.js";
-import { kindOf, nameIn } from "../src/engine/kinds.js";
+import { isTable, kindOf, madeName, nameIn } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
 import { AnswerChart, KINDS } from "./chart.js";
@@ -43,6 +44,9 @@ import { Rows } from "./rows.js";
 import { SaveAs, type Saved } from "./save.js";
 import type { Say } from "./say.js";
 import { firstRows, Tables } from "./tables.js";
+
+/** Its token alone: its module has all that scripts are declared with. */
+const RUN_SCRIPT = { id: "org.statewalker.scripts/run" } as typeof RunScript;
 
 interface Model {
   uri?: string;
@@ -64,10 +68,7 @@ const chooseFile = (say: Say, taken: ReadonlySet<string>, choose: (uri: string) 
       const { projects } = await runCommand(FindFiles, {});
       return projects.flatMap(({ uri: root, name, paths }) =>
         paths
-          .filter((path) => {
-            const kind = kindOf(path);
-            return kind && kind !== "xls";
-          })
+          .filter((path) => isTable(path) || madeName(path))
           .sort((a, b) => a.localeCompare(b))
           .map((path) => ({ path, uri: childUri(root, path) }))
           .filter(({ uri }) => !taken.has(uri))
@@ -103,6 +104,8 @@ export default function SqlPanel(props: ComponentProps) {
   const [opened, setOpened] = useState<Opened>();
   const [failed, setFailed] = useState("");
   const [refused, setRefused] = useState("");
+  /** The scripts that make their data now, by their URIs. */
+  const [making, setMaking] = useState<ReadonlySet<string>>(new Set());
   const [tries, setTries] = useState(0);
   const [running, setRunning] = useState(false);
   const [reading, setReading] = useState(true);
@@ -307,6 +310,23 @@ export default function SqlPanel(props: ComponentProps) {
         ? runCommand(ChangeDatabase, { database: changing, add: [file] })
         : runCommand(MakeDatabase, { files: [uri, file], open: true }),
     );
+  /** Has the script at `at` make its data again; the view then hears that it is another one. */
+  const make = async (at: string) => {
+    const script = sources?.find((s) => s.uri === at)?.made;
+    if (!script) return;
+    setRefused("");
+    setMaking((now) => new Set([...now, at]));
+    try {
+      const { state } = await runCommand(RUN_SCRIPT, script);
+      // the data stays as it was, and says why
+      if (state !== "ok") setTries((n) => n + 1);
+    } catch (e) {
+      setRefused(say("tables.made.none", { reason: (e as Error).message }));
+    } finally {
+      setMaking((now) => new Set([...now].filter((other) => other !== at)));
+    }
+  };
+  const only = sources?.length === 1 && sources[0]?.made ? sources[0].uri : undefined;
   const asBytes = async (as: Saved): Promise<Uint8Array> => {
     if (as === "sql") return new TextEncoder().encode(text.current);
     if (!files.engine) throw new Error(say("view.unread"));
@@ -326,7 +346,12 @@ export default function SqlPanel(props: ComponentProps) {
           <AlertDescription className="flex items-center gap-2">
             <span className="min-w-0 flex-1 whitespace-pre-wrap">{alert}</span>
             {failed ? (
-              <Button size="xs" variant="outline" onClick={() => setTries(tries + 1)}>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={making.size > 0}
+                onClick={() => (only && mayChange ? void make(only) : setTries(tries + 1))}
+              >
                 {say("view.again")}
               </Button>
             ) : null}
@@ -367,6 +392,8 @@ export default function SqlPanel(props: ComponentProps) {
                 write(firstRows(name));
                 void run();
               }}
+              making={making}
+              onMake={mayChange ? (at) => void make(at) : undefined}
               onRange={
                 database && !changing
                   ? undefined
@@ -504,7 +531,7 @@ export default function SqlPanel(props: ComponentProps) {
           {saving ? (
             <SaveAs
               uri={uri}
-              name={`${nameIn(uri).replace(/(\.database)?\.\w+$/, "")} ${say("save.answer")}`}
+              name={`${(madeName(nameIn(uri)) ?? nameIn(uri)).replace(/(\.database)?\.\w+$/, "")} ${say("save.answer")}`}
               say={say}
               bytes={asBytes}
               onClose={() => setSaving(false)}
@@ -540,6 +567,7 @@ const told = ({ code, message }: EngineProblem, say: Say) =>
 function unopened({ code, message }: EngineProblem, say: Say): string {
   if (code === "no-files") return say("view.nofiles");
   if (code === "too-large") return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
+  if (code === "not-made") return say("tables.made.none", { reason: message });
   if (code === "unread") return say("view.unread");
   return code === "engine" ? say("view.noengine", { reason: message }) : message;
 }

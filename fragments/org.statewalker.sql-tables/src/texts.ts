@@ -26,6 +26,11 @@ export const TEXTS = {
   "tables.astext": "Read as texts, as they hold values of several kinds: {columns}.",
   "tables.unsaved":
     "Formulas saved without their results: {count}. They read as NULL; Excel writes the results when it saves the file.",
+  "tables.made": "Made by a script: {time}",
+  "tables.made.again": "Make Again",
+  "tables.made.making": "Making…",
+  "tables.made.failed": "This is the data before, as the script failed since: {reason}",
+  "tables.made.none": "The script did not make its data: {reason}",
   "tables.range": "Cells",
   "tables.range.hint": "The cells of this tab's table, for example A3:F120",
   "tables.range.use": "Read these cells",

@@ -9,12 +9,12 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query` |
-| `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database` |
-| `save` | Save a SQL Answer as a File | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query`, `not-saved-so`, `exists`, `answer-large` |
+| `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query` |
+| `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database` |
+| `save` | Save a SQL Answer as a File | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query`, `not-saved-so`, `exists`, `answer-large` |
 | `stop` | Stop SQL Queries | read | agent, mcp |  |
-| `make` | New SQL Database from Files | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `too-many` |
-| `change` | Change a SQL Database | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `no-table`, `name-taken`, `too-many` |
+| `make` | New SQL Database from Files | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `too-many` |
+| `change` | Change a SQL Database | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `no-table`, `name-taken`, `too-many` |
 | `open` | Query with SQL | read |  | `not-found`, `not-a-table`, `old-excel`, `not-a-database` |
 
 **View types**
@@ -54,6 +54,11 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 
   `make` makes one and `change` adds, renames and removes its tables; so do the table's menu and **Add a File…** in the view. When files or folders move, the databases that name them, and that the mover may write, are corrected. A file that is not there, or that may not be read, is a table that says so (`problem`); the others are asked all the same.
 - **A `.sql` file asks the database of its folder**: the first `.database.json` there by its name, else the data files beside it, `.json` files aside, as those are most often something else. In the view its text is saved with **Save** or Ctrl+S. For a command it is one of the `files`, and its text is the query when `sql` is absent.
+- **The data a script makes is a table** as a file is (`org.statewalker.scripts`): add `data/weather.json.ts` to a database, or choose **Query with SQL** on it, and its data is the table `weather`. In a database's file it is named by the script: `"weather": { "file": "notes/data/weather.json.ts" }`.
+  - The view and `tables` say when it was made (`made`), and **Make Again** runs the script once more. When a file that the script read changes, or its code, the open view has it made again; a command does when it is asked next.
+  - Only a person's question runs a script. An agent, a schedule or another script gets the data as it was made last, with `old: true` where it would be another one now; `org.statewalker.scripts/run` makes it anew. The time the script takes is not counted in the query's `seconds`.
+  - A script that failed leaves the data before it, and says why (`failed`). With no data at all its table says so (`problem`: `not-made: …`), and the others are asked all the same.
+  - Who may not read the script or its project gets nothing of its data. On a host that runs no scripts there is none.
 - `save` writes all rows of a query into a `.csv` or `.parquet` file, at most 30 MB, with the caller's right to write there; it replaces a file only when told to (`replace`).
 - **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
 - **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A column that holds values of several kinds is read as texts (`asText` names it), the others by their kind. A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
@@ -66,6 +71,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 ## Requires
 
 - `@statewalker/system.files`: the files' content with the caller's rights (`FileContent`), the menu of a file (`FileActions`), what moved (`FileMoves`), and the page's code editor.
+- `@statewalker/fragment.scripts` (`MadeData`), where the application has it: the data that scripts make.
 - `@statewalker/system.l10n` (`L10n`) for its texts, the runtime's `Views` for its view, and `@statewalker/system.workbench` for its help page (`HelpSource`).
 - **DuckDB on the host**, which the application's entry gives. Without it the view works all the same, and the commands say `no-engine`:
 
@@ -114,6 +120,7 @@ await app.run(SaveAnswer, {
 
 - `tests/commands.test.ts` (Node and inside workerd): tables and answers, two files in one query, the limits of an answer, each refusal, a query ended by its limit and by its owner, a stranger refused.
 - `tests/databases.test.ts` (Node and inside workerd): a database made, asked, changed and following its files; a query kept in a file; answers saved.
+- `tests/scripts.test.ts` (inside workerd): the data of scripts as tables, made again when a file changes, for a person, an agent, another script, and for who may not read it.
 - `tests/engine.test.ts`: one answer from CSV, Parquet, Arrow and the page's worker; JSON; answers as files; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
 - `tests/server.test.ts`: a file that comes slowly is read whole, by everyone who asks for it meanwhile.
 - `tests/sheets.test.ts`: where a table stands in a tab, and formulas without results.
@@ -126,6 +133,6 @@ await app.run(SaveAnswer, {
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->
