@@ -23,7 +23,7 @@ import {
   FileContent,
   NewDocument,
   type Pictures,
-  WriteFile,
+  type WriteFile,
 } from "./api.js";
 import { notEdited, unreadableReason } from "./content/document.js";
 import { Refusal, refusing } from "./failures.js";
@@ -212,7 +212,8 @@ export function changedLines(before: string, after: string): ChangedPlace[] {
   let start = 0;
   while (start < was.length && start < is.length && was[start] === is[start]) start++;
   let end = 0;
-  while (end < Math.min(was.length, is.length) - start && was.at(-1 - end) === is.at(-1 - end)) end++;
+  while (end < Math.min(was.length, is.length) - start && was.at(-1 - end) === is.at(-1 - end))
+    end++;
   const a = was.slice(start, was.length - end);
   const b = is.slice(start, is.length - end);
   const places: ChangedPlace[] = [];
