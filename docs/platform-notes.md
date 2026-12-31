@@ -1522,7 +1522,7 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   (`Menu({ at, items, onClose })`, `Dialog({ title, description, footer, onEscape })`) over the
   package's DropdownMenu and Dialog: a menu opens at a point through a zero-size anchor, not
   modal; a dialog ignores clicks outside (it waits for an answer) and focuses its first input or
-  `data-primary` button, as before. The Dialog now also shows Radix's close button (= Escape).
+  `data-first` button (none when it interrupts). The Dialog now also shows Radix's close button (= Escape).
 - `web/styles.css` imports `@statewalker/ui.view.shadcn/styles`, so Tailwind finds the
   package's classes.
 

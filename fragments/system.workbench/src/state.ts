@@ -271,7 +271,11 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   focus(surfaceId: string, on?: FocusedPage): void {
-    const focused = { id: surfaceId, n: ++this.#focuses };
+    this.#focus({ id: surfaceId }, on);
+  }
+
+  #focus(view: { id: string; ran?: true }, on?: FocusedPage): void {
+    const focused = { ...view, n: ++this.#focuses };
     if (on) this.#focused.set(on.user, { ...focused, ...(on.page ? { page: on.page } : {}) });
     else this.focused = focused;
     this.#show(on?.user);
@@ -328,7 +332,7 @@ export class WorkbenchState implements WorkbenchApi {
   focusOutput(output: unknown, { user, page }: { user: string | undefined; page: unknown }): void {
     const surfaceId = (output as { surfaceId?: unknown } | null | undefined)?.surfaceId;
     if (typeof surfaceId === "string" && user && typeof page === "string" && page)
-      this.focus(surfaceId, { user, page });
+      this.#focus({ id: surfaceId, ran: true }, { user, page });
   }
 
   onActive(listener: (surfaceId: string, user?: string) => void): () => void {

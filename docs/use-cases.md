@@ -145,9 +145,11 @@ Fragments: `org.statewalker.search`.
 4. Ask something the documents do not say.
 5. Keep the answer to 3 as a note, with its sources.
 6. Make a report from the collection.
+7. Turn on the summaries of the project, having seen what they will cost, and see what each document is about.
 
-**Done when** the answer names its source, the source opens at its words, from the kept note too, and the answer to 4 is "not in these documents".
-Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`.
+**Done when** the answer names its source, the source opens at its words, from the kept note too, and the answer to 4 is "not in these documents". The overview names a
+document by what it is about, and only those Dan may read.
+Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`.
 
 #### F3. A wiki of what we know (Dan)
 
@@ -357,6 +359,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
+| [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |

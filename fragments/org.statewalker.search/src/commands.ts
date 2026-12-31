@@ -233,21 +233,25 @@ async function reasonOf(ctx: Ctx, refused: Refusal): Promise<string> {
 }
 
 export const commands = () => [
-  command(Search, async (ctx, { query, under, folders, limit, extensions, by, text, size }) => {
-    const found = folders
-      ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
-      : await scopesFor(ctx, Search, under);
-    const index = ctx.get(SearchIndex);
-    await index.ready(found.map((s) => s.scope));
-    const results = await index.search(plain(found), query.trim(), {
-      limit: limit ?? LIMIT,
-      ...(extensions ? { extensions } : {}),
-      ...(by ? { by } : {}),
-      ...(text ? { text: true } : {}),
-      ...(size === undefined ? {} : { size }),
-    });
-    return { results };
-  }),
+  command(
+    Search,
+    async (ctx, { query, under, folders, limit, extensions, by, text, size, summaries }) => {
+      const found = folders
+        ? apart((await Promise.all(folders.map((f) => scopesFor(ctx, Search, f)))).flat())
+        : await scopesFor(ctx, Search, under);
+      const index = ctx.get(SearchIndex);
+      await index.ready(found.map((s) => s.scope));
+      const results = await index.search(plain(found), query.trim(), {
+        limit: limit ?? LIMIT,
+        ...(extensions ? { extensions } : {}),
+        ...(by ? { by } : {}),
+        ...(text ? { text: true } : {}),
+        ...(summaries === undefined ? {} : { summaries }),
+        ...(size === undefined ? {} : { size }),
+      });
+      return { results };
+    },
+  ),
   command(FindSimilar, async (ctx, { uri, key, text, under, limit }) => {
     if ((uri === undefined) === (text === undefined))
       return fail(FindSimilar, "nothing-to-compare", {});

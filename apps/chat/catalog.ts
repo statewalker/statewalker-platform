@@ -52,6 +52,10 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import summariesRuntime from "@statewalker/fragment.summaries";
+import summariesTexts from "@statewalker/fragment.summaries/l10n";
+import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
+import { server as summariesServer } from "@statewalker/fragment.summaries/server";
 import webPages from "@statewalker/fragment.web-pages";
 import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
 import wikiRuntime from "@statewalker/fragment.wiki";
@@ -96,9 +100,12 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
-// the chain, the sites and the reports, whose Workflows run as jobs
+// the chain, the sites, the reports and the summaries, whose Workflows run as jobs
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+const summaries = withServer(summariesRuntime, summariesServer, {
+  version: summariesPackage.version,
+});
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
@@ -123,6 +130,7 @@ export const catalog = newCatalog(
     chat,
     collections,
     reports,
+    summaries,
     image,
     markdown,
     office,
@@ -146,6 +154,7 @@ export const catalog = newCatalog(
     mcpServersTexts,
     collectionsTexts,
     reportsTexts,
+    summariesTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

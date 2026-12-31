@@ -33,6 +33,8 @@ export async function find(
     folders: wikis.map((w) => w.uri),
     limit,
     extensions: WIKI_EXTENSIONS,
+    // an answer cites what the documents say, not what a model said of them
+    summaries: false,
     ...(size === undefined ? { text: true } : { size }),
   });
   for (const h of results) {
