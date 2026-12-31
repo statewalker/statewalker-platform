@@ -6,7 +6,7 @@
 
 import { adapter, type Workspace } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
-import { Products } from "@statewalker/fragment.build/api";
+import { Products, SUMMARIES, type SummaryRow } from "@statewalker/fragment.build/api";
 import { MANIFEST } from "@statewalker/system.files/api";
 import {
   type BlockText,
@@ -20,7 +20,7 @@ import {
   MEANING,
   PARTS,
 } from "./api.js";
-import { sectionText, textsOf, untabled } from "./blocks.js";
+import { SUMMARY, sectionText, textsOf, untabled } from "./blocks.js";
 import { type Choice, kindsOf } from "./choice.js";
 import { type CommandQuery, commandText, type FoundCommand } from "./commands-index.js";
 import { type Indexes, indexesOf, type ProjectScope } from "./indexing.js";
@@ -176,6 +176,10 @@ export const searchIndex = () =>
         all,
       );
     };
+    /** The summary of a file, when it has one. */
+    const summaryOf = async (project: string, path: string) =>
+      (await products().rows<SummaryRow>(project, SUMMARIES)).find((r) => r.path === path)?.value
+        .text ?? "";
     /** What the chain has of the sections found: their snippets and texts. */
     const filled = async (
       found: FoundSection[],
@@ -187,6 +191,10 @@ export const searchIndex = () =>
       const filled = await Promise.all(
         found.map(async (hit): Promise<{ hit: Hit; near?: string }> => {
           const { piece, part, ...rest } = hit;
+          if (rest.summary) {
+            const text = await summaryOf(hit.project, hit.path);
+            return { hit: { ...rest, snippet: startOf(text), ...(texts ? { text } : {}) } };
+          }
           const cells = (snippet: string) => untabled(snippet, hit.sheet !== undefined);
           if (rest.snippet !== undefined && !texts)
             return { hit: { ...rest, snippet: cells(rest.snippet) } };
@@ -312,6 +320,10 @@ export const searchIndex = () =>
       block: async (project, path, key) => {
         const uri = addressOf(`${project}/${path}`);
         if (!(await f.server.visible([uri])).length) return undefined;
+        if (key === SUMMARY) {
+          const text = await summaryOf(project, path);
+          return text ? { key, title: "", uri, project, path, text, summary: true } : undefined;
+        }
         const sections = (await products().sections(project, path)) ?? [];
         const found =
           (key === undefined ? undefined : sections.find((s) => s.key === key)) ?? sections[0];

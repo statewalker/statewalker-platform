@@ -396,6 +396,9 @@ export const ShowProblems = command("show", {
 export const CONTENT = "content";
 /** The collection "split" writes: one row per file read, keyed by its path (`PiecesRow`). */
 export const PIECES = "pieces";
+/** The collection of what each file is about, in few words, keyed by its path (`SummaryRow`). This
+ * fragment writes none: another's step may, and the search finds a file by it too. */
+export const SUMMARIES = "summaries";
 /** The chain's own steps. */
 export const EXTRACT = "org.statewalker.build/extract";
 export const SPLIT = "org.statewalker.build/split";
@@ -405,6 +408,10 @@ export const SPLIT = "org.statewalker.build/split";
 export type ContentRow = { hash: string; sections: number } | { unread: UnreadableReason | "kind" };
 /** What "split" made of a file: its pieces' fingerprint and how many there are. */
 export type PiecesRow = { hash: string; pieces: number };
+
+/** What a file is about: a few sentences, and words one may look for it by. A model wrote them: they
+ * tell where to look, and prove nothing. */
+export type SummaryRow = { text: string; topics: string[] };
 
 /** A section of a file as "extract" keeps it. */
 export interface StoredSection {

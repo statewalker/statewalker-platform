@@ -118,15 +118,16 @@ function Hits({ results, labels, reader }: { results: Hit[]; labels: Labels; rea
             // no editor opens for a member who only reads: what was found is here
             disabled={reader}
             className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start text-sm enabled:hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-            aria-label={`${labels.open} ${hit.path}: ${hit.title}`}
+            aria-label={`${labels.open} ${hit.path}: ${hit.summary ? labels.summary : hit.title}`}
             onClick={(e) =>
               void openFile(hit.uri, {
-                place: { ...hit, section: hit.key },
+                // a summary is of all of it
+                ...(hit.summary ? {} : { place: { ...hit, section: hit.key } }),
                 newTab: e.ctrlKey || e.metaKey,
               })
             }
           >
-            <span className="truncate font-medium">{hit.title}</span>
+            <span className="truncate font-medium">{hit.summary ? labels.summary : hit.title}</span>
             <span className="truncate text-xs text-muted-foreground" title={hit.uri}>
               {[
                 // the project only where the results are of several

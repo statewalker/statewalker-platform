@@ -41,6 +41,10 @@ import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
 import { server as searchServer } from "@statewalker/fragment.search/server";
+import summariesRuntime from "@statewalker/fragment.summaries";
+import summariesTexts from "@statewalker/fragment.summaries/l10n";
+import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
+import { server as summariesServer } from "@statewalker/fragment.summaries/server";
 import webPages from "@statewalker/fragment.web-pages";
 import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
 import agentsRuntime from "@statewalker/system.agents";
@@ -79,9 +83,12 @@ const assistant = withServer(assistantRuntime, assistantServer, {
   version: assistantPackage.version,
 });
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
-// the chain and the reports, whose Workflows run as jobs
+// the chain, the reports and the summaries, whose Workflows run as jobs
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
 const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+const summaries = withServer(summariesRuntime, summariesServer, {
+  version: summariesPackage.version,
+});
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
@@ -99,6 +106,7 @@ export const catalog = newCatalog(
     chat,
     collections,
     reports,
+    summaries,
     image,
     markdown,
     office,
@@ -118,6 +126,7 @@ export const catalog = newCatalog(
     chatTexts,
     collectionsTexts,
     reportsTexts,
+    summariesTexts,
     imageTexts,
     officeTexts,
     ocrTexts,

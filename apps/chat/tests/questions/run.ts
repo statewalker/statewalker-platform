@@ -11,6 +11,11 @@
 //                                               a search whose question a model puts in other words, or
 //                                               whose results it orders, before they are cut
 //
+//   MODEL_ENDPOINT=http://…/v1 node tests/questions/run.ts summaries
+//                                               the searches once that model summed up every file, with
+//                                               the summaries and without; before `chat`, that is asked
+//                                               of an application with summaries
+//
 // `ONLY=<text>` asks only the questions of that kind, or with that text, and `EACH=1` one of each kind.
 // `OUT=<file>` keeps every answer as JSON. `MAX_TOKENS` cuts an answer of a model that repeats itself.
 // The search by meaning takes part when the model was shipped (`pnpm model`).
@@ -18,6 +23,7 @@
 import { writeFile } from "node:fs/promises";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import { Search } from "@statewalker/fragment.search/api";
+import { Status as SummariesStatus, TurnOn } from "@statewalker/fragment.summaries/api";
 import { Ask } from "@statewalker/fragment.wiki/api";
 import { passage, shares } from "../../../../fragments/org.statewalker.search/src/passages.ts";
 import { notingModel } from "./model.ts";
@@ -47,14 +53,24 @@ const searched =
   async (run, { ask }) =>
     given(await run(Search, { query: ask, ...args }));
 
-const SEARCHES: Record<string, Way> = {
-  "10 places, snippets": searched({}),
-  "10 places, whole texts": searched({ text: true }),
-  "10 places, 4,000 characters": searched({ size: 4000 }),
-  "10 places, 8,000 characters": searched({ size: 8000 }),
-  "20 places, 8,000 characters": searched({ limit: 20, size: 8000 }),
-  "20 places, 12,000 characters": searched({ limit: 20, size: 12_000 }),
+const SEARCHED: Record<string, object> = {
+  "10 places, snippets": {},
+  "10 places, whole texts": { text: true },
+  "10 places, 4,000 characters": { size: 4000 },
+  "10 places, 8,000 characters": { size: 8000 },
+  "20 places, 8,000 characters": { limit: 20, size: 8000 },
+  "20 places, 12,000 characters": { limit: 20, size: 12_000 },
 };
+const SEARCHES: Record<string, Way> = Object.fromEntries(
+  Object.entries(SEARCHED).map(([name, args]) => [name, searched(args)]),
+);
+/** The same once every file is summed up, without the summaries and with them. */
+const WITH_SUMMARIES: Record<string, Way> = Object.fromEntries(
+  Object.entries(SEARCHED).flatMap(([name, args]) => [
+    [`${name}, no summaries`, searched({ ...args, summaries: false })],
+    [`${name}, summaries`, searched(args)],
+  ]),
+);
 
 /** What the model at MODEL_ENDPOINT says to one message. */
 async function told(content: string): Promise<string> {
@@ -123,6 +139,27 @@ const WITH_MODEL: Record<string, Way> = {
   },
 };
 
+/** Has the model sum up every file, and waits until the search has that. */
+async function summedUp(run: Run) {
+  const at = Date.now();
+  await run(TurnOn, { project: "resource://notes" });
+  for (;;) {
+    const { projects, working, stopped } = await run(SummariesStatus);
+    const [own] = projects.filter((p: Json) => p.on);
+    if (stopped) throw new Error(`The summaries stopped: ${stopped}`);
+    if (!working && !own.waiting) {
+      console.log(
+        `${own.files} files summed up in ${Math.round((Date.now() - at) / 1000)} s, ${own.failed} without an answer`,
+      );
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  // until the search has them
+  await run(Search, { query: "files" });
+  await new Promise((r) => setTimeout(r, 5000));
+}
+
 const only = process.env.ONLY;
 const wanted = QUESTIONS.filter((q) => !only || q.kind === only || q.ask.includes(only));
 const questions = process.env.EACH
@@ -163,7 +200,7 @@ async function report(name: string, way: Way, run: Run) {
 
 const asked = process.argv.slice(2);
 const to = process.env.MODEL_ENDPOINT;
-if (["chat", "rewrite", "reorder"].some((way) => asked.includes(way)) && !to)
+if (["chat", "rewrite", "reorder", "summaries"].some((way) => asked.includes(way)) && !to)
   throw new Error("This way needs a model: MODEL_ENDPOINT");
 const model = await notingModel(to, process.env.MODEL_KEY);
 /** What the model was given while `work` ran. */
@@ -194,8 +231,14 @@ await withFiles(async (run) => {
     `| Way | Found | ${kinds.join(" | ")} | Tokens | Requests | Answers right | With a citation |`,
   );
   console.log(`| --- |${" --- |".repeat(kinds.length + 5)}`);
+  const summaries = asked.includes("summaries");
+  if (summaries) await summedUp(run);
+  const others = Object.entries({ ...ANSWERS, ...WITH_MODEL });
   const ways = asked.length
-    ? Object.entries({ ...ANSWERS, ...WITH_MODEL }).filter(([name]) => asked.includes(name))
+    ? [
+        ...(summaries ? Object.entries(WITH_SUMMARIES) : []),
+        ...others.filter(([name]) => asked.includes(name)),
+      ]
     : [...Object.entries(SEARCHES), ["what `ask` reads", ANSWERS.ask as Way] as const];
   for (const [name, way] of ways) await report(name, way, run);
 });

@@ -28,7 +28,7 @@ import {
 } from "@statewalker/indexer-sqlite";
 import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker/indexer-vector";
 import type { Hit, IndexKind, IndexStatus } from "./api.js";
-import { at, extensionOf, type IndexedBlock, type IndexedSection } from "./blocks.js";
+import { at, extensionOf, type IndexedBlock, type IndexedSection, SUMMARY } from "./blocks.js";
 import type { CommandQuery, CommandText, FoundBy, FoundCommand } from "./commands-index.js";
 import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
 import { addressOf } from "./names.js";
@@ -60,6 +60,8 @@ export interface SearchOptions {
   ways: Ways;
   /** Only these of them, and of the words; all when absent. */
   by?: readonly IndexKind[];
+  /** `false`: no summary of a file is found, only its own text. */
+  summaries?: boolean;
 }
 
 /** How the best blocks are chosen: one enough for each document, none of this one. */
@@ -465,6 +467,7 @@ function sectionFound(ctx: Ctx, f: Found, by: Hit["by"]): FoundSection | undefin
       piece: piece ?? 0,
       ...(f.snippet ? { snippet: f.snippet.replace(/\s+/g, " ").trim() } : {}),
       ...(f.part ? { part: f.part } : {}),
+      ...(found.key === SUMMARY ? { summary: true } : {}),
     }
   );
 }
@@ -889,7 +892,7 @@ export const server = defineServer(
         return {
           project,
           documents: seen.length,
-          blocks: seen.reduce((n, f) => n + f.sections.length, 0),
+          blocks: seen.reduce((n, f) => n + f.sections.filter((s) => s.key !== SUMMARY).length, 0),
           ...(indexed ? { indexed } : {}),
           ...(model
             ? { meaning: seen.filter((f) => made?.get(fileKey(project, f.path)) === f.rev).length }
@@ -967,7 +970,7 @@ export const server = defineServer(
       for (const f of [...best.values()].sort(byScore)) {
         if (hits.length >= limit) break;
         const found = sectionFound(ctx, f, f.by);
-        if (found) hits.push(found);
+        if (found && !(found.summary && options.summaries === false)) hits.push(found);
       }
       return hits;
     },
