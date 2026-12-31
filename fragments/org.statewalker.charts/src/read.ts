@@ -52,8 +52,8 @@ async function meantBy(ctx: Ctx, uri: string, page: string | undefined) {
   return only && found.size === 1 ? (page ? namedFrom(only, page) : only) : undefined;
 }
 
-/** The rows of `file`, named in `page`. */
-export async function rowsAt(ctx: Ctx, file: string, page?: string): Promise<Row[]> {
+/** The rows of `file`, named in `page`, and which file that is, as it was then. */
+export async function rowsAt(ctx: Ctx, file: string, page?: string) {
   const uri = fileFrom(file, page);
   if (!uri) return fail(DrawChart, "bad-address", { file });
   // both read it as the caller
@@ -75,5 +75,6 @@ export async function rowsAt(ctx: Ctx, file: string, page?: string): Promise<Row
   );
   if (!read) return fail(DrawChart, "not-rows", { file });
   if (read === "too-large") return fail(DrawChart, read, LARGE);
-  return read;
+  const source = { uri, ...(at.mtime === undefined ? {} : { at: at.mtime }) };
+  return { rows: read as Row[], source };
 }
