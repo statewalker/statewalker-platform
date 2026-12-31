@@ -111,6 +111,8 @@ import {
   Jobs,
   type JobsApi,
   type Kv,
+  LOADED_WORKFLOW,
+  loadedWorkflowScopeOf,
   Members,
   type MembersApi,
   type MountDeclaration,
@@ -149,6 +151,8 @@ import {
   Workspace,
   withCaller,
   within,
+  workflowNameOf,
+  workflowScopeOf,
 } from "@statewalker/core.sdk";
 import {
   AuthError,
@@ -180,7 +184,7 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { FragmentManifest } from "@statewalker/core.sdk/archive";
-import { filesBackends } from "@statewalker/core.sdk/files";
+import { filesBackends, hostRoom } from "@statewalker/core.sdk/files";
 import {
   isSlotTarget,
   type SlotTarget,
@@ -212,6 +216,14 @@ import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
+import {
+  checkedParts,
+  databaseSize,
+  type InstanceParts,
+  type RuntimeParts,
+  reasonsNot,
+  type TakeAnswer,
+} from "./parts.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
@@ -599,6 +611,8 @@ const NEEDS: Record<string, Level> = {
   restoreRuntime: "admin",
   exportRuntime: "admin",
   importRuntime: "admin",
+  parts: "admin",
+  canTake: "admin",
   share: "admin",
   revoke: "admin",
   setRules: "admin",
@@ -618,6 +632,7 @@ for (const m of [
   "card",
   "create",
   "importRuntime",
+  "canTake",
 ])
   API_LISTED.delete(m);
 /** The envelope of a failure answered with `code` (ADR fragment-declaration-api, point 10): its
@@ -700,7 +715,13 @@ const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "
 /** Methods only the runtime's owner may call, whatever the rights others hold. */
 // the archive store is the host's: only a runtime's owner reaches it through the runtime, until
 // statewalker-root#967 decides who publishes to a host
-const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime", "uploadArchive", "removeArchive"]);
+const OWNER_ONLY = new Set([
+  "removeRuntime",
+  "restoreRuntime",
+  "parts",
+  "uploadArchive",
+  "removeArchive",
+]);
 /** The methods whose URIs and replies the caller's path rules apply to. */
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
@@ -2660,6 +2681,103 @@ export class RuntimeCell {
     return config;
   }
 
+  // ---- moving between hosts (parts.ts; statewalker/statewalker-root#1221) --------------------
+
+  /** What this app runtime is made of: every object and Workflow instance that holds a part of it,
+   * the versions it runs and the storages it uses. */
+  async parts(): Promise<RuntimeParts> {
+    await this.#ready();
+    const config = this.config;
+    const { id } = config;
+    const objects: RuntimeParts["objects"] = [{ kind: "runtime", name: id }];
+    const workflows: RuntimeParts["workflows"] = [];
+    const unlisted: RuntimeParts["unlisted"] = [];
+    let bytes = databaseSize(this.#storage);
+    const partsOf = async (fragment: string, key?: string): Promise<InstanceParts> => {
+      objects.push({ kind: "fragment", name: instanceName(id, fragment, key) });
+      const instance = this.#env.FRAGMENT.getByName(instanceName(id, fragment, key));
+      const parts = await instance.call("instanceParts", []);
+      bytes += parts.bytes;
+      return parts;
+    };
+    for (const fragment of [...(this.kv.get<string[]>("instances") ?? [])].sort()) {
+      const main = await partsOf(fragment);
+      for (const key of main.keys) await partsOf(fragment, key);
+      for (const w of main.workflows)
+        workflows.push(
+          w.loaded
+            ? {
+                workflow: LOADED_WORKFLOW,
+                instance: `${await loadedWorkflowScopeOf(id, fragment, w.workflow)}${w.id}`,
+              }
+            : {
+                workflow: workflowNameOf(fragment, w.workflow),
+                instance: `${await workflowScopeOf(id)}${w.id}`,
+              },
+        );
+      const own = this.#catalog.fragments.get(fragment)?.bindings?.objects ?? [];
+      if (own.length) unlisted.push({ fragment, objects: own.map((o) => o.name) });
+    }
+    const storages = (mounts: readonly (string | MountDeclaration)[], profile: boolean) =>
+      mounts.flatMap((m) =>
+        typeof m === "object" && m.shows
+          ? []
+          : [
+              {
+                name: nameOf(m),
+                backend: String(
+                  ((typeof m === "object" ? m.files : undefined) as FilesSpec | undefined)
+                    ?.backend ?? "sqlite",
+                ),
+                ...(profile ? { profile: true as const } : {}),
+              },
+            ],
+      );
+    return {
+      id,
+      owner: config.owner,
+      application: config.application,
+      fragments: this.fragmentIds(config).map((f) => {
+        const archived = config.resolved?.[f];
+        const version = archived?.version ?? this.#catalog.fragments.get(f)?.version;
+        return {
+          id: f,
+          ...(version !== undefined ? { version } : {}),
+          ...(archived ? { archive: archived.archive } : {}),
+        };
+      }),
+      storages: [...storages(config.mounts, false), ...storages(this.#userMounts(config), true)],
+      objects,
+      workflows,
+      unlisted,
+      bytes,
+    };
+  }
+
+  /** Whether this host can take the app runtime that `parts` describes, or every reason why not.
+   * Asked of `arrivalsOf` its address, of a person `entry` let bring it. */
+  async canTake(parts: RuntimeParts): Promise<TakeAnswer> {
+    const profile = this.#env.PROFILE.getByName(parts.owner);
+    const [runtimes, mounts] = await Promise.all([
+      profile.call("runtimes", []),
+      profile.call("getSetting", [USER_MOUNTS]),
+    ]);
+    const store = this.#store();
+    const archives = new Set<string>();
+    for (const { id, archive } of parts.fragments)
+      if (archive && (await store?.call("get", [parts.owner, id, archive, []])))
+        archives.add(`${id}@${archive}`);
+    const reasons = reasonsNot(parts, {
+      runtimes,
+      mounts: new Set(((mounts ?? []) as MountDeclaration[]).map((m) => m.name)),
+      archives,
+      catalog: this.#catalog,
+      backends: new Set(filesBackends()),
+      room: await hostRoom(),
+    });
+    return { ok: !reasons.length, reasons };
+  }
+
   /** The runtime's fragments whose instance answers `method`. */
   #withServer(config: RuntimeConfig, method: string): string[] {
     return this.fragmentIds(config).filter(
@@ -2851,6 +2969,16 @@ export class RuntimeCell {
     if (this.#audit.length > 500) this.#audit.shift();
   }
 
+  /** Who brings a runtime owned by `owner` to the address `name`; throws a 401 or 403. */
+  #newcomer(token: string, name: string, method: string, owner: string, peer?: string) {
+    const who = this.#authorize(token, name, method, "admin", { owner, peer });
+    // an address starts with its owner's name: nobody takes one under somebody else's
+    const [under = ""] = name.split("/");
+    if (under !== who.user && !who.teams.includes(under))
+      throw new AuthError(403, `${who.user} may not ${method} ${name}`, who.user);
+    return who;
+  }
+
   /** The public API's one entry (./edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
@@ -2867,14 +2995,22 @@ export class RuntimeCell {
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
       let who: { user: string; teams: string[]; agent?: string };
-      if (method === "create" || method === "importRuntime") {
+      if (method === "canTake") {
+        const parts = checkedParts(args[0]);
+        if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
+        if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
+        try {
+          who = this.#newcomer(token, name, method, parts.owner, peer);
+        } catch (e) {
+          // a person who may not bring it is told so as any other reason; no valid token is a 401
+          if (!(e instanceof AuthError) || e.status !== 403) throw e;
+          const reason = { kind: "permission" as const, message: e.message };
+          return { value: { ok: false, reasons: [reason] } satisfies TakeAnswer };
+        }
+      } else if (method === "create" || method === "importRuntime") {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
-        who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
-        // an address starts with its owner's name: nobody takes one under somebody else's
-        const [under = ""] = name.split("/");
-        if (under !== who.user && !who.teams.includes(under))
-          throw new AuthError(403, `${who.user} may not ${method} ${name}`, who.user);
+        who = this.#newcomer(token, name, method, options.owner, peer);
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
       } else if (method === "forward") {

@@ -98,6 +98,35 @@ The runtime keeps an index of jobs. The fragment's instance keeps each job's own
 
 `fragmentWorkflowClasses(catalog, Base, …)` makes the classes a Worker exports, one per workflow, and `workflowBindings(catalog, env)` finds their bindings. The identity of an instance (its runtime and fragment) is sealed into its parameters, so no fragment reaches another's.
 
+## Moving to another host
+
+Two questions come before an application moves from one host to another.
+
+`parts`, asked of the runtime by its owner, answers what the application is made of, as plain data another host can be sent:
+
+| Field | What it holds |
+| --- | --- |
+| `id`, `owner`, `application` | The runtime's address, its owner, and the application with its version |
+| `fragments` | Each fragment, its version, and the archive it runs when it came from the host's store |
+| `storages` | The kind of storage behind each mount. `profile` marks a mount of the owner's profile, which stays on its host |
+| `objects` | The Durable Objects by kind and name: the runtime, and every instance its fragments ever used, keyed ones too |
+| `workflows` | The workflow instances they started, jobs or not, by the host's workflow name and instance id |
+| `unlisted` | Fragments that keep data in Durable Object classes of their own, which the platform can't name |
+| `bytes` | The size of the databases, at least |
+
+`canTake`, asked of the other host at the same address with that answer, says `{ ok, reasons }`. Each reason has a `kind`, a `message` and often a `subject`, and `optional` when the application can go without that part:
+
+| Kind | Why |
+| --- | --- |
+| `permission` | This person may not bring it |
+| `address` | They have an application at this address there |
+| `version` | The application or a fragment is missing there, or older than the one that wrote the data |
+| `storage` | Files that stay behind: a folder of this computer or browser, a mount of the person's own, a kind of storage that can't be opened there |
+| `objects` | A fragment's data listed under `unlisted` |
+| `room` | Not enough free space. A browser, and a server on Node or Bun that names its data directory in `STATEWALKER_DATA`, can tell; other hosts give no such reason |
+
+Asking creates nothing at the address: a host takes no object it already has.
+
 ## Storage in the runtime
 
 Loading the package registers the `sqlite` backend, which keeps a mount's files in the cell's own database, and `memory`, which keeps them while the cell is awake. `PageFilesHub` and `servePageFiles` are the two ends of the connection over which a page lends the runtime a storage that only the browser holds.

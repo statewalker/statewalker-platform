@@ -162,6 +162,29 @@ const scenario = async (run: HostRun) => {
   expect(await call("hits", done)).toEqual(["one:v1"]);
   expect((await job(cancelled, true)).status).toBe("cancelled");
 
+  // what the runtime is made of (statewalker/statewalker-root#1221): the instances it started are
+  // in the host's one Workflow of loaded fragments, each by its own id
+  const parts = await api("parts");
+  expect(parts.objects.map((o: { name: string }) => o.name)).toEqual(
+    expect.arrayContaining([RT, `${RT}/${ID}`, `${RT}/${ID}:k1`]),
+  );
+  const started = ["run-1", "run-2", "run-gone", done, cancelled];
+  expect(parts.workflows).toHaveLength(started.length);
+  for (const id of started)
+    expect(parts.workflows).toContainEqual({
+      workflow: "fragment-workflow",
+      instance: expect.stringMatching(new RegExp(`^r[0-9a-f]{32}-${id}$`)),
+    });
+  expect(parts.bytes).toBeGreaterThan(0);
+  // it is here already, and its archive in the store; one the store lacks is a reason too
+  const kinds = async (given: Json) =>
+    (await api("canTake", given)).reasons.map((r: { kind: string }) => r.kind);
+  expect(await kinds(parts)).toEqual(["address"]);
+  const fragments = parts.fragments.map((f: Json) =>
+    f.id === ID ? { ...f, archive: "0123456789abcdef" } : f,
+  );
+  expect(await kinds({ ...parts, fragments })).toEqual(["address", "version"]);
+
   // the old archive removed from the store: an instance that still needs it ends in error
   await until("run-gone's wait", async () => (await call("hits", "run-gone")).length === 2);
   await api("removeArchive", ID, old);

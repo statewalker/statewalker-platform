@@ -7,6 +7,7 @@ export * from "./fragment-cell.js";
 export * from "./installs-switch.js";
 export * from "./kv.js";
 export * from "./page-files.js";
+export * from "./parts.js";
 export * from "./profile-cell.js";
 export * from "./purge.js";
 export * from "./rpc.js";

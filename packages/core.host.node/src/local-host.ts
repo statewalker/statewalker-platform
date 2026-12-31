@@ -44,9 +44,11 @@ import {
 import { edge } from "@statewalker/core.host/edge";
 import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.sdk";
 import { forRuntime, hex, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import { registerHostRoom } from "@statewalker/core.sdk/files";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { roomIn } from "./backends.js";
 import { shippedIn } from "./shipped.js";
 
 export type { Kind };
@@ -149,7 +151,10 @@ export function localHost(
     shipped?: string;
   } = {},
 ) {
-  if (data) mkdirSync(data, { recursive: true });
+  if (data) {
+    mkdirSync(data, { recursive: true });
+    registerHostRoom(() => roomIn(data));
+  }
   const shippedFrom = shipped ? shippedIn(shipped) : undefined;
   const sql = tracked(nodeSqliteOpener(data));
   const hostDb = sql.opener(HOST_DB);

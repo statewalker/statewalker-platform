@@ -224,6 +224,7 @@ export function bindingsOf(
   fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
+  creating?: (workflow: string, ids: string[]) => void,
 ): Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> {
   const out: Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
@@ -237,7 +238,9 @@ export function bindingsOf(
         const name = workflowNameIn(fragment, workflow);
         const binding = bound(name);
         if (!binding) throw new Error(`"${id}": this host runs no Workflow "${name}"`);
-        return scopedWorkflow(binding, appRuntime, id, name) as never;
+        return scopedWorkflow(binding, appRuntime, id, name, {
+          ...(creating ? { creating: (ids: string[]) => creating(name, ids) } : {}),
+        }) as never;
       },
     };
   const objects: Record<string, ObjectNamespace> = {};

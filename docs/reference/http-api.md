@@ -109,6 +109,7 @@ A fragment's `fetch` never receives the caller's token or cookies, and cannot se
 | Commands | `run`, `commands`, `tools`, `tool`, `httpCommand`, `httpRoute`, `forward`, `openapi` |
 | Reading the runtime | `describe`, `card`, `attach`, `clientModules`, `clientHalf`, `readContent`, `writeContent` |
 | Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
+| Before a move to another host | `parts`, `canTake` ([what they answer](core.host.md#moving-to-another-host)) |
 | Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
 | Who has access | `share`, `revoke`, `setRules` |
 

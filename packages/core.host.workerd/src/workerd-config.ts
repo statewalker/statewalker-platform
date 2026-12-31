@@ -18,7 +18,7 @@
 //
 // The engine is experimental in workerd: the config then needs `--experimental` (`args`).
 
-import { type Catalog, objectsOf, workflowsOf } from "@statewalker/core.sdk";
+import { type Catalog, LOADED_WORKFLOW, objectsOf, workflowsOf } from "@statewalker/core.sdk";
 
 /** A Workflow a Worker runs: its binding in the Worker's env, its name, and the class extending
  * `WorkflowEntrypoint` the Worker exports. */
@@ -159,7 +159,7 @@ export const ARCHIVE_STORE_OBJECT: DurableObjectDeclaration = {
  * Not declared by default, as `ARCHIVE_STORE_OBJECT`. */
 export const FRAGMENT_WORKFLOW: WorkflowDeclaration = {
   binding: "FRAGMENT_WORKFLOW",
-  name: "fragment-workflow",
+  name: LOADED_WORKFLOW,
   className: "FragmentWorkflow",
 };
 
