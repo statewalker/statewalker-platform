@@ -355,8 +355,9 @@ export function cellHost(
       (await before?.(request)) ?? edge(request, await envOf(), peer),
     /** The same, always the Worker's own answer. */
     worker: async (request: Request) => edge(request, await envOf()),
-    /** CellB's runtime, once it is up. */
-    cells,
+    /** CellB's runtime (a `CellRuntime`), once it is up. Not in its type: what a fragment's tests
+     * import would carry CellB's declarations with it (org.statewalker.build-fragment). */
+    cells: (): Promise<unknown> => cells(),
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(

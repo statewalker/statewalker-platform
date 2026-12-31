@@ -3,6 +3,7 @@
 // alarm.
 
 import { mkdirSync } from "node:fs";
+import type { CellRuntime } from "@statewalker/cellb";
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import { arrivals, type MovingHost } from "@statewalker/core.host/moving";
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
@@ -60,7 +61,7 @@ export function localHost(
     ...(shipped ? { shipped: shippedIn(shipped) } : {}),
     before: async (request) => (await arrived()).answer(request),
   });
-  const moving = async () => cellMoving(await host.cells(), host.worker);
+  const moving = async () => cellMoving((await host.cells()) as CellRuntime, host.worker);
   // its `env` is a getter: added to, not copied
   return Object.assign(host, {
     /** What moves an application from here to another host (core.host/moving `departures`). */
