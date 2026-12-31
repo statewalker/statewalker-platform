@@ -92,13 +92,25 @@ import { loadProject } from "@statewalker/cellb/node";
 const app = await loadProject(".", { data: ".data" });
 createServer(async (req, res) => {
   const { method, headers } = req;
-  // the path of a request never names its host
-  if (!req.url.startsWith("/")) return res.writeHead(400).end();
-  const body = method === "GET" || method === "HEAD" ? undefined : Readable.toWeb(req);
-  const url = "http://" + headers.host + req.url;
-  const answer = await app.fetch(new Request(url, { method, headers, body, duplex: "half" }));
-  res.writeHead(answer.status, [...answer.headers].flat());
-  res.end(Buffer.from(await answer.arrayBuffer()));
+  let request;
+  try {
+    // the path of a request never names its host
+    if (!req.url.startsWith("/")) throw new Error("Not a path");
+    const body = method === "GET" || method === "HEAD" ? undefined : Readable.toWeb(req);
+    request = new Request("http://" + headers.host + req.url, { method, headers, body, duplex: "half" });
+  } catch {
+    return res.writeHead(400).end();
+  }
+  // whatever one request does, the server stays
+  try {
+    const answer = await app.fetch(request);
+    res.writeHead(answer.status, [...answer.headers].flat());
+    res.end(Buffer.from(await answer.arrayBuffer()));
+  } catch (error) {
+    console.error(error);
+    if (res.headersSent) res.destroy();
+    else res.writeHead(500).end();
+  }
 }).listen(process.env.PORT ?? 8787);
 `;
 

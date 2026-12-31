@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer as createHttp } from "node:http";
+import { createServer as createHttp, request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,6 +145,18 @@ async function behaves(ask: Ask) {
   expect((await ask("/%5fstatewalker/files/notes.md")).status).toBe(404);
 }
 
+/** The status of a request as `fetch` does not send one. */
+const odd = (port: string, options: { method?: string; path?: string; host?: string }) =>
+  new Promise((resolve, reject) => {
+    const { host = "x", ...rest } = options;
+    request({ port, host: "127.0.0.1", headers: { host }, ...rest }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    })
+      .on("error", reject)
+      .end();
+  });
+
 const freePort = () =>
   new Promise<number>((resolve) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
@@ -185,7 +197,11 @@ test("an exported deployment runs under wrangler and CellB, with its data", asyn
       .replace("import { loadProject }", "import { loadProject, PRIVATE_NETWORK }")
       .replace("data:", "network: PRIVATE_NETWORK, data:"),
   );
-  const under = async (command: string, args: (port: string) => string[]) => {
+  const under = async (
+    command: string,
+    args: (port: string) => string[],
+    first?: (port: string) => Promise<void>,
+  ) => {
     const port = String(await freePort());
     const server = spawn(command, args(port), {
       cwd: folder,
@@ -204,10 +220,20 @@ test("an exported deployment runs under wrangler and CellB, with its data", asyn
         interval: 300,
       })
       .toBe(200);
+    await first?.(port);
     await behaves(ask);
     server.kill();
   };
-  await under(process.execPath, () => ["--env-file-if-exists=.dev.vars", "serve.mjs"]);
+  await under(
+    process.execPath,
+    () => ["--env-file-if-exists=.dev.vars", "serve.mjs"],
+    async (port) => {
+      // what is no request is refused, and the program goes on
+      for (const options of [{ host: "x:y" }, { method: "TRACE" }, { path: "http://other/" }])
+        expect(await odd(port, options), JSON.stringify(options)).toBe(400);
+      expect(await odd(port, { path: "//" })).toBeLessThan(500);
+    },
+  );
   const wrangler = join(import.meta.dirname, "../node_modules/.bin/wrangler");
   const local = ["dev", "--ip", "127.0.0.1", "--inspector-port", "0", "--port"];
   await under(wrangler, (port) => [...local, port]);
