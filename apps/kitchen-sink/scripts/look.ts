@@ -16,6 +16,14 @@ export const look = (page: Page, selector = "body"): Promise<string[]> =>
   page.evaluate(async (selector) => {
     // biome-ignore lint/suspicious/noExplicitAny: axe, loaded by `arm`
     const axe = (window as any).axe;
+    // what fades or slides in is looked at once it is there (what turns for ever is not waited for)
+    const moving = () =>
+      document
+        .getAnimations()
+        .some(
+          (a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity,
+        );
+    for (let i = 0; i < 20 && moving(); i++) await new Promise((r) => setTimeout(r, 50));
     const shown = [...document.querySelectorAll<HTMLElement>(selector)].filter(
       (e) => e.getClientRects().length > 0,
     );

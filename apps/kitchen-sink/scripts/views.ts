@@ -72,27 +72,41 @@ const MENUS: Record<string, string> = {
 
 /** Chooses an item in its menu, or in a submenu of it, as a person does. */
 async function choose(page: Page, { menu, title }: Item) {
-  await page
-    .getByRole("menuitem", { name: MENUS[menu] as string, exact: true })
-    .first()
-    .click();
-  const item = page.locator('[role=menu] [role^="menuitem"]:visible', { hasText: title });
+  // a phone holds the menus in one
+  const one = page.getByRole("menubar").getByRole("menuitem", { name: "Menu", exact: true });
+  if (await one.isVisible()) await one.click();
+  const top = page.getByRole("menuitem", { name: MENUS[menu] as string, exact: true });
+  await top.first().click();
+  await page.waitForTimeout(100);
+  // the menu opened last: a phone's own holds "Help" too
+  const item = page
+    .locator("[role=menu]")
+    .last()
+    .locator('[role^="menuitem"]:visible', { hasText: title });
   const named = async () => {
     for (const i of await item.all())
       if ((await i.innerText()).split("\n")[0]?.trim() === title) return i;
   };
   let found = await named();
-  if (!found)
-    for (const sub of await page.locator('[role=menu] [aria-haspopup="menu"]:visible').all()) {
-      await sub.click();
+  if (!found) {
+    const menus = page.locator("[role=menu]");
+    const subs = menus.nth((await menus.count()) - 1).locator('[aria-haspopup="menu"]');
+    for (let i = 0; i < (await subs.count()) && !found; i++) {
+      await subs.nth(i).click();
       await page.waitForTimeout(150);
       found = await named();
-      if (found) break;
     }
+  }
   if (found && (await found.getAttribute("aria-disabled")) !== "true") return found.click();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
   throw new Error(found ? "its menu item is disabled" : "its menu does not have it");
+}
+
+/** Closes the menus that a choice left open. */
+async function closeMenus(page: Page) {
+  for (let i = 0; i < 4 && (await page.locator("[role=menu]").count()); i++) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+  }
 }
 
 /** Waits until what shows in `selector` stays the same for a moment: what it asks a server came. */
@@ -119,6 +133,8 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
   const findings: Findings = new Map();
   const context = await browser.newContext({ viewport: SIZES[size] });
   const page = await context.newPage();
+  // a view that cannot be reached is a finding, not a wait
+  page.setDefaultTimeout(5000);
   let where = WHOLE;
   const add = (found: string) =>
     findings.set(found, (findings.get(found) ?? new Set()).add(`${size} ${where}`));
@@ -151,6 +167,11 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
     );
   /** What a page tells its person beside the views: a command that failed says so there. */
   const toasts = "[data-sonner-toast]";
+  const lookAtToasts = async () => {
+    if (!(await page.locator(toasts).count())) return;
+    // one may go while it is looked at
+    for (const f of await look(page, toasts)) if (f !== "nothing shows") add(f);
+  };
   for (const item of views) {
     where = item.command;
     try {
@@ -160,7 +181,7 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
         await page.waitForTimeout(100);
       await page.waitForTimeout(250);
       const now = await visible();
-      if (await page.locator(toasts).count()) for (const f of await look(page, toasts)) add(f);
+      await lookAtToasts();
       // it shows already: the call only tells its name
       const id = (await run(item.command, item.args))?.surfaceId as string | undefined;
       if (id && !now.includes(id)) add("choosing it shows nothing");
@@ -170,6 +191,7 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
       }
     } catch (e) {
       add(`it does not open: ${(e as Error).message.split("\n")[0]}`);
+      await closeMenus(page);
     }
     await shot(item.command);
     if (size === "phone") await page.keyboard.press("Escape");
@@ -181,7 +203,8 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
     try {
       await choose(page, item);
     } catch (e) {
-      add(`it does not open: ${(e as Error).message}`);
+      add(`it does not open: ${(e as Error).message.split("\n")[0]}`);
+      await closeMenus(page);
       continue;
     }
     let shown = false;
@@ -191,7 +214,7 @@ async function walk(app: HostApp, browser: Browser, size: keyof typeof SIZES, ou
       shown = await box.isVisible();
       answered = (await page.locator(toasts).count()) > told;
     }
-    if (await page.locator(toasts).count()) for (const f of await look(page, toasts)) add(f);
+    await lookAtToasts();
     await shot(item.command);
     if (!shown) {
       // "Select a file or folder first" is an answer too
