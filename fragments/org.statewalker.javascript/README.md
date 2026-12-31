@@ -72,5 +72,5 @@ An application includes it by listing `org.statewalker.javascript` in its `Appli
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
-- Used by: [`apps/files`](../../apps/files).
+- Used by: [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

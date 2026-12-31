@@ -173,7 +173,7 @@ export async function dataOf(
     built: stat.exists,
     page,
     // two frames of one page can't answer for one origin: a file's own page has its own
-    session: sessionName(user, file ?? project.uri),
+    session: sessionName(ctx.workspace.id, user, file ?? project.uri),
     error: "",
     ...(await buildsOf(ctx, project.uri)),
   };

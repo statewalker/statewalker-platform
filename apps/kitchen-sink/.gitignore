@@ -1,0 +1,7 @@
+/cloudflare/
+/data/
+node_modules/
+/workerd/
+/web/build/
+/server/.env
+/server/compose.override.yaml

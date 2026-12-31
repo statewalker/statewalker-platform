@@ -125,5 +125,5 @@ An application includes it by listing `org.statewalker.web-pages` in its `Applic
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.markdown`](../org.statewalker.markdown), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.collections`](../org.statewalker.collections), [`apps/chat`](../../apps/chat), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.collections`](../org.statewalker.collections), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

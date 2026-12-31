@@ -116,5 +116,5 @@ All on Node: `pnpm test`.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
-- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

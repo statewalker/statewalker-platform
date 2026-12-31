@@ -148,7 +148,7 @@ The assistant's and the code studio's applications run their agent turns on ever
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files).
-- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->
 
 ## Migration

@@ -677,6 +677,7 @@ export const servePage = (
   fetch?: Fetcher,
   connect?: Connect,
   known?: ServePageOptions["known"],
+  more: Pick<ServePageOptions, "listen" | "sessionZone"> = {},
 ): Promise<Server> =>
   serveAppPage({
     root: app.root,
@@ -686,6 +687,7 @@ export const servePage = (
     ...(fetch ? { fetch } : {}),
     ...(connect ? { connect } : {}),
     ...(known ? { known } : {}),
+    ...more,
   });
 
 /** The application's page on this process's server, its runtimes in a local host
