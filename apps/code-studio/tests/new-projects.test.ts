@@ -17,6 +17,7 @@ import { ListFragments, ShowFragments } from "@statewalker/system.fragments/api"
 import { expect, test } from "vitest";
 import { codeStudioApp } from "../application.ts";
 import { app } from "../scripts/build.ts";
+import { beside } from "../scripts/code-studio.ts";
 
 const RT = "alice/studio";
 
@@ -90,6 +91,7 @@ function signer(run: HostRun, call: (command: { id: string }, args?: object) => 
       const { page, open } = run.page;
       await open(`runtime=${RT}`);
       await call(ShowPreview, { project });
+      await beside(page, "Preview");
       const frame = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
       const field = frame.getByLabel("Your message");
       // it has read the messages before

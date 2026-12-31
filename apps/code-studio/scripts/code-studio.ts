@@ -20,6 +20,7 @@ import {
   ReadFile,
   WriteFile,
 } from "@statewalker/system.files/api";
+import type { Page } from "playwright-core";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -292,3 +293,11 @@ async function waitFor(check: () => Promise<boolean>, what: string, ms = 20_000)
   }
   throw new Error(`Timed out: ${what}`);
 }
+
+/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
+export const beside = async (page: Page, title: string) => {
+  const icon = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
+  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
+};

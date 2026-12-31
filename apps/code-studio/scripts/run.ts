@@ -19,6 +19,7 @@ import { webApp } from "@statewalker/fragment.workers/web-app";
 import type { FrameLocator, Page } from "playwright-core";
 import { app } from "./build.ts";
 import {
+  beside,
   COPY,
   codeStudioScenario,
   FILES,
@@ -222,10 +223,7 @@ async function fragmentRuns(page: Page) {
   await run("org.statewalker.build-tests/show");
   await run(`${id}/show`);
   await page.getByText("1 of 3 done").waitFor();
-  await page
-    .locator(".dv-tab")
-    .filter({ hasText: /^Tests$/ })
-    .click();
+  await beside(page, "Tests");
   await page.waitForTimeout(1000);
 }
 
@@ -422,14 +420,6 @@ async function onThePage(page: Page, preview: string) {
     "   a dashboard from its template, deployed, then changed: the deployment is as it was",
   );
 }
-
-/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
-const beside = async (page: Page, title: string) => {
-  const icon = page
-    .locator("[data-rail]")
-    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
-  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
-};
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
