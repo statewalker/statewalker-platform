@@ -22,7 +22,7 @@ import {
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
-import { headingAt } from "@statewalker/system.files/addresses";
+import { headingAt, placeAt } from "@statewalker/system.files/addresses";
 import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
 import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
 import { cellsDrawer } from "@statewalker/system.files/cells";
@@ -70,13 +70,6 @@ const IMAGE_TYPES: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
 };
-
-/** Where a link leads in a file: a section, or lines of it as "#L4-L9" names them. */
-function placeAt(section: string) {
-  const [, from, to] = /^L(\d+)(?:-L?(\d+))?$/.exec(section) ?? [];
-  if (!from) return { section };
-  return { startLine: Number(from), ...(to && { endLine: Number(to) }) };
-}
 
 /** github-like heading slugs, so `[x](#getting-started)` finds its heading. */
 const slug = (text: string) =>

@@ -24,7 +24,7 @@ import {
   type InstanceContext,
   mergeTexts,
 } from "@statewalker/core.sdk/client";
-import { headingAt, isNote, slugsOf } from "@statewalker/system.files/addresses";
+import { headingAt, isNote, sectionIn, slugsOf } from "@statewalker/system.files/addresses";
 import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
 import { provideCells } from "@statewalker/system.files/cells";
 import { labelOf } from "@statewalker/system.files/code-editor";
@@ -478,7 +478,7 @@ function useLinkCard(links: Links, editor: RefObject<Editor | null>) {
       if (asked.current !== turn || !found) return;
       if (found.exists || !isNote(found.place.path)) {
         close();
-        await links.open(found.place.uri, newTab);
+        await links.open(found.place.uri, newTab, sectionIn(href));
       } else setShown({ rect: link.getBoundingClientRect(), place: found.place });
     },
   }));

@@ -71,7 +71,8 @@ const settings = () => [
     was: ["markdownEditor"],
     group: "files.editors",
     title: "Markdown editor",
-    description: "What a Markdown file opens in, for everyone in the workspace (Open With offers the others)",
+    description:
+      "What a Markdown file opens in, for everyone in the workspace (Open With offers the others)",
     type: "choice",
     // the editors that take a Markdown file here, by the fragments the runtime has
     choices: async (workspace) => {
