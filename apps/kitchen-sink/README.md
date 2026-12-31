@@ -81,6 +81,8 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   out, with its languages; the list of samples names every sample file.
 - `tests/agent.test.ts`: [use cases](../../docs/use-cases.md) carried out by an agent from outside, over MCP
   alone, with no page open and no model: a person answers what its client is asked.
+- `tests/the-roof.test.ts`: the story "The roof" of those use cases, six in a row in one workspace, by the commands
+  behind the menus, Alice and Bob each as themselves: the offer as it was agreed is found, read by Bob and copied.
 - `node scripts/agent-cases.ts [case …]`: ten use cases given to the application's assistant in a person's
   words, with a real model behind `MODEL_ENDPOINT`. `agent-cases.json` tells which were done, the calls made
   and those that failed. It spends the model's budget, so no CI job runs it.
