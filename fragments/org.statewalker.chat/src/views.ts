@@ -193,6 +193,8 @@ export const views = () => [
     },
     data: [
       "session",
+      // whether it has no name yet: nothing was said in it
+      "fresh",
       // the file of the page it is in ("": in none)
       "about",
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
@@ -237,6 +239,7 @@ export const views = () => [
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       const name = about && shownPath(about).split("/").pop();
+      object.data.fresh = !session?.title && !about;
       object.data.title =
         session?.title ||
         (name

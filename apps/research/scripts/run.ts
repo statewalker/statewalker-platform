@@ -33,6 +33,14 @@ const runIn = (page: Page, id: string, args: object = {}): Promise<Json> =>
     id,
     args,
   ] as const);
+/** Shows the collections, from the column of names. */
+const collections = async (page: Page) => {
+  const name = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: "Collections", exact: true }));
+  if ((await name.getAttribute("aria-pressed")) !== "true") await name.click();
+  await tab(page, "Collections").waitFor();
+};
 const tab = (page: Page, title: string) =>
   page.locator(".dv-tab, [role=tab]", { hasText: title }).first();
 
@@ -123,9 +131,10 @@ else if (command === "browser") {
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
     };
-    console.log("\nThe page opens on its collections and its chats");
+    console.log("\nThe page opens on a new chat, its collections one name away");
     await host.open(`runtime=${RT}`);
-    for (const title of ["Collections", "Chats"]) await tab(page, title).waitFor();
+    await page.locator('[data-chat-start="new"]').waitFor();
+    await collections(page);
     const side = await page.locator(".dv-groupview[data-place=start]").first().boundingBox();
     if (Math.abs((side?.width ?? 0) - 340) > 2)
       throw new Error("The collections are not as wide as the layout says");
@@ -209,7 +218,7 @@ else if (command === "browser") {
       await page.getByRole("button", { name: "Turn on", exact: true }).click();
       await page.getByText("all summed up").waitFor({ timeout: 60_000 });
       await shot("summaries");
-      await tab(page, "Collections").click();
+      await collections(page);
       await page
         .getByRole("button", { name: /^New roof/ })
         .first()
@@ -223,17 +232,16 @@ else if (command === "browser") {
   console.log("\nOK: every step passed");
 } else if (command === "screenshots") {
   const viewport = { width: 390, height: 800 };
-  const start = (page: Page) =>
-    page.getByText("No collections yet", { exact: false }).first().waitFor();
+  const start = (page: Page) => page.locator('[data-chat-start="new"]').waitFor();
   const inUse = async (page: Page) => {
     const collection = await offers(page);
     await runIn(page, "org.statewalker.chat/new", { title: "Which offer?", collection });
     await page.waitForTimeout(1500);
   };
   await pageScreenshots(app, [
-    // empty: what to do first
+    // empty: the column of names and a new chat
     { name: "1-start", act: start },
-    // a collection, and a chat that rests on it
+    // a chat that rests on a collection
     { name: "2-in-use", act: inUse },
     // at phone width: one view at a time
     { name: "3-phone", viewport, act: inUse },

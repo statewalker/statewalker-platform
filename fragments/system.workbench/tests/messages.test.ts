@@ -7,7 +7,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineFragment, menu } from "@statewalker/core.sdk";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
-import { ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import { ShowWorkbench, STARTBAR, WORKBENCH_VIEW } from "../src/api.js";
 import workbench from "../src/index.js";
 import texts from "../src/l10n/index.js";
 
@@ -62,5 +62,20 @@ test("the bar's menus come with their groups; the menu `commands` is not one of 
   const view = bar.find((m: Json) => m.id === "view");
   expect(view.items.find((m: Json) => m.title === "Shared").group).toBe("sharing");
   expect(view.groups.find((g: Json) => g.id === "sharing").title).toBe("Partage");
+  app.sleep();
+});
+
+test("what one starts with is told apart from the menus, as the icon bar's items are", async () => {
+  const starts = defineFragment({
+    id: "test.start",
+    contributes: [menu(ShowWorkbench, { menu: STARTBAR, title: "New Thing", icon: "square-pen" })],
+  });
+  const app = await testApplication([workbench, l10n, starts]);
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  await tab.until(() => (tab.model(WORKBENCH_VIEW) as Json)?.menus);
+  const { menus } = tab.model(WORKBENCH_VIEW) as Json;
+  expect(menus.start).toMatchObject([{ title: "New Thing", icon: "square-pen" }]);
+  expect(menus.context.map((m: Json) => m.title)).not.toContain("New Thing");
   app.sleep();
 });

@@ -32,14 +32,13 @@ else if (command === "browser") {
     if (!host) throw new Error("no page");
     console.log("\nThe chat's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/chat");
-    for (const title of ["Wiki", "Chats"])
-      await host.page.locator(".dv-tab", { hasText: title }).first().waitFor();
-    await host.page
-      .locator("[data-rail]")
-      .and(host.page.getByRole("button", { name: "Explorer" }))
-      .waitFor();
-    console.log("   the chats and the wiki, the explorer one icon away");
     const page = host.page;
+    await page.locator('[data-chat-start="new"]').waitFor();
+    const view = (name: string) =>
+      page.locator("[data-rail]").and(page.getByRole("button", { name }));
+    for (const name of ["New Chat", "Explorer", "Wiki"]) await view(name).waitFor();
+    console.log("   a new chat in the middle, the files and the wiki one name away");
+    await view("Wiki").click();
     // the Wiki view's wikis follow the files (#347): a folder written becomes a wiki in its list
     await page.getByText("No wiki yet", { exact: false }).first().waitFor();
     await runIn(page, "system.files/write", {
@@ -53,7 +52,13 @@ else if (command === "browser") {
       id: string;
     };
     const sky = page.locator(".dv-tab", { hasText: "Sky" }).first();
-    await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
+    await view("New Chat").click();
+    await page.locator('[data-chat-start="new"]').waitFor();
+    await page
+      .locator("[data-column-view]")
+      .getByRole("button", { name: "Sky", exact: true })
+      .waitFor();
+    console.log("   the chats are listed in the column, a new one is not (statewalker-root#1212)");
     await runIn(page, "org.statewalker.chat/open", { id });
     await page.waitForFunction(
       () =>
@@ -64,7 +69,7 @@ else if (command === "browser") {
       { timeout: 10_000 },
     );
     await sky.waitFor();
-    console.log("   an open chat opened again comes to the front of its group (#347)");
+    console.log("   an open chat opened again comes to the front (#347)");
     // a search result opens its file at the page found
     const made = await page.context().newPage();
     await made.setContent(
@@ -224,7 +229,7 @@ else if (command === "browser") {
           id: chat.id,
           text: `CALL ${tool} ${JSON.stringify(args)}`,
         });
-      const shown = page.locator("[data-in-slot]");
+      const shown = page.locator(".sw-chat [data-in-slot]");
       const unfold = async (call: RegExp, text: string | RegExp) => {
         await page.getByRole("button", { name: call }).click();
         await shown.getByText(text).first().waitFor();
@@ -239,18 +244,18 @@ else if (command === "browser") {
       }
       await page.getByRole("button", { name: /^Tool: Wikis/ }).click();
       await page.waitForFunction(
-        () => document.querySelectorAll("[data-in-slot]").length === 2,
+        () => document.querySelectorAll(".sw-chat [data-in-slot]").length === 2,
         undefined,
         { timeout: 10_000 },
       );
       console.log("   search results, a wiki's answer and a plain table shown in the chat");
       await runIn(page, "org.statewalker.chat/send", { id: chat.id, text: "Show the deposit" });
-      const words = page.locator(".sw-markdown [data-embed]");
+      const words = page.locator(".sw-chat .sw-markdown [data-embed]");
       await words.getByText("The kitchen deposit is paid.").first().waitFor();
       await words.getByText("because of Rayleigh").waitFor();
       // the end of the answer stays in sight as its views come, over the box to write in
       await page.waitForFunction(() => {
-        const last = [...document.querySelectorAll(".sw-markdown [data-embed]")].at(-1);
+        const last = [...document.querySelectorAll(".sw-chat .sw-markdown [data-embed]")].at(-1);
         const box = document.querySelector("textarea[placeholder^='Ask anything']");
         const top = box?.getBoundingClientRect().top ?? 0;
         return !!last && last.getBoundingClientRect().bottom <= top && top < innerHeight;
@@ -294,7 +299,7 @@ else if (command === "browser") {
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")
   await pageScreenshots(app, [
-    // its layout: the explorer, the wiki and the chats
+    // its layout: the column of names and a new chat
     { name: "1-start" },
     // in use: a wiki of two files, a chat, the wiki's answer
     {
@@ -311,9 +316,12 @@ else if (command === "browser") {
         const { id } = (await runIn(page, "org.statewalker.chat/new", { title: "Sky" })) as {
           id: string;
         };
-        await runIn(page, "org.statewalker.chat/open", { id }); // in front of the wiki's group
-        // the wiki back in front: its list names the guide, its answer cites it
-        await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
+        await runIn(page, "org.statewalker.chat/open", { id });
+        // the wiki beside it: its list names the guide, its answer cites it
+        await page
+          .locator("[data-rail]")
+          .and(page.getByRole("button", { name: "Wiki" }))
+          .click();
         await page.getByPlaceholder("Ask the wikis").fill("Why is the sky blue?");
         await page.getByRole("button", { name: "Ask", exact: true }).click();
         await page.waitForTimeout(1500);

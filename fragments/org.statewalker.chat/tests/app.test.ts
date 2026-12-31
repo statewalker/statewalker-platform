@@ -47,6 +47,7 @@ import {
   SessionHistory,
   ShowAnswer,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -155,6 +156,20 @@ test("Last Chat opens the chat last used, a new one when there is none", async (
   expect((await run(LastChat)).surfaceId).toBe(surfaceId);
   const { surfaceId: next } = await run(NewSession);
   expect((await run(LastChat)).surfaceId).toBe(next);
+});
+
+test("a chat where nothing was said is opened again, not one more; a named one is left alone", async () => {
+  const { run } = await chatRuntime();
+  await run(NewSession, { title: "Plans" });
+  const { surfaceId } = await run(StartChat);
+  expect((await run(ListSessions)).sessions).toHaveLength(2);
+  expect((await run(StartChat)).surfaceId).toBe(surfaceId);
+  const { sessions } = await run(ListSessions);
+  expect(sessions).toHaveLength(2);
+  const { id } = sessions.find((s: Json) => sessionView("test", s.id) === surfaceId);
+  // once it has a name it is a chat of its own
+  await run(RenameSession, { id, title: "Trip" });
+  expect((await run(StartChat)).surfaceId).not.toBe(surfaceId);
 });
 
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {

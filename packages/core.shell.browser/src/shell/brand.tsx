@@ -144,7 +144,8 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
   const logos = typeof logo === "string" ? { light: logo, dark: logo } : logo;
   return {
     title,
-    ...(accent ? { accent } : {}),
+    // a style's accent is another one in the dark (white, for black): its token follows
+    ...(accent ? { accent: brand.accent ?? "var(--primary)" } : {}),
     ...(logos ? { logo: { light: url(logos.light), dark: url(logos.dark) } } : {}),
     ...(runtimeBadge === false ? { runtimeBadge } : {}),
   };

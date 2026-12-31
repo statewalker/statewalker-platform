@@ -67,6 +67,7 @@ test("its menu items and key", () => {
       "messages-square",
       undefined,
     ],
+    ["system.workbench/start", "New Chat", api.StartChat.id, undefined, "square-pen", undefined],
     ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });

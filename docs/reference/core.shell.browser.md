@@ -88,6 +88,26 @@ Files are named relative to the page's build, where `web/assets/` is copied as `
 
 The page never shows the platform's name. These identifiers keep it, because changing them would lose data or break peers: the header `x-statewalker-peer`, the storage keys `statewalker.layout:…`, the label in the vault's key derivation, and the drag type `application/x-statewalker-files`.
 
+## The assistant's page
+
+An application says how its page is arranged (`frame`). In the `workbench`, the default, the page has a header with its menus, a bar of icons, views around the documents and a foot. In the `assistant` a person talks in the middle of the page:
+
+- **A column** at the start holds everything by its name: what one starts with, the views, the lists the layout puts there (`zone: "column"`, the last chats), the other views, the settings and the person. The menus are one button beside the application's name. The column folds to its icons, and this browser remembers it. The views that are open at the start in the workbench wait behind their names here.
+- **The conversation** is alone in the middle. Its name stands over it, and the other chats are in the column's list, not in tabs.
+- **What it opens** (a file, a report) shows beside it. The next file goes over the last one, the next chat over the chat.
+- **A page to start with** shows while nothing was said: the brand's `greeting` (one text, or one per language) or the chat's own words, where to write, and what to ask.
+- **On a phone** the column is a drawer behind the first button of the header.
+
+A fragment works in both. Three things tell the page more about it:
+
+| What | Effect |
+| --- | --- |
+| A menu item in `STARTBAR` (`@statewalker/system.workbench/api`) | A row at the top of the column, "New Chat" |
+| `listed: true` in a client half's `renderer.surface({ match, listed })` | A view another view lists: it opens in the middle, without a tab while another is in front |
+| `useInColumn()`, `useListedInFront()` | Whether a component is drawn in the column, where it lists names alone, and which listed view is on show |
+
+`pageFrame()` and `pageGreeting(locale)` give the frame and the greeting to a component that starts a conversation. The styles name the frame on the page as `data-sw-frame`.
+
 ## Tabs of files
 
 A file's editor is one view object, which every page may show. Each page has its own tabs, and a tab shows one file at a time:

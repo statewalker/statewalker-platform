@@ -585,7 +585,7 @@ export function ChatSession(view: ComponentProps) {
         !inPage && "sw-chat sw-fill min-h-64",
         starts && "justify-center pb-[12vh]",
       )}
-      data-chat-start={starts || undefined}
+      data-chat-start={starts ? (model.fresh ? "new" : "named") : undefined}
     >
       {starts ? (
         <h1 className="sw-greeting whitespace-pre-line pb-5 text-center text-3xl text-balance">
@@ -863,7 +863,7 @@ function SessionRow({
         onClick={() => run("open", { id: session.id })}
       >
         <span className="flex items-baseline gap-2">
-          <span dir="auto" className="min-w-0 flex-1 truncate">
+          <span dir="auto" className="me-auto min-w-0 truncate">
             {session.title}
           </span>
           {name ? null : (
