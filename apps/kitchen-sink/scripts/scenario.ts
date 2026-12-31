@@ -105,6 +105,22 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   });
   same("months, and what was spent", rows, [[12, 13030]]);
 
+  console.log("\nA page made of queries, read with no page open: the budget of one work");
+  const { content } = await run("org.statewalker.sql-pages/read", {
+    file: `${NOTES}/documents/budget.sql`,
+    choices: { item: "Roof" },
+  });
+  same(
+    "its parts",
+    content.map((b: Json) => b.type),
+    ["title", "choice", "number", "number", "number", "chart", "table", "link"],
+  );
+  same(
+    "planned, spent and left",
+    content.flatMap((b: Json) => b.numbers?.map((n: Json) => n.value) ?? []),
+    [12600, 3780, 8820],
+  );
+
   console.log("\nA folder kept the same on another storage");
   await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
   await run("org.statewalker.folder-sync/pair", {

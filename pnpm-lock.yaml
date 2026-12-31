@@ -1430,6 +1430,9 @@ importers:
       '@statewalker/fragment.sites':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.sites
+      '@statewalker/fragment.sql-pages':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sql-pages
       '@statewalker/fragment.sql-tables':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.sql-tables

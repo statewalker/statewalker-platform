@@ -81,7 +81,9 @@ function Num({ title, value, unit, contents }: BlockOf<"number">["numbers"][numb
     <Card className="gap-1 px-4 py-3 shadow-none">
       {title ? <div className="text-muted-foreground text-xs">{title}</div> : null}
       <div className="font-semibold text-2xl tabular-nums tracking-tight [overflow-wrap:anywhere]">
-        {typeof value === "number" ? NUMBERS.format(value) : value === null ? "–" : String(value)}
+        <span>
+          {typeof value === "number" ? NUMBERS.format(value) : value === null ? "–" : String(value)}
+        </span>
         {unit ? (
           <span className="ms-1 font-normal text-base text-muted-foreground">{unit}</span>
         ) : null}
