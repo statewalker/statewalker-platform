@@ -10,7 +10,7 @@ import { dirOf, hostJobs, nameOf, testedPackages, unitJobs } from "../scripts/ci
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-test("every package of the workspace with tests is in one unit job", () => {
+test("every package of the workspace with tests is in one unit job, or in each of its shards'", () => {
   const listed = execFileSync("pnpm", ["-r", "ls", "--depth", "-1", "--json"], {
     cwd: ROOT,
     encoding: "utf8",
@@ -23,11 +23,13 @@ test("every package of the workspace with tests is in one unit job", () => {
       (dir) => JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8")).scripts.test,
     );
   expect([...testedPackages()].sort()).toEqual(workspace.sort());
-  expect(
-    unitJobs()
-      .flatMap((job) => job.dirs)
-      .sort(),
-  ).toEqual(workspace.sort());
+  const suites = unitJobs().flatMap((job) => job.suites);
+  expect([...new Set(suites.map((suite) => suite.dir))].sort()).toEqual(workspace.sort());
+  for (const dir of workspace) {
+    const shards = suites.filter((suite) => suite.dir === dir).map((suite) => suite.shard);
+    const all = shards.map((_, i) => `${i + 1}/${shards.length}`);
+    expect(shards.sort()).toEqual(shards.length === 1 ? [undefined] : all);
+  }
 });
 
 test("every run on a host is in one job, under a name of its own", () => {

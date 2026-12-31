@@ -8,7 +8,7 @@
 // A run starts from the folder as the build left it: what the run before it added there and git ignores
 // (data/, built Workers) is removed.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,8 @@ const UNIT_SECONDS = {
   "fragments/org.statewalker.pdf": 30,
   "packages/core.shell.browser": 28,
 };
+/** Suites shared between that many jobs, by Vitest's --shard: one alone would outlast the others. */
+const UNIT_SHARDS = { "apps/code-studio": 2 };
 const HOST_DEFAULT = 35;
 const HOST_SECONDS = {
   "fsm-process conformance (browser)": 193,
@@ -96,14 +98,22 @@ export function testedPackages() {
   });
 }
 
-/** The unit jobs: each a list of packages' folders, the longest suites placed first. */
+/** The unit jobs: each a list of suites (a package's folder, or a shard of it), the longest first. */
 export function unitJobs() {
-  const seconds = (dir) => UNIT_SECONDS[dir] ?? UNIT_DEFAULT;
-  const jobs = Array.from({ length: UNIT_JOBS }, () => ({ seconds: 0, dirs: [] }));
-  for (const dir of testedPackages().sort((a, b) => seconds(b) - seconds(a))) {
+  const suites = testedPackages().flatMap((dir) => {
+    const shards = UNIT_SHARDS[dir] ?? 1;
+    const seconds = (UNIT_SECONDS[dir] ?? UNIT_DEFAULT) / shards;
+    return Array.from({ length: shards }, (_, i) => ({
+      dir,
+      seconds,
+      ...(shards > 1 && { shard: `${i + 1}/${shards}` }),
+    }));
+  });
+  const jobs = Array.from({ length: UNIT_JOBS }, () => ({ seconds: 0, suites: [] }));
+  for (const suite of suites.sort((a, b) => b.seconds - a.seconds)) {
     const job = jobs.reduce((least, j) => (j.seconds < least.seconds ? j : least));
-    job.dirs.push(dir);
-    job.seconds += seconds(dir);
+    job.suites.push(suite);
+    job.seconds += suite.seconds;
   }
   return jobs;
 }
@@ -142,7 +152,17 @@ function ignoredIn(dir) {
   return listed.stdout.split("\n").filter(Boolean);
 }
 
-function main([command, index]) {
+/** The same, beside others: whether it succeeded. */
+function start(command, args) {
+  console.log(`$ ${command} ${args.join(" ")}`);
+  return new Promise((done) => {
+    const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
+    child.on("error", () => done(false));
+    child.on("close", (code) => done(code === 0));
+  });
+}
+
+async function main([command, index]) {
   if (command === "plan") {
     const unit = unitJobs().map((_, i) => ({ index: i, name: `${i + 1}` }));
     const hosts = hostJobs().map((job, i) => ({
@@ -157,8 +177,25 @@ function main([command, index]) {
     return true;
   }
   if (command === "unit") {
-    const { dirs } = unitJobs()[Number(index)];
-    return sh("pnpm", [...dirs.flatMap((d) => ["--filter", `./${d}`]), "run", "test"]);
+    // the packages' dist/ are built, so their order does not matter (--no-sort). A shard runs beside them, with
+    // one suite fewer at a time: four took 12.4 GB of a runner's 16 (2026-12-31)
+    const { suites } = unitJobs()[Number(index)];
+    const whole = suites.filter((s) => !s.shard).flatMap((s) => ["--filter", `./${s.dir}`]);
+    const shards = suites.filter((s) => s.shard);
+    const results = await Promise.all([
+      start("pnpm", [
+        ...whole,
+        `--workspace-concurrency=${shards.length ? 2 : 4}`,
+        "-r",
+        "--no-sort",
+        "run",
+        "test",
+      ]),
+      ...shards.map((s) =>
+        start("pnpm", ["--filter", `./${s.dir}`, "exec", "vitest", "run", `--shard=${s.shard}`]),
+      ),
+    ]);
+    return results.every(Boolean);
   }
   if (command === "hosts") {
     const { dir, runs } = hostJobs()[Number(index)];
@@ -206,4 +243,4 @@ function main([command, index]) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.slice(2)) ? 0 : 1;
+  process.exitCode = (await main(process.argv.slice(2))) ? 0 : 1;
