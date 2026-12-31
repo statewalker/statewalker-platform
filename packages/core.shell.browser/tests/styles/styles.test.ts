@@ -46,6 +46,9 @@ const fromOklab = ([L, a, b]: Rgb): Rgb => {
 const DEFAULTS: Record<string, string> = {
   "sidebar-muted-foreground": "var(--muted-foreground)",
   "sidebar-accent": "var(--selected)",
+  "sidebar-selected": "var(--selected)",
+  "sidebar-card": "var(--card)",
+  "sidebar-card-foreground": "var(--card-foreground)",
   "sidebar-hover": "var(--accent)",
   "sidebar-hover-foreground": "var(--accent-foreground)",
   "sidebar-raised": "var(--background)",
@@ -91,12 +94,22 @@ const TEXTS: Record<string, string[]> = {
 };
 const ACCENTED: Record<string, string[]> = {
   "primary-foreground": ["primary"],
-  primary: ["background", "card"],
+  // links, the names of pressed tools
+  primary: ["background", "card", "muted", "selected", "sidebar"],
 };
 const BARS: Record<string, string[]> = {
-  "sidebar-foreground": ["sidebar", "sidebar-accent", "sidebar-hover", "sidebar-raised"],
-  "sidebar-muted-foreground": ["sidebar", "sidebar-raised", "sidebar-hover"],
+  "sidebar-foreground": [
+    "sidebar",
+    "sidebar-accent",
+    "sidebar-selected",
+    "sidebar-hover",
+    "sidebar-raised",
+    "sidebar-card",
+  ],
+  "sidebar-muted-foreground": ["sidebar", "sidebar-raised", "sidebar-hover", "sidebar-card"],
   "sidebar-accent-foreground": ["sidebar-accent"],
+  "sidebar-card-foreground": ["sidebar-card"],
+  "sidebar-primary": ["sidebar", "sidebar-selected", "sidebar-raised", "sidebar-card"],
   "sidebar-hover-foreground": ["sidebar-hover"],
   "sidebar-primary-foreground": ["sidebar-primary"],
 };
@@ -120,7 +133,7 @@ describe.each(STYLE_NAMES)("%s", (style) => {
     const { ground = "", canvas = "" } = look.tokens[theme];
     const stops = `${ground} ${canvas}`.match(/#[0-9a-f]{6}/gi) ?? [];
     for (const stop of stops)
-      for (const text of ["foreground", "muted-foreground"])
+      for (const text of ["foreground", "muted-foreground", "primary"])
         expect(contrast(token(look, theme, text), hex(stop)), `${text} on ${stop}`).toBeGreaterThan(
           4.5,
         );
@@ -170,21 +183,28 @@ it("an accent of the brand's takes the place of the style's; without one the sty
   expect(style.tokens.dark.primary).toBe("#a8c7fa");
 });
 
-it("bars given with their ground and their text are readable, dark beside white documents", () => {
-  const dark = { sidebar: "#0d3b36", "sidebar-foreground": "#e9f5f2" };
-  const look = lookOf({ title: "Acme", style: "mono", tokens: { light: dark, dark } });
-  expect(unreadable(look, "light", BARS)).toEqual([]);
-  expect(unreadable(look, "light", TEXTS)).toEqual([]);
-  expect(look.tokens.light.tabs).toBe("var(--background)");
-  // one the brand gives is left as it is
-  const own = lookOf({
-    title: "Acme",
-    accent: "red",
-    tokens: { light: { ...dark, "sidebar-hover": "#123456" }, dark: {} },
-  });
-  expect(own.tokens.light["sidebar-hover"]).toBe("#123456");
-  expect(own.tokens.dark).toEqual({});
-});
+it.each(STYLE_NAMES)(
+  "bars given with their ground and their text are readable over %s",
+  (style) => {
+    const dark = { sidebar: "#0d3b36", "sidebar-foreground": "#e9f5f2" };
+    const look = lookOf({ title: "Acme", style, tokens: { light: dark, dark } });
+    for (const theme of ["light", "dark"] as const) {
+      expect(unreadable(look, theme, BARS)).toEqual([]);
+      expect(unreadable(look, theme, TEXTS)).toEqual([]);
+      // the bars are drawn on it where the documents are a sheet
+      expect(look.tokens[theme].ground).toBe("var(--sidebar)");
+    }
+    expect(look.tokens.light.tabs).toBe("var(--background)");
+    // one the brand gives is left as it is
+    const own = lookOf({
+      title: "Acme",
+      accent: "red",
+      tokens: { light: { ...dark, "sidebar-hover": "#123456" }, dark: {} },
+    });
+    expect(own.tokens.light["sidebar-hover"]).toBe("#123456");
+    expect(own.tokens.dark).toEqual({});
+  },
+);
 
 it("without a style, a brand is what it gives and nothing else", () => {
   expect(lookOf({ title: "Acme", accent: "#0f766e" })).toEqual({

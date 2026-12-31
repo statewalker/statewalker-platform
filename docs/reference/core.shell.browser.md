@@ -82,7 +82,7 @@ Beside shadcn/ui's, these tokens are the page's own: `message`, `message-foregro
 
 ### Bars
 
-The header, the icon bar, the views at the start and below, and the foot draw what is on them in the bars' own colours, whatever class a component uses there (`text-foreground`, `hover:bg-accent`): `sidebar` and `sidebar-foreground`, and `sidebar-muted-foreground`, `sidebar-accent`, `sidebar-hover`, `sidebar-raised`, `sidebar-muted`, `sidebar-primary`, `sidebar-destructive`, `sidebar-border` and `sidebar-input`. Those a brand leaves out are the documents' colours. When it gives `sidebar` and `sidebar-foreground` together, the others are made of the two, so that dark bars beside white documents need no more than that.
+The header, the icon bar, the views at the start and below, and the foot draw what is on them in the bars' own colours, whatever class a component uses there (`text-foreground`, `hover:bg-accent`): `sidebar` and `sidebar-foreground`, and `sidebar-muted-foreground`, `sidebar-accent`, `sidebar-selected` (the chosen row, the pressed icon), `sidebar-card` (a box, as the one a message is written in), `sidebar-hover`, `sidebar-raised`, `sidebar-muted`, `sidebar-primary`, `sidebar-destructive`, `sidebar-border` and `sidebar-input`. Those a brand leaves out are the documents' colours. When it gives `sidebar` and `sidebar-foreground` together, the others are made of the two, so that dark bars beside white documents need no more than that.
 
 Files are named relative to the page's build, where `web/assets/` is copied as `assets/`. An application may also restyle the page in its own `web/styles.css`.
 
