@@ -226,6 +226,8 @@ catalog:
   # its tests: a mesh peer's smart HTTP over a webrun duplex
   "@statewalker/webrun-http-streams": ^0.8.2
   "playwright-core": 1.63.0
+  # the accessibility rules the kitchen sink's views are looked at with (apps/kitchen-sink/scripts/views.ts)
+  axe-core: ^4.14.1
   "rolldown": ^1.5.0
   "workerd": 1.20261217.1
   # The builders (statewalker/statewalker-root#859): webrun-builder's incremental engine, the server

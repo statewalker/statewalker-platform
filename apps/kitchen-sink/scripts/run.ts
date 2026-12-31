@@ -2,6 +2,8 @@
 //   `node scripts/run.ts node|workerd|cellb|browser`  its fragments used together
 //            (scripts/scenario.ts); in the browser, then its page (scripts/page.ts): a new
 //            workspace's samples, each opened in its viewer
+//   `node scripts/run.ts views [write]`  every view and dialog of its menus, looked at on a desktop
+//            and a phone (scripts/views.ts)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/
@@ -16,6 +18,7 @@ import {
 import { app } from "./build.ts";
 import { pageChecks, SHOTS } from "./page.ts";
 import { kitchenSinkSteps } from "./scenario.ts";
+import { viewsRun } from "./views.ts";
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if ((HOSTS as readonly string[]).includes(command)) {
@@ -27,5 +30,7 @@ if ((HOSTS as readonly string[]).includes(command)) {
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));
+else if (command === "views") await viewsRun(app, kind === "write");
 else if (command === "screenshots") await pageScreenshots(app, SHOTS);
-else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
+else
+  throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, views, serve or screenshots`);

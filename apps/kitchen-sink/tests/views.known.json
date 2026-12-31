@@ -1,0 +1,55 @@
+{
+  "aria-allowed-attr: div[role=dialog].dv-resize-container": [
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "aria-required-children: div[role=row].relative": [
+    "desktop system.explorer/show-panes",
+    "desktop the page, at the end",
+    "desktop the page, dark",
+    "phone system.explorer/show-panes"
+  ],
+  "aria-valid-attr-value: div[role=dialog].dv-resize-container": [
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "color-contrast: div.col-start-2": ["phone org.statewalker.matrix/show"],
+  "nested-interactive: div[role=tab].dv-tab": [
+    "desktop the page",
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "scrollable-region-focusable: div.cm-scroller": ["desktop the page", "phone the page"],
+  "scrollable-region-focusable: div.h-full": [
+    "desktop the page, at the end",
+    "desktop the page, dark"
+  ],
+  "text: a resource:// address": [
+    "desktop system.explorer/properties",
+    "phone system.explorer/properties"
+  ],
+  "text: the id of a command or a view": [
+    "desktop org.statewalker.scripts/show-access",
+    "phone org.statewalker.scripts/show-access"
+  ],
+  "the focus is lost once it closes": [
+    "desktop org.statewalker.build/new-project",
+    "desktop org.statewalker.notes/new-note",
+    "desktop org.statewalker.web-pages/add-page",
+    "desktop org.statewalker.web-pages/add-text",
+    "desktop system.files/mount-storage",
+    "desktop system.files/new-file",
+    "desktop system.files/new-folder",
+    "desktop system.files/rename",
+    "desktop system.workbench/set-language",
+    "phone org.statewalker.build/new-project",
+    "phone org.statewalker.notes/new-note",
+    "phone org.statewalker.web-pages/add-page",
+    "phone org.statewalker.web-pages/add-text",
+    "phone system.files/mount-storage",
+    "phone system.files/new-file",
+    "phone system.files/new-folder",
+    "phone system.files/rename",
+    "phone system.workbench/set-language"
+  ]
+}

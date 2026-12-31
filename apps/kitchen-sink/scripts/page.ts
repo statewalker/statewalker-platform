@@ -10,7 +10,7 @@ type Json = any;
 const NOTES = "resource://notes";
 
 /** Runs commands of the page's runtime, as the page's user. */
-const runIn =
+export const runIn =
   (page: Page, runtime: string) =>
   (id: string, args: object = {}): Promise<Json> =>
     page.evaluate(([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args), [
@@ -22,10 +22,10 @@ const runIn =
 const tab = (page: Page, title: string) => page.locator(".dv-tab", { hasText: title }).first();
 
 /** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
- * the preview beside it. */
-async function welcomed(page: Page) {
-  await tab(page, "welcome.md").waitFor({ timeout: 60_000 });
-  await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor();
+ * the preview beside it, where there is room (`beside`). */
+export async function welcomed(page: Page, beside = true) {
+  await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
+  if (!beside) return;
   await page
     .frameLocator('iframe[title="web"]')
     .getByRole("heading", { name: "Hello, Alice!" })

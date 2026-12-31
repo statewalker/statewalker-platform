@@ -66,6 +66,7 @@ pnpm build            # workerd/ and web/build/
 pnpm serve cellb      # its page on CellB on Node; `pnpm serve browser`: in the tab
 pnpm test             # its fragments, its samples, and an installation on a server
 pnpm cellb            # its scenario on a host: node, workerd, cellb, browser
+pnpm views            # opens every view and dialog of its menus, and looks at each
 pnpm screenshots      # its views into tests/screenshots/
 ```
 
@@ -90,6 +91,12 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   with two versions kept, a project tested, built and committed, a script run, a folder synchronized
   with another storage both ways, a search that finds the changes, and all of it there after a restart. In the
   browser, then its page: the samples, the chart, the app running beside it, and each document in its viewer.
+- `node scripts/run.ts views`: every view and dialog that its menus open, chosen in the menu on a desktop and on a
+  phone, and looked at by general rules: it opens, its controls have names and enough contrast, no internal id or
+  "Something went wrong" is on the screen, nothing scrolls sideways, Escape closes a dialog and the focus comes back.
+  What is wrong today is listed in `tests/views.known.json`. The run fails on anything new, and on a listed finding
+  that is mended until it leaves the list: `node scripts/run.ts views write` writes it anew. The report and the
+  pictures are in `data/views/`.
 
 ## Layer
 
