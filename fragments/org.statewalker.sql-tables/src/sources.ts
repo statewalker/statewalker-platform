@@ -93,7 +93,8 @@ export function mayRead(ctx: Ctx, user?: string): May {
   };
 }
 
-const grouped = (tables: Entries): Source[] => {
+/** The files of a database's tables, each with those that are of it. */
+export const grouped = (tables: Entries): Source[] => {
   const files = new Map<string, Source>();
   for (const [name, { file, tab, cells }] of Object.entries(tables)) {
     const uri = uriOf(file);
@@ -120,8 +121,14 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
+/** Whether a query asks a file of its folder that no database names: any data file but `.json`, which
+ * is most often something else. */
+export const isBeside = (name: string) =>
+  ["csv", "parquet", "xlsx", "arrow"].includes(kindOf(name) ?? "") ||
+  /\.(ndjson|jsonl)$/i.test(name);
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
- * folder's data files, JSON's aside, which are most often something else. */
+ * folder's data files (`isBeside`). */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
   const { files, path } = ctx.workspace.resource(uri).require(FileContent);
   const names: string[] = [];
@@ -134,10 +141,7 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const data = its.filter(
-    (f) => kinds.includes(kindOf(f.name) ?? "") || /\.(ndjson|jsonl)$/i.test(f.name),
-  );
+  const data = its.filter((f) => isBeside(f.name));
   return { sources: data.slice(0, MAX_TABLES) };
 }
 

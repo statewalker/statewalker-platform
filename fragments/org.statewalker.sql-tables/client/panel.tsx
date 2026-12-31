@@ -30,8 +30,8 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChangeDatabase, MAX_ROWS, MakeDatabase, PAGE_BYTES, type SqlAnswer } from "../src/api.js";
-import { kindOf, nameIn } from "../src/engine/kinds.js";
+import { ChangeDatabase, MAX_ROWS, MakeDatabase, type SqlAnswer } from "../src/api.js";
+import { kindOf, nameIn, PAGE_BYTES } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
 import { AnswerChart, KINDS } from "./chart.js";

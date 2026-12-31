@@ -14,9 +14,8 @@ export const MAX_ROWS = 10_000;
 export const COMMAND_ROWS = 1000;
 /** The most characters an answer of a command takes, as JSON. */
 export const MAX_ANSWER = 250_000;
-/** The most bytes of files a command reads, and the page. */
+/** The most bytes of files a command reads; the page reads more (`PAGE_BYTES` of engine/kinds.ts). */
 export const MAX_BYTES = 200_000_000;
-export const PAGE_BYTES = 1_000_000_000;
 /** The seconds a command's query runs, when it does not say, and at the most. */
 export const SECONDS = 20;
 export const MAX_SECONDS = 120;
@@ -361,5 +360,50 @@ export interface SqlEngineApi {
     time: number,
   ): Promise<{ bytes: Uint8Array } | EngineProblem | "gone">;
   stop(owner: string): Promise<number>;
+  /** A file that the application ships for sites. */
+  shipped(name: string): Promise<Uint8Array | undefined>;
 }
 export const SqlEngine = adapter<SqlEngineApi>("engine");
+
+/** A file whose tables a site asks, as its build reads it. */
+export interface SiteFile {
+  uri: string;
+  name: string;
+  /** Its size and when it changed, by which the engine knows it again. */
+  size: number;
+  date: number;
+  /** The tables wanted of it (a database's); all it has when absent. */
+  tables?: SiteTable[];
+  /** Its content; absent for one that is not there. */
+  read?: () => AsyncIterable<Uint8Array>;
+}
+/** A table a database names: its name, the tab it is, and its cells there. */
+export type SiteTable = { name: string; sheet?: string; range?: string };
+
+/** What a site's builder uses of this fragment: a site's pages ask the same tables. */
+export interface SqlSitesApi {
+  /** What a file is to a query in its folder; undefined for one that is asked only by a database
+   * that names it, or never. */
+  kind(name: string): "database" | "table" | undefined;
+  /** The files that the text of a database's file names, by their URIs, with their tables; a text:
+   * why there are none. */
+  tables(text: string): { uri: string; name: string; tables: SiteTable[] }[] | string;
+  /** All rows of a query, asked on the host as the runtime: the builder gives the files' content,
+   * and reads it as whoever may. An Error says why there is no answer. */
+  answer(files: readonly SiteFile[], sql: string): Promise<SqlAnswer>;
+  /** A file of the engine as a site serves it (`SITE_FILES`); undefined where the application does
+   * not ship them. */
+  file(name: string): Promise<Uint8Array | undefined>;
+}
+export const SqlSites = adapter<SqlSitesApi>("sites");
+
+/** What a page of a site imports: `database`, `saved` and `DuckDBClient` (src/site/sql.ts). */
+export const SITE_CODE = "sql.js";
+/** The engine that `SITE_CODE` starts when a page asks its first query: its worker, and DuckDB. */
+export const SITE_FILES = [
+  "engine.js",
+  ...["duckdb", "trampolines", "parquet", "excel", "json"].map((name) => `${name}.wasm.gzip`),
+];
+/** The most rows and characters of an answer that a site keeps. */
+export const SITE_ROWS = 100_000;
+export const SITE_ANSWER = 10_000_000;

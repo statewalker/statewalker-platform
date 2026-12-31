@@ -19,7 +19,7 @@ args: { file: data/temperatures.csv, kind: line, x: month, y: [day, night], titl
 **Projects**
 
 - `web`: an app that builds and runs as you type, with its tests. It is in the Preview.
-- `lab`: a site of notebooks, with a form and a script behind it. Choose it in the Preview and build it; the first build takes about a minute.
+- `lab`: a site of notebooks, with a form, a script behind it and data asked in SQL. Choose it in the Preview and build it; the first build takes about a minute.
 - `tools`: scripts, with their runs, schedules and data. View, Scripts.
 
 **Folders**

@@ -30,6 +30,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
   expect(runtimeHalf.server).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
     "adapter",
+    "adapter",
     "command",
     "command",
     "command",
@@ -49,6 +50,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "put",
     "query",
     "save",
+    "shipped",
     "stop",
     "tables",
   ]);

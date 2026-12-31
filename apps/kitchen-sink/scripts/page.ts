@@ -152,4 +152,20 @@ export const SHOTS: PageShot[] = [
   shot("4-sql", askInSql),
   // two files in one database, a query of it as a chart
   shot("5-database", askSeveral),
+  // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
+  // runs, one answered when the site was built. The build fetches the site's packages
+  shot("6-notebook", async (page, run) => {
+    await run("org.statewalker.build/build", { project: "lab" });
+    await run("system.files/open", { uri: `${NOTES}/lab/seasons.md` });
+    await run("org.statewalker.preview/show", { project: "lab" });
+    const preview = page.locator('[data-panel^="preview-"]');
+    const address = preview.getByLabel("Address in the site");
+    await address.fill("/seasons.html");
+    await address.press("Enter");
+    const site = preview.frameLocator('iframe[title="lab"]');
+    await site.getByRole("cell", { name: "Sep" }).waitFor({ timeout: 90_000 });
+    await site.getByText("7 months have 15 °C or more.").waitFor();
+    await site.getByRole("heading", { name: "Warm months" }).scrollIntoViewIfNeeded();
+    await site.locator("html").evaluate((html) => html.scrollTo(0, 260));
+  }),
 ];

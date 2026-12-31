@@ -200,6 +200,7 @@ export const methods = {
     for (const run of its) run.stopped = true;
     return its.length;
   },
+  shipped: async (ctx: Ctx, name: string) => ctx.shipped?.read(name),
 } satisfies ServerOf<SqlEngineApi>;
 
 export const server = defineServer(methods);

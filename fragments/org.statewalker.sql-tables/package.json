@@ -88,12 +88,12 @@
     "client"
   ],
   "scripts": {
-    "build": "node scripts/engine.ts && tsdown",
+    "build": "node scripts/site.ts && tsdown",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "clean": "rimraf dist src/generated",
+    "clean": "rimraf dist src/generated src/generated-site",
     "lint": "biome check --write .",
     "format": "biome format --write ."
   },

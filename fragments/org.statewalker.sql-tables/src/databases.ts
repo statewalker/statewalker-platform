@@ -47,13 +47,14 @@ async function withFiles(ctx: Ctx, tables: Entries, uris: readonly string[]): Pr
     all[name] = entry;
   };
   for (const uri of new Set(uris)) {
-    const { name, content } = await fileAt(ctx, { uri, name: nameIn(uri) }, mayRead(ctx));
+    const { name } = await fileAt(ctx, { uri, name: nameIn(uri) }, mayRead(ctx));
     const file = pathOf(uri);
     if (!/\.xls[xm]$/i.test(name)) {
       add(name.replace(/\.\w+$/, ""), { file });
       continue;
     }
-    const bytes = (await content?.bytes()) ?? new Uint8Array();
+    const bytes =
+      (await ctx.workspace.resource(uri).require(FileContent).bytes()) ?? new Uint8Array();
     if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Refused("old-excel", { file: name });
     let tabs: Awaited<ReturnType<typeof sheetsOf>>;
     try {

@@ -26,6 +26,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.sql-tables/engine` | workspace | any |  |
+| `org.statewalker.sql-tables/sites` | workspace | any |  |
 | `system.files/moves` | workspace | any |  |
 | `org.statewalker.sql-tables/editor` | resource | ..database.json | `editor` |
 | `system.files/file-actions` | workspace | any |  |
@@ -33,8 +34,9 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 
 **Halves**
 
-- Server part (its fragment instance): `open`, `put`, `forget`, `tables`, `query`, `save`, `stop`.
+- Server part (its fragment instance): `open`, `put`, `forget`, `tables`, `query`, `save`, `stop`, `shipped`.
 - Client half (`../client/client.tsx`): the components `SqlPanel`.
+- Host bindings (its server part's context): `ctx.shipped`.
 
 **Requires**
 
@@ -54,6 +56,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 
   `make` makes one and `change` adds, renames and removes its tables; so do the table's menu and **Add a File…** in the view. When files or folders move, the databases that name them, and that the mover may write, are corrected. A file that is not there, or that may not be read, is a table that says so (`problem`); the others are asked all the same.
 - **A `.sql` file asks the database of its folder**: the first `.database.json` there by its name, else the data files beside it, `.json` files aside, as those are most often something else. In the view its text is saved with **Save** or Ctrl+S. For a command it is one of the `files`, and its text is the query when `sql` is absent.
+- **The notebooks of a project ask the same tables** in their `sql` cells ([`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks)), in the page or once, as the site is built. The adapter `sites` (`SqlSites`) is for a builder of sites: which files are tables, what a database names, a query over files the builder gives, and the engine as files of the site.
 - `save` writes all rows of a query into a `.csv` or `.parquet` file, at most 30 MB, with the caller's right to write there; it replaces a file only when told to (`replace`).
 - **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
 - **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A column that holds values of several kinds is read as texts (`asText` names it), the others by their kind. A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
@@ -77,6 +80,13 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
   ```
 
   A Worker (`entry-workerd.ts`) takes `workerdDuckDb` from `@statewalker/fragment.sql-tables/workerd`, a runtime in a Node process `nodeDuckDb` from `@statewalker/fragment.sql-tables/node`. The package's own hosts are examples: [`tests/hosts/src/hosts/`](tests/hosts/src/hosts). A fragment installed while the application runs has a Worker of its own, which gets no engine from the entry: the commands say `no-engine` there too.
+- **Its files for sites**, which the application ships (`shipped/org.statewalker.sql-tables/`, 10 MB). `shipSite` of [`scripts/site.ts`](scripts/site.ts) puts them there, called in the application's build, or by hand:
+
+  ```sh
+  node fragments/org.statewalker.sql-tables/scripts/site.ts apps/kitchen-sink
+  ```
+
+  Without them the notebooks' `sql` cells use notebook-kit's own DuckDB, from the CDN, and know nothing of the project's tables.
 - **Memory.** The engine takes 17 MB when it starts, and the files' size about twice more. That passes the 128 MB a Durable Object has on Cloudflare: leave the engine out there, and people still query in the page.
 
 ## Use
@@ -106,6 +116,7 @@ await app.run(SaveAnswer, {
 
 - `src/engine/` is DuckDB with its files as tables (`database.ts`), the same code in the page's worker (`page-worker.ts`) and in the server part (`server.ts`). It finds the tables of an Excel file (`sheets.ts`) and writes values as JSON (`values.ts`).
 - `src/sources.ts` says which files and tables a question is of (a data file, a database, the folder of a `.sql` file), for the commands and for the view; `src/databases.ts` makes, changes and corrects databases. `src/engine/arrow.ts` takes the columns of an Arrow file out of their compression, which DuckDB's build does not.
+- `src/site/` is what a page of a site has: `sql.js`, which is small, and `engine.js`, the worker that it starts when a cell asks. `scripts/site.ts` makes `src/generated-site/` of them, with DuckDB packed. `src/sites.ts` is the builder's side.
 - `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
 - The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A question on a file that is just being read waits for it, and one more file waits until one of the three is free. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
 - `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. The file comes through the page's content route, as its member.
@@ -127,5 +138,5 @@ await app.run(SaveAnswer, {
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

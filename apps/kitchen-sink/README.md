@@ -26,13 +26,14 @@ files of [web/assets/samples](web/assets/samples), and its page opens on
 | `documents/` | Word, Excel, PowerPoint, PDF and a picture in their viewers; the Word offer is edited in place, and its versions are compared |
 | `cabin/`, `data/` | Markdown beside its preview or as rich text; a table drawn as a chart, also inside a text; the budget's tabs and the table asked in SQL |
 | `web/` | a web app that is built, tested and shown as you type |
-| `lab/` | a site of notebooks with charts, a form and a script behind it, which can be deployed |
+| `lab/` | a site of notebooks with charts, tables asked in SQL, a form and a script behind it, which can be deployed |
 | `tools/` | a script with its runs, schedule and data |
 
 Its views [at start](tests/screenshots/1-start.png), [with two versions of a Word
 file](tests/screenshots/2-versions.png), [with a project under git](tests/screenshots/3-project.png)
-[with a budget asked in SQL](tests/screenshots/4-sql.png)
-and [with two files in one database, as a chart](tests/screenshots/5-database.png).
+[with a budget asked in SQL](tests/screenshots/4-sql.png),
+[with two files in one database, as a chart](tests/screenshots/5-database.png) and [with a
+notebook that asks its project's tables](tests/screenshots/6-notebook.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and
