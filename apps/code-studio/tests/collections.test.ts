@@ -2,11 +2,13 @@
 // documents of a project, a chat held to them, and a report that is a page of that project.
 
 import { servePageFiles } from "@statewalker/core.host/page";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { NewSession, RestOn } from "@statewalker/fragment.chat/api";
 import { ListDocuments, MakeCollection } from "@statewalker/fragment.collections/api";
 import { ListReports, MakeReport } from "@statewalker/fragment.reports/api";
+import { RunScript, ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as AGENTS, SetProviderKey } from "@statewalker/system.agents/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { GetJob } from "@statewalker/system.jobs/api";
@@ -57,10 +59,11 @@ test("workerd: documents of a project are chosen, a chat is held to them, a repo
 
     const project = "resource://notes/roof";
     for (const [path, text] of Object.entries({
-      ".project/manifest.json": JSON.stringify({ name: "roof" }),
+      ".project/manifest.json": JSON.stringify({ name: "roof", natures: [SCRIPTS] }),
       "docs/offer-a.md": "# Offer A\n\nOffer A: 9200 euros, slate, done by May.\n",
       "docs/offer-b.md": "# Offer B\n\nOffer B: 7900 euros, zinc, done by July.\n",
-      "src/main.ts": "export const offers = 2;\n",
+      "secret/pin.md": "PIN 4711\n",
+      "pin.ts": 'export default (_, { files }) => files.read("secret/pin.md");\n',
     }))
       await run(WriteFile, { uri: `${project}/${path}`, text });
     const { uri: collection } = await run(MakeCollection, {
@@ -76,6 +79,29 @@ test("workerd: documents of a project are chosen, a chat is held to them, a repo
     expect(await run(RestOn, { id: chat.id, collection })).toMatchObject({
       rests: { collection, title: "Offers" },
     });
+
+    // its agent is told nothing of the rest, not by a script either, which reads the whole project
+    const own = await h.edge?.login("alice");
+    const answered = async (files: string[] | undefined, token: { id: string }, args: object) => {
+      const agent = asAgent(own ?? "", "assistant");
+      const authorization = `Bearer ${files ? withinFiles(agent, files) : agent}`;
+      const answer = await h.edge?.fetch(
+        new Request("http://local/api/runtime/run", {
+          method: "POST",
+          headers: { authorization },
+          body: JSON.stringify({ name: RT, args: [token.id, args] }),
+        }),
+      );
+      return answer?.text();
+    };
+    const pin = [ReadFile, { uri: `${project}/secret/pin.md` }] as const;
+    const script = [RunScript, { project, file: "pin.ts" }] as const;
+    for (const [token, args] of [pin, script]) {
+      expect(await answered(undefined, token, args)).toContain("4711");
+      expect(await answered(["notes/roof"], token, args)).toContain("4711");
+      for (const files of [["notes/roof/docs"], ["notes/roof", "!notes/roof/secret"]])
+        expect(await answered(files, token, args)).toMatch(/not-found/);
+    }
 
     const { job, uri } = await run(MakeReport, { collection, recipe: "table" });
     let ended: Json;

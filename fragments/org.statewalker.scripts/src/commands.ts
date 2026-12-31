@@ -18,7 +18,7 @@ import {
   Vault,
   Views,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
 import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -88,11 +88,13 @@ const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 export const hasScripts = ({ natures }: Pick<ProjectData, "natures">) =>
   natures.includes(ID) || natures.includes(BUILT_NATURE);
 
-/** The projects the caller sees that have scripts. */
+/** The projects the caller sees that have scripts. An agent held to a part of a project sees none
+ * there: a script reads all of the project, and what it answered or kept may tell of the rest. */
 export async function scriptProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
   const all = await ctx.get(Projects).list(as(ctx));
-  return all.filter(hasScripts);
+  const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
+  return all.filter((project) => hasScripts(project) && !heldToPart(agent, project.uri));
 }
 
 /** The project a command is about: the one it names, else the one the caller works in, else the

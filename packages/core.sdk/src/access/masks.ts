@@ -98,3 +98,19 @@ export function mayHold(sources: readonly string[], path: string): boolean {
     return folder.slice(0, fixed.length).every((name, i) => nameMatches(fixed[i] as string, name));
   });
 }
+
+/** Whether the masks choose the folder `path` with all that is or may come in it: one takes it whole,
+ * and none may leave out something under it. */
+export function holdsAll(sources: readonly string[], path: string): boolean {
+  const folder = partsOf(path);
+  const whole = (mask: string) =>
+    !tooLong(mask) && maskOf(mask).at(-1) === "**" && partsMatch(maskOf(mask), folder);
+  return (
+    sources.some((s) => !s.startsWith("!") && whole(s)) &&
+    !sources.some((s) => {
+      if (!s.startsWith("!")) return false;
+      const mask = s.slice(1);
+      return leavesOut(mask, folder) || mayHold([mask], path);
+    })
+  );
+}
