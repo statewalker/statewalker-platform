@@ -213,9 +213,11 @@ const plain = (key, value) =>
   : value instanceof Set ? [...value]
   : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength + " bytes"
   : value;
+/** A stack whose frames name their module by a name: Bun's have the whole of it, as a data: address. */
+const framed = (stack) => String(stack ?? "").replace(/data:[^,\\s]*,[^:)\\s]*/g, "loaded.js");
 const text = (value) => {
   if (typeof value === "string") return value;
-  if (value instanceof Error) return value.stack || String(value);
+  if (value instanceof Error) return framed(value.stack) || String(value);
   try {
     return JSON.stringify(value, plain) ?? String(value);
   } catch {
@@ -255,13 +257,13 @@ const answerOf = async (value) => {
 const errorOf = (e, placed) => {
   const { name, message, stack } = e instanceof Error ? e : { message: text(e) };
   const said = String(message);
-  const frames = String(stack ?? "");
+  const frames = framed(stack);
   const at = said ? frames.indexOf(said) : -1;
   return {
     ...(name !== undefined && { name: short(hide(String(name)), 200) }),
     message: short(hide(said), ${MAX_LINE}),
     ...(frames && { stack: short(hide(at < 0 ? frames : frames.slice(at + said.length)), ${MAX_STACK}) }),
-    placed,
+    placed: placed && { ...placed, stack: framed(placed.stack) },
   };
 };
 ${CONTEXT}export default class extends WorkerEntrypoint {
