@@ -1,5 +1,5 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
-// that id with its title, output and descriptions, agents get list and add but never clear, its
+// that id with its title, output and descriptions, agents get list, add and finish but never clear, its
 // menu item is as before and its view's tab is its view type's (no client half).
 
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
@@ -17,13 +17,14 @@ test("the fragment is org.statewalker.todos, its api's ID", () => {
   expect(fragment.id).toBe(api.ID);
 });
 
-test("every command is under the fragment's id; agents get list and add, not clear", () => {
+test("every command is under the fragment's id; agents get list, add and finish, not clear", () => {
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(api.ListTodos.expose).toContain("agent");
   expect(api.AddTodo.expose).toContain("agent");
+  expect(api.FinishTodo.expose).toContain("agent");
   expect(api.ClearTodos.expose).toBeUndefined();
 });
 
@@ -51,6 +52,6 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(fragment.server).toBeUndefined();
   expect(fragment.version).toBeUndefined();
   const paired = await fragmentPackage(new URL("..", import.meta.url));
-  expect(Object.keys(paired.server ?? {})).toEqual(["list", "add", "clear"]);
+  expect(Object.keys(paired.server ?? {})).toEqual(["list", "add", "finished", "finish", "clear"]);
   expect(paired.version).toBe("0.0.0");
 });

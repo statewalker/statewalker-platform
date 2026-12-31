@@ -42,6 +42,7 @@ function runtime(onTool: (args: unknown[]) => unknown = () => ({ value: { result
     calls.push({ method, args });
     if (method === "card")
       return { value: { title: "Acme", app: { id: "com.acme.app", version: "2.1.0" } } };
+    if (method === "instructions") return { value: "Files are at resource://<storage>/<path>." };
     if (method === "tools") return { value: TOOLS };
     if (method === "tool") return onTool(args) as never;
     return { status: 404 as const, error: "no" };
@@ -102,7 +103,7 @@ function request(
 const reply = async (res: Response) => ({ status: res.status, body: (await res.json()) as Json });
 const SERVER = { name: "com.acme.app", title: "Acme", version: "2.1.0" };
 
-test("server/discover: the versions, the capabilities and the application's name", async () => {
+test("server/discover: the versions, the capabilities, the instructions and the application's name", async () => {
   const { enter } = runtime();
   const { status, body } = await reply(
     await mcp(request("DiscoverRequest", "server/discover"), enter),
@@ -113,9 +114,21 @@ test("server/discover: the versions, the capabilities and the application's name
     resultType: "complete",
     supportedVersions: [V],
     capabilities: { tools: {} },
+    instructions: "Files are at resource://<storage>/<path>.",
     _meta: { "io.modelcontextprotocol/serverInfo": SERVER },
   });
   expect(JSON.stringify(body)).not.toMatch(/statewalker/i);
+});
+
+test("server/discover answers without instructions when the runtime can't give them", async () => {
+  const { body } = await reply(
+    await mcp(request("DiscoverRequest", "server/discover"), async (method) => {
+      if (method === "instructions") throw new Error("broken plugin");
+      return { status: 404 as const, error: "no" };
+    }),
+  );
+  conforms("DiscoverResultResponse", body);
+  expect(body.result).not.toHaveProperty("instructions");
 });
 
 test("tools/list: the runtime's tools, cacheable for the caller only", async () => {

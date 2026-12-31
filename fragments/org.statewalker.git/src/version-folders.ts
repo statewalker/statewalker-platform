@@ -45,7 +45,7 @@ import {
   type ReadOptions,
 } from "@statewalker/webrun-files";
 import { CloseVersion, type CommitInfo, ID, OpenVersion, ShowHistory } from "./api.js";
-import { GIT_DIR, projectOf, tellWritten } from "./project.js";
+import { GIT_DIR, projectNamed, projectOf, tellWritten } from "./project.js";
 import { gitOf, perform, withRepo } from "./repositories.js";
 import { FILES } from "./texts.js";
 import type { VersionEntry } from "./work.js";
@@ -343,7 +343,8 @@ export function closingVersions(ctx: Ctx): () => void {
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
 
 const versionCommands = () => [
-  command(OpenVersion, async (ctx, { project, version }) => {
+  command(OpenVersion, async (ctx, { project: name, version }) => {
+    const project = await projectNamed(ctx, name);
     const { commit } = await withRepo(ctx, project, "read", (repo) =>
       repo.run("version", { version }),
     );

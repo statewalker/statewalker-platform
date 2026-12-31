@@ -582,6 +582,7 @@ const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
   tools: "read",
+  instructions: "read",
   clientModules: "read",
   clientHalf: "read",
   readContent: "read",
@@ -2958,9 +2959,11 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "recordInvite" || method === "cancelInvite"
-                ? [args[0], who.user]
-                : args;
+              : method === "instructions"
+                ? [token]
+                : method === "recordInvite" || method === "cancelInvite"
+                  ? [args[0], who.user]
+                  : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -3107,7 +3110,10 @@ export class RuntimeCell {
 
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
    * fragment's default) exists anywhere here, and no files hold the agent. */
-  #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
+  #accessOf(
+    subject: Subject,
+    defaults: PathRule[] = this.#defaults(),
+  ): ((uri: string) => ResourceAccess) | undefined {
     // a rule kept for a key the subject's name had before a recovery names them by that name again:
     // `pathAccess` then only narrows with it, so what it hides stays hidden from them
     const { people = {} } = this.config;
@@ -3119,7 +3125,6 @@ export class RuntimeCell {
         ? { ...r, user: subject.user }
         : r,
     );
-    const defaults = this.#defaults();
     const shown = this.#shown();
     const held = subject.agent !== undefined && agentOf(subject.agent).within.length > 0;
     if (!rules.length && !defaults.length && !shown.length && !held) return undefined;
@@ -3168,9 +3173,11 @@ export class RuntimeCell {
   }
 
   /** What the caller may do at a URI (their level wherever no rule applies). */
-  #callerAccess(caller: string | undefined): (uri: string) => ResourceAccess {
+  #callerAccess(caller: string | undefined, defaults = true): (uri: string) => ResourceAccess {
     const subject = this.#callerSubject(caller);
-    return this.#accessOf(subject) ?? this.#levelOnly(subject);
+    // an agent held to chosen files is told of nothing else: the defaults hold for it always
+    const all = defaults || agentOf(subject.agent ?? "").within.length > 0;
+    return this.#accessOf(subject, all ? undefined : []) ?? this.#levelOnly(subject);
   }
 
   /** With no rules, a subject's level everywhere: one function per subject, so what callers cache
@@ -3873,6 +3880,15 @@ export class RuntimeCell {
         ...(output ? { outputSchema: output.schema } : {}),
       };
     });
+  }
+
+  /** What an agent is told of this runtime before its first call (`AgentGate`), as `caller`; "" when
+   * nothing here says anything. */
+  async instructions(caller?: string): Promise<string> {
+    await this.#ready();
+    if (!this.kv.get("config") || !this.#ws.registry.has(AgentGate.id)) return "";
+    const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
+    return (await this.#ws.require(AgentGate).instructions?.(scope)) ?? "";
   }
 
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
@@ -4582,7 +4598,7 @@ export class RuntimeCell {
     // The caller's access list and path rules, for code that reaches storages or writes content
     // for a caller (fragments/system.files/ops.ts guards a project's FilesApi with it).
     const access: AccessApi = {
-      of: ({ caller }) => this.#callerAccess(caller),
+      of: ({ caller, defaults }) => this.#callerAccess(caller, defaults),
       ofMember: (user) => {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);

@@ -58,6 +58,8 @@ import deployRuntime from "@statewalker/fragment.deploy";
 import deployTexts from "@statewalker/fragment.deploy/l10n";
 import deployPackage from "@statewalker/fragment.deploy/package.json" with { type: "json" };
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
+import developer from "@statewalker/fragment.developer";
+import developerTexts from "@statewalker/fragment.developer/l10n";
 import docVersionsRuntime from "@statewalker/fragment.doc-versions";
 import docVersionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json" with {
@@ -290,6 +292,7 @@ export const catalog = newCatalog(
     buildAstro,
     buildFragment,
     buildTests,
+    developer,
     preview,
     scripts,
     deploy,
@@ -337,6 +340,7 @@ export const catalog = newCatalog(
     buildAstroTexts,
     buildFragmentTexts,
     buildTestsTexts,
+    developerTexts,
     previewTexts,
     scriptsTexts,
     deployTexts,

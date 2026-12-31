@@ -180,7 +180,7 @@ const LineSchema = s.object({
 });
 export type LogLine = Infer<typeof LineSchema>;
 
-const RunDetailsSchema = s.object({
+const runDetails = {
   ...runFields,
   /** What it was given and what it answered, as JSON; absent for nothing. */
   input: s.optional(s.string()),
@@ -188,7 +188,8 @@ const RunDetailsSchema = s.object({
   log: s.array(LineSchema),
   /** How many lines its log had beyond those kept. */
   dropped: Count,
-});
+};
+const RunDetailsSchema = s.object(runDetails);
 /** A run whole: its input, its answer and its log. */
 export type ScriptRunDetails = Infer<typeof RunDetailsSchema>;
 
@@ -271,11 +272,13 @@ export const ListScripts = command("list", {
   errors: { "not-found": notFound },
 });
 
-/** Runs a script of the version in use with `input`, and waits for its end. */
+/** Runs a script with `input`, and waits for its end: as its files are now, so their build is waited
+ * for first, or the version put in use by hand. While they do not build, the last version that did
+ * runs, and the answer says so (`outdated`). */
 export const RunScript = command("run", {
   title: "Scripts: Run",
   description:
-    "Runs a script of a project with the input given, and answers its result, its log and its error.",
+    "Runs a script of a project with the input given, built first when its files changed, and answers its result, its log and its error.",
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
@@ -285,7 +288,15 @@ export const RunScript = command("run", {
     file,
     input: s.optional(s.unknown({ description: "What the script is given" })),
   },
-  output: RunDetailsSchema,
+  output: s.object({
+    ...runDetails,
+    outdated: s.optional(
+      s.boolean({
+        description:
+          "true: the files as they are now do not build (see the problems of the project's build), and the last version that did was run",
+      }),
+    ),
+  }),
   errors: {
     "not-found": notFound,
     "not-built": s.object(

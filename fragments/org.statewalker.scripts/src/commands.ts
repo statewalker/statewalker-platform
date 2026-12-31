@@ -19,6 +19,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
@@ -182,6 +183,14 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   return fail(RunScript, code, {});
 }
 
+/** Waits for the build of the scripts as their files are now, and tells whether it holds: a script just
+ * written runs as it was written. Where a version is put in use by hand, that one runs. */
+async function builtNow(ctx: Ctx, { uri, manifest }: ProjectData): Promise<boolean> {
+  if (deployOf(manifest) === "hand") return true;
+  const { builds } = await ctx.command(Build)({ project: uri, builder: ID });
+  return builds.every((b) => b.errors === 0 && !b.error);
+}
+
 /** Starts a script that nobody waits for: the call that waits keeps its instance awake. */
 export async function startAlone(...[ctx, ...which]: Parameters<typeof start>) {
   const started = await start(ctx, ...which);
@@ -286,9 +295,13 @@ export const commands = (): Contribution[] => [
       ...(page && sees({ file: page }) && { page }),
     };
   }),
-  command(RunScript, async (ctx, { project, file, input }) => {
-    const { scripts, run } = await start(ctx, project, file, input);
-    return (await scripts.wait(run.id)) ?? run;
+  command(RunScript, async (ctx, { project: name, file, input }) => {
+    const { project, sees } = await scriptsOf(ctx, RunScript, name);
+    mayWrite(ctx, project.uri);
+    if (!sees({ file })) return fail(RunScript, "no-script", { file });
+    const outdated = !(await builtNow(ctx, project));
+    const { scripts, run } = await start(ctx, project.uri, file, input);
+    return { ...((await scripts.wait(run.id)) ?? run), ...(outdated && { outdated }) };
   }),
   command(
     RunFile,

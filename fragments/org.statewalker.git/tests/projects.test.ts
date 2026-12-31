@@ -11,6 +11,7 @@ import {
   Commit,
   type CommitInfo,
   GetStatus,
+  Ignore,
   Log,
   RestoreCheckpoint,
   ShowHistory,
@@ -63,6 +64,21 @@ test("a project folder inside a mount, named by its URI: its own .git, its own f
   await ok(alice, RestoreCheckpoint, { project: SITE, id: cp.id });
   expect(readFileSync(join(site, "index.html"), "utf8")).toBe("<h1>v2</h1>\n");
   expect(readFileSync(join(dir, "outside.txt"), "utf8")).toBe("changed too\n");
+});
+
+test("a project folder by its own name, as the builds take it: read, committed, ignored", async () => {
+  const { dir, site } = workspace();
+  const { alice, ok, run } = await start([onDisk(dir)]);
+  const status = await ok<Status>(alice, GetStatus, { project: "site" });
+  expect(status.entries.map((e) => e.path)).toEqual(["index.html"]);
+  await ok(alice, Ignore, { project: "site", paths: ["build"] });
+  const { id } = await ok<{ id: string }>(alice, Commit, { project: "site", message: "v2" });
+  expect(git(site, "rev-parse", "HEAD").trim()).toBe(id);
+  // a name that two projects have is not guessed; each is still named by its URI
+  put(join(dir, "other"), ".project/manifest.json", JSON.stringify({ name: "site" }));
+  await ok(alice, { id: "system.files/write" }, { uri: "resource://w/other/a.txt", text: "a" });
+  expect((await run(alice, GetStatus, { project: "site" })).error).toBe('No project "site"');
+  expect((await ok<Status>(alice, GetStatus, { project: SITE })).clean).toBe(true);
 });
 
 test("a folder holding .git has the git nature", async () => {

@@ -4,7 +4,7 @@
 // and driven over HTTP through the edge as on any host. Projects are stored in the runtime
 // (`sqlite`): a repository made there, committed, branched and restored, checkpoints in the
 // fragment's instance, a push to the git CLI's own `http-backend` through workerd's fetch, and an
-// agent's 404. The workerd binary comes with the `workerd` package (pinned in the catalog).
+// agent's access. The workerd binary comes with the `workerd` package (pinned in the catalog).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -206,8 +206,9 @@ test("on workerd: a repository in a project the runtime stores, its history, che
   });
   expect(copied.commits.map((c) => c.id)).toEqual([second.id, first.id]);
 
-  // the agent's 404
-  expect(
-    (await call(asAgent(alice, "assistant"), "run", GetStatus.id, { project: "p" })).status,
-  ).toBe(404);
+  // an agent is told the history; a commit nobody allowed is a 404
+  const agent = asAgent(alice, "assistant");
+  expect((await call(agent, "run", GetStatus.id, { project: "p" })).status).toBe(200);
+  const unasked = { project: "p", message: "x" };
+  expect((await call(agent, "run", Commit.id, unasked)).status).toBe(404);
 }, 120_000);

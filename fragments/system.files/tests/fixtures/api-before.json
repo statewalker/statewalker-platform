@@ -431,7 +431,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],
@@ -2974,7 +2974,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],

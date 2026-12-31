@@ -10,6 +10,8 @@ The help of an application: one Help window with the pages its fragments contrib
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `show` | Help | read |  | `no-topic` |
+| `find` | Help: Find a Page | read | agent, mcp |  |
+| `read` | Help: Read a Page | read | agent, mcp | `no-topic` |
 | `show-view` | Help on This View | read |  |  |
 
 **View types**
@@ -36,6 +38,8 @@ The help of an application: one Help window with the pages its fragments contrib
 
 `system.l10n/api` (adapter), `runtime/settings` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
+
+- **`find` and `read`** give the same help to an agent, or to a program over MCP: the topics that hold some words, and one topic's text. `show` can stand in a chat, opened at the topic that was read.
 
 - `show` (`{ topic?, query? }`) opens the window on a page, on the contents or on a search; the window moves by this command too, so a member who may only read can use it; `show-view` (`{ view? }`, the F1 key) on the page whose `views` name the type of that view, else, for a file's editor or viewer, on the page that names `ANY_EDITOR`, else on the contents. On the Help window itself it changes nothing. The page passes the view in front (`page: "view"` of a menu item).
 - The pages are not kept here: `gather` asks every `HelpSource` of the workspace (`@statewalker/system.workbench/api`) each time, so a fragment's pages come and go with it. A text with no translation shows in English. A source that fails is left out and logged.
@@ -107,5 +111,5 @@ An application shows the help by listing `system.help` in its `Application.fragm
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/research`](../../apps/research), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+- Used by: [`org.statewalker.developer`](../org.statewalker.developer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/research`](../../apps/research), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

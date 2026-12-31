@@ -18,7 +18,7 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys).toEqual([`${api.ID}/page`, `${api.ID}/show`]);
+  expect(keys).toEqual([`${api.ID}/page`, `${api.ID}/show`, `${api.ID}/read-page`]);
 });
 
 test("a session's name is a DNS label, stable per member and project", () => {
@@ -72,8 +72,15 @@ test("its tokens and keys are those of the API before declare(ID) and s.*", () =
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;
   const now = api as Record<string, unknown>;
-  /** Declared since (statewalker/statewalker-root#1151). */
-  const since = ["PageChanged", "PreviewSource"];
+  /** Declared since (statewalker/statewalker-root#1151, #1172). */
+  const since = [
+    "PageChanged",
+    "PreviewSource",
+    "ReadPage",
+    "MAX_PAGE_TEXT",
+    "MAX_PAGE_LINES",
+    "MAX_PAGE_LINE",
+  ];
   expect(
     Object.keys(now)
       .filter((k) => typeof now[k] !== "function" && !since.includes(k))

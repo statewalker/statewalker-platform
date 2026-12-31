@@ -473,7 +473,7 @@ export const ReadDocument = command("read-document", {
 
 // ---- changing a document ----------------------------------------------------------------------
 
-/** The most changes one `EditDocument` makes. */
+/** The most changes one `EditDocument` or `EditFile` makes. */
 export const MAX_EDITS = 100;
 const InSection = {
   section: optional(
@@ -559,7 +559,7 @@ export type DocumentEdit = Infer<typeof DocumentEditSchema>;
 
 const NotADocument = error(
   { uri: s.string() },
-  "{uri} is of no type that can be changed or made this way. A text file is written with the commands for text",
+  "{uri} is of no type that can be changed or made this way. A text file is changed with `edit` and written with `write`",
 );
 const whichEdit = { uri: s.string(), edit: s.number() };
 /** Why a document was left as it is (`NotEdited`, `./content`). */
@@ -611,7 +611,7 @@ const Left = s.optional(
 export const EditDocument = command("edit-document", {
   title: "Change a document",
   description:
-    "Changes places of a Word document: words, paragraphs, headings, lists, tables and cells. The rest of the file stays as it is. Read the document first (read-document) and name its sections by their keys. For text files, Markdown too, use the commands that write text.",
+    "Changes places of a Word document: words, paragraphs, headings, lists, tables and cells. The rest of the file stays as it is. Read the document first (read-document) and name its sections by their keys. A part of a text file, Markdown too, is changed with `edit`.",
   categories: ["Files"],
   tags: ["files.write"],
   keywords: ["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
@@ -692,6 +692,48 @@ export const WriteFile = command("write", {
       { uri: s.string() },
       "Give the text or the bytes (base64) to write to {uri}",
     ),
+  },
+});
+/** Replaces exact texts of a text file and leaves the rest as it is, byte for byte. All of them are
+ * made, in their order, or none: a text that is not there, or is there more than once, stops it. */
+export const EditFile = command("edit", {
+  title: "Edit a part of a file",
+  description:
+    "Replaces exact texts of a text file, and leaves the rest as it is. Prefer it to writing the whole file again when a part of it changes. Read the file first. A Word document is changed with edit-document.",
+  categories: ["Files"],
+  tags: ["files.write"],
+  keywords: ["change", "replace", "patch", "modify", "fix", "code"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Uri,
+    edits: s.array(
+      s.strict({
+        old: s.string({
+          minLength: 1,
+          description:
+            "The text to replace, exactly as the file has it, with enough around it to be there once",
+        }),
+        new: s.string({ description: "The text in its place; empty: it is removed" }),
+        all: s.optional(s.boolean({ description: "Replace it everywhere it is" })),
+      }),
+      { minItems: 1, maxItems: MAX_EDITS, description: "What to replace, in this order" },
+    ),
+  }),
+  output: s.object({
+    uri: s.string(),
+    size: Count,
+    replaced: s.integer({ minimum: 0, description: "How many places changed" }),
+  }),
+  errors: {
+    ...storage,
+    "not-a-file": NotAFile,
+    "not-text": error(
+      { uri: s.string() },
+      "{uri} is not a text in UTF-8. A Word document is changed with `edit-document`",
+    ),
+    "not-there": notEdited["not-there"],
+    "several-there": notEdited["several-there"],
+    "changed-meanwhile": notWritten["changed-meanwhile"],
   },
 });
 export const StatFile = command("stat", {
@@ -1023,7 +1065,10 @@ export const Delete = command("delete", {
   input: s.strict({
     uri: Target("The entry; the selection's when absent"),
     uris: s.optional(Uris),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
   output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
   errors: {
@@ -1167,7 +1212,10 @@ export const Unmount = command("unmount", {
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
   output: Names,
   errors: { ...asking, "bad-uri": BadUri, "no-mount": NoMount },

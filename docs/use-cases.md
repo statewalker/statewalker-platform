@@ -177,7 +177,7 @@ Fragments: `system.agents`, `org.statewalker.assistant`, `org.statewalker.chat`,
 5. Find where a function is used, and rename it everywhere.
 
 **Done when** `org.statewalker.build/problems` is empty, `org.statewalker.build-tests/run` passes, and the page shows the new greeting.
-Fragments: `org.statewalker.build`, `org.statewalker.build-modules`, `org.statewalker.build-bundle`, `org.statewalker.build-tests`, `org.statewalker.preview`, `org.statewalker.typescript`, `org.statewalker.javascript`.
+Fragments: `org.statewalker.build`, `org.statewalker.build-modules`, `org.statewalker.build-bundle`, `org.statewalker.build-tests`, `org.statewalker.preview`, `org.statewalker.typescript`, `org.statewalker.javascript`, `org.statewalker.developer`.
 
 #### M2. Keep the history of a project (Carol)
 
@@ -291,7 +291,7 @@ Run a combination again with one of them. The result must be the same.
 | **A slow or lost connection** | The person knows what is saved, and nothing is written twice |
 | **A reader's access** | What may not be done is not offered, or says why |
 | **An empty workspace** | Each view says what it is for and how to begin |
-| **By an AI agent** | The same end is reached through commands alone |
+| **By an AI agent** | The same end is reached through commands alone. `apps/kitchen-sink/tests/agent.test.ts` holds the steps of an agent from outside (MCP); `apps/kitchen-sink/scripts/agent-cases.ts` gives the goals to the application's assistant, with a real model |
 
 ## What to look at
 
@@ -330,6 +330,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.collections`](../fragments/org.statewalker.collections) | F2 |
 | [`org.statewalker.compare`](../fragments/org.statewalker.compare) | D1, M2, K1 |
 | [`org.statewalker.deploy`](../fragments/org.statewalker.deploy) | M3 |
+| [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |

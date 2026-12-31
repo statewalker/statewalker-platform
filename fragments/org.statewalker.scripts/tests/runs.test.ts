@@ -253,9 +253,26 @@ inWorkerd("the length of a log and how long runs are kept are settings", async (
   }
 });
 
+inWorkerd("a script runs as its file is now, whether or not it was built yet", async () => {
+  const { write, on } = await start({ "a.ts": "export default () => 1;\n" });
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ state: "ok", answer: "1" });
+  await write("a.ts", "export default () => 2;\n");
+  await write("b.ts", "export default () => 'new';\n");
+  const run = await on.runScript({ file: "a.ts" });
+  expect(run).toMatchObject({ state: "ok", answer: "2" });
+  expect(run).not.toHaveProperty("outdated");
+  expect(await on.runScript({ file: "b.ts" })).toMatchObject({ answer: '"new"' });
+  // what does not build: the last version that did, and the answer says so
+  await write("a.ts", "export default () => {;\n");
+  expect(await on.runScript({ file: "a.ts" })).toMatchObject({ answer: "2", outdated: true });
+});
+
 inWorkerd("who may run, and what is refused", async () => {
   const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
+  // the version put in use by hand is never built for a run
+  await on.setDeploy({ deploy: "hand" });
   await expect(on.runScript({ file: "a.ts" })).rejects.toMatchObject({ code: "not-built" });
+  await on.setDeploy({ deploy: "save" });
   await make();
   await expect(on.runScript({ file: "b.ts" })).rejects.toMatchObject({ code: "no-script" });
   await expect(on.runScript({ project: "none", file: "a.ts" })).rejects.toMatchObject({

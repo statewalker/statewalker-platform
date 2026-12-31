@@ -26,6 +26,7 @@ export const METHODS = {
       "describe",
       "commands",
       "tools",
+      "instructions",
       "tool",
       "httpCommand",
       "httpRoute",

@@ -134,6 +134,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 `POST mcp` speaks [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). The commands exposed to `"mcp"` are its tools.
 
 - It answers `server/discover`, `tools/list` and `tools/call`. There is no session and no `initialize`: a client of an older version is told which version to use.
+- `server/discover` carries the runtime's `instructions` for agents, when its application has a gate for them (the assistant's).
 - Every request carries the protocol version and the client's capabilities in `_meta`, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, which must agree with the body.
 - The server presents itself as the application: its id, title and version.
 - A tool has the command's title and its output schema. A result that is not an object is wrapped as `{ "result": … }`.

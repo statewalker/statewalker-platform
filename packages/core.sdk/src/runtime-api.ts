@@ -285,8 +285,11 @@ export type ResourceAccess = "hidden" | CommandAccess;
  * read-only ones never written. */
 export interface AccessApi {
   /** The caller's rules compiled once: what they may do at a URI (a view URI is its resource's).
-   * Throws a 401 without a caller, a 403 for one who is not a member. */
-  of(options: CallerOptions): (uri: string) => ResourceAccess;
+   * Throws a 401 without a caller, a 403 for one who is not a member. With `defaults: false`, by
+   * the owner's rules alone, without the fragments' default ones: for the fragment whose default
+   * hides something, to tell by its own commands a part of what the owner has not hidden. The
+   * defaults hold all the same for an agent held to chosen files. */
+  of(options: CallerOptions & { defaults?: false }): (uri: string) => ResourceAccess;
   /** A member's rules as `of` compiles a caller's, for the member `RuntimeApi.member` gives
    * (their level and teams now): what code acting for a member without their call (a view of
    * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
@@ -474,6 +477,9 @@ export interface AgentGateApi {
     command: { id: string; access: CommandAccess },
     args: unknown,
   ): Promise<void>;
+  /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
+   * an MCP client gets it with the server's name (`server/discover`). */
+  instructions?(scope: CommandScope): Promise<string>;
 }
 
 export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");

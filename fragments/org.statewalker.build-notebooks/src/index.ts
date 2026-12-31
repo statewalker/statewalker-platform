@@ -3,12 +3,14 @@
 // (`builders`) or it has its nature (a `notebooks` folder). Its engines' state is in its own
 // instance; its server part is the package's `./server` entry (the host pairs the halves).
 
-import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { adapter, command, defineFragment, provide } from "@statewalker/core.sdk";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
 import { Nature } from "@statewalker/system.files/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { ID, type NotebooksServerApi, State } from "./api.js";
+import { ID, type NotebooksServerApi, ReadGuide, State } from "./api.js";
+import { GUIDE, INSTRUCTIONS } from "./guide.js";
 import { notebooksHelp } from "./help.js";
 import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
@@ -17,7 +19,7 @@ import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "6" };
+const BUILDER = { id: ID, title: "Notebooks", version: "7" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -52,6 +54,12 @@ export default defineFragment({
       provide(ProjectTemplate, { level: "workspace", create: () => template }),
     ),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => notebooksHelp }) }),
+    // where agents work: how they come to write notebooks
+    command(ReadGuide, async () => ({ guide: GUIDE })),
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "notebooks", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+    }),
     provide(Nature, {
       level: "workspace",
       facts: NATURE,

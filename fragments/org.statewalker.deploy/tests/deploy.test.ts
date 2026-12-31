@@ -195,15 +195,21 @@ inWorkerd("who deploys, and what is left out", async () => {
   await app.call("setRules", [{ path: `${SITE}/secret.md`, mode: "hidden", user: "bob" }]);
   await expect(app.runAs("bob", `${ID}/deploy`, { project: SITE })).rejects.toThrow();
   const agent = asAgent(await app.host.login("alice"), "assistant");
-  const byAgent = await app.host.fetch(
-    new Request("http://local/api/runtime/run", {
-      method: "POST",
-      headers: { authorization: `Bearer ${agent}` },
-      body: JSON.stringify({ name: app.runtime, args: [`${ID}/deploy`, {}] }),
-    }),
-  );
-  expect(byAgent.status).toBe(403);
-  await on.deploy({});
+  const byAgent = async (command: string, args: object) => {
+    const answer = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent}` },
+        body: JSON.stringify({ name: app.runtime, args: [`${ID}/${command}`, args] }),
+      }),
+    );
+    return answer.status;
+  };
+  // an agent deploys (its person is asked before, by the assistant's policy), and never removes
+  expect(await byAgent("deploy", {})).toBe(200);
+  expect(await byAgent("use-release", { deployment: "tools", release: "1" })).toBe(200);
+  for (const command of ["remove", "export"])
+    expect(await byAgent(command, { deployment: "tools" }), command).toBe(403);
   for (const path of ["secret.md", ".env", "node_modules/x/index.js"])
     await expect(app.run(ReadFile, { uri: `${LIVE}/${path}` }), path).rejects.toThrow();
   await expect(

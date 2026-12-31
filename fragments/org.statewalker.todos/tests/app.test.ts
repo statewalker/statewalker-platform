@@ -6,7 +6,15 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
-import { AddTodo, ClearTodos, ListTodos, MAX_TEXT, ShowTodos, TODOS_VIEW } from "../src/api.js";
+import {
+  AddTodo,
+  ClearTodos,
+  FinishTodo,
+  ListTodos,
+  MAX_TEXT,
+  ShowTodos,
+  TODOS_VIEW,
+} from "../src/api.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const todos = await fragmentPackage(new URL("..", import.meta.url));
@@ -33,17 +41,36 @@ test("a blank or too long todo is refused, and says why", async () => {
   app.sleep();
 });
 
-test("agents list and add todos, never clear them", async () => {
+test("a todo is finished by its text, put back, and one that is not there is refused", async () => {
+  const app = await todosApp();
+  for (const text of ["milk", "bread"]) await app.run(AddTodo, { text });
+  expect(await app.run(FinishTodo, { text: "milk" })).toEqual({ items: ["bread"], done: ["milk"] });
+  app.sleep();
+  expect(await app.run(ListTodos)).toEqual({ items: ["bread"], done: ["milk"] });
+  await expect(app.run(FinishTodo, { text: "milk" })).rejects.toMatchObject({
+    code: "no-such-todo",
+    message: 'The list has no todo "milk"',
+  });
+  expect(await app.run(FinishTodo, { text: "milk", done: false })).toEqual({
+    items: ["bread", "milk"],
+  });
+  await app.run(FinishTodo, { text: "bread" });
+  expect(await app.run(ClearTodos)).toEqual({ items: [] });
+  app.sleep();
+});
+
+test("agents list, add and finish todos, never clear them", async () => {
   const app = await todosApp();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.startsWith("org_statewalker_todos__")).sort()).toEqual([
     "org_statewalker_todos__add",
+    "org_statewalker_todos__finish",
     "org_statewalker_todos__list",
   ]);
   app.sleep();
 });
 
-test("the Todos view adds the text typed, follows another caller's add, and clears", async () => {
+test("the Todos view adds the text typed, follows another caller's add, finishes, and clears", async () => {
   const app = await todosApp();
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await app.run(ShowTodos);
@@ -54,6 +81,14 @@ test("the Todos view adds the text typed, follows another caller's add, and clea
   await tab.until(() => tab.model(surfaceId).items?.length === 1);
   expect(tab.model(surfaceId).items).toEqual(["eggs"]);
   await app.run(AddTodo, { text: "jam" });
+  await tab.until(() => tab.model(surfaceId).items.length === 2);
+  // each row's button: the first todo is done, then not done after all
+  const [eggs] = tab.model(surfaceId).rows;
+  await tab.act(surfaceId, "finish", { text: eggs.text, done: eggs.done });
+  await tab.until(() => tab.model(surfaceId).items.length === 1);
+  const finished = tab.model(surfaceId).rows[1];
+  expect(finished).toMatchObject({ text: "eggs", shown: "✓ eggs", label: "Not done", done: false });
+  await tab.act(surfaceId, "finish", { text: finished.text, done: finished.done });
   await tab.until(() => tab.model(surfaceId).items.length === 2);
   await tab.act(surfaceId, "clear");
   await tab.until(() => tab.model(surfaceId).items.length === 0);

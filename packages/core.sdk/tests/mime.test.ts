@@ -32,6 +32,8 @@ describe("a resource's MIME type", () => {
     ["a.gif", "image/gif"],
     ["a.webp", "image/webp"],
     ["a.pdf", "application/pdf"],
+    ["a.csv", "text/csv"],
+    ["a.tsv", "text/tab-separated-values"],
   ])("%s is %s", (path, mime) => expect(mimeOf(path)).toBe(mime));
 
   test("the extension's case does not matter", () => {
