@@ -98,6 +98,7 @@ export const views = () => [
         edit: await ctx.t("view.edit", "Change"),
         again: await ctx.t("view.again", "Refresh"),
         loading: await ctx.t("view.loading", "Loading…"),
+        summary: await ctx.t("view.summary", "Summary, written by the model"),
         documents: await ctx.t("view.documents", "Documents: {count}"),
         empty: await ctx.t("view.empty", "It takes no document that you may read."),
         partial: await ctx.t("view.partial", "It has more documents than are listed here."),

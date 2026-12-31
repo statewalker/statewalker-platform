@@ -14,6 +14,9 @@ export const HOST_RUNS = [
   { app: "assistant", host: "browser" },
   { app: "chat", host: "browser" },
   { app: "research", host: "browser" },
+  // every fragment together, on the host of its server installation and in a tab
+  { app: "kitchen-sink", host: "cellb" },
+  { app: "kitchen-sink", host: "browser" },
   { app: "notes", host: "node" },
   { app: "notes", host: "workerd" },
   { app: "notes", host: "cellb" },

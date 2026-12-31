@@ -238,6 +238,7 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
     const answer = await use(scope, Workbench).ask({
       // the call runs as the turn's user: only they answer, not whoever else is connected
       ...(by ? { answeredBy: by } : {}),
+      interrupts: true,
       title,
       ...shown(message),
       choices: [
@@ -365,6 +366,7 @@ async function ask(
   try {
     answer = await use(scope, Workbench).ask({
       ...(by ? { answeredBy: by } : {}),
+      interrupts: true,
       title,
       ...(own ? shown(message) : { message }),
       choices: [

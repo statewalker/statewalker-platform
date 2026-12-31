@@ -61,11 +61,12 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { nameOf } from "@statewalker/core.sdk";
-import type {
-  DocumentOutline,
-  EditorTool,
-  GoToPlace,
-  InstanceState,
+import {
+  type DocumentOutline,
+  type EditorTool,
+  type GoToPlace,
+  type InstanceState,
+  textEdits,
 } from "@statewalker/core.sdk/client";
 import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
@@ -329,7 +330,8 @@ const remote = Annotation.define<boolean>();
 
 export interface CodeEditor {
   readonly view: EditorView;
-  /** The text from elsewhere: applied as the smallest change, not reported to `onChange`. */
+  /** The text from elsewhere: applied as the smallest changes, not reported to `onChange`, and
+   * not taken back by this editor's Undo. */
   setText(text: string): void;
   /** The file's base version may have moved: it is asked for again. */
   rebase(): void;
@@ -619,17 +621,15 @@ export function createCodeEditor(
       // `\r` and its `\n`, which the editor would read as one more line.
       const next = text.replace(/\r\n?/g, "\n");
       if (next === now) return;
-      let from = 0;
-      while (from < now.length && from < next.length && now[from] === next[from]) from++;
-      let a = now.length;
-      let b = next.length;
-      while (a > from && b > from && now[a - 1] === next[b - 1]) {
-        a--;
-        b--;
-      }
+      // each place apart, so the cursor stays between two of them; never undone here: it is
+      // someone else's (#915)
       view.dispatch({
-        changes: { from, to: a, insert: next.slice(from, b) },
-        annotations: [remote.of(true), Transaction.remote.of(true)],
+        changes: textEdits(now, next),
+        annotations: [
+          remote.of(true),
+          Transaction.remote.of(true),
+          Transaction.addToHistory.of(false),
+        ],
       });
       const back = pending && options.state ? cursorFor(view.state, options.state) : undefined;
       pending = false;

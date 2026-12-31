@@ -17,6 +17,7 @@ import type {
   EditorTool,
   GoToPlace,
   InstanceContext,
+  WriteAnswer,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, FragmentScope, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -45,6 +46,13 @@ import { ClosedView, Embed, Slot } from "./view-slot.js";
 import { instanceState } from "./view-states.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
+
+/** The value at `path` ("/text") of a surface's data model. */
+const valueAt = (model: unknown, path: string) =>
+  path
+    .split("/")
+    .filter(Boolean)
+    .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], model);
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -167,7 +175,13 @@ function domComponent(
     const instance = useMemo(
       () => ({
         ...context,
-        write: (prop: string, value: unknown) => void latest.current.write(prop, value),
+        write: (prop: string, value: unknown) =>
+          latest.current.write(prop, value) as Promise<WriteAnswer> | undefined,
+        server: (prop: string) => {
+          const { client, surfaceId, pathOf } = latest.current;
+          const path = pathOf(prop);
+          return path === undefined ? undefined : valueAt(client.serverModel(surfaceId), path);
+        },
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
         open: (uri: string, options: { newTab?: boolean; place?: DocumentPlace } = {}) =>

@@ -131,7 +131,12 @@ test("a note changed elsewhere, whatever ends its lines: a box still ticks its o
     expect(box("Oat milk")).not.toBeNull();
     box("Bread").click();
     vi.advanceTimersByTime(500);
-    expect(write).toHaveBeenLastCalledWith("text", "# Shopping\n\n- [ ] Oat milk\n- [x] Bread");
+    // saved with the line ends it had (a lone return is nobody's any more)
+    const eol = end === "\r\n" ? end : "\n";
+    expect(write).toHaveBeenLastCalledWith(
+      "text",
+      ["# Shopping", "", "- [ ] Oat milk", "- [x] Bread"].join(eol),
+    );
     editor.dispose();
     document.body.innerHTML = "";
   }

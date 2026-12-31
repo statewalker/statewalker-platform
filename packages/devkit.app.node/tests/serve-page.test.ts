@@ -15,10 +15,13 @@ afterEach(() => {
   for (const s of closing.splice(0)) s.close();
 });
 
-async function app(connect?: Parameters<typeof servePage>[0]["connect"]) {
+async function app(
+  connect?: Parameters<typeof servePage>[0]["connect"],
+  more: Partial<Parameters<typeof servePage>[0]> = {},
+) {
   const root = mkdtempSync(join(tmpdir(), "serve-page-"));
   mkdirSync(join(root, "web/build"), { recursive: true });
-  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><head><title>t</title></head>");
   writeFileSync(join(root, "web/build/app.js"), "export {}");
   writeFileSync(join(root, "secret.txt"), "not served");
   const seen: string[] = [];
@@ -30,6 +33,7 @@ async function app(connect?: Parameters<typeof servePage>[0]["connect"]) {
       return Response.json({ ok: true });
     },
     ...(connect ? { connect } : {}),
+    ...more,
   });
   closing.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -59,6 +63,25 @@ test("the origins untrusted code runs on get files under a policy, and no API or
   expect((await at("/api/x", "SBX-0123456789abcdef.localhost.:80")).status).toBe(404);
   expect(seen).toEqual([]);
   expect((await at("/api/x", "localhost")).status).toBe(200);
+});
+
+test("on a domain of its own for sessions, their shell, and the page told where they are", async () => {
+  const shell = mkdtempSync(join(tmpdir(), "serve-shell-"));
+  writeFileSync(join(shell, "relay.html"), "the shell");
+  writeFileSync(join(shell, "index.html"), "the fallback");
+  const { base, seen } = await app(undefined, {
+    hosts: [{ match: /^ps-[a-z0-9-]+\.localhost$/, root: shell }],
+    sessionZone: "s.example.org",
+  });
+  const at = (host: string, path: string) => get(Number(new URL(base).port), host, path);
+  expect((await at("abc.s.example.org", "/relay.html")).body).toBe("the shell");
+  // its API is not there, nor on a name below another
+  expect((await at("abc.s.example.org", "/api/x")).body).toBe("the fallback");
+  expect((await at("a.b.s.example.org", "/api/x")).status).toBe(404);
+  expect(seen).toEqual([]);
+  const meta = '<meta name="peershare-session-origin" content="https://{name}.s.example.org">';
+  expect((await at("example.org", "/")).body).toContain(meta);
+  expect((await at("example.org", "/index.html")).body).toContain(meta);
 });
 
 test("nothing outside web/, however the path is spelled", async () => {
@@ -275,18 +298,21 @@ test("an application's hosting needs: COOP and COEP on the page, COEP and CORP o
 
 /** A GET with its own Host header (fetch does not let one set it). */
 function get(port: number, host: string, path: string) {
-  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined> }>(
-    (resolve, reject) => {
-      import("node:http").then(({ request }) =>
-        request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
-          res.resume();
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
-        })
-          .on("error", reject)
-          .end(),
-      );
-    },
-  );
+  return new Promise<{
+    status: number;
+    headers: Record<string, string | string[] | undefined>;
+    body: string;
+  }>((resolve, reject) => {
+    import("node:http").then(({ request }) =>
+      request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+      })
+        .on("error", reject)
+        .end(),
+    );
+  });
 }
 
 test("with no host fetch (the runtime in the tab), the page without ?host= goes to ?host=browser", async () => {
