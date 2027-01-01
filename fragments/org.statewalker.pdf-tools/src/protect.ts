@@ -7,14 +7,15 @@ import {
   PDFArray,
   PDFCatalog,
   PDFDict,
+  PDFHeader,
   PDFHexString,
   PDFInvalidObject,
   PDFName,
   type PDFObject,
   PDFPageLeaf,
   PDFPageTree,
-  PDFRawStream,
   PDFStream,
+  PDFStreamWriter,
   PDFString,
 } from "@cantoo/pdf-lib";
 import { Refused, type Task } from "./job.js";
@@ -34,10 +35,6 @@ export async function protect(
 
   // PDF/A, which the metadata may claim, allows no password: the library would refuse
   const metadata = catalog.get(name("Metadata"));
-  const says = context.lookup(metadata);
-  const claims = says instanceof PDFRawStream && source.unpacked(says)?.includes("pdfaid");
-  // of an old kind of it the library puts no object into a stream
-  const useObjectStreams = !claims;
   catalog.delete(name("Metadata"));
   document.encrypt({
     algorithm: "AES-256",
@@ -61,11 +58,11 @@ export async function protect(
     if (ref === context.trailerInfo.Encrypt) continue;
     // the library would write it as it is
     if (object instanceof PDFInvalidObject) throw new Refused("damaged");
-    const signature =
-      object instanceof PDFDict && context.lookup(object.get(name("Type"))) === name("Sig");
+    // what is signed is not encrypted where it stands alone, as readers have it, and would tell who
+    // signed: without its type, which it may leave out, it goes into a stream as the others do
+    if (object instanceof PDFDict && context.lookup(object.get(name("Type"))) === name("Sig"))
+      object.delete(name("Type"));
     const alone =
-      !useObjectStreams ||
-      signature ||
       object instanceof PDFStream ||
       object instanceof PDFCatalog ||
       object instanceof PDFPageTree ||
@@ -77,12 +74,10 @@ export async function protect(
     const its = hide(object, hidden);
     if (its !== object) context.assign(ref, its);
   }
-  return document.save({
-    useObjectStreams,
-    addDefaultPage: false,
-    updateFieldAppearances: false,
-    objectsPerTick: Number.POSITIVE_INFINITY,
-  });
+  // not by `save`, which puts nothing into streams for an old PDF/A; no protected file is one
+  if (/^1\.[0-4]$/.test(context.header.getVersionString()))
+    context.header = PDFHeader.forVersion(1, 7);
+  return PDFStreamWriter.forContext(context, Number.POSITIVE_INFINITY).serializeToBuffer();
 }
 
 /** The object, each text in it encrypted. */

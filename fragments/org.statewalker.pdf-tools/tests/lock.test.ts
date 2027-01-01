@@ -1,7 +1,8 @@
-// What a protected PDF gives away; and the commands on a PDF's password, where the application ships PDFium (on Node): what the person
-// is asked, what the new file lets others do, and that the password is kept and said nowhere.
+// What a protected PDF gives away; and the commands on a PDF's password, where the application ships
+// PDFium (on Node): what the person is asked, what the new file lets others do, and that the password
+// is kept and said nowhere.
 
-import { PDFDocument, PDFRawStream, PDFString } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFHexString, PDFRawStream, PDFString } from "@cantoo/pdf-lib";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { getResolvedPDFJS } from "unpdf";
@@ -174,6 +175,7 @@ test.skipIf(IN_WORKERD)(
 
 /** What a PDF may say beside its pages: each in a place of its own. */
 const SAID = ["TITLE", "XMP", "LANGUAGE", "NOTE", "SIGNER", "FILE"].map((word) => `SAID-${word}`);
+const SIGNED = "SAID-CERTIFICATE";
 const talking = (claim = "") =>
   pdf("SAID-TEXT", 1, (d, [page]) => {
     const { context } = d;
@@ -187,7 +189,12 @@ const talking = (claim = "") =>
       name("Annots"),
       context.obj([{ ...note, Contents: PDFString.of(SAID[3] as string) }]),
     );
-    const signature = context.obj({ Type: "Sig", Name: PDFString.of(SAID[4] as string) });
+    const signature = context.obj({
+      Type: "Sig",
+      Name: PDFString.of(SAID[4] as string),
+      Contents: PDFHexString.of(hex(SIGNED)),
+      ByteRange: [0, 1, 2, 3],
+    });
     d.catalog.set(name("Perms"), context.obj({ DocMDP: context.register(signature) }));
     const file = context.stream("x", { Params: { CheckSum: PDFString.of(SAID[5] as string) } });
     d.catalog.set(name("AF"), context.obj([context.register(file)]));
@@ -216,7 +223,7 @@ const insideWith = async (bytes: Uint8Array) =>
     .join();
 
 test("all that a protected PDF says is encrypted, and is there for who has the password", async () => {
-  // an old PDF/A has its objects written in another way
+  // pdf-lib would write the objects of an old PDF/A in another way
   for (const claim of ["", '<pdfaid:part xmlns:pdfaid="x">1</pdfaid:part>']) {
     const bytes = await locked(await talking(claim));
     const raw = Buffer.from(bytes).toString("latin1");
@@ -234,6 +241,19 @@ test("all that a protected PDF says is encrypted, and is there for who has the p
     for (const word of [SAID[1], SAID[4], SAID[5]] as string[])
       expect(all.includes(word) || all.toUpperCase().includes(hex(word)), word).toBe(true);
   }
+});
+
+test.skipIf(IN_WORKERD)("a signature is the same once the password is taken off", async () => {
+  const { createRequire } = await import("node:module");
+  const { readFile } = await import("node:fs/promises");
+  const { unlock } = await import("../src/unlock.js");
+  const wasm = createRequire(import.meta.url).resolve("@embedpdf/pdfium/pdfium.wasm");
+  let plain: Uint8Array | undefined;
+  const pdfium = await WebAssembly.compile(await readFile(wasm));
+  await unlock(await locked(await talking()), "pw", LIMITS, pdfium, async ({ bytes }) => {
+    plain = bytes;
+  });
+  expect((await insideWith(plain as Uint8Array)).toUpperCase()).toContain(hex(SIGNED));
 });
 
 test("the keys are no matter of the time, nor of the file", async () => {
