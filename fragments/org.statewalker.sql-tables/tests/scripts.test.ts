@@ -168,6 +168,8 @@ inWorkerd(
     const { surfaceId } = await app.run(OpenSql, { file: database });
     const tab = new Subscriber("alice", await app.connect("alice"));
     await tab.until(() => tab.model(surfaceId)?.uri);
+    // the changes before have been told: those of the scripts are then told late, as on a busy host
+    await new Promise((done) => setTimeout(done, 1500));
     const { rev } = tab.model(surfaceId);
     await app.run(ListTables, { files: [database] });
     expect(await runs(app)).toBe(2);
@@ -258,6 +260,30 @@ inWorkerd(
     expect(tab.model(surfaceId).rev).toBe(rev);
     await ask();
     expect(await runs(app)).toBe(1);
+  },
+);
+
+inWorkerd(
+  "a file that a command was told to write and left alone still makes the data old",
+  async () => {
+    const { app, write, make } = await lab();
+    await write(
+      "data/seen.csv.ts",
+      `export default async (_, { call, files }) => {
+  // refused: the file is there
+  await call("${SaveAnswer.id}", { files: ["${script}"], sql: "select 1", to: "${uri("lab/data/cities.csv")}" }).catch(() => {});
+  return files.read("data/cities.csv");
+};
+`,
+    );
+    await make();
+    await app.run(SetGrant, { project: "lab", commands: [SaveAnswer.id] });
+    const files = [uri("lab/data/seen.csv.ts")];
+    const count = async () =>
+      (await app.run(QuerySql, { files, sql: "select count(*) from seen" })).rows[0]?.[0];
+    expect(await count()).toBe(4);
+    await write("data/cities.csv", `${CITIES}Rome,Italy,5\n`);
+    await vi.waitFor(async () => expect(await count()).toBe(5), WAIT);
   },
 );
 
