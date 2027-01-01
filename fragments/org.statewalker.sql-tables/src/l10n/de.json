@@ -25,6 +25,7 @@
   "error.not-a-database": "{file} ist keine Datenbank aus Dateien: {reason}",
   "error.not-a-table": "{file} ist keine Tabelle: Dateien .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather und .xlsx sind es",
   "error.not-found": "Es gibt keine Datei {file}",
+  "error.not-made": "Das Skript {file} hat seine Daten nicht erzeugt: {reason}",
   "error.not-saved-so": "{file} ist weder .csv noch .parquet, als die eine Antwort gespeichert wird",
   "error.old-excel": "{file} ist eine alte Excel-Datei (.xls) oder eine geschützte: Speichern Sie sie in Excel als .xlsx, ohne Kennwort",
   "error.sql": "{message}",
@@ -33,7 +34,7 @@
   "error.too-many": "Eine Datenbank hat höchstens {most} Tabellen",
   "error.unreadable": "Die Datei kann nicht als Tabelle gelesen werden: {reason}",
   "help.sql.keywords": "sql, duckdb, abfrage, tabelle, csv, parquet, excel, blatt, verbund",
-  "help.sql.text": "**Mit SQL abfragen** im Menü einer CSV-, TSV-, Parquet-, JSON-, Arrow- oder Excel-Datei (.xlsx) öffnet sie als Tabellen. Eine Datei ist eine Tabelle, die so heißt wie die Datei; eine Excel-Datei hat eine für jedes ihrer Blätter, die so heißt wie das Blatt.\n\nNeben dem Editor stehen die Tabellen mit ihren Spalten. Schreiben Sie eine Abfrage und drücken Sie **Ausführen** oder Strg+Eingabe; der Editor ergänzt Tabellen, Spalten und Funktionen beim Tippen und mit Strg+Leertaste. Ein Name aus mehreren Wörtern steht in doppelten Anführungszeichen: `select * from \"Budget 2026\"`. Das SQL ist das von DuckDB.\n\n**Mehrere Dateien** fragen Sie zusammen ab, wenn Sie sie markieren und **Neue SQL-Datenbank aus diesen Dateien** wählen, oder mit **Datei hinzufügen…** unter den Tabellen. Die Datenbank ist eine kleine Datei, die ihre Tabellen nennt: Das Menü einer Tabelle benennt sie um oder entfernt sie. Die Dateien bleiben, wo sie sind; ändern sie sich, ändern sich die Tabellen, und verschobene Dateien behalten ihre Tabellen.\n\nDie Zeilen stehen darunter, höchstens 10.000: Die Zeile darüber sagt, wenn es mehr gibt. **Stopp** beendet eine Abfrage, die zu lange dauert. **Diagramm** zeichnet die Zeilen über ihrer ersten Spalte. **Speichern unter…** schreibt alle Zeilen als CSV- oder Parquet-Datei oder die Abfrage als .sql-Datei. Eine .sql-Datei öffnet sich ebenfalls mit **Mit SQL abfragen** und fragt die Datenbank ihres Ordners ab, sonst die Datendateien daneben.\n\nHat ein Blatt einen Titel oder Notizen über seiner Tabelle, wird die Tabelle von selbst gefunden. Wird sie falsch gefunden, schreiben Sie ihre Zellen neben **Zellen** unter dem Namen des Blatts, zum Beispiel A3:F120.\n\nEine Abfrage liest nur, und nur diese Dateien: Sie kann sie nicht ändern und weder eine andere Datei noch eine Adresse erreichen.\n\nAlte Excel-Dateien (.xls) und geschützte werden nicht gelesen: Speichern Sie sie in Excel als .xlsx, ohne Kennwort.",
+  "help.sql.text": "**Mit SQL abfragen** im Menü einer CSV-, TSV-, Parquet-, JSON-, Arrow- oder Excel-Datei (.xlsx) öffnet sie als Tabellen. Eine Datei ist eine Tabelle, die so heißt wie die Datei; eine Excel-Datei hat eine für jedes ihrer Blätter, die so heißt wie das Blatt.\n\nNeben dem Editor stehen die Tabellen mit ihren Spalten. Schreiben Sie eine Abfrage und drücken Sie **Ausführen** oder Strg+Eingabe; der Editor ergänzt Tabellen, Spalten und Funktionen beim Tippen und mit Strg+Leertaste. Ein Name aus mehreren Wörtern steht in doppelten Anführungszeichen: `select * from \"Budget 2026\"`. Das SQL ist das von DuckDB.\n\n**Mehrere Dateien** fragen Sie zusammen ab, wenn Sie sie markieren und **Neue SQL-Datenbank aus diesen Dateien** wählen, oder mit **Datei hinzufügen…** unter den Tabellen. Die Datenbank ist eine kleine Datei, die ihre Tabellen nennt: Das Menü einer Tabelle benennt sie um oder entfernt sie. Die Dateien bleiben, wo sie sind; ändern sie sich, ändern sich die Tabellen, und verschobene Dateien behalten ihre Tabellen.\n\n**Daten eines Skripts** sind eine Tabelle wie eine Datei: `data/wetter.json.ts` ist die Tabelle „wetter“. Die Ansicht sagt, wann sie erzeugt wurden, und **Neu erzeugen** lässt das Skript noch einmal laufen. Ändert sich das Skript oder eine Datei, die es gelesen hat, werden sie von selbst neu erzeugt.\n\nDie Zeilen stehen darunter, höchstens 10.000: Die Zeile darüber sagt, wenn es mehr gibt. **Stopp** beendet eine Abfrage, die zu lange dauert. **Diagramm** zeichnet die Zeilen über ihrer ersten Spalte. **Speichern unter…** schreibt alle Zeilen als CSV- oder Parquet-Datei oder die Abfrage als .sql-Datei. Eine .sql-Datei öffnet sich ebenfalls mit **Mit SQL abfragen** und fragt die Datenbank ihres Ordners ab, sonst die Datendateien daneben.\n\nHat ein Blatt einen Titel oder Notizen über seiner Tabelle, wird die Tabelle von selbst gefunden. Wird sie falsch gefunden, schreiben Sie ihre Zellen neben **Zellen** unter dem Namen des Blatts, zum Beispiel A3:F120.\n\n**Der Assistent** fragt sie ebenfalls ab. Fragen Sie ihn mit Ihren eigenen Worten: „Welche Stadt hat im März am meisten verkauft?“ Er findet die Dateien, antwortet und zeigt die Abfrage mit ihren Zeilen, damit Sie sie prüfen können. Ein Gespräch über ausgewählte Dokumente fragt nur diese Dateien ab. Auch die Skripte eines Projekts können es, auch nach einem Zeitplan, sobald ein Administrator ihnen den Befehl `org.statewalker.sql-tables/query` erlaubt.\n\nEine Abfrage liest nur, und nur diese Dateien: Sie kann sie nicht ändern und weder eine andere Datei noch eine Adresse erreichen.\n\nAlte Excel-Dateien (.xls) und geschützte werden nicht gelesen: Speichern Sie sie in Excel als .xlsx, ohne Kennwort.",
   "help.sql.title": "Datendateien mit SQL abfragen",
   "query.changed": "Die Datei wurde anderswo geändert, und Ihre Änderungen sind noch nicht gespeichert.",
   "query.memory": "Sie braucht mehr Speicher, als da ist.",
@@ -64,6 +65,11 @@
   "tables.failed": "Die Datenbank konnte nicht geändert werden: {reason}",
   "tables.find": "Datendatei suchen",
   "tables.gone": "Die Datei hat dieses Blatt nicht mehr.",
+  "tables.made": "Von einem Skript erzeugt: {time}",
+  "tables.made.again": "Neu erzeugen",
+  "tables.made.failed": "Dies sind die Daten davor, denn das Skript ist seitdem gescheitert: {reason}",
+  "tables.made.making": "Wird erzeugt…",
+  "tables.made.none": "Das Skript hat seine Daten nicht erzeugt: {reason}",
   "tables.missing": "Die Datei ist nicht da, oder Sie dürfen sie nicht lesen: {file}",
   "tables.more": "Mehr zu {name}",
   "tables.name": "Name",
@@ -82,5 +88,6 @@
   "view.nofiles": "Neben dieser Abfrage liegen keine Datendateien.",
   "view.reading": "Die Dateien werden gelesen…",
   "view.title": "SQL: {name}",
-  "view.unread": "Die Datei konnte nicht gelesen werden."
+  "view.unread": "Die Datei konnte nicht gelesen werden.",
+  "views.query-result": "Dateien mit SQL abfragen"
 }

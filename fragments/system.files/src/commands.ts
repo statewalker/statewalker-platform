@@ -15,7 +15,7 @@ import {
   toBase64,
 } from "@statewalker/core.sdk";
 import { CallPreview } from "@statewalker/system.workbench/api";
-import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
+import { tryReadFile } from "@statewalker/webrun-files";
 import {
   EditFile,
   type Entry,
@@ -36,6 +36,8 @@ import { unreadableReason } from "./content/document.js";
 import { asCall, changedLines, changeLines, inTurn, same } from "./documents.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
+import { projectPaths } from "./project-paths.js";
+import { copyOf } from "./storages.js";
 
 /** A text file as `edits` would leave it, for whoever may write it, and what changes in it. */
 async function replaced(
@@ -79,40 +81,6 @@ function plainText(bytes: Uint8Array): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** How many files of a project are found at most. */
-const FIND_LIMIT = 10_000;
-/** How many folders are listed at once. */
-const FIND_AT_ONCE = 16;
-
-/** The files under `/`, folder by folder from the outside in, so that a large folder deep down
- * hides no file above it. Dot files and folders are left out, and installed packages. */
-async function filePaths(
-  files: Pick<FilesApi, "list">,
-): Promise<{ paths: string[]; truncated: boolean }> {
-  const paths: string[] = [];
-  let folders = ["/"];
-  while (folders.length) {
-    const inner: string[] = [];
-    for (let i = 0; i < folders.length; i += FIND_AT_ONCE) {
-      const lists = await Promise.all(
-        folders.slice(i, i + FIND_AT_ONCE).map(async (folder) => {
-          const entries: { path: string; kind: string }[] = [];
-          for await (const e of files.list(folder))
-            if (!e.name.startsWith(".") && e.name !== "node_modules") entries.push(e);
-          return entries;
-        }),
-      );
-      for (const { path, kind } of lists.flat()) {
-        if (kind === "directory") inner.push(path);
-        else if (paths.length < FIND_LIMIT) paths.push(path.slice(1));
-        else return { paths, truncated: true };
-      }
-    }
-    folders = inner;
-  }
-  return { paths, truncated: false };
 }
 
 /** A file's size, MIME type and modification time, as an entry has them (none undefined). */
@@ -284,17 +252,7 @@ export const commands = () => [
 
   command(FindFiles, async (ctx) => ({
     projects: await Promise.all(
-      ctx.workspace.storages().map(async ({ root, title }) => {
-        try {
-          // as the caller: what is hidden from them is not listed
-          const found = await filePaths(located(ctx, root).files);
-          return { uri: root, name: title, ...found };
-        } catch (e) {
-          // a storage out of reach (another browser's folder) hides no other project's files
-          console.warn(`${root}: its files are not listed`, e);
-        }
-        return { uri: root, name: title, paths: [], truncated: false };
-      }),
+      (await projectPaths(ctx)).map(async (p) => ({ ...p, ...(await copyOf(ctx, p.uri)) })),
     ),
   })),
 

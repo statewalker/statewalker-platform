@@ -2,7 +2,8 @@
 
 import { type Ctx, fail } from "@statewalker/core.sdk";
 import { addressOf, hrefTo, pathOf } from "@statewalker/system.files/addresses";
-import { FindFiles, ReadFile, StatFile } from "@statewalker/system.files/api";
+import { ReadFile, StatFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
 import { DrawChart, MAX_BYTES, MAX_COLUMNS, MAX_DRAWN, MAX_ROWS } from "./api.js";
 import { type Row, rowsOf } from "./rows.js";
 
@@ -42,7 +43,7 @@ export const namedFrom = (file: string, page: string) =>
 /** The one other file of that name the caller may read, as `page` names it. */
 async function meantBy(ctx: Ctx, uri: string, page: string | undefined) {
   const name = pathIn(uri).split("/").at(-1);
-  const { projects } = await ctx.runtime.run(FindFiles, {});
+  const projects = await projectPaths(ctx);
   const found = new Set(
     projects
       .flatMap((p) => p.paths.map((path) => `${p.uri.replace(/\/$/, "")}/${addressOf(path)}`))

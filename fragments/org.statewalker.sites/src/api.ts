@@ -3,6 +3,7 @@
 // comes from those files, links its source, and is verified before its page is saved.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.sites";
 const { command, adapter, change, key } = declare(ID);
@@ -32,10 +33,6 @@ const Site = s.string({
 });
 const NoSite = s.object({ uri: s.string() }, { description: "{uri} is no site" });
 const ReadOnly = s.object({ uri: s.string() }, { description: "You may not change {uri}" });
-const NoModel = s.object(
-  {},
-  { description: "No model answers: its owner chooses one, and its key, in Settings" },
-);
 const Busy = s.object({ job: s.string() }, { description: "This site is being written already" });
 
 export const PageInfo = s.object({

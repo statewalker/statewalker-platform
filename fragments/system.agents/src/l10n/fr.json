@@ -1,5 +1,5 @@
 {
-  "menus.view.system.agents/show-usage": "Utilisation du modèle",
+  "menus.settings.system.agents/show-usage": "Utilisation du modèle",
   "views.usage": "Utilisation du modèle",
   "settingsGroups.system.agents/model.title": "Modèle des agents",
   "settingsGroups.system.agents/model.description": "Le modèle avec lequel tous les agents répondent ici, et sa clé. Le propriétaire de l’espace de travail le choisit, pour tous.",
@@ -46,5 +46,11 @@
   "help.groups.assistant": "Assistant",
   "help.model.title": "Choisir un modèle et donner sa clé",
   "help.model.text": "L’assistant, le wiki et les rapports répondent avec un seul modèle. Le propriétaire de l’espace de travail le choisit, pour tous.\n\n1. Ouvrez **Fichier › Paramètres…** et choisissez **Modèle des agents**.\n2. Choisissez le fournisseur : l’API Claude, ou un service qui parle le protocole d’OpenAI, y compris un modèle sur votre machine.\n3. Donnez l’adresse et le modèle si le fournisseur les demande. Pour l’API Claude, les deux peuvent rester vides.\n4. Appuyez sur le bouton à côté de la clé et collez celle que le fournisseur vous a donnée. Elle est gardée dans votre coffre, et personne ici ne peut la lire.\n\nLe fournisseur compte en jetons ce que le modèle lit et écrit, et les fait payer. La limite mensuelle arrête les agents quand les jetons d’un mois l’atteignent. La vue de l’utilisation du modèle dit qui en a utilisé combien, et pour quoi.",
-  "help.model.keywords": "clé api, modèle, ia, llm, claude, openai, fournisseur, adresse, jeton, coût, prix, limite"
+  "help.model.keywords": "clé api, modèle, ia, llm, claude, openai, fournisseur, adresse, jeton, coût, prix, limite",
+  "missing.agents": "Aucun modèle ne répond ici : ce serveur n’exécute pas d’agents.",
+  "missing.owner": "Aucun modèle ne répond encore ici : le propriétaire doit le mettre en place.",
+  "missing.key": "Aucun modèle ne répond encore ici : il manque sa clé.",
+  "missing.model": "Aucun modèle ne répond encore ici : aucun n’est choisi.",
+  "missing.setKey": "Définir la clé",
+  "missing.choose": "Choisir un modèle"
 }

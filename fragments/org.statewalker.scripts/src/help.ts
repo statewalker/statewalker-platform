@@ -112,7 +112,9 @@ The members of this workspace open the page, and nobody else: it has no public a
       title: "A script as a data file",
       text: `A script named after a data file makes that file: \`data/weather.json.ts\` makes \`data/weather.json\`. A notebook reads it as any other file, with \`FileAttachment("data/weather.json")\`.
 
-What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.`,
+What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.
+
+A script named \`supplies.action.ts\` is a data action: a form of a page made of queries runs it, with what was entered, to add rows or change them. Afterwards the data that scripts make from the project's database is made again, and the open pages show it.`,
       keywords: ["data loader", "notebook", "json", "csv", "FileAttachment", "refresh"],
       views: [SCRIPTS_TYPE],
       commands: [ShowScripts.id],

@@ -15,8 +15,19 @@ export const TEXTS = {
     "The project is being built. The page shows here once it is; the first build can take a minute or two.",
   "view.nosessions":
     "No session origin here: the page's host serves none, so nothing can be previewed.",
+  "view.elsewhere":
+    "Another window or tab of your browser shows this page. Close it there, then open it here again.",
   "view.path": "Address in the site",
   "view.phone": "Phone width",
+  "view.choose": "Choose elements for the chat",
+  "view.choosing":
+    "Click an element, or go to it with the arrow keys and press Enter. Escape ends.",
+  "view.chosen": "In the chat: {name}",
+  "view.done": "Go to the chat",
+  "view.using": "The assistant uses this page",
+  "view.stop": "Stop",
+  "view.barred": "You stopped the assistant: it no longer uses this page.",
+  "view.allow": "Allow again",
   "view.building": "Building…",
   "view.failed": "The build failed. This is the last build that worked.",
   "view.failed-first": "The build failed: there is nothing to show yet.",

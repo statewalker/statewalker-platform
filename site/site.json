@@ -102,6 +102,10 @@
             {
               "page": "guide/11-look-and-brand",
               "label": "Look and brand"
+            },
+            {
+              "page": "guide/12-one-application",
+              "label": "One application"
             }
           ],
           "collapsed": true
@@ -187,6 +191,7 @@
     "docs/guide/09-testing-and-demos.md": "guide/09-testing-and-demos",
     "docs/guide/10-for-agents.md": "guide/10-for-agents",
     "docs/guide/11-look-and-brand.md": "guide/11-look-and-brand",
+    "docs/guide/12-one-application.md": "guide/12-one-application",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps",
     "docs/reference/README.md": "reference",
@@ -335,6 +340,11 @@
             "link": "/guide/11-look-and-brand/",
             "label": "Look and brand",
             "description": "How an application gets its look: brand, named styles (paper, mono, ember, aurora), dark bars, shapes, the assistant's page, a person's own choice, and what a fragment does to follow them all."
+          },
+          {
+            "link": "/guide/12-one-application/",
+            "label": "One application",
+            "description": "The seven rules that make fragments feel like one product: follow the project, say what is missing, Undo, one search, one icon a view, menus by kind, one name a command; and the checks that keep them."
           }
         ]
       },

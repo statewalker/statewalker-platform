@@ -1,7 +1,7 @@
 {
+  "error.no-model": "{why}",
   "error.busy": "Er wird schon erstellt",
   "error.no-format": "Hier erstellt nichts .{format}-Dateien",
-  "error.no-model": "Kein Modell ist gewählt: Der Eigentümer wählt es in den Einstellungen",
   "error.not-failed": "Dieser Bericht ist nicht unter den fehlgeschlagenen",
   "error.no-recipe": "Kein Rezept {recipe}",
   "error.not-a-report": "{report} ist kein Bericht",
@@ -55,5 +55,8 @@
   "view.remove": "Entfernen",
   "view.unknown": "seine Sammlung ist nicht lesbar",
   "view.xlsx": "Excel-Mappe",
-  "views.reports": "Berichte"
+  "views.reports": "Berichte",
+  "view.delete": "Löschen",
+  "removed": "Bericht gelöscht: {title}",
+  "error.exists": "Es gibt schon eine Datei {report}"
 }

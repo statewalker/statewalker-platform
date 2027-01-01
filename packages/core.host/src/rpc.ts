@@ -142,6 +142,7 @@ export const METHODS = {
       "freeAddress",
       "getSetting",
       "setSetting",
+      "setNamed",
       "vaultHeader",
       "vaultCreate",
       "vaultPut",

@@ -3,7 +3,10 @@
 // data holds only the texts.
 
 import { type Ctx, childUri, viewType } from "@statewalker/core.sdk";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { DocumentEditor } from "@statewalker/system.files/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import { FORMATS, REPORTS_PANEL, REPORTS_TYPE, ReportsChanged } from "./api.js";
 
 const readsOnly = (ctx: Ctx, user: string) => {
@@ -29,12 +32,15 @@ export const views = () => [
       { beside: "system.explorer/explorer", side: "tab" },
       { zone: "side", width: 360 },
     ],
-    on: [ReportsChanged],
-    data: ["reader", "rev", "labels", "formats"],
+    on: [ReportsChanged, ...modelMoves()],
+    data: ["reader", "rev", "labels", "formats", "missing"],
     async load(object, ctx) {
       // another one with each change: the page asks again
       object.data.rev = Number(object.data.rev ?? 0) + 1;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      // told before anything is chosen or typed for nothing
+      object.data.missing =
+        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
       object.data.formats = FORMATS.filter((format) => madeHere(ctx, format));
       object.data.labels = {
         collection: await ctx.t("view.collection", "Collection"),
@@ -53,6 +59,7 @@ export const views = () => [
         stop: await ctx.t("view.stop", "Stop"),
         outdated: await ctx.t("view.outdated", "its documents have changed"),
         unknown: await ctx.t("view.unknown", "its collection can't be read"),
+        delete: await ctx.t("view.delete", "Delete"),
         again: await ctx.t("view.again", "Make again"),
         saveAs: await ctx.t("view.saveAs", "Save as an Office file"),
         docx: await ctx.t("view.docx", "Word document"),
@@ -62,5 +69,11 @@ export const views = () => [
       };
     },
     components: () => [{ id: "root", component: REPORTS_PANEL }],
+    actions: {
+      /** The settings, where the owner chooses the model. */
+      async choose({ ctx }) {
+        await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
+      },
+    },
   }),
 ];

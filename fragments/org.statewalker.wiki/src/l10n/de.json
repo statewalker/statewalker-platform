@@ -27,7 +27,7 @@
   "viewer.none": "Noch kein Wiki: Jeder oberste Ordner eines Projekts ist eines.",
   "viewer.open": "Öffnen",
   "viewer.question": "Die Wikis fragen",
-  "viewer.quoted": "Aus den Wikis zitiert: Kein Modellanbieter ist eingerichtet.",
+  "viewer.quoted": "Aus den Wikis zitiert, nicht beantwortet.",
   "viewer.noSource": "Keine Quelle: Diese Antwort nennt keines Ihrer Dokumente; prüfen Sie sie, bevor Sie sie verwenden. Sie kann nicht gespeichert werden.",
   "viewer.reindex": "Neu indizieren",
   "viewer.report": "Bericht",
@@ -56,5 +56,7 @@
   "viewer.notCovered": "Nicht gelesene Dokumente: {count}. Die Antwort berücksichtigt sie nicht.",
   "viewer.nothing": "Keine Treffer.",
   "views.ask-result": "Antwort der Wikis",
-  "views.search-result": "Suche in den Wikis"
+  "views.search-result": "Suche in den Wikis",
+  "viewer.deleted": "Gespeicherte Antwort gelöscht: {title}",
+  "found.kind": "Gespeicherte Antwort"
 }

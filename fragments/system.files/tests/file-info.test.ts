@@ -56,7 +56,9 @@ const first = defineFragment({
       level: "workspace",
       create: () => ({
         offer: async (uris) =>
-          uris.length === 1 ? [{ title: "One", command: "test.first/one", args: { uri: A } }] : [],
+          uris.length === 1
+            ? [{ title: "One", group: "open", command: "test.first/one", args: { uri: A } }]
+            : [],
       }),
     }),
   ],
@@ -78,7 +80,9 @@ const second = defineFragment({
     }),
     provide(FileActions, {
       level: "workspace",
-      create: () => ({ offer: async () => [{ title: "Any", command: "test.second/any" }] }),
+      create: () => ({
+        offer: async () => [{ title: "Any", group: "about", command: "test.second/any" }],
+      }),
     }),
   ],
 });

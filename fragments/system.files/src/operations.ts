@@ -163,6 +163,8 @@ async function nameFor(
   folder: string | undefined,
   given: string | undefined,
   title: string,
+  /** What the button says it does. */
+  button: string,
   value: string,
   taken: (name: string) => Promise<boolean>,
   /** A new file's: the name typed, with the ending it gets when it has none. */
@@ -202,7 +204,7 @@ async function nameFor(
         },
       ],
       choices: [
-        { id: "ok", label: await ctx.t("dialog.ok", "OK"), variant: "primary" },
+        { id: "ok", label: button, variant: "primary" },
         { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
       ],
     });
@@ -500,6 +502,7 @@ export const operations = () => [
         folder,
         name,
         title,
+        await ctx.t("dialog.create", "Create"),
         await ctx.t("newFile.untitled", "Untitled"),
         takenIn(ctx, folder),
         newFileName,
@@ -520,7 +523,15 @@ export const operations = () => [
     refusing(NewFolder, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFolder.title", "New Folder");
-      const picked = await nameFor(ctx, folder, name, title, "folder", takenIn(ctx, folder));
+      const picked = await nameFor(
+        ctx,
+        folder,
+        name,
+        title,
+        await ctx.t("dialog.create", "Create"),
+        "folder",
+        takenIn(ctx, folder),
+      );
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
@@ -543,6 +554,7 @@ export const operations = () => [
         undefined,
         name,
         title,
+        await ctx.t("dialog.rename", "Rename"),
         from.name,
         async (other) => other !== from.name && (await takenIn(ctx, parentUri(from.uri))(other)),
         undefined,
@@ -552,7 +564,7 @@ export const operations = () => [
             return undefined;
           return ctx.t(
             "rename.ending",
-            'Without its ending "{ending}", this file opens as plain text. Choose OK again to rename it so.',
+            'Without its ending "{ending}", this file opens as plain text. Choose Rename again to rename it so.',
             { ending },
           );
         },

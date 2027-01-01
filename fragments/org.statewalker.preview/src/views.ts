@@ -27,6 +27,7 @@ import {
   outputFolder,
   Pages,
 } from "@statewalker/fragment.build/api";
+import { PointAt } from "@statewalker/fragment.chat/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import {
@@ -40,14 +41,15 @@ import {
   previewView,
   sessionName,
 } from "./api.js";
-import { heard } from "./reading.js";
+import { bar, heard, isBarred, stopped } from "./reading.js";
+import { STEP_TEXTS } from "./steps.js";
 import { TEXTS } from "./texts.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** Every text of the client half, in the interface language. */
 export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
-  const entries = Object.entries(TEXTS);
+  const entries = Object.entries({ ...TEXTS, ...STEP_TEXTS });
   const texts = await Promise.all(entries.map(([k, english]) => ctx.t(k, english)));
   return Object.fromEntries(entries.map(([k], i) => [k, texts[i] as string]));
 }
@@ -169,15 +171,18 @@ export async function dataOf(
   only = "",
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
-  // a file's own page is the output's, whoever answers for the project
-  const page = file ? null : await pageOf(ctx, project);
+  const answers = await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
-  if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
+  if (ctx.caller && (file || !answers))
+    ctx.get(Access).assert(output, "read", { caller: ctx.caller });
   const projects = (await visible(ctx)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await ctx.runtime
     .run(StatFile, { uri: output })
     .catch(() => ({ exists: false }) as const);
+  // a file's own page is the output's, whoever answers for the project: what it asks the project's
+  // scripts is theirs to answer
+  const page = file && !stat.exists ? null : answers;
   return {
     project: project.uri,
     name: project.name,
@@ -360,7 +365,8 @@ export const views = () => {
       title: "Preview",
       icon: "play",
       // the project it stays on, whatever its member works in ("" or none: it follows them)
-      fields: ["pinned"],
+      // and whether they keep agents from using its page
+      fields: ["pinned", "barred"],
       on: [
         BuildsChanged,
         PageChanged,
@@ -388,10 +394,14 @@ export const views = () => {
         "current",
         "error",
         "asked",
+        // whether a chat takes the elements chosen in the page
+        "points",
       ],
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
         object.data.labels = await labelsOf(ctx);
+        if (isBarred(ctx.workspace, object.id)) object.fields.barred = true;
+        object.data.points = !!ctx.workspace.registry.command(PointAt.id);
         // when a build moved on, the panel reads where they stand, as its member; its own reading
         // loads the view too, and moves nothing
         object.data.builds = moved.n;
@@ -402,7 +412,7 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       // a viewer's preview follows them too
-      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin", "told"],
+      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin", "told", "stop"],
       actions: {
         refresh: shows,
         /** Where the builds of the project shown stand, and its page. */
@@ -410,7 +420,7 @@ export const views = () => {
           const { project } = object.data;
           const shown = (await visible(ctx)).find((p) => p.uri === project);
           Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
-            page: fileOf(object) ? null : await pageOf(ctx, shown),
+            page: fileOf(object) && !object.data.built ? null : await pageOf(ctx, shown),
           });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */
@@ -430,6 +440,22 @@ export const views = () => {
         /** What its page shows, for the agent that asked (`ReadPage`). */
         told: async ({ object, input, ctx }: ActionContext) => {
           if (heard(ctx.workspace, object.id, input, object.data.version)) object.data.asked = null;
+        },
+        /** One page of the member's takes the steps of an agent (`UsePage`): the first that says so,
+         * or each that is open would press the button. */
+        take: async ({ object, input }: ActionContext) => {
+          const asked = object.data.asked as { id: string; steps?: unknown; by?: string } | null;
+          if (asked?.steps && asked.id === input.id && !asked.by && typeof input.by === "string")
+            object.data.asked = { ...asked, by: input.by.slice(0, 100) };
+        },
+        /** Ends the steps of an agent and allows no others (`on`), or allows them again. */
+        stop: async ({ object, input, ctx }: ActionContext) => {
+          object.fields.barred = input.on === true;
+          bar(ctx.workspace, object.id, object.fields.barred === true);
+          if (!object.fields.barred) return;
+          const asked = object.data.asked as { steps?: unknown } | null;
+          if (asked?.steps) object.data.asked = null;
+          stopped(ctx.workspace, object.id);
         },
         /** Stays on the project shown (`on`), or follows its member again. */
         pin: async (action: ActionContext) => {

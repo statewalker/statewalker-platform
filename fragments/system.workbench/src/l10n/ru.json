@@ -34,12 +34,13 @@
   "page.menu.commands": "Найти команду…",
   "page.menu.openFile": "Открыть файл…",
   "page.picker.commands": "Команды",
-  "page.picker.findCommand": "Найти команду",
+  "page.picker.findCommand": "Найти команду, файл, чат…",
   "page.picker.files": "Файлы",
   "page.picker.findFile": "Найти файл",
   "page.picker.none": "Ничего не найдено",
   "page.picker.loading": "Загрузка…",
   "page.picker.moreFiles": "В проекте слишком много файлов: самые глубокие не показаны",
+  "page.places": "Разделы",
   "page.views": "Виды",
   "page.views.all": "Все виды",
   "page.views.find": "Найти вид",
@@ -355,5 +356,6 @@
   "views.browser-data": "Данные в этом браузере",
   "views.you": "Вы",
   "menus.view.system.workbench/outline": "Структура",
-  "views.appearance": "Внешний вид"
+  "views.appearance": "Внешний вид",
+  "notice.undo": "Отменить"
 }

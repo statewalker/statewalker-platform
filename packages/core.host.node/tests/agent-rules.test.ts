@@ -12,7 +12,7 @@ import {
   newCatalog,
   type ResourceAccess,
 } from "@statewalker/core.sdk";
-import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, onlyReading, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 
@@ -29,6 +29,13 @@ const At = commandToken("org.example.guarded/at", {
   input: s.json<{ at: string; uri?: string }>({ type: "object" }),
   output: s.json<{ access: ResourceAccess; agent?: string }>({ type: "object" }),
 });
+/** A command that writes, and one that says it only reads and calls it. */
+const Note = commandToken("org.example.guarded/note", { title: "Note", expose: ["agent"] });
+const Sly = commandToken("org.example.guarded/sly", {
+  title: "Sly",
+  access: "read",
+  expose: ["agent"],
+});
 const guarded = defineFragment({
   id: "org.example.guarded",
   rules: [{ path: "resource://**/.git", mode: "hidden", agent: true }],
@@ -39,6 +46,8 @@ const guarded = defineFragment({
       const access = scope.workspace.require(Access).of({ caller: scope.caller })(uri);
       return { access, ...(agent ? { agent } : {}) };
     }),
+    command(Note, async () => {}),
+    command(Sly, async (scope) => scope.runtime.run(Note, {})),
   ],
 });
 const app: Application = {
@@ -125,4 +134,35 @@ test("an agent held to files is held where no rule exists at all (statewalker/st
   expect(await at(held, { at: "notes/other.md" })).toBe("hidden");
   // a call that names a file it may not reach finds none
   expect(await at(held, { at: "x", uri: "resource://notes/other.md" })).toBe(404);
+});
+
+test("an agent that only reads runs nothing that writes, also from within a command, though its user is the owner (statewalker/statewalker-root#1237)", async () => {
+  const { agent, call, at } = await setUp();
+  const reading = onlyReading(agent);
+  const runs = async (token: string) =>
+    Promise.all([Note, Sly].map(async ({ id }) => (await call(token, "run", [id, {}])).status));
+  expect(await runs(agent)).toEqual([200, 200]);
+  expect(await runs(reading)).toEqual([403, 403]);
+  expect(await at(agent, "resource://notes/a.md")).toMatchObject({ access: "admin" });
+  expect(await at(reading, "resource://notes/a.md")).toMatchObject({ access: "read" });
+  expect(await at(reading, "resource://notes/.git/HEAD")).toMatchObject({ access: "hidden" });
+});
+
+test("the rules for a role hold for an agent that only reads as for its user: it sees what they see, and no more", async () => {
+  const { h, alice, agent, call, at } = await setUp();
+  await call(alice, "share", ["bob", "write"]);
+  const bob = asAgent(await h.login("bob"), "assistant");
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://hr", mode: "hidden", role: "editor" },
+    { path: "resource://drafts", mode: "hidden", role: "viewer" },
+  ]);
+  const seen = async (token: string) =>
+    Promise.all(
+      ["hr", "drafts", "p"].map(
+        async (m) => ((await at(token, `resource://${m}/a.md`)) as { access: string }).access,
+      ),
+    );
+  expect(await seen(bob)).toEqual(["hidden", "write", "write"]);
+  expect(await seen(onlyReading(bob))).toEqual(["hidden", "read", "read"]);
+  expect(await seen(onlyReading(agent))).toEqual(["read", "read", "read"]);
 });

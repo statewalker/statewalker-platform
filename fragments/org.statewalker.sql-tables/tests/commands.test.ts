@@ -16,6 +16,16 @@ const inHost = test.skipIf(testHost === "archive");
 
 beforeAll(withEngine);
 
+inHost("values for a query's names", async () => {
+  const { app } = await start();
+  const sql = "select city from cities where country = $country and amount > $least";
+  const params = { country: "Norway", least: 15 };
+  expect((await app.run(QuerySql, { files, sql, params })).rows).toEqual([["Oslo"]]);
+  await expect(
+    app.run(QuerySql, { files, sql, params: { country: ["Norway"] } as never }),
+  ).rejects.toThrow();
+});
+
 inHost("a file is a table: its columns, and an answer in SQL", async () => {
   const { app, write } = await start();
   expect(await app.run(ListTables, { files })).toEqual({

@@ -12,7 +12,7 @@ import {
   Views,
   withCaller,
 } from "@statewalker/core.sdk";
-import { withinFiles } from "@statewalker/core.sdk/access/tokens";
+import { onlyReading, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { FindCommands, MAX_COMMANDS } from "@statewalker/fragment.search/api";
 import { type AgentMember, Agents, type AgentsApi, Model } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -42,7 +42,7 @@ import {
   WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
-import { hookOf, progressOf, turnHost, withCommands } from "./session.js";
+import { hookOf, progressOf, stopTurn, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
 
@@ -146,9 +146,12 @@ export const commands = () => [
     return { events };
   }),
   command(StopTurn, async (ctx, { thread }) => {
-    const { agents } = await agentsOf(ctx);
-    if (!agents || !ctx.caller) return { stopped: false };
-    return { stopped: await agents.stop(memberOf(ctx), thread) };
+    if (!ctx.caller) return { stopped: false };
+    const stopped = await stopTurn(ctx, { user: whose(ctx), thread }, async () => {
+      const { agents } = await agentsOf(ctx);
+      return agents ? agents.stop(memberOf(ctx), thread) : false;
+    });
+    return { stopped };
   }),
   command(AskUser, async (ctx, { title, question, fields }) => {
     const names = fields?.length ? fields : ["answer"];
@@ -258,11 +261,12 @@ export const commands = () => [
           .join(", "),
       }),
   ),
-  command(RunTurn, async (ctx, { text, stream, thread, within }) => {
+  command(RunTurn, async (ctx, { text, stream, thread, within, plan }) => {
     const said = text.trim();
     const agents = await ready(ctx, RunTurn);
     // held to some files: every tool, command and file of the turn goes by this token
-    const scope = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
+    const held = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
+    const scope = plan ? withCaller(held, held.caller && onlyReading(held.caller)) : held;
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
     const { ended, failed, modeNow, ...host } = turnHost(scope, said, thread);

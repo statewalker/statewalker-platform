@@ -14,8 +14,8 @@ import {
   typedUri,
   viewType,
 } from "@statewalker/core.sdk";
-import { OpenResource } from "@statewalker/system.files/api";
-import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
+import { FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
+import { FindThings, ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
   FindSimilar,
   INDEXES_PANEL,
@@ -133,6 +133,7 @@ export const views = () => [
       "matchCase",
       "results",
       "lines",
+      "things",
       "partial",
       "busy",
       "status",
@@ -149,6 +150,7 @@ export const views = () => [
       object.data.matchCase ??= false;
       object.data.results ??= null;
       object.data.lines ??= null;
+      object.data.things ??= [];
       object.data.partial ??= false;
       object.data.busy ??= false;
       object.data.status ??= "";
@@ -182,6 +184,8 @@ export const views = () => [
         "ready.date": await ctx.t("view.ready.date", "A date"),
         "ready.amount": await ctx.t("view.ready.amount", "An amount of money"),
         "ready.email": await ctx.t("view.ready.email", "An e-mail address"),
+        things: await ctx.t("view.things", "Chats, todos and more"),
+        inFiles: await ctx.t("view.inFiles", "In the files"),
         empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(
@@ -220,10 +224,18 @@ export const views = () => [
               limit: MAX_LINES,
             });
             object.data.results = null;
+            object.data.things = [];
             object.data.lines = found.lines;
             object.data.partial = found.partial;
           } else {
-            const found = await ctx.runtime.run(Search, { query, ...where, limit: 50 });
+            const [found, things] = await Promise.all([
+              ctx.runtime.run(Search, { query, ...where, limit: 50 }),
+              // what is no file is in no folder
+              query.trim() && !under && ctx.workspace.registry.command(FindThings.id)
+                ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND] })
+                : { found: [] },
+            ]);
+            object.data.things = things.found;
             object.data.results = found.results;
             object.data.lines = null;
           }
@@ -233,6 +245,7 @@ export const views = () => [
         } catch (e) {
           object.data.results = null;
           object.data.lines = null;
+          object.data.things = [];
           object.data.status = failure(e);
         } finally {
           object.data.busy = false;
@@ -275,7 +288,7 @@ export const views = () => [
   viewType({
     type: INDEXES_TYPE,
     title: "Indexes",
-    icon: "database",
+    icon: "file-search",
     place: [
       { beside: SEARCH_TYPE, side: "tab" },
       { beside: "system.explorer/explorer", side: "tab" },

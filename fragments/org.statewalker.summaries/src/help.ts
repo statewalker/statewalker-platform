@@ -11,7 +11,7 @@ export const summariesHelp: HelpContribution = {
       title: "Summaries of the files",
       text: `With summaries on, the assistant knows what your documents are about before it searches them, and the search finds a document by what it is about.
 
-An owner turns them on for a project in View › Summaries, which first tells how many files have text and how much the model would read. The fast model reads each file once and writes a few sentences; folders and collections get a summary of what they hold. When a file changes, its summary is written again once the files rest for two minutes. An unchanged file costs nothing.
+An owner turns them on for a project in Settings › Summaries, which first tells how many files have text and how much the model would read. The fast model reads each file once and writes a few sentences; folders and collections get a summary of what they hold. When a file changes, its summary is written again once the files rest for two minutes. An unchanged file costs nothing.
 
 The work is a job you can follow and stop, and it obeys your monthly limit of tokens. A summary is not a source: answers cite the documents, never a summary. Who may not read a file sees no summary that was made from it.
 

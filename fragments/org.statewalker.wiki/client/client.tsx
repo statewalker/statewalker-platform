@@ -11,6 +11,8 @@ import type {
   OutlineEntry,
 } from "@statewalker/core.sdk/client";
 import {
+  type Missing,
+  MissingNote,
   openFile,
   runOn,
   useDocument,
@@ -380,7 +382,13 @@ export function WikiAnswer({ client, surfaceId }: ComponentProps) {
     <Reader.Provider value={model.reader === true}>
       <div className="flex flex-col gap-3">
         {answer.mode === "extractive" && answer.citations.length > 0 && (
-          <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+          <>
+            <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+            <MissingNote
+              missing={model.missing as Missing | null}
+              onAct={() => runOn(client, surfaceId, "choose", {})}
+            />
+          </>
         )}
         <AnswerBody
           answer={answer}
@@ -569,6 +577,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
             labels={labels}
           />
+          <MissingNote missing={model.missing as Missing | null} onAct={() => void run("choose")} />
           {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
           {busy && (
             <p className="animate-pulse text-sm text-muted-foreground">

@@ -15,7 +15,10 @@ import {
 import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
 import { AddPage } from "@statewalker/fragment.sites/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type Answer,
   Ask,
@@ -129,8 +132,18 @@ const answerLabels = async (ctx: Ctx) => ({
     "viewer.noSource",
     "No source: this answer cites none of your documents, so check it before you use it. It can't be saved.",
   ),
-  quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
+  quoted: await ctx.t("viewer.quoted", "Quoted from the wikis, not answered."),
 });
+
+/** Why an answer only quotes, and what the view's member can do about it; null when a model
+ * answers. */
+const lacking = async (ctx: Ctx, params: { user?: unknown } | undefined) =>
+  (await missingModel(ctx, String(params?.user ?? "")).catch(() => undefined)) ?? null;
+
+/** The settings, where the owner chooses the model. */
+const choose: NonNullable<ViewDeclaration["actions"]>[string] = async ({ ctx }) => {
+  await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
+};
 
 /** Shows a cited section's text, as the caller: one they may not read is not shown. */
 const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, input, ctx }) => {
@@ -143,21 +156,22 @@ const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, i
 export const views = () => [
   // what the wikis answered, where a call shows it: in a chat, a page, a tab
   resultView(Ask, {
-    icon: "library",
-    data: ["source", "labels", "reader"],
+    icon: "book-open",
+    data: ["source", "labels", "reader", "missing"],
     async load(object, ctx, { args }) {
       object.data.title = args.question;
       object.data.source ??= null;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.missing = await lacking(ctx, object.params);
       object.data.labels = await answerLabels(ctx);
     },
     components: () => [{ id: "root", component: WIKI_ANSWER }],
     readerActions: ["cite"],
-    actions: { cite },
+    actions: { cite, choose },
   }),
   // the sections found, drawn as what any search finds
   resultView(SearchWiki, {
-    icon: "library",
+    icon: "book-open",
     data: ["labels", "reader"],
     async load(object, ctx, { args, result }) {
       object.data.title = args.query;
@@ -180,9 +194,9 @@ export const views = () => [
     type: WIKI_TYPE,
     // its tab (core.sdk puts the translated title in `data.title`)
     title: "Wiki",
-    icon: "library",
+    icon: "book-open",
     // a member's saved answers and reports, saved or deleted anywhere, reload their viewer
-    on: [SnapshotsChanged],
+    on: [SnapshotsChanged, ...modelMoves()],
     data: [
       "wikis",
       "snapshots",
@@ -197,6 +211,7 @@ export const views = () => [
       "stale",
       "reader",
       "keeps",
+      "missing",
     ],
     async load(object, ctx) {
       const params = object.params as { user?: string; wikis?: unknown[] };
@@ -204,6 +219,7 @@ export const views = () => [
       object.data.stale ??= 0;
       object.data.reader = readsOnly(ctx, String(params?.user ?? ""));
       object.data.keeps = keeps(ctx);
+      object.data.missing = await lacking(ctx, params);
       watch(ctx, object.id);
       object.data.snapshots = await ctx.get(WikiStore).snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
@@ -249,6 +265,7 @@ export const views = () => [
     components: () => [{ id: "root", component: WIKI_VIEWER }],
     readerActions: ["wikis", "ask", "cite", "open-snapshot"],
     actions: {
+      choose,
       /** The wikis again, as the caller sees them. */
       async wikis({ object, ctx }) {
         try {

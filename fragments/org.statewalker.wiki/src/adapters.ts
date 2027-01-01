@@ -17,8 +17,13 @@ export const adapters = () => [
     snapshot: (user, id) => f.server.snapshot(user, id),
     deleteSnapshot: async (user, id) => {
       const deleted = await f.server.deleteSnapshot(user, id);
-      if (deleted) await f.publish(SnapshotsChanged, { user });
+      if (deleted !== null) await f.publish(SnapshotsChanged, { user });
       return deleted;
+    },
+    restoreSnapshot: async (user, id) => {
+      const restored = await f.server.restoreSnapshot(user, id);
+      if (restored) await f.publish(SnapshotsChanged, { user });
+      return restored;
     },
   })),
 ];

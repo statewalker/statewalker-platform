@@ -19,7 +19,8 @@ import {
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { AgentContext, Questions } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { Findable } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddTodo,
   ClearTodos,
@@ -60,21 +61,11 @@ export default defineFragment({
       const { items: all, done = [] } = await listed(ctx);
       const items = finished ? [] : all;
       const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
-      if (items.length + done.length && ctx.workspace.registry.has(Workbench.id)) {
+      if (items.length + done.length) {
         const said = finished
           ? await ctx.t("cleared.finished", "Finished todos cleared")
           : await ctx.t("cleared", "Todos cleared");
-        const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-        ctx.get(Workbench).notify("info", said, {
-          ...(user && { user }),
-          actions: [
-            {
-              label: await ctx.t("cleared.undo", "Undo"),
-              command: RestoreTodos.id,
-              args: { items, done },
-            },
-          ],
-        });
+        await offerUndo(ctx, said, RestoreTodos, { items, done });
       }
       return cleared;
     }),
@@ -82,7 +73,7 @@ export default defineFragment({
       listed(ctx, await ctx.get(Todos).restore(items, done)),
     ),
     command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
-      menu: { menu: "view", group: "notes", order: 2, icon: "list" },
+      menu: { menu: "view", group: "notes", order: 2, icon: "list-todo" },
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add
@@ -91,7 +82,7 @@ export default defineFragment({
     viewType({
       type: TodosView.type,
       title: "Todos",
-      icon: "list",
+      icon: "list-todo",
       place: { zone: "aside", width: 320 },
       on: [TodosChanged],
       fields: ["text"],
@@ -171,6 +162,22 @@ export default defineFragment({
         view: TODOS_VIEW,
         description: "The user's todo list",
         describe: (ctx) => listed(ctx),
+      }),
+    }),
+    // found by the search and by Ctrl+P
+    provide(Findable, {
+      level: "workspace",
+      create: () => ({
+        id: TODOS_VIEW,
+        find: async ({ run, texts }, query) => {
+          const { items, done = [] } = await run(ListTodos, {});
+          const t = await texts(ID);
+          const kind = t("found.kind", "Todo");
+          const wanted = query.toLowerCase();
+          return [...items, ...done.map((text) => `✓ ${text}`)]
+            .filter((text) => text.toLowerCase().includes(wanted))
+            .map((title) => ({ title, kind, icon: "list-todo", command: ShowTodos.id }));
+        },
       }),
     }),
     // what a new session can ask, once there is something to do

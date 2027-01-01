@@ -8,6 +8,7 @@
 import type { PortableTextBlock } from "@portabletext/editor";
 import { marked } from "marked";
 import { blocksToMarkdown, markdownToBlocks } from "./markdown.js";
+import { gaps, pairs } from "./pairs.js";
 
 /** The block that holds Markdown the editor has no blocks for. */
 export interface SourceBlock {
@@ -353,6 +354,54 @@ function write(blocks: readonly PortableTextBlock[], doc?: MarkdownDocument): st
   return parts.join("\n\n");
 }
 
+/** A text without the line ends it closes with; the spaces after its last word stay. */
+const unended = (text: string) => text.replace(/(?:\r?\n[ \t]*)+$/, "");
+
+/** `text`, which `blocks` were written as, with the spaces that ended its lines in the file. The
+ * blocks don't hold them, and they may be the space another person typed before their next word. */
+function withLineSpaces(
+  text: string,
+  blocks: readonly PortableTextBlock[],
+  doc: MarkdownDocument,
+): string {
+  const filled = (value: string) => value.split("\n").filter((line) => line.trim());
+  const ends = new Map<number, string>();
+  const old: string[] = [];
+  for (const index of new Set(blocks.map((b) => doc.read.get(b._key)?.piece))) {
+    const piece = index === undefined ? undefined : doc.pieces[index];
+    if (!piece || !/[ \t]$/m.test(piece.source)) continue;
+    const read = filled(
+      write(
+        doc.blocks.filter((b) => piece.keys.includes(b._key)),
+        doc,
+      ),
+    );
+    const source = filled(piece.source);
+    if (read.length !== source.length) continue;
+    source.forEach((line, i) => {
+      const end = /[ \t]+$/.exec(line)?.[0];
+      // a line break is written in its own way
+      if (end && !/[ \t\\]$/.test(read[i] as string)) ends.set(old.length + i, end);
+    });
+    old.push(...read);
+  }
+  if (!ends.size) return text;
+  const lines = text.split("\n");
+  // an item added or taken away above gives the ones after it another number
+  const unnumbered = (line: string) => line.replace(/^([\s>]*)\d+(?=[.)]\s)/, "$1#");
+  const same = pairs(old.map(unnumbered), lines.map(unnumbered));
+  // a line edited before its last word is the same line too
+  const word = (line = "") => /\S+$/.exec(line)?.[0];
+  for (const { a, b } of gaps(same, old.length, lines.length))
+    if (a.length === b.length)
+      a.forEach((i, k) => {
+        const j = b[k] as number;
+        if (word(old[i]) === word(lines[j])) same.push([i, j]);
+      });
+  for (const [i, j] of same) lines[j] += ends.get(i) ?? "";
+  return lines.join("\n");
+}
+
 /** Puts back the pieces that aren't shown, each after the piece it followed. */
 function withHidden(doc: MarkdownDocument, written: Written[]): Written[] {
   const out = [...written];
@@ -416,7 +465,7 @@ export function writeDocument(
   const written: Written[] = [];
   let edited: PortableTextBlock[] = [];
   const end = () => {
-    const source = write(edited, doc);
+    const source = withLineSpaces(write(edited, doc), edited, doc);
     // still in the place of the piece its first known block came from
     const piece = edited.map((b) => doc.read.get(b._key)?.piece).find((p) => p !== undefined);
     if (source) written.push({ source, ...(piece !== undefined ? { piece } : {}) });
@@ -451,11 +500,11 @@ export function writeDocument(
       before.source === doc.pieces[before.piece]?.source &&
       part.source === doc.pieces[part.piece]?.source;
     if (i > 0 && !neighbours && !/\n[ \t]*\r?\n$/.test(text))
-      text = `${text.trimEnd()}${doc.eol}${doc.eol}`;
+      text = `${unended(text)}${doc.eol}${doc.eol}`;
     text += part.raw ?? part.source.replace(/\n/g, doc.eol);
   });
   // the file ends as it did when its last piece is the last one still, else with one newline
-  if (parts.at(-1)?.source !== doc.pieces.at(-1)?.source) text = text.trimEnd();
+  if (parts.at(-1)?.source !== doc.pieces.at(-1)?.source) text = unended(text);
   if (text && !text.endsWith("\n")) text += doc.eol;
   return text;
 }

@@ -155,7 +155,7 @@
   "DeleteSnapshot": {
     "kind": "command",
     "id": "org.statewalker.wiki/delete-snapshot",
-    "title": "Delete",
+    "title": "Delete a Saved Answer",
     "input": {
       "type": "object",
       "properties": {
@@ -646,7 +646,12 @@
     "access": "read",
     "input": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "snapshot": {
+          "type": "string",
+          "description": "A saved answer's or report's id"
+        }
+      },
       "required": []
     },
     "output": {
@@ -657,6 +662,18 @@
         }
       },
       "required": ["surfaceId"]
+    },
+    "errors": {
+      "no-snapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No snapshot \"{id}\""
+      }
     }
   },
   "SnapshotsChanged": {

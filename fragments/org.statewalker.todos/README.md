@@ -30,6 +30,7 @@ The user's todo list: a Todos view where they add items, finish them and clear t
 | --- | --- | --- | --- |
 | `org.statewalker.todos/todos` | workspace | any |  |
 | `org.statewalker.assistant/context` | workspace | any |  |
+| `system.workbench/findable` | workspace | any |  |
 | `org.statewalker.assistant/questions` | workspace | any |  |
 
 **Halves**

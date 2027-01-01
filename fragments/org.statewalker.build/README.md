@@ -9,11 +9,11 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `build` | Build: Build a Project | write | agent, mcp | `not-found` |
-| `rebuild` | Build: Rebuild the Project | write |  | `not-found` |
+| `build` | Build Project | write | agent, mcp | `not-found` |
+| `rebuild` | Rebuild Project | write |  | `not-found` |
 | `status` | Build: Status | read | agent, mcp | `not-found` |
 | `problems` | Build: Problems | read | agent, mcp | `not-found` |
-| `clean` | Build: Clean | write | agent, mcp | `not-found` |
+| `clean` | Clean Project | write | agent, mcp | `not-found` |
 | `list-builders` | Build: Builders | read | agent, mcp | `not-found`, `several-projects` |
 | `configure-builder` | Build: Configure a Builder | write | agent, mcp | `not-found`, `several-projects`, `no-builder`, `bad-manifest` |
 | `new-project` | New Project… | write | agent, mcp | `not-a-name`, `exists`, `no-storage`, `no-template` |

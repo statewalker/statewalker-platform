@@ -9,8 +9,8 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `add-page` | Keep a web page | write | agent, mcp | `not-an-address`, `not-public`, `unreachable`, `refused`, `not-a-page`, `needs-a-browser`, `too-large`, `no-text`, `bad-uri`, `storage-unavailable`, `not-a-folder`, `no-folder`, `unavailable` |
-| `add-text` | Keep text as a file | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-folder`, `no-folder`, `empty`, `unavailable` |
+| `add-page` | Add a Web Page… | write | agent, mcp | `not-an-address`, `not-public`, `unreachable`, `refused`, `not-a-page`, `needs-a-browser`, `too-large`, `no-text`, `bad-uri`, `storage-unavailable`, `not-a-folder`, `no-folder`, `unavailable` |
+| `add-text` | Add Pasted Text… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-a-folder`, `no-folder`, `empty`, `unavailable` |
 | `read-again` | Read the page again | write | agent, mcp | `not-an-address`, `not-public`, `unreachable`, `refused`, `not-a-page`, `needs-a-browser`, `too-large`, `no-text`, `bad-uri`, `storage-unavailable`, `no-page`, `edited` |
 
 **View types**
@@ -19,7 +19,7 @@ Turns web pages, pasted text and e-books into documents of a project. A web page
 
 **Menu items and keys**
 
-- File: Web Page… (`add-page`); Pasted Text… (`add-text`)
+- File: Add a Web Page… (`add-page`); Add Pasted Text… (`add-text`)
 
 **Adapters and resource views**
 

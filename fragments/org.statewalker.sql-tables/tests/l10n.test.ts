@@ -18,6 +18,7 @@ const ENGLISH: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(errors).map(([code, { description = "" }]) => [`error.${code}`, description]),
   ),
+  "views.query-result": "Query Files with SQL",
   "help.sql.title": "",
   "help.sql.text": "",
   "help.sql.keywords": "",

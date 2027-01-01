@@ -28,11 +28,13 @@ import {
   Transcripts,
   UndoRun,
   WaitingCalls,
+  waitingFiles,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AskAbout,
   type ChatSession,
@@ -44,21 +46,26 @@ import {
   ID,
   KeepAnswer,
   LastChat,
+  LetGo,
   ListSessions,
+  MAX_CHOSEN,
   NameFiles,
   NewSession,
   OpenSession,
   PageChat,
+  PointAt,
   pageChatView,
   REVIEWS_TYPE,
   RenameSession,
   RestOn,
+  RestoreSession,
   ReviewChanges,
   reviewsView,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
   ShowReviews,
   ShowSessions,
@@ -67,6 +74,7 @@ import {
   sessionsView,
   sessionView,
   UndoTurn,
+  type WaitingElement,
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
@@ -173,12 +181,25 @@ type OnOne =
   | typeof ReviewChanges
   | typeof RenameSession
   | typeof RestOn
+  | typeof SetMode
   | typeof DeleteSession
   | typeof OpenSession;
 
 /** The caller's session `id`: fails `not-found` for none of theirs. */
 const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
   (await ctx.get(Chats).find(whose(ctx), id)) ?? fail(token, "not-found", { id });
+
+/** Whether something goes with a session that no Undo brings back: what its agent wanted to change
+ * and waits for a decision, or what the assistant remembers of its own one. */
+export async function goesForGood(ctx: Ctx, session: ChatSession): Promise<boolean> {
+  if (session.own) return true;
+  const { thread = "" } = inThread(session);
+  const [calls, files] = await Promise.all([
+    ctx.get(WaitingCalls).calls(whose(ctx), thread),
+    ctx.get(Drafts).entries(whose(ctx), thread),
+  ]);
+  return calls.length > 0 || waitingFiles(files).length > 0;
+}
 
 /** The first questions about a collection, by its file, last told to each member (an open view keeps
  * the parameters it was opened with). */
@@ -245,6 +266,27 @@ const openAbout = async (ctx: Ctx, uri: string) => {
   return { surfaceId };
 };
 
+/** Changes the elements that wait in the view `id`; one change after the other. */
+const waiting = new WeakMap<Workspace, Promise<unknown>>();
+const changeChosen = (
+  ctx: Ctx,
+  id: string,
+  change: (now: WaitingElement[]) => WaitingElement[],
+): Promise<WaitingElement[]> => {
+  const before = waiting.get(ctx.workspace) ?? Promise.resolve();
+  const done = before.then(async () => {
+    const views = ctx.get(Views);
+    const chosen = change(((await views.get(id))?.data.chosen ?? []) as WaitingElement[]);
+    await views.update(id, { chosen });
+    return chosen;
+  });
+  waiting.set(
+    ctx.workspace,
+    done.catch(() => {}),
+  );
+  return done;
+};
+
 export const commands = () => [
   command(
     NewSession,
@@ -285,6 +327,33 @@ export const commands = () => [
     }
     return session;
   }),
+  command(SetMode, async (ctx, { id, mode }) => {
+    await theirs(ctx, SetMode, id);
+    return ctx.get(Chats).mode(whose(ctx), id, mode);
+  }),
+  command(PointAt, async (ctx, { elements }) => {
+    const user = whose(ctx);
+    const chats = ctx.get(Chats);
+    const open = new Set(await ctx.get(Views).list());
+    // opened last, it was not always changed last
+    const shown = (await chats.list(user)).find((s) => open.has(sessionView(user, s.id)));
+    const { id } = shown ?? (await chats.create(user, "", Date.now()));
+    const surfaceId = sessionView(user, id);
+    if (!shown) await openSession(ctx, id);
+    let full = false;
+    await changeChosen(ctx, surfaceId, (now) => {
+      full = now.length + elements.length > MAX_CHOSEN;
+      return full ? now : [...now, ...elements.map((e) => ({ ...e, key: crypto.randomUUID() }))];
+    });
+    return full ? fail(PointAt, "too-many-elements", {}) : { id, surfaceId };
+  }),
+  // a command, not an action of the view: those wait for the turn that runs
+  command(LetGo, async (ctx, { view, keys }) => {
+    const open = await ctx.get(Views).get(view);
+    if (open?.type !== SESSION_TYPE || open.params.user !== whose(ctx)) return { left: 0 };
+    const left = await changeChosen(ctx, view, (now) => now.filter((e) => !keys.includes(e.key)));
+    return { left: left.length };
+  }),
   command(
     StartChat,
     async (ctx) => {
@@ -312,11 +381,12 @@ export const commands = () => [
   command(FindSessions, async (ctx, { query }) => ({
     found: await ctx.get(Chats).search(whose(ctx), query),
   })),
-  command(SendMessage, async (ctx, { id, text, stream }) => {
+  command(SendMessage, async (ctx, { id, text, stream, mode: asked }) => {
     const said = text.trim();
     const user = whose(ctx);
     // the caller's own session, whose history the harness keeps
     const session = await theirs(ctx, SendMessage, id);
+    const mode = asked ?? session.mode;
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
     // its title from the start: a chat whose first answer is still being written, or failed, is no
@@ -327,6 +397,7 @@ export const commands = () => [
       text: said,
       ...inThread(session),
       ...(within ? { within } : {}),
+      ...(mode === "plan" ? { plan: true } : {}),
       ...(stream ? { stream } : {}),
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());
@@ -470,16 +541,31 @@ export const commands = () => [
   }),
   command(DeleteSession, async (ctx, { id }) => {
     const session = await theirs(ctx, DeleteSession, id);
-    await ctx.get(Chats).remove(whose(ctx), id);
-    // its harness session is forgotten (it stays in the harness, as the assistant's do)
-    if (ctx.workspace.registry.has(Agents.id))
+    const forGood = await goesForGood(ctx, session);
+    await ctx.get(Chats).remove(whose(ctx), id, forGood);
+    // its harness session waits for it, to go on with when it comes back; but the assistant's own,
+    // which the next chat there would go on with, is forgotten (it stays in the harness)
+    if (session.own && ctx.workspace.registry.has(Agents.id))
       await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
     // what its agent wanted to change goes with it
     await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
     await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
+    if (forGood) return { ok: true as const };
+    const title = session.title || (await ctx.t("session.untitled", "New chat"));
+    await offerUndo(
+      ctx,
+      await ctx.t("session.deleted", "Chat deleted: {title}", { title }),
+      RestoreSession,
+      { id },
+    );
     return { ok: true as const };
   }),
+  command(
+    RestoreSession,
+    async (ctx, { id }) =>
+      (await ctx.get(Chats).restore(whose(ctx), id)) ?? fail(RestoreSession, "not-found", { id }),
+  ),
   command(OpenSession, async (ctx, { id }) => {
     await theirs(ctx, OpenSession, id);
     return openSession(ctx, id);

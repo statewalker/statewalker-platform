@@ -12,6 +12,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `usage` | Get the Model Usage | admin |  |
 | `show-usage` | Model Usage | admin |  |
 | `status` | Agents Status | read |  |
+| `missing` | What the Model Lacks | read |  |
 | `set-key` | Set the Model's Key… | admin |  |
 | `clear-key` | Forget the Model's Key | admin |  |
 
@@ -21,7 +22,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 
 **Menu items and keys**
 
-- View: Model Usage (`show-usage`)
+- the settings dialog: Model Usage (`show-usage`)
 
 **Adapters and resource views**
 
@@ -66,6 +67,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 - **The monthly limit** (setting `monthly-tokens`: `2000000`, `500k` or `2M`; none when empty or 0) holds for everyone in the workspace together. Once the month's tokens reach it, a `step` is refused with the reason, a chat's new turn is `unavailable`, and a turn that runs is stopped with what it did kept, its last event saying why. Requests already on their way are counted when they end, so a month may go a little over the limit. The tokens are those the provider reports: of an endpoint that reports none, only the requests are counted, and the limit never comes. A text that is no number stops the requests too, rather than count as no limit. The month starts again on the first, UTC. A long job of another fragment (writing a site) stops with its error, keeps what is written, and goes on from there when it is started again.
 - **`GetAgentsStatus`** answers whether the host runs the harness (`available`) and whether the owner has chosen a model (`configured`), with the reason when an agent cannot answer.
 - **Chosen files.** A member whose token is held to some files (`withinFiles` of `@statewalker/core.sdk/access/tokens`; the assistant's `turn` with `within`) has an agent held to them for that turn: its file tools, its shell and every command it runs find no other file, and a project that holds none of them is not among its folders. The next turn of the same conversation may be held to others, or to none. Such a conversation has a harness workspace of its own, so a turn of another one, running at once, gives it no more files. One that is held to less than at its last turn starts anew in another workspace: the agent has not what it read, nor finds it in its past sessions or its memory. Its approvals are asked while its turn runs, and not listed by `approvals`.
+- **Only reading.** A member whose token only reads (`onlyReading`; the assistant's `turn` with `plan`) has an agent that writes nothing for that turn. Its conversation gets a harness workspace of its own, as one held to chosen files does, and keeps it for its later turns: a turn of another conversation that runs meanwhile gives it nothing. What was said before is told to the agent in the first message there, the newest 20,000 characters; what the harness kept in its memory for the member is not.
 - **`SetProviderKey`** and **`ClearProviderKey`** keep the provider's key in the owner's vault. Only the owner runs them (admin).
 - **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL), `model`, `fast-model` (a smaller one of the same provider, for many small requests; chats use `model`) and `monthly-tokens` (the limit above). They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
 - `GetAgentsStatus` answers `needs` too: `model` or `key`, what the owner has still to give. A row in Settings beside the model says whether the key is there, sets, replaces and forgets it; `SetKey` without a key asks the person for it.

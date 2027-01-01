@@ -8,7 +8,8 @@ import {
   Unread,
   type UnreadFiles,
 } from "@statewalker/fragment.search/api";
-import { FindFiles, ProjectFiles, StatFile } from "@statewalker/system.files/api";
+import { ProjectFiles, StatFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
 import { type CollectionDocument, type FindsNothing, MAX_DOCUMENTS } from "./api.js";
 
 interface Found extends CollectionDocument {
@@ -81,7 +82,7 @@ export async function findsNothing(
   const lost = [];
   for (const file of idle) if (!(await isFolder(ctx, file))) lost.push(file);
   if (!lost.length) return [];
-  const { projects } = await ctx.runtime.run(FindFiles, {});
+  const projects = await projectPaths(ctx);
   const byName = new Map<string, string>();
   for (const { uri, paths } of projects)
     for (const path of paths) {

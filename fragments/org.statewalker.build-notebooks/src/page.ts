@@ -9,8 +9,8 @@ import {
   transpileNotebook,
 } from "@statewalker/notebook-build";
 import MarkdownIt from "markdown-it";
-import { ID, type PageUrls, type Rendered } from "./api.js";
-import { type CodeCell, readNotebook } from "./document.js";
+import { ID, type PageSql, type PageUrls, type Rendered } from "./api.js";
+import { type CodeCell, type Prose, readNotebook } from "./document.js";
 import { PLACEHOLDER } from "./expressions.js";
 import {
   addressOf,
@@ -26,6 +26,7 @@ import {
   scriptsOf,
 } from "./names.js";
 import { libraryOf } from "./packages.js";
+import { sqlCells } from "./page-sql.js";
 import { sectionsOf } from "./search.js";
 import { escapeHtml, type Heading, pageHtml, type Site, stylesOf } from "./site.js";
 import { newScript } from "./source-map.js";
@@ -96,12 +97,29 @@ function keepIn(path: string, children: Token[]): void {
   }
 }
 
+/** What the elements of a page say of where they come from: their line, in the file that `<main>`
+ * names. The preview reads them (`org.statewalker.preview`). */
+const SOURCE_LINE = "data-source-line";
+
+/** The line of the file that the line `at` of a prose's text is; its expressions may have taken
+ * several each. */
+const lineIn = ({ text, line, expressions }: Prose) =>
+  line === undefined
+    ? undefined
+    : (at: number) => {
+        const before = text.split("\n").slice(0, at).join("\n");
+        const taken = [...before.matchAll(PLACEHOLDER)].map(
+          ([, n]) => expressions[Number(n)]?.breaks ?? 0,
+        );
+        return line + at + taken.reduce((a, b) => a + b, 0);
+      };
+
 /** The Markdown of the page `path` as the site shows it: a heading has an id, a link to a notebook
  * goes to its page, and none leads out of the site's project. */
 function renderer(path: string, outline: Heading[], shown: (html: string) => string) {
   const markdown = new MarkdownIt({ html: true });
   const used = new Set<string>();
-  markdown.core.ruler.push("site", ({ tokens }) => {
+  markdown.core.ruler.push("site", ({ tokens, env }) => {
     markSources(path, tokens);
     for (const [i, token] of tokens.entries()) {
       keepIn(path, token.children ?? []);
@@ -125,6 +143,12 @@ function renderer(path: string, outline: Heading[], shown: (html: string) => str
       if (level === 2 || level === 3)
         // no link and no cell in a link
         outline.push({ id, level, title: shown(title.replace(/<\/?a\b[^>]*>/g, "")) });
+    }
+    // where each block is written: who points at one in the preview means that line
+    const { lineOf } = env as { lineOf?: (at: number) => number | undefined };
+    for (const token of tokens) {
+      const line = token.map && token.nesting === 1 ? lineOf?.(token.map[0]) : undefined;
+      if (line !== undefined) token.attrSet(SOURCE_LINE, String(line));
     }
   });
   return markdown;
@@ -151,7 +175,11 @@ const INLINE = `const inline = ({root}) => ({
 });`;
 
 /** A cell's call of `define`, as what is before its code and what is after it. */
-function defined(cell: CellDefinition, inline: boolean): [before: string, after: string] {
+function defined(
+  cell: CellDefinition,
+  inline: boolean,
+  table: boolean,
+): [before: string, after: string] {
   const { id, inputs, outputs, output, autodisplay } = cell;
   const state = `{root: document.getElementById("cell-${id}"), variables: [], expanded: []}`;
   // `viewof x` and `mutable x` give x too: notebook-build does not say so, the names it gives do
@@ -163,6 +191,8 @@ function defined(cell: CellDefinition, inline: boolean): [before: string, after:
     outputs,
     output,
     autodisplay,
+    // rows are shown as a table, not as an object
+    ...(table && { displayMode: "table" }),
     ...(autoview && { autoview }),
     ...(automutable && { automutable }),
   });
@@ -171,8 +201,15 @@ function defined(cell: CellDefinition, inline: boolean): [before: string, after:
   return [`define(${state}, {...${facts}, body:`, `}${observer});`];
 }
 
-/** The page of the notebook `path`, whose source is `text`, and its problems. */
-export function pageOf(path: string, text: string, urls: PageUrls, site: Site): Rendered {
+/** The page of the notebook `path`, whose source is `text`, and its problems; `sql`: what its `sql`
+ * cells ask, where the application has it. */
+export function pageOf(
+  path: string,
+  text: string,
+  urls: PageUrls,
+  site: Site,
+  sql?: PageSql,
+): Rendered {
   const problems: Problem[] = [];
   const page = pagePath(path);
   const report = (e: unknown, first?: number) => {
@@ -192,37 +229,41 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     // every cell and expression, compiled together: notebook-kit's ids count from 1
     const cells: object[] = [];
     const lines = new Map<number, number | undefined>();
+    /** The cells of rows. */
+    const tables = new Set<number>();
     const add = (cell: object, line?: number) => {
       const id = cells.length + 1;
+      if ("mode" in cell && cell.mode === "sql") tables.add(id);
       cells.push({ pinned: false, hidden: false, ...cell, id });
       lines.set(id, line);
       return id;
     };
-    const numbered = parts.map((part) =>
-      part.kind === "cell"
-        ? part.still
-          ? []
-          : [
-              add(
-                {
-                  mode: part.mode,
-                  value: part.source,
-                  hidden: !!part.hidden,
-                  output: part.output,
-                  database: part.database,
-                },
-                part.line,
-              ),
-            ]
-        : part.expressions.map(({ source, line }) => add({ mode: "js", value: source }, line)),
-    );
+    const asking = sqlCells(page, sql);
+    /** Cells that are not compiled, by their places among the parts: why. */
+    const refused = new Map<number, string>();
+    const numbered = parts.map((part, i) => {
+      if (part.kind === "prose")
+        return part.expressions.map(({ source, line }) => add({ mode: "js", value: source }, line));
+      const { still, mode, source, hidden, output, database, line } = part;
+      if (still) return [];
+      const compiled = mode === "sql" ? asking.cell(part) : { value: source, database };
+      if ("problem" in compiled) {
+        refused.set(i, compiled.problem);
+        return [];
+      }
+      return [add({ mode, hidden: !!hidden, output, ...compiled }, line)];
+    });
     const notebook = { title, cells } as unknown as Notebook;
     const specifiers = collectSpecifiers(notebook);
     const pins = new Map([...specifiers, ...REACT].map((s) => [s, builtSpecifier(path, s, urls)]));
     const compiled = new Map(transpileNotebook(notebook, pins).map((cell) => [cell.id, cell]));
 
     const script = newScript();
-    script.add(`import {define} from ${JSON.stringify(placed(page, urls.runtime, urls))};`);
+    const given = asking.script([...compiled.values()]);
+    script.add(
+      `import {define${given.length ? ", main, sql" : ""}} from ${JSON.stringify(placed(page, urls.runtime, urls))};`,
+    );
+    for (const line of given) script.add(line);
     const inlines = parts.some((part) => part.kind === "prose" && part.expressions.length);
     if (inlines) script.add(INLINE);
     let runs = false as boolean;
@@ -232,12 +273,16 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
       if (!cell || cell.error !== undefined)
         return failed(tag, report(cell?.error ?? "The cell does not compile", lines.get(id)));
       const inline = tag === "span";
-      const [before, after] = defined(cell, inline);
+      const [before, after] = defined(cell, inline, tables.has(id));
       runs = true;
       script.add(before);
       script.addCell(cell.body, cell.map?.mappings, lines.get(id));
       script.add(after);
-      return inline ? `<span id="cell-${id}"></span>` : `<div class="cell" id="cell-${id}"></div>`;
+      const line = lines.get(id);
+      const from = line === undefined ? "" : ` ${SOURCE_LINE}="${line}"`;
+      return inline
+        ? `<span id="cell-${id}"></span>`
+        : `<div class="cell" id="cell-${id}"${from}></div>`;
     };
 
     const outline: Heading[] = [];
@@ -249,6 +294,8 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
       const ids = numbered[i] ?? [];
       if (part.kind === "cell") {
         const [id] = ids;
+        const why = refused.get(i);
+        if (why) return failed("div", report(why, part.line));
         if (id === undefined) return still(part);
         const result = place(id, "div");
         return part.echo ? `${result}\n${still(part)}` : result;
@@ -256,7 +303,7 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
       sources = part.expressions.map(({ source }) => source);
       // an expression in a tag stays text: no element can stand there
       const html = markdown
-        .render(part.text)
+        .render(part.text, { lineOf: lineIn(part) })
         .replace(/<[a-z][^<>]*>/gi, (tag) => (tag.search(PLACEHOLDER) < 0 ? tag : shown(tag)));
       return html.replace(PLACEHOLDER, (_, n) => place(ids[Number(n)] as number, "span"));
     });
@@ -264,6 +311,7 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
     const html = pageHtml(
       {
         page,
+        file: path,
         title,
         site,
         outline,
@@ -279,23 +327,27 @@ export function pageOf(path: string, text: string, urls: PageUrls, site: Site): 
       return url && runs && made.code.includes(JSON.stringify(name)) ? [url] : [];
     });
     const react = named.some((url) => /\/react(@[^/]*)?(\/|$)/.test(url));
-    const names = [...compiled.values()].flatMap((cell) => cell.inputs ?? []);
+    const names = [...compiled.values()]
+      .flatMap((cell) => cell.inputs ?? [])
+      .filter((name) => !asking.gives(name));
     if (react) names.push("ReactDOM");
     // a table of rows is one of its inputs
-    if (cells.some((cell) => (cell as { mode?: string }).mode === "sql"))
-      names.push("Inputs", "DuckDBClient");
+    if (tables.size) names.push("Inputs", ...(sql ? [] : ["DuckDBClient"]));
     const needs = {
       urls: [...new Set([...stylesOf(urls), ...(runs ? [urls.runtime] : []), ...named])].filter(
         (url) => isCarried(url, urls),
       ),
       library: runs ? libraryOf(names, made.code) : [],
     };
+    for (const told of asking.problems()) problems.push({ builder: ID, path, ...told });
+    const asks = asking.asks();
     const imports = [...specifiers.filter(isLocal), ...scriptsOf(main.join("\n"))];
     return {
       page: html,
       ...(runs && { script: made }),
       ...(urls.origin && { needs }),
       sections: sectionsOf(main.join("\n")),
+      ...(asks && { asks }),
       imports: [...new Set(imports)],
       problems,
     };

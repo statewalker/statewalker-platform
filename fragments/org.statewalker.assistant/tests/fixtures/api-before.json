@@ -119,6 +119,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -341,6 +345,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -485,6 +493,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -523,6 +535,10 @@
           },
           "maxItems": 200,
           "description": "The only files the agent may reach: <project>/<path>, with the masks *, ? and **, a folder for all it holds, ! first to leave some out; all of the caller's when absent"
+        },
+        "plan": {
+          "type": "boolean",
+          "description": "Whether the agent only reads, and answers with a plan"
         }
       },
       "required": ["text"],
@@ -611,6 +627,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -737,6 +757,10 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]

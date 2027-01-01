@@ -226,7 +226,7 @@ export async function filesPageChecks(
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
   await menu("File", "New", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
-  await dialog.getByRole("button", { name: "OK" }).click();
+  await dialog.getByRole("button", { name: /^(Create|Rename)$/ }).click();
   await row("ideas.md").waitFor();
   await tab("ideas.md").waitFor();
   console.log("   File > New > New File…, answered in the dialog: ideas.md listed and opened");
@@ -528,7 +528,8 @@ export async function filesPageChecks(
       to: "resource://team-bucket",
     });
     await tree.locator('[data-uri="resource://team-bucket/docs"]').waitFor();
-    await menu("View", "S3 Storages");
+    await menu("File", "Settings");
+    await page.getByRole("dialog").getByRole("button", { name: "S3 Storages" }).click();
     await panel("storages").getByText("Mounted").waitFor();
     await shot("8-s3-mounted");
     if ((await s3.object(`${s3.prefix}/docs/plan.md`))?.startsWith("# Plan") !== true)

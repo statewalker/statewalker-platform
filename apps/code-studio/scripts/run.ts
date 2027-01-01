@@ -8,6 +8,9 @@
 //   `node scripts/run.ts serve [node|workerd|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots [name]`  its views on the browser host, or the named one, at
 //            deviceScaleFactor 2, into tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts use-page [folder]`  an agent (a stand-in for a model) uses the page of an
+//            app, on the browser host: finds an error in it, corrects it and tries again; its
+//            pictures into the folder. It needs the network (React from its CDN)
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -33,6 +36,7 @@ import {
   withGuests,
 } from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
+import { usePage } from "./use-page.ts";
 
 /** The tabs of its layout, exactly. */
 export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems", "Tests"];
@@ -983,7 +987,8 @@ else if (command === "browser" || command === "node") {
     app,
     shots.filter(({ name }) => !process.argv[3] || name === process.argv[3]),
   );
-} else throw new Error(`Unknown command "${command}": browser, node, serve or screenshots`);
+} else if (command === "use-page") await usePage(process.argv[3]);
+else throw new Error(`Unknown command "${command}": browser, node, serve, screenshots or use-page`);
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;

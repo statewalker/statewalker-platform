@@ -41,6 +41,8 @@ export interface TypeScriptEditorProps {
   base?: string;
   /** What Rename Symbol asks for, in the interface language. */
   newName?: string;
+  /** What its button says. */
+  rename?: string;
 }
 
 /** Where something is in a file: an offset, and its 1-based line and column. */

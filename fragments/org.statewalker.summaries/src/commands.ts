@@ -2,6 +2,7 @@
 // (overview.ts); the rest is an owner's.
 
 import { type Ctx, command, fail, plainUri, Views } from "@statewalker/core.sdk";
+import { noModel } from "@statewalker/system.agents/no-model";
 import {
   type Choice,
   Overview,
@@ -82,7 +83,7 @@ export const commands = () => [
     const own = summariesOf(ctx.workspace);
     const project = await projectAt(ctx, uri);
     if (project === undefined) return fail(TurnOn, "no-project", {});
-    if (!(await own.model())) return fail(TurnOn, "no-model", {});
+    if (!(await own.model())) return fail(TurnOn, "no-model", await noModel(ctx));
     const only = trimmed(extensions, (e) => e.replace(/^\./, "").toLowerCase());
     const without = trimmed(exclude, (f) => f.replace(/^\/+|\/+$/g, ""));
     const choice: Choice = {
@@ -112,7 +113,7 @@ export const commands = () => [
 
   command(Update, async (ctx) => {
     const own = summariesOf(ctx.workspace);
-    if (!(await own.model())) return fail(Update, "no-model", {});
+    if (!(await own.model())) return fail(Update, "no-model", await noModel(ctx));
     await store(ctx).forgetFailed();
     return { started: await own.start() };
   }),
@@ -126,6 +127,6 @@ export const commands = () => [
         .open({ id: summariesView(user), type: SUMMARIES_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "files", order: 5, icon: "align-left" } },
+    { menu: { menu: "settings", icon: "align-left" } },
   ),
 ];

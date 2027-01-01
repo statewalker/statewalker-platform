@@ -8,6 +8,9 @@ import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
+import type { MadeDataApi } from "./made-data.js";
+
+export type { MadeDataApi };
 
 export const ID = "org.statewalker.scripts";
 const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
@@ -1149,6 +1152,9 @@ export interface ProjectScripts {
   aiUsed(): Promise<{ month: string; tokens: number }>;
   /** Starts the runs that wait for a secret, waiting for a person to unlock the vault. */
   resume(): Promise<{ runs: string[]; locked?: string }>;
+  /** The data file that the script `file` makes: made now where there is none, or an old one; as it
+   * is without `limits`. */
+  made(file: string, limits: Limits | null): Promise<MadeFile | { refused: string }>;
 }
 
 /** Something moved in the scripts of `project`: a version came in use (`version`), a run started,
@@ -1157,6 +1163,10 @@ export const ScriptsChanged = change<{ project: string; version?: string }>("scr
 
 /** The script `file` failed to make its data file, or made it again after it had failed. */
 export const MadeMoved = change<{ project: string; file: string }>("made-moved");
+
+/** The data that a script of `project` makes is another one, or would be if it were made again: it was
+ * made, a file it is made of changed, or its code. Who shows it asks for it again (`MadeData`). */
+export const DataMade = change<{ project: string }>("data-made");
 
 /** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
 export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");
@@ -1205,6 +1215,20 @@ export interface ScriptsApi {
   copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");
+
+// ---- the data files that scripts make, for other fragments (statewalker/statewalker-root#1228) ------
+
+/** The data file a script made. */
+export interface MadeFile {
+  /** When (ms). */
+  at: number;
+  bytes: Uint8Array;
+  /** Its script, or a file it is made of, changed since. */
+  old: boolean;
+  /** Why the script failed since: this is the data before. */
+  failed?: string;
+}
+export const MadeData = adapter<MadeDataApi>("made-data");
 
 // ---- the scripts of a release, for a fragment that deploys projects (statewalker-root#1164) -------
 
