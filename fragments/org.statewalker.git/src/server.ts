@@ -36,7 +36,7 @@ export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
 /** What the host's file system said without the call and its own paths: "EACCES: permission denied",
  * of "EACCES: permission denied, mkdir '/srv/…'". */
 const withoutPaths = (message: string) =>
-  message.replace(/\b(E[A-Z0-9]{3,}: [^,'"]+), [a-z]+ ['"][^]*$/, "$1");
+  message.replace(/\b(E[A-Z0-9]{3,}: [^,'"]+), [a-z]+ ['"][\s\S]*$/, "$1");
 
 /** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. */
 function failureOf(e: unknown): Failure {
