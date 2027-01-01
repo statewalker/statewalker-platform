@@ -1,0 +1,194 @@
+// What a page asks while a hand works on a drawing: what is there, what can be reached from it, and
+// at the end the change. All of it is worked out here, on the whole drawing; the page is handed the
+// objects that move and the places they can go (src/model/gestures.ts), and draws them meanwhile.
+
+import type { Step } from "./api.js";
+import { type Gesture, type Grab, gestureOf, type Handle, type Keys } from "./model/gestures.js";
+import { boundsOf, kindOf } from "./model/kinds.js";
+import type { Box, Point } from "./model/matrix.js";
+import { type Frame, frameOf, outermost, pick, taken } from "./model/pick.js";
+import { follow, type Reach } from "./model/reach.js";
+import type { Node, Scene, Style } from "./model/scene.js";
+import type { Dealt } from "./model/slots.js";
+
+/** A hand comes down on the drawing. */
+export interface Press extends Omit<Grab, "handle"> {
+  /** What of the frame around the selection it is on, if any. */
+  handle?: Exclude<Handle, "body">;
+  /** The group gone into. */
+  inGroup?: string;
+  keys: Keys;
+}
+/** What the page moves until the hand lets go. */
+export interface Lifted {
+  grab: Grab;
+  keys: Keys;
+  /** Those that are drawn by the page meanwhile, and the slot that each is in. */
+  moving: { id: string; slot: number }[];
+  /** They, and all that says where they are and how they look. */
+  nodes: readonly Node[] | { address: string };
+  reach: Reach;
+}
+export interface Taken {
+  /** What is selected now. */
+  ids: string[];
+  lifted?: Lifted & { nodes: readonly Node[] };
+  /** The one of several selected that alone is, when the hand lets go without having moved. */
+  only?: string;
+}
+/** The hand lets go at `at`. */
+export interface Drop {
+  grab: Grab;
+  keys: Keys;
+  at: Point;
+  /** The choice it was in last (`Found.way`). */
+  way?: string;
+}
+
+export const finder = (dealt: Dealt) => (box: Box) => dealt.find(box).map((p) => p.node);
+
+/** What `ids` is made of, and what goes with it: arrows that follow it. */
+function lift(scene: Scene, dealt: Dealt, grab: Grab, keys: Keys): Taken["lifted"] {
+  const reach = gestureOf(scene, grab, finder(dealt))?.reach(keys);
+  if (!reach) return undefined;
+  const nodes = new Map<string, Node>();
+  const moving = new Set<string>();
+  const carried = new Set<string>();
+  /** It and what it is in. */
+  const hang = (node: Node | undefined) => {
+    for (const n of scene.chain(node)) nodes.set(n.id, n);
+  };
+  for (const node of outermost(scene, grab.ids)) {
+    hang(node);
+    for (const n of [node, ...scene.under(node.id)]) {
+      nodes.set(n.id, n);
+      carried.add(n.id);
+      if (dealt.all.has(n.id)) moving.add(n.id);
+    }
+  }
+  for (const { node } of dealt.all.values()) {
+    const followed = kindOf(node).follows?.(node) ?? [];
+    if (!followed.length || !(moving.has(node.id) || followed.some((id) => carried.has(id))))
+      continue;
+    hang(node);
+    moving.add(node.id);
+    for (const id of followed) {
+      hang(scene.get(id));
+      for (const n of scene.under(id)) nodes.set(n.id, n);
+    }
+  }
+  return {
+    grab,
+    keys,
+    moving: Array.from(moving, (id) => ({ id, slot: dealt.all.get(id)?.slot ?? 0 })),
+    nodes: [...nodes.values()],
+    reach,
+  };
+}
+
+export function press(scene: Scene, dealt: Dealt, { keys, inGroup, handle, ...on }: Press): Taken {
+  const ids = on.ids.filter((id) => scene.get(id));
+  const lifted = (its: string[]) => {
+    const grab = { ids: its, handle: handle ?? "body", at: on.at, zoom: on.zoom, seen: on.seen };
+    const up = lift(scene, dealt, grab as Grab, keys);
+    return up && { lifted: up };
+  };
+  if (handle) return { ids, ...lifted(ids) };
+  const hit = pick(scene, dealt, on.at, 4 / on.zoom);
+  if (!hit) return { ids: keys.shift ? ids : [] };
+  const { id } = taken(scene, hit, inGroup);
+  const had = ids.includes(id);
+  if (had && keys.shift) return { ids: ids.filter((i) => i !== id) };
+  const now = had ? ids : keys.shift ? [...ids, id] : [id];
+  return { ids: now, ...lifted(now), ...(had && now.length > 1 && { only: id }) };
+}
+
+/** What can be reached with other keys held. */
+export const reachOf = (scene: Scene, dealt: Dealt, grab: Grab, keys: Keys): Reach | undefined =>
+  gestureOf(scene, grab, finder(dealt))?.reach(keys);
+
+/** The steps that a hand made when it let go. */
+export function dropped(scene: Scene, dealt: Dealt, { grab, keys, at, way }: Drop): Step[] {
+  const gesture: Gesture | undefined = gestureOf(scene, grab, finder(dealt));
+  return gesture?.steps(follow(gesture.reach(keys), at, way).state, keys) ?? [];
+}
+
+/** What is selected, as the page's frame and its properties need it. */
+export interface Selected {
+  ids: string[];
+  frame?: Frame;
+  /** Its place in the drawing. */
+  box?: Box;
+  /** What all of them have: what differs is left out. */
+  style: Style;
+  locked: boolean;
+  /** When it is one alone. */
+  one?: { kind: string; name?: string; props?: Record<string, unknown>; holds: boolean };
+}
+/** The props of one that are longer are not sent along. */
+const LONG = 4000;
+
+export function selectedOf(scene: Scene, ids: readonly string[]): Selected {
+  const nodes = outermost(scene, ids);
+  const frame = frameOf(scene, ids);
+  const boxes = nodes.length === 1 && nodes[0] ? boundsOf(nodes[0], scene) : frame?.box;
+  const style: Record<string, unknown> = {};
+  for (const key of ["fill", "stroke", "width", "opacity"] as const) {
+    const all = new Set(nodes.map((n) => n.style?.[key]));
+    const [value] = all;
+    if (all.size === 1 && value !== undefined) style[key] = value;
+  }
+  const [one] = nodes;
+  return {
+    ids: nodes.map((n) => n.id),
+    ...(frame && { frame }),
+    ...(boxes && { box: boxes }),
+    style: style as Style,
+    locked: nodes.some((n) => scene.is("locked", n)),
+    ...(one &&
+      nodes.length === 1 && {
+        one: {
+          kind: one.kind,
+          ...(one.name && { name: one.name }),
+          ...(JSON.stringify(one.props).length <= LONG && { props: one.props }),
+          holds: !!kindOf(one).holds,
+        },
+      }),
+  };
+}
+
+/** An object as the list of layers names it, those above others first. */
+export interface Part {
+  id: string;
+  kind: string;
+  /** Its name, or a text's first words. */
+  name?: string;
+  hidden?: boolean;
+  locked?: boolean;
+  parts?: Part[];
+}
+/** The most that the list has. */
+const PARTS = 1000;
+
+export function partsIn(scene: Scene): { parts: Part[]; more: boolean } {
+  let left = PARTS;
+  const those = (parent: string | null): Part[] => {
+    const out: Part[] = [];
+    for (const n of [...scene.children(parent)].reverse()) {
+      if (left-- <= 0) break;
+      const name = n.name ?? (kindOf(n).text && String(n.props.text ?? "").slice(0, 60));
+      const parts = kindOf(n).holds ? those(n.id) : [];
+      out.push({
+        id: n.id,
+        kind: n.kind,
+        ...(name && { name }),
+        ...(n.hidden && { hidden: true }),
+        ...(n.locked && { locked: true }),
+        ...(parts.length && { parts }),
+      });
+    }
+    return out;
+  };
+  const parts = those(null);
+  return { parts, more: left < 0 };
+}

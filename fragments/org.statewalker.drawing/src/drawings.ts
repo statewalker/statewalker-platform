@@ -4,6 +4,7 @@
 import {
   Access,
   type AdapterLink,
+  declare,
   failed,
   isFailed,
   nameOf,
@@ -21,6 +22,7 @@ import {
   type DrawingsApi,
   type Edited,
   EXTENSION,
+  ID,
   MAX_FILE,
   type NotMade,
   type NotOpened,
@@ -29,7 +31,11 @@ import {
   type TakenBack,
   TILES,
 } from "./api.js";
+import type { Drop, Lifted, Part, Press, Selected, Taken } from "./hand.js";
 import { HEAD } from "./model/file.js";
+import type { Grab, Keys } from "./model/gestures.js";
+import type { Box, Point } from "./model/matrix.js";
+import type { Reach } from "./model/reach.js";
 import type { server } from "./server.js";
 
 const MB = 1_000_000;
@@ -56,7 +62,24 @@ async function stampOf({ files, path }: Content) {
   return { stamp: `${stats.lastModified}-${stats.size}`, size: stats.size };
 }
 
-export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
+/** What the fragment's own views ask for besides: a hand on the drawing (src/hand.ts). */
+export interface HandsApi {
+  press(
+    file: string,
+    on: Press,
+  ): Promise<(Omit<Taken, "lifted"> & { lifted?: Lifted }) | NotOpened>;
+  reach(file: string, grab: Grab, keys: Keys): Promise<{ reach?: Reach } | NotOpened>;
+  drop(file: string, drop: Drop): Promise<Edited | NotOpened | NotMade>;
+  selected(file: string, ids: readonly string[]): Promise<Selected | NotOpened>;
+  parts(file: string): Promise<{ parts: Part[]; more: boolean } | NotOpened>;
+  within(file: string, box: Box, inGroup?: string): Promise<{ ids: string[] } | NotOpened>;
+  /** Goes into group `id` at a place: what is taken there then. */
+  enter(file: string, id: string, at: Point, zoom: number): Promise<{ id?: string } | NotOpened>;
+}
+export const Hands = declare(ID).adapter<HandsApi>("hands");
+
+/** The drawings by their files, for whoever calls. */
+function filed(f: AdapterLink<typeof server>) {
   const { workspace, caller } = f;
   const may = (file: string, what: "read" | "write") => {
     if (caller) workspace.require(Access).assert(file, what, { caller });
@@ -111,6 +134,41 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
       return answer;
     });
   };
+
+  return { may, contentOf, isDrawing, readable, writable };
+}
+
+export function hands(f: AdapterLink<typeof server>): HandsApi {
+  const { readable, writable } = filed(f);
+  return {
+    press: (file, on) => readable(file, ({ drawing }) => drawing.press(on)),
+    reach: (file, grab, keys) =>
+      readable(file, async ({ drawing }) => {
+        const reach = await drawing.reach(grab, keys);
+        return reach ? { reach } : {};
+      }),
+    drop: (file, drop) =>
+      writable<Edited, NotMade>(file, async (drawing) => {
+        const answer = await drawing.drop(file, drop);
+        return isFailed(answer)
+          ? (answer as NotMade)
+          : { file, ...(answer as Omit<Edited, "file">) };
+      }),
+    selected: (file, ids) => readable(file, ({ drawing }) => drawing.selected(ids)),
+    parts: (file) => readable(file, ({ drawing }) => drawing.parts()),
+    within: (file, box, inGroup) =>
+      readable(file, async ({ drawing }) => ({ ids: await drawing.within(box, inGroup) })),
+    enter: (file, group, at, zoom) =>
+      readable(file, async ({ drawing }) => {
+        const id = await drawing.enter(group, at, zoom);
+        return id ? { id } : {};
+      }),
+  };
+}
+
+export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
+  const { workspace, caller } = f;
+  const { may, contentOf, isDrawing, readable, writable } = filed(f);
 
   const edit = (file: string, steps: readonly Step[]) =>
     writable<Edited, NotMade>(file, async (drawing) => {

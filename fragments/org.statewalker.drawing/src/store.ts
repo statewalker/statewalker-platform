@@ -5,11 +5,14 @@
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
+import { type Drop, dropped, type Press, partsIn, press, reachOf, selectedOf } from "./hand.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
 import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
+import type { Grab, Keys } from "./model/gestures.js";
 import { boundsOf } from "./model/kinds.js";
 import { type Box, joined } from "./model/matrix.js";
+import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
 import { cut, nameOfTile, type Tile, tilesOver } from "./model/tiles.js";
@@ -28,6 +31,8 @@ export type Ctx = ServerContext<typeof state>;
 
 /** The most of a stored value's text in one statement: a Durable Object takes 2 MB. */
 const BATCH = 500_000;
+/** So many of the last changes are remembered by the tiles they made wrong. */
+const RECENT = 20;
 /** An object whose props are longer is listed without them. */
 const LONG = 4000;
 
@@ -35,6 +40,12 @@ export interface Answer {
   changed: number;
   rev: number;
   slots: number;
+  tiles: string[];
+}
+
+/** A change, by the tiles that it made wrong. */
+export interface Wronged {
+  rev: number;
   tiles: string[];
 }
 
@@ -75,6 +86,7 @@ export class Store {
   #dealt: Dealt;
   /** The tiles that are kept, by zoom: "x/y". */
   #kept = new Map<number, Set<string>>();
+  #recent: Wronged[] = [];
   readonly #sql: (query: string, ...values: unknown[]) => Record<string, unknown>[];
 
   constructor(readonly ctx: Pick<Ctx, "storage" | "state">) {
@@ -107,6 +119,11 @@ export class Store {
   }
   get slots(): number {
     return this.#dealt.count;
+  }
+  /** The last changes, each one later than the one before: a page that has seen the change before
+   * the first of them needs only these tiles anew. */
+  get recent(): readonly Wronged[] {
+    return this.#recent;
   }
   get box(): Box | undefined {
     const boxes = this.#scene
@@ -317,7 +334,9 @@ export class Store {
          (SELECT value->>0, value->>1, value->>2 FROM json_each(?))`,
         batch,
       );
-    return this.#answer(changed, tiles.map(nameOfTile));
+    const names = tiles.map(nameOfTile);
+    this.#recent = [...this.#recent, { rev: this.rev, tiles: names }].slice(-RECENT);
+    return this.#answer(changed, names);
   }
   #answer(changed: number, tiles: string[]): Answer {
     return { changed, rev: this.rev, slots: this.slots, tiles };
@@ -340,6 +359,22 @@ export class Store {
       this.#keep(tile);
     }
     return bytes;
+  }
+
+  press = (on: Press) => press(this.#scene, this.#dealt, on);
+  reach = (grab: Grab, keys: Keys) => reachOf(this.#scene, this.#dealt, grab, keys);
+  /** The steps of a hand that lets go. */
+  dropped = (drop: Drop) => dropped(this.#scene, this.#dealt, drop);
+  selected = (ids: readonly string[]) => selectedOf(this.#scene, ids);
+  parts = () => partsIn(this.#scene);
+  within = (box: Box, inGroup?: string) => within(this.#scene, this.#dealt, box, inGroup);
+  /** Goes into the group `id` at a place: what is taken there then. */
+  enter(id: string, at: { x: number; y: number }, zoom: number): string | undefined {
+    const hit = pick(this.#scene, this.#dealt, at, 4 / zoom);
+    if (!hit) return undefined;
+    for (const n of this.#scene.chain(this.#scene.get(hit.parent)))
+      if (n.id === id) return taken(this.#scene, hit, id).id;
+    return undefined;
   }
 
   list({ ids, box, from = 0, rows = ROWS }: Query) {

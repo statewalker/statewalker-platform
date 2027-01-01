@@ -392,6 +392,9 @@ export interface Opened {
   box?: Infer<typeof BoxSchema>;
   /** Grows with each change. */
   rev: number;
+  /** The last changes, by the tiles each made wrong: whoever saw the one before the first of them
+   * needs only these anew. */
+  recent: { rev: number; tiles: string[] }[];
 }
 
 /** The drawings, as their caller may reach them. A change is in the file once it is answered. */

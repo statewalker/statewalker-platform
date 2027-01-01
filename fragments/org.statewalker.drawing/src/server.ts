@@ -15,7 +15,10 @@ import {
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
 import { DrawingChanged, type NotMade, type Query, type Step, TILES } from "./api.js";
+import type { Drop, Lifted, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
+import type { Grab, Keys } from "./model/gestures.js";
+import type { Box, Point } from "./model/matrix.js";
 import { isTile, type Tile } from "./model/tiles.js";
 import { type Answer, type Ctx, Store, state, WrongStep } from "./store.js";
 
@@ -30,12 +33,45 @@ function storeOf(ctx: Ctx): Store {
   return store;
 }
 
+/** Objects handed to a page to be moved, when they are too long for its surface: among the
+ * fragment's routes, `lifted/<key>/<name>`, for as long as the instance is awake. */
+const LIFTED = "lifted";
+/** The longest that goes in the surface: one may have 256 KiB in all. */
+const IN_SURFACE = 150_000;
+const KEPT = 8;
+const handed = new WeakMap<object, Map<string, string>>();
+function byAddress(ctx: Ctx, nodes: unknown): { address: string } | undefined {
+  const text = JSON.stringify(nodes);
+  if (text.length <= IN_SURFACE || ctx.key === undefined) return undefined;
+  const all = handed.get(ctx.state) ?? new Map<string, string>();
+  handed.set(ctx.state, all);
+  const name = crypto.randomUUID();
+  all.set(name, text);
+  for (const old of [...all.keys()].slice(0, -KEPT)) all.delete(old);
+  return { address: `${LIFTED}/${ctx.key}/${name}` };
+}
+
 /** Whose changes are taken back together: a person's, and apart from them those of an agent of theirs. */
 const whoOf = ({ envelope: { principal = "", agent } }: Ctx) =>
   agent === undefined ? principal : `${principal}|${agent}`;
 
 const tell = (ctx: Ctx, file: string, { rev, slots, tiles }: Answer) =>
   ctx.emit(changed(DrawingChanged, { file, rev, slots, tiles }));
+
+function edited(
+  ctx: Ctx,
+  file: string,
+  steps: readonly Step[],
+): { changed: number; ids: string[][] } | NotMade {
+  try {
+    const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
+    if (answer.changed) tell(ctx, file, answer);
+    return { changed: answer.changed, ids };
+  } catch (e) {
+    if (!(e instanceof WrongStep)) throw e;
+    return failed(e.why.code, { step: e.step, ...e.why.data }) as NotMade & Failed<string, unknown>;
+  }
+}
 
 const methods = {
   // ---- the main instance's ----------------------------------------------------------------------
@@ -70,22 +106,33 @@ const methods = {
     ctx.state.map("files").delete(key);
     await ctx.instances.delete(key);
   },
-  /** `tiles/<key>/<z>/<x>/<y>`. What may not be read is not told from what is not there. */
+  /** `tiles/<key>/<z>/<x>/<y>` and `lifted/<key>/<name>`. What may not be read is not told from what is not there. */
   async fetch(ctx, { method, path }: ForwardedRequest): Promise<ForwardedResponse> {
     const [what, key = "", ...rest] = path.split("/");
-    if (ctx.key !== undefined || what !== TILES || rest.length !== 3) return { status: 404 };
+    if (ctx.key !== undefined || rest.length !== { [TILES]: 3, [LIFTED]: 1 }[what as string])
+      return { status: 404 };
     if (method !== "GET") return { status: 405 };
+    const file = ctx.state.map("files").get(key);
+    if (!file) return { status: 404 };
+    if (((await ctx.access.check([file]))[file] ?? "hidden") === "hidden") return { status: 404 };
+    const drawing = instancesOf<typeof server>(ctx).get(key);
+    if (what === LIFTED) {
+      const text = await drawing.lifted(rest[0] as string);
+      if (text === undefined) return { status: 404 };
+      return {
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        body: new TextEncoder().encode(text),
+      };
+    }
     const [z, x, y] = rest.map((n) => (/^\d{1,7}$/.test(n) ? Number(n) : Number.NaN));
     const tile = { z, x, y } as Tile;
-    const file = ctx.state.map("files").get(key);
-    if (!file || !isTile(tile)) return { status: 404 };
-    if (((await ctx.access.check([file]))[file] ?? "hidden") === "hidden") return { status: 404 };
+    if (!isTile(tile)) return { status: 404 };
     return {
       headers: {
         "content-type": "application/vnd.mapbox-vector-tile",
         "cache-control": "no-store",
       },
-      body: await instancesOf<typeof server>(ctx).get(key).tile(tile),
+      body: await drawing.tile(tile),
     };
   },
 
@@ -93,8 +140,8 @@ const methods = {
   /** Undefined when the file is another than the one it knows: it is to be given (`take`). */
   at(ctx, stamp: string) {
     if (ctx.state.get("stamp") !== stamp) return undefined;
-    const { slots, box, rev } = storeOf(ctx);
-    return { slots, rev, ...(box && { box }) };
+    const { slots, box, rev, recent } = storeOf(ctx);
+    return { slots, rev, recent: [...recent], ...(box && { box }) };
   },
   take(ctx, file: string, text: string, stamp: string) {
     let its: ReturnType<typeof read>;
@@ -111,22 +158,29 @@ const methods = {
   text: (ctx) => storeOf(ctx).text(),
   filed: (ctx, rev: number, stamp: string): void => storeOf(ctx).filed(rev, stamp),
   list: (ctx, query: Query) => storeOf(ctx).list(query),
-  edit(ctx, file: string, steps: readonly Step[]): { changed: number; ids: string[][] } | NotMade {
-    try {
-      const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
-      if (answer.changed) tell(ctx, file, answer);
-      return { changed: answer.changed, ids };
-    } catch (e) {
-      if (!(e instanceof WrongStep)) throw e;
-      return failed(e.why.code, { step: e.step, ...e.why.data }) as NotMade &
-        Failed<string, unknown>;
-    }
-  },
+  edit: (ctx, file: string, steps: readonly Step[]) => edited(ctx, file, steps),
   undo(ctx, file: string, again = false) {
     const { ids, answer } = storeOf(ctx).undo(whoOf(ctx), again);
     if (answer.changed) tell(ctx, file, answer);
     return { changed: answer.changed, ids };
   },
+  press(ctx, on: Press): Omit<Taken, "lifted"> & { lifted?: Lifted } {
+    const { lifted, ...its } = storeOf(ctx).press(on);
+    if (!lifted) return its;
+    return { ...its, lifted: { ...lifted, nodes: byAddress(ctx, lifted.nodes) ?? lifted.nodes } };
+  },
+  lifted: (ctx, name: string) => handed.get(ctx.state)?.get(name),
+  reach: (ctx, grab: Grab, keys: Keys) => storeOf(ctx).reach(grab, keys),
+  /** What the hand made is one change; `ids` are those it is about now. */
+  drop(ctx, file: string, drop: Drop) {
+    const steps = storeOf(ctx).dropped(drop);
+    if (!steps.length) return { changed: 0, ids: [] as string[][] };
+    return edited(ctx, file, steps);
+  },
+  selected: (ctx, ids: readonly string[]) => storeOf(ctx).selected(ids),
+  parts: (ctx) => storeOf(ctx).parts(),
+  within: (ctx, box: Box, inGroup?: string) => storeOf(ctx).within(box, inGroup),
+  enter: (ctx, id: string, at: Point, zoom: number) => storeOf(ctx).enter(id, at, zoom),
   tile: (ctx, tile: Tile): Promise<Uint8Array> => storeOf(ctx).tile(tile),
 } satisfies ServerOf<object, typeof state>;
 
