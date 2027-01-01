@@ -131,8 +131,8 @@
   "edit.place": "Auf der Folie ausrichten",
   "edit.groupObjects": "Gruppieren",
   "edit.ungroup": "Gruppierung aufheben",
-  "edit.duplicate": "Duplizieren",
-  "edit.delete": "Löschen",
+  "edit.duplicate": "Objekt duplizieren",
+  "edit.delete": "Objekt löschen",
   "edit.notes": "Notizen",
   "edit.damagedSlide": "Eine Folie dieser Präsentation ist beschädigt, sie lässt sich hier daher nur lesen.",
   "slides.addNotes": "Klicken, um Notizen hinzuzufügen",
@@ -143,7 +143,7 @@
   "slides.showEnded": "Ende der Präsentation. Zum Verlassen klicken.",
   "slides.notDrawn": "Ein Diagramm oder anderes Objekt dieser Folie wird in diesem Editor nicht gezeichnet. Es bleibt unverändert in der Datei.",
   "slides.thing": "{kind} (hier nicht dargestellt)",
-  "slides.openViewer": "In der Präsentationsansicht öffnen",
+  "slides.openViewer": "Im Presentation Viewer öffnen",
   "shape.rect": "Rechteck",
   "shape.roundRect": "Abgerundetes Rechteck",
   "shape.ellipse": "Ellipse",
@@ -204,6 +204,6 @@
   "help.sheets.text": "Eine Arbeitsmappe öffnet sich als Raster, mit den Werten ihrer Formeln, Diagrammen und Bildern und einem Tab je Blatt. Die Gliederung im Menü Ansicht listet die Blätter.\n\nEine CSV- oder TSV-Datei erscheint im selben Raster. Ihre Werte bleiben der Text aus der Datei: Aus „007“ wird nicht 7. **Öffnen mit…** im Explorer öffnet sie als Text.\n\nDas Raster zeigt die Datei nur, es ändert sie nicht. Ein Assistent kann auf Ihre Bitte Zellen und Formeln setzen, Zeilen und Blätter hinzufügen oder aus seiner Antwort eine Mappe erstellen: Jede Tabelle ist ein Blatt. Sie sehen jede Zelle vorher und nachher, bevor sie geändert wird. Was von ihr abhängt, rechnet Excel beim Öffnen neu; bis dahin steht dort die Formel ohne Ergebnis.",
   "help.sheets.keywords": "xlsx, xls, csv, tsv, Tabelle, Tabellenkalkulation, Formel, Blatt, Diagramm",
   "help.slides.title": "PowerPoint-Präsentationen",
-  "help.slides.text": "Eine Präsentation öffnet sich mit ihren Folien untereinander. Die Werkzeuge unter der Menüleiste springen zu einer Folie, zoomen und zeigen oder verbergen die Miniaturen. Die Gliederung im Menü Ansicht listet die Folien nach Titel.\n\nDer Betrachter zeigt die Datei nur, er ändert sie nicht. Ein Assistent kann auf Ihre Bitte Wörter auf Folien und in Notizen ersetzen oder aus seiner Antwort eine Präsentation erstellen: Jede Überschrift beginnt eine Folie.",
-  "help.slides.keywords": "pptx, ppt, odp, Folie, Miniaturen"
+  "help.slides.text": "Eine Präsentation öffnet sich mit ihren Folien untereinander. Die Werkzeuge unter der Menüleiste springen zu einer Folie, zoomen und zeigen oder verbergen die Miniaturen. Die Gliederung im Menü Ansicht listet die Folien nach Titel.\n\n**PPTX Editor**, unter **Öffnen mit…** im Explorer, ändert eine .pptx-Datei, wenn Sie sie schreiben dürfen:\n\n- Die Werkzeuge und die Menüs Bearbeiten, Einfügen und Format fügen Folien hinzu, verschieben, verbergen und löschen sie und fügen Textfelder, Formen, Linien, Bilder und Tabellen ein. Ein Rechtsklick auf eine Folie am Rand oder auf etwas auf der Folie bietet mehr.\n- Die Werkzeuge einer gewählten Form stehen neben ihr. Die eines Textes öffnen sich am Griff davor.\n- Die Notizen schreiben Sie unter der Folie. **Präsentieren** zeigt die Folien auf dem ganzen Bildschirm; Escape beendet es.\n- **Speichern** (Strg+S) schreibt Ihre Änderungen; ungespeicherte bleiben wie bei Word-Dokumenten erhalten.\n- Diagramme und einige andere Objekte erscheinen dort als Kasten und bleiben unverändert in der Datei. Ebenso Übergänge und Animationen.\n\nDer Presentation Viewer, in dem sich eine Datei sonst öffnet, zeigt sie nur an. Ein Assistent kann auf Ihre Bitte Wörter auf Folien und in Notizen ersetzen oder aus seiner Antwort eine Präsentation erstellen: Jede Überschrift beginnt eine Folie.",
+  "help.slides.keywords": "pptx, ppt, odp, Folie, Miniaturen, bearbeiten, Notizen"
 }

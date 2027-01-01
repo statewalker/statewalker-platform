@@ -1,6 +1,6 @@
 # @statewalker/fragment.office
 
-Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer or in a second editor, DOCX Editor; an assistant changes Word, Excel, CSV and PowerPoint files by command and makes them from Markdown; the viewers of the other formats only show them. The viewers' engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT), DOCX Editor's is EigenPal's (the free packages of `@docx-editor.dev`, Apache 2.0): both work in the page and send the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
+Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer or in a second editor, DOCX Editor, and a PowerPoint presentation in PPTX Editor; an assistant changes Word, Excel, CSV and PowerPoint files by command and makes them from Markdown; the viewers of the other formats only show them. The viewers' engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT), those of DOCX Editor and PPTX Editor are EigenPal's (the free packages of `@docx-editor.dev` and `@pptx-editor.dev`, Apache 2.0): both work in the page and send the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
 
 ## Provides
 
@@ -15,7 +15,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 
 **View types**
 
-`org.statewalker.office/document-viewer`, `org.statewalker.office/docx-editor`, `org.statewalker.office/sheet-viewer`, `org.statewalker.office/slides-viewer`
+`org.statewalker.office/document-viewer`, `org.statewalker.office/docx-editor`, `org.statewalker.office/sheet-viewer`, `org.statewalker.office/slides-viewer`, `org.statewalker.office/pptx-editor`
 
 **Adapters and resource views**
 
@@ -25,6 +25,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 | `org.statewalker.office/docx-editor` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, ..docx, ..dotx, ..docm, ..dotm | `editor` |
 | `org.statewalker.office/sheet-viewer` | resource | application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv, text/tab-separated-values, ..xlsx, ..xlsm, ..xls, ..csv, ..tsv | `editor` |
 | `org.statewalker.office/slides-viewer` | resource | application/vnd.openxmlformats-officedocument.presentationml.presentation, application/vnd.ms-powerpoint, ..pptx, ..ppt, ..odp, ..otp | `editor` |
+| `org.statewalker.office/pptx-editor` | resource | application/vnd.openxmlformats-officedocument.presentationml.presentation, ..pptx, ..pptm, ..ppsx, ..potx | `editor` |
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/markdown` | resource | ..docx, ..docm, ..dotx, ..dotm, ..xlsx, ..xlsm, ..xltx, ..xltm, ..pptx, ..pptm, ..ppsx, ..potx, ..odt, ..ott, ..ods, ..ots, ..odp, ..otp |  |
 | `system.files/document-editor` | resource | ..docx, ..docm, ..dotx, ..dotm |  |
@@ -34,7 +35,7 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 
 **Halves**
 
-- Client half (`../client/client.tsx`): the components `OfficeDocumentViewer`, `OfficeDocxEditor`, `OfficeSheetViewer`, `OfficeSlidesViewer`.
+- Client half (`../client/client.tsx`): the components `OfficeDocumentViewer`, `OfficeDocxEditor`, `OfficeSheetViewer`, `OfficeSlidesViewer`, `OfficePptxEditor`.
 
 **Requires**
 
@@ -46,7 +47,9 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - **A save** is asked for (Ctrl+S, the toolbox, File), and the toolbox says "Not saved", "Saving…" or "Saved". `prepare-save` first checks that the file is still the one edited, then keeps a version of it, where the application has `org.statewalker.doc-versions`; when none can be kept, the person is asked. A file changed elsewhere meanwhile is a question: keep mine, or take theirs. The version taken first holds what "keep mine" replaces.
 - **DOCX Editor** (`docx-editor`) opens the same four kinds of Word file with "Open With…", and can be made the default of an extension ("Configure Default Editor…"). It has the Document Viewer's tools, under the same names and keys, and more: headers, footers and page numbers, footnotes, fonts, sizes, colors, highlight, line spacing, superscript, page breaks, the page's size and margins ("Page setup…"), find and replace (Ctrl+F). It writes the whole file itself and keeps what it doesn't know, so nothing is merged. In a document of hundreds of pages a letter appears faster there. The tools of the paragraph worked in open from the handle in its margin, as in the Document Viewer; nothing of the engine's stands over the text.
 - **DOCX Editor shows no tracked changes and no comments**: its free packages can't. A document that holds any is only read there, which a line above it says, with a button to the Document Viewer (`client/reviewed.ts`). The sold packages of the same maker are not used, and `tests/licenses.test.ts` of the repository refuses them.
-- Both editors save alike (`client/saving.tsx`: an engine gives its model and its file), and share a document's unsaved edits: open in both, it is one text, as in two tabs of one editor.
+- **PPTX Editor** (`pptx-editor`) changes a presentation (`.pptx`, `.pptm`, `.ppsx`, `.potx`): it is chosen with "Open With…", and the Presentation Viewer stays the one that opens a presentation unasked. Slides are added, moved, duplicated, hidden, deleted and given another layout; text boxes, shapes, lines, pictures and tables are put on them, colored, ordered, lined up and grouped; text has the Word editors' tools, with the same names and keys; the speaker notes are typed under the slide. "Present" shows the slides on the whole screen. The tools of a selected shape stand beside it, those of a text open from the handle before it.
+- **What PPTX Editor doesn't draw**: charts, SmartArt and embedded objects are boxes on the slide, which a line above it says, with a button to the Presentation Viewer, and stay in the file as they are. So do transitions and animations. The engine writes the whole file itself and keeps what it doesn't know.
+- The editors save alike (`client/saving.tsx`: an engine gives its model and its file), and share a document's unsaved edits: open in both, it is one text, as in two tabs of one editor.
 - **What can be typed in**: the Document Viewer's engine doesn't let a paragraph be changed where a picture placed freely stands beside a form control, a note or another picture; typing there says so. A form control beside a picture in the line or a formula can be typed around, by the repository's `patches/react-docx.patch`.
 - **What a save of the Document Viewer writes** (`client/word-file.ts`): the engine leaves footnotes, comments, bookmarks, fields, formulas, content controls, tracked changes, section and page breaks, symbols, drawn shapes, embedded objects and properties it doesn't know out of a paragraph it changed. So its file is not the one saved: it is compared with what the engine makes of the unedited file, both as read and with every paragraph written anew, and only what differs from both is written into the file on disk, paragraph by paragraph, cell by cell and property by property, on that file's structure. A picture keeps its crop and outline, and takes a new size, place or description. An embedded object, or a shape in Word's older drawing format, keeps its size. A drawing moved to another place, which the engine writes as a new picture, is found by its image and is the original there. A form field keeps its control around the new value; one that shows the document's data is no longer linked to it once it has another value, which is told, as Word would show the old value again. The unedited file is the one that was opened, for as long as the document is open: Undo goes back past a save. In a text too long and too unlike to be compared, what is not found again is told, not taken for deleted. A part that was not edited keeps its bytes. What still cannot be kept is named before the file is written. On screen, a note's number is gone from a paragraph that was formatted until the document is opened again.
 - A document closed with unsaved edits keeps them in the page, says so, and has them when it is opened again; the browser asks before the page itself is left. Open in two tabs, a document has one text: the tab in front goes on with what was typed in the other, and of two in sight only one can be typed in at a time. Tracked changes and comments are shown, not answered.
@@ -140,6 +143,7 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 - `tests/word-file.test.ts` (jsdom): what a save keeps of the file, on documents and exports written by hand.
 - `tests/editing.test.tsx` (jsdom, the engine replaced by a stand-in): unsaved edits, saving, conflicts, failures, a document closed and opened again, or open in two tabs, or going from one editor to the other.
 - `tests/docx-tools.test.tsx` (jsdom): DOCX Editor's tools on its own engine, by what the saved file holds; an insertion replaces no selected words.
+- `tests/pptx-tools.test.tsx` (jsdom): PPTX Editor's tools on its own engine, by what the saved file holds: slides, shapes, tables, text.
 - `tests/reviewed.test.ts`: which documents DOCX Editor only reads.
 - `tests/word-edit.test.ts`: each change made in a Word document and the rest of its text the same, byte for byte; what is refused, and why; a document made from Markdown read back.
 - `tests/make.test.ts`: workbooks and presentations made from Markdown and read back: numbers, dates and text, sheet names, long texts and tables over several slides with nothing lost, pictures.

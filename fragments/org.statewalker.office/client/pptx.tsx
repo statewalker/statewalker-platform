@@ -15,7 +15,7 @@ import {
   useFonts,
 } from "@pptx-editor.dev/react";
 import type { DocumentPlace, EditorTool, SelectionPlace } from "@statewalker/core.sdk/client";
-import { useDocument, useViewState } from "@statewalker/core.shell.browser";
+import { useDocument, useNarrow, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
@@ -45,7 +45,7 @@ import {
   useViewTools,
   type Zoom,
 } from "./frame.js";
-import { act, PptxMenu, usePptxTools } from "./pptx-tools.js";
+import { act, PptxMenu, titlesOf, usePptxTools } from "./pptx-tools.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
 const STYLES = new URL("@pptx-editor.dev/core/styles/editor.css", import.meta.url).href;
@@ -235,8 +235,10 @@ function Presentation(p: {
   save.current = editing.save;
   const [menu, setMenu] = useState<{ x: number; y: number; slides: boolean }>();
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "fit-page", isZoom);
-  const [strip, setStrip] = useViewState(surfaceId, "strip", true);
-  const [notes, setNotes] = useViewState(surfaceId, "notes", true);
+  // a phone has no room beside the slide
+  const narrow = useNarrow();
+  const [strip, setStrip] = useViewState(surfaceId, "strip", !narrow);
+  const [notes, setNotes] = useViewState(surfaceId, "notes", !narrow);
   const [slide, count, percent, failed] = useEditorState(
     (s) =>
       [s.currentSlide + 1, s.slides.length, Math.round(s.zoom * 100), !!s.openFailure] as const,
@@ -286,8 +288,25 @@ function Presentation(p: {
     [go, count],
   );
   const selection = useSelected(editable ? p.view : null, editor);
+  const outline = useMemo(
+    () => ({
+      // read again after each edit
+      entries: (editor && p.edits ? titlesOf(editor) : []).map((title, i) => ({
+        id: String(i + 1),
+        label: title ? `${i + 1}. ${title}` : String(i + 1),
+      })),
+      active: String(slide),
+      go: (id: string) => go(Number(id)),
+    }),
+    [editor, p.edits, slide, go],
+  );
   const notDrawn = useNotDrawn(p.view, slide, p.edits);
-  useDocument(surfaceId, { tools, goTo: count ? goTo : undefined, selection });
+  useDocument(surfaceId, {
+    tools,
+    outline,
+    goTo: count ? goTo : undefined,
+    selection,
+  });
 
   if (failed) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (
@@ -306,7 +325,7 @@ function Presentation(p: {
           {notDrawn ? (
             <Alert className="rounded-none border-x-0 border-t-0">
               <AlertDescription className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1">{t("slides.notDrawn")}</span>
+                <span className="min-w-48 flex-1">{t("slides.notDrawn")}</span>
                 <Button
                   variant="outline"
                   size="sm"

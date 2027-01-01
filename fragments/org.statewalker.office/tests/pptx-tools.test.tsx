@@ -8,7 +8,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { usePptxTools } from "../client/pptx-tools.js";
+import { titlesOf, usePptxTools } from "../client/pptx-tools.js";
 import type { Editing } from "../client/saving.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { makePowerPoint } from "../src/make/powerpoint.js";
@@ -130,6 +130,17 @@ test("slides are added, moved, hidden and deleted", async () => {
   await d.run("hideSlide");
   expect(d.tool("hideSlide").pressed).toBe(true);
   expect(d.slides()[0]).toMatch(/<p:sld [^>]*show="0"/);
+});
+
+test("the outline names each slide by its title, as it is now", async () => {
+  const d = await open();
+  expect(titlesOf(d.editor)).toEqual(["Harbour", "Costs", "Dates"]);
+  await d.run("newSlide");
+  await d.go(0);
+  await act(async () => {
+    d.editor.exec({ type: "replaceAll", query: "Harbour", replacement: "Port" });
+  });
+  expect(titlesOf(d.editor)).toEqual(["Port", "", "Costs", "Dates"]);
 });
 
 test("the slide takes another layout", async () => {

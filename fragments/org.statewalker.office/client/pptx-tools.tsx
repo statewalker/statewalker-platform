@@ -11,6 +11,7 @@ import {
   runToolbarCommand,
   toolbarCommandState,
 } from "@pptx-editor.dev/core/editor";
+import { attr, child, children, find, path, slideRefAt, textOf } from "@pptx-editor.dev/core/store";
 import { useEditorState, useSlideLayouts, useSlideshow } from "@pptx-editor.dev/react";
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import { PointMenu, type PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
@@ -26,6 +27,22 @@ export function act(editor: PptxEditorInstance, command: EditorCommand | null): 
   const done = editor.exec(command).ok;
   editor.focus();
   return done;
+}
+
+/** The slides' titles: the title's text, else the first text on the slide. */
+export function titlesOf(editor: PptxEditorInstance): string[] {
+  const pkg = editor.session?.store.package;
+  return editor.snapshot().slides.map(({ index }) => {
+    const ref = pkg && slideRefAt(pkg, index);
+    const part = ref && pkg.parts.get(ref.partName);
+    const slide = part?.kind === "xml" ? part.xml.root : undefined;
+    const shapes = children(path(slide, "p:cSld", "p:spTree"), "p:sp").map((shape) => ({
+      text: children(child(shape, "p:txBody"), "a:p").map(textOf).join(" ").trim(),
+      title: /^(ctrT|t)itle$/.test(attr(find(shape, "p:ph"), "type") ?? ""),
+    }));
+    const some = shapes.filter(({ text }) => text);
+    return (some.find(({ title }) => title) ?? some[0])?.text ?? "";
+  });
 }
 
 /** What a tool is beside: a shape that is selected, or the text typed in. */
@@ -167,7 +184,7 @@ const valuesOf = ({ format: f, geometry: g, slides, currentSlide, selection }: E
   color: hex(f?.color) ?? "",
   spacing: "",
   layout: slides[currentSlide]?.layoutId ?? "",
-  fill: g ? filling(g.fill) : "",
+  fill: g?.kind === "shape" ? filling(g.fill) : "",
   lineColor: g ? filling(g.lineColor) : "",
   lineWidth: g?.lineWidth ? String(g.lineWidth) : "",
   align: f?.align ?? "",
@@ -382,7 +399,8 @@ export function usePptxTools(
       ),
       choice("fill", "shape", "format", is.fill, filled(is.fill), fill("shape.fill"), {
         menuOnly: true,
-        ...beside(["shape"]),
+        enabled: !!is.fill,
+        ...(is.fill ? beside(["shape"]) : {}),
       }),
       choice(
         "lineColor",
