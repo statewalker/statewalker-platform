@@ -35,6 +35,7 @@ These tags tell the code something. They are not capabilities:
 | `agents.ask-first` | an agent's call asks its person first, though writing is allowed |
 | `outside.<server>` | the command is a tool of an outside server, which named it |
 | `code.fix` | the Problems view offers the command beside a build with errors |
+| `code.problems` | the Problems view asks the command about each file open in an editor |
 
 A capability gives no right by itself: `access` and `expose` decide who may call.
 
