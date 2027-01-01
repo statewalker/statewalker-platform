@@ -80,6 +80,8 @@ export interface Draft {
   was: Record<number, { from: string; reason: string }>;
   checked: number;
   changes: Change[];
+  /** Once some went, those that leaned on them as they were, by their number. */
+  leaning?: Record<number, Statement>;
 }
 
 export type Phase =
@@ -88,6 +90,7 @@ export type Phase =
   | "support"
   | "coherence"
   | "rewrite"
+  | "leaning"
   | "charts"
   | "flow"
   | "save"
@@ -256,6 +259,7 @@ const runShape = has({
       was: record(has({ from: str, reason: str })),
       checked: num,
       changes,
+      leaning: maybe(record(statement)),
     }),
   ),
   put: maybe(has({ text: str, from: maybe(str), before: maybe(savedShape) })),

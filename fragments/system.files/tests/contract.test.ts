@@ -25,7 +25,7 @@ const commands = Object.values(api)
 
 test("the fragment is system.files, its api's ID; every command is under it", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands.length).toBe(50);
+  expect(commands.length).toBe(55);
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
 });
 
@@ -48,10 +48,27 @@ test("its tokens are those of the API before declare(ID) and core.sdk's schemas"
   const tokens = Object.entries(api).filter(
     ([, v]) => typeof v === "object" && v !== null && "kind" in v,
   );
-  /** Declared since (statewalker/statewalker-root#1193, #1174). */
-  const since = ["DocumentEditor", "EditDocument", "EditFile", "FileDeletes", "NewDocument"];
+  /** Declared since, or changed (Delete goes to the trash). */
+  const since = [
+    "Delete",
+    "DeleteForGood",
+    "DocumentEditor",
+    "EditDocument",
+    "EditFile",
+    "EmptyTrash",
+    "FileDeletes",
+    "ListTrash",
+    "NewDocument",
+    "RestoreFromTrash",
+    "ShowTrash",
+    "TrashChanged",
+  ];
   const known = tokens.filter(([name]) => !since.includes(name));
-  expect(known.map(([name]) => name).sort()).toEqual(Object.keys(before).sort());
+  expect(known.map(([name]) => name).sort()).toEqual(
+    Object.keys(before)
+      .filter((name) => !since.includes(name))
+      .sort(),
+  );
   for (const [name, value] of known)
     expect(JSON.parse(JSON.stringify(value)), name).toEqual(before[name]);
 });
@@ -71,6 +88,8 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "poll",
     "unwatch",
     "reopen",
+    "wakeForTrash",
+    "alarm",
     "export",
     "import",
   ]);

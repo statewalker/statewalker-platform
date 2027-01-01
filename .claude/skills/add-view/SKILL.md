@@ -46,9 +46,11 @@ Either way the view object is what an agent, a test and the page read: design it
    command(
      ShowBookmarks,
      async (ctx) => ({ surfaceId: await ctx.get(Views).open(BookmarksView) }),
-     { menu: { menu: "view", group: "notes", icon: "link" } },
+     { menu: { menu: "view", icon: "link" } },
    ),
    ```
+
+   Its token's `tags` say what the view is for: exactly one of `files`, `notes`, `assistant`, `development`, `sharing`, `activity`, then words of its subject (`tags: ["notes", "bookmarks"]`). They choose its group in the View menu and its place in the page; no `group` is needed.
 
    A member's view: `open({ id: booksView(user), type: BookmarksView.type, params: { user } })`, `user` the caller's (`ctx.caller ? (ctx.runtime.principal().user ?? "") : ""`); the view hub serves a view with `params.user` to that member alone. `Views` (`@statewalker/core.sdk`) goes in `requires`.
 

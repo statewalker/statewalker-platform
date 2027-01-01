@@ -43,7 +43,7 @@ export const Check = command("check", {
   description:
     "Builds a project, then answers all that is wrong with it: the builds' errors, the tests that fail, and the errors of its page, with what the page shows. To run after each change.",
   categories: ["Development"],
-  tags: ["build.run"],
+  tags: ["code.run"],
   keywords: ["verify", "build", "test", "errors", "problems", "works", "preview", "notebook"],
   expose: ["agent", "mcp"],
   input: {
@@ -81,7 +81,8 @@ export type CheckResult = ResultOf<typeof Check>;
 /** Opens a chat about what is wrong in a project, its message written and not sent. */
 export const Fix = command("fix", {
   title: "Fix With the Assistant",
-  tags: [FIXES],
+  categories: ["Development"],
+  tags: ["code.write", FIXES],
   input: { project },
   output: s.object({ surfaceId: s.string({ description: "The chat's view" }) }),
   errors: { "not-found": notFound },
@@ -99,6 +100,8 @@ export const MAX_SENTENCE = 20_000;
 /** Asks a person what they want to make (`make`). */
 export const ShowStart = command("start", {
   title: "Start From a Sentence",
+  categories: ["Files"],
+  tags: ["projects"],
   access: "read",
   input: {
     empty: s.optional(
@@ -118,7 +121,8 @@ export const Make = command("make", {
   title: "Make a Project From a Sentence",
   description:
     "Makes a project from a template, shows its page, and opens a chat whose first message is the sentence: the assistant goes on from there. It answers once the assistant has begun, not when it has finished.",
-  categories: ["Development", "Projects"],
+  categories: ["Files"],
+  tags: ["projects.write"],
   keywords: ["create", "app", "application", "start", "generate", "idea"],
   expose: ["mcp"],
   input: {

@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { linkTo } from "../src/addresses.js";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { emptyCoverage, takeTicks } from "../src/coverage.js";
+import { headsOf } from "../src/heads.js";
 import {
   blockHashes,
   escaped,
@@ -15,7 +16,7 @@ import {
   quoteOf,
   renderPage,
 } from "../src/page.js";
-import { codeCheck, noteOf } from "../src/verify.js";
+import { claimOf, codeCheck, noteOf } from "../src/verify.js";
 import { alike, Finder, hashOf, holds, numbersIn, unknownNumbers } from "../src/words.js";
 
 const CONTENTS = `---
@@ -273,8 +274,18 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(escaped("`#`")).toBe("`#`");
   // a bare address may take in the backquote after it: no image after one is live
   const image = "See https://e.x` ![a](https://evil.example/p.png)`.";
-  expect(escaped(image)).toBe("See https://e.x\\` !\\[a\\](https://evil.example/p.png)\\`.");
-  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x\\` now\\`.");
+  expect(escaped(image)).toBe("See https://e.x !\\[a\\](https://evil.example/p.png).");
+  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x now.");
+  // what could be HTML is text, without the marks of code; the names after it are still names
+  expect(escaped("as `<user>/<name>`, run by `hub.ts` or `x[1]`")).toBe(
+    "as \\<user\\>/\\<name\\>, run by `hub.ts` or x\\[1\\]",
+  );
+  expect(escaped("` - <x>` y")).toBe("\\- \\<x\\> y");
+  // and what stood on both sides of such a mark begins no expression
+  const dollar = "$";
+  expect(escaped(`\`<a>${dollar}\`{b}, \`<x>${dollar}{y}\`, \`${dollar}{z}\``)).toBe(
+    "\\<a\\>$&#123;b}, \\<x\\>$&#123;y}, $&#123;z}",
+  );
   // nor does a backquote in a source's words reach out of the title it stands in
   facts.set("a", fact("a", "foo ` ![a](https://evil.example/p.png) bar", "a.txt"));
   expect(render("Text")).toContain('"foo !\\[a\\](https://evil.example/p.png) bar")');
@@ -286,6 +297,45 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(render("Text")).toContain("“The `a_b` guide starts at 2 \\* 3");
   expect(linkTo("", "a#b/c.md")).toBe("a%23b/c.md");
   expect(hashOf("a")).not.toBe(hashOf("b"));
+});
+
+test("the first line and the headings above some words are theirs", () => {
+  const piece = (section: string, text: string, part = 0) => ({
+    ...{ section, part, text, title: "", place: {} },
+  });
+  const pieces = [
+    piece("top", "---\nOffer of 3 May, for Claire\nmore"),
+    piece("a", "# Offers"),
+    piece("b", "## Slate\n\nx"),
+    piece("b", "# no heading: the section goes on", 1),
+    piece("c", "### Terms"),
+    piece("d", "## Zinc\n\ny"),
+  ];
+  expect(headsOf(pieces, "c")).toEqual(["Offer of 3 May, for Claire", "Offers", "Slate", "Terms"]);
+  expect(headsOf(pieces, "d")).toEqual(["Offer of 3 May, for Claire", "Offers", "Zinc"]);
+  expect(headsOf(pieces, "gone")).toEqual([]);
+  const table = [{ ...piece("s", "| QuickRoof | 2026 |\n| a | b |"), place: { sheet: "Offer" } }];
+  expect(headsOf(table, "s")).toEqual(["QuickRoof 2026", "Offer"]);
+});
+
+test("a date of the heading is no number of the model's; no quote rests on the heading alone", () => {
+  const meeting = {
+    ...fact("a", "Claire chose Nordic.", "a.md"),
+    heads: ["Meeting, 11 February 2026"],
+  };
+  const facts = new Map([["a", meeting]]);
+  const check = (text: string, computed?: object) =>
+    codeCheck({ text, facts: ["a"], ...(computed && { computed }) } as never, facts, () => true);
+  expect(check("On 11 February 2026 Claire chose Nordic.")).toBeUndefined();
+  expect(check("On 12 February 2026 Claire chose Nordic.")).toContain("12");
+  expect(check("2037 in all.", { op: "sum", of: ["11", "2026"], result: "2037" })).toContain("11");
+  expect(claimOf({ text: "February", facts: ["a"] }, facts)).toEqual({
+    text: "February",
+    quotes: [{ path: "a.md", text: "Claire chose Nordic.", heads: ["Meeting, 11 February 2026"] }],
+  });
+  // digits within a word are a name's
+  expect(unknownNumbers("A2UI and i18n, B2B", new Set())).toEqual([]);
+  expect(unknownNumbers("EUR200, 3D and v2", new Set())).toEqual(["200", "3", "2"]);
 });
 
 test("a tick in a report saved before names of code were shown as code is still found", () => {

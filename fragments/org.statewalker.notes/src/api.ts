@@ -96,7 +96,7 @@ export const ListNotes = command("list", {
   description:
     "Lists the notes, in the order they were added: the quick notes, and the note of each day. Each is a Markdown file.",
   categories: ["Notes"],
-  tags: ["notes.inspect"],
+  tags: ["notes.read"],
   keywords: ["memo", "show"],
   access: "read",
   embed: "at-once",
@@ -120,6 +120,8 @@ export const AddNote = command("add", {
  * a notification says so. */
 export const NewNote = command("new-note", {
   title: "New Note…",
+  categories: ["Notes"],
+  tags: ["notes.write"],
   input: {
     text: s.optional(s.string({ description: "The note's text; asked when absent" })),
   },
@@ -137,19 +139,42 @@ export const RemoveNote = command("remove", {
   tags: ["notes.write"],
   keywords: ["delete", "erase", "memo"],
   expose: ["agent", "mcp"],
-  input: { id: Id },
-  output: s.object({ id: s.string({ description: "The removed note's id" }) }),
-  errors: { "not-found": NotFound },
+  input: {
+    id: Id,
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ id: s.string({ description: "The removed note's id" }) }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
+  errors: {
+    "not-found": NotFound,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 /** Puts back the note that was just removed: the Undo of its notice. */
 export const RestoreNote = command("restore", {
   title: "Restore Note",
+  categories: ["Notes"],
+  tags: ["notes.write"],
   input: { id: Id, text: Text, at: s.number({ description: "When it was added (ms)" }) },
   output: NoteSchema,
 });
 /** A note's text, for the page to copy (and a notification). */
 export const CopyNote = command("copy", {
   title: "Copy Note",
+  categories: ["Notes"],
+  tags: ["notes.read"],
   access: "read",
   input: { id: Id },
   output: s.object({ text: s.string({ description: "The note's text" }) }),
@@ -158,6 +183,8 @@ export const CopyNote = command("copy", {
 /** Opens the notes view. */
 export const ShowNotes = command("show", {
   title: "Notes",
+  categories: ["Notes"],
+  tags: ["notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
@@ -188,8 +215,8 @@ const NoIndex = s.object({}, { description: "This application keeps no index of 
 export const ListLinks = command("links", {
   title: "Links of a Note",
   description: "Lists the notes that link to a note (its backlinks), and those it links to.",
-  categories: ["Notes"],
-  tags: ["notes.links"],
+  categories: ["Files"],
+  tags: ["links.read"],
   keywords: ["backlinks", "references"],
   access: "read",
   embed: "at-once",
@@ -206,8 +233,8 @@ export const ListLinks = command("links", {
 export const ListMentions = command("mentions", {
   title: "Mentions of a Note",
   description: "Lists the places where other notes name a note without linking to it.",
-  categories: ["Notes"],
-  tags: ["notes.links"],
+  categories: ["Files"],
+  tags: ["links.read"],
   keywords: ["backlinks", "references", "unlinked"],
   access: "read",
   embed: "at-once",
@@ -222,6 +249,8 @@ export const ListMentions = command("mentions", {
 /** Opens the Links panel, which follows the note worked in. */
 export const ShowLinks = command("show-links", {
   title: "Links",
+  categories: ["Files"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -230,6 +259,8 @@ export const ShowLinks = command("show-links", {
 /** Shows the links and mentions of one note, for the page of the note itself or another one. */
 export const ShowLinksOf = command("show-links-of", {
   title: "Links and Mentions",
+  categories: ["Files"],
+  tags: ["links"],
   access: "read",
   embed: "at-once",
   input: { uri: NoteUri },
@@ -251,8 +282,8 @@ export type NoteTag = Infer<typeof NoteTagSchema>;
 export const ListTags = command("tags", {
   title: "Tags of the Notes",
   description: "Lists the tags used in a project's notes, with how often.",
-  categories: ["Notes"],
-  tags: ["notes.inspect"],
+  categories: ["Files"],
+  tags: ["links.read"],
   keywords: ["labels", "topics", "hashtags"],
   access: "read",
   embed: "at-once",
@@ -268,8 +299,8 @@ export const ListTags = command("tags", {
 export const ListTagged = command("tagged", {
   title: "Notes with a Tag",
   description: "Lists the notes that have a tag.",
-  categories: ["Notes"],
-  tags: ["notes.inspect"],
+  categories: ["Files"],
+  tags: ["links.read"],
   keywords: ["labels", "topics", "hashtags", "find"],
   access: "read",
   embed: "at-once",
@@ -287,6 +318,8 @@ export const ListTagged = command("tagged", {
 /** Opens the Tags panel, for the project of the file worked in. */
 export const ShowTags = command("show-tags", {
   title: "Tags",
+  categories: ["Files"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -314,8 +347,8 @@ export type NoteMap = Infer<typeof NoteMapSchema>;
 export const MapLinks = command("map", {
   title: "Map of a Note's Links",
   description: "Gives the notes around a note: those linked with it, and those linked with them.",
-  categories: ["Notes"],
-  tags: ["notes.links"],
+  categories: ["Files"],
+  tags: ["links.read"],
   keywords: ["graph", "links", "related"],
   access: "read",
   embed: "at-once",
@@ -327,6 +360,8 @@ export const MapLinks = command("map", {
 /** Opens the map of links, which follows the note worked in. */
 export const ShowMap = command("show-map", {
   title: "Map of Links",
+  categories: ["Files"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),

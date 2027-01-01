@@ -826,7 +826,7 @@ export async function usersScenario(run: HostRun, data: string, places: Place[])
     (async () => {
       for (const { at } of one.places())
         await one.run("system.files/delete", { uris: [`${at}/work`], confirm: false });
-      await one.run("org.statewalker.todos/clear");
+      await one.run("org.statewalker.todos/clear", { confirm: false });
       await one.run("org.statewalker.deploy/remove", { deployment: "web", confirm: false });
       await one.run("system.files/unmount", { name: "box", confirm: false });
     })(),

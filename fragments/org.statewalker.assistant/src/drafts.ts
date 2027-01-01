@@ -383,6 +383,7 @@ export function draftWrites(
     const files = mount.require(ProjectFiles);
     return {
       uri: place.uri,
+      told: !!held,
       path: `/${pathIn(place.root, place.uri) ?? ""}`,
       files: held ? files.as(asAgent(held, AGENT)) : files.files,
     };
@@ -425,8 +426,9 @@ export function draftWrites(
     if (!over.includes(reached(entry).uri) && (await changedSince(entry)))
       throw new Error(CHANGED_NOW);
     await write(entry);
-    // open views and editors show it
-    workspace.changed(reached(entry).uri);
+    // open views and editors show it (what goes through the agent's files is told by them)
+    const { uri, told } = reached(entry);
+    if (!told) workspace.changed(uri);
   };
   // what is removed first, the deepest before what it is in; then the rest, folders before files in them
   const order = (e: DraftEntry) => (e.kind === "gone" ? 0 : 1);

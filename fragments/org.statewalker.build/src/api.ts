@@ -202,7 +202,7 @@ const tools = { expose: ["agent", "mcp"] as const };
 export const Build = command("build", {
   title: "Build Project",
   description: "Builds a project now and waits for the result.",
-  categories: ["Build"],
+  categories: ["Development"],
   tags: ["build.run"],
   keywords: ["compile", "bundle", "make", "publish"],
   ...tools,
@@ -220,6 +220,8 @@ export const Build = command("build", {
 /** Builds the project its caller works in again from nothing: `Build` with `full`, for the menu. */
 export const RebuildProject = command("rebuild", {
   title: "Rebuild Project",
+  categories: ["Development"],
+  tags: ["build.run"],
   input: {},
   output: Builds,
   errors: { "not-found": notFound },
@@ -228,8 +230,8 @@ export const RebuildProject = command("rebuild", {
 export const BuildStatus = command("status", {
   title: "Build: Status",
   description: "Tells where the builds of the projects stand.",
-  categories: ["Build"],
-  tags: ["build.inspect"],
+  categories: ["Development"],
+  tags: ["build.read"],
   keywords: ["compile", "progress"],
   access: "read",
   embed: "at-once",
@@ -238,16 +240,20 @@ export const BuildStatus = command("status", {
   output: Builds,
   errors: { "not-found": notFound },
 });
-/** The problems of the projects the caller sees (one project's, with `project`), those of files
- * they may not read left out. */
 /** The tag of a command that asks for help with what is wrong in a project (`{ project }` in): the
  * Problems view offers it beside a build with errors. */
 export const FIXES = "code.fix";
+/** The tag of a command that checks one file (`{ uri }` in, `{ diagnostics }` out): the Problems
+ * view asks it about each file open in an editor. */
+export const CHECKS = "code.problems";
+
+/** The problems of the projects the caller sees (one project's, with `project`), those of files
+ * they may not read left out. */
 export const ListProblems = command("problems", {
   title: "Build: Problems",
   description: "Lists the errors and warnings that the builds found, with their files and lines.",
-  categories: ["Build"],
-  tags: ["build.inspect"],
+  categories: ["Development"],
+  tags: ["build.read"],
   keywords: ["errors", "warnings", "compile"],
   access: "read",
   embed: "at-once",
@@ -260,7 +266,7 @@ export const ListProblems = command("problems", {
 export const CleanBuild = command("clean", {
   title: "Clean Project",
   description: "Empties a project's build output, so that the next build starts from nothing.",
-  categories: ["Build"],
+  categories: ["Development"],
   tags: ["build.run"],
   keywords: ["reset", "output"],
   ...tools,
@@ -299,8 +305,8 @@ export const ListBuilders = command("list-builders", {
   title: "Build: Builders",
   description:
     "Lists the builders there are, and which of them build a project, why, and with what options.",
-  categories: ["Build"],
-  tags: ["build.inspect"],
+  categories: ["Development"],
+  tags: ["build.read"],
   keywords: ["compiler", "bundler", "options", "available"],
   access: "read",
   embed: "at-once",
@@ -321,8 +327,8 @@ export const ConfigureBuilder = command("configure-builder", {
   title: "Build: Configure a Builder",
   description:
     "Turns a builder on or off for a project, or gives it other options. What it has built stays.",
-  categories: ["Build"],
-  tags: ["build.configure"],
+  categories: ["Development"],
+  tags: ["build.manage"],
   keywords: ["enable", "disable", "options", "settings"],
   access: "write",
   ...tools,
@@ -374,7 +380,8 @@ export const ProjectTemplate = adapter<ProjectTemplateSpec>("project-template");
 export const ListTemplates = command("templates", {
   title: "Templates of Projects",
   description: "Lists what a new project can start from, the first being the usual one.",
-  categories: ["Build", "Projects"],
+  categories: ["Files"],
+  tags: ["projects.read"],
   access: "read",
   ...tools,
   output: s.object({
@@ -393,8 +400,8 @@ export const NewProject = command("new-project", {
   title: "New Project…",
   description:
     "Makes a project from a template (a dashboard, a report, a small API…) and builds it. The name and the template are asked for when no name is given. Of an unknown template, the error lists those there are.",
-  categories: ["Build", "Projects"],
-  tags: ["build.run"],
+  categories: ["Files"],
+  tags: ["projects.write"],
   keywords: ["create", "template", "sample", "example", "start", "dashboard", "report", "api"],
   access: "write",
   ...tools,
@@ -477,6 +484,8 @@ export const problemsView = (user: string) =>
 /** Opens the caller's Problems view. */
 export const ShowProblems = command("show", {
   title: "Problems",
+  categories: ["Development"],
+  tags: ["build", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

@@ -121,8 +121,6 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     {
       id: "docx-editor",
       model: loaded.edits,
-      documentLoadNonce: loaded.documents,
-      isImporting: false,
       canUndo: loaded.edits > 0,
       async edited() {
         if (!editor.current) throw new Error(t("viewer.failed"));
@@ -133,7 +131,12 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     t,
     useShown(view),
   );
-  const { opened, editable } = editing;
+  const { opened, editable, onImported } = editing;
+  // what the engine was given last: its effect, which gives it, runs before this one
+  const given = useRef(opened);
+  useEffect(() => {
+    given.current = opened;
+  }, [opened]);
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
   /** What shows a whole page, in percent. */
   const [whole, setWhole] = useState(100);
@@ -163,6 +166,7 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
       onReady={(ready) => {
         editor.current = ready;
         setLoaded(({ documents }) => ({ documents: documents + 1, edits: 0 }));
+        if (given.current && !ready.snapshot().openFailure) onImported(given.current);
       }}
       onChange={({ source }) => {
         if (!source) setLoaded((now) => ({ ...now, edits: now.edits + 1 }));

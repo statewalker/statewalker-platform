@@ -32,6 +32,10 @@ async function uneditedOf(own: Uint8Array): Promise<Unedited> {
 export const wholeFile = async (own: Uint8Array, edited: Uint8Array) =>
   mergeWord(own, await uneditedOf(own), edited);
 
+/** The engine tells of a file it can't read by its status, not by a rejection. */
+export const isRefused = (editor: DocxEditorController): boolean =>
+  /^(Failed to load|Only \.)/.test(editor.status ?? "");
+
 /** `shown`: whether the document's tab is in sight, once it is known. */
 export function useEditing(
   editor: DocxEditorController,
@@ -41,13 +45,12 @@ export function useEditing(
 ): Editing {
   const live = useRef({ editor });
   live.current = { editor };
-  const { model, documentLoadNonce, isImporting, viewOnlyReason, canUndo } = editor;
+  const { model, isImporting, viewOnlyReason, canUndo } = editor;
   return useSaving(
     {
       id: "extend",
       model,
-      documentLoadNonce,
-      isImporting,
+      unready: isImporting || isRefused(editor),
       viewOnlyReason,
       canUndo,
       async prepare({ own }) {

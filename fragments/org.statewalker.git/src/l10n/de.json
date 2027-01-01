@@ -167,7 +167,7 @@
   "marks.titleAll": "{count} Dateien als gelöst markieren? Sie enthalten noch Konfliktmarken",
   "marks.message": "Beide Versionen stehen noch im Text, zwischen <<<<<<< und >>>>>>>. Öffnen Sie die Datei, behalten Sie das Richtige und löschen Sie die Marken.",
   "marks.ok": "Trotzdem als gelöst markieren",
-  "branch.title": "Branch {name} löschen?",
+  "branch.title": "{name} mit den eigenen Commits löschen?",
   "branch.message": "Er hat Commits, die kein anderer Branch hat: Sie gehen mit ihm verloren.",
   "branch.ok": "Branch löschen",
   "abort.title": "Zusammenführen abbrechen?",
@@ -232,5 +232,9 @@
   "settings.files-colors.title": "Farben der Dateinamen",
   "settings.files-colors.description": "Geänderte, neue, in Konflikt stehende und ignorierte Dateien haben je eine Farbe",
   "settings.files-branch.title": "Branch in den Dateifenstern",
-  "settings.files-branch.description": "Der Branch des Ordners eines Repositorys und sein Stand zum entfernten"
+  "settings.files-branch.description": "Der Branch des Ordners eines Repositorys und sein Stand zum entfernten",
+  "delete.title": "Branch {name} löschen?",
+  "delete.message": "Commits, die auch andere Branches haben, bleiben.",
+  "delete.ok": "Branch löschen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

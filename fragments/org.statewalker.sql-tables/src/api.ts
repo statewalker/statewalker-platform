@@ -177,6 +177,7 @@ export const QuerySql = command("query", {
   description:
     "Runs a SQL query (DuckDB's SQL) over data files as tables: CSV, TSV, Parquet, JSON, Arrow, Excel tabs, several together. It reads those files alone and changes nothing. org.statewalker.sql-tables/databases finds the files, org.statewalker.sql-tables/tables tells their columns.",
   categories: ["Files"],
+  tags: ["tables.read"],
   keywords: [
     "sql",
     "duckdb",
@@ -216,6 +217,7 @@ export const SaveAnswer = command("save", {
   description:
     "Runs a SQL query (DuckDB's SQL) over data files, as org.statewalker.sql-tables/query does, and writes all its rows into a CSV or Parquet file.",
   categories: ["Files"],
+  tags: ["tables.write"],
   keywords: ["sql", "export", "csv", "parquet", "convert", "answer", "result"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -258,6 +260,7 @@ export const MakeDatabase = command("make", {
   description:
     "Makes a database of data files, asked together in SQL: a small file (.database.json) that names each table and the file it is of. The files stay where they are, and their changes show in the tables.",
   categories: ["Files"],
+  tags: ["tables.write"],
   keywords: ["sql", "database", "tables", "join", "csv", "excel", "parquet"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -285,6 +288,7 @@ export const ChangeDatabase = command("change", {
   description:
     "Adds files as tables to a database of data files (.database.json), renames or removes its tables, or corrects the cells of an Excel tab's table. No data file is changed.",
   categories: ["Files"],
+  tags: ["tables.write"],
   keywords: ["sql", "database", "tables", "add", "rename", "remove"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -326,6 +330,7 @@ export const ListDatabases = command("databases", {
   description:
     "Finds what can be asked in SQL (org.statewalker.sql-tables/query): the databases of files (.database.json) with their tables, and the data files that are in none of them (CSV, TSV, Parquet, JSON lines, Arrow, Excel).",
   categories: ["Files"],
+  tags: ["tables.read"],
   keywords: ["sql", "find", "database", "tables", "data", "csv", "excel", "parquet", "schema"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -370,6 +375,7 @@ export const ListTables = command("tables", {
   description:
     "The tables that data files are for SQL (org.statewalker.sql-tables/query): their names, their columns with the types, how many rows, and for an Excel tab the cells read.",
   categories: ["Files"],
+  tags: ["tables.read"],
   keywords: ["sql", "columns", "schema", "csv", "parquet", "excel", "sheets"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -383,6 +389,8 @@ export const StopQueries = command("stop", {
   title: "Stop SQL Queries",
   description:
     "Ends the queries you have running on the server (org.statewalker.sql-tables/query).",
+  categories: ["Files"],
+  tags: ["tables.run"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -395,6 +403,7 @@ export const OpenSql = command("open", {
   description:
     "Opens a data file (CSV, TSV, Parquet, JSON, Arrow, Excel), a database of several or a .sql file as tables, asked in SQL.",
   categories: ["Files"],
+  tags: ["tables"],
   keywords: ["sql", "duckdb", "csv", "parquet", "excel", "table", "query"],
   access: "read",
   input: s.strict({ file: s.string({ description: "The file's resource URI" }) }),

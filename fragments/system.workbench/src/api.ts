@@ -382,6 +382,8 @@ const Scope = ["user", "workspace"] as const;
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
 export const ShowWorkbench = command("show", {
   title: "Show the workbench",
+  categories: ["Workspace"],
+  tags: ["workbench"],
   access: "read", // every member's page asks for it as it starts
   input: {},
   output: Shown,
@@ -389,12 +391,16 @@ export const ShowWorkbench = command("show", {
 /** Opens the settings dialog (the settings every fragment registered, by group), at `group`. */
 export const ShowSettings = command("settings", {
   title: "Settings",
+  categories: ["Workspace"],
+  tags: ["settings"],
   input: { group: s.optional(s.string({ description: "The settings group to open at (its id)" })) },
   output: Shown,
 });
 /** Opens the settings at where the application runs, from which it moves to a server. */
 export const MoveApplication = command("move-application", {
   title: "Move This Application…",
+  categories: ["Workspace"],
+  tags: ["settings"],
   input: {},
   output: Shown,
 });
@@ -402,6 +408,8 @@ export const MoveApplication = command("move-application", {
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {
   title: "Outline",
+  categories: ["Files"],
+  tags: ["about", "files"],
   access: "read",
   input: {},
   output: Shown,
@@ -414,6 +422,8 @@ export const ShowOutline = command("outline", {
  * the views asked to the front until now: a page that starts passes over those. */
 export const PageTabs = command("page-tabs", {
   title: "A page's tabs",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   access: "read",
   input: {
     page: s.string({ description: "The page, by the id its connection claims" }),
@@ -431,6 +441,8 @@ export const PageTabs = command("page-tabs", {
  * they draw the view. An empty one is forgotten. `kept` is false when it is too long. */
 export const KeepViewState = command("keep-view-state", {
   title: "Keep a view's state",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   access: "read", // of the caller's own pages: a member who only reads has it too
   input: {
     view: s.string({ description: "The view's id" }),
@@ -446,6 +458,8 @@ export const KeepViewState = command("keep-view-state", {
  * (`viewStateId`), before it draws their views. */
 export const OpenViewStates = command("open-view-states", {
   title: "The states of the views",
+  categories: ["Workspace"],
+  tags: ["workbench"],
   access: "read",
   input: {},
   output: s.object({ opened: s.array(s.string()) }),
@@ -457,6 +471,8 @@ export const OpenViewStates = command("open-view-states", {
  */
 export const SetSetting = command("set-setting", {
   title: "Set a setting",
+  categories: ["Workspace"],
+  tags: ["settings.write"],
   input: {
     key: s.string({ pattern: /^[^/]+\/[^/]+$/, description: 'The setting, "<fragment id>/<key>"' }),
     value: s.unknown({ description: "Its value; null resets it in the scope" }),
@@ -471,6 +487,8 @@ export const SetSetting = command("set-setting", {
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
 export const SetLanguage = command("set-language", {
   title: "Display Language…",
+  categories: ["Workspace"],
+  tags: ["settings.write"],
   input: {
     locale: s.optional(
       s.string({
@@ -497,6 +515,8 @@ export const SetLanguage = command("set-language", {
 /** Switches the theme between light and dark, for whoever runs it (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
   title: "Toggle Dark Mode",
+  categories: ["Workspace"],
+  tags: ["settings.write"],
   access: "read", // it changes how the page looks to whoever runs it, nothing else
   input: {
     shown: s.optional(
@@ -507,12 +527,24 @@ export const ToggleTheme = command("toggle-theme", {
   },
   output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
+/** Keeps which perspective (`Perspective`) the caller works in, for their other devices: the page
+ * that runs it shows it already. */
+export const ChoosePerspective = command("choose-perspective", {
+  title: "Choose a Perspective",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
+  access: "read", // it changes how the page looks to whoever runs it, nothing else
+  input: { perspective: s.string({ minLength: 1, maxLength: 128, description: "Its id" }) },
+  output: s.object({ perspective: s.string() }),
+});
 /** A notification for whoever runs it (their page, their agent), and for everyone when the
  * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
  * caller of this command (an agent). */
 export const Notify = command("notify", {
   title: "Notify",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   input: {
     level: s.optional(s.enum(LEVELS, { description: "How it shows: info by default" })),
     message: s.string({
@@ -527,6 +559,8 @@ export const Notify = command("notify", {
 /** What the fragments found by a text, each thing with the command that opens it (`Findable`). */
 export const FindThings = command("find-things", {
   title: "Find Files, Chats and More",
+  categories: ["Workspace"],
+  tags: ["workbench.read"],
   access: "read",
   input: {
     query: s.string({ pattern: /\S/, description: "A part of a title or of what was said" }),

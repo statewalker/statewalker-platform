@@ -173,6 +173,7 @@
     "kind": "command",
     "id": "org.statewalker.sandbox/show",
     "title": "Sandbox",
+    "tags": ["sandbox", "development"],
     "access": "read",
     "output": {
       "type": "object",

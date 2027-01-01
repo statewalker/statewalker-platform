@@ -33,5 +33,14 @@
   "help.worker.text": "Un projet dont le `wrangler.json` nomme un module dans `main` a un **Worker** : votre propre code, qui répond aux requêtes, avec des Durable Objects qui gardent des données. Il s’exécute ici, derrière l’aperçu.\n\n- **Fichier › Nouveau › Nouveau projet…** en fait un qui marche, à partir de **Application web avec un serveur**.\n- **Exécuter › Exécuter le projet** ouvre la page dans l’aperçu. Quand le projet n’a pas de fichier pour une adresse, le Worker répond.\n- Enregistrez un fichier et le Worker redémarre avec le nouveau code. Ses données restent.\n- **Affichage › Worker** montre son journal, ses erreurs et ses Durable Objects. Une erreur d’exécution est aussi dans Problèmes, à sa ligne.\n- **Définir une variable…** lui donne une valeur ou un secret, qu’il lit dans `env`. Un secret est dans le coffre du propriétaire.\n- **Effacer les données…** vide ses Durable Objects définitivement.\n\nIl répond à une requête entière : pas de WebSocket, 25 Mo et 60 secondes au plus. Quand l’application s’exécute dans un onglet, le Worker s’exécute tant que cet onglet est ouvert.",
   "help.worker.keywords": "serveur, backend, api, worker, durable object, wrangler, variable, secret, journal",
   "template.web-app.title": "Application web avec un serveur",
-  "template.web-app.description": "une page, un Worker et un Durable Object qui garde les données"
+  "template.web-app.description": "une page, un Worker et un Durable Object qui garde les données",
+  "log.cleared": "Journal vidé : {name}",
+  "variable.forget.title": "Retirer le secret {name} ?",
+  "variable.forget.message": "Sa valeur quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
+  "variable.forget.yes": "Retirer le secret",
+  "variable.removed": "Variable retirée : {name}",
+  "log.clear.title": "Vider le journal de {name} ?",
+  "log.clear.yes": "Vider le journal",
+  "variable.remove.title": "Retirer la variable {name} ?",
+  "variable.remove.yes": "Retirer la variable"
 }

@@ -29,6 +29,8 @@ export const Release = command("release", {
   title: "Make a Stable Version",
   description:
     "Builds a fragment from its committed sources and keeps the result as the version package.json names.",
+  categories: ["Development"],
+  tags: ["build.run"],
   input: { project },
   output: s.object({
     id: s.string(),
@@ -45,6 +47,8 @@ export const Release = command("release", {
 export const RunHere = command("run-here", {
   title: "Run in This Workspace",
   description: "Asks the owner of the workspace to run a project's fragment here as it is built.",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   input: { project },
   output: s.object({
     id: s.string(),
@@ -60,6 +64,8 @@ export const NewFeature = command("new", {
   title: "New Feature (Fragment)…",
   description:
     "Makes a project with a feature of the application: a command in the View menu, to run in this workspace and change.",
+  categories: ["Files"],
+  tags: ["projects.write"],
   access: "write",
   input: {},
   output: s.object({ project: s.optional(s.string({ description: "The project's URI" })) }),

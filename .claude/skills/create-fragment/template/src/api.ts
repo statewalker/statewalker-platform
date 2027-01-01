@@ -32,6 +32,8 @@ export type BookmarkList = Infer<typeof ListSchema>;
 /** Adds a bookmark; every bookmark. */
 export const AddBookmark = command("add", {
   title: "Add bookmark",
+  categories: ["Files"],
+  tags: ["bookmarks.write"],
   expose: ["agent", "mcp"],
   input: { url: Url, title: Title }, // a record of schemas: a strict object
   output: ListSchema,
@@ -43,6 +45,8 @@ export const AddBookmark = command("add", {
 /** Every bookmark. */
 export const ListBookmarks = command("list", {
   title: "Bookmarks",
+  categories: ["Files"],
+  tags: ["bookmarks.read"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -52,6 +56,8 @@ export const ListBookmarks = command("list", {
 /** Removes the bookmark of `url`; every bookmark left. */
 export const RemoveBookmark = command("remove", {
   title: "Remove bookmark",
+  categories: ["Files"],
+  tags: ["bookmarks.write"],
   expose: ["agent", "mcp"],
   input: { url: s.string({ description: "The bookmark's address" }) },
   output: ListSchema,
@@ -63,6 +69,8 @@ export const RemoveBookmark = command("remove", {
 /** Opens the Bookmarks view. */
 export const ShowBookmarks = command("show", {
   title: "Bookmarks",
+  categories: ["Files"],
+  tags: ["bookmarks", "files"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

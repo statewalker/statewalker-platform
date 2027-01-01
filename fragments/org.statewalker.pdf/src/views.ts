@@ -13,7 +13,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { ID, PDF_VIEWER } from "./api.js";
+import { AreaTool, ID, PDF_VIEWER } from "./api.js";
 import { LABELS } from "./labels.js";
 
 const Viewer = declare(ID).adapter<View<ViewRef>>("viewer");
@@ -37,7 +37,7 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "uri", "rev", "labels"],
+    data: ["title", "uri", "rev", "labels", "areas"],
     async load(object, ctx) {
       const resource = ctx.workspace.resource(object.params.uri);
       const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
@@ -49,6 +49,19 @@ export const views = () => [
           Object.entries(LABELS).map(async ([key, english]) => [key, await ctx.t(key, english)]),
         ),
       );
+      const { registry } = ctx.workspace;
+      if (registry.has(AreaTool.id))
+        object.data.areas = await ctx.workspace.require(AreaTool).labels();
+    },
+    // the command itself checks what its caller may do
+    readerActions: ["areas"],
+    actions: {
+      /** What was marked on the pages is given to the fragment that works on areas. */
+      async areas({ object, input, ctx }) {
+        const { command } = ctx.workspace.require(AreaTool);
+        const args = { file: object.params.uri, areas: input.areas, choose: true };
+        await ctx.runtime.run({ id: command } as never, args as never);
+      },
     },
     watches: watchesOwn,
     components: () => [

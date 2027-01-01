@@ -12,6 +12,7 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import { RemoveVariable, SetVariable, type Variable, Workers } from "./api.js";
 import { type Chosen, chosen, mayWrite } from "./chosen.js";
 
@@ -132,13 +133,44 @@ export const variableCommands = [
     await its.worker.setVariable(variable);
     return { set: true };
   }),
-  command(RemoveVariable, async (ctx, { project: at, name }) => {
+  command(RemoveVariable, async (ctx, { project: at, name, confirm = true }) => {
     const its = await chosen(ctx, at);
     if (!its) return fail(RemoveVariable, "not-found", { project: at ?? "" });
     mayChange(ctx, its);
     const had = (await its.worker.variables()).find((v) => v.name === name);
-    if (had?.secret)
+    if (
+      had &&
+      confirm &&
+      !(await confirmed(
+        ctx,
+        had.secret
+          ? {
+              title: await ctx.t("variable.forget.title", "Remove the secret {name}?", { name }),
+              message: await ctx.t(
+                "variable.forget.message",
+                "Its value leaves the vault and nobody is shown it again: this cannot be undone.",
+              ),
+              yes: await ctx.t("variable.forget.yes", "Remove Secret"),
+            }
+          : {
+              title: await ctx.t("variable.remove.title", "Remove the variable {name}?", { name }),
+              undo: true,
+              yes: await ctx.t("variable.remove.yes", "Remove Variable"),
+            },
+      ))
+    )
+      return { removed: false };
+    if (had?.secret) {
       await ctx.get(Vault).remove(await secretKey(ctx.workspace, its.project.uri, name), as(ctx));
-    return { removed: await its.worker.removeVariable(name) };
+    }
+    const removed = await its.worker.removeVariable(name);
+    if (removed && had && !had.secret)
+      await offerUndo(
+        ctx,
+        await ctx.t("variable.removed", "Variable removed: {name}", { name }),
+        SetVariable,
+        { project: its.project.uri, name, value: had.value ?? "", secret: false },
+      );
+    return { removed };
   }),
 ];

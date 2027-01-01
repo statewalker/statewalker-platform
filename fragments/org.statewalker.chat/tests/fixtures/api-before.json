@@ -13,26 +13,46 @@
     "kind": "command",
     "id": "org.statewalker.chat/delete",
     "title": "Delete Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats.write"],
     "input": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
           "description": "The session's id (from list)"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"],
       "additionalProperties": false
     },
     "output": {
-      "type": "object",
-      "properties": {
-        "ok": {
-          "const": true,
-          "description": "Deleted"
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true,
+              "description": "Deleted"
+            }
+          },
+          "required": ["ok"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true,
+              "description": "The person kept it"
+            }
+          },
+          "required": ["cancelled"]
         }
-      },
-      "required": ["ok"]
+      ]
     },
     "errors": {
       "not-found": {
@@ -52,6 +72,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/list",
     "title": "Chats",
+    "categories": ["Assistant"],
+    "tags": ["chats.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -129,6 +151,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/new",
     "title": "New Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -186,6 +210,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/open",
     "title": "Open Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats"],
     "access": "read",
     "input": {
       "type": "object",
@@ -225,6 +251,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/rename",
     "title": "Rename Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -322,6 +350,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/send",
     "title": "Send to the Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats.run"],
     "input": {
       "type": "object",
       "properties": {
@@ -503,6 +533,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/history",
     "title": "Chat History",
+    "categories": ["Assistant"],
+    "tags": ["chats.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -640,6 +672,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/sessions",
     "title": "Chats",
+    "categories": ["Assistant"],
+    "tags": ["chats", "assistant"],
     "access": "read",
     "output": {
       "type": "object",
@@ -656,6 +690,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/find-files",
     "title": "Find a File to Name",
+    "categories": ["Assistant"],
+    "tags": ["chats.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -701,6 +737,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/find",
     "title": "Find in Chats",
+    "categories": ["Assistant"],
+    "tags": ["chats.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -742,6 +780,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/page",
     "title": "Ask About This Page",
+    "categories": ["Assistant"],
+    "tags": ["chats"],
     "access": "read",
     "embed": "at-once",
     "embedIn": "about",
@@ -779,6 +819,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/show-answer",
     "title": "Show a Tool's Answer",
+    "categories": ["Assistant"],
+    "tags": ["chats"],
     "access": "read",
     "input": {
       "type": "object",
@@ -810,6 +852,8 @@
     "kind": "command",
     "id": "org.statewalker.chat/stop",
     "title": "Stop the Chat",
+    "categories": ["Assistant"],
+    "tags": ["chats.run"],
     "input": {
       "type": "object",
       "properties": {
