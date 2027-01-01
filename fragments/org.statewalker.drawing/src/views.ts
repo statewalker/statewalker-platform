@@ -33,10 +33,12 @@ import {
   Drawings,
   EditDrawing,
   EXTENSION,
+  hasShapes,
   ID,
   type NotOpened,
   RedoDrawing,
   SaveSvg,
+  SHAPES,
   type Step,
   UndoDrawing,
   VECTOR_MAP,
@@ -72,6 +74,8 @@ export interface EditorModel {
   labels: Record<Label, string>;
   /** Nobody may change the file. */
   locked: boolean;
+  /** It is a file of very many shapes: it has no groups, no order to change and no words. */
+  shapes: boolean;
   /** Why there is no drawing. */
   problem: string;
   /** Where the tiles are: `fragment://<fragment>/<path>` is asked from the fragment's routes as the
@@ -131,6 +135,7 @@ const shownBy = (type: string, component: string) =>
       "uri",
       "labels",
       "locked",
+      "shapes",
       "problem",
       "tiles",
       "picture",
@@ -156,6 +161,7 @@ const shownBy = (type: string, component: string) =>
         uri,
         labels: Object.fromEntries(labels),
         locked: resource.mount.require(ProjectFiles).readOnly,
+        shapes: hasShapes(uri),
         problem: await problemOf(ctx, opened),
         layers: LAYERS,
         slots: 0,
@@ -201,7 +207,7 @@ const shownBy = (type: string, component: string) =>
 export const views = () => [
   provide(Drawing, {
     level: "resource",
-    extensions: [EXTENSION],
+    extensions: [EXTENSION, SHAPES],
     title: "Drawing",
     view: Editor,
     priority: 5,
@@ -210,13 +216,13 @@ export const views = () => [
 
   provide(InNote, {
     level: "resource",
-    extensions: [EXTENSION],
+    extensions: [EXTENSION, SHAPES],
     view: Inline,
     create: (resource) => ({ open: async () => fileRef(NOTE, resource.uri) }),
   }),
   provide(AsPicture, {
     level: "resource",
-    extensions: [EXTENSION],
+    extensions: [EXTENSION, SHAPES],
     view: Picture,
     create: (resource) => ({
       async open() {

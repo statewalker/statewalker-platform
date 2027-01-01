@@ -41,8 +41,9 @@ file](tests/screenshots/2-versions.png), [with a project under git](tests/screen
 project's tables](tests/screenshots/7-notebook.png), [with a page whose form added a
 row](tests/screenshots/8-sql-form.png), [with a part of a PDF marked to be blacked
 out](tests/screenshots/9-black-out.png), [with the plan of the cabin as a
-drawing](tests/screenshots/10-drawing.png) and [with that plan worked in inside a
-note](tests/screenshots/11-drawing-in-a-note.png).
+drawing](tests/screenshots/10-drawing.png), [with that plan worked in inside a
+note](tests/screenshots/11-drawing-in-a-note.png) and [with a map of a village as a GeoJSON
+file](tests/screenshots/12-map-of-a-village.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and

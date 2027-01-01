@@ -18,6 +18,7 @@ import {
   rubbed,
   selectedOf,
 } from "./hand.js";
+import { batches, Kept, type Sql, type Wronged } from "./kept.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
 import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
@@ -28,7 +29,8 @@ import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
 import { svgOf } from "./model/svg.js";
-import { cut, nameOfTile, type Tile, tilesOver } from "./model/tiles.js";
+import { cut, type Tile } from "./model/tiles.js";
+import type { Meta } from "./shapes/store.js";
 
 /** Its stored values, beside its tables. */
 export const state = {
@@ -39,15 +41,12 @@ export const state = {
   stamp: s.nullable(s.string(), { default: null }),
   frame: s.json<Frame>({ type: "object" }, { default: FRAME }),
   rev: s.integer({ default: 0 }),
+  /** It is a file of very many shapes, and what is known of them (src/shapes/store.ts). */
+  many: s.boolean({ default: false }),
+  shapes: s.optional(s.json<Meta>({ type: "object" })),
 };
 export type Ctx = ServerContext<typeof state>;
 
-/** The most of a stored value's text in one statement: a Durable Object takes 2 MB. */
-const BATCH = 500_000;
-/** So many of the last changes are remembered by the tiles they made wrong. */
-const RECENT = 20;
-/** And the most tiles that are told of them: with more, all are asked for anew. */
-const TOLD = 2000;
 /** An object whose props are longer is listed without them. */
 const LONG = 4000;
 
@@ -55,12 +54,6 @@ export interface Answer {
   changed: number;
   rev: number;
   slots: number;
-  tiles: string[];
-}
-
-/** A change, by the tiles that it made wrong. */
-export interface Wronged {
-  rev: number;
   tiles: string[];
 }
 
@@ -74,76 +67,37 @@ interface Row extends Record<string, unknown> {
   filed: string | null;
 }
 
-/** `rows` in groups whose texts are short enough for one statement. */
-function* batches<T>(rows: readonly T[]): Generator<string> {
-  let [now, size] = [[] as string[], 0];
-  for (const row of rows) {
-    const text = JSON.stringify(row);
-    if (size && size + text.length > BATCH) {
-      yield `[${now.join(",")}]`;
-      [now, size] = [[], 0];
-    }
-    now.push(text);
-    size += text.length;
-  }
-  if (size) yield `[${now.join(",")}]`;
-}
-
-const packed = async (bytes: Uint8Array, by: CompressionStream | DecompressionStream) =>
-  new Uint8Array(
-    await new Response(
-      new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by),
-    ).arrayBuffer(),
-  );
-
 export class Store {
   #scene: Scene;
   #dealt: Dealt;
-  /** The tiles that are kept, by zoom: "x/y". */
-  #kept = new Map<number, Set<string>>();
-  #recent: Wronged[] = [];
-  readonly #sql: (query: string, ...values: unknown[]) => Record<string, unknown>[];
+  readonly #kept: Kept;
+  readonly #sql: Sql;
 
   constructor(readonly ctx: Pick<Ctx, "storage" | "state">) {
     this.#sql = (query, ...values) => ctx.storage.sql.exec(query, ...values).toArray();
     for (const table of [
       "objects (id TEXT PRIMARY KEY, line INTEGER, text TEXT, filed TEXT, rev INTEGER)",
-      "tiles (z INTEGER, x INTEGER, y INTEGER, data BLOB, PRIMARY KEY (z, x, y))",
       "steps (n INTEGER PRIMARY KEY, who TEXT, undone INTEGER)",
       "changes (step INTEGER, id TEXT, line INTEGER, before TEXT, after TEXT, PRIMARY KEY (step, id))",
     ])
       this.#sql(`CREATE TABLE IF NOT EXISTS ${table}`);
     this.#scene = this.#load();
     this.#dealt = deal(this.#scene);
-    for (const { z, x, y } of this.#sql("SELECT z, x, y FROM tiles"))
-      this.#keep({ z, x, y } as never);
+    this.#kept = new Kept(this.#sql);
   }
 
   #load(): Scene {
     const rows = this.#sql("SELECT text FROM objects WHERE text IS NOT NULL");
     return new Scene(rows.map(({ text }) => nodeOf(text as string)));
   }
-  #keep({ z, x, y }: Tile): void {
-    const its = this.#kept.get(z) ?? new Set();
-    this.#kept.set(z, its);
-    its.add(`${x}/${y}`);
-  }
-
   get rev(): number {
     return this.ctx.state.get("rev");
   }
   get slots(): number {
     return this.#dealt.count;
   }
-  /** The last changes, each one later than the one before: a page that has seen the change before
-   * the first of them needs only these tiles anew. */
   get recent(): readonly Wronged[] {
-    let room = TOLD;
-    const from = this.#recent.findLastIndex(({ tiles }) => {
-      room -= tiles.length;
-      return room < 0;
-    });
-    return this.#recent.slice(from + 1);
+    return this.#kept.recent;
   }
   get box(): Box | undefined {
     const boxes = this.#scene
@@ -333,29 +287,8 @@ export class Store {
     this.#scene = scene;
     this.#dealt = deal(scene);
     this.ctx.state.put("rev", this.rev + 1);
-    const tiles: Tile[] = [];
-    for (const box of differing(before, this.#dealt))
-      for (const [z, kept] of this.#kept) {
-        const { left, right, top, bottom } = tilesOver(box, z);
-        const drop = (x: number, y: number) => {
-          if (kept.delete(`${x}/${y}`)) tiles.push({ z, x, y });
-        };
-        if ((right - left + 1) * (bottom - top + 1) <= kept.size) {
-          for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) drop(x, y);
-        } else
-          for (const name of [...kept]) {
-            const [x, y] = name.split("/").map(Number) as [number, number];
-            if (x >= left && x <= right && y >= top && y <= bottom) drop(x, y);
-          }
-      }
-    for (const batch of batches(tiles.map(({ z, x, y }) => [z, x, y])))
-      this.#sql(
-        `DELETE FROM tiles WHERE (z, x, y) IN
-         (SELECT value->>0, value->>1, value->>2 FROM json_each(?))`,
-        batch,
-      );
-    const names = tiles.map(nameOfTile);
-    this.#recent = [...this.#recent, { rev: this.rev, tiles: names }].slice(-RECENT);
+    const names = this.#kept.drop(differing(before, this.#dealt));
+    this.#kept.tell(this.rev, names);
     return this.#answer(changed, names);
   }
   #answer(changed: number, tiles: string[]): Answer {
@@ -366,19 +299,12 @@ export class Store {
 
   /** A tile, kept until something in it changes. */
   async tile(tile: Tile): Promise<Uint8Array> {
-    const { z, x, y } = tile;
-    const [had] = this.#sql("SELECT data FROM tiles WHERE z = ? AND x = ? AND y = ?", z, x, y);
-    if (had)
-      return packed(new Uint8Array(had.data as ArrayBuffer), new DecompressionStream("gzip"));
+    const had = await this.#kept.get(tile);
+    if (had) return had;
     for (;;) {
       const { rev } = this;
       const bytes = cut(this.#scene, this.#dealt, tile);
-      const data = await packed(bytes, new CompressionStream("gzip"));
-      // a change came meanwhile: nobody would be told that this tile is out of date
-      if (rev !== this.rev) continue;
-      this.#sql("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", z, x, y, data);
-      this.#keep(tile);
-      return bytes;
+      if (await this.#kept.put(tile, bytes, () => rev === this.rev)) return bytes;
     }
   }
 

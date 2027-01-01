@@ -235,6 +235,88 @@ async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void
   await page.locator("[data-selected]").waitFor();
 }
 
+/** A village on a river: some thousand plots and trees, as a file of a map has them. */
+async function mapOfVillage(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  let seed = 7;
+  const any = () => {
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed / 2_147_483_647;
+  };
+  const at = (x: number, y: number) => [6.86 + x / 77_000, 45.92 - y / 111_320];
+  const feature = (type: string, coordinates: unknown, properties: object) =>
+    JSON.stringify({ type: "Feature", properties, geometry: { type, coordinates } });
+  const area = (points: number[][], properties: object) => {
+    const ring = points.map(([x = 0, y = 0]) => at(x, y));
+    return feature("Polygon", [[...ring, ring[0]]], properties);
+  };
+  const river = (x: number) => 620 + 130 * Math.sin(x / 260) + x / 8;
+  const along = Array.from({ length: 81 }, (_, i) => i * 20);
+  const features = [
+    area(
+      [
+        ...along.map((x) => [x, river(x) - 34]),
+        ...[...along].reverse().map((x) => [x, river(x) + 34]),
+      ],
+      { name: "The river", fill: "#a9d3ee", stroke: "#6fa9cf" },
+    ),
+  ];
+  const roofs = ["#e9c6a5", "#dba98c", "#f0dcc0", "#cfc3b4"];
+  for (let x = 20; x < 1580; x += 26)
+    for (let y = 20; y < 1180; y += 22) {
+      const street = x % 208 < 30 || y % 154 < 24;
+      const wet = Math.abs(y - river(x)) < 62;
+      if (street || wet) continue;
+      if (any() < 0.12) {
+        features.push(feature("Point", at(x + 9, y + 8), { "marker-color": "#6f9f5e" }));
+        continue;
+      }
+      const [w, h] = [12 + any() * 10, 9 + any() * 9];
+      const fill = roofs[Math.floor(any() * roofs.length)];
+      const corners = [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ];
+      features.push(area(corners, { fill, stroke: "#8d7560" }));
+    }
+  const uri = `${NOTES}/cabin/village.geojson`;
+  const text = `{"type":"FeatureCollection","features":[\n${features.join(",\n")}\n]}\n`;
+  await run("system.files/write", { uri, text });
+  // a round square is cut out of the houses there
+  await run("org.statewalker.drawing/edit", {
+    file: uri,
+    steps: [
+      { do: "create", id: "square", kind: "ellipse", x: 690, y: 250, props: { w: 190, h: 190 } },
+      { do: "cut", by: "square" },
+    ],
+  });
+  await run("system.files/open", { uri });
+  const map = page.getByRole("application");
+  await map.waitFor();
+  await page.waitForTimeout(2500); // its tiles
+  const place = await map.boundingBox();
+  if (!place) throw new Error("the map has no place");
+  // what is in the middle: the river
+  type Box = { x: number; y: number; w: number; h: number };
+  const { box } = (await run("org.statewalker.drawing/read", { file: uri, rows: 1 })) as {
+    box: Box;
+  };
+  const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
+  const { objects } = (await run("org.statewalker.drawing/read", {
+    file: uri,
+    box: { x, y: y - 40, w: 60, h: 30 },
+  })) as { objects: { object: { kind: string }; box: Box }[] };
+  const middle = objects.find(({ object }) => object.kind === "path")?.box;
+  if (!middle) throw new Error("nothing in the middle");
+  const zoom = Math.min((place.width - 80) / box.w, (place.height - 80) / box.h, 1);
+  await page.mouse.click(
+    place.x + place.width / 2 + (middle.x + middle.w / 2 - x) * zoom,
+    place.y + place.height / 2 + (middle.y + middle.h / 2 - y) * zoom,
+  );
+  await page.locator("[data-selected]").waitFor();
+}
+
 /** The plan in a note, a ring written around its stove with the pen. */
 async function planInNote(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
   await planned(run);
@@ -323,6 +405,7 @@ export const SHOTS: PageShot[] = [
   shot("10-drawing", drawPlan),
   // the same plan worked in inside a note
   shot("11-drawing-in-a-note", planInNote),
+  shot("12-map-of-a-village", mapOfVillage),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

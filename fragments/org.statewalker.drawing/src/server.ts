@@ -15,24 +15,52 @@ import {
   type ServerOf,
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
-import { DrawingChanged, type NotMade, PICTURES, type Query, type Step, TILES } from "./api.js";
+import {
+  DrawingChanged,
+  hasShapes,
+  type NotMade,
+  PICTURES,
+  type Query,
+  type Step,
+  TILES,
+} from "./api.js";
+import type { Unsaved } from "./drawings.js";
 import type { Drop, Lifted, Made, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
 import { isTile, type Tile } from "./model/tiles.js";
+import { Unread as NoGeoJson } from "./shapes/geojson.js";
+import { Shapes } from "./shapes/store.js";
 import { type Answer, type Ctx, Store, state, WrongStep } from "./store.js";
 
 /** Each instance's drawing, while it is awake. */
-const stores = new WeakMap<object, Store>();
-function storeOf(ctx: Ctx): Store {
+const stores = new WeakMap<object, Store | Shapes>();
+function storeOf(ctx: Ctx): Store | Shapes {
   let store = stores.get(ctx.state);
   if (!store) {
-    store = new Store(ctx);
+    store = ctx.state.get("many") ? new Shapes(ctx) : new Store(ctx);
     stores.set(ctx.state, store);
   }
   return store;
 }
+/** The one of a drawing, all of it in memory. */
+function drawingOf(ctx: Ctx): Store {
+  const store = storeOf(ctx);
+  if (store instanceof Shapes) throw new Error("It holds shapes in tables");
+  return store;
+}
+/** The one of very many shapes, in tables. */
+function shapesOf(ctx: Ctx): Shapes {
+  if (!ctx.state.get("many")) {
+    ctx.state.put("many", true);
+    stores.delete(ctx.state);
+  }
+  return storeOf(ctx) as Shapes;
+}
+
+/** So long at once it makes tiles for which nobody waits, in ms. */
+const SPELL = 500;
 
 /** Objects handed to a page to be moved, when they are too long for its surface: among the
  * fragment's routes, `lifted/<key>/<name>`, for as long as the instance is awake. */
@@ -64,13 +92,28 @@ function edited(
   file: string,
   steps: readonly Step[],
 ): { changed: number; ids: string[][] } | NotMade {
-  try {
+  return asked(() => {
     const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
     if (answer.changed) tell(ctx, file, answer);
     return { changed: answer.changed, ids };
+  });
+}
+/** What `work` answers, or why it can't. */
+function asked<T>(work: () => T): T | NotMade {
+  try {
+    return work();
   } catch (e) {
     if (!(e instanceof WrongStep)) throw e;
     return failed(e.why.code, { step: e.step, ...e.why.data }) as NotMade & Failed<string, unknown>;
+  }
+}
+/** A piece of a file taken over; the place where it can't be read. */
+function piece(work: () => { again?: true }): { again?: true } | { line: number; reason: string } {
+  try {
+    return work();
+  } catch (e) {
+    if (e instanceof NoGeoJson) return { line: e.line, reason: e.message };
+    throw e;
   }
 }
 
@@ -86,7 +129,7 @@ const methods = {
     return key;
   },
   /** Files were renamed or moved: their drawings go with them. */
-  moved(ctx, moves: FileMove[]): void {
+  async moved(ctx, moves: FileMove[]): Promise<void> {
     const [keys, files] = [ctx.state.map("keys"), ctx.state.map("files")];
     for (const { from, to } of moves)
       for (const [file, key] of keys.list(from)) {
@@ -95,10 +138,17 @@ const methods = {
         const there = keys.get(now);
         if (there) files.delete(there);
         keys.delete(file);
+        // what is held of it is of another kind
+        if (hasShapes(file) !== hasShapes(now)) {
+          files.delete(key);
+          await ctx.instances.delete(key);
+          continue;
+        }
         keys.put(now, key);
         files.put(key, now);
       }
   },
+  fileOf: ({ state }, key: string): string | undefined => state.map("files").get(key),
   /** Nothing is known of the file any more: another is made in its place. */
   async forget(ctx, file: string): Promise<void> {
     const key = ctx.state.map("keys").get(file);
@@ -117,7 +167,9 @@ const methods = {
     if (!file) return { status: 404 };
     if (((await ctx.access.check([file]))[file] ?? "hidden") === "hidden") return { status: 404 };
     const drawing = instancesOf<typeof server>(ctx).get(key);
-    if (what === PICTURES)
+    if (what === PICTURES) {
+      const svg = await drawing.svg();
+      if (isFailed(svg)) return { status: 413 };
       return {
         headers: {
           "content-type": "image/svg+xml",
@@ -126,8 +178,9 @@ const methods = {
           "content-security-policy": "default-src 'none'",
           "x-content-type-options": "nosniff",
         },
-        body: new TextEncoder().encode(await drawing.svg()),
+        body: new TextEncoder().encode(svg as string),
       };
+    }
     if (what === LIFTED) {
       const text = await drawing.lifted(rest[0] as string);
       if (text === undefined) return { status: 404 };
@@ -152,8 +205,14 @@ const methods = {
   /** Undefined when the file is another than the one it knows: it is to be given (`take`). */
   at(ctx, stamp: string) {
     if (ctx.state.get("stamp") !== stamp) return undefined;
-    const { slots, box, rev, recent } = storeOf(ctx);
-    return { slots, rev, recent: [...recent], ...(box && { box }) };
+    const store = storeOf(ctx);
+    const { slots, box, rev, recent } = store;
+    const { problem } = store instanceof Shapes ? store : {};
+    return {
+      ...{ slots, rev, recent: [...recent] },
+      ...(box && { box }),
+      ...(problem && { problem }),
+    };
   },
   take(ctx, file: string, text: string, stamp: string) {
     let its: ReturnType<typeof read>;
@@ -163,13 +222,42 @@ const methods = {
       if (e instanceof Unread) return { line: e.line, reason: e.message };
       throw e;
     }
-    const answer = storeOf(ctx).take(its, stamp);
+    const answer = drawingOf(ctx).take(its, stamp);
     if (answer.changed) tell(ctx, file, answer);
     return undefined;
   },
-  text: (ctx) => storeOf(ctx).text(),
+  text: (ctx) => drawingOf(ctx).text(),
+  /** What was changed until `rev`, or until the change that `page` told of, is in the file. */
   filed: (ctx, rev: number, stamp: string): void => storeOf(ctx).filed(rev, stamp),
-  list: (ctx, query: Query) => storeOf(ctx).list(query),
+  list: (ctx, query: Query) => asked(() => storeOf(ctx).list(query)),
+
+  // a file of very many shapes comes and goes in pieces
+  begin: (ctx): void => shapesOf(ctx).begin(),
+  /** The bytes from `at` on. `again`: all of it is to be given from its start. */
+  more(ctx, file: string, bytes: Uint8Array, at: number) {
+    const answer = piece(() => shapesOf(ctx).more(bytes, at));
+    // whoever waits sees how far it is
+    const { rev, slots } = storeOf(ctx);
+    if (at) tell(ctx, file, { changed: 0, rev, slots, tiles: [] });
+    return answer;
+  },
+  end(ctx, stamp: string) {
+    return piece(() => shapesOf(ctx).end(stamp));
+  },
+  wrong(ctx, stamp: string, problem: { line: number; reason: string }): void {
+    shapesOf(ctx).wrong(stamp, problem);
+  },
+  page: (ctx, from?: number) => shapesOf(ctx).page(from),
+  toWrite: (ctx): number => shapesOf(ctx).toWrite,
+  async alarm(ctx): Promise<void> {
+    const store = storeOf(ctx);
+    if (!(store instanceof Shapes) || ctx.key === undefined) return;
+    const { made, write } = await store.woken(Date.now() + SPELL);
+    const file = await instancesOf<typeof server>(ctx).main.fileOf(ctx.key);
+    if (file === undefined) return;
+    if (made) tell(ctx, file, made);
+    if (write) ctx.emit({ unsaved: file } satisfies Unsaved);
+  },
   edit: (ctx, file: string, steps: readonly Step[]) => edited(ctx, file, steps),
   undo(ctx, file: string, again = false) {
     const { ids, answer } = storeOf(ctx).undo(whoOf(ctx), again);
@@ -183,7 +271,7 @@ const methods = {
   },
   lifted: (ctx, name: string) => handed.get(ctx.state)?.get(name),
   reach: (ctx, grab: Grab, keys: Keys) => storeOf(ctx).reach(grab, keys),
-  svg: (ctx) => storeOf(ctx).svg(),
+  svg: (ctx) => asked(() => storeOf(ctx).svg()),
   /** Makes what a page drew by itself; as `drop`. */
   make(ctx, file: string, what: Made) {
     const store = storeOf(ctx);
@@ -200,7 +288,7 @@ const methods = {
     return isFailed(made) ? made : { ...made, rev: store.rev };
   },
   look: (ctx, ids: readonly string[], rev?: number) => storeOf(ctx).look(ids, rev),
-  within: (ctx, box: Box, inGroup?: string) => storeOf(ctx).within(box, inGroup),
+  within: (ctx, box: Box, inGroup?: string) => asked(() => storeOf(ctx).within(box, inGroup)),
   rubbed: (ctx, way: readonly Point[], by: number) => storeOf(ctx).rubbed(way, by),
   enter: (ctx, id: string, at: Point, zoom: number) => storeOf(ctx).enter(id, at, zoom),
   tile: (ctx, tile: Tile): Promise<Uint8Array> => storeOf(ctx).tile(tile),

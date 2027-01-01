@@ -10,8 +10,13 @@ const { command, adapter, change } = declare(ID);
 
 /** What the name of a drawing's file ends with. */
 export const EXTENSION = ".drawing";
+/** A file of very many shapes, as maps are made of: it opens in the same editor. */
+export const SHAPES = ".geojson";
+export const hasShapes = (file: string) => file.toLowerCase().endsWith(SHAPES);
 /** The largest file, in bytes. */
 export const MAX_FILE = 30_000_000;
+/** And of a GeoJSON file. */
+export const MAX_SHAPES = 500_000_000;
 /** The longest object, as JSON, in characters. */
 export const MAX_OBJECT = 1_000_000;
 /** The most steps of one call, and of one person that can be taken back. */
@@ -225,6 +230,18 @@ export const StepSchema = s.union([
     },
     { description: "Puts an object into a group or layer; it stays where it is seen" },
   ),
+  s.strict(
+    {
+      do: s.literal("cut"),
+      by: s.string({ description: "The id of the area that is cut out of the others" }),
+      ids: s.optional(Ids),
+      keep: s.optional(s.boolean({ description: "It stays; else it is gone once it has cut" })),
+    },
+    {
+      description:
+        "Cuts one area out of others: of `ids`, or of all that it touches. Each becomes a path, and what nothing is left of is removed",
+    },
+  ),
   step("align", {
     ids: Ids,
     to: s.enum(["left", "center", "right", "top", "middle", "bottom"]),
@@ -234,13 +251,16 @@ export type Step = Infer<typeof StepSchema>;
 
 // ---- the commands ------------------------------------------------------------------------------
 
-const File = s.string({ description: "The drawing's file, by its URI: resource://…/plan.drawing" });
+const File = s.string({
+  description:
+    "The drawing's file, by its URI: resource://…/plan.drawing, or a GeoJSON file, …/roads.geojson",
+});
 const Count = s.integer({ minimum: 0 });
 
 const NotFound = s.object({ file: s.string() }, { description: 'No drawing "{file}"' });
 const NotADrawing = s.object(
   { file: s.string() },
-  { description: '"{file}" is no drawing: its name has to end with .drawing' },
+  { description: '"{file}" is no drawing: its name has to end with .drawing or .geojson' },
 );
 const Unreadable = s.object(
   { file: s.string(), line: s.number(), reason: s.string() },
@@ -248,13 +268,22 @@ const Unreadable = s.object(
 );
 const TooLarge = s.object(
   { file: s.string(), size: s.number(), max: s.number() },
-  { description: '"{file}" has {size} MB. A drawing may have {max} MB' },
+  { description: '"{file}" has {size} MB. Such a file may have {max} MB' },
+);
+const Reading = s.object(
+  { file: s.string(), done: s.number() },
+  { description: '"{file}" is large and is being read: {done}% is done. Try again in a moment' },
+);
+const TooMany = s.object(
+  { max: s.number() },
+  { description: "More than {max} shapes at once: choose fewer" },
 );
 const opening = {
   "not-found": NotFound,
   "not-a-drawing": NotADrawing,
   unreadable: Unreadable,
   "too-large": TooLarge,
+  reading: Reading,
 } as const;
 const NoObject = s.object(
   { step: s.number(), id: s.string() },
@@ -264,7 +293,7 @@ const BadStep = s.object(
   { step: s.number(), reason: s.string() },
   { description: "Step {step}: {reason}" },
 );
-const stepping = { "no-object": NoObject, "bad-step": BadStep } as const;
+const stepping = { "no-object": NoObject, "bad-step": BadStep, "too-many": TooMany } as const;
 
 const Steps = s.array(StepSchema, {
   minItems: 1,
@@ -334,7 +363,7 @@ export const ReadDrawing = command("read", {
       }),
     ),
   }),
-  errors: opening,
+  errors: { ...opening, "too-many": TooMany },
 });
 /** What is asked of a drawing, and what it answers. */
 export interface Query {
@@ -353,7 +382,7 @@ export interface Listed {
 export const EditDrawing = command("edit", {
   title: "Change a Drawing",
   description:
-    "Changes a drawing in steps: creates, removes, moves, turns, sizes, skews, styles, groups, orders and aligns its objects. A step may name what one before it made. Read the drawing first for the ids.",
+    "Changes a drawing in steps: creates, removes, moves, turns, sizes, skews, styles, groups, orders, aligns and cuts its objects. A step may name what one before it made. Read the drawing first for the ids. A GeoJSON file takes areas and lines (rectangle, ellipse, path) without groups and order.",
   categories: ["Files"],
   tags: ["drawings.write"],
   keywords: ["draw", "diagram", "shape", "text", "arrow", "move", "colour", "group", "modify"],
@@ -386,6 +415,7 @@ export const SaveSvg = command("save-svg", {
   output: s.object({ file: s.string({ description: "The picture's URI" }) }),
   errors: {
     ...opening,
+    "too-many": TooMany,
     exists: s.object({ file: s.string() }, { description: '"{file}" exists' }),
     "not-svg": s.object(
       { file: s.string() },
@@ -432,11 +462,15 @@ export type NotOpened =
   | Failed<"not-found", { file: string }>
   | Failed<"not-a-drawing", { file: string }>
   | Failed<"unreadable", { file: string; line: number; reason: string }>
-  | Failed<"too-large", { file: string; size: number; max: number }>;
+  | Failed<"too-large", { file: string; size: number; max: number }>
+  | Failed<"reading", { file: string; done: number }>;
+/** It would be about too many at once. */
+export type TooManyAtOnce = Failed<"too-many", { max: number }>;
 /** Why steps were not made. */
 export type NotMade =
   | Failed<"no-object", { step: number; id: string }>
-  | Failed<"bad-step", { step: number; reason: string }>;
+  | Failed<"bad-step", { step: number; reason: string }>
+  | TooManyAtOnce;
 
 /** A drawing as a page shows it. */
 export interface Opened {
@@ -454,7 +488,8 @@ export interface Opened {
   recent: { rev: number; tiles: string[] }[];
 }
 
-/** The drawings, as their caller may reach them. A change is in the file once it is answered. */
+/** The drawings, as their caller may reach them. A change is in the file once it is answered; in a
+ * large GeoJSON file some seconds later. */
 export interface DrawingsApi {
   /** Reads the file when it changed since. */
   open(file: string): Promise<Opened | NotOpened>;
@@ -467,12 +502,12 @@ export interface DrawingsApi {
     | Failed<"exists", { file: string }>
     | Failed<"not-a-drawing", { file: string }>
   >;
-  read(file: string, query: Query): Promise<Listed | NotOpened>;
+  read(file: string, query: Query): Promise<Listed | NotOpened | TooManyAtOnce>;
   edit(file: string, steps: readonly Step[]): Promise<Edited | NotOpened | NotMade>;
   undo(file: string): Promise<TakenBack | NotOpened>;
   redo(file: string): Promise<TakenBack | NotOpened>;
   /** The drawing as the text of an SVG picture. */
-  svg(file: string): Promise<string | NotOpened>;
+  svg(file: string): Promise<string | NotOpened | TooManyAtOnce>;
   /** Writes its picture: to `to`, or beside it under a name that is free. */
   saveSvg(
     file: string,
@@ -480,6 +515,7 @@ export interface DrawingsApi {
   ): Promise<
     | { file: string }
     | NotOpened
+    | TooManyAtOnce
     | Failed<"exists", { file: string }>
     | Failed<"not-svg", { file: string }>
   >;

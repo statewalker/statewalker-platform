@@ -17,6 +17,7 @@ import {
 import type { Piece } from "../src/model/outline.js";
 import { gripMoved, pointed, rounded, type Spot, without } from "../src/model/points.js";
 import { type Node, Scene, type Style } from "../src/model/scene.js";
+import { dotAt } from "../src/shapes/dot.js";
 import type { Camera, EditorModel, HandModel } from "../src/views.js";
 import type { Board } from "./board.js";
 import { Inks } from "./ink.js";
@@ -289,15 +290,24 @@ export class Canvas {
     const makes = isMaker(this.tool) || this.tool === "eraser" || !!drag?.makes || !!this.#typing;
     const grips = this.#grips(preview);
     const ends = preview ? preview.ends : selected?.ends;
+    // a point of a file of shapes is as large however near it is
+    const point = this.options.shared().shapes && selected?.one?.kind === "ellipse";
+    let frame = preview?.frame ?? selected?.frame;
+    if (point && frame && !preview) {
+      const { box } = frame;
+      const size = dotAt(zoom) / zoom;
+      const [x, y] = [box.x + (box.w - size) / 2, box.y + (box.h - size) / 2];
+      frame = { ...frame, box: { x, y, w: size, h: size } };
+    }
     drawOver(svg, {
       m,
       width,
       height,
-      ...(!makes && { frame: preview?.frame ?? selected?.frame, ends }),
+      ...(!makes && { frame, ends }),
       ...(preview && { held: preview.held }),
       ...(grips && { grips }),
       ...(this.#cross && { cross: this.#onScreen(this.#cross) }),
-      handles: !!selected?.ids.length && !selected.locked && this.tool === "select",
+      handles: !!selected?.ids.length && !selected.locked && !point && this.tool === "select",
       reach: coarse() ? 28 : 13,
       ...(drag?.at && preview && { lines: preview.lines, says: preview.says }),
       ...(drag?.empty && drag.at && { marquee: [drag.start, this.#onScreen(drag.at)] }),

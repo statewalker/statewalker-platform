@@ -238,3 +238,27 @@ test("the SVG says what is drawn, in its order, and nothing that is hidden", () 
   expect(svg.indexOf('stroke="#00f"')).toBeGreaterThan(svg.indexOf("second"));
   expect(svgOf(new Scene())).toContain('viewBox="0 0 1 1"');
 });
+
+test("one area is cut out of others, and no word and no line", () => {
+  const scene = sceneOf(
+    rect("under", 0, 0, 100, 100),
+    rect("inside", 40, 40, 10, 10),
+    rect("apart", 500, 0, 100, 100),
+    { do: "create", id: "word", kind: "text", x: 30, y: 30, props: { text: "Hi" } },
+    rect("knife", 30, 30, 30, 30),
+  );
+  const ids: string[] = [];
+  const cut = scene.change(() => ids.push(...runStep(scene, { do: "cut", by: "knife" })));
+  expect(ids).toEqual(["under"]);
+  expect(cut.map((c) => c.id).sort()).toEqual(["inside", "knife", "under"]);
+  const under = scene.get("under");
+  expect(under?.kind).toBe("path");
+  expect(under?.props.pieces).toHaveLength(2);
+  expect([...scene.nodes.keys()]).toEqual(["under", "apart", "word"]);
+  // one that stays, and only what is named
+  runStep(scene, rect("k2", 550, 50, 10, 200) as never);
+  runStep(scene, { do: "cut", by: "k2", ids: ["apart"], keep: true });
+  expect(scene.get("k2")).toBeDefined();
+  expect(boundsOf(scene.get("apart") as never, scene)).toMatchObject({ x: 500, w: 100, h: 100 });
+  expect(() => runStep(scene, { do: "cut", by: "word" })).toThrow();
+});

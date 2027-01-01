@@ -112,6 +112,10 @@ export class Scene {
     return between(all[i - 1]?.order, all[i]?.order);
   }
 
+  /** It was there all the time, and is known only now: that is no change. */
+  bring(node: Node): void {
+    if (!this.nodes.has(node.id)) this.#set(node);
+  }
   put(node: Node): void {
     this.#record(node.id, node);
     this.#set(node);

@@ -23,8 +23,10 @@ export const drawingHelp: HelpContribution = {
 - \`Ctrl+Z\` takes back your own changes only. What others did stays.
 - **Properties**, in the View menu, has the exact values. **Layers**, in the same menu (**Outline**), hides, locks and reorders shapes.
 - The wheel moves the view, \`Ctrl\` and the wheel bring it closer. Hold the space bar to move the view by hand. On a touch screen use two fingers.
+- **Cut Out of the Others** takes the area of the selected shape away from all that it touches.
 - **Save as SVG**, in the File menu, writes a picture beside the drawing.
-- A note shows a drawing as it shows a picture: \`![Plan](plan.drawing)\` in Markdown. Click it to draw in the note; **Done** or \`Escape\` goes back to the text. Pages built of the notes, and their prints, have it as a picture.`,
+- A note shows a drawing as it shows a picture: \`![Plan](plan.drawing)\` in Markdown. Click it to draw in the note; **Done** or \`Escape\` goes back to the text. Pages built of the notes, and their prints, have it as a picture.
+- A **GeoJSON** file (\`.geojson\`) opens in the same way, with a million shapes too. It holds areas, lines and points, without groups and texts. A large file is read for a while the first time, and what you change is written into it some seconds later.`,
       keywords: [
         "drawing",
         "vector",

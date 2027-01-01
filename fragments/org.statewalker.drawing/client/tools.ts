@@ -22,6 +22,8 @@ export interface Offered {
   hand: HandModel | undefined;
   /** Nobody changes it here. */
   reading: boolean;
+  /** It is a file of very many shapes: areas, lines and points, side by side. */
+  shapes: boolean;
   tool: Tool;
   zoom: number;
   run(action: string, context?: object): void;
@@ -59,6 +61,15 @@ const own = ({ hand, reading }: Offered): Selected | undefined => {
 };
 const edit = (o: Offered, step: Step, take = false) =>
   o.run("edit", { steps: [step], ...(take && { take }) });
+
+/** Whether one is selected that has an area to cut with. */
+const cuts = ({ shapes }: Offered, selected: Selected | undefined): boolean => {
+  const { kind, props } = selected?.one ?? {};
+  // an ellipse in a file of shapes is a point
+  if (kind === "rectangle" || (kind === "ellipse" && !shapes)) return true;
+  const pieces = props?.pieces as { closed?: boolean }[] | undefined;
+  return kind === "path" && (!pieces || pieces.every((p) => p.closed));
+};
 
 /** Something is made with the tool in the hand. */
 const makes = ({ tool }: Offered) => (MAKERS as readonly string[]).includes(tool);
@@ -110,6 +121,30 @@ const thick = ({ t, next, look }: Offered): EditorTool => {
     },
   };
 };
+
+/** Makes a layer, and puts what is selected into it. */
+const layered = (o: Offered, ids: readonly string[]): EditorTool => ({
+  id: "newLayer",
+  label: o.t("newLayer"),
+  icon: "layers",
+  menu: "edit",
+  menuOnly: true,
+  run() {
+    const id = newId();
+    // what is selected goes into it, in its order
+    const flat = (parts: readonly Part[] = []): string[] =>
+      parts.flatMap((p) => [p.id, ...flat(p.parts)]);
+    const order = flat(o.hand?.list?.parts);
+    const sorted = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a));
+    const into = sorted.map(
+      (one, i): Step => ({
+        ...{ do: "into", id: one, parent: id },
+        ...(i > 0 && { above: sorted[i - 1] as string }),
+      }),
+    );
+    o.run("edit", { steps: [{ do: "create", id, kind: "layer" }, ...into], take: true });
+  },
+});
 
 export function toolsOf(o: Offered): EditorTool[] {
   const { t } = o;
@@ -182,12 +217,16 @@ export function toolsOf(o: Offered): EditorTool[] {
     inHand("hand", "hand", "H"),
     inHand("rectangle", "square", "R"),
     inHand("ellipse", "circle", "E"),
-    inHand("arrow", "move-up-right", "A"),
+    ...(o.shapes ? [] : [inHand("arrow", "move-up-right", "A")]),
     inHand("path", "pen-tool", "P"),
-    inHand("text", "type", "T"),
-    inHand("ink", "pencil", "N"),
-    inHand("marker", "highlighter", "M"),
-    inHand("eraser", "eraser", "X"),
+    ...(o.shapes
+      ? []
+      : [
+          inHand("text", "type", "T"),
+          inHand("ink", "pencil", "N"),
+          inHand("marker", "highlighter", "M"),
+          inHand("eraser", "eraser", "X"),
+        ]),
     ...(o.tool === "ink" || o.tool === "marker"
       ? [colour(o, "stroke"), thick(o)]
       : selected?.one?.holds
@@ -196,40 +235,30 @@ export function toolsOf(o: Offered): EditorTool[] {
           ? [colour(o, "stroke")]
           : [colour(o, "fill"), colour(o, "stroke")]),
     of("duplicate", "copy", () => edit(o, { do: "duplicate", ids }, true), { key: "Ctrl+D" }),
-    of("raise", "arrow-up", () => edit(o, { do: "order", ids, to: "up" }), { key: "Ctrl+]" }),
-    of("lower", "arrow-down", () => edit(o, { do: "order", ids, to: "down" }), { key: "Ctrl+[" }),
+    ...(cuts(o, selected)
+      ? [of("cutOut", "scissors", () => edit(o, { do: "cut", by: ids[0] as string }, true))]
+      : []),
+    ...(o.shapes
+      ? []
+      : [
+          of("raise", "arrow-up", () => edit(o, { do: "order", ids, to: "up" }), {
+            key: "Ctrl+]",
+          }),
+          of("lower", "arrow-down", () => edit(o, { do: "order", ids, to: "down" }), {
+            key: "Ctrl+[",
+          }),
+        ]),
     ...(selected?.one?.holds
       ? [
           of("ungroup", "ungroup", () => edit(o, { do: "ungroup", ids }, true), {
             key: "Ctrl+Shift+G",
           }),
         ]
-      : ids.length > 1
+      : ids.length > 1 && !o.shapes
         ? [of("grouped", "group", () => edit(o, { do: "group", ids }, true), { key: "Ctrl+G" })]
         : []),
     of("remove", "trash-2", o.remove, { key: "Delete" }),
-    {
-      id: "newLayer",
-      label: t("newLayer"),
-      icon: "layers",
-      menu: "edit",
-      menuOnly: true,
-      run() {
-        const id = newId();
-        // what is selected goes into it, in its order
-        const flat = (parts: readonly Part[] = []): string[] =>
-          parts.flatMap((p) => [p.id, ...flat(p.parts)]);
-        const order = flat(o.hand?.list?.parts);
-        const sorted = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a));
-        const into = sorted.map(
-          (one, i): Step => ({
-            ...{ do: "into", id: one, parent: id },
-            ...(i > 0 && { above: sorted[i - 1] as string }),
-          }),
-        );
-        o.run("edit", { steps: [{ do: "create", id, kind: "layer" }, ...into], take: true });
-      },
-    },
+    ...(o.shapes ? [] : [layered(o, ids)]),
     {
       id: "saveSvg",
       label: t("saveSvg"),
@@ -243,7 +272,7 @@ export function toolsOf(o: Offered): EditorTool[] {
 }
 
 export function outlineOf(o: Offered): DocumentOutline | undefined {
-  const { t, hand, reading } = o;
+  const { t, hand, reading, shapes } = o;
   if (!hand?.list) return undefined;
   const entries = (parts: readonly Part[]): OutlineEntry[] =>
     parts.map(({ id, kind, name, hidden, locked, parts }) => ({
@@ -259,11 +288,12 @@ export function outlineOf(o: Offered): DocumentOutline | undefined {
     more: hand.list.more,
     ...(hand.ids?.length === 1 && { active: hand.ids[0] as string }),
     go: o.go,
-    ...(!reading && {
-      hide: (id: string, hidden: boolean) => edit(o, { do: "set", ids: [id], hidden }),
-      lock: (id: string, locked: boolean) => edit(o, { do: "set", ids: [id], locked }),
-      move: (id: string, to: "up" | "down") => edit(o, { do: "order", ids: [id], to }),
-    }),
+    ...(!reading &&
+      !shapes && {
+        hide: (id: string, hidden: boolean) => edit(o, { do: "set", ids: [id], hidden }),
+        lock: (id: string, locked: boolean) => edit(o, { do: "set", ids: [id], locked }),
+        move: (id: string, to: "up" | "down") => edit(o, { do: "order", ids: [id], to }),
+      }),
   };
 }
 
@@ -278,6 +308,7 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
   const selected = own(o);
   if (!selected) return undefined;
   const { ids, box, frame, one, style } = selected;
+  const point = o.shapes && one?.kind === "ellipse";
   const field = (
     id: Label,
     group: string,
@@ -342,7 +373,7 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
             })),
           ]
         : []),
-      ...(one && frame && !one.holds && ids[0]
+      ...(one && frame && !one.holds && !point && ids[0]
         ? (["w", "h"] as const).map((side) =>
             field(side, "place", shown(frame.box[side]), (n) =>
               n > 0
@@ -394,7 +425,7 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
               },
             } satisfies EditorTool,
           ]),
-      ...(one && angle !== undefined
+      ...(one && angle !== undefined && !o.shapes
         ? [
             field("turn", "place", `${shown(angle)}°`, (to) => ({
               do: "transform",

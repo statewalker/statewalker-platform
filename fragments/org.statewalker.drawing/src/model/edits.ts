@@ -3,6 +3,7 @@
 import { type Schema, validate } from "@statewalker/core.sdk/schema";
 import { MAX_OBJECT, type Step } from "../api.js";
 import { boundsOf, endsOf, KINDS, kindOf, ownBox } from "./kinds.js";
+import { isArea, knifeOf, leftOf } from "./knife.js";
 import {
   around,
   type Box,
@@ -21,8 +22,8 @@ import { type Node, newId, type Scene, type Style } from "./scene.js";
 /** A step that can't be made, as the command's own error says it. */
 export class Wrong extends Error {
   constructor(
-    readonly code: "no-object" | "bad-step",
-    readonly data: { id: string } | { reason: string },
+    readonly code: "no-object" | "bad-step" | "too-many",
+    readonly data: { id: string } | { reason: string } | { max: number },
   ) {
     super(code);
   }
@@ -320,6 +321,26 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
     });
     return [id];
   },
+  cut(scene, { by, ids, keep }) {
+    const [tool] = chosen(scene, [by]) as [Node];
+    const knife = knifeOf(scene, tool);
+    if (!knife) throw wrong(`"${by}" has no area to cut with`);
+    const under = ids
+      ? chosen(scene, ids)
+      : [...scene.under(null)].filter((node) => open(scene, node));
+    const out: string[] = [];
+    for (const node of under) {
+      if (node.id === by || !isArea(node)) continue;
+      const left = leftOf(scene, node, knife);
+      if (left === "same") continue;
+      if (left) {
+        scene.put(left);
+        out.push(node.id);
+      } else RUNS.remove(scene, { do: "remove", ids: [node.id] });
+    }
+    if (!keep) RUNS.remove(scene, { do: "remove", ids: [by] });
+    return out;
+  },
   align(scene, { ids, to }) {
     const nodes = chosen(scene, ids);
     const all = boundsOfAll(scene, nodes);
@@ -341,6 +362,9 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
     return ids as string[];
   },
 };
+
+/** What is cut when nothing is named: all that is seen and may be changed. */
+const open = (scene: Scene, node: Node) => !scene.is("hidden", node) && !scene.is("locked", node);
 
 /** Runs a step; answers what it made or changed. */
 export const runStep = (scene: Scene, step: Step): string[] =>

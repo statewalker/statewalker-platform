@@ -29,6 +29,7 @@ export const LABELS = {
   h: "Height",
   turn: "Turn",
   duplicate: "Duplicate",
+  cutOut: "Cut Out of the Others",
   raise: "Bring Forward",
   lower: "Send Backward",
   align: "Align",

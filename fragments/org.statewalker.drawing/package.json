@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.drawing`: drawings of shapes, texts and arrows in `.drawing` files, changed in steps by people and agents, each with an undo of their own, and given to the page as vector tiles, on every host.",
+  "description": "The fragment `org.statewalker.drawing`: drawings of shapes, texts and arrows in `.drawing` files, changed in steps by people and agents, each with an undo of their own, GeoJSON files of very many shapes, both given to the page as vector tiles, on every host.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -63,6 +63,7 @@
   "dependencies": {
     "@chenglou/pretext": "catalog:",
     "@fontsource-variable/geist": "catalog:",
+    "@mapbox/vector-tile": "catalog:",
     "@maplibre/vt-pbf": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
@@ -75,13 +76,13 @@
     "fractional-indexing": "catalog:",
     "lineclip": "catalog:",
     "maplibre-gl": "catalog:",
+    "pbf": "catalog:",
     "perfect-arrows": "catalog:",
     "perfect-freehand": "catalog:",
     "rbush": "catalog:",
     "simplify-js": "catalog:"
   },
   "devDependencies": {
-    "@mapbox/vector-tile": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
@@ -89,7 +90,6 @@
     "@types/rbush": "catalog:",
     "@types/react": "catalog:",
     "jsdom": "catalog:",
-    "pbf": "catalog:",
     "react": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",

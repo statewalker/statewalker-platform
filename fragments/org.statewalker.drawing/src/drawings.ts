@@ -18,20 +18,26 @@ import {
   FileMoves,
 } from "@statewalker/system.files/api";
 import {
+  DrawingChanged,
   Drawings,
   type DrawingsApi,
   type Edited,
   EXTENSION,
+  hasShapes,
   ID,
+  type Listed,
   MAX_FILE,
+  MAX_SHAPES,
   type NotMade,
   type NotOpened,
   type Opened,
   PICTURE,
   PICTURES,
+  SHAPES,
   type Step,
   type TakenBack,
   TILES,
+  type TooManyAtOnce,
 } from "./api.js";
 import type { Drop, Lifted, Look, Made, Press, Taken } from "./hand.js";
 import { HEAD } from "./model/file.js";
@@ -39,8 +45,16 @@ import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
 import type { Reach } from "./model/reach.js";
 import type { server } from "./server.js";
+import { TAIL as CLOSES, HEAD as OPENS } from "./shapes/geojson.js";
 
 const MB = 1_000_000;
+/** A GeoJSON file is read in pieces of this size. */
+const PIECE = 4 * MB;
+/** One up to this size is read while its reader waits. */
+const WAITED = 8 * MB;
+/** And one up to this size is written again before a change is answered: a larger one some seconds
+ * after the last change (src/shapes/store.ts). */
+const AT_ONCE = 2 * MB;
 
 /** What is done to a file comes one after another, whoever does it. */
 const turns = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
@@ -64,6 +78,13 @@ async function stampOf({ files, path }: Content) {
   return { stamp: `${stats.lastModified}-${stats.size}`, size: stats.size };
 }
 
+/** Said by an instance whose file is to be written. */
+export interface Unsaved {
+  unsaved: string;
+}
+export const isUnsaved = (event: unknown): event is Unsaved =>
+  typeof (event as Unsaved | null)?.unsaved === "string";
+
 type Dropped = Edited & { rev: number };
 /** What the fragment's own views ask for besides: a hand on the drawing (src/hand.ts). */
 export interface HandsApi {
@@ -78,15 +99,79 @@ export interface HandsApi {
   make(file: string, what: Made): Promise<Dropped | NotOpened | NotMade>;
   /** What is selected of `ids`, and the list of all when it is another than at `rev`. */
   look(file: string, ids: readonly string[], rev?: number): Promise<Look | NotOpened>;
-  within(file: string, box: Box, inGroup?: string): Promise<{ ids: string[] } | NotOpened>;
+  within(
+    file: string,
+    box: Box,
+    inGroup?: string,
+  ): Promise<{ ids: string[] } | NotOpened | TooManyAtOnce>;
   /** The ink that an eraser comes over (src/hand.ts). */
   rubbed(file: string, way: readonly Point[], by: number): Promise<{ ids: string[] } | NotOpened>;
   /** Goes into group `id` at a place: what is taken there then. */
   enter(file: string, id: string, at: Point, zoom: number): Promise<{ id?: string } | NotOpened>;
+  /** What was changed in a large file is written into it: asked by the runtime itself. */
+  save(file: string): Promise<void>;
 }
 export const Hands = declare(ID).adapter<HandsApi>("hands");
 
 type Drawing = ReturnType<AdapterLink<typeof server>["instance"]>["server"];
+
+/** Files that are read while nobody waits for them, and how far that is, in percent. */
+const readings = new WeakMap<Workspace, Map<string, number>>();
+
+/** Gives a GeoJSON file to its instance, piece by piece. */
+async function readInto(
+  drawing: Drawing,
+  { files, path }: Content,
+  file: string,
+  { stamp, size }: { stamp: string; size: number },
+  far?: (done: number) => void,
+): Promise<void> {
+  await drawing.begin();
+  for (let at = 0; ; ) {
+    let answer: Awaited<ReturnType<Drawing["more"]>>;
+    if (at < size) {
+      const length = Math.min(PIECE, size - at);
+      const bytes = new Uint8Array(length);
+      let had = 0;
+      for await (const chunk of files.read(path, { start: at, length })) {
+        bytes.set(chunk.subarray(0, length - had), had);
+        had += chunk.length;
+      }
+      if (had < length) throw new Error(`"${file}" became shorter while it was read`);
+      far?.(Math.floor((100 * at) / size));
+      answer = await drawing.more(file, bytes, at);
+      at += length;
+    } else {
+      answer = await drawing.end(stamp);
+      if (!("again" in answer) && !("reason" in answer)) return;
+    }
+    if ("reason" in answer) return drawing.wrong(stamp, answer);
+    if (answer.again) at = 0;
+  }
+}
+
+/** Writes what a GeoJSON file's instance has into it, beside it first: nobody finds half a file. */
+async function writeFrom(drawing: Drawing, content: Content, changed: () => void): Promise<void> {
+  const { files, path } = content;
+  const partial = path.replace(/[^/]*$/, (name) => `.${name}.part`);
+  const encoder = new TextEncoder();
+  let page = await drawing.page();
+  const { edits } = page;
+  await files.write(
+    partial,
+    (async function* () {
+      for (;;) {
+        yield encoder.encode(page.text);
+        if (page.next === undefined) return;
+        page = await drawing.page(page.next);
+      }
+    })(),
+  );
+  if (!(await files.move(partial, path))) throw new Error(`"${path}" can't be written`);
+  changed();
+  const its = await stampOf(content);
+  if (its) await drawing.filed(edits, its.stamp);
+}
 
 /** The drawings by their files, for whoever calls. */
 function filed(f: AdapterLink<typeof server>) {
@@ -95,7 +180,7 @@ function filed(f: AdapterLink<typeof server>) {
     if (caller) workspace.require(Access).assert(file, what, { caller });
   };
   const contentOf = (file: string) => workspace.resource(file).require(FileContent);
-  const isDrawing = (file: string) => file.toLowerCase().endsWith(EXTENSION);
+  const isDrawing = (file: string) => file.toLowerCase().endsWith(EXTENSION) || hasShapes(file);
 
   /** The drawing of `file`, as the file is now. */
   async function opened(file: string) {
@@ -104,15 +189,41 @@ function filed(f: AdapterLink<typeof server>) {
     const content = contentOf(file);
     const its = await stampOf(content);
     if (!its) return failed("not-found", { file: name });
-    if (its.size > MAX_FILE)
-      return failed("too-large", {
-        file: name,
-        size: Math.ceil(its.size / MB),
-        max: MAX_FILE / MB,
-      });
+    const max = hasShapes(file) ? MAX_SHAPES : MAX_FILE;
+    if (its.size > max)
+      return failed("too-large", { file: name, size: Math.ceil(its.size / MB), max: max / MB });
     const key = await f.server.keyOf(file);
     const drawing = f.instance(key).server;
-    const now = await drawing.at(its.stamp);
+    const all = readings.get(workspace) ?? new Map<string, number>();
+    readings.set(workspace, all);
+    const done = all.get(key);
+    if (done !== undefined) return failed("reading", { file: name, done });
+    let now = await drawing.at(its.stamp);
+    if (!now && hasShapes(file)) {
+      const told = async () => {
+        const now = await drawing.at(its.stamp);
+        if (now) workspace.publish(DrawingChanged, { file, rev: now.rev, slots: 1, tiles: [] });
+      };
+      if (its.size > WAITED) {
+        all.set(key, 0);
+        void readInto(drawing, content, file, its, (done) => all.set(key, done))
+          .catch((e) => {
+            console.error(`${ID}: a file was not read:`, e);
+            return drawing.wrong(its.stamp, { line: 1, reason: String(e?.message ?? e) });
+          })
+          .catch(() => {})
+          .then(async () => {
+            all.delete(key);
+            await told();
+          })
+          .catch(() => {});
+        return failed("reading", { file: name, done: 0 });
+      }
+      await readInto(drawing, content, file, its);
+      await told();
+      now = await drawing.at(its.stamp);
+    }
+    if (now?.problem) return failed("unreadable", { file: name, ...now.problem });
     if (now) return { drawing, content, key, now };
     const text = (await content.text()) ?? "";
     const problem = await drawing.take(file, text, its.stamp);
@@ -142,6 +253,10 @@ function filed(f: AdapterLink<typeof server>) {
     return readable(file, async ({ drawing, content }) => {
       const answer = await work(drawing);
       if (isFailed(answer) || !(answer as T).changed) return answer;
+      if (hasShapes(file)) {
+        if ((await drawing.toWrite()) <= AT_ONCE) await written(file, drawing, content);
+        return answer;
+      }
       const { text, rev } = await drawing.text();
       await content.write(text);
       const its = await stampOf(content);
@@ -150,11 +265,21 @@ function filed(f: AdapterLink<typeof server>) {
     });
   };
 
-  return { may, contentOf, isDrawing, readable, writable };
+  const written = (file: string, drawing: Drawing, content: Content) =>
+    writeFrom(drawing, content, () => workspace.resource(file).changed());
+  /** What is not in a GeoJSON file yet. */
+  const save = async (file: string) => {
+    if (caller) throw new Error("Only the runtime writes what was changed");
+    await readable(file, async ({ drawing, content }) => {
+      if (await drawing.toWrite()) await written(file, drawing, content);
+    });
+  };
+
+  return { may, contentOf, isDrawing, readable, writable, save };
 }
 
 export function hands(f: AdapterLink<typeof server>): HandsApi {
-  const { readable, writable } = filed(f);
+  const { readable, writable, save } = filed(f);
   const changing = (file: string, work: (drawing: Drawing) => Promise<unknown>) =>
     writable<Dropped, NotMade>(file, async (drawing) => {
       const answer = await work(drawing);
@@ -163,6 +288,7 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
         : { file, ...(answer as Omit<Dropped, "file">) };
     });
   return {
+    save,
     press: (file, on) => readable(file, ({ drawing }) => drawing.press(on)),
     reach: (file, grab, keys) =>
       readable(file, async ({ drawing }) => {
@@ -173,7 +299,10 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
     make: (file, what) => changing(file, (drawing) => drawing.make(file, what)),
     look: (file, ids, rev) => readable(file, ({ drawing }) => drawing.look(ids, rev)),
     within: (file, box, inGroup) =>
-      readable(file, async ({ drawing }) => ({ ids: await drawing.within(box, inGroup) })),
+      readable(file, async ({ drawing }) => {
+        const ids = await drawing.within(box, inGroup);
+        return isFailed(ids) ? (ids as TooManyAtOnce) : { ids: ids as string[] };
+      }),
     rubbed: (file, way, by) =>
       readable(file, async ({ drawing }) => ({ ids: await drawing.rubbed(way, by) })),
     enter: (file, group, at, zoom) =>
@@ -211,9 +340,14 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
         picture: `${PICTURES}/${key}`,
       })),
     read: (file, query) =>
-      readable(file, async ({ drawing }) => ({ file, ...(await drawing.list(query)) })),
+      readable(file, async ({ drawing }) => {
+        const answer = await drawing.list(query);
+        return isFailed(answer)
+          ? (answer as TooManyAtOnce)
+          : { file, ...(answer as Omit<Listed, "file">) };
+      }),
     edit,
-    svg: (file) => readable(file, ({ drawing }) => drawing.svg()),
+    svg: (file) => readable(file, ({ drawing }) => drawing.svg() as Promise<string>),
     undo: (file) => back(file, false),
     redo: (file) => back(file, true),
     async saveSvg(file, to) {
@@ -221,7 +355,7 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
         return failed("not-svg", { file: nameOf(to) });
       const svg = await readable(file, ({ drawing }) => drawing.svg());
       if (isFailed(svg)) return svg as NotOpened;
-      const stem = file.slice(0, -EXTENSION.length);
+      const stem = file.slice(0, -(hasShapes(file) ? SHAPES : EXTENSION).length);
       for (let i = 1; ; i++) {
         const own = to ?? `${stem}${i > 1 ? `-${i}` : ""}${PICTURE}`;
         may(own, "write");
@@ -243,7 +377,7 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
         if (await content.exists()) return failed("exists", { file: nameOf(file) });
         // one that was here before is another drawing
         await f.server.forget(file);
-        await content.write(`${HEAD}\n`);
+        await content.write(hasShapes(file) ? `${OPENS}\n${CLOSES}\n` : `${HEAD}\n`);
         return undefined;
       });
       if (made) return made;

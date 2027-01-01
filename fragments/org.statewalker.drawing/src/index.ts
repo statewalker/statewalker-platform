@@ -16,7 +16,7 @@ import {
   VECTOR_MAP,
   VECTOR_NOTE,
 } from "./api.js";
-import { drawings, followMoves, Hands, hands } from "./drawings.js";
+import { drawings, followMoves, Hands, hands, isUnsaved } from "./drawings.js";
 import { drawingHelp } from "./help.js";
 import { views } from "./views.js";
 
@@ -25,6 +25,15 @@ export default defineFragment({
   title: "Drawings",
   requires: [L10n],
   client: { source: "../client/client.tsx", components: [VECTOR_MAP, VECTOR_NOTE] },
+  // a large file is written again a while after it was changed
+  start: ({ workspace }, f) =>
+    f.on((event) => {
+      if (isUnsaved(event))
+        workspace
+          .requireFor(Hands, undefined)
+          .save(event.unsaved)
+          .catch((e) => console.error(`${ID}: a file was not written:`, e));
+    }),
   contributes: [
     adapter(Drawings, drawings),
     adapter(Hands, hands),

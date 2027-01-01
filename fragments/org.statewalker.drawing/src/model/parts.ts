@@ -66,7 +66,11 @@ const signed = (ring: readonly Point[]) => {
 
 /** Areas that don't cross themselves, each with its holes. `fine`: parts of a unit that are told
  * apart. */
-function cleaned(rings: readonly Point[][], rule: FillRule, fine: number): Point[][][] {
+export function cleaned(
+  rings: readonly Point[][],
+  fine: number,
+  rule: FillRule = FillRule.EvenOdd,
+): Point[][][] {
   const whole = rings.map((r) =>
     r.map((p) => ({ x: Math.round(p.x * fine), y: Math.round(p.y * fine) })),
   );
@@ -182,14 +186,14 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
     ) as Point[];
   const fine = 64 * Math.max(1, Math.min(32, k));
   if (kind.ink) {
-    const areas = cleaned(rings.map(world), FillRule.NonZero, fine);
+    const areas = cleaned(rings.map(world), fine, FillRule.NonZero);
     return [{ pass: "f", areas, paint: { c: style.stroke ?? BLACK, o } }];
   }
   if (filled(n)) {
     const closed = rings.filter((r) => r.length > 2).map(world);
     const areas = kind.simple
       ? closed.map((r) => [signed(r) < 0 ? r.reverse() : r])
-      : cleaned(closed, FillRule.EvenOdd, fine);
+      : cleaned(closed, fine);
     out.push({ pass: "f", areas, paint: { c: style.fill as string, o } });
   }
   const c = style.stroke ?? BLACK;
@@ -219,7 +223,7 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
     [],
     FillRule.NonZero,
   ).map((r) => world(r.map((p) => ({ x: p.x / F, y: p.y / F }))));
-  out.push({ pass: "g", areas: cleaned(fat, FillRule.EvenOdd, fine), paint: { c, o } });
+  out.push({ pass: "g", areas: cleaned(fat, fine), paint: { c, o } });
   return out;
 }
 

@@ -37,6 +37,7 @@ function editor(ids: string[], more: Partial<Offered> = {}) {
       LABELS[key].replace(/\{(\w+)\}/g, (all, name) => String(params[name] ?? all)),
     hand: { selected: selectedOf(scene, ids), ids, list: partsIn(scene) } as HandModel,
     reading: false,
+    shapes: false,
     tool: "select",
     zoom: 1,
     run,
@@ -145,4 +146,12 @@ test("the layers: those on top first, hidden and locked by themselves", () => {
   expect(outline()?.entries.map((e) => e.id)).toEqual(["c", "a", "b"]);
   // what is locked is not changed
   expect(propertiesOf(offered())).toBeUndefined();
+});
+
+test("a file of very many shapes has the tools of areas and lines, and no layers", () => {
+  const { names, offered } = editor(["a"], { shapes: true });
+  for (const no of ["text", "arrow", "ink", "raise", "newLayer"]) expect(names()).not.toContain(no);
+  for (const its of ["select", "rectangle", "path", "cutOut", "duplicate", "remove"])
+    expect(names()).toContain(its);
+  expect(outlineOf(offered())?.hide).toBeUndefined();
 });
