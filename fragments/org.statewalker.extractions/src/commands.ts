@@ -67,6 +67,8 @@ export const commands = () => [
     const taken = await inTheWay(ctx, uri, definition);
     if (taken) return fail(Run, "in-the-way", { file: taken });
     const plan = await planOf(ctx, uri, definition);
+    if (plan.unreachable.length)
+      return fail(Run, "out-of-reach", { projects: plan.unreachable.join(", ") });
     const leftOut = plan.leftOut.length;
     if (!plan.documents.some((d) => d.text)) return fail(Run, "nothing", { leftOut });
     const cost = costOf(await missingOf(ctx, plan));
@@ -103,6 +105,7 @@ export const commands = () => [
         .slice(0, MAX_TOLD),
       leftOut: plan.leftOut.slice(0, MAX_TOLD),
       ...(plan.more ? { more: true } : {}),
+      ...(plan.unreachable.length ? { unreachable: plan.unreachable } : {}),
     };
   }),
 
@@ -134,7 +137,9 @@ export const commands = () => [
   }),
 
   command(Ask, async (ctx, { definition: uri }) => {
-    const { files, tokens, leftOut } = await ctx.command(Status)({ definition: uri });
+    const now = await ctx.command(Status)({ definition: uri });
+    const { files, tokens, leftOut, unreachable } = now;
+    if (unreachable) return fail(Ask, "out-of-reach", { projects: unreachable.join(", ") });
     const user = whose(ctx);
     const answer = await ctx.get(Workbench).ask({
       ...(user && { answeredBy: user }),

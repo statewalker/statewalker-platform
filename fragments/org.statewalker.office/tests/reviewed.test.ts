@@ -15,6 +15,8 @@ test.each([
   ["a changed look", { "document.xml": `<w:rPr><w:rPrChange ${by}/></w:rPr>` }, true],
   ["a moved paragraph of a note", { "footnotes.xml": `<w:moveFrom ${by}/>` }, true],
   ["a comment", { "comments.xml": `<w:comments><w:comment ${by}/></w:comments>` }, true],
+  ["the main part of Word for the web", { "document2.xml": `<w:ins ${by}/>` }, true],
+  ["comments in another part", { "comments2.xml": `<w:comment ${by}/>` }, true],
   ["an empty list of comments", { "comments.xml": "<w:comments/>" }, false],
   ["an inner border and plain text", { "document.xml": "<w:insideH/><w:t>w:ins</w:t>" }, false],
   ["the changes' settings alone", { "settings.xml": "<w:trackRevisions/>" }, false],

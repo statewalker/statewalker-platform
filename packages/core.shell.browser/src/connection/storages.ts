@@ -12,10 +12,9 @@
 // (in a click, the user gesture the browser asks for).
 
 import { servePageFiles } from "@statewalker/core.host/page";
-import { folderHandles } from "@statewalker/core.host.browser";
+import { DirectoryFiles, folderHandles } from "@statewalker/core.host.browser";
 import type { FilesSpec } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { pageVault } from "../vault/index.js";
 import { pageLink } from "./link.js";
 import { call, connect } from "./platform.js";
@@ -28,7 +27,7 @@ async function open(spec: FilesSpec): Promise<FilesApi> {
   if (spec.backend === "page-opfs") {
     const opfs = await navigator.storage.getDirectory();
     const name = `pm-page-${spec.root ?? "files"}`;
-    return new BrowserFilesApi({
+    return new DirectoryFiles({
       rootHandle: await opfs.getDirectoryHandle(name, { create: true }),
     });
   }
@@ -41,7 +40,7 @@ async function open(spec: FilesSpec): Promise<FilesApi> {
       throw new Error(
         `The browser asks for access to the folder "${rootHandle.name}" again: Reconnect`,
       );
-    return new BrowserFilesApi({ rootHandle });
+    return new DirectoryFiles({ rootHandle });
   }
   throw new Error(`This page holds no "${spec.backend}" storage`);
 }

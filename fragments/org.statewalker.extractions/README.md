@@ -9,10 +9,10 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Fill Tables from Files | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `no-model` |
+| `run` | Fill Tables from Files | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `out-of-reach`, `no-model` |
 | `status` | Tables from Files: Status | read |  | `not-found`, `not-a-definition` |
 | `try` | Try a Definition on a Few Files | write |  | `not-found`, `not-a-definition`, `nothing`, `no-model` |
-| `ask` | Fill Tables… | write |  |  |
+| `ask` | Fill Tables… | write |  | `out-of-reach` |
 
 **Adapters and resource views**
 
@@ -136,7 +136,8 @@ They are in a folder with the definition's name, beside it:
 - What failed is asked again at the next run. A file that is gone takes its rows along.
 - **Who may read.** The words of a file go into the tables, so a file is left out when someone who can read the folder of the tables can't read it. `run` and `status` say so; the tables don't.
 - The folder of the tables, definitions and collections are never read as documents. So name a definition otherwise than the folder of the files it reads: one whose `files` name the folder of its own tables is refused.
-- A file of yours in the place of a table is never written over: `run` refuses.
+- A file of yours in the place of a table is never written over: `run` refuses. A copy that you make of a table, or one you give another name, is yours too and stays. A table that the definition no longer names is removed by the next run.
+- When a project that may hold some of the files can't be read now (another browser's folder, a storage that does not answer), `run` refuses, and the tables and answers stay as they are; `status` names it in `unreachable`.
 - When the model answers nothing any more, as at the token limit, the job ends with the reason, and the tables hold what was read until then.
 
 ## How a text is read
