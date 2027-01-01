@@ -112,8 +112,10 @@ export interface TextsApi {
 
 export const Texts = adapterToken<TextsApi>("runtime/texts");
 
-/** Where a call shows its result, and what it is embedded in. */
+/** Where a call shows its result, what it is embedded in, and whether a tool call runs it. */
 export interface CallPlace {
+  /** An agent's tool call runs it (`CommandScope.tool`), and every command it runs in its turn. */
+  tool?: true;
   target?: ViewTarget;
   /** The calls this one is embedded in: the runtime's own record, which stops a view from being
    * shown inside itself. Fragments pass it on, never make one. */

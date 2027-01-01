@@ -70,7 +70,15 @@ From `fragments/org.statewalker.collections/src/commands.ts`:
 
 The input `confirm` is true unless the caller says otherwise. Code that asked already, a test, or a
 script with no page to ask on passes `confirm: false`. Without it, a command with nobody to ask fails
-and removes nothing. One that agents may run declares that error, `nobody-to-ask`. Put the question in the command and not in the view, so that a
+and removes nothing. One that agents may run declares that error, `nobody-to-ask`.
+
+An agent can't answer for its person. Where no policy asks about agents' calls (an application without
+the assistant), the runtime doesn't take an agent's `confirm: false`: the command asks the person on
+their page, or through an MCP client that passes questions on. With neither, the call fails, changes
+nothing and says what to do next. A tool's call counts as an agent's whatever token its client holds. A
+command that treats agents differently asks `byAgent(ctx)` (`@statewalker/core.sdk`).
+
+Put the question in the command and not in the view, so that a
 menu, a shortcut and a view ask in the same words.
 
 `offerUndo` tells that it is done, to the member alone. It takes the command that brings the thing back

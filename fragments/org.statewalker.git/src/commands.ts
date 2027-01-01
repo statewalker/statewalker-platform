@@ -5,6 +5,7 @@
 
 import {
   type ArgsOf,
+  byAgent,
   type CommandFailure,
   type CommandScope,
   type Ctx,
@@ -279,7 +280,7 @@ export const commands = () => [
       "tree",
       async (repo) => {
         // an agent's commit records what its question named, and git's side sees to it
-        const agent = scope.caller && scope.runtime.principal({ caller: scope.caller }).agent;
+        const agent = byAgent(scope);
         const only = agent
           ? recorded((await repo.run("changes", {})).changes, which(args)).flatMap(
               ({ path, from }) => [path, ...(from ? [from] : [])],

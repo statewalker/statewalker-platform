@@ -275,7 +275,11 @@ test("for good: a person is asked, and an agent's word is not enough", async () 
   const tried = await request(DeleteForGood, { uri: A, confirm: false }, agent);
   expect(tried.status).toBeGreaterThanOrEqual(400);
   expect(await exists(A)).toBe(true);
-  expect((await request(Delete, { uri: A, confirm: false }, agent)).status).toBe(200);
+  // nor for the trash, where no policy asks about agents' calls
+  expect((await request(Delete, { uri: A, confirm: false }, agent)).status).toBe(422);
+  expect((await request(Delete, { uri: A }, agent)).status).toBe(422);
+  expect(await exists(A)).toBe(true);
+  await run(Delete, { uri: A, confirm: false });
   expect(await gone()).toHaveLength(1);
   await expect(run(EmptyTrash, {})).rejects.toMatchObject({ code: "unavailable" });
   expect(await run(EmptyTrash, { confirm: false })).toEqual({ erased: 1 });

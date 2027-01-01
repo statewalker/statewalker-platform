@@ -4,6 +4,8 @@
 import {
   Access,
   type ArgsOf,
+  byAgent,
+  CommandFailure,
   type Ctx,
   childUri,
   command,
@@ -38,20 +40,24 @@ import { changesPair, mayOf, seesPair, writes } from "./rights.js";
 export const whose = (scope: Pick<Ctx, "runtime" | "caller">) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
-/** Whether a version may be replaced: a person's own act is their answer; a tool's call is asked
- * about, by the agents' policy where there is one (`AllowedCalls`), else here, in its client.
- * Undefined when there is nobody to ask. Without that policy, a client that takes no questions and
- * uses the person's own token can't be told from the person. */
+/** Whether a version may be replaced: a person's own act is their answer; an agent's call is asked
+ * about, by the agents' policy where there is one (`AllowedCalls`), else here, in its client or on a
+ * page of its person. Undefined when there is nobody to ask. */
 async function agreed(ctx: Ctx, args: ArgsOf<typeof ResolveConflict>) {
   const { registry } = ctx.workspace;
   if (registry.has(AllowedCalls.id))
     if (ctx.workspace.require(AllowedCalls).take(ResolveConflict.id, args, whose(ctx))) return true;
-  if (ctx.ask) {
-    const title = await ctx.t("ask.keep", "Replace the other version?");
-    return (await ctx.ask({ title, message: `${args.uri} (${args.keep})` })).accepted;
+  if (!byAgent(ctx)) return true;
+  try {
+    return await confirmed(ctx, {
+      title: await ctx.t("ask.keep", "Replace the other version?"),
+      message: `${args.uri} (${args.keep})`,
+      yes: await ctx.t("ask.keep.yes", "Replace"),
+    });
+  } catch (e) {
+    if (e instanceof CommandFailure && e.code === "nobody-to-ask") return undefined;
+    throw e;
   }
-  const agent = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).agent;
-  return agent === undefined || agent === "" ? true : undefined;
 }
 
 /** The folder `uri` names, which the caller may change; `missing` when it is to be made. */

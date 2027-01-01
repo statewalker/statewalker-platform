@@ -7,6 +7,8 @@
 
 import {
   Access,
+  AgentGate,
+  byAgent,
   type Ctx,
   command,
   fail,
@@ -353,11 +355,15 @@ const deletion =
       ? resourceAt(workspace, targets[0]).require(Settings)
       : ctx.get(Settings);
     // for good, an agent's word that its call was approved is not enough
-    const agent = !!ctx.caller && !!ctx.runtime.principal({ caller: ctx.caller }).agent;
+    const agent = byAgent(ctx);
     let permanent = forGood;
     const asked = permanent
       ? agent || confirm !== false
-      : (confirm ?? (await settings.get(CONFIRM_DELETE)) !== false);
+      : (confirm ??
+        // the setting spares the person their own questions, not those about an agent that no policy
+        // asks about
+        ((agent && !workspace.registry.has(AgentGate.id)) ||
+          (await settings.get(CONFIRM_DELETE)) !== false));
     const elsewhere = await goesElsewhere(ctx, targets);
     if (asked) {
       // a question answered in band is a yes or a no

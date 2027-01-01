@@ -4161,7 +4161,44 @@ export class RuntimeCell {
         });
       throw new Error(`No command "${command}"`);
     }
-    return await c.run(args, caller, undefined, undefined, at);
+    const go = (given: unknown) => c.run(given, caller, undefined, undefined, at);
+    return caller && this.#isAgent(caller) ? await this.#asked(c, args, go) : await go(args);
+  }
+
+  /** Whether `caller` is an agent's token. One that is no token at all is nobody's: what the call
+   * then asks for refuses it. */
+  #isAgent(caller: string): boolean {
+    try {
+      return !!this.principal(caller).agent;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Runs, with `go`, a command that an agent calls. Where no policy asks about agents' calls
+   * (`AgentGate`), its `confirm: false` is no person's yes: the command asks all the same, and when
+   * nobody is there to answer, the failure says what to do. */
+  async #asked<R>(command: Command, args: unknown, go: (args: unknown) => Promise<R>): Promise<R> {
+    if (this.#ws.registry.has(AgentGate.id)) return await go(args);
+    const inputs = (command.input as { properties?: Record<string, unknown> } | undefined)
+      ?.properties;
+    const unasked =
+      !!inputs?.confirm && (args as { confirm?: unknown } | undefined)?.confirm === false;
+    try {
+      return await go(unasked ? { ...(args as object), confirm: true } : args);
+    } catch (e) {
+      const nobody =
+        e instanceof CommandFailure &&
+        (e.code === "nobody-to-ask" || (!!inputs?.confirm && e.code === "unavailable"));
+      if (!nobody) throw e;
+      const say = (key: "error.unconfirmed" | "error.unconfirmed-by", params?: object) =>
+        this.#t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], params);
+      const message = [
+        await say("error.unconfirmed", { title: command.title ?? command.id }),
+        ...(unasked ? [await say("error.unconfirmed-by")] : []),
+      ].join(" ");
+      throw new CommandFailure(command.id, { code: e.code, message, data: e.data });
+    }
   }
 
   commands() {
@@ -4233,9 +4270,19 @@ export class RuntimeCell {
     if (refused) throw refused;
     const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
     const go = async (ask?: AskCaller) => {
-      const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
+      // an agent's act, also with its person's own token (`byAgent`)
+      const as: CallPlace = { tool: true };
+      const scope = withCaller(
+        { workspace: this.#ws, runtime: this.#runtime },
+        caller,
+        ask,
+        undefined,
+        as,
+      );
       await gate?.pass(scope, { id: command.id, access: command.access }, args);
-      return await command.run(args, caller, ask);
+      return await this.#asked(command, args, (given) =>
+        command.run(given, caller, ask, undefined, as),
+      );
     };
     // a non-object result goes as `{ result }`, as its `outputSchema` says (tools())
     const wrapped = outputSchemaOf(command.output)?.wrapped ? { wrapped: true as const } : {};
