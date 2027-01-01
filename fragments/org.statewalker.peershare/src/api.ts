@@ -107,14 +107,17 @@ export const RemoveService = command("remove-service", {
 export const RestoreService = command("restore-service", {
   title: "Bring a Shared Service Back",
   input: {
-    service: s.object({
-      id: s.string({ maxLength: 300 }),
-      name: s.string({ maxLength: 200 }),
-      kind: s.enum(SERVICE_KINDS),
-      target: s.string({ maxLength: 2048 }),
-      enabled: s.boolean(),
-      isDefault: s.boolean(),
-    }),
+    service: s.object(
+      {
+        id: s.string({ maxLength: 300 }),
+        name: s.string({ maxLength: 200 }),
+        kind: s.enum(SERVICE_KINDS),
+        target: s.string({ maxLength: 2048 }),
+        enabled: s.boolean(),
+        isDefault: s.boolean(),
+      },
+      { description: "The Service, as it was" },
+    ),
   },
   output: SharerSchema,
   errors: { refused: Refused },

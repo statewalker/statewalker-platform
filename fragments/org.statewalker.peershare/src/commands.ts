@@ -33,6 +33,7 @@ import {
   sharerView,
   ToggleService,
 } from "./api.js";
+import { TEXTS } from "./texts.js";
 
 /** The English of each refusal; the sidecar translates `refusal.<reason>`. */
 export const REFUSALS: Record<Refusal, string> = {
@@ -98,7 +99,7 @@ export const commands = [
     if (service)
       await offerUndo(
         ctx,
-        await ctx.t("service.removed", "Service removed: {name}", { name: service.name }),
+        await ctx.t("service.removed", TEXTS["service.removed"], { name: service.name }),
         RestoreService,
         { service },
       );

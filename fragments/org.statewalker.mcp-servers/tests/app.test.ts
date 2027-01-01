@@ -321,7 +321,8 @@ test("a server removed comes back by Undo with its tools; one that has a key is 
   const { app, m } = await serversApp();
   const tab = new Subscriber("tab", await app.connect());
   await app.run(ShowWorkbench);
-  const { id, tools } = (await m.addServer({ name: "Wiki", address: server.address })).server;
+  const { id, tools } = (await m.addServer({ name: "Wiki", address: server.address })).server ?? {};
+  if (!id) throw new Error("not added");
   expect((await m.removeServer({ id })).servers).toEqual([]);
   // it is nobody else's to bring back
   await expect(app.runAs("bob", api.RestoreServer, { id })).rejects.toMatchObject({
@@ -335,6 +336,7 @@ test("a server removed comes back by Undo with its tools; one that has a key is 
 
   await openVault(app);
   const keyed = (await m.addServer({ name: "Keyed", address: server.address, key: KEY })).server;
+  if (!keyed) throw new Error("not added");
   const dialog = () => tab.model(dialogsView("alice"))?.dialog;
   const removing = m.removeServer({ id: keyed.id });
   await tab.until(() => dialog());

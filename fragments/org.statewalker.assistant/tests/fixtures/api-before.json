@@ -258,7 +258,12 @@
     "title": "New Session",
     "input": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking whether what was said may go"
+        }
+      },
       "required": [],
       "additionalProperties": false
     },
