@@ -27,14 +27,15 @@ files of [web/assets/samples](web/assets/samples), and its page opens on
 | `cabin/`, `data/` | Markdown beside its preview or as rich text; a table drawn as a chart, also inside a text; the budget's tabs and the table asked in SQL, and the budget as a page made of queries |
 | `web/` | a web app that is built, tested and shown as you type |
 | `lab/` | a site of notebooks with charts, tables asked in SQL, a form and a script behind it, which can be deployed |
-| `tools/` | a script with its runs, schedule and data |
+| `tools/` | a script with its runs, schedule and data; a page made of queries with a search, and forms that change the data |
 
 Its views [at start](tests/screenshots/1-start.png), [with two versions of a Word
 file](tests/screenshots/2-versions.png), [with a project under git](tests/screenshots/3-project.png)
 [with a budget asked in SQL](tests/screenshots/4-sql.png),
 [with two files in one database, as a chart](tests/screenshots/5-database.png),
-[with a page made of queries](tests/screenshots/6-sql-page.png) and [with a notebook that asks its
-project's tables](tests/screenshots/7-notebook.png).
+[with a page made of queries](tests/screenshots/6-sql-page.png), [with a notebook that asks its
+project's tables](tests/screenshots/7-notebook.png) and [with a page whose form added a
+row](tests/screenshots/8-sql-form.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and

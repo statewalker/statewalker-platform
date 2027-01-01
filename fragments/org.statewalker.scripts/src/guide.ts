@@ -50,6 +50,8 @@ A schedule: ${SetSchedule.id} with \`every\`, "15 minutes" or a cron expression 
 
 A data file: a script named after one makes it. \`data/weather.json.ts\` makes \`data/weather.json\`, which the pages of the project (notebooks above all) read as a file: \`FileAttachment("data/weather.json").json()\`. What it returns is the file, a text, bytes or a Response as they are, anything else as JSON, up to 10 MB. It gets {"lastRunAt": …}, runs when a page needs data that is missing or made by older code, by \`run\`, and by a schedule; a failure keeps the last good data and is a problem. Prefer it to a script that writes the file into the project.
 
+A data action: a script named \`<name>.action.ts\` changes data, and a form of a page made of queries (a \`.sql\` file shown as a page) may run it. Its input is the form's fields by name, \`{ item: "Nails", amount: 3 }\`: check them. Change the data with \`sql\`, \`blobs\`, \`files\` or \`sources\`, answer a short text that the person is shown, and throw an Error with the reason when nothing was done. Afterwards the data of the loaders that read the project's database, blobs or sources is made again when it is asked for. So keep rows in \`sql\`, show them with a loader (\`supplies.csv.ts\`), change them with an action (\`supplies.action.ts\`).
+
 A page: a script of the form \`export default async (request: Request, context) => new Response(…)\`, made the project's page with ${SetPage.id}. The project's members open it in the preview; you cannot. Its requests are runs, with their logs and errors. In a project whose build writes a site (notebooks, a web page), the site's files answer first and the script the rest: a cell reads rows with \`await fetch("/api/rows").then((r) => r.json())\`.
 `;
 

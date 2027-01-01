@@ -86,6 +86,22 @@ async function pageOfQueries(page: Page, run: ReturnType<typeof runIn>) {
   await page.getByText("33,000", { exact: true }).waitFor({ state: "detached" });
 }
 
+/** The supplies as a page: a search, a row added by its form, and the page shows it by itself. */
+async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("org.statewalker.sql-pages/open", { file: `${NOTES}/tools/supplies.sql` });
+  await page.getByText("Page 1 of 3").waitFor({ timeout: 60_000 });
+  await page.getByLabel("Search", { exact: true }).fill("nails");
+  await page.getByText("Page 1 of 1").waitFor();
+  const form = page.getByRole("form", { name: "Something is missing" });
+  await form.getByLabel("What").fill("Brass nails");
+  await form.getByLabel("How many").fill("30");
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("cell", { name: "Brass nails" }).waitFor({ timeout: 30_000 });
+  // what the action said stays beside the changed rows
+  await form.getByText("Brass nails is on the list.").waitFor();
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -116,6 +132,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   two files in one SQL database: a chart, and the rows saved as a file");
   await pageOfQueries(page, run);
   console.log("   a page made of queries, its numbers after what is chosen");
+  await pageWithForms(page, run);
+  console.log("   a page with a search and a form, which shows the row that it added");
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -169,6 +187,8 @@ export const SHOTS: PageShot[] = [
     await page.getByLabel("Work", { exact: true }).selectOption("All");
     await page.getByText("33,000", { exact: true }).waitFor();
   }),
+  // a page with a search, and forms that change what scripts keep
+  shot("8-sql-form", pageWithForms),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

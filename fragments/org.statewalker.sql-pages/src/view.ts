@@ -3,10 +3,12 @@
 // page's engine (client/).
 
 import {
+  Access,
   type Ctx,
   command,
   fail,
   nameOf,
+  Projects,
   provide,
   type Resource,
   Views,
@@ -30,6 +32,18 @@ export const isPage = (uri: string) => /\.sql$/i.test(uri);
 
 const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+
+/** Whether `user` may write in `project`; the command that runs the action asks again. */
+function mayWrite(ctx: Ctx, project: string, user: string): boolean {
+  const access = ctx.get(Access);
+  if (!user) return true;
+  try {
+    const level = access.ofMember?.(user)?.(project);
+    return level === "write" || level === "admin";
+  } catch {
+    return false; // no member any more
+  }
+}
 
 export const labelsIn = async (ctx: Ctx) =>
   Object.fromEntries(
@@ -57,7 +71,7 @@ export const pageView = viewType({
   icon: "chart-column",
   // the data of a script is another one: the page asks for it again
   on: [DataMade],
-  data: ["title", "uri", "sources", "database", "rev", "problem", "labels"],
+  data: ["title", "uri", "sources", "database", "rev", "problem", "labels", "project", "writes"],
   async load({ data, params }, ctx) {
     const uri = String(params.uri);
     let found: Sources = { sources: [] };
@@ -74,6 +88,10 @@ export const pageView = viewType({
     data.title = nameOf(uri).replace(/\.sql$/i, "");
     data.uri = uri;
     data.sources = found.sources;
+    // its forms run actions of its project, for who may write there
+    const project = (await ctx.get(Projects).of(uri))?.uri ?? "";
+    data.project = project;
+    data.writes = !!project && mayWrite(ctx, project, String(params.user));
     data.database = found.database ?? "";
     // something changed: the page asks what, as its member
     data.rev = Number(data.rev ?? 0) + 1;

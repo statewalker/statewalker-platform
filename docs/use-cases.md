@@ -88,8 +88,9 @@ Fragments: `org.statewalker.office`, `org.statewalker.doc-versions`, `org.statew
 3. Ask the budget in SQL what was planned for the items that cost more than 1,000 so far.
    Add the temperatures as a table beside it, and save an answer as a file.
 4. Show `documents/budget.sql` as a page and choose one work: its numbers and its chart follow.
-5. Put the chart of the temperatures into `cabin/diary.md`, so that it follows the table.
-6. Change one number of the table and look at the chart again.
+5. Show `tools/supplies.sql` as a page, search for the nails, and add what is missing with its form.
+6. Put the chart of the temperatures into `cabin/diary.md`, so that it follows the table.
+7. Change one number of the table and look at the chart again.
 
 **Done when** the diary shows the chart, with the changed number.
 Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.sql-tables`, `org.statewalker.sql-pages`, `org.statewalker.markdown`.

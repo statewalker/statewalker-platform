@@ -27,11 +27,15 @@ interface Model {
   rev?: number;
   problem?: string;
   labels?: Partial<Record<TextKey, string>>;
+  /** The page's project, and whether its member may write there. */
+  project?: string;
+  writes?: boolean;
 }
 
 export default function SqlPage(props: ComponentProps) {
   const { client, surfaceId } = props;
-  const { uri = "", sources, rev, problem: wrong, labels } = useModel(client, surfaceId) as Model;
+  const model = useModel(client, surfaceId) as Model;
+  const { uri = "", sources, rev, problem: wrong, labels, project = "", writes = false } = model;
   const say = sayer(labels);
   const sayRef = useRef(say);
   sayRef.current = say;
@@ -39,16 +43,21 @@ export default function SqlPage(props: ComponentProps) {
   const chosenRef = useRef(chosen);
   const [files] = useState(() => new OpenFiles());
   const [blocks, setBlocks] = useState<readonly Block[]>();
+  const shownRef = useRef(false);
+  shownRef.current = !!blocks?.length;
   const [busy, setBusy] = useState<"reading" | "running" | "">("reading");
   const [failed, setFailed] = useState("");
   const [tries, setTries] = useState(0);
   /** The page as it is asked now: its text, and the engine with the answers it gave. */
-  const page = useRef<{ text: string; engine: PageEngine; ask: Ask } | undefined>(undefined);
+  const page = useRef<
+    { text: string; engine: PageEngine; ask: Ask; at: { uri: string; project: string } } | undefined
+  >(undefined);
   const turns = useRef(0);
   const running = useRef(false);
 
-  /** Runs the page's queries; what is there stays until all of them have answered. */
-  const run = useCallback(async (first: boolean) => {
+  /** Runs the page's queries; what is there stays until all of them have answered, so that a form
+   * keeps what is being written in it. */
+  const run = useCallback(async () => {
     const at = page.current;
     if (!at) return;
     const turn = ++turns.current;
@@ -59,13 +68,15 @@ export default function SqlPage(props: ComponentProps) {
     try {
       const shown = await runPage(at.text, {
         say: sayRef.current,
+        at: at.at,
         chosen: chosenRef.current,
         ask: (sql, values) => {
           // asked for a page that is not wanted any more, it would end the queries of the next one
           if (!live()) throw new EngineProblem("stopped", "");
           return at.ask(sql, values);
         },
-        ...(first && { shows: (some) => live() && setBlocks([...some]) }),
+        // a page that shows nothing yet shows what it has
+        ...(!shownRef.current && { shows: (some) => live() && setBlocks([...some]) }),
       });
       if (live()) setBlocks(shown);
     } catch (e) {
@@ -107,15 +118,21 @@ export default function SqlPage(props: ComponentProps) {
       if (!live() || !opened || !engine) return;
       // an engine opened for a change that another overtook has not been asked yet
       const same = page.current?.engine === engine ? page.current : undefined;
-      if (same?.text === text) return setBusy(running.current ? "running" : "");
+      if (same?.text === text && same.at.project === project)
+        return setBusy(running.current ? "running" : "");
       const ask: Ask = (sql, values) =>
         engine.query(sql, MAX_ROWS, values).catch((e: EngineProblem) => {
           // the engine's own end is the page's; what is wrong with a query is shown in its place
           if (e.code === "sql") throw new QueryFailed(e.message);
           throw e.code === "memory" ? new QueryFailed(sayRef.current("view.memory")) : e;
         });
-      page.current = { text, engine, ask: same ? same.ask : remembered(ask) };
-      await run(true);
+      page.current = {
+        text,
+        engine,
+        ask: same ? same.ask : remembered(ask),
+        at: { uri, project },
+      };
+      await run();
     })().catch((e: Error) => {
       if (!live()) return;
       turns.current++;
@@ -126,7 +143,7 @@ export default function SqlPage(props: ComponentProps) {
       setBusy("");
       setFailed(why(e, sayRef.current));
     });
-  }, [uri, rev, wanted, wrong, tries, files, run]);
+  }, [uri, rev, wanted, wrong, tries, files, run, project]);
   useEffect(
     () => () => {
       reading.current++;
@@ -137,9 +154,13 @@ export default function SqlPage(props: ComponentProps) {
   );
 
   const choose = (name: string, value: string) => {
-    chosenRef.current = { ...chosenRef.current, [name]: value };
+    const next = { ...chosenRef.current, [name]: value };
+    // another search is shown from its first page
+    const pages = (blocks ?? []).flatMap((b) => (b.type === "pages" ? [b.name] : []));
+    if (!pages.includes(name)) for (const its of pages) delete next[its];
+    chosenRef.current = next;
     setChosen(chosenRef.current);
-    void run(false);
+    void run();
   };
 
   return (
@@ -170,7 +191,7 @@ export default function SqlPage(props: ComponentProps) {
             <Button
               size="xs"
               variant="outline"
-              onClick={() => (page.current ? void run(true) : setTries(tries + 1))}
+              onClick={() => (page.current ? void run() : setTries(tries + 1))}
             >
               {say("view.again")}
             </Button>
@@ -186,7 +207,14 @@ export default function SqlPage(props: ComponentProps) {
           aria-busy={!!busy}
         >
           {blocks?.length ? (
-            <Blocks {...props} uri={uri} blocks={blocks} say={say} choose={choose} />
+            <Blocks
+              {...props}
+              uri={uri}
+              blocks={blocks}
+              say={say}
+              choose={choose}
+              writes={writes}
+            />
           ) : blocks && !busy && !failed ? (
             <p className="text-sm text-muted-foreground">{say("view.empty")}</p>
           ) : null}

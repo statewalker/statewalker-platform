@@ -29,14 +29,29 @@ from costs where $room in ('All', room) group by 1 order by 1;
 - **text**: title; each row a paragraph, contents.
 - **number**: title, value, unit, contents.
 - **choice**: name, label, and value for what is chosen at first; each row an option, value and label. The queries below use it as \`$name\`, and run again when another is chosen.
+- **input**: name, label, kind (text, number, date or checkbox), value, placeholder. The queries below use it as \`$name\`, as it is typed: \`where contains(lower(item), lower($search))\`.
+- **pages**: name, rows (how many there are) and size. \`$name\` is the page shown, from 1: \`limit 20 offset ($page - 1) * 20\`.
+- **form**: action, title, contents, button; each row a field: name, label, kind (also long or hidden), value, required, placeholder, options (a list). Its button runs the action, a script \`<name>.action.ts\` of the page's project, which gets what was entered and changes the data. The page then shows them anew. Who may write in the project may send it. A table below a form begins with \`select 'table' as component;\`.
 - **chart**: title, kind (bar, line, area or dot), x, y (several with commas between), by for a series of each value, stack.
 - **table**: title. Rows with no component above them are a table too.
 - **link**: title, link, contents. It leads to a web page or to a file of the project; another .sql file opens as a page.
 
 A choice's value is a text where its column is one; compare a date with \`$day::date\`.
 
-A query that fails says why in its place, with its line, and the rest of the page is shown. A page only reads. The page follows when its file or its data change: open **Query with SQL** beside it to write it.`,
-      keywords: ["sql", "page", "dashboard", "report", "chart", "number", "choice", "sqlpage"],
+A query that fails says why in its place, with its line, and the rest of the page is shown. The queries only read. The page follows when its file or its data change: open **Query with SQL** beside it to write it.`,
+      keywords: [
+        "sql",
+        "page",
+        "form",
+        "search",
+        "data action",
+        "dashboard",
+        "report",
+        "chart",
+        "number",
+        "choice",
+        "sqlpage",
+      ],
       commands: [OpenPage.id],
       order: 83,
     },

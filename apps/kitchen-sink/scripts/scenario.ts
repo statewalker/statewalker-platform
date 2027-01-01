@@ -121,6 +121,30 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
     [12600, 3780, 8820],
   );
 
+  console.log("\nA page that takes input, and a form of it that changes the data");
+  await run("org.statewalker.build/build", { project: "tools" });
+  const supplies = async (choices: object) => {
+    const page = await run("org.statewalker.sql-pages/read", {
+      file: `${NOTES}/tools/supplies.sql`,
+      choices,
+    });
+    const of = (type: string) => page.content.filter((b: Json) => b.type === type);
+    return { table: of("table")[0].rows, form: of("form")[0], problems: of("problem") };
+  };
+  const { table: second, form, problems } = await supplies({ page: 3 });
+  same("the third page of twelve supplies", [second.length, problems], [2, []]);
+  const added = await run("org.statewalker.scripts/run", {
+    project: form.project,
+    file: form.action,
+    input: { item: "Brass nails", room: "Kitchen", amount: 30 },
+  });
+  same("its action ran", [added.state, added.answer], ["ok", '"Brass nails is on the list."']);
+  const { table: found } = await supplies({ search: "NAILS" });
+  same("the search finds the new row", found, [
+    ["Brass nails", "Kitchen", 30, "no"],
+    ["Roof nails", "Roof", 500, "no"],
+  ]);
+
   console.log("\nA site of notebooks that ask the same tables");
   const figures = `${NOTES}/figures`;
   const write = (path: string, text: string) =>

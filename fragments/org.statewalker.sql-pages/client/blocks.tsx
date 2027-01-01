@@ -23,22 +23,29 @@ import { type Block, type BlockOf, OpenPage } from "../src/api.js";
 import { placeOf } from "../src/links.js";
 import { chartSpec } from "../src/page.js";
 import type { Say } from "../src/texts.js";
+import { Entry, Form, Pages } from "./entries.js";
 
 interface Drawn extends ComponentProps {
   uri: string;
   blocks: readonly Block[];
   say: Say;
   choose(name: string, value: string): void;
+  /** Whether the member may run the actions of the page's project. */
+  writes: boolean;
 }
 
-/** Numbers that follow each other stand in a row, and so do choices. */
-const TOGETHER = ["number", "choice"];
+/** Numbers that follow each other stand in a row, and so does what gives the queries values. */
+const ROW: Partial<Record<Block["type"], string>> = {
+  number: "number",
+  choice: "control",
+  input: "control",
+};
 function grouped(blocks: readonly Block[]): Block[][] {
   const groups: Block[][] = [];
   for (const block of blocks) {
     const last = groups.at(-1);
-    if (last?.[0]?.type === block.type && TOGETHER.includes(block.type) && !("title" in block))
-      last.push(block);
+    const row = ROW[block.type];
+    if (row && last?.[0] && ROW[last[0].type] === row && !("title" in block)) last.push(block);
     else groups.push([block]);
   }
   return groups;
@@ -60,13 +67,27 @@ export function Blocks({ blocks, ...p }: Drawn) {
           </div>
         </section>
       );
-    if (block.type === "choice")
+    if (block.type === "choice" || block.type === "input")
       return (
-        <div key={i} className="flex flex-wrap gap-4">
-          {(group as BlockOf<"choice">[]).map((b) => (
-            <Choice key={b.name} block={b} choose={p.choose} />
-          ))}
+        // by its name: a field keeps its place and its focus when what is above it changes
+        <div key={`control ${block.name}`} className="flex flex-wrap gap-4">
+          {(group as (BlockOf<"choice"> | BlockOf<"input">)[]).map((b) =>
+            b.type === "choice" ? (
+              <Choice key={b.name} block={b} choose={p.choose} />
+            ) : (
+              <Entry key={b.name} block={b} choose={p.choose} />
+            ),
+          )}
         </div>
+      );
+    if (block.type === "form")
+      return (
+        <Form
+          key={`form ${block.action} ${block.line}`}
+          block={block}
+          say={p.say}
+          writes={p.writes}
+        />
       );
     return <One key={i} {...p} block={block} />;
   });
@@ -119,7 +140,14 @@ function Choice({ block, choose }: { block: BlockOf<"choice">; choose: Drawn["ch
   );
 }
 
-function One({ block, uri, say, choose: _, ...props }: Omit<Drawn, "blocks"> & { block: Block }) {
+function One({
+  block,
+  uri,
+  say,
+  choose,
+  writes: _,
+  ...props
+}: Omit<Drawn, "blocks"> & { block: Block }) {
   switch (block.type) {
     case "title": {
       const Tag = `h${block.level + 1}` as "h2";
@@ -165,6 +193,8 @@ function One({ block, uri, say, choose: _, ...props }: Omit<Drawn, "blocks"> & {
       ) : (
         <Rows block={block} say={say} />
       );
+    case "pages":
+      return <Pages block={block} say={say} choose={choose} />;
     case "table":
       return <Rows block={block} say={say} />;
     case "problem":
