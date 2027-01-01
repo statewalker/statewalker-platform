@@ -91,6 +91,8 @@
   "edit.lostObject": "des objets incorporés",
   "edit.lostBinding": "le lien d’un champ de formulaire avec les données du document",
   "edit.lostOther": "d’autres contenus",
+  "edit.elsewhere": "Vous modifiez ce document dans un autre onglet. Le voici tel qu’il a été enregistré en dernier.",
+  "edit.here": "Continuer ici",
   "edit.draft": "{name} contient des modifications non enregistrées. Rouvrez-le pour les enregistrer.",
   "help.groups.documents": "Documents Office",
   "help.documents.title": "Documents Word",

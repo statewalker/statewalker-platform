@@ -91,6 +91,8 @@
   "edit.lostObject": "eingebettete Objekte",
   "edit.lostBinding": "die Verknüpfung eines Formularfelds mit den Daten des Dokuments",
   "edit.lostOther": "andere Inhalte",
+  "edit.elsewhere": "Sie ändern dieses Dokument in einem anderen Tab. Hier steht es, wie es zuletzt gespeichert wurde.",
+  "edit.here": "Hier weiterschreiben",
   "edit.draft": "{name} enthält nicht gespeicherte Änderungen. Öffnen Sie die Datei erneut, um sie zu speichern.",
   "help.groups.documents": "Office-Dokumente",
   "help.documents.title": "Word-Dokumente",

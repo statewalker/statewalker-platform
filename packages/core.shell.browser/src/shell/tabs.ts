@@ -194,15 +194,17 @@ export class PageTabs {
   }
 
   /** Opens a file where it is asked for: in the tab `from`, whose Back returns to what it showed,
-   * or in a new tab (`newTab`, or without such a tab). Returns the tab, none for a folder. Fails as
+   * or in a new tab (`newTab`, or without such a tab). `found`: in the tab that shows it already, if
+   * one does: what is opened from a view beside the files is no step of the one in front. Returns the tab, none for a folder. Fails as
    * the command does. */
   async open(
     uri: string,
-    { from, newTab }: { from?: string; newTab?: boolean } = {},
+    { from, newTab, found }: { from?: string; newTab?: boolean; found?: boolean } = {},
   ): Promise<string | undefined> {
     const surfaceId = await this.#opened({ uri });
     if (!surfaceId) return undefined; // a folder: the explorer shows it
-    const tab = newTab ? undefined : this.get(from);
+    const has = found && this.#tabs.some((t) => t.surfaceId === surfaceId);
+    const tab = newTab || has ? undefined : this.get(from);
     if (!tab) return this.show(surfaceId, { another: !!newTab });
     if (tab.surfaceId !== surfaceId)
       this.#change(tab.id, {
