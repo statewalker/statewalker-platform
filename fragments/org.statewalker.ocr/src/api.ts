@@ -4,9 +4,6 @@
 import { declare } from "@statewalker/core.sdk";
 import type { PlacedLine } from "./places.js";
 
-/** The most pages of one file that are recognized: `pages` of limits.ts. */
-export const RECOGNIZED_PAGES = 1000;
-
 export type { PlacedLine } from "./places.js";
 
 export const ID = "org.statewalker.ocr";
@@ -17,6 +14,9 @@ export const RECOGNIZE = "recognize";
 
 /** The pictures read by themselves. */
 export const PICTURES = ["image/png", "image/jpeg"] as const;
+
+/** The most pages of one file that are recognized: `pages` of limits.ts. */
+export const RECOGNIZED_PAGES = 1000;
 
 /** A page's paragraphs, in reading order; a picture is one page. */
 export type RecognizedPage = [page: number, paragraphs: string[]];
