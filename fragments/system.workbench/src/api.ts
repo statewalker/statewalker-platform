@@ -42,6 +42,9 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** Where the page's application runs, and the way elsewhere: a group of the settings dialog, filled
+ * by the page. */
+export const PLACE_VIEW = "place";
 /** The person's own style and accent, which the page draws in the settings' Appearance. */
 export const APPEARANCE_VIEW = "appearance";
 /** The type of the Outline panel, for a view that opens as a tab beside it (`place: { beside }`). */
@@ -338,6 +341,12 @@ export const ShowWorkbench = command("show", {
 export const ShowSettings = command("settings", {
   title: "Settings",
   input: { group: s.optional(s.string({ description: "The settings group to open at (its id)" })) },
+  output: Shown,
+});
+/** Opens the settings at where the application runs, from which it moves to a server. */
+export const MoveApplication = command("move-application", {
+  title: "Move to…",
+  input: {},
   output: Shown,
 });
 /** Opens the Outline panel: the headings, declarations or other parts of the document worked in,

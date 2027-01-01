@@ -22,6 +22,16 @@ export interface ScriptGrant {
   folder?: string;
   /** The ids of the commands they run. */
   commands: string[];
+  /** They ask the owner's model. */
+  ai?: AiGrant;
+}
+
+/** How much the scripts of a project may ask the owner's model, in tokens read and written. */
+export interface AiGrant {
+  /** The most of a month. */
+  tokens: number;
+  /** The most of a day for each who opens their page; absent, a visitor with no account has none. */
+  visitor?: number;
 }
 
 export const EMPTY_GRANT: ScriptGrant = { commands: [] };

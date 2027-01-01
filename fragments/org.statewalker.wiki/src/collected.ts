@@ -5,7 +5,7 @@ import { type Ctx, fail, isFail, plainUri, uriPath, withCaller } from "@statewal
 import { chosen } from "@statewalker/core.sdk/access";
 import { withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { ListDocuments } from "@statewalker/fragment.collections/api";
-import { MAX_LIMIT, Search } from "@statewalker/fragment.search/api";
+import { type Hit, MAX_LIMIT, Search } from "@statewalker/fragment.search/api";
 import { Ask, type SearchResult } from "./api.js";
 import { citation, placeOf } from "./index-core.js";
 
@@ -67,7 +67,32 @@ export async function findIn(
   // an answer cites what the documents say, not what a model said of them
   const args = { query, limit, size, summaries: false };
   const { results } = await searchIn(ctx, held, args, taken);
-  return results.filter(taken).map((hit) => {
+  return sectionsOf(ctx, results.filter(taken));
+}
+
+/** The same of the files of `folders` that `taken` takes, for the runtime's own work. */
+export async function findAmong(
+  ctx: Ctx,
+  folders: readonly string[],
+  taken: (uri: string) => boolean,
+  query: string,
+  limit: number,
+  size: number,
+): Promise<(SearchResult & { text: string })[]> {
+  const its = ({ uri }: { uri: string }) => taken(uri);
+  const args = { query, limit, size, summaries: false };
+  try {
+    const { results } = await searchAmong(ctx, folders, args, its);
+    return sectionsOf(ctx, results.filter(its));
+  } catch (e) {
+    // an empty folder
+    if (isFail(e, Search, "nothing-there")) return [];
+    throw e;
+  }
+}
+
+const sectionsOf = (ctx: Ctx, results: readonly Hit[]) =>
+  results.map((hit) => {
     const path = pathOf(hit.uri);
     return {
       wiki: ctx.workspace.resource(hit.uri).mount.mountPoint,
@@ -82,7 +107,6 @@ export async function findIn(
       text: hit.text ?? "",
     };
   });
-}
 
 /** A search held to its documents. */
 async function searchIn(
@@ -98,14 +122,22 @@ async function searchIn(
     // more names than a token carries
   }
   if (token) return withCaller(ctx, token).runtime.run(Search, args);
-  // no rights to narrow (the runtime's own work has none either): which of its files match best,
-  // then their sections
-  const folders = placesOf(held);
+  return searchAmong(ctx, placesOf(held), args, taken);
+}
+
+/** A search of some files of `folders` (of everywhere, when there is none), with no rights to narrow
+ * (the runtime's own work has none either): which of the files match best, then their sections. */
+async function searchAmong(
+  ctx: Ctx,
+  folders: readonly string[],
+  args: { query: string; limit: number; size: number; summaries: boolean },
+  taken: (hit: { uri: string }) => boolean,
+) {
   const { size: _size, ...plain } = args;
   const { results } = await ctx.runtime.run(Search, {
     ...plain,
     limit: MAX_LIMIT,
-    ...(folders.length ? { folders } : {}),
+    ...(folders.length ? { folders: [...folders] } : {}),
   });
   const best = [...new Set(results.filter(taken).map((r) => r.uri))].slice(0, args.limit);
   return best.length ? ctx.runtime.run(Search, { ...args, folders: best }) : { results: [] };

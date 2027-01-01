@@ -19,10 +19,12 @@ export function ScheduleOf(props: {
   of: string;
   surfaceId: string;
   schedule?: Schedule;
+  /** Whether scripts run on this host. */
+  runs: boolean;
   say: (key: keyof typeof TEXTS, params?: Record<string, unknown>) => string;
   act: (action: string, input?: Record<string, unknown>) => void;
 }) {
-  const { of, surfaceId, schedule, say, act } = props;
+  const { of, surfaceId, schedule, runs, say, act } = props;
   const [typed, setTyped] = useViewState<Record<string, { every?: string; timeZone?: string }>>(
     surfaceId,
     "schedule",
@@ -75,7 +77,12 @@ export function ScheduleOf(props: {
             {say("schedule.pause")}
           </Button>
         ) : (
-          <Button size="xs" variant="outline" disabled={!every.trim()} onClick={() => save(true)}>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!runs || !every.trim()}
+            onClick={() => save(true)}
+          >
             {say(on ? "schedule.save" : "schedule.start")}
           </Button>
         )}
@@ -94,7 +101,7 @@ export function ScheduleOf(props: {
         <span className="min-w-0 flex-1 text-end text-muted-foreground">
           {!schedule
             ? say("schedule.none")
-            : on && schedule.next
+            : on && schedule.next && runs
               ? say("schedule.next", { at: timeOf(schedule.next) })
               : say("schedule.paused")}
         </span>
@@ -104,7 +111,11 @@ export function ScheduleOf(props: {
           {say("schedule.last", { at: timeOf(schedule.last) })}
         </p>
       ) : null}
-      {schedule?.problem || schedule?.failing ? (
+      {!runs ? (
+        <p role="note" className="px-2 pb-1 text-muted-foreground">
+          {say("schedule.nohost")}
+        </p>
+      ) : schedule?.problem || schedule?.failing ? (
         <p className="px-2 pb-1 text-destructive">{schedule.problem ?? say("schedule.failing")}</p>
       ) : null}
       {on && inTab() ? (

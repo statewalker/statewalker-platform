@@ -31,12 +31,39 @@ export const KeptCommits = declare(TESTS).command("kept-commits", {
   input: {},
   output: s.object({ commits: s.array(s.string()) }),
 });
+/** What the project's page answers a visitor with no account who comes from `from`. */
+export const Visit = declare(TESTS).command("visit", {
+  title: "Visit",
+  access: "read",
+  /** `question`: posts it as a form does. */
+  input: {
+    from: s.optional(s.string()),
+    question: s.optional(s.string()),
+    path: s.optional(s.string()),
+  },
+  output: s.object({ status: s.number(), text: s.string() }),
+});
 const probe = defineFragment({
   id: TESTS,
   contributes: [
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
       return { commits: versions.map((v) => v.commit ?? "") };
+    }),
+    command(Visit, async (ctx, { from, question, path = "/" }) => {
+      const form = question === undefined ? undefined : new URLSearchParams({ question });
+      const answer = await ctx.workspace.requireFor(api.Releases, undefined).answer(SITE, {
+        url: `https://tools.sites.example.org${path}`,
+        method: form ? "POST" : "GET",
+        headers: [
+          ...(from ? [["x-forwarded-for", from] as [string, string]] : []),
+          ...(form
+            ? [["content-type", "application/x-www-form-urlencoded"] as [string, string]]
+            : []),
+        ],
+        ...(form && { body: new TextEncoder().encode(form.toString()) }),
+      });
+      return { status: answer?.status ?? 404, text: new TextDecoder().decode(answer?.body) };
     }),
   ],
 });
@@ -48,7 +75,15 @@ if (testHost !== "node") {
 
 export async function start(
   sources: Record<string, string>,
-  { settings = {} }: { settings?: Record<string, unknown> } = {},
+  {
+    settings = {},
+    more = [],
+    manifest = {},
+  }: {
+    settings?: Record<string, unknown>;
+    more?: Parameters<typeof testApplication>[0];
+    manifest?: Record<string, unknown>;
+  } = {},
 ) {
   const scripts = await fragmentPackage(new URL("..", import.meta.url));
   const app = await testApplication(
@@ -61,6 +96,7 @@ export async function start(
       preview,
       scripts,
       probe,
+      ...more,
     ],
     // created here, with a mount
     { owner: "alice", again: true, settings },
@@ -69,7 +105,10 @@ export async function start(
   await app.call("create", { id, owner: "alice", application: application.id, mounts: ["w"] });
   const write = (path: string, text: string) =>
     app.run(WriteFile, { uri: `${SITE}/${path}`, text });
-  await write(".project/manifest.json", JSON.stringify({ name: "tools", natures: [api.ID] }));
+  await write(
+    ".project/manifest.json",
+    JSON.stringify({ name: "tools", natures: [api.ID], ...manifest }),
+  );
   for (const [path, text] of Object.entries(sources)) await write(path, text);
   const make = async () => {
     await app.run(Build, { project: "tools" });

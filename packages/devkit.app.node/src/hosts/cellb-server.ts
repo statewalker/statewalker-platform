@@ -17,6 +17,9 @@ import { acceptWebSocket, bridge } from "../ws-server.js";
 const [folder, data, port = "8797"] = process.argv.slice(2);
 if (!folder || !data) throw new Error("usage: cellb-server.ts <project folder> <data dir> [port]");
 
+// what `canTake` answers with: the free space of the disk that holds the objects
+process.env.STATEWALKER_DATA ??= data;
+
 // a model or a service on this machine is reached too: the default allows public addresses only
 const project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
 if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);

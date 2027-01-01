@@ -13,7 +13,7 @@ import {
   ProjectFiles,
   ProjectManifests,
 } from "@statewalker/system.files/api";
-import { CONTENTS, COVERAGE, type Contents, REPORT } from "./contents.js";
+import { type Contents, OWN } from "./contents.js";
 import { addressOf, type SitePlace } from "./corpus.js";
 
 type Entry = NotebooksConfig & { id: string; on?: boolean };
@@ -46,7 +46,7 @@ async function configOf(
   now: NotebooksConfig,
 ): Promise<NotebooksConfig> {
   const listed = contents.pages.map((p) => p.file);
-  const own = [CONTENTS, REPORT, COVERAGE];
+  const own = OWN;
   const left = written.filter((file) => !listed.includes(file));
   const { mount, path } = ws.resource(addressOf(site.uri));
   const others: string[] = [];
@@ -87,7 +87,7 @@ export async function readersIn(ws: Workspace, site: SitePlace): Promise<string[
   return found;
 }
 /** What is made here, and tells of the site. */
-const SKIPPED = new Set(["/build", "/data", ...[CONTENTS, REPORT, COVERAGE].map((f) => `/${f}`)]);
+const SKIPPED = new Set(["/build", "/data", ...OWN.map((f) => `/${f}`)]);
 
 /** Makes the site a project of notebooks, or brings its manifest up to date with its contents; for
  * `caller`, who may write there. */

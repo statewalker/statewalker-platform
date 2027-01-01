@@ -7,10 +7,10 @@
 // key set, the answer quotes the sections found. Either way only the citations that resolve to a section
 // found are kept, and an unresolved one leaves the text.
 
-import { type Ctx, fail } from "@statewalker/core.sdk";
-import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
-import { type Answer, Ask, type Citation, ID, type SearchResult } from "./api.js";
-import { type Collected, collected, findIn, howMany } from "./collected.js";
+import { type Ctx, fail, type Workspace } from "@statewalker/core.sdk";
+import { Model, type ModelApi, type ModelStepAnswer } from "@statewalker/system.agents/api";
+import { type Answer, type AnswersApi, Ask, type Citation, ID, type SearchResult } from "./api.js";
+import { type Collected, collected, findAmong, findIn, howMany } from "./collected.js";
 import { find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
 import { statsOf } from "./indexer.js";
@@ -83,7 +83,7 @@ function searchesOf(calls: ModelStepAnswer["toolCalls"], made: ReadonlySet<strin
  * found again gives another part of itself, where the new words are. */
 async function more(
   words: readonly string[],
-  search: (words: string, limit: number, size: number) => Promise<Source[]>,
+  search: Searching,
   before: readonly Source[],
 ): Promise<Source[]> {
   const limit = Math.ceil(SOURCES / words.length);
@@ -130,10 +130,10 @@ export async function ask(
   const asked = question.trim();
   if (!asked) fail(Ask, "no-question", {});
   const held: Collected | undefined = collection ? await collected(ctx, collection) : undefined;
-  const search = (words: string, limit: number, size: number) =>
+  const search: Searching = (words, limit, size) =>
     held ? findIn(ctx, held, words, limit, size) : find(ctx, words, wiki, limit, size);
   tell({ step: "search", search: 1, words: [asked] });
-  let found = await search(asked, SOURCES, SOURCES_SIZE);
+  const found = await search(asked, SOURCES, SOURCES_SIZE);
   // after the search, which brings the index up to date
   const { documents, unread } = held
     ? await howMany(ctx, held)
@@ -167,6 +167,25 @@ export async function ask(
     };
   }
   const caller = ctx.caller ? (ctx.runtime.principal().user ?? "") : "";
+  const step: ModelApi["step"] = (its) =>
+    model
+      .step(its, { caller, for: ID })
+      .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
+  const answer = await compose(asked, found, search, step, tell);
+  return answer ? { ...base, ...answer, mode: "model" } : nothing();
+}
+
+type Searching = (words: string, limit: number, size: number) => Promise<Source[]>;
+
+/** The model's answer from what was `found`, and from what it has searched beside; undefined where
+ * nothing is found. */
+async function compose(
+  asked: string,
+  found: Source[],
+  search: Searching,
+  model: ModelApi["step"],
+  tell: (step: AskStep) => void = () => {},
+): Promise<{ text: string; citations: Citation[] } | undefined> {
   const made = new Set([asked]);
   for (let time = 1; ; time++) {
     const last = time >= SEARCHES;
@@ -177,25 +196,17 @@ export async function ask(
       sourcesOf(found),
       ...(found.length ? [CITE] : []),
     ].join("\n\n");
-    const answer = await model
-      .step(
-        {
-          messages: [
-            { role: "system", text: system },
-            { role: "user", text: asked },
-          ],
-          ...(last ? {} : { tools: [SEARCH_TOOL] }),
-        },
-        { caller, for: ID },
-      )
-      .catch((e) => fail(Ask, "unavailable", { reason: String(e?.message ?? e) }));
+    const answer = await model({
+      messages: [
+        { role: "system", text: system },
+        { role: "user", text: asked },
+      ],
+      ...(last ? {} : { tools: [SEARCH_TOOL] }),
+    });
     const words = last ? [] : searchesOf(answer.toolCalls, made);
     const text = String(answer.text ?? "");
     // a text beside a call says that it will search: it is no answer
-    if (last || !answer.toolCalls?.length) {
-      if (!found.length) return nothing();
-      return { ...base, ...verify(text, found), mode: "model" };
-    }
+    if (last || !answer.toolCalls?.length) return found.length ? verify(text, found) : undefined;
     if (words.length) {
       for (const w of words) made.add(w);
       tell({ step: "search", search: time + 1, words });
@@ -206,4 +217,23 @@ export async function ask(
     // nothing more is there: it answers from what it has
     time = SEARCHES - 1;
   }
+}
+
+/** Answers from files that another fragment chose, for the runtime's own work (`Answers`). */
+export const answers = (workspace: Workspace): AnswersApi => ({
+  async from(question, { folders, taken, model }) {
+    const ctx = own.get(workspace);
+    if (!ctx) throw new Error("The wiki of this runtime has not started");
+    const asked = question.trim();
+    if (!asked) return undefined;
+    const search: Searching = (words, limit, size) =>
+      findAmong(ctx, folders, taken, words, limit, size);
+    return compose(asked, await search(asked, SOURCES, SOURCES_SIZE), search, model);
+  },
+});
+
+/** The scope of the runtime's own work, by workspace. */
+const own = new WeakMap<Workspace, Ctx>();
+export function answering(ctx: Ctx): void {
+  own.set(ctx.workspace, ctx);
 }

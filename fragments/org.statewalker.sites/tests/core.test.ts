@@ -198,6 +198,7 @@ const texts = {
   nothing: "Nothing found in the sources",
   data: (file: string) => `Data: ${file}`,
   modules: "Imports",
+  also: (p: string) => `See also: ${p}`,
   flow: (sources: string) => sources,
   place: ({ startLine, endLine }: { startLine?: number; endLine?: number }) =>
     `lines ${startLine}–${endLine}`,

@@ -11,7 +11,8 @@
 //               back. An admin opens one from the runs or the run (`open-request`).
 //   notify      the addressee is told once per request (`Workbench.notify`, theirs alone), with a
 //               button that opens it: in the bell, since its view opens by itself (the setting
-//               `notify` makes it a toast), and taken back once it is answered; the instance keeps which requests were told, so a request is
+//               `notify` makes it a toast), and taken back once it is answered; of one whose run is
+//               cancelled before, they are told that; the instance keeps which requests were told, so a request is
 //               told once whether the runtime half hears of it after an act or a timer.
 //   when        after every act and when the instance says its runs moved by themselves (its
 //               alarm), each announced as `RunsChanged`, and at the runtime's start; the alarm
@@ -45,7 +46,7 @@ const noteKey = (q: Partial<RequestRef>) => `${ID}/${q.run}/${q.instance}/${q.ke
 
 /** Opens each open request's view for its addressee, closes those answered, and tells each
  * addressee of their new requests. */
-async function sync(scope: Ctx, told: Map<string, string>) {
+async function sync(scope: Ctx, told: Map<string, AddressedRequest>) {
   const { workspace } = scope;
   // the runtime's own work: its own adapter and the runtime's views, as the runtime
   const { open, fresh } = await scope.get(Engine).requests();
@@ -73,16 +74,35 @@ async function sync(scope: Ctx, told: Map<string, string>) {
   }
   // what a notification told of is over: it goes from the bell
   const waiting = new Set(open.map(noteKey));
-  for (const [key, user] of told) {
-    if (waiting.has(key)) continue;
+  const over = [...told].filter(([key]) => !waiting.has(key));
+  for (const [key, q] of over) {
     told.delete(key);
-    workbench?.withdraw(key, user);
+    workbench?.withdraw(key, q.to);
   }
-  if (!workbench || !fresh.length) return;
+  if (!workbench || !(fresh.length || over.length)) return;
   const t = await workspace.require(L10n).translator(ID);
+  for (const [key, q] of over) {
+    // who started the run is told how it ended (jobs.ts)
+    if (q.to === q.owner || hidden(q)) continue;
+    const run = await scope
+      .get(Engine)
+      .jobRun({ user: "", level: "admin" }, q.run, Number.MAX_SAFE_INTEGER)
+      .catch(() => undefined);
+    // it went before they answered: without a word they could not tell what became of it
+    if (run?.status !== "cancelled" && run?.status !== "terminated") continue;
+    workbench.notify(
+      "info",
+      t("notify.over", "{process} {run} was cancelled, and no longer asks you: {message}", {
+        process: q.process,
+        run: q.run,
+        message: q.message,
+      }),
+      { user: q.to, key, setting: `${ID}/notify` },
+    );
+  }
   for (const q of fresh) {
     if (hidden(q)) continue;
-    told.set(noteKey(q), q.to);
+    told.set(noteKey(q), q);
     workbench.notify(
       "info",
       t("notify.request", "{process} {run} asks: {message}", {
@@ -111,8 +131,8 @@ export function startRequests(scope: Ctx): () => void {
   const { workspace } = scope;
   // one sync at a time, each reading the requests when its turn comes
   let syncing = Promise.resolve();
-  // the notifications sent and not taken back, by their key: whose (kept, as they are, in memory)
-  const told = new Map<string, string>();
+  // the notifications sent and not taken back, by their key: of what (kept, as they are, in memory)
+  const told = new Map<string, AddressedRequest>();
   const next = () => {
     syncing = syncing
       .then(() => sync(scope, told))

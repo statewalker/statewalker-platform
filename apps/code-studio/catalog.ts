@@ -43,6 +43,8 @@ import chatRuntime from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat/l10n";
 import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "json" };
 import { server as chatServer } from "@statewalker/fragment.chat/server";
+import collections from "@statewalker/fragment.collections";
+import collectionsTexts from "@statewalker/fragment.collections/l10n";
 import compare from "@statewalker/fragment.compare";
 import compareTexts from "@statewalker/fragment.compare/l10n";
 import deployRuntime from "@statewalker/fragment.deploy";
@@ -82,6 +84,10 @@ import { server as peershareServer } from "@statewalker/fragment.peershare/serve
 import portableText from "@statewalker/fragment.portable-text";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
 import scriptsRuntime from "@statewalker/fragment.scripts";
 import scriptsTexts from "@statewalker/fragment.scripts/l10n";
 import scriptsPackage from "@statewalker/fragment.scripts/package.json" with { type: "json" };
@@ -153,6 +159,7 @@ const workers = withServer(workersRuntime, workersServer, { version: workersPack
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
 // the assistant's and the chat's halves are built apart: each runtime half, its server part, its
 // version
 const assistant = withServer(assistantRuntime, assistantServer, {
@@ -234,6 +241,8 @@ export const catalog = newCatalog(
     wiki,
     jobs,
     sites,
+    collections,
+    reports,
     peers,
     peershare,
     fileSync,
@@ -268,6 +277,8 @@ export const catalog = newCatalog(
     wikiTexts,
     jobsTexts,
     sitesTexts,
+    collectionsTexts,
+    reportsTexts,
     peershareTexts,
   ],
 );

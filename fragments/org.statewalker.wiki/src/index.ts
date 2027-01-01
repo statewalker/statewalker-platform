@@ -10,7 +10,8 @@ import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { adapters } from "./adapters.js";
-import { ID, ListWikis, SearchWiki, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
+import { Answers, ID, ListWikis, SearchWiki, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
+import { answering, answers } from "./ask.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
 import { suggest } from "./questions.js";
@@ -31,12 +32,16 @@ export default defineFragment({
   // its index is the search fragment's (statewalker/statewalker-root#862)
   requires: [L10n, ProjectFiles, Views, Search],
   // its server part (server.ts, the `./server` entry) is built apart; the host pairs the halves
-  start,
+  start: (ctx) => {
+    answering(ctx);
+    return start(ctx);
+  },
   client: { source: "../client/client.tsx", components: [WIKI_VIEWER, WIKI_ANSWER] },
   contributes: [
     ...adapters(),
     ...views(),
     ...commands(),
+    provide(Answers, { level: "workspace", create: answers }),
     provide(AgentPlugin, {
       level: "workspace",
       create: () => ({

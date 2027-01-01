@@ -36,6 +36,12 @@ export const model = {
   charts: {} as Record<string, object[]>,
   /** The steps of the flow a page is given, by its title. */
   flows: {} as Record<string, object[]>,
+  /** What a file no topic uses is told to need, by its path. */
+  places: {} as Record<string, object>,
+  /** Titles of pages that belong together. */
+  related: [] as [string, string][],
+  /** What a newer passage says in place of a claim, by the claim. */
+  newer: {} as Record<string, object>,
   /** Throws for the requests it returns true for. */
   fails: (_tool: string, _user: string): boolean => false,
   /** Every request waits for it. */
@@ -54,6 +60,9 @@ export function reset(): void {
     told: {},
     charts: {},
     flows: {},
+    places: {},
+    related: [],
+    newer: {},
     fails: () => false,
     cut: () => false,
     gate: Promise.resolve(),
@@ -115,6 +124,31 @@ export function answer(tool: string, user: string): object {
   if (tool === "charts")
     return { charts: model.charts[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
   if (tool === "flow") return { steps: model.flows[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
+  if (tool === "place")
+    return {
+      files: [...user.matchAll(/^File (\d+)\n<file path="(.*)">$/gm)].flatMap((m) => {
+        const place = model.places[m[2] as string];
+        return place ? [{ file: Number(m[1]), topic: 0, ...place }] : [];
+      }),
+    };
+  if (tool === "related")
+    return {
+      pairs: user
+        .split(/\n\n(?=Pair \d+)/)
+        .slice(1)
+        .flatMap((pair, i) =>
+          model.related.some(([a, b]) => pair.includes(`: ${a}\n`) && pair.includes(`: ${b}\n`))
+            ? [{ pair: i + 1, reason: "Both tell of the payments" }]
+            : [],
+        ),
+    };
+  if (tool === "outdated")
+    return {
+      claims: [...user.matchAll(/^Claim (\d+): (.*)$/gm)].flatMap((m) => {
+        const now = model.newer[m[2] as string];
+        return now ? [{ claim: Number(m[1]), reason: "Agreed anew", sources: [], ...now }] : [];
+      }),
+    };
   if (tool === "conflicts")
     return {
       conflicts: user

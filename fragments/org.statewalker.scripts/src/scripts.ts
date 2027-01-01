@@ -35,6 +35,7 @@ export const ANSWERING = "page";
  * needs secrets. */
 export const ACTING = "act";
 export const SECRETS = "secrets";
+export const THINKING = "think";
 
 /** The key of the instance that holds what the scripts of the project of instance `key` keep. */
 export const dataKey = (key: string): string => `data-${key}`;
@@ -52,6 +53,7 @@ export interface Portable {
   secrets: string[];
   sources: Record<string, Connection>;
   commands: string[];
+  ai: boolean;
   made: Record<string, Made>;
 }
 
