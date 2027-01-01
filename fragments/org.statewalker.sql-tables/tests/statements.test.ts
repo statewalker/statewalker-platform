@@ -1,7 +1,7 @@
 // A file of SQL parted into its statements, and the names a statement uses.
 
 import { expect, test } from "vitest";
-import { statementsOf } from "../src/statements.js";
+import { statementsOf, withNames } from "../src/statements.js";
 
 const parts = (text: string) => statementsOf(text).map((s) => [s.line, s.sql, s.names]);
 
@@ -29,4 +29,12 @@ test("the names a statement uses, each once", () => {
   );
   expect(first?.names).toEqual(["room", "year", "a"]);
   expect(second?.names).toEqual([]);
+});
+
+test("a name written otherwise, where it is one", () => {
+  const as = (name: string) => (name === "day" ? "($day::date)" : undefined);
+  const sql = "select '$day', $$ $day $$, $day /* $day */ where $room = 1 or d >= $day -- $day";
+  expect(withNames(sql, as)).toBe(
+    "select '$day', $$ $day $$, ($day::date) /* $day */ where $room = 1 or d >= ($day::date) -- $day",
+  );
 });

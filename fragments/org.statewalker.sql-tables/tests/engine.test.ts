@@ -372,6 +372,9 @@ test("values for the names of a query are bound, whatever they hold", async () =
     }),
   ).toEqual([["2026", true, true, 2.5, "2025-06-01 10:20:30"]]);
   expect(await rows("select 1", { room: "x" })).toEqual([[1]]);
+  // a page of a long result
+  const some = "select i from range(10) r(i) order by i limit 3 offset ($page - 1) * 3";
+  expect(await rows(some, { page: 2 })).toEqual([[3], [4], [5]]);
   // words of SQL are names like others
   expect(await rows("select $from, $to, $Group", { from: "a", to: "b", group: 3 })).toEqual([
     ["a", "b", 3],

@@ -96,6 +96,7 @@ import {
 import { scriptsHost } from "./host.js";
 import { follow, keyAt, know, leave, places } from "./keys.js";
 import {
+  isAction,
   type Made,
   type MadeProblem,
   madeBy,
@@ -492,8 +493,13 @@ class Reads {
   /** Files of the project that changed while it ran, and those of them that no script wrote. */
   readonly changed = new Set<string>();
   readonly outside = new Set<string>();
+  /** It asked what an action may change beside the files: the project's database and blobs, or a
+   * source. And an action ended while it ran. */
+  kept = false;
+  acted = false;
 
   asked([what, path]: PlatformAsk): void {
+    if (what === "source") this.kept = true;
     if (what === "run" || what === "source") return;
     let at: string;
     try {
@@ -517,38 +523,55 @@ class Reads {
   }
   /** Whether what it read is another one already: `changed`, or `outside` alone. */
   old(paths: Set<string>): boolean {
-    return readsOne(
-      this.read,
-      [...paths].filter((path) => !this.#own.has(path)),
+    return (
+      (this.acted && this.kept) ||
+      readsOne(
+        this.read,
+        [...paths].filter((path) => !this.#own.has(path)),
+      )
     );
   }
 }
 /** The files noted of a run. */
 const MAX_READS = 1000;
 
-/** How long a script's write is known for one (ms): it is told of soon after (following.ts). */
-const WRITTEN = 5_000;
-/** The files that scripts wrote lately, by the instance: when. A page whose script writes a file at
+/** How long a script's write is known for one until it is told of (following.ts), which a busy host does
+ * seconds later, and how long after that, as it may be told twice (ms). */
+const WRITTEN = 60_000;
+const TOLD = 5_000;
+/** The files that scripts wrote lately, by the instance: until when it is no news. A page whose script writes a file at
  * each request would load for ever if that file's change had it load again. */
 const written = new Map<string, Map<string, number>>();
 
-function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
+/** Notes what a run is about to write, as `noted` does; answers what takes that back, for a write that
+ * is refused: the next change of the file is someone else's. */
+function wrote(ctx: Ctx, [what, path]: PlatformAsk, news: boolean): (() => void) | undefined {
   if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
-    return;
+    return undefined;
   try {
-    wroteAt(ctx, [namesOf(path).join("/")]);
+    const at = namesOf(path).join("/");
+    const before = written.get(nameOf(ctx, ""))?.get(at);
+    noted(ctx, [at], news);
+    return () => {
+      const files = written.get(nameOf(ctx, ""));
+      if (before === undefined) files?.delete(at);
+      else files?.set(at, before);
+    };
   } catch {
-    // refused
+    return undefined; // refused
   }
 }
 
-function wroteAt(ctx: Ctx, paths: readonly string[]): void {
+/** A script writes `paths`: no news to the pages, unless they are `news`. */
+function noted(ctx: Ctx, paths: readonly string[], news: boolean): void {
   const name = nameOf(ctx, "");
   const files = written.get(name) ?? new Map<string, number>();
   written.set(name, files);
   const now = Date.now();
-  for (const [file, at] of files) if (now - at > WRITTEN) files.delete(file);
-  for (const path of paths) files.set(path, now);
+  for (const [file, until] of files) if (now > until) files.delete(file);
+  for (const path of paths)
+    if (news) files.delete(path);
+    else files.set(path, now + WRITTEN);
 }
 
 /** How long one request of the model may take, in milliseconds. */
@@ -631,7 +654,7 @@ function platform(
   log: Log,
   { values, secrets, keys }: GivenHere,
   think: (ask: AiAsk) => Promise<Answered>,
-  reads?: Reads,
+  { reads, acts: isAct }: { reads?: Reads | undefined; acts: boolean },
 ) {
   let acts = 0;
   const hide = (text: string) =>
@@ -641,8 +664,8 @@ function platform(
     const deed = deedOf(ask);
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
-    reads?.asked(ask);
-    wrote(ctx, ask);
+    // what an action writes is news to who shows it: a person ran it, no page by itself
+    const undo = wrote(ctx, ask, isAct);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -652,9 +675,12 @@ function platform(
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
     }
+    // a file that it was not let write is not its own
+    if (undo && "refused" in answer) undo();
+    else reads?.asked(ask);
     if (answer.wrote) {
       reads?.wrote(answer.wrote);
-      wroteAt(ctx, answer.wrote);
+      noted(ctx, answer.wrote, isAct);
     }
     if (deed) {
       const text =
@@ -720,6 +746,7 @@ function begin(
       alone = why;
     },
   );
+  const acts = !request && isAction(file);
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -732,8 +759,11 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }, think, reads),
-      data: (ask) => dataOf(ctx).asked(ask),
+      platform: platform(ctx, log, { ...given, keys }, think, { reads, acts }),
+      data: (ask) => {
+        if (reads) reads.kept = true;
+        return dataOf(ctx).asked(ask);
+      },
     },
   });
   const name = nameOf(ctx, id);
@@ -758,6 +788,8 @@ function begin(
           made,
           told,
         );
+      // whether it went well or not: it may have changed some
+      if (acts) acted(ctx);
       sql(
         ctx,
         "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
@@ -849,9 +881,11 @@ async function keepNow(
   // changed while it ran: the page that asked for it shows what it read before
   const again = !error && !!run.reads?.old(run.reads.outside);
   const moved = again ? Date.now() : had?.moved;
+  // what failed after it read the project's data may go well once those change
+  const { apart, ...known } = had ?? {};
   const now: Made = error
     ? {
-        ...had,
+        ...(run.reads?.kept ? known : had),
         failed: {
           at,
           code,
@@ -867,6 +901,7 @@ async function keepNow(
         code,
         ...(run.reads?.read.length && { reads: run.reads.read }),
         ...(run.reads?.own.length && { writes: run.reads.own }),
+        ...(run.reads && !run.reads.kept && { apart: true }),
         ...(run.reads?.old(run.reads.changed) && { stale: Date.now() }),
         ...(moved && { moved }),
       };
@@ -910,7 +945,12 @@ async function make(
 function touched(ctx: Ctx, paths: string[]): boolean {
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
   const lately = written.get(nameOf(ctx, ""));
-  const outside = paths.filter((path) => Date.now() - (lately?.get(path) ?? 0) > WRITTEN);
+  const now = Date.now();
+  const outside = paths.filter((path) => now > (lately?.get(path) ?? 0));
+  // told of: the next change of it is someone else's
+  for (const path of paths)
+    if (lately?.has(path) && !outside.includes(path))
+      lately.set(path, Math.min(lately.get(path) ?? 0, now + TOLD));
   for (const [run, { reads }] of running)
     if (reads && run.startsWith(mine))
       for (const path of paths) {
@@ -940,6 +980,23 @@ function touched(ctx: Ctx, paths: string[]): boolean {
   // not for what scripts write themselves, as for the pages
   if (old.some((file) => reads(file, outside))) dataMoved(ctx);
   return true;
+}
+
+/** An action ran: the data made from what the project keeps, or from a source, is old. */
+function acted(ctx: Ctx): void {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, { reads }] of running) if (reads && run.startsWith(mine)) reads.acted = true;
+  const made = ctx.state.get("made");
+  const old = Object.keys(made).filter((file) => !made[file]?.apart);
+  if (!old.length) return;
+  const stale = Date.now();
+  ctx.state.put("made", {
+    ...made,
+    ...Object.fromEntries(old.map((file) => [file, { ...made[file], stale, moved: stale }])),
+  });
+  const project = ctx.state.get("project");
+  for (const file of old) ctx.emit(changed(MadeMoved, { project, file }));
+  dataMoved(ctx);
 }
 
 /** Why a script does not start, as its command says it. */
