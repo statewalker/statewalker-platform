@@ -590,7 +590,9 @@ function objectsOn(data: string): DiskObject[] {
   return files
     .filter((f) => f.endsWith(".sqlite") && !f.endsWith("metadata.sqlite"))
     .map((file) => {
-      const db = new DatabaseSync(`${data}/${file}`, { readOnly: true, readBigInts: true });
+      // the server still runs: a write of its own is waited for
+      const how = { readOnly: true, readBigInts: true, timeout: 5000 };
+      const db = new DatabaseSync(`${data}/${file}`, how);
       let text = "";
       let self: { appRuntime?: string; fragmentId?: string; key?: string } = {};
       try {

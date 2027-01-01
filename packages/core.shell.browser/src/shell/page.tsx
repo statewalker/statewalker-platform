@@ -2383,6 +2383,7 @@ async function signedIn(): Promise<void> {
           refused={refused}
           enroll={(invite) => person.enroll(invite)}
           decline={(invite) => person.decline(invite)}
+          passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
           onSignedIn={onSignedIn}
         />
       ),

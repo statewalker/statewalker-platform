@@ -89,6 +89,9 @@ that held their key, this makes a link for a name already in use:
 statewalker-chat invite /var/lib/statewalker/chat ann --recover
 ```
 
+They keep what others shared with them. To need no such link, people can add a passkey or a second
+device in Settings > You.
+
 ## Back up
 
 The server stops for the copy, which is then compared with the installation:
