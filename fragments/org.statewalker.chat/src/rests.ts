@@ -3,16 +3,18 @@
 // the turn's agent is held to it by its token: no instruction to the agent holds it.
 
 import { type Ctx, fail, isFail, Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
-import { holdsAll, MAX_WITHIN, MAX_WITHIN_LETTERS, mayHold } from "@statewalker/core.sdk/access";
+import {
+  holdsAll,
+  MAX_WITHIN,
+  MAX_WITHIN_LETTERS,
+  mayHold,
+  WITHOUT_COLLECTIONS,
+} from "@statewalker/core.sdk/access";
 import { BuildStatus, outputFolder } from "@statewalker/fragment.build/api";
-import { GetCollection, ListDocuments, SUFFIX } from "@statewalker/fragment.collections/api";
+import { GetCollection, ListDocuments } from "@statewalker/fragment.collections/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
 type OfDocuments = typeof NewSession | typeof RestOn | typeof SendMessage;
-
-/** No agent held to a collection reaches a collection's file, whatever its own one takes: it would
- * choose there what its next turn is held to. */
-const NO_COLLECTIONS = `!**/*${SUFFIX}`;
 
 /** Fails `token` the same way for each: they declare the same errors. */
 const refuse = (token: OfDocuments, collection?: string): never =>
@@ -22,7 +24,8 @@ const refuse = (token: OfDocuments, collection?: string): never =>
 
 /** What builds write in the projects that `files` take a part of: made of the whole project, it may
  * hold what they leave out. So does the folder of the manifest, which says where the output goes.
- * An output that one of `files` names itself stays. */
+ * An output that one of `files` names whole stays; of one that they name a file of beside the whole
+ * project, nothing does, since no mask takes that file alone. */
 async function builtFrom(ctx: Ctx, files: readonly string[]): Promise<string[]> {
   const { registry } = ctx.workspace;
   if (!registry.command(BuildStatus.id) || !registry.has(Projects.id)) return [];
@@ -36,9 +39,9 @@ async function builtFrom(ctx: Ctx, files: readonly string[]): Promise<string[]> 
     } catch {
       return []; // it escapes the project: nothing is built
     }
-    const named = files.some((file) => file === output || file.startsWith(`${output}/`));
-    return [`${at}/.project`, ...(named ? [] : [output])]
-      .filter((folder) => mayHold(files, folder))
+    const others = files.filter((file) => !file.startsWith(`${output}/`));
+    return [`${at}/.project`, ...(files.includes(output) ? [] : [output])]
+      .filter((folder) => mayHold(others, folder))
       .map((folder) => `!${folder}`);
   });
 }
@@ -53,7 +56,7 @@ export async function heldOn(
   try {
     const { title, files } = await ctx.runtime.run(GetCollection, { collection });
     const taken = [...files, ...without.map((path) => `!${path}`)];
-    const within = [...taken, ...(await builtFrom(ctx, taken)), NO_COLLECTIONS];
+    const within = [...taken, ...(await builtFrom(ctx, taken)), WITHOUT_COLLECTIONS];
     if (within.length > MAX_WITHIN || JSON.stringify(within).length > MAX_WITHIN_LETTERS)
       return refuse(token);
     return { title, within };

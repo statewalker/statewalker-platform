@@ -7,8 +7,10 @@ import {
   type Access,
   agentOf,
   heldToPart,
+  notHeldToPart,
   type PathRule,
   pathAccess,
+  WITHOUT_COLLECTIONS,
 } from "../../src/access/index.js";
 import {
   asAgent,
@@ -120,6 +122,20 @@ describe("an agent held to files", () => {
       ["notes", "!notes/roof"],
     ])
       expect(part(withinFiles(alice, some)), some.join()).toBe(true);
+    // lacking the files that say what it is held to, it holds the folder for what only reads it
+    const left = (within: string[]) =>
+      notHeldToPart(
+        {
+          caller: withinFiles(alice, within),
+          runtime: { principal: ({ caller }) => verifyToken(caller, PUBLIC) },
+        },
+        [{ uri: "resource://notes/roof" }, { uri: "resource://notes/shed" }],
+      ).map(({ uri }) => uri);
+    expect(part(withinFiles(alice, ["notes", WITHOUT_COLLECTIONS]))).toBe(true);
+    expect(left(["notes/roof", WITHOUT_COLLECTIONS])).toEqual(["resource://notes/roof"]);
+    expect(left(["notes", "!notes/roof/secret", WITHOUT_COLLECTIONS])).toEqual([
+      "resource://notes/shed",
+    ]);
     // held twice: to the part that both choose
     expect(part(withinFiles(withinFiles(alice, ["notes/roof/docs"]), ["notes"]))).toBe(true);
     const spaced = withinFiles(alice, ["notes/Mes idées"]);

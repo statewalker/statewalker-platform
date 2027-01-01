@@ -14,7 +14,7 @@
 
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
 import { holdsAll } from "./masks.js";
-import { agentOf, heldTo, pathOf } from "./scope.js";
+import { agentOf, heldTo, pathOf, WITHOUT_COLLECTIONS } from "./scope.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -299,7 +299,9 @@ export function heldToPart(agent: string | undefined, uri: string): boolean {
 }
 
 /** Of `folders` (projects), those of which the caller of `scope` is not an agent held to a part: what
- * a command reads or does with the whole folder, and tells of it, is for these only. */
+ * a command makes of the whole folder, and tells of it, is for these only. One that lacks the files of
+ * `WITHOUT_COLLECTIONS` alone holds the folder; what may write in it for the agent asks `heldToPart`.
+ * The files that a build wrote are no command's: who holds an agent leaves them out. */
 export function notHeldToPart<T extends { uri: string }>(
   scope: {
     caller?: string;
@@ -308,7 +310,14 @@ export function notHeldToPart<T extends { uri: string }>(
   folders: readonly T[],
 ): T[] {
   const { agent } = scope.caller ? scope.runtime.principal({ caller: scope.caller }) : {};
-  return folders.filter(({ uri }) => !heldToPart(agent, uri));
+  if (agent === undefined) return [...folders];
+  const within = agentOf(agent).within.map((files) =>
+    files.filter((file) => file !== WITHOUT_COLLECTIONS),
+  );
+  return folders.filter(({ uri }) => {
+    const path = pathOf(resourceOf(uri));
+    return within.every((files) => holdsAll(files, path));
+  });
 }
 
 /** A mount that shows other folders' files (`MountDeclaration.shows`), at `root`. */

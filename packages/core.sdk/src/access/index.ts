@@ -6,4 +6,11 @@ export * from "./errors.js";
 export * from "./levels.js";
 export { chosen, holdsAll, mayHold } from "./masks.js";
 export * from "./paths.js";
-export { agentOf, type Files, type HeldAgent, MAX_WITHIN, MAX_WITHIN_LETTERS } from "./scope.js";
+export {
+  agentOf,
+  type Files,
+  type HeldAgent,
+  MAX_WITHIN,
+  MAX_WITHIN_LETTERS,
+  WITHOUT_COLLECTIONS,
+} from "./scope.js";

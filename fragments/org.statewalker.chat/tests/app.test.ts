@@ -735,6 +735,7 @@ test("a chat rests on a collection, without the documents left out: its turns ar
     title: "Papers",
     files: ["notes/papers"],
   });
+  expect(collection.endsWith(NO_COLLECTIONS.slice("!**/*".length))).toBe(true);
   const { id, surfaceId } = await run("alice", NewSession, { collection });
   const tab = new Subscriber("tab2", await app.connect());
   await tab.until(() => tab.model(surfaceId)?.labels);
@@ -827,6 +828,13 @@ test("a chat that leaves out a part of a project reads none of what is built fro
     LEFT,
     SETTINGS,
     "!notes/roof/out",
+    NO_COLLECTIONS,
+  ]);
+  // beside all the rest, a file of the output does not open the others; alone, it is read
+  expect(await heldTo(["notes/roof", "notes/roof/out/b.html"], left)).toContain("!notes/roof/out");
+  expect(await heldTo(["notes/roof/a.md", "notes/roof/out/b.html"])).toEqual([
+    "notes/roof/a.md",
+    "notes/roof/out/b.html",
     NO_COLLECTIONS,
   ]);
   // all of the project; documents of it that hold no output; the output chosen by its name

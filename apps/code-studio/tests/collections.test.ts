@@ -2,6 +2,7 @@
 // documents of a project, a chat held to them, and a report that is a page of that project.
 
 import { servePageFiles } from "@statewalker/core.host/page";
+import { WITHOUT_COLLECTIONS } from "@statewalker/core.sdk/access";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
@@ -128,6 +129,12 @@ test("workerd: documents of a project are chosen, a chat is held to them, a repo
     ])
       for (const files of [["notes/roof/docs"], ["notes/roof", "!notes/roof/secret"]])
         expect(await answered(files, token, { project }), token.id).toMatch(/not-found|no-project/);
+    // a chat on all of it keeps them
+    for (const token of [ListProblems, BuildStatus, ListTests, Check, ReadWorker])
+      expect(
+        await answered(["notes/roof", WITHOUT_COLLECTIONS], token, { project }),
+        token.id,
+      ).not.toMatch(/not-found|no-project/);
     for (const token of [ListProblems, BuildStatus])
       expect(await answered(["notes/roof", "!notes/roof/secret"], token, {})).not.toMatch(
         /4711|notes\/roof/,
