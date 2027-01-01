@@ -22,6 +22,7 @@ import {
   OpenResource,
   ReadFile,
   Rename,
+  Upload,
   WriteFile,
 } from "../src/api.js";
 import { testRuntime } from "./app.js";
@@ -219,6 +220,24 @@ test("a file nothing can show says so, and is never opened as text", async () =>
   expect(tab.model(plain).text).toBe("all: é\n");
 });
 
+test("a text too long for an editor says so, and is never an empty editor (#1086)", async () => {
+  const { run, tab } = await runtime();
+  const opened = async (name: string, text: string) => {
+    await run(WriteFile, { uri: `resource://notes/${name}`, text });
+    const { surfaceId } = await run(OpenResource, { uri: `resource://notes/${name}` });
+    await tab.until(() => tab.model(surfaceId)?.title);
+    return tab.model(surfaceId);
+  };
+  for (const text of ["a line\n".repeat(150_000), "\u0001".repeat(200_000)]) {
+    const long = await opened(`log-${text.length}.txt`, text);
+    expect(long.message).toBe("This file is too long to open here");
+    expect(long.text).toBeUndefined();
+    expect(long.labels).toEqual({ download: "Download" });
+  }
+  const text = "a line\n".repeat(100_000);
+  expect((await opened("fits.txt", text)).text).toBe(text);
+});
+
 test("moved with Replace, none of them replaces another one, and none is lost", async () => {
   const { run, answer, names, text } = await runtime();
   const at = (path: string) => `resource://notes/${path}`;
@@ -373,4 +392,28 @@ test("a folder brings nothing to a place the caller may not write", async () => 
       expect(await names()).toEqual("docs/a.md" in there ? ["docs", "in"] : ["in"]);
       expect(await text("in/docs/my%20locked/x.md")).toBe("new");
     }
+});
+
+test("an upload with several names taken can be answered file by file", async () => {
+  const { run, answer, names } = await runtime();
+  for (const name of ["a.md", "b.md", "c.md"])
+    await run(WriteFile, { uri: `resource://notes/${name}`, text: "old" });
+  const files = ["a.md", "b.md", "c.md"].map((path) => ({ name: path, base64: btoa("new") }));
+  const sent = run(Upload, { uri: "resource://notes", files });
+  expect((await answer("each")).choices.map((c: Json) => c.id)).toContain("each");
+  const asked = await answer("ok", { "file-0": "replace", "file-1": "keep", "file-2": "skip" });
+  expect(asked.inputs.map((i: Json) => i.label)).toEqual(["a.md", "b.md", "c.md"]);
+  await sent;
+  expect(await names("resource://notes")).toEqual(["a.md", "b copy.md", "b.md", "c.md"]);
+  const text = async (name: string) =>
+    (await run(ReadFile, { uri: `resource://notes/${name}` })).text;
+  expect([await text("a.md"), await text("b.md"), await text("c.md")]).toEqual([
+    "new",
+    "old",
+    "old",
+  ]);
+
+  const one = run(Upload, { uri: "resource://notes", files: files.slice(0, 1) });
+  expect((await answer("cancel")).choices.map((c: Json) => c.id)).not.toContain("each");
+  await one;
 });

@@ -20,6 +20,7 @@ import { useCallback, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { start } from "../client/client.js";
 import DocumentViewer from "../client/document.js";
+import { type StoredDraft, setDraftDatabase } from "../client/draft-store.js";
 import { Asked, useEditing, useEditingTools } from "../client/editing.js";
 import { CanEdit, PrepareSave } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -329,6 +330,61 @@ test("edits left unsaved in a closed document are there when it is opened again"
   expect(again.now.unsaved).toBe(true);
   await again.save();
   expect(xmlOf(again.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
+});
+
+test("edits the page did not come to save are there again after it ended (platform#1085)", async () => {
+  const kept = new Map<string, StoredDraft & { at: number }>([
+    ["\n\nresource://notes/x.docx", { at: 0 } as never],
+  ]);
+  setDraftDatabase({
+    get: async (key) => kept.get(key),
+    put: async (key, entry) => void kept.set(key, entry),
+    delete: async (key) => void kept.delete(key),
+    tidy: async (stale) => {
+      for (const [key, { at }] of kept) if (stale(key, at)) kept.delete(key);
+    },
+  });
+  try {
+    const original = word("Hello", NOTE);
+    const first = await open(original);
+    // what nobody came back to in a month is gone
+    await waitFor(() => expect(kept.size).toBe(0));
+    first.edit("Hello there");
+    await waitFor(() => expect(kept.size).toBe(1), { timeout: 4000 });
+    // another page, which was told nothing by the first: who may only read now sees the file
+    const reader = await open(original, { uri: first.uri, editable: false });
+    expect(textOf(new Uint8Array(reader.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+    expect(kept.size).toBe(1);
+    const again = await open(original, { uri: first.uri });
+    expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Hello there");
+    expect(again.now.unsaved).toBe(true);
+    expect(again.now.question?.ask).toBe("restored");
+    await again.save();
+    expect(again.now.question).toBeUndefined();
+    const saved = again.write.mock.calls[0]?.[1] as Uint8Array;
+    expect(textOf(saved)).toBe("Hello there");
+    expect(xmlOf(saved)).toContain("footnoteReference");
+    await waitFor(() => expect(kept.size).toBe(0));
+    // closed at once after typing, they are kept too
+    again.edit("Hello once more");
+    again.hook.unmount();
+    await waitFor(() => expect(kept.size).toBe(1));
+    // and may be given up, as Undo does not go back behind them
+    const other = await open(original);
+    other.edit("Junk");
+    await waitFor(() => expect(kept.size).toBe(2), { timeout: 4000 });
+    const after = await open(original, { uri: other.uri });
+    expect(after.now.question).not.toHaveProperty("since");
+    // the question says so when more would go
+    act(() => after.now.onTyped());
+    expect(after.now.question).toMatchObject({ ask: "restored", since: true });
+    await act(async () => after.now.discard());
+    expect(textOf(new Uint8Array(after.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+    expect(after.now.question).toBeUndefined();
+    await waitFor(() => expect(kept.size).toBe(1));
+  } finally {
+    setDraftDatabase(undefined);
+  }
 });
 
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {

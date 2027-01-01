@@ -68,6 +68,12 @@ export const LABELS = {
     "This file changed elsewhere while you were editing it. Keep your version, or take theirs?",
   "edit.keepMine": "Keep mine",
   "edit.takeTheirs": "Take theirs",
+  "edit.restored": "Your changes from last time are here again. They are not saved yet.",
+  "edit.keepRestored": "Keep them",
+  "edit.discard": "Discard them",
+  "edit.restoredSince":
+    "Your changes from last time are here again, with what you changed since. Nothing of it is saved yet.",
+  "edit.discardAll": "Discard all changes",
   "edit.lost": "Saving would remove from this document: {what}.",
   "edit.fixedParagraph": "This paragraph can’t be typed in here. You can change it in Word.",
   "edit.noVersion": "No version of the document could be kept before this change.",

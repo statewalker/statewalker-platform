@@ -30,6 +30,7 @@ import {
   Asked,
   contextMenu,
   LinkDialog,
+  NotSaved,
   PictureField,
   Saved,
   StyleControl,
@@ -280,6 +281,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       t={t}
       uri={file.uri}
       top={<Asked editing={editing} t={t} />}
+      foot={<NotSaved editing={editing} t={t} />}
       bar={
         <>
           {editable ? <StyleControl editor={editor} t={t} /> : null}

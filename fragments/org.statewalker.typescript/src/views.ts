@@ -11,13 +11,13 @@ import {
   Editor,
   editorConflict,
   editorHead,
-  editorRef,
   text,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
+import { textEditorRef } from "@statewalker/system.files/editor-text";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 
 const EditorView = declare(ID).adapter<View<ViewRef>>("editor");
@@ -32,7 +32,7 @@ export const views = () => [
     extensions: EXTENSIONS,
     title: "TypeScript Editor",
     view: Editor,
-    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
+    create: (resource) => ({ open: () => textEditorRef(EDITOR, resource) }),
   }),
   viewType({
     type: EDITOR,

@@ -505,3 +505,12 @@ it("offers patterns ready to use, which the search takes", () => {
     }),
   );
 });
+
+it("shows the words of a Word or PDF file without the signs of Markdown", () => {
+  const snippet = "## 1. Technical data\n\n| Stove | **600 €** |\n| --- | --- |\n600 € |";
+  const results = [{ ...hit, path: "papers/offer.docx", uri: "resource://n/offer.docx", snippet }];
+  render(<SearchHits {...clientWith({ labels, result: { results } }).props} />);
+  const shown = screen.getByRole("button").textContent ?? "";
+  expect(shown).toContain("1. Technical data\nStove · 600 €\n600 €");
+  expect(shown).not.toMatch(/[#*|]/);
+});
