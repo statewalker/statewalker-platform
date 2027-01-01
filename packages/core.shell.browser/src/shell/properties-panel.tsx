@@ -14,6 +14,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { useState, useSyncExternalStore } from "react";
 import { pageProperties } from "./document-properties.js";
+import { ColorValue } from "./tool-color.js";
 import { NumberValue } from "./tool-number.js";
 import { ToolItem } from "./toolbox.js";
 import { pageTools, titleOfTool } from "./tools.js";
@@ -107,6 +108,7 @@ function Fields({ shown }: { shown: DocumentProperties }) {
 }
 
 function Field({ field, title }: { field: EditorTool; title: string }) {
+  const t = useT();
   const { value } = field;
   const off = field.enabled === false;
   if (!value)
@@ -138,6 +140,17 @@ function Field({ field, title }: { field: EditorTool; title: string }) {
       );
     case "number":
       return <NumberValue title={title} value={value} enabled={!off} />;
+    case "color":
+      return (
+        <span className="flex items-center gap-1">
+          <ColorValue
+            title={t("properties.choose", "Choose {name}", { name: title })}
+            value={value}
+            enabled={!off}
+          />
+          <TextField title={title} is={value.is} set={value.set} off={off} />
+        </span>
+      );
     case "list":
       return <ListField title={title} value={value} off={off} />;
     default:

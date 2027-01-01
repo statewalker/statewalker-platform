@@ -23,7 +23,7 @@ const drawn = () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
 
-async function shown(kind: SelectionPlace["kind"], tools: EditorTool[]) {
+async function shown(kind: SelectionPlace["kind"], tools: EditorTool[], fixed = false) {
   const all = new Tools();
   const places = new Selections();
   const within = document.createElement("div");
@@ -38,7 +38,7 @@ async function shown(kind: SelectionPlace["kind"], tools: EditorTool[]) {
   render(
     <>
       <textarea aria-label="text" />
-      <SelectionTools panelId="doc" tools={all} places={places} />
+      <SelectionTools panelId="doc" tools={all} places={places} fixed={fixed} />
     </>,
   );
   const tell = async (at: DOMRect | undefined) => {
@@ -107,6 +107,11 @@ it("a shape has its tools beside it while it is selected, over it where there is
   fireEvent.keyDown(text, { key: "F10", altKey: true });
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "fill" }));
   await tell(undefined);
+  expect(strip()).toBeNull();
+});
+
+it("on a phone nothing stands at a shape: its tools are in the bar", async () => {
+  await shown("shape", [tool("fill", { atSelection: true })], true);
   expect(strip()).toBeNull();
 });
 

@@ -157,6 +157,15 @@ export type ToolValue =
       max: number;
       set(value: number): void;
     }
+  /** A color as CSS writes it, or "none": a well in the toolbox, and a field to type it in the
+   * Properties panel. In no menu, as a number. */
+  | {
+      type: "color";
+      is: string;
+      /** The color of a line: its well is a ring. */
+      line?: boolean;
+      set(value: string): void;
+    }
   /** With `set`, a field of the Properties panel; the toolbox only shows it. */
   | { type: "text"; is: string; set?(value: string): void }
   /** Words in any number (tags): in the Properties panel alone. */

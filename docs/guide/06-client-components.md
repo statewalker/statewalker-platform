@@ -147,7 +147,8 @@ pointer too.
 
 A tool that isn't a button says what it shows with `value` in place of `run`: a `choice` (a
 paragraph's style, a zoom), a `number` between `min` and `max` (the page), or a `text` (how many
-changes there are).
+changes there are), or a `color` as CSS writes it or "none" (a shape's fill), which is a well that
+opens the browser's choice of a color (`line: true` draws it as a ring).
 
 ```ts
 {

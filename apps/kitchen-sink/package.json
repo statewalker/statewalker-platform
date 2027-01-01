@@ -74,6 +74,7 @@
     "@statewalker/fragment.sql-pages": "workspace:^",
     "@statewalker/fragment.sql-tables": "workspace:^",
     "@statewalker/fragment.summaries": "workspace:^",
+    "@statewalker/fragment.svg": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.web-pages": "workspace:^",

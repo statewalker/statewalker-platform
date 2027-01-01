@@ -116,9 +116,10 @@ She does not know Markdown.
 2. Write it once as text beside its preview and once as rich text, and notice which is which.
 3. Move to a heading through the page's outline.
 4. Link it to the diary, follow the link, and come back.
+5. Draw the plan of the rooms in "rooms.svg": two rectangles with a name in each. Give one another color, and move it.
 
-**Done when** the file holds the heading, the list, the table, the picture and the link, and both editors show the same text.
-Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.notes`.
+**Done when** the file holds the heading, the list, the table, the picture and the link, both editors show the same text, and "rooms.svg" holds the two rectangles and their names.
+Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.svg`, `org.statewalker.notes`.
 
 #### D4. Read what I was given (Dan)
 
@@ -392,6 +393,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.sql-pages`](../fragments/org.statewalker.sql-pages) | D2 |
 | [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
+| [`org.statewalker.svg`](../fragments/org.statewalker.svg) | D3 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |

@@ -158,6 +158,8 @@ import summariesRuntime from "@statewalker/fragment.summaries";
 import summariesTexts from "@statewalker/fragment.summaries/l10n";
 import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
 import { server as summariesServer } from "@statewalker/fragment.summaries/server";
+import svg from "@statewalker/fragment.svg";
+import svgTexts from "@statewalker/fragment.svg/l10n";
 import todosRuntime from "@statewalker/fragment.todos";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
@@ -297,6 +299,7 @@ export const catalog = newCatalog(
     typescript,
     javascript,
     image,
+    svg,
     office,
     pdf,
     ocr,
@@ -352,6 +355,7 @@ export const catalog = newCatalog(
     markdownTexts,
     typescriptTexts,
     imageTexts,
+    svgTexts,
     officeTexts,
     pdfTexts,
     ocrTexts,

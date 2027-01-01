@@ -89,6 +89,7 @@
   "page.properties.title": "الخصائص",
   "page.properties.none": "لا توجد خصائص لعرضها. افتح مستندًا أو حدد شيئًا فيه.",
   "page.properties.add": "إضافة خاصية",
+  "page.properties.choose": "اختيار {name}",
   "page.properties.remove": "إزالة {name}",
   "page.properties.addTo": "إضافة إلى {name}",
   "page.tools.label": "أدوات",

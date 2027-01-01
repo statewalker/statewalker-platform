@@ -82,10 +82,13 @@ export function beside(
 /** The handle or the strip of the document in the panel `panelId`. */
 export function SelectionTools({
   panelId,
+  fixed,
   tools = pageTools,
   places = pageSelections,
 }: {
   panelId: string;
+  /** On a phone: nothing stands at a shape, its tools are in the bar under it. */
+  fixed?: boolean;
   tools?: typeof pageTools;
   places?: typeof pageSelections;
 }) {
@@ -138,7 +141,7 @@ export function SelectionTools({
   useEffect(() => {
     if (open === "keyboard" && shown) focusFirst(box);
   }, [open, shown]);
-  if (!seen || !place) return null;
+  if (!seen || !place || (fixed && !text)) return null;
   const { at, within } = seen;
   const rtl = getComputedStyle(place.within).direction === "rtl";
   const left = rtl

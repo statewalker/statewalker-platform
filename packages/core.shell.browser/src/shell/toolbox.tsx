@@ -17,6 +17,7 @@ import { useFitting } from "./fitting.js";
 import { groupOf } from "./palettes.js";
 import { inBar, usePalettes, usePullOut } from "./palettes-view.js";
 import { SelectionTools } from "./selection-tools.js";
+import { ColorValue } from "./tool-color.js";
 import { NumberValue } from "./tool-number.js";
 import { choicesOf, pageTools, titleOfTool, useToolsOf } from "./tools.js";
 import { useT } from "./workbench.js";
@@ -114,7 +115,7 @@ export function Toolbox({
       {/* no box of its own: the controls follow the tools on their row and go on from the next
           one's start, where a box beside the tools would stack them and leave a gap around these */}
       <div ref={slot} data-tool-controls className="contents *:shrink-0" />
-      <SelectionTools panelId={panelId} tools={tools} />
+      <SelectionTools panelId={panelId} tools={tools} {...(fixed ? { fixed } : {})} />
       {more ? (
         <PointMenu
           label={t("tools.more", "More Tools")}
@@ -180,6 +181,8 @@ export function ToolItem({
           </NativeSelect>
         ) : value.type === "number" ? (
           <NumberValue title={title} value={value} enabled={tool.enabled !== false} />
+        ) : value.type === "color" ? (
+          <ColorValue title={title} value={value} enabled={tool.enabled !== false} />
         ) : (
           // `title` is what it is about: what it says is read by itself
           <span role="status" className="px-1 text-xs text-muted-foreground" title={title}>

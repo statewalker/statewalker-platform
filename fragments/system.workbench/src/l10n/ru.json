@@ -88,6 +88,7 @@
   "page.properties.title": "Свойства",
   "page.properties.none": "Нет свойств для показа. Откройте документ или выделите в нём что-нибудь.",
   "page.properties.add": "Добавить свойство",
+  "page.properties.choose": "Выбрать: {name}",
   "page.properties.remove": "Убрать: {name}",
   "page.properties.addTo": "Добавить в {name}",
   "page.tools.label": "Инструменты",

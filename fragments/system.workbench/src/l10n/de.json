@@ -88,6 +88,7 @@
   "page.properties.title": "Eigenschaften",
   "page.properties.none": "Keine Eigenschaften vorhanden. Öffnen Sie ein Dokument oder wählen Sie etwas darin aus.",
   "page.properties.add": "Eigenschaft hinzufügen",
+  "page.properties.choose": "{name} auswählen",
   "page.properties.remove": "{name} entfernen",
   "page.properties.addTo": "Zu {name} hinzufügen",
   "page.tools.label": "Werkzeuge",
