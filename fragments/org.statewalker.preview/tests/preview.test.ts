@@ -193,6 +193,8 @@ test("the view's actions run as its member: another project, a build", async () 
     JSON.stringify({ name: "other" }),
   );
   await app.write(app.alice, "resource://w/other/index.html", "<p>other</p>\n");
+  for (let i = 0; i < 60; i++)
+    await app.write(app.alice, `resource://w/other/p${i}.html`, `${i}\n`);
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
   const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {
     project: "web",
@@ -202,7 +204,19 @@ test("the view's actions run as its member: another project, a build", async () 
   await tab.until(() => (tab.model(surfaceId) as Json)?.name === "other");
   expect((tab.model(surfaceId) as Json).built).toBe(false);
   await tab.act(surfaceId, "build");
+  // the action ends as the build starts: the view tells of the build while it runs
+  await tab.until(() => (tab.model(surfaceId) as Json)?.building === true);
   await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
+  // (a page asks again as the builds move on)
+  await expect
+    .poll(
+      async () => {
+        await tab.act(surfaceId, "builds");
+        return (tab.model(surfaceId) as Json).ended;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
   const r = await serveOutput(reader(app, app.alice), "resource://w/other/build", get("/"));
   expect(await r.text()).toBe("<p>other</p>\n");
 });
