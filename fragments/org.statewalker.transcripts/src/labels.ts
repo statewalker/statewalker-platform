@@ -13,6 +13,7 @@ export const LABELS = {
   "said.hearing": "What is said is being written down: {percent} %",
   "said.unheard": "What is said in it is not written down yet.",
   "said.hear": "Write It Down Now",
+  "said.sent": "The sound is sent to {host} for that.",
   "said.nothing": "Nothing is said in it.",
   "said.failed": "This application's host could not hear it.",
   "said.save": "Save as a New File…",

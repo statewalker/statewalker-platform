@@ -74,6 +74,7 @@ export async function listener(wasm: WebAssembly.Module, model: Model) {
 
   async function encoded(samples: Float32Array) {
     const picture = new ort.Tensor("float32", pictured(samples), [1, BANDS, FRAMES]);
+    await others();
     const out = (await encoding.run({ input_features: picture })).last_hidden_state as ort.Tensor;
     // each of its heads has 64 numbers
     const heads = (out.dims[2] as number) / 64;
@@ -135,6 +136,7 @@ export async function listener(wasm: WebAssembly.Module, model: Model) {
     let silent = 0;
     let given = [TOKENS.start, TOKENS.firstLanguage + its, TOKENS.transcribe];
     while (tokens.length < MOST) {
+      await others();
       const [first, last] = await decoder.run(given);
       if (!tokens.length) silent = likely(first, TOKENS.silence);
       const next = nextToken(last, tokens);
@@ -165,3 +167,7 @@ function likely(scores: Float32Array, token: number): number {
   for (const score of scores) all += Math.exp(score - most);
   return Math.exp((scores[token] ?? most) - most) / all;
 }
+
+/** Lets the rest of the server have its turn: all Workers of a workerd share one thread, and a piece
+ * takes seconds. */
+const others = () => new Promise((next) => setTimeout(next, 0));

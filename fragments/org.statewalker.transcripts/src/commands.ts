@@ -41,7 +41,9 @@ import {
   listens,
   RECORDINGS,
 } from "./listening.js";
+import { type Refusal, type Refused, ServiceRefused } from "./service.js";
 import { Listener, type Sound, type State, Transcriber, TranscriptJobs } from "./tokens.js";
+import { keyed, serviceFor } from "./way.js";
 import { asMarkdown, asSrt, asVtt, type Format } from "./written.js";
 
 const userOf = (ctx: Ctx) => {
@@ -144,12 +146,23 @@ const transcribe = command(
       return fail(Transcribe, "no-model", {});
     if (!choose) return start(ctx, file, folder, { format, language, name });
     const locale = await ws.require(L10n).locale();
+    const to = await hostFor(ws);
+    const about = to
+      ? await ctx.t(
+          "about.service",
+          "What is said is written as a new file. The sound is sent to {host}, the speech service that this workspace's owner chose.",
+          { host: to },
+        )
+      : await ctx.t(
+          "about",
+          "What is said is written as a new file, on this application's own host: the recording is sent to nobody. It takes about half the time the recording lasts.",
+        );
     const started = await asking(
       ctx,
       Transcribe,
       {
         title: await ctx.t("title", "Transcribe"),
-        message: `${file.name}\n\n${await ctx.t("about", "What is said is written as a new file, on this application's own host: the recording is sent to nobody. It takes about half the time the recording lasts.")}`,
+        message: `${file.name}\n\n${about}`,
         ok: await ctx.t("ok", "Transcribe"),
         inputs: [
           {
@@ -191,6 +204,12 @@ const transcribe = command(
   }),
 );
 
+/** Where a recording is sent that a person has heard; undefined when it stays here. */
+async function hostFor(ws: Workspace): Promise<string | undefined> {
+  const service = await serviceFor(ws, "person");
+  return service && new URL(service.address).host;
+}
+
 /** Has the recording heard now, and its text kept: for the player. */
 export async function hearNow(ctx: Ctx, uri: string): Promise<void> {
   const [file] = (await filesAt(ctx, [uri], RECORDINGS)) as [Chosen];
@@ -218,7 +237,9 @@ const readPhrases = command(
       await documentAt(ws, uri).catch(() => undefined);
       found = await server.phrases(hash, known);
     }
-    return found ?? { state: "none" as const, ...nothing };
+    if (!found) return { state: "none" as const, ...nothing };
+    const to = await hostFor(ws);
+    return to ? { ...found, to } : found;
   }),
 );
 
@@ -240,6 +261,17 @@ const TROUBLE: Record<Exclude<NonNullable<State["trouble"]>, "too-long">, string
   damaged: "{name} can't be read: it is damaged",
 };
 
+const REFUSED: Record<Refusal, string> = {
+  key: "{name} was not transcribed: {host} refuses the key ({detail}). The workspace's owner sets it in Settings, Speech service",
+  locked:
+    "{name} was not transcribed: the key of {host} is in the vault of the workspace's owner, who has to open this application first",
+  limit:
+    "{name} was not transcribed: {host} takes no more now ({detail}). Try again later: what was heard is kept",
+  unreachable:
+    "{name} was not transcribed: {host} gives no answer ({detail}). Try again later: what was heard is kept",
+  refused: "{name} was not transcribed: {host} refuses it ({detail})",
+};
+
 export const steps = {
   /** Hears a part of what waits for the search. Only the runtime starts that job: it reads files
    * whoever asked for them may not see. */
@@ -254,8 +286,17 @@ export const steps = {
   async hear(scope: StepScope, params: TranscribeParams): Promise<State> {
     const { workspace: ws } = scope;
     const { content, size } = await still(scope, params);
+    const transcriber = ws.requireFor(Transcriber, undefined);
+    let service = await serviceFor(ws, "person");
+    try {
+      service &&= await keyed(ws, service);
+    } catch (e) {
+      if (!(e instanceof ServiceRefused)) throw e;
+      const state = await transcriber.look(soundOf(params));
+      return { done: false, heard: 0, share: 0, ...state, refused: e.refused };
+    }
     const state = await lending(content, size, (file) =>
-      ws.requireFor(Transcriber, undefined).hear(soundOf(params), file),
+      transcriber.hear(soundOf(params), file, undefined, service),
     );
     if (state.done) await changed(ws, params.hash);
     const { trouble } = state;
@@ -272,10 +313,16 @@ export const steps = {
   async write(scope: StepScope, params: TranscribeParams): Promise<Transcribed> {
     const { workspace: ws, caller } = scope;
     const { format, folder, stem } = params;
-    if (!format) return { kept: true };
-    const transcriber = ws.requireFor(Transcriber, undefined);
     const t = await textsOf(ws);
     const name = nameOf(params.uri);
+    if (params.refused) {
+      const { why, host, detail = "" } = params.refused satisfies Refused;
+      const said = t(`refused.${why}`, REFUSED[why], { name, host, detail });
+      tell(scope, "warning", said, params.uri, t("open", "Open"));
+      return { refused: why };
+    }
+    if (!format) return { kept: true };
+    const transcriber = ws.requireFor(Transcriber, undefined);
     const state = await transcriber.look(soundOf(params));
     // it was told already
     if (state?.trouble && state.trouble !== "too-long") return { nothing: true };

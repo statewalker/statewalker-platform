@@ -1,6 +1,6 @@
 // The two Workers as the server part runs them, on the host's Worker Loader (`bindings: { loader:
-// true }`): neither the decoders nor the model can be interrupted, and a recording is not trusted. The
-// model is among the files the application ships (scripts/ship-speech.ts): nothing is downloaded, and
+// true }`): neither the decoders nor the model can be interrupted, and a recording is not trusted. Our
+// own model is among the files the application ships (scripts/ship-speech.ts): nothing is downloaded, and
 // no recording leaves the host.
 
 import type { ServerContext, ShippedFiles } from "@statewalker/core.sdk";

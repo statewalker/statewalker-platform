@@ -270,7 +270,7 @@ interface ToldProps {
 /** How far what is said is known, and what can be done about it. */
 function Told({ said, writes, t, onHear, onSave }: ToldProps) {
   const [asked, setAsked] = useState(false);
-  const { state, share = 0, phrases = NONE } = said ?? {};
+  const { state, share = 0, phrases = NONE, to } = said ?? {};
   if (state === "none") return null;
   const percent = Math.floor(100 * share);
   const text =
@@ -303,6 +303,9 @@ function Told({ said, writes, t, onHear, onSave }: ToldProps) {
         >
           {t("said.hear")}
         </Button>
+      ) : null}
+      {hears && to ? (
+        <p className="text-muted-foreground text-sm">{t("said.sent", { host: to })}</p>
       ) : null}
       {writes && state === "heard" && phrases.length ? (
         <Button size="sm" variant="outline" onClick={onSave}>

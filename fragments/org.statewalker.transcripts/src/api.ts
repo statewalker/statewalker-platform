@@ -10,7 +10,20 @@ export const LISTEN = "listen";
 /** The player's component, drawn by the client half (client/client.tsx). */
 export const PLAYER = "RecordingPlayer";
 
-const { command } = declare(ID);
+const { change, command, key } = declare(ID);
+
+/** The settings of a service that hears in place of our own model: the owner's alone. */
+export const SERVICE = {
+  kind: "service",
+  address: "service-address",
+  account: "service-account",
+  model: "service-model",
+  search: "service-search",
+} as const;
+/** Their group in the settings, and its row that says where recordings go and sets the key. */
+export const SERVICE_SETTINGS = key("speech");
+export const SERVICE_KEY_TYPE = key("service-key");
+export const ServiceKeyChanged = change<Record<string, never>>("service-key-changed");
 
 const optional = <S extends Parameters<typeof s.describe>[0]>(schema: S, description: string) =>
   s.optional(s.describe(schema, description));
@@ -20,7 +33,7 @@ const error = (data: Parameters<typeof s.object>[0], description: string) =>
 export const Transcribe = command("transcribe", {
   title: "Transcribe…",
   description:
-    "Writes what is said in a recording or a video as a new file: a Markdown text with the times, or subtitles (SRT, WebVTT). It is heard on this application's own host, and takes about half the time the recording lasts. It is a job: it answers at once, and the new file is there when the job is done.",
+    "Writes what is said in a recording or a video as a new file: a Markdown text with the times, or subtitles (SRT, WebVTT). It is heard on this application's own host, or by the speech service that the workspace's owner chose, and takes up to half the time the recording lasts. It is a job: it answers at once, and the new file is there when the job is done.",
   categories: ["Files"],
   tags: ["files.write.content"],
   keywords: [
@@ -94,6 +107,8 @@ export interface Phrases {
   /** Names the text; and from which phrase on they are here, when the caller has those before. */
   text: string;
   from: number;
+  /** The service outside that it would be sent to, were it heard now. */
+  to?: string;
   phrases: { start: number; end: number; text: string }[];
 }
 export const ReadPhrases = command("read-phrases", {
@@ -115,6 +130,10 @@ export const ReadPhrases = command("read-phrases", {
     share: s.number(),
     text: s.string(),
     from: s.integer({ minimum: 0 }),
+    to: optional(
+      s.string(),
+      "The service outside that the recording would be sent to, were it heard now",
+    ),
     phrases: s.array(s.object({ start: s.number(), end: s.number(), text: s.string() })),
   }),
   errors: {
@@ -125,4 +144,30 @@ export const ReadPhrases = command("read-phrases", {
     ),
     "not-found": error({ uri: s.string() }, "No file {uri}"),
   },
+});
+
+/** Keeps the key of the speech service in the owner's vault. */
+export const SetServiceKey = command("set-service-key", {
+  title: "Set the Speech Service's Key…",
+  categories: ["Assistant"],
+  tags: ["models.manage"],
+  access: "admin",
+  input: s.strict({
+    key: optional(
+      s.string({ pattern: /\S/, maxLength: 4096 }),
+      "The service's key; kept in the owner's vault, never shown again. Without it, a dialog asks the person for it",
+    ),
+  }),
+  output: s.object({
+    ok: s.boolean({ description: "A key was kept; false when the person gave none" }),
+  }),
+});
+
+export const ForgetServiceKey = command("forget-service-key", {
+  title: "Forget the Speech Service's Key",
+  categories: ["Assistant"],
+  tags: ["models.manage"],
+  access: "admin",
+  input: s.strict({ confirm: optional(s.boolean(), "false: without asking the person") }),
+  output: s.object({ ok: s.boolean({ description: "false when the person kept it" }) }),
 });

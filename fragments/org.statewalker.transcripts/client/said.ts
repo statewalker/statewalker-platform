@@ -4,7 +4,7 @@ import type { ClientContext } from "@statewalker/core.sdk/client";
 import { useCallback, useEffect, useState } from "react";
 import { type Phrases, ReadPhrases } from "../src/api.js";
 
-export type Said = Pick<Phrases, "state" | "share" | "phrases">;
+export type Said = Pick<Phrases, "state" | "share" | "phrases" | "to">;
 
 const AGAIN = 3000;
 
@@ -32,7 +32,8 @@ export function useSaid(page: ClientContext | undefined, uri: string, rev: strin
           text: its.text,
           phrases: its.from ? [...known.phrases.slice(0, its.from), ...its.phrases] : its.phrases,
         };
-        setSaid({ state: its.state, share: its.share, phrases: known.phrases });
+        const { state, share, to } = its;
+        setSaid({ state, share, phrases: known.phrases, ...(to ? { to } : {}) });
       }
       if (!its || its.state === "waiting" || its.state === "hearing" || its.state === "unheard")
         wait();

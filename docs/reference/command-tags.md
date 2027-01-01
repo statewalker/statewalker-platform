@@ -170,7 +170,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `links.read` | `org.statewalker.notes/links`<br>`org.statewalker.notes/map`<br>`org.statewalker.notes/mentions`<br>`org.statewalker.notes/tagged`<br>`org.statewalker.notes/tags` |  |
 | `members.manage` |  | `system.members/cancel-invitation` (admin)<br>`system.members/leave`<br>`system.members/remove` (admin)<br>`system.members/set-role` (admin) |
 | `members.read` |  | `system.members/invitations` (admin)<br>`system.members/list` |
-| `models.manage` |  | `system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
+| `models.manage` |  | `org.statewalker.transcripts/forget-service-key` (admin)<br>`org.statewalker.transcripts/set-service-key` (admin)<br>`system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
 | `models.read` |  | `system.agents/missing`<br>`system.agents/status`<br>`system.agents/usage` (admin) |
 | `notes.read` | `org.statewalker.markdown/recent`<br>`org.statewalker.notes-export/list`<br>`org.statewalker.notes/list` | `org.statewalker.markdown/outline`<br>`org.statewalker.notes/copy` |
 | `notes.write` | `org.statewalker.notes/add`<br>`org.statewalker.notes/daily-note`<br>`org.statewalker.notes/remove` | `org.statewalker.markdown/save`<br>`org.statewalker.notes/new-note`<br>`org.statewalker.notes/restore` |

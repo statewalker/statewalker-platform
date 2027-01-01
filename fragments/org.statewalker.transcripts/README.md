@@ -1,6 +1,6 @@
 # @statewalker/fragment.transcripts
 
-Writes down what is said in a recording or a video. People start it from the menu of a sound or video file in the explorer; an assistant or an MCP client calls it as a command. The result is a new file: a text with its times, or subtitles. A speech model that the application ships hears the recording on the application's own host, so no recording is sent to anybody. The search, the wikis and the assistant read what is said in recordings too. Opened, a recording or a video plays, with what is said in it below.
+Writes down what is said in a recording or a video. People start it from the menu of a sound or video file in the explorer; an assistant or an MCP client calls it as a command. The result is a new file: a text with its times, or subtitles. A speech model that the application ships hears the recording on the application's own host, so no recording is sent to anybody, unless the workspace's owner chooses a speech service. The search, the wikis and the assistant read what is said in recordings too. Opened, a recording or a video plays, with what is said in it below.
 
 ## Provides
 
@@ -11,10 +11,12 @@ Writes down what is said in a recording or a video. People start it from the men
 | --- | --- | --- | --- | --- |
 | `transcribe` | Transcribe… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `too-large`, `no-such-language`, `no-model`, `unavailable` |
 | `read-phrases` | Phrases of a Recording | read |  | `bad-uri`, `storage-unavailable`, `not-found` |
+| `set-service-key` | Set the Speech Service's Key… | admin |  |  |
+| `forget-service-key` | Forget the Speech Service's Key | admin |  |  |
 
 **View types**
 
-`org.statewalker.transcripts/player`
+`org.statewalker.transcripts/player`, `org.statewalker.transcripts/service-key`
 
 **Adapters and resource views**
 
@@ -34,6 +36,11 @@ Writes down what is said in a recording or a video. People start it from the men
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
 | `org.statewalker.transcripts/listen` | `true` | Listen to recordings and videos (boolean, group `search`) |
+| `org.statewalker.transcripts/service` | `""` | Who hears recordings (choice, group `org.statewalker.transcripts/speech`) |
+| `org.statewalker.transcripts/service-address` | `""` | Address (string, group `org.statewalker.transcripts/speech`) |
+| `org.statewalker.transcripts/service-account` | `""` | Cloudflare account (string, group `org.statewalker.transcripts/speech`) |
+| `org.statewalker.transcripts/service-model` | `""` | Model (string, group `org.statewalker.transcripts/speech`) |
+| `org.statewalker.transcripts/service-search` | `false` | Also for the search (boolean, group `org.statewalker.transcripts/speech`) |
 
 **Halves**
 
@@ -75,6 +82,17 @@ Writes down what is said in a recording or a video. People start it from the men
 - Music, a film without words, and a sound of an unknown type are no documents (`not-text`). One whose Worker ends three times is given up (`not-on-this-host`) until somebody transcribes it.
 - The setting "Listen to recordings and videos" turns it off.
 
+**A speech service**
+
+- The workspace's owner can choose a service outside to hear recordings in place of our own model, in Settings, "Speech service". It is off at first. Only the owner's own settings count: nobody else who may edit the workspace can send its recordings elsewhere.
+- Two kinds: any service with OpenAI's `POST <address>/audio/transcriptions` (OpenAI, Groq, or a server of your own, such as faster-whisper's), and Cloudflare Workers AI, by the account's ID.
+- The settings, the dialog and the player say where the sound goes. What is sent is the sound alone, in pieces of 30 seconds at most, as WAV files of 16 kHz; never the file, its name or its picture.
+- The key is kept in the owner's vault (`set-service-key`, `forget-service-key`) and goes to the service alone. No page, job or log has it, and a redirect is not followed.
+- Recordings for the search go there only with "Also for the search". When it is off, our own model hears those, where the application ships one.
+- A service that takes no more (429), or gives no answer, is asked again for about 15 minutes. Then the person is told why; what was heard is kept, and asking again goes on from there. A refused key is told at once.
+- Where the application runs in the browser, the service must let pages of other sites ask it (CORS). Otherwise it is told as giving no answer.
+- The result is the same as with our own model. What was heard already is not sent again. A model that gives no times (`gpt-4o-transcribe`) works, and each sentence then gets its share of the piece's time.
+
 **What can be heard**
 
 - MP3, AAC, WAV, FLAC, Ogg (Vorbis, Opus), MP4 and M4A (also those written in fragments), MOV, WebM and Matroska. The file's first bytes tell its type, not its name.
@@ -92,6 +110,7 @@ Writes down what is said in a recording or a video. People start it from the men
 - One Worker takes the sound out of the file, which it reads by ranges, a little at a time. It cuts it in the pauses into pieces of 30 seconds at most, and leaves silence out.
 - Another Worker holds the model and hears one piece after the other. Neither has a binding or a network.
 - What was said is kept after each piece, by the content of the file, so a job goes on where it was after a restart. The same recording in another format, or a copy of it, is not heard again.
+- On workerd of your own, all Workers share one thread: while our model hears, the server answers others only between its steps, and a piece of 30 seconds makes them wait about 7 seconds with `base` (CellB gives the model a thread of its own, and there nobody waits). A speech service avoids it, with "Also for the search" on.
 - One recording is heard at a time in a process. The Worker with the model takes about 600 MB of memory with `base`, more than the 512 MB that applications give each loaded Worker: set `limits.memory_mb` of the Worker Loader in `wrangler.jsonc` to 1024 for `base`, and to 1536 for `small` ([the memory limit](../../docs/reference/run-time-loading.md#the-memory-limit)). Cloudflare's 128 MB are too few.
 
 ## Requires
@@ -100,7 +119,7 @@ Writes down what is said in a recording or a video. People start it from the men
 - `@statewalker/fragment.ocr` (`./ranges`, `./background`): files lent to a Worker by ranges, and read in the background. `@statewalker/fragment.pdf-tools` (`./tools`): what commands that make new files share.
 - `onnxruntime-web` and `@ts-audio/*` (MIT), which run in the Workers alone.
 - A host with a Worker Loader: workerd, or CellB on Node, Bun and in the browser. The player needs none.
-- The model, among the files the application ships:
+- The model, among the files the application ships (none is needed with a speech service):
 
   ```sh
   node fragments/org.statewalker.transcripts/scripts/ship-speech.ts apps/my-app base   # tiny, base or small
@@ -122,7 +141,7 @@ An application includes it by listing `org.statewalker.transcripts` in its `Appl
 
 ## Architecture
 
-`src/containers/` reads the files, `src/sound.ts` makes pieces of their sound, `src/hearing.ts` and `src/whisper.ts` hear them, `src/written.ts` writes the texts. `src/listening.ts` gives a recording as a document; the job for those that wait is the one of `org.statewalker.ocr` (`./background`). `scripts/build-workers.mjs` makes the two Workers of `src/sound-worker.ts` and `src/speech-worker.ts`; run it after a change of what they use.
+`src/containers/` reads the files, `src/sound.ts` makes pieces of their sound, `src/hearing.ts` and `src/whisper.ts` hear them, `src/written.ts` writes the texts. `src/listening.ts` gives a recording as a document; the job for those that wait is the one of `org.statewalker.ocr` (`./background`). `src/service.ts` asks a speech service in place of the Worker with the model, and `src/way.ts` reads which one the owner chose. `scripts/build-workers.mjs` makes the two Workers of `src/sound-worker.ts` and `src/speech-worker.ts`; run it after a change of what they use.
 
 The player (`client/`) is the browser's own `<video>`, in a frame of the page's origin (`src/assets/player.html`). The frame has a ServiceWorker (`src/assets/player-worker.js`), which answers the ranges that the browser asks for. It asks the page for each, and the page reads it as its member, with `content.range` of the client context. So no address holds anything of the session, and it is the same on a server and in the browser host, where no server has the file.
 
@@ -131,6 +150,7 @@ The player (`client/`) is the browser's own `<video>`, in a frame of the page's 
 - `tests/sound.test.ts`: the sound of each kind of file, cuts in the pauses, silence left out, damaged files.
 - `tests/hearing.test.ts`: the rules for the model's tokens and times, and the texts and subtitles written of them.
 - `tests/app.test.ts`: recordings transcribed, and read as documents, on a test application with the smallest model; a Worker that ends in the middle, or always; a person's recording heard before those that wait. The model is downloaded once; `SPEECH_MODELS=<folder>` takes it from there. Inside workerd, where a test has no shipped files, only the application without a model is tried.
+- `tests/service.test.ts`: a stand-in for a speech service on this machine: what is sent and how, answers with and without times, refusals, a limit in the middle of a recording, the key in the vault alone, and nothing sent for the search unless the owner says so.
 - `tests/player.test.tsx`: the player's text in a page without media: the phrase at a time and the one a search found, the keys, what is asked of the host, and a file loaded whole where no ServiceWorker runs.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`: the contract stands alone, and every text is translated.
 - The kitchen sink's scenario transcribes a recording on its hosts, and finds a word said in another by the search, when the model is shipped (`pnpm speech`). Its page then plays that recording from a phrase.

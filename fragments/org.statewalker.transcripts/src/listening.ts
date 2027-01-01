@@ -10,7 +10,9 @@ import { blocksToMarkdown, documentOf, Unreadable } from "@statewalker/system.fi
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID } from "./api.js";
 import { LIMITS } from "./limits.js";
+import { ServiceRefused } from "./service.js";
 import { Listener, Listening } from "./tokens.js";
+import { keyed, serviceFor } from "./way.js";
 import { sectionsOf } from "./written.js";
 
 /** The endings of the files that hold sound. */
@@ -46,7 +48,17 @@ export const background = (ws: Workspace): Background => {
       const t = await ws.require(L10n).translator(ID);
       return t("listen", "Listen to recordings, for the search");
     },
-    read: (key, content, size) => lending(content, size, (file) => server.listen(key, file)),
+    async read(key, content, size) {
+      let by = await serviceFor(ws, "search");
+      try {
+        by &&= await keyed(ws, by);
+      } catch (e) {
+        // the vault is not open: they wait until its owner comes
+        if (e instanceof ServiceRefused) return "away";
+        throw e;
+      }
+      return lending(content, size, (file) => server.listen(key, file, undefined, by));
+    },
   };
 };
 

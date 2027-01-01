@@ -106,6 +106,12 @@ test("one that is not written down yet is on request", async () => {
   expect(screen.getByText("What is said is being written down: 0 %")).toBeTruthy();
 });
 
+test("it says where the sound goes when a service hears it", async () => {
+  player({ state: "unheard", share: 0, text: "", from: 0, phrases: [], to: "api.openai.com" });
+  await screen.findByRole("button", { name: "Write It Down Now" });
+  expect(screen.getByText("The sound is sent to api.openai.com for that.")).toBeTruthy();
+});
+
 test("without a ServiceWorker the file is loaded whole, part by part, unless it is too large", async () => {
   const bytes = new Uint8Array(9 * 1024 * 1024).fill(7);
   let blob: Blob | undefined;

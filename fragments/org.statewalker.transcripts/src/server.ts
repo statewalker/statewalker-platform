@@ -17,15 +17,15 @@ import type { Cursor } from "./containers/track.js";
 import type { Phrase } from "./hearing.js";
 import { ListenFlow, TranscribeFlow, type TranscribeParams } from "./job.js";
 import { LIMITS, type Limits, type Manifest } from "./limits.js";
-import type {
-  Found,
-  Heard,
-  ListenerApi,
-  Sound,
-  State,
-  TranscriberApi,
-  TranscriptJobsApi,
-} from "./tokens.js";
+import {
+  byService,
+  PASSING,
+  type Service,
+  ServiceRefused,
+  serviceEar,
+  serviceName,
+} from "./service.js";
+import type { Found, ServerApi, Sound, State } from "./tokens.js";
 import { afterPeople, ear, forPerson, inTurn, personWaits, sounds } from "./workers.js";
 
 /** The version of what is kept: raised when recordings would be heard otherwise. */
@@ -76,8 +76,15 @@ function modelOf(shipped: ShippedFiles): Promise<Manifest | undefined> {
   return model;
 }
 
+/** Who hears, by name: the service `by`, else the model the application ships; undefined where nobody
+ * does. */
+async function hearerOf({ loader, shipped, jobs }: Ctx, by: string | undefined) {
+  if (!loader || !jobs) return undefined;
+  return by ?? (shipped && (await modelOf(shipped))?.model);
+}
+
 /** The recording's row, made when it is new. */
-function rowOf(sql: Sql, { hash, language = "" }: Sound, { model }: Manifest) {
+function rowOf(sql: Sql, { hash, language = "" }: Sound, model: string) {
   const key = [hash, model, language, VERSION].join(":");
   if (!sql("SELECT 1 FROM sound WHERE key = ?", key).length) {
     sql("INSERT INTO sound (key, language) VALUES (?, ?)", key, language || null);
@@ -106,25 +113,26 @@ function rowOf(sql: Sql, { hash, language = "" }: Sound, { model }: Manifest) {
   return { key, row };
 }
 
-/** What there is of the recording `hash`, in each language it was asked for. */
-function rowsOf(sql: Sql, hash: string, { model }: Manifest) {
-  const start = `${hash}:${model}:`;
-  return sql("SELECT * FROM sound WHERE substr(key, 1, ?) = ?", start.length, start)
-    .map((its) => ({ ...its, key: String(its.key) }) as { key: string } & typeof its)
-    .filter(({ key }) => key.endsWith(`:${VERSION}`));
+/** What there is of the recording `hash`, in each language it was asked for: heard by our own model as
+ * it is shipped now, or by a service, whichever hears the next ones. */
+function rowsOf(sql: Sql, hash: string, own: string | undefined) {
+  const start = `${hash}:`;
+  return sql("SELECT * FROM sound WHERE substr(key, 1, ?) = ?", start.length, start).flatMap(
+    (its) => {
+      const [, model = "", language = "", version] = String(its.key).split(":");
+      if (version !== `${VERSION}` || !(model === own || byService(model))) return [];
+      return [{ ...its, key: String(its.key), chosen: !!language } as Row];
+    },
+  );
 }
+type Row = ReturnType<Sql>[number] & { key: string; chosen: boolean };
 /** The text of the recording `hash` that is read as a document: the one a person chose the language
  * of before the one whose language was found, as both may be there. */
-function heardOf(sql: Sql, hash: string, manifest: Manifest) {
-  const start = `${hash}:${manifest.model}:`;
-  return rowsOf(sql, hash, manifest)
+const heardOf = (sql: Sql, hash: string, own: string | undefined) =>
+  rowsOf(sql, hash, own)
     .filter(({ done }) => done)
-    .sort(
-      (a, b) =>
-        Number(a.key.startsWith(`${start}:`)) - Number(b.key.startsWith(`${start}:`)) ||
-        Number(b.used) - Number(a.used),
-    )[0];
-}
+    .sort((a, b) => Number(b.chosen) - Number(a.chosen) || Number(b.used) - Number(a.used))[0];
+const ownOf = async ({ shipped }: Ctx) => shipped && (await modelOf(shipped))?.model;
 /** How far it is heard, in hundredths. */
 const hundredths = ({ state }: { state: State }) => Math.round(100 * state.share);
 const phrasesAt = (sql: Sql, key: string) =>
@@ -144,13 +152,18 @@ async function hearPart(
   sound: Sound,
   lent: LentFile,
   given: Partial<Limits>,
+  service: Service | undefined,
   behind = false,
 ): Promise<State> {
-  const model = loader && shipped ? await modelOf(shipped) : undefined;
-  if (!loader || !shipped || !model) throw new Error("This application ships no speech model");
+  const model = shipped && !service ? await modelOf(shipped) : undefined;
+  if (!loader || !(service || model)) throw new Error("This application ships no speech model");
   const limits = { ...LIMITS, ...given };
   const sql = tables(storage);
-  const { key, row } = rowOf(sql, sound, model);
+  const { key, row } = rowOf(
+    sql,
+    sound,
+    service ? serviceName(service) : (model as Manifest).model,
+  );
   const over = (trouble?: State["trouble"]) =>
     sql(
       "UPDATE sound SET done = 1, share = 1, place = NULL, trouble = ? WHERE key = ?",
@@ -162,7 +175,7 @@ async function hearPart(
     if (state.done) return;
     const until = Date.now() + limits.share;
     let { language } = state;
-    let its: Awaited<ReturnType<typeof ear>> | undefined;
+    let its: (Pick<Awaited<ReturnType<typeof ear>>, "ends" | "close"> & Hearing) | undefined;
     /** Whether all of it was heard, and not only this share. */
     let whole = true;
     try {
@@ -173,9 +186,11 @@ async function hearPart(
           whole = false;
           return false;
         }
-        let heard: Heard | undefined;
+        let heard: Awaited<ReturnType<Hearing["hear"]>> | undefined;
         if (body.length) {
-          its ??= await ear({ loader, shipped }, model, limits);
+          its ??= service
+            ? serviceEar(service, limits.speech)
+            : await ear({ loader, shipped: shipped as ShippedFiles }, model as Manifest, limits);
           heard = await its.hear(body, language);
           // the first words tell the language of all
           if (heard.phrases.length) language ??= heard.language;
@@ -214,11 +229,19 @@ async function hearPart(
   return row().state;
 }
 
+/** Our model, or a service. */
+interface Hearing {
+  hear(
+    samples: Uint8Array,
+    language: string | undefined,
+  ): Promise<{ language?: string; phrases: Phrase[] }>;
+}
+
 const methods = {
-  /** How far a recording is heard; undefined where none can be. */
-  async look({ loader, shipped, jobs, storage }: Ctx, sound: Sound) {
-    const model = loader && shipped && jobs ? await modelOf(shipped) : undefined;
-    return model && rowOf(tables(storage), sound, model).row().state;
+  /** How far a recording is heard; undefined where none can be. `by`: the service that hears. */
+  async look(ctx: Ctx, sound: Sound, by?: string) {
+    const hearer = await hearerOf(ctx, by);
+    return hearer ? rowOf(tables(ctx.storage), sound, hearer).row().state : undefined;
   },
 
   async start({ jobs }: Ctx, title: string, params: TranscribeParams) {
@@ -227,31 +250,48 @@ const methods = {
   },
 
   /** Hears a part of the recording for a person. */
-  hear: (ctx: Ctx, sound: Sound, lent: LentFile, given: Partial<Limits> = {}) =>
-    forPerson(() => hearPart(ctx, sound, lent, given)),
+  async hear(
+    ctx: Ctx,
+    sound: Sound,
+    lent: LentFile,
+    given: Partial<Limits> = {},
+    service?: Service,
+  ): Promise<State> {
+    try {
+      return await forPerson(() => hearPart(ctx, sound, lent, given, service));
+    } catch (e) {
+      if (!(e instanceof ServiceRefused) || !service) throw e;
+      // what was heard is kept: it goes on from there
+      const { row } = rowOf(tables(ctx.storage), sound, serviceName(service));
+      return { ...row().state, refused: e.refused };
+    }
+  },
 
   /** What was said in it, as far as it is heard. */
-  async text({ shipped, storage }: Ctx, sound: Sound) {
-    const model = shipped && (await modelOf(shipped));
-    if (!model) return [];
-    const sql = tables(storage);
-    const { key } = rowOf(sql, sound, model);
+  async text(ctx: Ctx, sound: Sound, by?: string) {
+    const hearer = by ?? (await ownOf(ctx));
+    if (!hearer) return [];
+    const sql = tables(ctx.storage);
+    const { key } = rowOf(sql, sound, hearer);
     return phrasesAt(sql, key);
   },
 
   // ---- recordings as documents ----
 
-  async find({ loader, shipped, jobs, storage, state }: Ctx, uri: string, hash: string) {
-    const model = loader && shipped && jobs ? await modelOf(shipped) : undefined;
-    if (!model) return undefined;
+  async find(ctx: Ctx, uri: string, hash: string, by?: string) {
+    const { storage, state } = ctx;
+    const hearer = await hearerOf(ctx, by);
     const sql = tables(storage);
+    const own = await ownOf(ctx);
+    // one that somebody had heard is read, though none is heard for the search
+    if (!hearer && !heardOf(sql, hash, own)) return undefined;
     // the file as it was before is there no more
     if (sql("SELECT 1 FROM address WHERE uri = ? AND hash <> ?", uri, hash).length) {
       sql("DELETE FROM address WHERE uri = ? AND hash <> ?", uri, hash);
       tidy(sql);
     }
     sql("INSERT OR IGNORE INTO address (uri, hash) VALUES (?, ?)", uri, hash);
-    const heard = heardOf(sql, hash, model);
+    const heard = heardOf(sql, hash, own);
     if (heard) {
       // known already, from `transcribe` or from a copy: nobody has to be told
       sql("INSERT OR IGNORE INTO wanted (hash, told, given) VALUES (?, 1, ?)", hash, heard.key);
@@ -270,18 +310,19 @@ const methods = {
   },
 
   async phrases(
-    { loader, shipped, jobs, storage }: Ctx,
+    ctx: Ctx,
     hash: string,
     known?: { text: string; count: number },
+    by?: string,
   ): Promise<Phrases | undefined> {
-    const model = loader && shipped && jobs ? await modelOf(shipped) : undefined;
-    if (!model) return undefined;
-    const sql = tables(storage);
+    if (!(await hearerOf(ctx, by))) return undefined;
+    const sql = tables(ctx.storage);
+    const own = await ownOf(ctx);
     const wanted = sql("SELECT told, failed FROM wanted WHERE hash = ?", hash)[0];
-    const heard = heardOf(sql, hash, model);
+    const heard = heardOf(sql, hash, own);
     // the one furthest on, while none is heard to its end
     const its =
-      heard ?? rowsOf(sql, hash, model).sort((a, b) => Number(b.share) - Number(a.share))[0];
+      heard ?? rowsOf(sql, hash, own).sort((a, b) => Number(b.share) - Number(a.share))[0];
     const share = heard ? 1 : Number(its?.share ?? 0);
     const state = heard
       ? heard.trouble && heard.trouble !== "too-long"
@@ -301,10 +342,10 @@ const methods = {
     return { state, share, text, from, phrases: all.slice(from) };
   },
 
-  async changed({ shipped, storage, state }: Ctx, hash: string) {
-    const model = shipped && (await modelOf(shipped));
+  async changed(ctx: Ctx, hash: string) {
+    const { storage, state } = ctx;
     const sql = tables(storage);
-    const heard = model && heardOf(sql, hash, model);
+    const heard = heardOf(sql, hash, await ownOf(ctx));
     if (!heard) return null;
     sql(
       "UPDATE wanted SET told = 0, failed = 0 WHERE hash = ? AND given IS NOT ?",
@@ -328,23 +369,28 @@ const methods = {
 
   /** The recording whose turn it is: one that is heard and not told of first. What is left is in
    * hundredths of a recording. */
-  async turn({ shipped, storage, state }: Ctx): Promise<Turn | null> {
-    const model = shipped && (await modelOf(shipped));
+  async turn(ctx: Ctx, by?: string): Promise<Turn | null> {
+    const { storage, state } = ctx;
+    const hearer = await hearerOf(ctx, by);
+    const own = await ownOf(ctx);
     const sql = tables(storage);
-    const all = model
-      ? sql("SELECT hash FROM wanted WHERE told = 0 ORDER BY later, rowid").map(({ hash }) => ({
-          hash: String(hash),
-          read: !!heardOf(sql, String(hash), model),
-        }))
-      : [];
+    const all = sql("SELECT hash FROM wanted WHERE told = 0 ORDER BY later, rowid")
+      .map(({ hash }) => ({
+        hash: String(hash),
+        read: !!heardOf(sql, String(hash), own),
+      }))
+      .filter(({ read }) => read || hearer);
     const its = all.find(({ read }) => read) ?? all[0];
-    if (!its || !model) {
+    if (!its) {
       state.delete("job");
       return null;
     }
     const left = all
       .filter(({ read }) => !read)
-      .reduce((sum, { hash }) => sum + 100 - hundredths(rowOf(sql, { hash }, model).row()), 0);
+      .reduce(
+        (sum, { hash }) => sum + 100 - hundredths(rowOf(sql, { hash }, hearer as string).row()),
+        0,
+      );
     return {
       key: `${its.hash}:`,
       uris: sql("SELECT uri FROM address WHERE hash = ? ORDER BY uri", its.hash).map((r) =>
@@ -360,19 +406,25 @@ const methods = {
     key: string,
     lent: LentFile,
     limits: Partial<Limits> = {},
+    service?: Service,
   ): Promise<number | "away"> {
     if (!(await afterPeople())) return 0;
-    const model = ctx.shipped && (await modelOf(ctx.shipped));
-    if (!model) return 0;
+    const hearer = await hearerOf(ctx, service && serviceName(service));
+    if (!hearer) return 0;
     const hash = hashIn(key);
     const sql = tables(ctx.storage);
-    const { row } = rowOf(sql, { hash }, model);
+    const { row } = rowOf(sql, { hash }, hearer);
     const before = hundredths(row());
     try {
-      await hearPart(ctx, { hash }, lent, limits, true);
+      await hearPart(ctx, { hash }, lent, limits, service, true);
       sql("UPDATE wanted SET failed = 0, later = 0 WHERE hash = ?", hash);
     } catch (e) {
       if (e instanceof StorageFailed) return "away";
+      if (e instanceof ServiceRefused && [...PASSING, "key"].includes(e.refused.why)) {
+        // nothing is wrong with the recording: all wait
+        console.warn(`org.statewalker.transcripts: the speech service refused: ${e.message}`);
+        return "away";
+      }
       // the others go first; after a few times this host does without it
       sql("UPDATE wanted SET failed = failed + 1, later = later + 1 WHERE hash = ?", hash);
       sql("UPDATE wanted SET told = 1 WHERE hash = ? AND failed >= ?", hash, TRIES);
@@ -382,11 +434,10 @@ const methods = {
   },
 
   /** What reads the recording `key` was told of its text. */
-  async told({ shipped, storage }: Ctx, key: string): Promise<null> {
-    const model = shipped && (await modelOf(shipped));
-    const sql = tables(storage);
+  async told(ctx: Ctx, key: string): Promise<null> {
+    const sql = tables(ctx.storage);
     const hash = hashIn(key);
-    const given = model ? heardOf(sql, hash, model)?.key : undefined;
+    const given = heardOf(sql, hash, await ownOf(ctx))?.key;
     sql("UPDATE wanted SET told = 1, given = ? WHERE hash = ?", given ?? null, hash);
     return null;
   },
@@ -404,10 +455,7 @@ const methods = {
     tidy(sql);
     return null;
   },
-} satisfies ServerOf<
-  TranscriberApi & TranscriptJobsApi & Omit<ListenerApi, "start"> & { begin: ListenerApi["start"] },
-  typeof state
->;
+} satisfies ServerOf<ServerApi, typeof state>;
 
 /** Its Workflows' names are their identity on the hosts and in the jobs that store them. */
 export const server = defineServer(methods, {

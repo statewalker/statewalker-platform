@@ -17,6 +17,12 @@ test("its commands are under its id, in a contract that stands alone; agents and
   expect(api.ReadPhrases.id).toBe(`${api.ID}/read-phrases`);
   // the player's: others have read-document
   expect(api.ReadPhrases.expose).toBeUndefined();
+  for (const its of [api.SetServiceKey, api.ForgetServiceKey]) {
+    expect(its.id.startsWith(`${api.ID}/`)).toBe(true);
+    expect(its.access).toBe("admin");
+    // no agent gives or takes the owner's key
+    expect(its.expose).toBeUndefined();
+  }
   expect(contractProblems(api)).toEqual([]);
 });
 

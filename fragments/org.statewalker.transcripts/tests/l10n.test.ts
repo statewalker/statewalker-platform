@@ -17,7 +17,9 @@ const KEYS = [
   ...new Set([
     ...asked,
     ...Object.values(api).flatMap((its) =>
-      typeof its === "object" ? Object.keys(its.errors ?? {}).map((code) => `error.${code}`) : [],
+      typeof its === "object" && "errors" in its
+        ? Object.keys(its.errors ?? {}).map((code) => `error.${code}`)
+        : [],
     ),
     // asked by what org.statewalker.pdf-tools lends
     "cancel",
@@ -27,6 +29,14 @@ const KEYS = [
     "trouble.no-sound",
     "trouble.unknown-sound",
     ...Object.keys(LABELS),
+    ...["key", "limit", "locked", "refused", "unreachable"].map((why) => `refused.${why}`),
+    "views.service-key",
+    "settingsGroups.org.statewalker.transcripts/speech.title",
+    "settingsGroups.org.statewalker.transcripts/speech.description",
+    ...["", "openai", "cloudflare"].map((its) => `settings.service.choices.${its}`),
+    ...["service", "service-address", "service-account", "service-model", "service-search"].flatMap(
+      (its) => [`settings.${its}.title`, `settings.${its}.description`],
+    ),
     "settings.listen.title",
     "settings.listen.description",
     "help.transcripts.title",

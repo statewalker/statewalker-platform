@@ -12,7 +12,7 @@ export const transcriptsHelp: HelpContribution = {
       title: "Write down what is said in a recording",
       text: `The menu of a recording or a video in the explorer has **Transcribe…**. It writes what is said as a new file beside it: a text with the times, or subtitles for a video player (SRT) or a web page (WebVTT). The recording stays as it is.
 
-It is done on this application's own host, and the recording is sent to nobody. It takes about half the time the recording lasts. You can go on working, and are told when the text is there. The Activity panel shows how far it is, and can cancel it.
+It is done on this application's own host, and the recording is sent to nobody, unless the workspace's owner chose a speech service in the settings: then the dialog says where the sound goes. It takes about half the time the recording lasts. You can go on working, and are told when the text is there. The Activity panel shows how far it is, and can cancel it.
 
 Open a recording or a video to play it. What is said stands under it, and what you hear is marked. A click on another phrase plays from there. With the keyboard, the arrows go through the text and Enter plays.
 
