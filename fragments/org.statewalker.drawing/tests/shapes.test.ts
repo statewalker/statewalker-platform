@@ -150,6 +150,17 @@ describe("a file of shapes", () => {
     expect(total).toBe(2);
   });
 
+  it("writes nothing over what a program outside writes meanwhile", async () => {
+    const { run, ...its } = await application();
+    await its.write(FIELDS, MAP);
+    await run.readDrawing({ file: MAP });
+    await its.behind(MAP, FIELDS.replace("wheat", "barley"), true);
+    await run.editDrawing({ file: MAP, steps: [{ do: "remove", ids: ["3"] }] });
+    const now = await its.read(MAP);
+    expect(now).toContain("barley");
+    expect(JSON.parse(now).features).toHaveLength(3);
+  });
+
   it("says what such a file can't hold, and where it can't be read", async () => {
     const { run, ...its } = await application();
     await its.write(FIELDS, MAP);
@@ -167,6 +178,17 @@ describe("a file of shapes", () => {
       code: "unreadable",
       data: { file: "map.geojson", line: 2 },
     });
+    // JSON has words for numbers that are none, and for some that no map has
+    for (const far of ["[1e999,0]", "[0,-1e999]", "[1e300,0]"]) {
+      const point = (at: string) =>
+        `{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":${at}}}`;
+      const all = `{"type":"FeatureCollection","features":[\n${point("[0,0]")},\n${point(far)}]}`;
+      await its.write(all, MAP);
+      await expect(run.readDrawing({ file: MAP })).rejects.toMatchObject({
+        code: "unreadable",
+        data: { line: 3 },
+      });
+    }
   });
 
   it("is made anew, and makes room for places far from each other", async () => {
@@ -231,6 +253,14 @@ describe("a file of shapes", () => {
       }),
     );
     await its.write(file(...many), MAP);
+    await its.failing(MAP);
+    await expect(run.readDrawing({ file: MAP })).rejects.toMatchObject({ code: "reading" });
+    await expect(run.readDrawing({ file: MAP })).rejects.toMatchObject({
+      code: "unreadable",
+      data: { reason: "fetch failed" },
+    });
+    // the storage failed, and not the file: it is read again a while later
+    await new Promise((over) => setTimeout(over, 5100));
     const first = await run.readDrawing({ file: MAP, rows: 1 }).catch((e) => e);
     expect(first).toMatchObject({ code: "reading", data: { file: "map.geojson" } });
     const total = () =>

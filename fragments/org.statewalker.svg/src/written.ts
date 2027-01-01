@@ -328,6 +328,13 @@ const PLACED: Record<string, readonly [string, string]> = {
   circle: ["cx", "cy"],
   ellipse: ["cx", "cy"],
 };
+/** What says the form of one element and nothing of another. */
+const FORM = [
+  ...["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"],
+  ...["x1", "y1", "x2", "y2", "points", "d", "pathLength"],
+];
+/** The element of an object that became one of another kind. */
+const ELEMENT: Record<string, string> = { rectangle: "rect", ellipse: "ellipse", path: "path" };
 const inLines = (part: Part) => part.children.some((c) => attribute(c, "x") ?? attribute(c, "y"));
 
 /** What of an element differs, as changes of its text. */
@@ -341,6 +348,9 @@ function differences(file: File, part: Part, was: FormatObject, now: FormatObjec
   const size = { w: Number(p.w ?? 0), h: Number(p.h ?? 0) };
   let aside = 0;
   let placed = !sameMatrix(was.m, now.m);
+  /** It is another element from now on, such as a shape that was cut, and one again that was: what
+   * it had as the one it was says nothing any more. */
+  const other = now.kind === was.kind ? undefined : ELEMENT[now.kind];
   const wrapped = attribute(part, DATA) !== undefined && !isPlain(now);
   if (wrapped) {
     const data = dataOf(now);
@@ -348,15 +358,33 @@ function differences(file: File, part: Part, was: FormatObject, now: FormatObjec
     changes[DATA] = data;
     if (part.inside && text.slice(...part.inside) !== inner)
       edits.push({ at: part.inside, to: inner });
+  } else if (other) {
+    Object.assign(paints, paint(part, was, now));
+    placed = true;
+    name = other;
+    for (const own of FORM) if (attribute(part, own) !== undefined) changes[own] = undefined;
+    if (now.kind === "rectangle")
+      Object.assign(changes, {
+        width: written(size.w),
+        height: written(size.h),
+        ...(p.r ? { rx: written(Number(p.r)) } : {}),
+      });
+    else if (now.kind === "ellipse")
+      Object.assign(changes, { rx: written(size.w / 2), ry: written(size.h / 2) });
+    else {
+      const pieces = p.pieces as Piece[];
+      changes.d = pathOf(pieces);
+      if (pieces.length > 1) paints["fill-rule"] = "evenodd";
+    }
   } else if (isPlain(now)) {
     Object.assign(paints, paint(part, was, now));
-    const other = !sameJson(was.props, p);
-    if (now.kind === "rectangle" && other) {
+    const differs = !sameJson(was.props, p);
+    if (now.kind === "rectangle" && differs) {
       if (was.props.w !== p.w) changes.width = written(size.w);
       if (was.props.h !== p.h) changes.height = written(size.h);
       if ((was.props.r ?? 0) !== (p.r ?? 0))
         Object.assign(changes, { rx: p.r ? written(Number(p.r)) : undefined, ry: undefined });
-    } else if (now.kind === "ellipse" && other) {
+    } else if (now.kind === "ellipse" && differs) {
       placed = true;
       if (name === "circle" && near(size.w, size.h, 1e-9)) changes.r = written(size.w / 2);
       else {
@@ -364,7 +392,7 @@ function differences(file: File, part: Part, was: FormatObject, now: FormatObjec
         name = "ellipse";
         Object.assign(changes, { rx: written(size.w / 2), ry: written(size.h / 2) });
       }
-    } else if (now.kind === "path" && other) {
+    } else if (now.kind === "path" && differs) {
       const pieces = p.pieces as Piece[];
       const [one] = pieces;
       const straight = pieces.length === 1 && !one?.points.some((a) => a.in || a.out);
@@ -402,7 +430,7 @@ function differences(file: File, part: Part, was: FormatObject, now: FormatObjec
       }
       aside = align * Math.max(0, ...lines.map((line) => draft.widthOf(line, letters, weight)));
       size.h = upTo(letters, lead);
-      placed ||= other;
+      placed ||= differs;
     }
   }
   if (placed && !file.its.fixed.has(now.id)) {
@@ -422,10 +450,13 @@ function differences(file: File, part: Part, was: FormatObject, now: FormatObjec
         [names[0], x + dx],
         [names[1], y + dy],
       ] as const)
-        if (!near(number(part, own) ?? Number.NaN, value, 5e-4)) changes[own] = written(value);
+        if (other || !near(number(part, own) ?? Number.NaN, value, 5e-4))
+          changes[own] = written(value);
     } else {
+      // another one has no place of its own beside its transform
+      const from = other === "ellipse" ? shift(-size.w / 2, -size.h / 2) : shift(0, 0);
       const [, , , , ox, oy] =
-        wrapped || part.name === "g" ? shift(0, 0) : offsetOf(part, size, aside);
+        wrapped || other || part.name === "g" ? from : offsetOf(part, size, aside);
       changes.transform = writeTransform(times(now.m, shift(-ox, -oy)));
     }
   }
@@ -466,10 +497,16 @@ export function writeObjects(
 ): { text: string; known: string } {
   const file = new File(text, known, draft);
   arrange(file, objects);
-  // a text that got a width of its own, or lost it, is another element
+  // a text that got a width of its own, or lost it, is another element; so is a line of ours that
+  // became an object that SVG has words for
   const others = objects.flatMap((now): Edit[] => {
     const part = file.byId.get(now.id);
-    if (!part || now.kind !== "text" || (part.name === "text") === isPlain(now)) return [];
+    if (!part) return [];
+    const same =
+      now.kind === "text"
+        ? (part.name === "text") === isPlain(now)
+        : attribute(part, DATA) === undefined || !isPlain(now);
+    if (same) return [];
     return [{ at: part.at, to: fresh(now, file.prefix, draft) }];
   });
   if (others.length) {

@@ -2,7 +2,7 @@
 
 import { generateKeyBetween } from "fractional-indexing";
 import type { DrawnPart } from "../api.js";
-import { type Matrix, SAME, times } from "./matrix.js";
+import { type Box, type Matrix, SAME, times } from "./matrix.js";
 
 export interface Style {
   fill?: string;
@@ -45,6 +45,9 @@ export function newId(): string {
   return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
 }
 
+/** In so many others an object is at the most. */
+const DEEPEST = 500;
+
 const inOrder = (a: Node, b: Node) =>
   a.order < b.order ? -1 : a.order > b.order ? 1 : a.id < b.id ? -1 : 1;
 
@@ -53,6 +56,8 @@ export class Scene {
   /** Those in each parent, and in their order once somebody asked. */
   #in = new Map<string | null, Set<string>>();
   #sorted = new Map<string | null, Node[]>();
+  /** Where those are that arrows follow (kinds.ts), until something changes. */
+  readonly boxes = new Map<string, Box | undefined>();
   /** The kinds that other fragments add, which an object may be made of here. */
   others: ReadonlySet<string> = new Set();
   /** What changes now, by id. */
@@ -167,6 +172,7 @@ export class Scene {
   }
 
   #set(node: Node): void {
+    this.boxes.clear();
     const was = this.nodes.get(node.id);
     this.nodes.set(node.id, node);
     if (was && was.parent !== node.parent) {
@@ -184,27 +190,31 @@ export class Scene {
     else this.#sorted.delete(node.parent);
   }
   #drop(node: Node): void {
+    this.boxes.clear();
     this.nodes.delete(node.id);
     this.#in.get(node.parent)?.delete(node.id);
     this.#sorted.delete(node.parent);
   }
 
-  /** What a file written elsewhere may say: an object in one that is not there, or two in each other.
-   * Such ones are shown at the top. */
+  /** What a file written elsewhere may say: an object in one that is not there, two in each other, or
+   * more in each other than can be worked through. Such ones are shown at the top. */
   #mend(): void {
-    const sound = new Set<string>();
+    /** In how many others each is. */
+    const deep = new Map<string, number>();
     for (const node of this.nodes.values()) {
-      const way = new Set<string>();
-      for (let n: Node | undefined = node; n && !sound.has(n.id); ) {
-        way.add(n.id);
-        const parent: Node | undefined = this.get(n.parent);
-        if (n.parent !== null && (!parent || way.has(parent.id))) {
-          this.#set({ ...n, parent: null });
-          break;
-        }
-        n = parent;
+      const way = new Map<string, Node>();
+      let n: Node | undefined = node;
+      while (n && !deep.has(n.id) && !way.has(n.id)) {
+        way.set(n.id, n);
+        n = this.get(n.parent);
       }
-      for (const id of way) sound.add(id);
+      // one of a ring, or the last before one that is not there, begins anew
+      let depth = n && !way.has(n.id) ? (deep.get(n.id) as number) + 1 : 0;
+      for (const own of [...way.values()].reverse()) {
+        if (depth > DEEPEST) depth = 0;
+        if (!depth && own.parent !== null) this.#set({ ...own, parent: null });
+        deep.set(own.id, depth++);
+      }
     }
   }
 }

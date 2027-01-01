@@ -7,7 +7,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, defineFragment, command as runs, withServer } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import filesRuntime from "@statewalker/system.files";
-import { Move, Picture, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { FileContent, Move, Picture, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -42,6 +42,21 @@ const Pictured = command("pictured", {
   input: { uri: s.string() },
   output: s.string(),
 });
+const Behind = command("behind", {
+  title: "Writes as a program outside does, which tells nobody",
+  access: "write",
+  input: {
+    file: s.string(),
+    text: s.string(),
+    /** While the file is written here next, and not at once. */
+    meanwhile: s.optional(s.boolean()),
+  },
+});
+const Failing = command("failing", {
+  title: "The storage fails once, while the file is read",
+  access: "write",
+  input: { file: s.string() },
+});
 const Told = command("told", {
   title: "The tiles told of since it was asked last",
   access: "read",
@@ -70,6 +85,25 @@ export async function application(data = "", more: ReturnType<typeof defineFragm
         Pictured,
         async ({ workspace }, { uri }) => (await workspace.resource(uri).view(Picture).open()).body,
       ),
+      runs(Behind, async ({ workspace }, { file, text, meanwhile }) => {
+        const { files, path } = workspace.resource(file).require(FileContent);
+        const { write } = files;
+        const theirs = () => write.call(files, path, [new TextEncoder().encode(text)]);
+        if (!meanwhile) return theirs();
+        files.write = async (...args) => {
+          files.write = write;
+          await write.apply(files, args);
+          await theirs();
+        };
+      }),
+      runs(Failing, async ({ workspace }, { file }) => {
+        const { files } = workspace.resource(file).require(FileContent);
+        const { read } = files;
+        files.read = () => {
+          files.read = read;
+          throw new Error("fetch failed");
+        };
+      }),
       runs(Told, async () => {
         const all = told;
         told = [];
@@ -106,6 +140,9 @@ export async function application(data = "", more: ReturnType<typeof defineFragm
     write: (text: string, uri = PLAN) => app.run(WriteFile, { uri, text }),
     read: async (uri = PLAN) =>
       String(((await app.run(ReadFile, { uri })) as { text?: string }).text ?? ""),
+    behind: (file: string, text: string, meanwhile = false) =>
+      app.run(Behind, { file, text, meanwhile }),
+    failing: (file: string) => app.run(Failing, { file }),
     move: (from: string, to: string) => app.run(Move, { from, to }),
     /** Opens the drawing: where its tiles are. */
     tiles: async (file = PLAN) => String(await app.run(Address, { file })),

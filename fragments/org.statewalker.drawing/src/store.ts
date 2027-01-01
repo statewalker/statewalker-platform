@@ -207,6 +207,10 @@ export class Store {
         scene.delete(was.id);
       } else rows.push({ ...was, line: line++, filed: null });
     }
+    // one that can't be drawn is not taken over: it would be found here again and again
+    const next = new Scene(scene.values());
+    next.others = this.#kinds;
+    const dealt = changed ? deal(next) : this.#dealt;
     const { state } = this.ctx;
     for (const batch of batches(gone))
       this.#sql("DELETE FROM objects WHERE id IN (SELECT value FROM json_each(?))", batch);
@@ -214,10 +218,8 @@ export class Store {
     state.put("frame", frame);
     state.put("stamp", stamp);
     if (!changed) return this.#answer(0, []);
-    const next = new Scene(scene.values());
-    next.others = this.#kinds;
     this.unasked = [...scene.values()].filter(isOther).map(touched);
-    return this.#now(changed, next);
+    return this.#now(changed, next, dealt);
   }
 
   /** The same of a file of another format. An object that was here keeps its place, where its
@@ -435,10 +437,10 @@ export class Store {
   }
 
   /** The scene changed: deals it anew, and forgets the tiles that showed what differs. */
-  #now(changed: number, scene = this.#scene): Answer {
+  #now(changed: number, scene = this.#scene, dealt = deal(scene)): Answer {
     const before = this.#dealt;
     this.#scene = scene;
-    this.#dealt = deal(scene);
+    this.#dealt = dealt;
     this.ctx.state.put("rev", this.rev + 1);
     const names = this.#kept.drop(differing(before, this.#dealt));
     this.#kept.tell(this.rev, names);

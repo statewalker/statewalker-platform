@@ -92,11 +92,23 @@ export function cleaned(
   return outer;
 }
 
-/** `lines` as dashes: `dash` says how long one is, and the gap after it, in turn. */
-function dashed(lines: readonly Point[][], dash: readonly number[]): Point[][] {
-  // a dash of nothing would never end, and a million of them nobody sees
+/** So many dashes one object has at the most. */
+const DASHES = 20_000;
+/** `lines` as dashes: `dash` says how long one is, and the gap after it, in turn. `k`: pixels in a
+ * unit. */
+function dashed(lines: readonly Point[][], dash: readonly number[], k: number): Point[][] {
+  // dashes of less than a pixel nobody tells apart, and too many of them would take all the memory
   const long = dash.reduce((sum, d) => sum + d, 0);
-  if (!(long > 0.01) || dash.some((d) => !(d >= 0))) return [...lines];
+  if (!(long * k > 0.5) || dash.some((d) => !(d >= 0))) return [...lines];
+  const all = lines.reduce(
+    (sum, line) =>
+      line.reduce((sum, p, i) => {
+        const before = line[i - 1] ?? p;
+        return sum + Math.hypot(p.x - before.x, p.y - before.y);
+      }, sum),
+    0,
+  );
+  if (!((all / long) * dash.length < DASHES)) return [...lines];
   const out: Point[][] = [];
   for (const line of lines) {
     let [on, i] = [true, 0];
@@ -211,7 +223,7 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
   if (!lined(n)) return out;
   const width = style.width ?? 1;
   const open = rings.filter((r) => r.length > 1);
-  const lines = style.dash?.length ? dashed(open, style.dash) : open;
+  const lines = style.dash?.length ? dashed(open, style.dash, grow * k) : open;
   if (straight(m)) {
     out.push({ pass: "l", lines: lines.map(world), paint: { c, o, w: width * grow } });
     return out;

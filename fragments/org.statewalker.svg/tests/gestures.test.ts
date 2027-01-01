@@ -13,8 +13,8 @@ import type {
 } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
 import { activate } from "../client/client.js";
-import { readParts } from "../src/source.js";
 import type { DrawingEditorProps } from "../src/api.js";
+import { readParts } from "../src/source.js";
 
 const DRAWING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
   <rect id="air" width="400" height="260" fill="#dbeafe"/>

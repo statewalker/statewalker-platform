@@ -82,6 +82,26 @@ async function stampOf({ files, path }: Content) {
   return { stamp: `${stats.lastModified}-${stats.size}`, size: stats.size };
 }
 
+/** The text of a file as it is in its storage, and its stamp. What the resource keeps of it is older
+ * when somebody else wrote it, such as git: nobody may have told the workspace yet. */
+async function textOf(content: Content): Promise<{ text: string; stamp: string } | undefined> {
+  const { files, path } = content;
+  for (let tries = 0; ; tries++) {
+    const its = await stampOf(content);
+    if (!its) return undefined;
+    const decoder = new TextDecoder();
+    let text = "";
+    for await (const chunk of files.read(path)) text += decoder.decode(chunk, { stream: true });
+    text += decoder.decode();
+    // one that is written just now is read again; in the end the next call finds another stamp
+    if (tries > 2 || (await stampOf(content))?.stamp === its.stamp)
+      return { text, stamp: its.stamp };
+  }
+}
+/** Whether the file is as it was at `stamp`. */
+const isStill = async (content: Content, stamp: string) =>
+  (await stampOf(content))?.stamp === stamp;
+
 /** Said by an instance whose file is to be written. */
 export interface Unsaved {
   unsaved: string;
@@ -121,6 +141,9 @@ type Drawing = ReturnType<AdapterLink<typeof server>["instance"]>["server"];
 
 /** Files that are read while nobody waits for them, and how far that is, in percent. */
 const readings = new WeakMap<Workspace, Map<string, number>>();
+/** Why the storage did not give one: told for so long, in ms, then it is read again. */
+const TOLD = 5000;
+const failures = new WeakMap<Workspace, Map<string, { reason: string; until: number }>>();
 
 /** Gives a GeoJSON file to its instance, piece by piece. */
 async function readInto(
@@ -154,8 +177,14 @@ async function readInto(
   }
 }
 
-/** Writes what a GeoJSON file's instance has into it, beside it first: nobody finds half a file. */
-async function writeFrom(drawing: Drawing, content: Content, changed: () => void): Promise<void> {
+/** Writes what a GeoJSON file's instance has into it, beside it first: nobody finds half a file.
+ * False when somebody else wrote the file since `stamp`: that stays. */
+async function writeFrom(
+  drawing: Drawing,
+  content: Content,
+  stamp: string,
+  changed: () => void,
+): Promise<boolean> {
   const { files, path } = content;
   const partial = path.replace(/[^/]*$/, (name) => `.${name}.part`);
   const encoder = new TextEncoder();
@@ -171,10 +200,15 @@ async function writeFrom(drawing: Drawing, content: Content, changed: () => void
       }
     })(),
   );
+  if (!(await isStill(content, stamp))) {
+    await files.remove(partial);
+    return false;
+  }
   if (!(await files.move(partial, path))) throw new Error(`"${path}" can't be written`);
   changed();
   const its = await stampOf(content);
   if (its) await drawing.filed(edits, its.stamp);
+  return true;
 }
 
 /** What the name of a file that holds a drawing ends with; undefined for another file. */
@@ -182,16 +216,26 @@ const endingOf = (workspace: Workspace, file: string) =>
   [EXTENSION, SHAPES].find((ending) => file.toLowerCase().endsWith(ending)) ??
   formatOf(workspace, file)?.extension;
 
-/** Writes what changed into a file of another format. */
-async function patch(format: DrawingFormatApi, drawing: Drawing, content: Content): Promise<void> {
+/** Writes what changed into a file of another format; false as in `writeFrom`. */
+async function patch(
+  format: DrawingFormatApi,
+  drawing: Drawing,
+  content: Content,
+  stamp: string,
+): Promise<boolean> {
   const { objects, known, rev } = await drawing.objects();
-  const was = (await content.text()) ?? "";
-  const now = format.write(was, known, objects, draftOf(objects));
-  if (now.text !== was) await content.write(now.text);
+  const was = await textOf(content);
+  if (was?.stamp !== stamp) return false;
+  const now = format.write(was.text, known, objects, draftOf(objects));
+  if (now.text !== was.text) {
+    if (!(await isStill(content, stamp))) return false;
+    await content.write(now.text);
+  }
   const its = await stampOf(content);
   const read = format.read(now.text, help, now.known);
   if (its && "objects" in read)
     await drawing.patched(rev, its.stamp, read, await digestOf(now.text));
+  return true;
 }
 
 /** The drawings by their files, for whoever calls. */
@@ -228,10 +272,14 @@ function filed(f: AdapterLink<typeof server>) {
     readings.set(workspace, all);
     const done = all.get(key);
     if (done !== undefined) return failed("reading", { file: name, done });
+    const failure = failures.get(workspace)?.get(key);
+    if (failure && failure.until > Date.now())
+      return failed("unreadable", { file: name, line: 1, reason: failure.reason });
+    let { stamp } = its;
     let now = await drawing.at(its.stamp, others.kinds);
     if (!now && hasShapes(file)) {
       const told = async () => {
-        const now = await drawing.at(its.stamp);
+        const now = await drawing.at(stamp);
         if (now) workspace.publish(DrawingChanged, { file, rev: now.rev, slots: 1, tiles: [] });
       };
       if (its.size > WAITED) {
@@ -239,9 +287,11 @@ function filed(f: AdapterLink<typeof server>) {
         void readInto(drawing, content, file, its, (done) => all.set(key, done))
           .catch((e) => {
             console.error(`${ID}: a file was not read:`, e);
-            return drawing.wrong(its.stamp, { line: 1, reason: String(e?.message ?? e) });
+            // the storage failed, not the file: it is tried again
+            const all = failures.get(workspace) ?? new Map();
+            failures.set(workspace, all);
+            all.set(key, { reason: String(e?.message ?? e), until: Date.now() + TOLD });
           })
-          .catch(() => {})
           .then(async () => {
             all.delete(key);
             await told();
@@ -251,27 +301,30 @@ function filed(f: AdapterLink<typeof server>) {
       }
       await readInto(drawing, content, file, its);
       await told();
-      now = await drawing.at(its.stamp);
+      now = await drawing.at(stamp);
     }
     if (now?.problem) return failed("unreadable", { file: name, ...now.problem });
     if (!now) {
-      const text = (await content.text()) ?? "";
+      const read = await textOf(content);
+      if (!read) return failed("not-found", { file: name });
+      const { text } = read;
+      stamp = read.stamp;
       const format = formatOf(workspace, file);
       let problem: { line: number; reason: string } | undefined;
       if (format) {
         const digest = await digestOf(text);
         const read = format.read(text, help, await drawing.known(digest));
-        if ("objects" in read) await drawing.bring(file, read, its.stamp, digest);
+        if ("objects" in read) await drawing.bring(file, read, stamp, digest);
         else problem = read;
-      } else problem = await drawing.take(file, text, its.stamp);
+      } else problem = await drawing.take(file, text, stamp);
       if (problem) return failed("unreadable", { file: name, ...problem });
       now = await drawing.at(its.stamp, others.kinds);
     }
     if (now?.unasked) {
       await completed(drawing, file, now.unasked, false);
-      now = await drawing.at(its.stamp, others.kinds);
+      now = await drawing.at(stamp, others.kinds);
     }
-    return { drawing, content, key, now: now as Omit<Opened, "tiles" | "picture"> };
+    return { drawing, content, key, stamp, now: now as Omit<Opened, "tiles" | "picture"> };
   }
   type Open = Exclude<Awaited<ReturnType<typeof opened>>, NotOpened>;
 
@@ -290,7 +343,7 @@ function filed(f: AdapterLink<typeof server>) {
     own = true,
   ) => {
     may(file, "write");
-    return readable(file, async ({ drawing, content }) => {
+    return readable(file, async ({ drawing, content, stamp }) => {
       const said = await work(drawing);
       if (isFailed(said) || !(said as T).changed) return said;
       const { others: touched, ...answer } = said as T & { others?: Touched[]; rev?: number };
@@ -298,30 +351,44 @@ function filed(f: AdapterLink<typeof server>) {
         const { rev } = await completed(drawing, file, touched, own);
         if (answer.rev !== undefined) Object.assign(answer, { rev });
       }
-      if (hasShapes(file)) {
-        if ((await drawing.toWrite()) <= AT_ONCE) await written(file, drawing, content);
-        return answer as unknown as T;
-      }
-      const format = formatOf(workspace, file);
-      if (format) {
-        await patch(format, drawing, content);
-        return answer as unknown as T;
-      }
-      const { text, rev } = await drawing.text();
-      await content.write(text);
-      const its = await stampOf(content);
-      if (its) await drawing.filed(rev, its.stamp);
-      return answer as unknown as T;
+      if (hasShapes(file) && (await drawing.toWrite()) > AT_ONCE) return answer as unknown as T;
+      const not = await written(file, drawing, content, stamp);
+      return (not ?? answer) as T | NotOpened;
     });
   };
 
-  const written = (file: string, drawing: Drawing, content: Content) =>
-    writeFrom(drawing, content, () => workspace.resource(file).changed());
+  /** Writes what the file doesn't have yet. What somebody else wrote into it since `stamp` is taken
+   * over first; answers why it can't be. */
+  const written = async (
+    file: string,
+    drawing: Drawing,
+    content: Content,
+    stamp: string,
+  ): Promise<NotOpened | undefined> => {
+    const format = formatOf(workspace, file);
+    const put = async (stamp: string): Promise<boolean> => {
+      if (hasShapes(file))
+        return writeFrom(drawing, content, stamp, () => workspace.resource(file).changed());
+      if (format) return patch(format, drawing, content, stamp);
+      const { text, rev } = await drawing.text();
+      if (!(await isStill(content, stamp))) return false;
+      await content.write(text);
+      const its = await stampOf(content);
+      if (its) await drawing.filed(rev, its.stamp);
+      return true;
+    };
+    for (let at = stamp; !(await put(at)); ) {
+      const again = await opened(file);
+      if (isFailed(again)) return again as NotOpened;
+      at = (again as Open).stamp;
+    }
+    return undefined;
+  };
   /** What is not in a GeoJSON file yet. */
   const save = async (file: string) => {
     if (caller) throw new Error("Only the runtime writes what was changed");
-    await readable(file, async ({ drawing, content }) => {
-      if (await drawing.toWrite()) await written(file, drawing, content);
+    await readable(file, async ({ drawing, content, stamp }) => {
+      if (await drawing.toWrite()) await written(file, drawing, content, stamp);
     });
   };
 

@@ -96,6 +96,53 @@ describe("an SVG file as a drawing", () => {
     expect(await read()).toBe(sign.replace(">Inn<", ">The old inn<"));
   });
 
+  it("keeps a shape in its place when it is cut, and when that is taken back", async () => {
+    const { run, write, read } = await application();
+    const SHAPES = [
+      '<rect id="a" class="x" x="100" y="100" width="40" height="40" rx="4" fill="red"/>',
+      '<circle id="a" cx="120" cy="120" r="20" fill="red"/>',
+      '<ellipse id="a" cx="120" cy="120" rx="20" ry="18" fill="red"/>',
+      '<rect id="a" x="115" y="95" width="40" height="40" transform="rotate(5)" fill="red"/>',
+      '<circle id="a" cx="20" cy="20" r="20" transform="matrix(1 0 .2 1 100 100)" fill="red"/>',
+    ];
+    for (const [i, shape] of SHAPES.entries()) {
+      const uri = `resource://notes/cut-${i}.svg`;
+      const text = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  ${shape}
+  <rect id="k" x="120" y="90" width="60" height="60" fill="blue"/>
+  <rect id="hole" x="107" y="115" width="5" height="5" fill="blue"/>
+</svg>
+`;
+      await write(text, uri);
+      const at = async (file: string) => {
+        const { objects } = await run.readDrawing({ file, ids: ["a"] });
+        const { object, box } = objects[0] as Json;
+        return [object.kind, ...Object.values(box as Json).map((n) => Math.round(Number(n) * 50))];
+      };
+      /** The same as another reader of the file has it, who knows nothing else. */
+      const asWritten = async () => {
+        const copy = `resource://notes/copy-${i}-${crypto.randomUUID()}.svg`;
+        await write(await read(uri), copy);
+        return at(copy);
+      };
+      const before = await at(uri);
+      await run.editDrawing({ file: uri, steps: [{ do: "cut", by: "k" }] });
+      const cut = await at(uri);
+      expect(cut[0]).toBe("path");
+      expect(cut).not.toEqual(before);
+      expect(await asWritten()).toEqual(cut);
+      await run.editDrawing({ file: uri, steps: [{ do: "cut", by: "hole" }] });
+      expect(await asWritten()).toEqual(cut);
+      await run.undoDrawing({ file: uri });
+      await run.undoDrawing({ file: uri });
+      expect(await at(uri)).toEqual(before);
+      expect(await asWritten()).toEqual(before);
+      const now = await read(uri);
+      expect(now).not.toContain("<path");
+      if (shape.includes("class")) expect(now).toContain('class="x"');
+    }
+  });
+
   it("takes over what somebody else writes, and keeps what was done since", async () => {
     const { run, write, read } = await application();
     await write(HOUSE);

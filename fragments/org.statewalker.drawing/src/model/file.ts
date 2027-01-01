@@ -1,6 +1,9 @@
 // A drawing's file: one object a line, so that changes of two objects are changes of two lines. A
 // first line may say that it is a drawing. Lines that nobody changes stay as they were written.
 
+import { type Schema, validate } from "@statewalker/core.sdk/schema";
+import { StyleSchema } from "../api.js";
+import { KINDS } from "./kinds.js";
 import { type Matrix, SAME } from "./matrix.js";
 import type { Node } from "./scene.js";
 
@@ -59,6 +62,19 @@ export interface Read {
   lines: Map<string, string>;
 }
 
+/** What of an object can't be drawn, and would fail whoever works it out. */
+function problemOf({ kind, style, props = {} }: Record<string, unknown>): string | undefined {
+  const check = (name: string, schema: Schema, value: unknown) => {
+    const [problem] = validate(schema, value);
+    return problem && `${name}: ${problem}`;
+  };
+  const own = Object.hasOwn(KINDS, kind as string) ? KINDS[kind as string] : undefined;
+  return (
+    (style === undefined ? undefined : check("style", StyleSchema, style)) ??
+    (own && check("props", own.props, props))
+  );
+}
+
 export function read(text: string): Read {
   const end = /\r?\n/.exec(text)?.[0] ?? "\n";
   const frame: Frame = { end, last: !text || text.endsWith("\n") };
@@ -81,6 +97,8 @@ export function read(text: string): Read {
     if (!isText(id) || !id) throw new Unread(i + 1, "the object has no id");
     if (!isText(kind)) throw new Unread(i + 1, "the object has no kind");
     if (lines.has(id)) throw new Unread(i + 1, `two objects with the id "${id}"`);
+    const its = problemOf(said);
+    if (its) throw new Unread(i + 1, its);
     lines.set(id, line);
   }
   return { frame, lines };

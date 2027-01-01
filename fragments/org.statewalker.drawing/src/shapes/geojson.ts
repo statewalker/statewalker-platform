@@ -150,8 +150,11 @@ export function projectionAt([x = 0, y = 0]: readonly number[], step: number): P
   const k = (EARTH * Math.cos((Math.min(80, Math.abs(y)) * Math.PI) / 180)) / step;
   return { flat: false, x: x / 360, y: down(y), k, step };
 }
-function there(p: Projection, [x, y]: readonly number[]): [number, number] {
-  if (typeof x !== "number" || typeof y !== "number") throw new Error("a place is two numbers");
+function there(
+  p: Projection,
+  [x = Number.NaN, y = Number.NaN]: readonly number[],
+): [number, number] {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("a place is two numbers");
   const [u, v] = p.flat ? [x - p.x, p.y - y] : [x / 360 - p.x, down(y) - p.y];
   const at: [number, number] = [
     Math.round((u * p.k + SIDE / 2) * FINE),

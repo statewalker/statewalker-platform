@@ -41,6 +41,7 @@ import {
   rewritten,
   TAIL,
   TooFar,
+  Unread,
 } from "./geojson.js";
 import { type As, looksOf, nodeOf, originOf, refuse, shapeOf } from "./nodes.js";
 import {
@@ -71,6 +72,8 @@ const AT_ONCE = 2;
 export const MOST = 5000;
 /** The most that a hand finds around it. */
 const NEAR = 300;
+/** The most meters, or numbers of the file, in a unit. */
+const LARGEST = 1e9;
 /** A text that is longer is not kept: a row has 2 MB. */
 const LONG = 1_500_000;
 /** The file is written so long after the last change, and after the first at the latest. */
@@ -279,7 +282,11 @@ export class Shapes {
       return {};
     } catch (e) {
       // its places are far from each other: each unit is more meters
-      if (e instanceof TooFar) return this.#again(this.#meta.step * 10);
+      if (e instanceof TooFar) {
+        if (this.#meta.step >= LARGEST)
+          throw new Unread(this.#reading?.features.line ?? 1, "its places are too far apart");
+        return this.#again(this.#meta.step * 10);
+      }
       throw e;
     }
   }

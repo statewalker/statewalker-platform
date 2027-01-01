@@ -110,18 +110,32 @@ interface End {
 }
 /** The arrows being worked out: one may follow another that follows it, or the group it is in. */
 const working = new Set<string>();
+/** One follows another, and that one another, so far. */
+const FAR = 100;
+/** Where something is that an arrow follows: worked out once until the drawing changes, as each of a
+ * chain of arrows asks for the one before it twice. */
+function placeOf(id: string | undefined, scene: Scene): Box | undefined {
+  const node = scene.get(id);
+  if (!node || working.size > FAR) return undefined;
+  if (!scene.boxes.has(node.id)) scene.boxes.set(node.id, boundsOf(node, scene));
+  return scene.boxes.get(node.id);
+}
 /** An arrow's way in its own coordinates: from, by, to, and its angle at the end. */
 function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angle: number } {
   const back = inverse(scene.world(scene.get(n.parent)));
   const end = ({ node, x = 0, y = 0 }: End = {}): Box => {
-    const followed = scene.get(node);
-    const box = followed && boundsOf(followed, scene);
+    const box = placeOf(node, scene);
     return box ? boxOf(corners(back, box)) : { ...at(n.m, x, y), w: 0, h: 0 };
   };
   const first = !working.has(n.id);
   working.add(n.id);
-  const [a, b] = [end(n.props.from), end(n.props.to)];
-  if (first) working.delete(n.id);
+  let ends: [Box, Box];
+  try {
+    ends = [end(n.props.from), end(n.props.to)];
+  } finally {
+    if (first) working.delete(n.id);
+  }
+  const [a, b] = ends;
   const look = {
     bow: n.props.bow ?? 0.15,
     // two beside each other have a straight arrow until somebody bends it

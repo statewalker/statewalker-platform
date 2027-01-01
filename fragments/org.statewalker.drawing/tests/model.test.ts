@@ -102,3 +102,39 @@ test("lines break in a page where they break on the server, whatever its canvas 
     vi.unstubAllGlobals();
   }
 });
+
+test("dashes that nobody sees, and far too many of them, are a line", () => {
+  const lined = (dash: number[], size: number) => {
+    const props = { w: size, h: size };
+    const scene = new Scene([
+      node("a", "rectangle", "a0", { style: { stroke: "red", dash }, props }),
+    ]);
+    const [part] = partsOf(scene.get("a") as Node, scene, 1);
+    return part?.pass === "l" ? part.lines.length : 0;
+  };
+  expect(lined([5, 5], 100)).toBe(40);
+  expect(lined([0.01, 0.01], 200_000)).toBe(1);
+  expect(lined([1, 1], 1_000_000)).toBe(1);
+  expect(lined([0.3, 0, 0, 0, 0, 0, 0, 0.3], 20_000)).toBe(1);
+});
+
+test("arrows that follow each other are worked out once each", () => {
+  const arrow = (i: number, to: number) =>
+    node(`a${i}`, "arrow", `a${i}`, {
+      props: { from: { node: `a${to}` }, to: { node: `a${to}` } },
+    });
+  const ends = node("a0", "rectangle", "a0");
+  const chain = Array.from({ length: 300 }, (_, i) => arrow(i + 1, i));
+  expect(deal(new Scene([ends, ...chain])).all.size).toBeGreaterThan(50);
+  // and in a ring
+  deal(new Scene([...chain, arrow(0, 300)]));
+});
+
+test("groups in each other without end are shown, the deepest at the top", () => {
+  const all = Array.from({ length: 3000 }, (_, i) =>
+    node(`g${i}`, "group", "a0", { parent: i ? `g${i - 1}` : null, props: {} }),
+  );
+  const scene = new Scene(all.reverse());
+  expect([...scene.under(null)]).toHaveLength(3000);
+  deal(scene);
+});

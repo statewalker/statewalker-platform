@@ -92,15 +92,28 @@ test(
         (e) => ({ code: e.code, ...e.data }),
       );
     };
-    expect(await unread('{"id":"a","kind":"rectangle"}\n<<<<<<< ours\n')).toMatchObject({
+    expect(await unread('{"id":"a","kind":"group"}\n<<<<<<< ours\n')).toMatchObject({
       code: "unreadable",
       file: "plan.drawing",
       line: 2,
     });
-    expect(await unread('{"id":"a","kind":"path"}\n\n{"id":"a","kind":"path"}')).toMatchObject({
+    expect(await unread('{"id":"a","kind":"group"}\n\n{"id":"a","kind":"group"}')).toMatchObject({
       line: 3,
     });
     expect(await unread('{"drawing":2}\n')).toMatchObject({ line: 1 });
+    for (const object of [
+      { kind: "path", props: { pieces: [{}] } },
+      { kind: "path", props: { pieces: [null] } },
+      { kind: "ink" },
+      { kind: "arrow", props: { from: null } },
+      { kind: "group", style: { dash: "4" } },
+    ])
+      expect(
+        await unread(`{"drawing":1}\n${JSON.stringify({ id: "a", ...object })}`),
+      ).toMatchObject({
+        code: "unreadable",
+        line: 2,
+      });
     // what has no end, or is in itself, is shown at the top and breaks nothing
     expect(
       await unread(
@@ -111,6 +124,30 @@ test(
     await expect(run.readDrawing({ file: "resource://notes/no.drawing" })).rejects.toMatchObject({
       code: "not-found",
     });
+  },
+  LONG,
+);
+
+test(
+  "what a program outside writes is taken over, and never written over",
+  async () => {
+    const { run, read, behind } = await application();
+    await run.newDrawing({ file: PLAN, steps: [box("a", 0, 0), box("b", 200, 100)] });
+    const text = await read();
+    const theirs = (w: number) =>
+      `${text}{"id":"theirs","kind":"ellipse","props":{"w":${w},"h":9}}\n`;
+    await run.readDrawing({ file: PLAN });
+    await behind(PLAN, theirs(9));
+    const { objects } = await run.readDrawing({ file: PLAN });
+    expect(objects.map(({ object }) => object.id).sort()).toEqual(["a", "b", "theirs"]);
+    await behind(PLAN, theirs(77));
+    await run.editDrawing({ file: PLAN, steps: [{ do: "remove", ids: ["b"] }] });
+    const after = await run.readDrawing({ file: PLAN });
+    expect(after.objects.map(({ object }) => [object.id, object.props.w])).toEqual(
+      expect.arrayContaining([["theirs", 77]]),
+    );
+    expect(after.total).toBe(2);
+    expect(await read()).toContain('"w":77');
   },
   LONG,
 );
