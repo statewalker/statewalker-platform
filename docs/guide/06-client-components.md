@@ -171,6 +171,14 @@ in a document is never the shortcut of a file selected in the explorer. `createC
 bar, a menu made when it opens) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.
 
+A tool that acts on the paragraph or the shape selected says so with `atSelection: true`, and the
+editor tells where that is with `context.selection(place)` (`selection` of `useDocument` and of
+`createCodeEditor`), again as it changes. In a text (`kind: "text"`) nothing appears over the words:
+the page puts a handle in the margin before the paragraph, and a click on it, or Alt+F10, opens
+these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes them. On a canvas
+(`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
+own over a selection.
+
 ### What a view keeps
 
 A component may be drawn anew at any time: Back, a phone's tabs, a page loaded again, a second page.

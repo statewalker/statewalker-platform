@@ -70,6 +70,8 @@
   "page.outline.more": "Seules les {count} premières entrées sont affichées.",
   "page.tools.label": "Outils",
   "page.tools.more": "Autres outils",
+  "page.tools.ofParagraph": "Outils du paragraphe",
+  "page.tools.ofSelection": "Outils de la sélection",
   "page.tools.undo": "Annuler",
   "page.tools.cut": "Couper",
   "page.tools.copy": "Copier",
