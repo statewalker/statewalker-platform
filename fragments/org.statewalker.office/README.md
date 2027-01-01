@@ -124,6 +124,8 @@ await app.run(EditDocument, {
 }); // { uri, size, changed: 2, version: "kept" } where the application keeps versions, else "none"
 ```
 
+`@statewalker/fragment.office/package` is for a fragment that changes the parts of an Office file itself, as the translations do: `archiveOf` and `OfficeFile` read and write its parts within limits, `treeOf` gives the elements of a part by their places in its text, and `spliced` writes some of them anew and leaves every other byte.
+
 An application includes it by listing `org.statewalker.office` in its `Application.fragments`, and its `src` and `client` folders among its stylesheet's sources, as the files and chat applications do.
 
 ## Test
@@ -149,5 +151,5 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.translate`](../org.statewalker.translate), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

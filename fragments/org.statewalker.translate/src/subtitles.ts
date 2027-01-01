@@ -1,7 +1,7 @@
 // Subtitles taken apart (SRT, WebVTT): the words of each phrase. Its number, its times and its place
 // on the picture stay.
 
-import { hasWords, Marked, type Piece, type Taken } from "./marks.js";
+import { hasWords, Marked, type Piece, type TakenText } from "./marks.js";
 import { inline } from "./markup.js";
 
 /** The letters a line of a subtitle has room for. */
@@ -27,7 +27,7 @@ export function inLines(text: string, count: number): string[] {
 
 type Chunk = string | { piece: Piece; marked: Marked; source: string; lines: number; eol: string };
 
-export function subtitlePieces(source: string, format: "srt" | "vtt"): Taken {
+export function subtitlePieces(source: string, format: "srt" | "vtt"): TakenText {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const lines = source.split(/\r?\n/);
   const web = format === "vtt";

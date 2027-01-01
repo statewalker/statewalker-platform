@@ -6427,6 +6427,12 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.compare':
+        specifier: workspace:^
+        version: link:../org.statewalker.compare
+      '@statewalker/fragment.office':
+        specifier: workspace:^
+        version: link:../org.statewalker.office
       '@statewalker/fragment.pdf-tools':
         specifier: workspace:^
         version: link:../org.statewalker.pdf-tools
@@ -6458,6 +6464,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5

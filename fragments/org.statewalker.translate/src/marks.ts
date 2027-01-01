@@ -25,6 +25,15 @@ export interface Piece {
 export interface Taken {
   pieces: Piece[];
   /** The document with these words in the places of the pieces; one without words stays as it was. */
+  write(texts: readonly (string | undefined)[]): string | Uint8Array;
+  /** Somebody signed the file: a changed one has no valid signature. */
+  signed?: boolean;
+  /** It keeps words that were taken out (tracked changes): they stay as they are. */
+  tracked?: boolean;
+}
+
+/** One whose file is a text. */
+export interface TakenText extends Taken {
   write(texts: readonly (string | undefined)[]): string;
 }
 

@@ -14,7 +14,7 @@ const error = (data: Parameters<typeof s.object>[0], description: string) =>
 export const Translate = command("translate", {
   title: "Translate…",
   description:
-    "Translates a document into another language as a new file beside it, such as `offer.de.md`: Markdown, plain text, or subtitles (SRT, WebVTT). Headings, tables, links, code, formulas and times stay as they are, and the original is not changed. The workspace's own model translates it. Prefer it to reading a document and writing its translation yourself: nothing is left out, and it needs no room in the conversation. It is a job: it answers at once, and the new file is there when the job is done.",
+    "Translates a document into another language as a new file beside it, such as `offer.de.docx`: Word (.docx), PowerPoint (.pptx), Markdown, plain text, or subtitles (SRT, WebVTT). Its look, headings, tables, links, code, formulas and times stay as they are, and the original is not changed. The workspace's own model translates it. Prefer it to reading a document and writing its translation yourself: nothing is left out, and it needs no room in the conversation. It is a job: it answers at once, and the new file is there when the job is done.",
   categories: ["Files"],
   tags: ["files.write.content"],
   keywords: [
@@ -59,7 +59,10 @@ export const Translate = command("translate", {
       { storage: s.string() },
       "This storage is kept by a browser ({storage}): open the app there",
     ),
-    "no-selection": error({}, "Select a document first: Markdown, a text or subtitles"),
+    "no-selection": error(
+      {},
+      "Select a document first: Word, PowerPoint, Markdown, a text or subtitles",
+    ),
     "not-found": error({ uri: s.string() }, "No file {uri}"),
     "not-a-folder": error({ uri: s.string() }, "{uri} is not a folder"),
     "too-large": error(
@@ -68,7 +71,11 @@ export const Translate = command("translate", {
     ),
     "not-readable": error(
       { file: s.string() },
-      "{file} can't be read: it is damaged, or no text in UTF-8",
+      "{file} can't be read: it is damaged, protected with a password, or no text in UTF-8",
+    ),
+    signed: error(
+      { file: s.string() },
+      "{file} is signed: a translation would break its signature",
     ),
     "no-words": error({ file: s.string() }, "{file} has no words to translate"),
     "no-language": error({}, "Say into which language"),

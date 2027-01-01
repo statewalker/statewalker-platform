@@ -2,7 +2,7 @@
 // its front matter. All else (code, formulas, links' addresses, markup) keeps its letters. It reads the
 // source line by line, because a parsed tree does not say how the source was written.
 
-import { hasWords, Marked, type Piece, type Taken } from "./marks.js";
+import { hasWords, Marked, type Piece, type TakenText } from "./marks.js";
 
 /** How far the end of a mark is looked for, and how deep marks go: a file may be made to be slow. */
 const FAR = 20_000;
@@ -322,7 +322,7 @@ const TITLES =
 
 type Chunk = string | { piece: Piece; written: (text: string) => string; source: string };
 
-export function markdownPieces(source: string): Taken {
+export function markdownPieces(source: string): TakenText {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   const lines = source.replaceAll(BREAK, "").split(/\r?\n/);
   const refs = new Set<string>();

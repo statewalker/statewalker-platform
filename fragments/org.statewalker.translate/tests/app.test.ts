@@ -14,6 +14,7 @@ import l10n from "@statewalker/system.l10n";
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import translate from "../src/index.js";
@@ -30,7 +31,7 @@ beforeEach(() => {
   WAITS.seconds = [0.01, 0.01];
 });
 
-async function start(files: Record<string, string>, { locale = "" } = {}) {
+async function start(files: Record<string, string | Uint8Array>, { locale = "" } = {}) {
   const app = await testApplication(
     [
       l10n,
@@ -43,7 +44,13 @@ async function start(files: Record<string, string>, { locale = "" } = {}) {
     ],
     { owner: "alice", settings: locale ? { [LOCALE_SETTING]: locale } : {} },
   );
-  const write = (name: string, text: string) => app.run(WriteFile, { uri: `${AT}/${name}`, text });
+  const write = (name: string, its: string | Uint8Array) =>
+    app.run(
+      WriteFile,
+      typeof its === "string"
+        ? { uri: `${AT}/${name}`, text: its }
+        : { uri: `${AT}/${name}`, base64: Buffer.from(its).toString("base64") },
+    );
   for (const [name, text] of Object.entries(files)) await write(name, text);
   const read = async (name: string) =>
     ((await app.run(ReadFile, { uri: `${AT}/${name}` })) as { text: string }).text;
@@ -267,3 +274,42 @@ test("a document that changed meanwhile ends the job, and is told", async () => 
   expect((await ended(job)).output).toEqual({ changed: true });
   expect(await names()).toEqual(["a.md"]);
 }, 60_000);
+
+const office = (parts: Record<string, string>) =>
+  zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
+const words = (inner: string) => `<w:document><w:body><w:p>${inner}</w:p></w:body></w:document>`;
+
+test("a Word file becomes a new Word file, and what it keeps of the old words is told", async () => {
+  const gone = "<w:del><w:r><w:delText>may</w:delText></w:r></w:del>";
+  const it = await start({
+    "offer.docx": office({
+      "word/document.xml": words(`<w:r><w:rPr><w:b/></w:rPr><w:t>We</w:t></w:r>${gone}`),
+    }),
+    "signed.docx": office({
+      "word/document.xml": words("<w:r><w:t>Yes</w:t></w:r>"),
+      "_xmlsignatures/sig1.xml": "<Signature/>",
+    }),
+    "broken.pptx": strToU8("no slides"),
+  });
+  const tab = new Subscriber("alice", await it.app.connect("alice"));
+  await it.app.run(ShowWorkbench);
+  const its = await it.into("offer.docx", "fr");
+  expect(its).toMatchObject({ status: "complete", output: { uri: `${AT}/offer.fr.docx` } });
+  const made = (await it.app.run(ReadFile, {
+    uri: `${AT}/offer.fr.docx`,
+    encoding: "base64",
+  })) as { base64: string };
+  const parts = unzipSync(new Uint8Array(Buffer.from(made.base64, "base64")));
+  expect(strFromU8(parts["word/document.xml"] as Uint8Array)).toBe(
+    words(`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">WE</w:t></w:r>${gone}`),
+  );
+  await tab.until(() =>
+    JSON.stringify(tab.surfaces().map((id) => tab.model(id))).includes("It has tracked changes"),
+  );
+  await expect(it.run.translate({ file: `${AT}/signed.docx`, to: "fr" })).rejects.toMatchObject({
+    code: "signed",
+  });
+  await expect(it.run.translate({ file: `${AT}/broken.pptx`, to: "fr" })).rejects.toMatchObject({
+    code: "not-readable",
+  });
+});

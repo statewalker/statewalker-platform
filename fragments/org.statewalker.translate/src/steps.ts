@@ -1,14 +1,16 @@
 // The steps of a job (job.ts): pieces translated and kept, and the new file written.
 
 import { Access, Jobs, nameOf, type StepScope, type Workspace } from "@statewalker/core.sdk";
+import { TooLarge } from "@statewalker/fragment.compare/archive";
 import { Refusing, withFreeName } from "@statewalker/fragment.pdf-tools/tools";
 import { Model } from "@statewalker/system.agents/api";
 import { FileContent, OpenResource } from "@statewalker/system.files/api";
+import { unreadableReason } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID } from "./api.js";
 import { type Answer, type Asked, LETTERS, PIECES, translatePieces, type Wanted } from "./ask.js";
-import { takenApart } from "./documents.js";
+import { documentPieces } from "./documents.js";
 import type { Translated, TranslateParams, Worked } from "./job.js";
 import { languageName } from "./languages.js";
 import type { Taken } from "./marks.js";
@@ -30,7 +32,7 @@ export interface Document extends Taken {
   hash: string;
 }
 /** The document at `uri`, taken apart. Refuses what can't be translated. */
-export async function documentOf(ws: Workspace, uri: string): Promise<Document> {
+export async function documentOf(ws: Workspace, uri: string, to: string): Promise<Document> {
   const file = nameOf(uri);
   const content = ws.resource(uri).require(FileContent);
   const stats = await content.files.stats(content.path);
@@ -38,13 +40,15 @@ export async function documentOf(ws: Workspace, uri: string): Promise<Document> 
   if (stats.size > LIMITS.bytes) throw new Refusing("too-large", { letters: LIMITS.letters });
   const bytes = await content.bytes();
   if (!bytes) throw new Refusing("not-found", { uri });
-  let text: string;
+  let taken: Taken;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
+    taken = documentPieces(file, bytes, to);
+  } catch (error) {
+    if (error instanceof TooLarge || unreadableReason(error) === "too-large")
+      throw new Refusing("too-large", { letters: LIMITS.letters });
     throw new Refusing("not-readable", { file });
   }
-  const taken = takenApart(file, text);
+  if (taken.signed) throw new Refusing("signed", { file });
   const letters = taken.pieces.reduce((sum, { text }) => sum + text.length, 0);
   if (letters > LIMITS.letters) throw new Refusing("too-large", { letters: LIMITS.letters });
   if (!letters) throw new Refusing("no-words", { file });
@@ -52,9 +56,9 @@ export async function documentOf(ws: Workspace, uri: string): Promise<Document> 
 }
 
 /** The document, which the one who asked may still read; undefined when it is not what it was. */
-async function still({ workspace: ws, caller }: StepScope, { uri, hash }: TranslateParams) {
+async function still({ workspace: ws, caller }: StepScope, { uri, hash, to }: TranslateParams) {
   if (caller) ws.require(Access).assert(uri, "read", { caller });
-  const document = await documentOf(ws, uri).catch((e) => {
+  const document = await documentOf(ws, uri, to).catch((e) => {
     if (e instanceof Refusing) return undefined;
     throw e;
   });
@@ -181,7 +185,8 @@ export const steps = {
     const known = await ws.requireFor(Kept, undefined).get([...new Set(keys)]);
     const texts = keys.map((key) => known[key] ?? undefined);
     const left = texts.filter((text) => text === undefined).length;
-    const bytes = new TextEncoder().encode(document.write(texts));
+    const written = document.write(texts);
+    const bytes = typeof written === "string" ? new TextEncoder().encode(written) : written;
     const made = await withFreeName(
       { workspace: ws, ...(caller ? { caller } : {}) },
       folder,
@@ -197,7 +202,10 @@ export const steps = {
     const rest = left
       ? `. ${t("left", "Parts that stayed as they were, because the model could not translate them: {count}", { count: left })}`
       : "";
-    tell(left ? "warning" : "success", said + rest, made);
+    const old = document.tracked
+      ? `. ${t("tracked", "It has tracked changes: what was deleted stays in the old language until the changes are accepted")}`
+      : "";
+    tell(left ? "warning" : "success", said + rest + old, made);
     return { uri: made, ...(left ? { left } : {}) };
   },
 };

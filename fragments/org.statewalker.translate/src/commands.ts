@@ -35,7 +35,7 @@ async function start(ctx: Ctx, file: Chosen, folder: string, { to, from, use, na
   if (!to) throw new Refusing("no-language");
   const language = known(to);
   const spoken = from ? known(from) : undefined;
-  const { hash } = await documentOf(ctx.workspace, file.uri);
+  const { hash } = await documentOf(ctx.workspace, file.uri, language);
   const extension = file.name.slice(file.name.lastIndexOf("."));
   const own = name?.trim();
   const stem =
@@ -80,7 +80,7 @@ const translate = command(
     // said before the person chooses
     if (!(await translates(ctx.workspace))) return fail(Translate, "no-model", {});
     if (!choose) return start(ctx, file, folder, { to, from, use, name });
-    const { pieces } = await documentOf(ctx.workspace, file.uri);
+    const { pieces } = await documentOf(ctx.workspace, file.uri, to ?? "");
     const locale = (await ctx.get(L10n).locale()) || "en";
     const languages = named(locale);
     const own = languages.find(({ value }) => value === to || value === locale);

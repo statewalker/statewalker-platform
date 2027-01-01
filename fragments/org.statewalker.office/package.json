@@ -37,6 +37,12 @@
       "import": "./dist/client/frame.js",
       "default": "./dist/client/frame.js"
     },
+    "./package": {
+      "source": "./src/package.ts",
+      "types": "./dist/package.d.ts",
+      "import": "./dist/package.js",
+      "default": "./dist/package.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",
