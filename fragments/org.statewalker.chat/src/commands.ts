@@ -5,7 +5,6 @@
 
 import {
   Access,
-  type CommandScope,
   type CommandToken,
   type Ctx,
   childUri,
@@ -35,6 +34,7 @@ import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system
 import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AskAbout,
+  AskNew,
   type ChatSession,
   Chats,
   DeleteSession,
@@ -54,6 +54,7 @@ import {
   PointAt,
   pageChatView,
   REVIEWS_TYPE,
+  Ready,
   RenameSession,
   RestOn,
   ReviewChanges,
@@ -76,13 +77,11 @@ import {
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
 import { documentsOn, heldOn } from "./rests.js";
+import { silenceOf } from "./silence.js";
+import { markStopped, takeStopped, whose } from "./stopped.js";
+import { turnIn } from "./turns.js";
 
-export { titleOf };
-
-/** Whose sessions a command works on: its caller's. The runtime's own work (no caller: an
- * in-process call) has its own, "". */
-export const whose = (scope: CommandScope): string =>
-  scope.caller ? (scope.runtime.principal().user ?? "") : "";
+export { titleOf, whose };
 
 /** Whether nobody used a session yet: its first message gives it a title, and it is about nothing
  * chosen. `StartChat` opens such a one again, and the page's column leaves it out. */
@@ -150,14 +149,6 @@ export const pageOf = async (
     "Read it before you answer about it: it may have changed since you read it last.",
   ].join(" ");
 };
-
-/** The sessions whose running turn was stopped, until the view that sent it has read so: a
- * stopped turn ends as any other, with what was said so far. */
-const stopped = new WeakMap<Workspace, Set<string>>();
-const stopKey = (scope: CommandScope, id: string) => JSON.stringify([whose(scope), id]);
-/** Whether session `id`'s turn was stopped, forgetting it. */
-export const takeStopped = (scope: CommandScope, id: string): boolean =>
-  stopped.get(scope.workspace)?.delete(stopKey(scope, id)) ?? false;
 
 /** What a session's view shows: its events, then the turn that runs. */
 export const shownSteps = (data: Record<string, unknown>) =>
@@ -296,6 +287,35 @@ export const commands = () => [
     },
     { menu: { menu: "file", group: "new", order: 3, key: "Ctrl+Alt+C" } },
   ),
+  command(AskNew, async (ctx, { text, mode }) => {
+    const user = whose(ctx);
+    const chats = ctx.get(Chats);
+    const { id } = await chats.create(user, titleOf(text.trim()), Date.now());
+    if (mode) await chats.mode(user, id, mode);
+    const { surfaceId } = await openSession(ctx, id);
+    const views = ctx.workspace.require(Views);
+    const data: Record<string, unknown> = {};
+    const show = async () => {
+      const { busy, ...rest } = data;
+      // `busy` last, as the view's own fields; closed meanwhile, its next view has what was said
+      if (await views.get(surfaceId)) await views.update(surfaceId, { ...rest, busy });
+    };
+    let begun = () => {};
+    const runs = new Promise<void>((done) => {
+      begun = done;
+    });
+    // not waited for: who asked reads it in the chat
+    void turnIn(ctx, { id, text: text.trim(), ...(mode ? { mode } : {}) }, data, async () => {
+      await show();
+      begun();
+    })
+      .then(show)
+      .catch((e) => console.error("the chat's view:", e))
+      .finally(begun);
+    await runs;
+    return { id, surfaceId };
+  }),
+  command(Ready, (ctx) => silenceOf(ctx, whose(ctx))),
   command(RestOn, async (ctx, { id, collection, without = [] }) => {
     await theirs(ctx, RestOn, id);
     const chats = ctx.get(Chats);
@@ -390,10 +410,8 @@ export const commands = () => [
   }),
   command(StopSession, async (ctx, { id }) => {
     const session = await theirs(ctx, StopSession, id);
-    const marks = stopped.get(ctx.workspace) ?? new Set();
-    stopped.set(ctx.workspace, marks);
     // marked first: the turn may end before the stop answers
-    marks.add(stopKey(ctx, id));
+    markStopped(ctx, id);
     let done = false;
     try {
       done = (await ctx.runtime.run(StopTurn, inThread(session))).stopped;

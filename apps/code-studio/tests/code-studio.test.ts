@@ -95,6 +95,7 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
     expect(catalog.fragments.has(sidecar), sidecar).toBe(exists);
   }
   expect(codeStudioApp.layout?.map((l) => l.command)).toEqual([
+    "org.statewalker.developer/start",
     "system.explorer/show-explorer",
     "org.statewalker.git/show",
     "org.statewalker.preview/show",

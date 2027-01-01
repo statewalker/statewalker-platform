@@ -245,6 +245,34 @@ export const SendMessage = command("send", {
     unavailable: s.object({ reason: s.string() }, { description: "{reason}" }),
   },
 });
+/** Opens a new session and sends `text` as its first message. It answers once the turn runs, not
+ * when it ends: the session's view shows it, and `history` has it after. */
+export const AskNew = command("ask-new", {
+  title: "Ask in a New Chat",
+  input: {
+    text: s.string({
+      pattern: /\S/,
+      maxLength: MAX_DRAFT,
+      description: "What the user says (not empty)",
+    }),
+    mode: s.optional(ModeSchema),
+  },
+  output: s.object({
+    id: s.string({ description: "The new session's id" }),
+    surfaceId: s.string({ description: "Its view's surface" }),
+  }),
+});
+/** Why nobody would answer a message now, said before one is sent. */
+export const Ready = command("ready", {
+  title: "Why No Agent Answers",
+  access: "read",
+  input: {},
+  output: s.object({
+    why: s.string({ description: "The reason, in the caller's language; empty: an agent answers" }),
+    settings: s.boolean({ description: "The caller may put it right in the settings" }),
+    set: s.optional(s.string({ description: "What the button to the settings says" })),
+  }),
+});
 /** Stops a session's running turn, and no other session's: whether one was running. Its `send`
  * ends, with what the turn added so far. */
 export const StopSession = command("stop", {

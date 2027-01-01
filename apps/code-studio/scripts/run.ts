@@ -35,6 +35,7 @@ import {
   TESTS,
   withGuests,
 } from "./code-studio.ts";
+import { fromSentence } from "./from-sentence.ts";
 import { serveGit } from "./git-server.ts";
 import { usePage } from "./use-page.ts";
 
@@ -988,7 +989,11 @@ else if (command === "browser" || command === "node") {
     shots.filter(({ name }) => !process.argv[3] || name === process.argv[3]),
   );
 } else if (command === "use-page") await usePage(process.argv[3]);
-else throw new Error(`Unknown command "${command}": browser, node, serve, screenshots or use-page`);
+else if (command === "from-sentence") await fromSentence(process.argv[3]);
+else
+  throw new Error(
+    `Unknown command "${command}": browser, node, serve, screenshots, use-page or from-sentence`,
+  );
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;

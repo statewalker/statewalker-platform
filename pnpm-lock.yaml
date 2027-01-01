@@ -3280,6 +3280,12 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/core.shell.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.shell.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
@@ -3295,6 +3301,9 @@ importers:
       '@statewalker/fragment.preview':
         specifier: workspace:^
         version: link:../org.statewalker.preview
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -3307,6 +3316,9 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3317,15 +3329,33 @@ importers:
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../org.statewalker.markdown
-      '@statewalker/system.agents':
-        specifier: workspace:^
-        version: link:../system.agents
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5

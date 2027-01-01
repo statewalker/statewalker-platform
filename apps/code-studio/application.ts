@@ -20,7 +20,7 @@ import { ID as BUILD_TESTS, ShowTests } from "@statewalker/fragment.build-tests/
 import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
-import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
+import { ID as DEVELOPER, ShowStart } from "@statewalker/fragment.developer/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
@@ -107,6 +107,8 @@ export const codeStudioApp: Application = {
   // start, the editors in the centre as files open, the running page at the end with the problems
   // and the tests under it, and the chats behind it
   layout: [
+    // who has no project yet is asked what they want to make (statewalker/statewalker-root#1235)
+    { command: ShowStart.id, args: { empty: true }, place: { zone: "main" } },
     { command: ShowExplorer.id, place: { zone: "side" } },
     { command: ShowHistory.id, place: { beside: EXPLORER_TYPE, side: "tab" } },
     { command: ShowPreview.id, place: { zone: "aside", width: 460 } },

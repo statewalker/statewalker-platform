@@ -367,6 +367,24 @@ export interface ProjectTemplateSpec {
 }
 export const ProjectTemplate = adapter<ProjectTemplateSpec>("project-template");
 
+/** What a new project can start from here, in the caller's language. */
+export const ListTemplates = command("templates", {
+  title: "Templates of Projects",
+  description: "Lists what a new project can start from, the first being the usual one.",
+  categories: ["Build", "Projects"],
+  access: "read",
+  ...tools,
+  output: s.object({
+    templates: s.array(
+      s.object({
+        id: s.string(),
+        title: s.string(),
+        description: s.string({ description: "A few words on it" }),
+      }),
+    ),
+  }),
+});
+
 /** Makes a project that works, from one of the templates that fragments provide. */
 export const NewProject = command("new-project", {
   title: "New Project…",

@@ -42,4 +42,7 @@ test("an agent may check, and only a person opens a chat to fix", () => {
   expect(api.Check.expose).toEqual(["agent", "mcp"]);
   expect((api.Fix as { expose?: unknown }).expose).toBeUndefined();
   expect(api.Fix.tags).toEqual(["code.fix"]);
+  // a person's tool outside may make a project; no agent starts another agent
+  expect(api.Make.expose).toEqual(["mcp"]);
+  expect((api.ShowStart as { expose?: unknown }).expose).toBeUndefined();
 });

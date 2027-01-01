@@ -13,10 +13,7 @@ import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
   Drafts,
   Suggested,
-  streamKey,
   TranscriptChanged,
-  TurnStreams,
-  throttled,
   type WaitingCall,
   WaitingCalls,
   WaitingChanged,
@@ -26,7 +23,7 @@ import {
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
-import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { ShowSettings } from "@statewalker/system.workbench/api";
@@ -48,62 +45,11 @@ import {
   type ReviewGroup,
   SESSION_TYPE,
   SESSIONS_TYPE,
-  SendMessage,
-  type Unsent,
 } from "./api.js";
-import {
-  adopt,
-  inThread,
-  isNew,
-  questionsAbout,
-  shownSteps,
-  takeStopped,
-  whose,
-} from "./commands.js";
+import { adopt, inThread, isNew, questionsAbout, shownSteps, whose } from "./commands.js";
+import { silenceOf } from "./silence.js";
+import { failure, turnIn, unsentOf } from "./turns.js";
 
-const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** Why nobody would answer a message here, said before one is sent: this host runs no agents, or
- * no model is chosen yet (`settings`: they say which). "" when an agent answers. */
-async function silenceOf(
-  ctx: Ctx,
-  user: string,
-): Promise<{ why: string; settings: boolean; set?: string }> {
-  const { registry } = ctx.workspace;
-  if (!registry.command(GetAgentsStatus.id)) return { why: "", settings: false };
-  const { available, configured, needs } = await ctx.runtime.run(GetAgentsStatus, {});
-  if (!available)
-    return {
-      why: await ctx.t("session.noAgents", "No agent answers here: this server does not run them."),
-      settings: false,
-    };
-  if (configured) return { why: "", settings: false };
-  // the model is the owner's: only an owner is offered the settings
-  if (user && levelOf(ctx, user) !== "admin")
-    return {
-      why: await ctx.t("session.ownerSets", "No agent answers yet: the owner has to set it up."),
-      settings: false,
-    };
-  const key = needs === "key";
-  return {
-    why: key
-      ? await ctx.t("session.noKey", "No agent answers yet: the key of the model is missing.")
-      : await ctx.t("session.noModel", "No agent answers yet: no model is chosen."),
-    settings: !!registry.command(ShowSettings.id),
-    ...(key ? { set: await ctx.t("session.setKey", "Set the key") } : {}),
-  };
-}
-
-const levelOf = (ctx: Ctx, user: string) => {
-  try {
-    return ctx.runtime.member(user).level;
-  } catch {
-    return undefined;
-  }
-};
-
-/** The messages of a session's view that got no answer, oldest first. */
-const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
 /** Drops the one with this id, never another one in its place; whether it was there. */
 const forget = (data: Record<string, unknown>, id: unknown): boolean => {
   const all = unsentOf(data);
@@ -497,37 +443,7 @@ export const views = () => [
         // a message sent again leaves those not answered; one gone from there was sent again or
         // removed already, from another tab
         if (input.retry !== undefined && !forget(object.data, input.retry)) return;
-        object.data.stopped = false;
-        takeStopped(ctx, id);
-        const stream = streamKey();
-        const shown = throttled(flush);
-        const stop = ctx.workspace.registry.has(TurnStreams.id)
-          ? ctx.get(TurnStreams).listen(stream, whose(ctx), (events) => {
-              object.data.current = events;
-              shown.push();
-            })
-          : () => {};
-        object.data.busy = true;
-        await flush();
-        try {
-          await ctx.runtime.run(SendMessage, { id, text: said, stream, ...(mode ? { mode } : {}) });
-          object.data.status = "";
-          object.data.stopped = takeStopped(ctx, id);
-        } catch (e) {
-          object.data.status = failure(e);
-          // kept, to send again or remove: its text is nowhere else
-          if (said.trim())
-            object.data.unsent = [
-              ...unsentOf(object.data),
-              { id: stream, text: said, ...(mode ? { mode } : {}) },
-            ];
-        } finally {
-          stop();
-          shown.stop();
-          // the turn is in `events` now (the reload after the action), written once
-          object.data.current = null;
-          object.data.busy = false;
-        }
+        await turnIn(ctx, { id, text: said, ...(mode ? { mode } : {}) }, object.data, flush);
       },
       /** The settings, where the owner chooses the model. */
       async choose({ ctx }) {

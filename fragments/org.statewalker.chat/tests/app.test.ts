@@ -39,6 +39,7 @@ import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AskAbout,
+  AskNew,
   DeleteSession,
   DRAFT,
   FindFiles,
@@ -52,6 +53,7 @@ import {
   OpenSession,
   PageChat,
   PointAt,
+  Ready,
   RenameSession,
   RestOn,
   ReviewChanges,
@@ -241,6 +243,60 @@ test("New Chat leaves a chat whose first answer runs or failed; the list has it"
   app.sleep();
 });
 
+test("a new chat is asked at once: it answers in its view while the command is done", async () => {
+  const turns: { said: string; plan?: boolean; end(events: SessionEvent[]): void }[] = [];
+  const ends: ((e: Error) => void)[] = [];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: (_: unknown, said: string, progress?: (events: SessionEvent[]) => void) =>
+              new Promise<SessionEvent[]>((end, no) => {
+                turns.push({ said, end });
+                ends.push(no);
+                progress?.([{ role: "agent", text: "Work", at: 1 }]);
+              }),
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  expect(await run(Ready)).toEqual({ why: "", settings: false });
+  const tab = new Subscriber("tab", await app.connect());
+  await expect(run(AskNew, { text: " " })).rejects.toMatchObject({ status: 400 });
+  // answered while the turn runs
+  const { id, surfaceId } = await run(AskNew, { text: "A list of errands" });
+  await tab.until(() => tab.model(surfaceId)?.busy && tab.model(surfaceId).current?.length);
+  expect(tab.model(surfaceId)).toMatchObject({
+    title: "A list of errands",
+    current: [{ role: "agent", text: "Work" }],
+  });
+  expect(turns.map((t) => t.said)).toEqual(["A list of errands"]);
+  turns[0]?.end([
+    { role: "user", text: "A list of errands", at: 1 },
+    { role: "agent", text: "Done", at: 2 },
+  ]);
+  await tab.until(() => tab.model(surfaceId).busy === false);
+  expect(tab.model(surfaceId).current).toBeFalsy();
+  await tab.until(() => tab.model(surfaceId).events.length === 2);
+  expect((await run(SessionHistory, { id })).events).toHaveLength(2);
+  // one that fails is kept there, to be sent again
+  const other = (await run(AskNew, { text: "Another", mode: "plan" })).surfaceId;
+  await tab.until(() => tab.model(other)?.busy);
+  expect(tab.model(other).mode).toBe("plan");
+  ends[1]?.(new Error("no answer"));
+  await tab.until(() => tab.model(other).unsent.length && !tab.model(other).busy);
+  expect(tab.model(other)).toMatchObject({
+    busy: false,
+    unsent: [{ text: "Another", mode: "plan" }],
+  });
+  app.sleep();
+});
+
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
   const { app, run } = await chatRuntime();
   const { id } = await run(NewSession);
@@ -268,7 +324,8 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   expect([sessionView("test", id), sessionView("", id)]).toContain(surfaceId);
   await tab.until(() => tab.model(surfaceId)?.labels);
   expect(tab.model(surfaceId).events).toEqual([]);
-  // and it says so before anything is sent
+  // and it says so before anything is sent, here and to who would ask in a new chat
+  expect((await run(Ready)).why).toBe("No agent answers here: this server does not run them.");
   await tab.until(() => tab.model(surfaceId).silent?.why);
   expect(tab.model(surfaceId).silent).toEqual({
     why: "No agent answers here: this server does not run them.",
