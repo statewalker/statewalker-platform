@@ -1,7 +1,7 @@
 // What a page is made of: the components, a choice's values, and problems in their place.
 
 import { expect, test, vi } from "vitest";
-import type { Block } from "../src/api.js";
+import type { Block, BlockOf } from "../src/api.js";
 import {
   type Answer,
   type Ask,
@@ -182,12 +182,15 @@ test("a query that fails says so in its place, at its line, and the rest is show
     "title",
     [4, 'Binder Error: no "x"\nCandidates: "y"'],
     [5, "Out of time"],
-    [6, "No choice above this query gives a value for $room."],
+    [6, "No choice or input above this query gives a value for $room."],
     "choice",
     [7, "no options"],
-    [8, "No choice above this query gives a value for $year."],
-    [8, "There is no component “map”: title, text, number, choice, chart, table and link are."],
-    [9, "A choice needs a name of letters, digits and _: 'room' as name"],
+    [8, "No choice or input above this query gives a value for $year."],
+    [
+      8,
+      "There is no component “map”: title, text, number, choice, input, pages, form, chart, table and link are.",
+    ],
+    [9, "It needs a name of letters, digits and _: 'room' as name"],
   ]);
   // what lacks a value is not asked
   expect(asked.map(([sql]) => sql)).not.toContain("c $room");
@@ -235,4 +238,152 @@ test("the queries of a page share its time; one that comes after it is not run",
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("an input gives its value, as its kind has it, and the one entered before its own", async () => {
+  const text = "a; b $q $n $day $on";
+  const answers = {
+    a: answer(
+      { component: "input", name: "q", label: "Search", kind: null, value: null },
+      { component: "input", name: "n", label: "Most", kind: "number", value: 5 },
+      { component: "input", name: "day", label: null, kind: "date", value: "2026-01-02 00:00:00" },
+      { component: "input", name: "on", label: null, kind: "checkbox", value: true },
+    ),
+    b: answer({ x: 1 }),
+  };
+  const own = await page(text, answers);
+  expect(own.blocks.map((b) => b.type)).toEqual(["input", "input", "input", "input", "table"]);
+  expect(own.blocks[0]).toMatchObject({ name: "q", label: "Search", kind: "text", value: "" });
+  expect(own.asked[1]?.[1]).toEqual({ q: "", n: 5, day: "2026-01-02", on: true });
+  const chosen = { Q: "a 'b'", n: "x", day: "soon", on: "false" };
+  const other = await page(text, answers, { chosen });
+  expect(other.asked[1]).toEqual([
+    "b $q ($n::bigint) ($day::date) $on",
+    { q: "a 'b'", n: null, day: null, on: false },
+  ]);
+});
+
+test("an input of no kind, and a name that is taken, say so", async () => {
+  const { blocks } = await page("a; b; c $q", {
+    a: answer({ component: "input", name: "q", kind: "colour" }),
+    b: answer(
+      { component: "input", name: "r", kind: null },
+      { component: "choice", name: "R", kind: null },
+    ),
+  });
+  expect(blocks.map((b) => b.type)).toEqual(["problem", "input", "problem", "problem"]);
+  expect(blocks[3]).toMatchObject({ message: expect.stringContaining("$q") });
+});
+
+test("the pages of a result: from 1 to the last, whatever is asked", async () => {
+  const at = async (rows: number, page_: unknown) => {
+    const { blocks, asked } = await page(
+      "a; b $page",
+      { a: answer({ component: "pages", name: "page", rows, size: 20 }), b: answer({ x: 1 }) },
+      { chosen: { page: page_ as string } },
+    );
+    expect(asked[1]?.[1]).toEqual({ page: (blocks[0] as BlockOf<"pages">).value });
+    return blocks[0];
+  };
+  expect(await at(41, 2)).toMatchObject({ value: 2, last: 3, rows: 41, size: 20 });
+  expect(await at(41, "9")).toMatchObject({ value: 3, last: 3 });
+  expect(await at(0, -1)).toMatchObject({ value: 1, last: 1 });
+  expect(await at(41, "x")).toMatchObject({ value: 1 });
+});
+
+const AT = { uri: "resource://notes/lab/costs.sql", project: "resource://notes/lab" };
+test("a form has a field for each row, filled as its query says", async () => {
+  const form = { component: "form", action: "add.action.ts", title: "Add", button: "Put" };
+  const fields = answer(
+    { name: "item", label: "Item", kind: null, value: "Nails", required: true, options: null },
+    {
+      name: "room",
+      label: null,
+      kind: null,
+      value: null,
+      required: null,
+      options: ["Roof", "Bath"],
+    },
+    { name: "id", label: null, kind: "hidden", value: 7, required: null, options: null },
+    { name: "x", label: null, kind: "colour", value: 7, required: null, options: null },
+  );
+  // people by name are no fields
+  const answers = { a: answer(form), b: fields, c: answer({ name: "Ada", beds: 1 }) };
+  const { blocks } = await page("a; b; c", answers, { at: AT });
+  expect(blocks.map((b) => b.type)).toEqual(["form", "problem", "table"]);
+  expect(blocks[0]).toEqual({
+    type: "form",
+    line: 1,
+    title: "Add",
+    button: "Put",
+    project: AT.project,
+    action: "add.action.ts",
+    fields: [
+      { name: "item", label: "Item", kind: "text", value: "Nails", required: true },
+      {
+        name: "room",
+        label: "room",
+        kind: "text",
+        value: "",
+        options: [
+          { value: "Roof", label: "Roof" },
+          { value: "Bath", label: "Bath" },
+        ],
+      },
+      { name: "id", label: "id", kind: "hidden", value: 7 },
+    ],
+  });
+});
+
+test("a field's value is the option it is, as it is sent when that is chosen", async () => {
+  const field = { name: "room", value: 1, options: [1, 2] };
+  const answers = { a: answer({ component: "form", action: "add.action.ts" }), b: answer(field) };
+  const { blocks } = await page("a; b", answers, { at: AT });
+  expect((only(blocks) as BlockOf<"form">).fields[0]).toMatchObject({ kind: "text", value: 1 });
+});
+
+test("a checkbox is on where its row says true or 1, as SQLite keeps it", async () => {
+  const row = (name: string, value: unknown) => ({
+    name,
+    kind: "checkbox",
+    value,
+    required: value,
+  });
+  const fields = answer(row("a", 1), row("b", true), row("c", 0), row("d", false), row("e", null));
+  const answers = { a: answer({ component: "form", action: "add.action.ts" }), b: fields };
+  const { blocks } = await page("a; b", answers, { at: AT });
+  const its = (only(blocks) as BlockOf<"form">).fields;
+  expect(its.map((f) => f.value)).toEqual([true, true, false, false, false]);
+  expect(its.map((f) => !!f.required)).toEqual([true, true, false, false, false]);
+});
+
+test("a form without one of its fields is not shown, but why", async () => {
+  const form = { component: "form", action: "add.action.ts" };
+  const answers = { a: answer(form), b: answer({ name: "item" }), c: "no id", d: answer(form) };
+  const { blocks } = await page("a; b; c name; b; d; b", answers, { at: AT });
+  expect(blocks.map((b) => b.type)).toEqual(["problem", "form"]);
+  // a query below it that is none of its fields leaves it
+  for (const other of ["c 'number' as component, sum(n) as name", "c count(*)"]) {
+    const { blocks } = await page(`a; b; ${other}`, answers, { at: AT });
+    expect(blocks.map((b) => b.type)).toEqual(["form", "problem"]);
+  }
+  expect(blocks[0]).toMatchObject({ line: 1, message: "no id" });
+});
+
+test("a form that names no action of the project can't be sent, nor is it a table", async () => {
+  for (const action of ["erase.ts", "../other/add.action.ts", ""]) {
+    const answers = { a: answer({ component: "form", action }), b: answer({ name: "item" }) };
+    const { blocks } = await page("a; b", answers, { at: AT });
+    expect(blocks.map((b) => b.type)).toEqual(["problem"]);
+  }
+});
+
+test("of the answers only the last ones are kept", async () => {
+  const asked: string[] = [];
+  const ask = remembered(async (sql) => {
+    asked.push(sql);
+    return answer();
+  }, 2);
+  for (const sql of ["a", "b", "a", "c", "a", "b"]) await ask(sql, {});
+  expect(asked).toEqual(["a", "b", "c", "b"]);
 });
