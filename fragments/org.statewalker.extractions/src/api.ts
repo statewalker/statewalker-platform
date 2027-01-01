@@ -5,7 +5,7 @@ import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { type ModelUse, NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.extractions";
-const { adapter, command } = declare(ID);
+const { adapter, change, command, key } = declare(ID);
 
 /** How a definition's file is named. */
 export const SUFFIX = ".extraction.json";
@@ -60,6 +60,8 @@ export interface Definition {
   /** The owner's strong model confirms each "yes" of the fast one, and is asked where its answers
    * fail the checks. Without it, the fast one reads alone. */
   larger?: boolean;
+  /** `auto`: the tables follow their files, where an administrator allows it. */
+  update?: "auto";
   tables: Tables;
 }
 
@@ -247,6 +249,75 @@ export const Try = command("try", {
   },
 });
 
+const AutoSchema = s.object(
+  {
+    asked: s.boolean({ description: 'Whether the definition says "update": "auto"' }),
+    tokens: s.optional(
+      s.integer({ description: "The tokens of a month that an administrator allows" }),
+    ),
+    used: s.integer({ description: "Those used this month (UTC) by these updates" }),
+    waits: s.optional(
+      s.enum(["permission", "limit", "model"], {
+        description:
+          "Why nothing runs by itself: no administrator allows it, what is left of the month is too little for the next file, or no model is ready",
+      }),
+    ),
+    stopped: s.optional(s.string({ description: "Why the last update stopped before its end" })),
+  },
+  { description: "Of tables that are to follow their files: how that stands" },
+);
+
+/** The most tokens of a month that can be allowed. */
+export const MAX_TOKENS = 1_000_000_000;
+
+/** An administrator lets the tables of a definition follow their files. Never open to agents: it
+ * spends the owner's tokens with nobody asking. */
+export const Allow = command("allow", {
+  title: "Allow Automatic Updates of Tables",
+  description:
+    'Lets the tables of an .extraction.json that says "update": "auto" be filled again by themselves as files change, until so many tokens of a month are used.',
+  categories: ["Files"],
+  tags: ["extractions.manage"],
+  access: "admin",
+  input: {
+    definition: Uri,
+    tokens: s.integer({
+      minimum: 1,
+      maximum: MAX_TOKENS,
+      description: "The most tokens of a month, read and written",
+    }),
+  },
+  output: s.object({ ok: s.literal(true) }),
+  errors: { "not-found": NotFound, "not-a-definition": NotOne },
+});
+
+/** Asks how many tokens a month may take, then allows them. */
+export const AskAllow = command("ask-allow", {
+  title: "Allow Automatic Updates of Tables…",
+  categories: ["Files"],
+  tags: ["extractions.manage"],
+  access: "admin",
+  input: { definition: Uri },
+  output: s.object({ cancelled: s.optional(s.literal(true)) }),
+  errors: { "not-a-number": s.object({}, { description: "Give a whole number of tokens" }) },
+});
+
+/** Takes that back: the tables stay as they are. */
+export const Forbid = command("forbid", {
+  title: "Stop Automatic Updates of Tables",
+  categories: ["Files"],
+  tags: ["extractions.manage"],
+  access: "admin",
+  input: { definition: Uri },
+  output: s.object({ ok: s.literal(true) }),
+});
+
+/** The tables of a definition were filled, are being filled, or may follow their files or not. */
+export const ExtractionsChanged = change<{ definition: string }>("extractions-changed");
+
+/** The view of a definition, one a file. */
+export const DEFINITION_TYPE = key("definition");
+
 const FileSchema = s.object({
   uri: s.string(),
   state: s.enum(STATES),
@@ -255,6 +326,28 @@ const FileSchema = s.object({
 
 /** The most files that `status` tells by name. */
 export const MAX_TOLD = 200;
+
+const StandingSchema = s.object({
+  folder: s.string({ description: "Where the tables are" }),
+  states: s.record(s.integer(), { description: "How many files are in each state" }),
+  ...Cost,
+  job: s.optional(s.string({ description: "The job that fills them now" })),
+  auto: s.optional(AutoSchema),
+  incomplete: s.array(FileSchema, { description: "The files that are not done" }),
+  leftOut: s.array(s.string(), {
+    description: "Files left out, as some who may read the results may not read them",
+  }),
+  more: s.optional(
+    s.boolean({ description: "A project has more files than are looked at: some are not seen" }),
+  ),
+  unreachable: s.optional(
+    s.array(s.string(), {
+      description: "Projects that may hold some of the files and can't be read now: no run starts",
+    }),
+  ),
+});
+/** How the tables of a definition stand. */
+export type Standing = Infer<typeof StandingSchema>;
 
 /** How the files of a definition stand, and what a run would read. */
 export const Status = command("status", {
@@ -265,28 +358,9 @@ export const Status = command("status", {
   tags: ["extractions.read"],
   access: "read",
   input: { definition: Uri },
-  output: s.object({
-    folder: s.string({ description: "Where the tables are" }),
-    states: s.record(s.integer(), { description: "How many files are in each state" }),
-    ...Cost,
-    job: s.optional(s.string({ description: "The job that fills them now" })),
-    incomplete: s.array(FileSchema, { description: "The files that are not done" }),
-    leftOut: s.array(s.string(), {
-      description: "Files left out, as some who may read the results may not read them",
-    }),
-    more: s.optional(
-      s.boolean({ description: "A project has more files than are looked at: some are not seen" }),
-    ),
-    unreachable: s.optional(
-      s.array(s.string(), {
-        description:
-          "Projects that may hold some of the files and can't be read now: no run starts",
-      }),
-    ),
-  }),
+  output: StandingSchema,
   errors: { "not-found": NotFound, "not-a-definition": NotOne },
 });
-export type Standing = Infer<typeof Status.output>;
 
 // ---- what is kept ----------------------------------------------------------------------------------
 
@@ -326,10 +400,35 @@ export interface StoreApi {
   drop(definitions: string[]): Promise<null>;
   /** Forgets what failed on these texts: they are asked again. */
   forgetFailed(texts: string[], units: string[]): Promise<null>;
+  /** What is kept of each definition. */
+  followed(): Promise<Record<string, Followed>>;
+  /** Adds to what is kept of it; `null` takes one away. */
+  note(definition: string, more: { [K in keyof Followed]: Followed[K] | null }): Promise<null>;
+  /** Counts what an update that nobody asked for used. */
+  spend(definition: string, month: string, tokens: number): Promise<null>;
   /** Starts the job of its caller. */
   start(title: string, params: RunParams): Promise<string>;
 }
 export const Store = adapter<StoreApi>("store");
 
-/** What the job is given. */
-export type RunParams = { definition: string };
+/** What the job is given. `auto`: nobody asked, a file changed. */
+export type RunParams = { definition: string; auto?: boolean };
+
+/** What is kept of a definition beside its answers. */
+export interface Followed {
+  /** What an administrator allows of a month, in tokens. */
+  tokens?: number;
+  /** What updates that nobody asked for used in `month` (UTC, "2027-03"). */
+  month?: string;
+  used?: number;
+  /** The job that updates by itself now. */
+  job?: string;
+  /** A file changed, and no job looked at it yet. */
+  changed?: boolean;
+  /** Why the last job stopped before its end. */
+  stopped?: string;
+  /** When it was last looked at for what changed (ms). */
+  looked?: number;
+  /** The fingerprint of what the tables were written from. */
+  written?: string;
+}

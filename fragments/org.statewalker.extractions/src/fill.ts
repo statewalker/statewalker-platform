@@ -16,6 +16,7 @@ import {
   type ContentRow,
   PIECES,
   type PiecesRow,
+  ProblemsChanged,
   Products,
   SPLIT,
   type StoredSection,
@@ -25,14 +26,16 @@ import { hashOf, holds } from "@statewalker/fragment.sites/checked";
 import { OpenSql } from "@statewalker/fragment.sql-tables/api";
 import { parsed, pathOf, written } from "@statewalker/fragment.sql-tables/sources";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
-import { FileContent, ReadFile as ReadText } from "@statewalker/system.files/api";
+import { FileContent } from "@statewalker/system.files/api";
 import { projectPaths } from "@statewalker/system.files/project-paths";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   type Definition,
   type Evidence,
   type Extracted,
+  ExtractionsChanged,
   type FileState,
+  type Followed,
   ID,
   type Kept,
   type Placed,
@@ -49,9 +52,17 @@ import type { Worked } from "./workflow.js";
 
 /** How many files a step reads, side by side. How often a file is tried that the model fails on while
  * it answers others. The most letters of a file that are read. How long the files of a job are not looked
- * for anew (ms): a large project is not listed at each step. How often they are looked at, when they
- * change meanwhile. */
-export const LIMITS = { atOnce: 4, tries: 3, letters: 2_000_000, listedMs: 30_000, looks: 5 };
+ * for anew (ms): a large project is not listed at each step. */
+export const LIMITS = {
+  atOnce: 4,
+  tries: 3,
+  letters: 2_000_000,
+  listedMs: 30_000,
+  /** How often the files are looked at, when they change meanwhile. */
+  looks: 5,
+  /** How long a file rests after a change before it is read with nobody asking (ms). */
+  restMs: 120_000,
+};
 /** About how many tokens a piece of a text is: its most letters, four a token. */
 const PIECE_TOKENS = 500;
 /** Texts whose answers are read at once. */
@@ -61,7 +72,7 @@ const AT_ONCE = 50;
 /** What of a file's problems is told in `_files`. */
 const TOLD = 5;
 
-export type Scope = Pick<StepScope, "workspace" | "runtime" | "caller">;
+export type Scope = Pick<StepScope, "workspace" | "caller">;
 
 /** What the one a step or a command works for may do. Their work runs as the runtime, so every
  * address is looked up here first. */
@@ -97,8 +108,7 @@ export async function definitionAt(
   if (!uri.endsWith(SUFFIX)) return undefined;
   const content = scope.workspace.resource(uri).require(FileContent);
   if (!(await content.exists())) return undefined;
-  const { text = "" } = await scope.runtime.run(ReadText, { uri });
-  const read = readDefinition(text);
+  const read = readDefinition((await content.text()) ?? "");
   if (read.problems) return read;
   // "invoices.extraction.json" beside the folder "invoices" it reads: that is where its tables go, and
   // nothing in there is read
@@ -373,10 +383,12 @@ export async function missingOf(
   });
 }
 
+const tokensIn = (document: Document) => (document.text?.pieces ?? 0) * PIECE_TOKENS;
+
 /** What reading the missing ones asks of the model: at most, as the last piece of a text is short. */
 export const costOf = (missing: readonly { document: Document }[]) => ({
   files: missing.length,
-  tokens: missing.reduce((n, { document }) => n + (document.text?.pieces ?? 0) * PIECE_TOKENS, 0),
+  tokens: missing.reduce((n, { document }) => n + tokensIn(document), 0),
 });
 
 /** Each file with what is kept on it. */
@@ -427,9 +439,8 @@ export async function modelOf(ws: Workspace): Promise<ModelApi | undefined> {
   return model && (await model.ready()) ? model : undefined;
 }
 
-/** A file says something else than when it was listed: what the model answers would be kept as the
- * answer on the old text, which another file may have too. */
-class Changed extends Error {}
+/** A file's text is not the one that was to be read. */
+class Moved extends Error {}
 
 /** Reads one file as `units` ask: its rows, and the models that gave them. */
 export async function readOne(
@@ -439,12 +450,13 @@ export async function readOne(
   document: Document,
   units: readonly Unit[],
   user: string,
+  { spent, as }: { spent?: (tokens: number) => void; as?: string } = {},
 ): Promise<{ got: Extracted; model: string; sections: StoredSection[]; cut: boolean }> {
   const { project, path } = placeOf(scope.workspace, document.uri);
   const sections =
     (await scope.workspace.requireFor(Products, undefined).sections(project, path)) ?? [];
-  if (wordsOf(sections) !== document.text?.key)
-    throw new Changed(`${document.path} changed while it was read`);
+  // its answers would be kept as those of the words it had
+  if (as !== undefined && wordsOf(sections) !== as) throw new Moved(`${document.path} changed`);
   const whole = sections.map((s) => s.markdown).join("\n\n");
   const names = new Set<string>();
   // who answered is kept with the answer
@@ -452,6 +464,7 @@ export async function readOne(
     async step(step, options) {
       const answer = await model.step(step, options);
       if (answer.model) names.add(answer.model);
+      if (answer.used) spent?.(answer.used.input + answer.used.output);
       return answer;
     },
   };
@@ -527,45 +540,78 @@ const progressOf = (plan: Plan, missing: number): Worked => {
 
 export const steps = {
   /** What there is to read. What failed the last time is asked again. */
-  async begin(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+  async begin(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
     const { plan } = await planFor(scope, uri, true);
-    await store(scope).forgetFailed(textsIn(plan), keysOf(plan.units));
+    // with nobody asking, only what changed is read
+    if (!auto) await store(scope).forgetFailed(textsIn(plan), keysOf(plan.units));
+    tell(scope, uri);
     const missing = await missingOf(scope, plan);
     const say = await sayIn(scope.workspace);
     return {
       ...progressOf(plan, missing.length),
       ...(plan.leftOut.length
         ? {
-            said: `${say("job.left-out", { count: plan.leftOut.length })}\n${plan.leftOut.slice(0, 50).join("\n")}`,
+            // of a job that nobody asked for, others read the log: no names
+            said: [
+              say("job.left-out", { count: plan.leftOut.length }),
+              ...(scope.caller ? plan.leftOut.slice(0, 50) : []),
+            ].join("\n"),
           }
         : {}),
     };
   },
 
   /** A few of the files, each asked once for all that is missing of it. */
-  async read(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
-    const going = await planFor(scope, uri);
-    const { plan, failures } = going;
-    const missing = await missingOf(scope, plan);
-    if (!missing.length) return progressOf(plan, 0);
+  async read(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
+    const known = await planFor(scope, uri);
+    const { plan, failures } = known;
+    const all = await missingOf(scope, plan);
+    if (!all.length) return progressOf(plan, 0);
+    const ends = (stop: string): Worked => ({ ...progressOf(plan, all.length), stop });
     const model = await modelOf(scope.workspace);
-    if (!model) throw new Error("No model is chosen, or its key can't be had now");
+    if (!model) return ends("No model is chosen, or its key can't be had now");
+    let missing = all;
+    let budget = Number.POSITIVE_INFINITY;
+    if (auto) {
+      const { tokens, used } = allowanceOf((await store(scope).followed())[uri]);
+      if (tokens === undefined || plan.definition.update !== "auto")
+        return ends("These tables may not follow their files any more");
+      budget = tokens - used;
+      // one that is too long for what is left is not begun
+      const fit = all.filter(({ document }) => tokensIn(document) <= budget);
+      if (!fit.length) return ends("The tokens allowed for this month are used up");
+      const { ready, wait } = await restedOf(scope, uri, fit);
+      if (!ready.length) return { ...progressOf(plan, all.length), wait };
+      missing = ready;
+    }
     const failed = (d: Document) => failures.get(d.text?.key ?? "") ?? 0;
     // what failed comes after the others
     const now = missing.sort((a, b) => failed(a.document) - failed(b.document));
-    const some = now.slice(0, LIMITS.atOnce);
+    const some: typeof now = [];
+    for (const one of now) {
+      if (some.length === LIMITS.atOnce) break;
+      if (tokensIn(one.document) > budget) continue;
+      budget -= tokensIn(one.document);
+      some.push(one);
+    }
+    let used = 0;
     const rights = rightsOf(scope);
     const done = await Promise.allSettled(
       some.map(async ({ document, units }) => {
         // the rules may have changed since the files were listed
         if (!rights.reads(document.uri) || !rights.shown(document.uri, folderOf(uri)))
-          throw new Error(`${document.path} may not be read for these tables any more`);
+          throw new Error("A file may not be read for these tables any more");
         const {
           got,
           model: names,
           sections,
           cut,
-        } = await readOne(scope, model, plan.definition, document, units, scope.job.starter);
+        } = await readOne(scope, model, plan.definition, document, units, scope.job.starter, {
+          as: document.text?.key,
+          spent: (tokens) => {
+            used += tokens;
+          },
+        });
         if (cut)
           for (const { table } of units)
             if (!got.problems.some((p) => p.table === table && p.message === CUT))
@@ -580,19 +626,20 @@ export const steps = {
         );
       }),
     );
+    const moved = done.filter((d) => d.status === "rejected" && d.reason instanceof Moved).length;
+    // they are listed anew, with the words they have now
+    if (moved) known.at = 0;
     const refused = done.flatMap((d, i) =>
-      d.status === "rejected"
+      d.status === "rejected" && !(d.reason instanceof Moved)
         ? [{ ...(some[i] as (typeof some)[number]), why: d.reason as Error }]
         : [],
     );
     for (const { document } of refused)
       failures.set(document.text?.key as string, failed(document) + 1);
-    const broken = refused.filter((r) => !(r.why instanceof Changed));
-    // the next step looks at the files anew
-    if (broken.length < refused.length) going.at = 0;
-    let left = missing.length - some.length + refused.length;
+    if (auto && used) await store(scope).spend(uri, monthNow(), used);
+    let left = all.length - some.length + refused.length + moved;
     // the model answers others: this text is at fault, and holds up nothing else
-    if (!broken.length || refused.length < some.length || (await answers(model)))
+    if (!refused.length || refused.length + moved < some.length || (await answers(model)))
       for (const { document, units, why } of refused) {
         if (failed(document) < LIMITS.tries) continue;
         left--;
@@ -612,25 +659,44 @@ export const steps = {
           ]),
         );
       }
-    else if (broken[0]) throw broken[0].why;
+    else if (refused[0]) throw refused[0].why;
+    tell(scope, uri);
     return progressOf(plan, left);
   },
 
   /** The tables of what is known now, and what nobody uses any more dropped. */
-  async write(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+  async write(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
     const { plan } = await planFor(scope, uri, true);
     const files = await readFiles(scope, plan);
     await writeTables(scope, uri, plan, files);
+    await store(scope).note(uri, { written: printOf(plan) });
     await tidy(scope);
-    jobsIn(scope.workspace).delete(scope.job.id);
-    // one that was stopped before its end is told as a job that failed
-    if (!(await missingOf(scope, plan)).length) await tellDone(scope, uri, plan, files);
+    // one that was stopped before its end is told as a job that failed, and an update nobody asked for
+    // is not told
+    if (!auto && !(await missingOf(scope, plan)).length) await tellDone(scope, uri, plan, files);
+    tell(scope, uri);
     return progressOf(plan, 0);
+  },
+
+  /** It ended; `why`: before its end. */
+  async finish(
+    scope: StepScope,
+    { definition: uri }: RunParams,
+    why: string | null,
+  ): Promise<Worked> {
+    jobsIn(scope.workspace).delete(scope.job.id);
+    const known = (await store(scope).followed())[uri];
+    await store(scope).note(uri, {
+      stopped: why,
+      ...(known?.job === scope.job.id ? { job: null } : {}),
+    });
+    tell(scope, uri, "problems");
+    return { done: true, made: 0, total: 0 };
   },
 };
 
 /** What one who started a job hears of it: that it is done takes the place of that it began. */
-export async function tell(
+export async function inform(
   scope: Scope,
   { user, job }: { user: string; job: string },
   message: string,
@@ -671,7 +737,58 @@ async function tellDone(
   ];
   const { starter: user = "", id: job } = scope.job;
   const open = { uri: databaseOf(uri), label: say("told.open") };
-  await tell(scope, { user, job }, said.join(" "), open);
+  await inform(scope, { user, job }, said.join(" "), open);
+}
+
+/** Those who look at the definition see how it stands; with `problems`, so do those who look at the
+ * problems of its project. */
+export function tell({ workspace }: Scope, uri: string, problems?: "problems"): void {
+  workspace.publish(ExtractionsChanged, { definition: uri });
+  if (problems) workspace.publish(ProblemsChanged, { project: placeOf(workspace, uri).project });
+}
+
+// ---- with nobody asking --------------------------------------------------------------------------------
+
+/** What the tables are made from: with the same, and no answer missing, they would be the same. */
+export const printOf = ({ definition: { tables, about }, documents }: Plan) =>
+  hashOf(JSON.stringify([tables, about, documents.map((d) => [d.path, d.text?.key ?? d.why])]));
+
+const monthNow = () => new Date().toISOString().slice(0, 7);
+
+/** What an administrator allows of this month, and what was used of it. */
+export function allowanceOf({ tokens, month, used = 0 }: Followed = {}) {
+  return { tokens, used: month === monthNow() ? used : 0 };
+}
+
+/** Whether the next of these files fits into what is left of the month. */
+export const fitsIn = (
+  missing: readonly { document: Document }[],
+  { tokens = 0, used = 0 }: { tokens?: number; used?: number },
+) => missing.some(({ document }) => tokensIn(document) <= tokens - used);
+
+/** The documents that nobody writes in just now, or the seconds until the first of them rests. A
+ * definition that was just changed holds up all: each word in it may ask for every file. */
+async function restedOf(
+  scope: Scope,
+  uri: string,
+  missing: readonly { document: Document; units: Unit[] }[],
+) {
+  const rests = async (file: string) => {
+    const { files, path } = contentAt(scope, file);
+    const stats = await files.stats(path);
+    const lastModified = stats?.kind === "file" ? stats.lastModified : 0;
+    const left = lastModified + LIMITS.restMs - Date.now();
+    // a clock that goes ahead holds nothing up
+    return left > LIMITS.restMs ? 0 : Math.max(0, left);
+  };
+  const own = await rests(uri);
+  const all = own
+    ? missing.map(() => own)
+    : await Promise.all(missing.map((m) => rests(m.document.uri)));
+  return {
+    ready: missing.filter((_, i) => !all[i]),
+    wait: Math.ceil(Math.min(...all) / 1000),
+  };
 }
 
 /** Why a very long file is not read to its end. */

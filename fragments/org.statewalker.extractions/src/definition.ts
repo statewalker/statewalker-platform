@@ -52,6 +52,12 @@ export const DEFINITION = s.strict({
     description: "The documents to read",
   }),
   about: s.optional(text("Told to the model once, for all fields", 4000)),
+  update: s.optional(
+    s.enum(["auto"], {
+      description:
+        "auto: the tables are filled again by themselves as files change, once an administrator allows it",
+    }),
+  ),
   larger: s.optional(
     s.boolean({
       description:

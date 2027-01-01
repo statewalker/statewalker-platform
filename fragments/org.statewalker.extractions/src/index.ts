@@ -3,22 +3,25 @@
 // steps in fill.ts) asks the model what it was not asked yet on each text (extract.ts), the server
 // part keeps the answers, and the tables are written as Parquet files beside the definition.
 
-import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { Products } from "@statewalker/fragment.build/api";
+import { adapter, defineFragment, provide, Views } from "@statewalker/core.sdk";
+import { ProblemSource, Products } from "@statewalker/fragment.build/api";
 import { Model } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { HelpSource } from "@statewalker/system.workbench/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { ID, Store, type StoreApi } from "./api.js";
 import { commands } from "./commands.js";
 import { steps } from "./fill.js";
+import { follow, problemsOf } from "./follow.js";
 import { extractionsHelp } from "./help.js";
 import type { server } from "./server.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
   title: "Extractions",
-  requires: [L10n, Model, Products],
+  requires: [L10n, Model, Products, Views, Workbench],
   steps,
+  start: ({ workspace }) => follow({ workspace }),
   contributes: [
     // the runtime's own record: what is told of it was checked before (commands.ts, fill.ts). A job is
     // its caller's
@@ -34,10 +37,18 @@ export default defineFragment({
         used: () => server.used(),
         drop: (definitions) => server.drop(definitions),
         forgetFailed: (texts, units) => server.forgetFailed(texts, units),
+        followed: () => server.followed(),
+        note: (definition, more) => server.note(definition, more),
+        spend: (definition, month, tokens) => server.spend(definition, month, tokens),
         start: (title, params) => f.server.start(title, params),
       };
     }),
     ...commands(),
+    ...views(),
+    provide(ProblemSource, {
+      level: "workspace",
+      create: (workspace) => ({ problems: (uri) => problemsOf({ workspace }, uri) }),
+    }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => extractionsHelp }) }),
   ],
 });

@@ -7,10 +7,14 @@ import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
+  Allow,
   Ask,
+  AskAllow,
   type Definition,
   type FileState,
+  Forbid,
   ID,
+  MAX_TOKENS,
   MAX_TOLD,
   MAX_TRIED,
   Run,
@@ -23,6 +27,7 @@ import {
   costOf,
   definitionAt,
   folderOf,
+  inform,
   inTheWay,
   missingOf,
   modelOf,
@@ -32,6 +37,7 @@ import {
   rightsOf,
   tell,
 } from "./fill.js";
+import { autoOf, jobOf } from "./follow.js";
 import { sayIn } from "./texts.js";
 
 const whose = (ctx: Ctx) => (ctx.caller ? (ctx.runtime.principal().user ?? "") : "");
@@ -39,7 +45,7 @@ const whose = (ctx: Ctx) => (ctx.caller ? (ctx.runtime.principal().user ?? "") :
 /** What the definition at `uri` says, or the failure of `token` that tells why it can't be used. */
 async function read(
   ctx: Ctx,
-  token: typeof Run | typeof Try | typeof Status,
+  token: typeof Run | typeof Try | typeof Status | typeof Allow,
   uri: string,
 ): Promise<Definition> {
   const found = await definitionAt(ctx, uri);
@@ -49,14 +55,11 @@ async function read(
   return found.definition;
 }
 
-/** The job that fills the tables of `uri` now. */
-async function jobOf(ctx: Ctx, uri: string): Promise<string | undefined> {
-  const { registry } = ctx.workspace;
-  if (!registry.has(Jobs.id)) return undefined;
-  // whoever started it: two would write the same files
-  const all = await ctx.workspace.requireFor(Jobs, undefined).list({});
-  return all.find((j) => j.fragment === ID && j.ended === undefined && j.resources?.includes(uri))
-    ?.id;
+/** Ends an update that nobody asked for, if `job` is one: it may wait for files to rest. */
+async function ends(ctx: Ctx, uri: string, job: string): Promise<boolean> {
+  if ((await ctx.get(Store).followed())[uri]?.job !== job) return false;
+  await ctx.workspace.requireFor(Jobs, undefined).cancel(job);
+  return true;
 }
 
 export const commands = () => [
@@ -75,14 +78,14 @@ export const commands = () => [
     const cost = costOf(await missingOf(ctx, plan));
     if (cost.files && !(await modelOf(ctx.workspace)))
       return fail(Run, "no-model", await noModel(ctx));
-    const busy = await jobOf(ctx, uri);
-    if (busy) return fail(Run, "busy", { job: busy });
+    const busy = await jobOf(ctx.workspace, uri);
+    if (busy && !(await ends(ctx, uri, busy))) return fail(Run, "busy", { job: busy });
     const say = await sayIn(ctx.workspace);
     const name = definition.title ?? plainUri(folder.slice(folder.lastIndexOf("/") + 1));
     const job = await ctx.get(Store).start(say("job.fill", { name }), { definition: uri });
     // whoever asked sees that something goes on, while the model reads
     if (cost.files)
-      await tell(ctx, { user: whose(ctx), job }, say("told.begun", { name, files: cost.files }));
+      await inform(ctx, { user: whose(ctx), job }, say("told.begun", { name, files: cost.files }));
     return { job, folder, ...cost, leftOut };
   }),
 
@@ -93,12 +96,15 @@ export const commands = () => [
     const states: Partial<Record<FileState, number>> = {};
     for (const { state } of files)
       states[state as FileState] = (states[state as FileState] ?? 0) + 1;
-    const job = await jobOf(ctx, uri);
+    const job = await jobOf(ctx.workspace, uri);
+    const missing = await missingOf(ctx, plan);
+    const auto = await autoOf(ctx, uri, definition.update === "auto", missing);
     return {
       folder: folderOf(uri),
       states: states as Record<string, number>,
-      ...costOf(await missingOf(ctx, plan)),
+      ...costOf(missing),
       ...(job ? { job } : {}),
+      ...(auto ? { auto } : {}),
       incomplete: files
         .flatMap(({ state, problem }, i) => {
           const uri = plan.documents[i]?.uri;
@@ -174,6 +180,55 @@ export const commands = () => [
     if (answer.choice !== "ok") return { cancelled: true as const };
     const { job } = await ctx.command(Run)({ definition: uri });
     return { job };
+  }),
+
+  command(Allow, async (ctx, { definition: uri, tokens }) => {
+    await read(ctx, Allow, uri);
+    // looked at now: files may have changed before
+    await ctx.get(Store).note(uri, { tokens, changed: true });
+    tell(ctx, uri, "problems");
+    return { ok: true as const };
+  }),
+
+  command(AskAllow, async (ctx, { definition: uri }) => {
+    const { auto, tokens: cost } = await ctx.command(Status)({ definition: uri });
+    const user = whose(ctx);
+    const { choice, values } = await ctx.get(Workbench).ask({
+      ...(user && { answeredBy: user }),
+      title: await ctx.t("allow.title", "Allow Automatic Updates"),
+      message: await ctx.t(
+        "allow.message",
+        "The model reads a file again two minutes after its last change, with nobody asking. What is not read yet takes at most about {cost} tokens of text. When the tokens you allow for a month are used up, the tables stay as they are until the next month.",
+        { cost },
+      ),
+      inputs: [
+        {
+          name: "tokens",
+          label: await ctx.t("allow.tokens", "Tokens a month, read and written"),
+          value: String(auto?.tokens ?? Math.max(1_000_000, cost * 2)),
+          required: true,
+        },
+      ],
+      choices: [
+        { id: "ok", label: await ctx.t("allow.do", "Allow"), variant: "primary" },
+        { id: "cancel", label: await ctx.t("ask.cancel", "Cancel") },
+      ],
+    });
+    if (choice !== "ok") return { cancelled: true as const };
+    const tokens = Number(String(values.tokens).replace(/[\s\u202f\u00a0]/g, ""));
+    if (!Number.isInteger(tokens) || tokens < 1 || tokens > MAX_TOKENS)
+      return fail(AskAllow, "not-a-number", {});
+    await ctx.command(Allow)({ definition: uri, tokens });
+    return {};
+  }),
+
+  // a definition that is gone or broken is forbidden too
+  command(Forbid, async (ctx, { definition: uri }) => {
+    const job = await jobOf(ctx.workspace, uri);
+    if (job) await ends(ctx, uri, job);
+    await ctx.get(Store).note(uri, { tokens: null, changed: null, stopped: null });
+    tell(ctx, uri, "problems");
+    return { ok: true as const };
   }),
 
   provide(FileActions, {

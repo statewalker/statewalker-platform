@@ -12,7 +12,14 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 | `run` | Fill Tables from Files | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `out-of-reach`, `no-model` |
 | `status` | Tables from Files: Status | read |  | `not-found`, `not-a-definition` |
 | `try` | Try a Definition on a Few Files | write |  | `not-found`, `not-a-definition`, `nothing`, `no-model` |
-| `ask` | Fill Tables… | write |  | `out-of-reach` |
+| `ask` | Fill Tables… | write |  |  |
+| `allow` | Allow Automatic Updates of Tables | admin |  | `not-found`, `not-a-definition` |
+| `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-a-number` |
+| `forbid` | Stop Automatic Updates of Tables | admin |  |  |
+
+**View types**
+
+`org.statewalker.extractions/definition`
 
 **Adapters and resource views**
 
@@ -20,21 +27,26 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 | --- | --- | --- | --- |
 | `org.statewalker.extractions/store` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
+| `org.statewalker.extractions/editor` | resource | ..extraction.json | `editor` |
+| `org.statewalker.build/problem-source` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `use`, `used`, `drop`, `forgetFailed`, `start`.
+- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `use`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
 
-`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter)
+`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
 - **Fill Tables…**, in the menu of an `.extraction.json` in the files panel (`ask`), tells how many files the model has to read and about how much text that is, and starts on a yes.
 - **`run`** starts at once, as a job of its caller: they can follow and stop it, and it keeps to their token limit. It answers what it will read, and how many files it leaves out.
 - **`status`** asks no model: how each file stands, what a run would read, and which files are left out. **`try`** reads up to 5 files, answers their rows with the words behind them, and keeps nothing.
+- **Tables that follow their files**, with `"update": "auto"`: an administrator allows it for a definition, with the most tokens of a month (`allow`; `ask-allow` asks for them in a dialog), and takes it back (`forbid`). See [below](#tables-that-follow-their-files).
+- **The view of a definition**, which its file opens in: how many files are read, what the rest costs, whether the tables follow their files and what is missing for it. **Edit the definition** opens its text.
+- The problems of the definitions of a project, in the Problems view: one that can't be used, files that failed, updates that stopped. A definition is listed there once its tables were filled or its updates allowed.
 - `./extract`: functions that keep nothing.
   - `extractRows(model, { text, tables, about }, { larger })` reads one text and gives the rows of each table, the words behind each value, what is missing and why, and the tokens used.
   - `readDefinition(text)` reads a definition's file, or tells what is wrong with it and where (a JSON Pointer).
@@ -45,7 +57,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 ## Requires
 
 - `Model` (`system.agents`): the owner's fast model reads, and their strong one helps where a definition says `"larger": true`.
-- `Products` (`org.statewalker.build`): the text of each file, from the same chain that the search uses. So PDF, Word, Excel, e-books and recognized scans are read where the application has the fragments that read them.
+- `Products` and `ProblemSource` (`org.statewalker.build`): the text of each file, and the place for its problems. The text is from the same chain that the search uses, so PDF, Word, Excel, e-books and recognized scans are read where the application has the fragments that read them.
 - `L10n`; jobs (`system.jobs`), to fill tables; `FileContent` and `Access`, to write the files as their caller may.
 - `org.statewalker.sql-tables`, for the form of the `.database.json`; an application that lists it can query the tables. `org.statewalker.collections`, for the rules of `files`.
 - `hyparquet-writer` writes Parquet in plain JavaScript, so that no host needs DuckDB to fill tables.
@@ -107,6 +119,7 @@ got.problems; // what is empty for another reason than that the document does no
 - **A field** has a `name` (the column), a `type` and a `description`, which the model reads. It may have an `example`, `required`, `list: true` (not for a boolean), a choice's `options`, a number's `unit`, `minimum` and `maximum`, and a decimal's `digits` after the point (2).
 - **`about`** is told once, for all fields. **`files`** names the documents, as in a collection: `<project>/<path>`, a folder or a mask, and `!` leaves out.
 - **`larger`**, `true`, asks the strong model too: it confirms each yes, and is asked where an answer fails the checks. Without it the fast model reads alone.
+- **`update`**, `"auto"`: the tables are to follow their files.
 - Names are letters without accents, digits and `_`, and begin with a letter. A definition has 100 fields at most.
 
 | Type | Value | Column |
@@ -140,6 +153,16 @@ They are in a folder with the definition's name, beside it:
 - When a project that may hold some of the files can't be read now (another browser's folder, a storage that does not answer), `run` refuses, and the tables and answers stay as they are; `status` names it in `unreachable`.
 - When the model answers nothing any more, as at the token limit, the job ends with the reason, and the tables hold what was read until then.
 
+## Tables that follow their files
+
+- **Nothing runs by itself without an administrator.** `"update": "auto"` only asks for it, as whoever writes the definition would spend the owner's tokens. `allow` is never offered to agents. The permission is of one file: a definition that is moved, or deleted and made again, needs a new one.
+- **The month's limit** counts what the updates read and write, by the calendar month (UTC). A file is begun only when its estimate fits into what is left. Runs by hand are not counted, and the owner's own limit holds for all.
+- **A file rests.** It is read when its last change is two minutes old, so what somebody is still writing is not read at each save. The same holds for the definition. The job waits meanwhile; `run` ends such a wait and reads at once.
+- **Only what changed is asked.** What failed waits for a run by hand, or for other words. A file that is gone takes its rows along, and no model is asked.
+- An update works for nobody in particular, so it reads only the files that all who may read the tables may read.
+- A changed table is written as any file is: the queries and pages that are open on it load it again. One that says the same is not written.
+- Every hour the files are looked at anyway: a folder changed from outside tells nobody, and a new month or a new key may have come. After a sleep, the runtime looks when it wakes.
+
 ## How a text is read
 
 1. **One request** asks for all tables with a schema. A text of more than about 10,000 tokens is read in parts, cut between its paragraphs; each part is shown the start of the document and the end of the part before. An answer too long to be given whole is asked in halves.
@@ -155,6 +178,7 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 ## Test
 
 - `tests/app.test.ts`, on a test application with the platform's own DuckDB and a model that follows rules: the types of the tables, also when empty; what a second run asks after each kind of change; rights; a sleep of the runtime, a stopped job, a model that fails.
+- `tests/follow.test.ts`: what needs the permission, the month's limit, the rest of a file, what is asked after a change, open queries, a sleep.
 - `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
 - `tests/l10n.test.ts`: every text in German, French and Russian.
 - `tests/definition.test.ts`: a definition and the place of each error in it, the columns, a JSON Schema taken as fields.

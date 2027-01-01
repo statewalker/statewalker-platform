@@ -16,6 +16,10 @@ export interface Worked {
   made: number;
   total: number;
   said?: string;
+  /** Seconds until there is something to read: the files that are left still change. */
+  wait?: number;
+  /** Why it ends before all is read. */
+  stop?: string;
 }
 
 /** A model may fail once and answer the next time; a host that stopped runs a step again. */
@@ -28,21 +32,35 @@ export class FillFlow extends WorkflowEntrypoint<RunParams> {
     const { runtime, job } = this.env;
     if (!runtime) throw new Error("Tables are filled by a job");
     const params = { ...event.payload };
-    const call = (name: string, method: string) =>
-      step.do(name, AGAIN, async () => runtime(method, params)) as Promise<Worked>;
+    const call = (name: string, method: string, ...more: (string | null)[]) =>
+      step.do(name, AGAIN, async () => runtime(method, params, ...more)) as Promise<Worked>;
     let stopped: unknown;
     try {
       let worked = await call("begin", "begin");
       if (worked.said) await job?.log(worked.said);
+      let read = false;
       for (let n = 1; !worked.done; n++) {
+        if (worked.wait) {
+          // what was read is in the tables while the others rest
+          if (read) await call(`write ${n}`, "write");
+          read = false;
+          await step.sleep(`rest ${n}`, `${worked.wait} seconds`);
+        } else read = n > 1;
         await job?.progress({ done: worked.made, total: worked.total });
         worked = await call(`read ${n}`, "read");
+        if (worked.stop) throw new Error(worked.stop);
       }
     } catch (e) {
       // no model, or the month's tokens are used up: what was read so far is in the tables
       stopped = e;
     }
-    await call("write", "write");
+    try {
+      await call("write", "write");
+    } catch (e) {
+      stopped ??= e;
+    }
+    const why = stopped instanceof Error ? stopped.message : stopped ? String(stopped) : null;
+    await call("finish", "finish", why);
     if (stopped) throw stopped;
     return null;
   }
