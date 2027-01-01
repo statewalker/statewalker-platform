@@ -829,6 +829,7 @@ export const views = () => [
         object.fields.selected = uri;
         object.fields.selection = [uri];
         object.fields.anchor = uri;
+        ctx.get(State).steered.delete(object.id);
         if (isFolder(String(input.kind))) void workOn(ctx, uri);
         if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else if (object.fields.mode === "list") enter(object, uri);
@@ -838,6 +839,7 @@ export const views = () => [
        * `extend` (Shift) selects from the anchor to it, else it selects only the row it lands on. */
       async move({ object, input, ctx }) {
         await activate(ctx, object);
+        ctx.get(State).steered.add(object.id);
         const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
@@ -869,6 +871,7 @@ export const views = () => [
        * the list a folder is entered. */
       async right({ object, ctx }) {
         await activate(ctx, object);
+        ctx.get(State).steered.add(object.id);
         const all = await cachedTree(ctx, object);
         const i = all.findIndex((r) => r.uri === object.fields.selected);
         const row = all[i];
@@ -882,6 +885,7 @@ export const views = () => [
        * the list, the folder above is entered. */
       async left({ object, ctx }) {
         await activate(ctx, object);
+        ctx.get(State).steered.add(object.id);
         const all = await cachedTree(ctx, object);
         if (object.fields.mode === "list") {
           const up = all.find((r) => r.kind === "up");
@@ -898,6 +902,7 @@ export const views = () => [
        * cursor goes there. */
       async toggle({ object, input, ctx }) {
         await activate(ctx, object);
+        ctx.get(State).steered.add(object.id);
         const uri: string = input.uri ? String(input.uri) : object.fields.selected;
         object.fields.selected = uri;
         if (!uri) return;
