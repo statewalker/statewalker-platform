@@ -4,6 +4,7 @@
   "add.do": "Hinzufügen",
   "add.files": "Gewählte Dateien und Ordner: {count}",
   "add.done": "In die Sammlung „{name}“ aufgenommen: {what}",
+  "add.count": "{count} Dateien und Ordner",
   "add.open": "Öffnen",
   "add.name": "Titel einer neuen",
   "add.new": "Eine neue",

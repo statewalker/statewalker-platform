@@ -79,7 +79,10 @@ export const addTo = () => [
           "info",
           await ctx.t("add.done", "Added to the collection “{name}”: {what}", {
             name,
-            what: count === 1 ? nameOf(uris[0] ?? "") : count,
+            what:
+              count === 1
+                ? nameOf(uris[0] ?? "")
+                : await ctx.t("add.count", "{count} files and folders", { count }),
           }),
           {
             ...(user && { user }),

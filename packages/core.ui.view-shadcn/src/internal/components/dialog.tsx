@@ -73,10 +73,7 @@ export function DialogFooter({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>): React.ReactElement {
   return (
-    <div
-      className={cn("flex flex-col gap-2 sm:flex-row sm:justify-end", className)}
-      {...props}
-    />
+    <div className={cn("flex flex-col gap-2 sm:flex-row sm:justify-end", className)} {...props} />
   );
 }
 
