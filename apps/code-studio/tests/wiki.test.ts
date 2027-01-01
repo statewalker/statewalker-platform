@@ -208,7 +208,12 @@ test.each(HOSTS)(
         "its health checked",
       );
       const { proposals } = await run(SiteStatus, { uri: SITE });
-      expect(proposals.map((p: Json) => p.text)).toEqual(["Add a page “Garden”: What is planted"]);
+      // what the check did is told when it proposes nothing
+      const checked = JSON.stringify(await run(GetJob, { job: checking.job }));
+      expect(
+        proposals.map((p: Json) => p.text),
+        checked,
+      ).toEqual(["Add a page “Garden”: What is planted"]);
       expect(await read("About/contents.md")).not.toContain("Garden");
       expect(await read("About/_log.md")).toContain(
         `${host === "cellb" ? "alice" : "the site itself"}: Its health was checked.`,
