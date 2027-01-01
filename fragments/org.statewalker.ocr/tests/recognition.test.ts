@@ -14,7 +14,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { ID, RECOGNIZE, TextRecognition } from "../src/api.js";
+import { ID, RECOGNIZE, RECOGNIZED_PAGES, TextRecognition } from "../src/api.js";
 import runtimeHalf from "../src/index.js";
 import { LIMITS } from "../src/limits.js";
 import { server } from "../src/server.js";
@@ -150,6 +150,10 @@ async function app(
     );
   return { ...its, workspace, write, read, done, running, asked, most };
 }
+
+test("others are told how many pages are recognized", () => {
+  expect(RECOGNIZED_PAGES).toBe(LIMITS.pages);
+});
 
 test("a picture is read in the background, then a document like any other", async () => {
   const { write, read, done, running, asked } = await app();
