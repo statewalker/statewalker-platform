@@ -1,8 +1,5 @@
-// Editing a Word document in its viewer: what is unsaved, how it is saved, and the tools.
-//
-// A save writes the engine's document merged into the file as it was (word-file.ts), after the
-// runtime checked that the file is still that one and kept a version of it. A document closed with
-// unsaved edits keeps them in this page, and has them again when it is opened again.
+// Editing a Word document in its viewer: the file its engine makes of it, and the tools. A save
+// (saving.tsx) writes the engine's document merged into the file as it was (word-file.ts).
 
 import {
   buildDocModel,
@@ -12,56 +9,38 @@ import {
   serializeDocx,
 } from "@extend-ai/react-docx";
 import type { EditorTool } from "@statewalker/core.sdk/client";
-import { unsavedEdits } from "@statewalker/core.shell.browser";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  NativeSelect,
-  PointMenu,
-  type PointMenuEntry,
-} from "@statewalker/core.ui.view-shadcn";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CanEdit, PrepareSave } from "../src/api.js";
+import { NativeSelect, PointMenu, type PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import type { LabelKey } from "../src/labels.js";
-import { revisionOf } from "../src/revision.js";
-import { currentPage, notify, type OfficeFile, type Translate, tell } from "./frame.js";
-import { type Kept, mergeWord, type Unedited } from "./word-file.js";
+import { AddressDialog, PictureChoice } from "./dialogs.js";
+import type { OfficeFile, Translate } from "./frame.js";
+import { bytesOf, type Editing, useSaving } from "./saving.js";
+import { mergeWord, type Unedited } from "./word-file.js";
 
-const bytesOf = (buffer: ArrayBuffer) => new Uint8Array(buffer);
-const equal = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);
+/** What the engine writes of a file unedited, made when it is first saved. */
+const unedited = new WeakMap<Uint8Array, Unedited>();
 
-/** The file edited, as it was opened, and what the engine writes of it unedited (made when
- * needed). It stays while the document is open, as Undo goes back to it past every save. */
-interface Baseline extends Partial<Unedited> {
-  own: Uint8Array;
-  /** The file as it was last read or written. */
-  disk: Uint8Array;
-  /** What the person knows is gone from it. */
-  told: Partial<Record<Kept, number>>;
-}
-const baselineOf = (bytes: Uint8Array): Baseline => ({ own: bytes, disk: bytes, told: {} });
-/** Edits of a closed document, by its URI, for as long as the page is open. */
-const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
-
-/** How long a document closed with edits may take to be drawn again before its person is told. */
-const REDRAWN_MS = 2000;
-
-const leaving = (e: BeforeUnloadEvent) => e.preventDefault();
-/** Asks before the page is left while anything is unsaved: `by` holds something, or not. */
-const holders = new Set<unknown>();
-function hold(by: unknown, unsaved: boolean): void {
-  if (unsaved) holders.add(by);
-  else holders.delete(by);
-  if (holders.size) addEventListener("beforeunload", leaving);
-  else removeEventListener("beforeunload", leaving);
+export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Translate): Editing {
+  const live = useRef({ editor });
+  live.current = { editor };
+  const { model, documentLoadNonce, isImporting, viewOnlyReason } = editor;
+  return useSaving(
+    {
+      model,
+      documentLoadNonce,
+      isImporting,
+      viewOnlyReason,
+      async prepare({ own }) {
+        if (unedited.has(own)) return;
+        const exported = await exportOf(own);
+        unedited.set(own, { exported, rewritten: await exportOf(exported, true) });
+      },
+      edited: (opened) => editedOf(live, opened),
+      merge: ({ own }, edited) => mergeWord(own, unedited.get(own) as Unedited, edited),
+    },
+    file,
+    t,
+  );
 }
 
 /** The engine's file of `bytes`, unedited; with `anew`, each paragraph and table written from its
@@ -113,295 +92,6 @@ function forgetSource(of: unknown): void {
 }
 /** What a paragraph or a table of the engine's model keeps of the file it was read from. */
 const SOURCES = ["sourceXml", "sourceTextPatch", "sourceTextPatches", "sourceRunProvenance"];
-
-type Question =
-  | { ask: "conflict"; theirs: Uint8Array }
-  | { ask: "lost"; lost: Kept[]; go(): void }
-  | { ask: "version"; go(): void };
-
-export interface Editing {
-  /** Whether the caller may edit; until it is known, not. */
-  editable: boolean;
-  unsaved: boolean;
-  saving: boolean;
-  question?: Question;
-  /** Text was typed in the document. */
-  onTyped(): void;
-  save(): Promise<void>;
-  keepMine(): void;
-  takeTheirs(): void;
-  dismiss(): void;
-  /** What the engine is to open now: the file, or the edits left unsaved in it. */
-  opened?: { bytes: ArrayBuffer };
-}
-
-export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Translate): Editing {
-  const { uri, name, readOnly = false } = file;
-  const [editable, setEditable] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [question, setQuestion] = useState<Question>();
-  // `after`: the engine's count of loaded documents before it, so it is known when it has this one
-  const [opened, setOpened] = useState<{ bytes: ArrayBuffer; after: number }>();
-  /** What the engine's model was read from. */
-  const bytesNow = useRef<ArrayBuffer>(new ArrayBuffer(0));
-  if (opened) bytesNow.current = opened.bytes;
-  const baseline = useRef<Baseline>(baselineOf(new Uint8Array()));
-
-  // the model the file has: any other one is an edit
-  const [clean, setClean] = useState<{ nonce: number; model?: unknown }>({ nonce: -1 });
-  const draft = useRef(false);
-  const { model, documentLoadNonce: nonce, isImporting } = editor;
-  const loaded = !!opened && !isImporting && nonce !== opened.after;
-  if (loaded && clean.nonce !== nonce)
-    setClean({ nonce, model: draft.current ? undefined : model });
-  // text being typed joins the model a while later
-  const [typed, setTyped] = useState(false);
-  const unsaved = editable && loaded && clean.nonce === nonce && (typed || clean.model !== model);
-
-  const now = useRef({ editor, unsaved });
-  now.current = { editor, unsaved };
-
-  useEffect(() => {
-    if (readOnly) return;
-    let live = true;
-    (currentPage()?.run(CanEdit.id, { uri }) as Promise<{ editable: boolean }> | undefined)
-      ?.then((answer) => live && setEditable(answer.editable))
-      .catch(notify);
-    return () => {
-      live = false;
-    };
-  }, [uri, readOnly]);
-
-  const open = useCallback(
-    (bytes: Uint8Array) => {
-      draft.current = false;
-      if (!readOnly) {
-        drafts.delete(uri);
-        hold(uri, false);
-      }
-      baseline.current = baselineOf(bytes);
-      setTyped(false);
-      setQuestion(undefined);
-      setOpened({
-        bytes: bytes.slice().buffer as ArrayBuffer,
-        after: now.current.editor.documentLoadNonce,
-      });
-    },
-    [uri, readOnly],
-  );
-
-  // the file, first or changed: opened, unless it is what was just saved, or there are edits
-  useEffect(() => {
-    let live = true;
-    const bytes = bytesOf(file.bytes);
-    // edits left unsaved are for the editor
-    const left = readOnly ? undefined : drafts.get(uri);
-    if (left) {
-      void left.then((kept) => {
-        if (!live) return;
-        draft.current = true;
-        baseline.current = kept.baseline;
-        setOpened({ bytes: kept.edited, after: now.current.editor.documentLoadNonce });
-        if (!equal(kept.baseline.disk, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
-      });
-    } else if (equal(bytes, baseline.current.disk)) return;
-    else if (now.current.unsaved) setQuestion({ ask: "conflict", theirs: bytes });
-    else open(bytes);
-    return () => {
-      live = false;
-    };
-  }, [file, uri, open, readOnly]);
-
-  // the draft is kept until its edits are this document's: it may be closed before
-  const taken = draft.current && unsaved;
-  useEffect(() => {
-    if (!taken) return;
-    drafts.delete(uri);
-    hold(uri, false);
-  }, [taken, uri]);
-
-  useEffect(() => {
-    const me = {};
-    hold(me, unsaved);
-    return () => hold(me, false);
-  }, [unsaved]);
-
-  // closed with edits: they are kept for when it is opened again
-  useEffect(
-    () => () => {
-      if (!now.current.unsaved) return;
-      const kept = { ...baseline.current };
-      hold(uri, true);
-      drafts.set(
-        uri,
-        editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited })),
-      );
-      // not when it is only drawn anew (a tab moved): it takes its edits again at once
-      setTimeout(() => {
-        if (drafts.has(uri)) tell("info", t("edit.draft").replace("{name}", name));
-      }, REDRAWN_MS);
-    },
-    // only when the document is closed, not when a text changes
-    [uri],
-  );
-
-  const busy = useRef(false);
-  /** Whether it was written. `over`: the file that this save replaces, when it is not the one edited (Keep mine);
-   * `accepted`: what the person was asked already. */
-  const write = useCallback(
-    async (options: { over?: Uint8Array; accepted?: readonly Question["ask"][] } = {}) => {
-      const page = currentPage();
-      if (!page || busy.current) return false;
-      busy.current = true;
-      let done = false;
-      setSaving(true);
-      const asked = (question: Question) => {
-        setQuestion(question);
-        return false;
-      };
-      const again = (ask: Question["ask"]) => () =>
-        void write({ ...options, accepted: [...(options.accepted ?? []), ask] });
-      try {
-        const base = baseline.current;
-        base.exported ??= await exportOf(base.own);
-        base.rewritten ??= await exportOf(base.exported, true);
-        const { exported, rewritten } = base;
-        setTyped(false);
-        const writing = editedOf(now, bytesNow.current);
-        // text still being typed joins the model as the export starts
-        await new Promise((next) => setTimeout(next));
-        const saved = {
-          nonce: now.current.editor.documentLoadNonce,
-          model: now.current.editor.model,
-        };
-        const edited = bytesOf(await writing);
-        const { bytes, lost } = mergeWord(base.own, { exported, rewritten }, edited);
-        const missing = (Object.keys(lost) as Kept[]).filter(
-          (kind) => (lost[kind] ?? 0) > (base.told[kind] ?? 0),
-        );
-        if (missing.length && !options.accepted?.includes("lost"))
-          return asked({ ask: "lost", lost: missing, go: again("lost") });
-        const checked = (await page.run(PrepareSave.id, {
-          uri,
-          rev: revisionOf(options.over ?? base.disk),
-        })) as { state: "ready" | "changed"; version?: "kept" | "none" | "failed" };
-        if (checked.state === "changed") {
-          const theirs = await page.content.read(uri);
-          return asked({ ask: "conflict", theirs: theirs ?? new Uint8Array() });
-        }
-        if (checked.version === "failed" && !options.accepted?.includes("version"))
-          return asked({ ask: "version", go: again("version") });
-        // known before the file's change comes back, which is then no news
-        baseline.current = { ...base, disk: bytes, told: lost };
-        try {
-          await page.content.write(uri, bytes);
-        } catch (e) {
-          baseline.current = base;
-          throw e;
-        }
-        draft.current = false;
-        setClean(saved);
-        setQuestion(undefined);
-        done = true;
-      } catch (e) {
-        notify(e as Error);
-      } finally {
-        // not written: what was typed is as unsaved as before
-        if (!done) setTyped(true);
-        busy.current = false;
-        setSaving(false);
-      }
-      return done;
-    },
-    [uri],
-  );
-
-  // whoever works on the file (a version of it, a restore) can save them first
-  useEffect(
-    () => (unsaved ? unsavedEdits.hold(uri, () => write()) : undefined),
-    [unsaved, uri, write],
-  );
-
-  return {
-    editable: editable && !readOnly && !editor.viewOnlyReason,
-    unsaved,
-    saving,
-    question,
-    opened,
-    onTyped: () => setTyped(true),
-    save: useCallback(async () => {
-      if (now.current.unsaved) await write();
-    }, [write]),
-    keepMine() {
-      if (question?.ask !== "conflict") return;
-      setQuestion(undefined);
-      void write({ over: question.theirs });
-    },
-    takeTheirs() {
-      if (question?.ask === "conflict") open(question.theirs);
-    },
-    dismiss: () => setQuestion(undefined),
-  };
-}
-
-// ---- what is asked ---------------------------------------------------------------------------
-
-const LOST: Record<Kept, LabelKey> = {
-  comment: "edit.lostComment",
-  note: "edit.lostNote",
-  field: "edit.lostField",
-  bookmark: "edit.lostBookmark",
-  control: "edit.lostControl",
-  change: "edit.lostChange",
-  formula: "edit.lostFormula",
-  section: "edit.lostSection",
-  break: "edit.lostBreak",
-  symbol: "edit.lostSymbol",
-  shape: "edit.lostShape",
-  picture: "edit.lostPicture",
-  object: "edit.lostObject",
-  binding: "edit.lostBinding",
-  other: "edit.lostOther",
-};
-
-/** The question a save waits on, above the document. */
-export function Asked({ editing, t }: { editing: Editing; t: Translate }) {
-  const { question } = editing;
-  if (!question) return null;
-  const [text, buttons] =
-    question.ask === "conflict"
-      ? [
-          t("edit.conflict"),
-          [
-            { label: t("edit.keepMine"), run: editing.keepMine },
-            { label: t("edit.takeTheirs"), run: editing.takeTheirs },
-          ],
-        ]
-      : [
-          question.ask === "lost"
-            ? t("edit.lost").replace(
-                "{what}",
-                question.lost.map((kind) => t(LOST[kind])).join(", "),
-              )
-            : t("edit.noVersion"),
-          [
-            { label: t("edit.saveAnyway"), run: question.go },
-            { label: t("edit.cancel"), run: editing.dismiss },
-          ],
-        ];
-  return (
-    <Alert className="rounded-none border-x-0 border-t-0">
-      <AlertDescription className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1">{text}</span>
-        {buttons.map((b) => (
-          <Button key={b.label} variant="outline" size="sm" onClick={b.run}>
-            {b.label}
-          </Button>
-        ))}
-      </AlertDescription>
-    </Alert>
-  );
-}
 
 // ---- the tools ---------------------------------------------------------------------------------
 
@@ -526,83 +216,29 @@ export function StyleControl({ editor, t }: { editor: DocxEditorController; t: T
   );
 }
 
-/** Whether the edits are saved, in a word. */
-export function Saved({ editing, t }: { editing: Editing; t: Translate }) {
-  if (!editing.editable) return null;
-  return (
-    <span role="status" className="text-xs text-muted-foreground">
-      {t(editing.saving ? "edit.saving" : editing.unsaved ? "edit.unsaved" : "edit.saved")}
-    </span>
-  );
-}
-
 /** The address of a link on the selected text. */
 export function LinkDialog(p: { t: Translate; editor: DocxEditorController; onClose(): void }) {
-  const { t, editor } = p;
+  const { editor } = p;
   // the selection is the document's: the field takes the focus, not it
   const [range] = useState(editor.activeTextRange);
-  const [address, setAddress] = useState(editor.selectedLink ?? "");
-  const set = (link: string | undefined) => {
-    if (range) editor.setActiveTextRange(range);
-    editor.setLink(link);
-    p.onClose();
-  };
   return (
-    <Dialog open onOpenChange={(open) => !open && p.onClose()}>
-      <DialogContent aria-describedby={undefined}>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const typed = address.trim();
-            if (typed) set(/^[a-z][a-z0-9+.-]*:|^#/i.test(typed) ? typed : `https://${typed}`);
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t("edit.link").replace("…", "")}</DialogTitle>
-          </DialogHeader>
-          <Input
-            aria-label={t("edit.linkAddress")}
-            placeholder="https://"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-          <DialogFooter>
-            {editor.selectedLink ? (
-              <Button type="button" variant="ghost" onClick={() => set(undefined)}>
-                {t("edit.linkRemove")}
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" onClick={p.onClose}>
-              {t("edit.cancel")}
-            </Button>
-            <Button type="submit">{t("edit.apply")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <AddressDialog
+      t={p.t}
+      address={editor.selectedLink ?? ""}
+      onSet={(link) => {
+        if (range) editor.setActiveTextRange(range);
+        editor.setLink(link);
+      }}
+      onClose={p.onClose}
+    />
   );
 }
 
 /** A picture chosen on the person's computer. */
-export function PictureField(p: {
+export const PictureField = (p: {
   field: RefObject<HTMLInputElement | null>;
   editor: DocxEditorController;
-}) {
-  return (
-    <input
-      ref={p.field}
-      type="file"
-      hidden
-      accept="image/png,image/jpeg,image/gif"
-      onChange={(e) => {
-        const [picture] = e.target.files ?? [];
-        e.target.value = "";
-        if (picture) void p.editor.insertImageFile(picture).catch(notify);
-      }}
-    />
-  );
-}
+}) => <PictureChoice field={p.field} onPicture={(file) => p.editor.insertImageFile(file)} />;
 
 /** What the engine's context menu offers on text. */
 const ENTRIES: Record<string, LabelKey> = {

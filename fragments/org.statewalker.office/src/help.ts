@@ -36,7 +36,7 @@ OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed 
         "save",
         "assistant",
       ],
-      views: [`${ID}/document-viewer`],
+      views: [`${ID}/document-viewer`, `${ID}/docx-editor`],
       related: ["sheets", "slides"],
     },
     {

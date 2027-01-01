@@ -27,11 +27,9 @@ import {
   useState,
 } from "react";
 import {
-  Asked,
   contextMenu,
   LinkDialog,
   PictureField,
-  Saved,
   StyleControl,
   useEditing,
   useEditingTools,
@@ -57,6 +55,7 @@ import {
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
+import { Asked, Saved } from "./saving.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);

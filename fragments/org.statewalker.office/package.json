@@ -60,6 +60,10 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@docx-editor.dev/core": "catalog:",
+    "@docx-editor.dev/fonts": "catalog:",
+    "@docx-editor.dev/i18n": "catalog:",
+    "@docx-editor.dev/react": "catalog:",
     "@extend-ai/react-docx": "catalog:",
     "@extend-ai/react-pptx": "catalog:",
     "@extend-ai/react-xlsx": "catalog:",
