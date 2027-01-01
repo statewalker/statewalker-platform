@@ -11,12 +11,7 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import {
-  type DocumentPlace,
-  type EditorTool,
-  headingEntries,
-  type SelectionPlace,
-} from "@statewalker/core.sdk/client";
+import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
@@ -30,15 +25,12 @@ import {
   useState,
 } from "react";
 import {
-  Asked,
   contextMenu,
   isRefused,
   LinkDialog,
-  NotSaved,
   PictureField,
   useEditing,
   useEditingTools,
-  useSavedTool,
 } from "./editing.js";
 import {
   Failed,
@@ -58,6 +50,8 @@ import {
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
+import { type Drawn, useParagraphPlace } from "./paragraph.js";
+import { Asked, NotSaved, useSavedTool, useShown } from "./saving.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -69,6 +63,12 @@ export default function DocumentViewer(props: ComponentProps) {
 const PAGE = '[data-docx-page-wrapper="true"]';
 
 const NODE = "data-docx-paragraph-node-index";
+const DRAWN: Drawn = {
+  page: PAGE,
+  paragraph: `[${NODE}], [data-docx-paragraph-host]`,
+  text: `[${NODE}], [data-docx-numbering-label], table`,
+  id: NODE,
+};
 /** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
  * be, a view's height at a time towards it until its page is there. */
 function showParagraph(scroller: HTMLElement, node: number, count: number) {
@@ -109,18 +109,6 @@ function useFixedParagraph(t: Translate) {
       tell("info", t("edit.fixedParagraph"));
     },
   };
-}
-
-/** Whether `element` is in sight, its tab in front; undefined until it is known. */
-function useShown(element: HTMLElement | null): boolean | undefined {
-  const [shown, setShown] = useState<boolean>();
-  useEffect(() => {
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((seen) => setShown(seen.at(-1)?.isIntersecting));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return shown;
 }
 
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
@@ -275,6 +263,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
   const selection = useParagraphPlace(
     editable ? scroller : null,
+    DRAWN,
     nodes,
     `${percent} ${comments.showComments} ${changes.showTrackedChanges}`,
   );
@@ -373,68 +362,6 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       </div>
     </Frame>
   );
-}
-
-/** Where the text of the page `paragraph` is on starts, the numbers of its lists and its tables
- * included: what is before it is the margin. */
-function textStart(paragraph: Element): number {
-  const page = paragraph.closest(PAGE) ?? paragraph;
-  const lefts = [
-    paragraph,
-    ...page.querySelectorAll(`[${NODE}], [data-docx-numbering-label], table`),
-  ]
-    .map((e) => e.getBoundingClientRect())
-    .filter((r) => r.width)
-    .map((r) => r.left);
-  return Math.min(...lefts);
-}
-
-/** Where the paragraph with the cursor is, for its tools. */
-function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown, layout: string) {
-  const [at, setAt] = useState<{ paragraph: Element; field: HTMLElement | null }>();
-  useEffect(() => {
-    if (!scroller) return setAt(undefined);
-    const moved = () => {
-      const { anchorNode: node } = document.getSelection() ?? {};
-      if (!node || !scroller.contains(node)) return;
-      const element = node instanceof Element ? node : node.parentElement;
-      const paragraph = element?.closest(`[${NODE}], [data-docx-paragraph-host]`);
-      const active = document.activeElement as HTMLElement | null;
-      // a tool used by keyboard has the focus while the text changes
-      const tool = active?.closest("[data-selection-tools]");
-      if (paragraph)
-        setAt((was) => {
-          const field = tool ? (was?.field ?? null) : active;
-          return was?.paragraph === paragraph && was.field === field ? was : { paragraph, field };
-        });
-    };
-    document.addEventListener("selectionchange", moved);
-    return () => document.removeEventListener("selectionchange", moved);
-  }, [scroller]);
-  // told again as the document or the pages' layout changes: the paragraph may be taller, drawn anew
-  // or elsewhere
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
-  return useMemo<SelectionPlace | undefined>(() => {
-    if (!scroller || !at) return undefined;
-    const node = at.paragraph.getAttribute(NODE);
-    return {
-      kind: "text",
-      within: scroller,
-      rect() {
-        // the engine draws a paragraph anew as it changes
-        const drawn = at.paragraph.isConnected
-          ? at.paragraph
-          : node === null
-            ? null
-            : scroller.querySelector(`[${NODE}="${node}"]`);
-        if (!drawn) return undefined;
-        const { top, right, bottom } = drawn.getBoundingClientRect();
-        const left = textStart(drawn);
-        return new DOMRect(left, top, right - left, bottom - top);
-      },
-      focus: () => at.field?.focus(),
-    };
-  }, [scroller, at, nodes, layout]);
 }
 
 /** What is shown beside the pages, when the document has some, as switches. */
