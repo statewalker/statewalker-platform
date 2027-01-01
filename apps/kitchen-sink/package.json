@@ -61,6 +61,7 @@
     "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.pdf-tools": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
     "@statewalker/fragment.preview": "workspace:^",

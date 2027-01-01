@@ -22,6 +22,8 @@ catalog:
   # for the whole file), and leaves pictures where they are for `maxImageSize: 0`. A new version
   # needs the patch again.
   unpdf: 3.1.0
+  # Pages of PDFs taken apart and put together (org.statewalker.pdf-tools), in a Worker of its own.
+  "@cantoo/pdf-lib": 2.11.1
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0

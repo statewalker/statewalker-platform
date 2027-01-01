@@ -1,0 +1,163 @@
+// The pdf-tools fragment's public contract: what is done with PDF files. Each command makes a new
+// file, or several, and leaves the ones it was given as they are.
+
+import { declare, s } from "@statewalker/core.sdk/schema";
+
+export const ID = "org.statewalker.pdf-tools";
+const { command } = declare(ID);
+
+/** The most PDFs merged at once. */
+export const MAX_FILES = 50;
+
+const optional = <S extends Parameters<typeof s.describe>[0]>(schema: S, description: string) =>
+  s.optional(s.describe(schema, description));
+const error = (data: Parameters<typeof s.object>[0], description: string) =>
+  s.object(data, { description });
+
+const File = s.string({ description: "The PDF's resource URI" });
+const Folder = optional(
+  s.string(),
+  "The folder the result goes to, its resource URI; that of the file when absent",
+);
+const Pages = { maxLength: 2000 };
+
+/** What a file can't be worked on for, said by its name. */
+const notWorked = {
+  "bad-uri": error({ uri: s.string() }, "Not a resource URI of this workspace: {uri}"),
+  "storage-unavailable": error(
+    { storage: s.string() },
+    "This storage is kept by a browser ({storage}): open the app there",
+  ),
+  "no-selection": error({}, "Select PDF files first"),
+  "not-found": error({ uri: s.string() }, "No file {uri}"),
+  "not-a-folder": error({ uri: s.string() }, "{uri} is not a folder"),
+  protected: error({ file: s.string() }, "{file} is protected with a password"),
+  damaged: error({ file: s.string() }, "{file} is damaged, or is no PDF"),
+  "too-large": error(
+    { megabytes: s.integer(), pages: s.integer(), files: s.integer() },
+    "Too much at once: at most {megabytes} MB, {pages} pages and {files} files are made",
+  ),
+  busy: error({}, "Other PDFs are being worked on: try again in a minute"),
+  "not-on-this-host": error({}, "PDFs can't be worked on where this application runs"),
+  unavailable: error({ title: s.string() }, 'unavailable: no page to ask "{title}"'),
+};
+const notPages = {
+  "bad-pages": error({ pages: s.string() }, 'Not pages: "{pages}". Write them as 1-3, 7, 10-'),
+  "no-page": error(
+    { page: s.string(), count: s.integer() },
+    "There is no page {page}: the file has {count}",
+  ),
+};
+
+const Made = s.object({
+  uri: s.string({ description: "The new file" }),
+  pages: s.integer({ description: "How many pages it has" }),
+});
+const Cancelled = s.optional(s.boolean({ description: "The person gave up: nothing was made" }));
+const Choose = optional(
+  s.boolean(),
+  "true: the person chooses in a dialog first. Leave it out when you know what is wanted",
+);
+
+export const MergePdfs = command("merge", {
+  title: "Merge PDFs…",
+  description:
+    "Joins PDF files into a new one, in the order given. Links go on working, and each file gets a bookmark with its name.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "combine", "join", "append", "concatenate", "unite"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    files: optional(
+      s.array(s.string(), { minItems: 2, maxItems: MAX_FILES }),
+      "The PDFs' resource URIs, in their order; those selected when absent",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the first one's with \", merged\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    "one-file": error({}, "Select two PDF files or more to merge them"),
+  },
+});
+
+export const SplitPdf = command("split", {
+  title: "Split a PDF…",
+  description:
+    "Makes several PDF files of one, in a new folder: one for each page, for every so many pages, or for each range given.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "separate", "extract pages", "burst", "divide"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    every: optional(
+      s.integer({ minimum: 1 }),
+      "How many pages each file gets; 1 when neither this nor ranges is given",
+    ),
+    ranges: optional(
+      s.string(Pages),
+      'Instead: the pages of each file, as "1-3, 4-10, 11-". Each part between commas is a file',
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    folder: s.optional(s.string({ description: "The new folder" })),
+    files: s.optional(s.array(Made)),
+    cancelled: Cancelled,
+  }),
+  errors: { ...notWorked, ...notPages },
+});
+
+export const ArrangePages = command("arrange", {
+  title: "Arrange Pages of a PDF…",
+  description:
+    "Makes a new PDF of some pages of another: keeps, leaves out, reorders, repeats or turns them. What is left out is not in the new file.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "remove pages", "delete pages", "extract", "reorder", "rotate", "turn"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    pages: optional(
+      s.string(Pages),
+      'The pages of the new file, in their order, as "3, 1-2, 8-"; "9-1" goes backwards. All when absent',
+    ),
+    remove: optional(s.string(Pages), "The pages to leave out, written the same way"),
+    turn: optional(
+      s.union([s.literal(90), s.literal(180), s.literal(270)]),
+      "Degrees to the right",
+    ),
+    turned: optional(
+      s.string(Pages),
+      "The pages to turn, by their numbers in the file given; all when absent",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", arranged\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    ...notPages,
+    "nothing-left": error({}, "No page is left"),
+    "nothing-asked": error({}, "Say which pages to keep, to leave out or to turn"),
+  },
+});

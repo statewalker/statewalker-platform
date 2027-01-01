@@ -1,0 +1,34 @@
+// PDF tools: PDFs made of others. The runtime half reads the files and writes the results as the
+// person or the agent who asked; its server part has the work done in a Worker of its own, which
+// holds nothing but the bytes of the files.
+
+import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { FileContent } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
+import { ID } from "./api.js";
+import { commands } from "./commands.js";
+import { fileActions } from "./file-actions.js";
+import { answer } from "./files.js";
+import { toolsHelp } from "./help.js";
+import type { server } from "./server.js";
+import { PdfWork, type PdfWorkApi } from "./tokens.js";
+
+export default defineFragment({
+  id: ID,
+  title: "PDF Tools",
+  requires: [FileContent, L10n, Workbench],
+  bindings: { loader: true },
+  // its server part asks for ranges of the files, and gives back what was made
+  answer,
+  contributes: [
+    ...commands(),
+    fileActions(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => toolsHelp }) }),
+    // its server part, as the runtime: what it is lent was read as the caller
+    adapter<PdfWorkApi, typeof server>(PdfWork, (f) => {
+      const runtime = f.asRuntime();
+      return { run: (file, job) => runtime.server.run(file, job) };
+    }),
+  ],
+});

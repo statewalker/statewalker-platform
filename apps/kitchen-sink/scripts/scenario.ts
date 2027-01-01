@@ -73,6 +73,23 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
     (await run("org.statewalker.doc-versions/versions", { uri: OFFER })).versions.length;
   same("the offer changed in place has two versions", await versions(), 2);
 
+  console.log("\nPDF tools: two PDFs joined, pages taken out, the sources as they were");
+  const manual = `${NOTES}/documents/stove-manual.pdf`;
+  const size = async () => (await run("system.files/stat", { uri: manual })).size;
+  const before = await size();
+  const joined = await run("org.statewalker.pdf-tools/merge", { files: [manual, manual] });
+  const half = await run("org.statewalker.pdf-tools/arrange", {
+    file: joined.uri,
+    pages: `1-${joined.pages / 2}`,
+    turn: 90,
+  });
+  same("half of two manuals is one", half.pages * 2, joined.pages);
+  const { markdown } = await run("system.files/read-document", { uri: half.uri });
+  if (!markdown.toLowerCase().includes("stove")) throw new Error(`It is read as: ${markdown}`);
+  const parts = await run("org.statewalker.pdf-tools/split", { file: half.uri });
+  same("split by page", parts.files.length, half.pages);
+  same("the manual is as it was", await size(), before);
+
   console.log("\nA project: tested, built, committed");
   const project = `${NOTES}/web`;
   const tests = await run("org.statewalker.build-tests/run", { project: "web" });
