@@ -48,17 +48,18 @@ export class DirectoryFiles extends BrowserFilesApi {
   }
 
   override move(source: string, target: string): Promise<boolean> {
-    return this.#moved(inGit(target) ? target : source, super.move(source, target));
+    return this.#moved(source, target, super.move(source, target));
   }
 
   override copy(source: string, target: string): Promise<boolean> {
-    return this.#moved(target, super.copy(source, target));
+    return this.#moved(source, target, super.copy(source, target));
   }
 
   /** What a move or a copy into `path` answers; "not done" says nothing of a browser's refusal. */
-  async #moved(path: string, done: Promise<boolean>): Promise<boolean> {
-    const made = await done.catch((e) => this.#refusal(path, e));
-    if (!made && inGit(path)) await this.#refusal(path, NOT_DONE).catch(unlessNotDone);
+  async #moved(source: string, path: string, done: Promise<boolean>): Promise<boolean> {
+    const made = await done.catch((e) => this.#refusal(inGit(path) ? path : source, e));
+    if (!made && inGit(path) && (await this.exists(source)))
+      await this.#refusal(path, NOT_DONE).catch(unlessNotDone);
     return made;
   }
 

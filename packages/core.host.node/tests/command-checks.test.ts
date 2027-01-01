@@ -101,6 +101,13 @@ const Plain = commandToken(`${ID}/plain`, {
 
 const SECRET = "the secret at /etc/runtime-key";
 
+/** Runs Note and answers the message it failed with, as a view that keeps it would. */
+const Keep = commandToken(`${ID}/keep`, {
+  title: "Keep",
+  input: { type: "object", properties: { text: { type: "string" } } },
+  output: { type: "string" },
+});
+
 /** Answers what its caller failed to run lately. */
 const Failures = commandToken(`${ID}/failures`, {
   title: "Failures",
@@ -135,6 +142,12 @@ const checks = defineFragment({
     command(ShowNotes, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: NOTES_VIEW, type: NOTES_VIEW }),
     })),
+    command(Keep, async (ctx, args) =>
+      ctx.runtime.run(Note, args as { text: string }).then(
+        () => "",
+        (e: Error) => e.message,
+      ),
+    ),
     command(Failures, async ({ workspace, caller }, { clear }: { clear?: boolean }) => {
       const failed = workspace.require(FailedCommands);
       if (clear) failed.clear({ caller });
@@ -325,6 +338,11 @@ test("an undeclared throw is internal: the command and a reference, the log has 
   expect(edge.status).toBe(500);
   expect(JSON.stringify(edge.body)).toContain(": the secret at …/runtime-key");
   expect(JSON.stringify(edge.body)).not.toContain("/etc");
+  // but not over MCP, nor an agent of theirs: a model reads that
+  const tool = await entry("tool", toolName(Note.id), { text: "boom" });
+  expect(tool.failure?.message).toContain("The server's log has the details");
+  // nor a view that everybody sees
+  expect((await entry("run", Keep.id, { text: "boom" })).value).toMatch(/^Something.*server's log/);
   // a nested command's failure is the outer's, with the reason and the reference it had
   const nested = await entry("run", Bare.id, { text: "boom" });
   expect(nested.failure?.message).toContain(

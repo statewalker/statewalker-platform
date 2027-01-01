@@ -61,7 +61,7 @@ The same steps apply to a button, an agent, an HTTP request, an MCP client and a
 | --- | --- |
 | `fail(Token, code, data)` with a declared code | That code, its message and its data |
 | A storage's refusal (`StorageError`), such as a folder the browser protects | `storage-refused` (422), its message the reason, `data.reason` its code |
-| Any other error, or a result that does not fit `output` | `internal`. The message names the command and a reference (`data.ref`) that finds the details in the log. A person who administers the runtime is told the error's first line too, without the host's paths, credentials and keys; other members and agents are not |
+| Any other error, or a result that does not fit `output` | `internal`. The message names the command and a reference (`data.ref`) that finds the details in the log. The reply to a person who administers the runtime and ran the command themselves (`run`), and their Problems list, tell the error's first line too, without the host's paths, credentials and keys; other members, agents, MCP clients and the command that ran it are not told |
 | A failure of a command it ran | The same code if this command declares it too, otherwise `internal` |
 | A command of a fragment that was removed | `contribution-removed` |
 

@@ -1,22 +1,21 @@
-// The commands members ran and that failed for a reason their declaration does not foresee: what the
-// toast said, kept for the Problems view. In memory: a runtime that starts again has none.
+// The commands members ran and that failed for a reason their declaration does not foresee: what
+// each was told, kept for the Problems view. In memory: a runtime that starts again has none.
 
-import type { CommandFailure, FailedCommand, FailedCommandsApi } from "@statewalker/core.sdk";
+import type { FailedCommand } from "@statewalker/core.sdk";
 
 /** How many a member keeps. */
 const KEPT = 20;
-const TOLD = new Set(["internal", "storage-refused"]);
 
 export class FailedRuns {
   readonly #of = new Map<string, FailedCommand[]>();
-  readonly #listeners = new Set<Parameters<FailedCommandsApi["subscribe"]>[0]>();
+  readonly #listeners = new Set<() => void>();
 
-  /** Keeps `failure` of a command that `user` ran; one said again is listed once, as the newest. */
-  add(user: string, { code, command, message }: CommandFailure, title = command) {
-    if (!TOLD.has(code)) return;
-    const before = this.list(user).filter((f) => f.command !== command);
-    const its = { id: crypto.randomUUID(), command, title, message, at: Date.now() };
-    this.#of.set(user, [its, ...before].slice(0, KEPT));
+  /** Keeps `failed` for `user`; one said again, or by an outer command, is listed once. */
+  add(user: string, failed: FailedCommand) {
+    const before = this.list(user).filter(
+      ({ id, command }) => id !== failed.id && command !== failed.command,
+    );
+    this.#of.set(user, [failed, ...before].slice(0, KEPT));
     this.#tell();
   }
 

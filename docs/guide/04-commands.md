@@ -246,7 +246,8 @@ The runtime adds two codes of its own:
 - **`internal`**: anything else the handler throws, a declared code whose data does not fit, or a
   result that does not fit `output`. The caller gets "Something went wrong" (the runtime's
   `error.internal`) that names the command and a reference; the details go to the log under it. A
-  person who administers the runtime is told the error's first line too, without paths and keys.
+  person who administers the runtime and ran the command themselves is answered the error's first
+  line too, without paths and keys; a view, a notification or an MCP client is not.
 - **`storage-refused`**: a storage said no (a `StorageError`), its message the reason.
 
 Refusals are not failures: a caller who may not run the command gets `401` or `403`, not a code.

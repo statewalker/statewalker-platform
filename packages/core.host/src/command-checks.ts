@@ -11,8 +11,10 @@
 //      error schema's `description`, `data`'s fields as its parameters;
 //   3. a storage's refusal (`StorageError`) is `storage-refused`, in its own words;
 //   3b. anything else is `internal`: the runtime's `error.internal` text names the command and a
-//      reference that finds the details in the log. A person who administers the runtime is told
-//      the error too, without paths, addresses' secrets or keys (`shownError`); nobody else is;
+//      reference (`data.ref`) that finds the details in the log. This is all the failure itself
+//      says, whoever it goes on to (a view of everybody, a notification, an agent). Why it failed
+//      goes to the list of the person who ran it alone (`Listener`), and only for one who
+//      administers the runtime, without paths, addresses' secrets or keys (`shownError`);
 //   4. its result is checked against `output`: a mismatch is `internal`, logged;
 //   5. a nested command's failure keeps its code only if this command declares it with a schema
 //      its data fits; otherwise it is `internal`.
@@ -26,11 +28,13 @@
 import {
   type Command,
   CommandFailure,
+  type FailedCommand,
   fillParams,
   isStorageError,
   type JsonSchema,
   type Problem,
   Registry,
+  type StorageError,
   shownPath,
   Texts,
   validateAsync,
@@ -80,23 +84,26 @@ export class BadRequest extends Error {}
 const passes = (e: unknown) =>
   e instanceof AuthError || e instanceof BadRequest || e instanceof AnswerAwaited;
 
+/** Who keeps what a person's commands failed of (failed-runs.ts). */
+export interface Listener {
+  /** The person a caller is; none for an agent. */
+  person(caller: string): { user: string; administers: boolean } | undefined;
+  add(user: string, failed: FailedCommand): void;
+}
+
 /** A registry whose commands are run as above. `workspace` gives the texts (`Texts`) when a
  * failure is told; it is read only then, so it may be made after the registry. */
 export class CheckedRegistry extends Registry {
   readonly #workspace: () => Workspace | undefined;
-  readonly #administers: (caller: string) => boolean;
-  /** `administers`: whether a caller is a person who administers the runtime (no agent). */
-  constructor(
-    workspace: () => Workspace | undefined,
-    administers: (caller: string) => boolean = () => false,
-  ) {
+  readonly #listener: Listener | undefined;
+  constructor(workspace: () => Workspace | undefined, listener?: Listener) {
     super();
     this.#workspace = workspace;
-    this.#administers = administers;
+    this.#listener = listener;
   }
 
   override addCommand(command: Command): () => void {
-    return super.addCommand(checked(command, this.#workspace, this.#administers));
+    return super.addCommand(checked(command, this.#workspace, this.#listener));
   }
 }
 
@@ -104,7 +111,7 @@ export class CheckedRegistry extends Registry {
 export function checked(
   command: Command,
   workspace: () => Workspace | undefined,
-  administers: (caller: string) => boolean = () => false,
+  listener?: Listener,
 ): Command {
   const t = async (namespace: string, key: string, english: string, params?: object) => {
     const texts = workspace()?.get(Texts);
@@ -114,36 +121,46 @@ export function checked(
   };
   const title = async () =>
     t(command.source, `commands.${command.id}`, command.title ?? command.id);
-  const internal = async (why: string, caller: string | undefined, error?: unknown) => {
-    // one that a nested command ended with is in the log already, under its own reference
-    const nested = causes.get(error as object);
-    const ref = nested?.ref ?? crypto.randomUUID().slice(0, 8);
-    console.error(`[${command.id}] (${ref}) ${why}`, ...(error !== undefined ? [error] : []));
-    const cause = nested ? nested.error : error;
-    const reason = caller && administers(caller) ? shownError(cause) : "";
-    const key = reason ? "error.internal.told" : "error.internal";
-    const failure = new CommandFailure(command.id, {
-      code: "internal",
-      message: await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], {
-        title: await title(),
-        reason,
-        ref,
-      }),
-      data: { ref },
+  /** Lists `failure` for the person who ran the command: the outer one, where it is nested. */
+  const list = async (caller: string | undefined, failure: CommandFailure, its: Cause) => {
+    causes.set(failure, its);
+    const person = caller ? listener?.person(caller) : undefined;
+    if (!person) return failure;
+    const reason =
+      failure.code === "internal" && person.administers ? shownError(its.error) : undefined;
+    const params = { title: await title(), reason, ref: its.ref };
+    const key = "error.internal.told";
+    listener?.add(person.user, {
+      id: its.ref,
+      command: command.id,
+      title: params.title,
+      message: reason
+        ? await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], params)
+        : failure.message,
+      at: Date.now(),
     });
-    causes.set(failure, { ref, error: cause });
     return failure;
   };
-  const refusedStorage = async (reason: string, english: string) =>
-    new CommandFailure(command.id, {
-      code: STORAGE_REFUSED,
-      message: await t(
-        RUNTIME_TEXTS,
-        `storage.${reason}`,
-        (RUNTIME_MESSAGES as Record<string, string>)[`storage.${reason}`] ?? english,
-      ),
-      data: { reason },
+  const internal = async (why: string, caller: string | undefined, error?: unknown) => {
+    // one that a nested command ended with is in the log already, under its own reference
+    const its = causes.get(error as object) ?? { ref: newRef(), error };
+    console.error(`[${command.id}] (${its.ref}) ${why}`, ...(error !== undefined ? [error] : []));
+    const message = await t(RUNTIME_TEXTS, "error.internal", RUNTIME_MESSAGES["error.internal"], {
+      title: await title(),
+      ref: its.ref,
     });
+    const data = { ref: its.ref };
+    return list(caller, new CommandFailure(command.id, { code: "internal", message, data }), its);
+  };
+  const refusedStorage = async (error: StorageError) => {
+    const key = `storage.${error.reason}`;
+    const english = (RUNTIME_MESSAGES as Record<string, string>)[key] ?? error.message;
+    return new CommandFailure(command.id, {
+      code: STORAGE_REFUSED,
+      message: await t(RUNTIME_TEXTS, key, english),
+      data: { reason: error.reason },
+    });
+  };
   return {
     ...command,
     async run(args, caller, ask, page, at) {
@@ -170,10 +187,15 @@ export function checked(
             data: e.data,
           });
         }
-        if (isStorageError(e)) throw await refusedStorage(e.reason, e.message);
+        if (isStorageError(e))
+          throw await list(caller, await refusedStorage(e), { ref: newRef(), error: e });
         // (a nested command's: told already)
         if (e instanceof CommandFailure && e.code === STORAGE_REFUSED)
-          throw new CommandFailure(command.id, e.toJSON());
+          throw await list(
+            caller,
+            new CommandFailure(command.id, e.toJSON()),
+            causes.get(e) ?? { ref: newRef(), error: e },
+          );
         throw await internal(
           e instanceof CommandFailure && e.command !== command.id
             ? `failed: ${e.command} failed with "${e.code}", which it does not declare so:`
@@ -196,21 +218,32 @@ export function checked(
 const STORAGE_REFUSED = "storage-refused";
 
 /** What an `internal` failure stands for: its reference in the log, and the error itself. */
-const causes = new WeakMap<object, { ref: string; error: unknown }>();
+interface Cause {
+  ref: string;
+  error: unknown;
+}
+const causes = new WeakMap<object, Cause>();
+const newRef = () => crypto.randomUUID().slice(0, 8);
+
+/** The reference a command's failure is listed under, if it is one that is. */
+export const refOf = (failure: CommandFailure) => causes.get(failure)?.ref;
 
 /** An error as the person who administers the runtime is shown it: its first line, without the
  * host's paths, the addresses' queries and credentials, and what looks like a key. */
 export function shownError(error: unknown): string {
   if (!(error instanceof Error)) return "";
-  const text = (error.message.split(/[\r\n]/)[0] ?? "")
+  const text = (error.message.slice(0, 1000).split(/[\r\n]/)[0] ?? "")
+    .replace(/\b(?!resource:)([a-z][a-z0-9+.-]{0,20}):\/\/([^\s"')]*)/gi, (_, scheme, rest) => {
+      const host = String(rest).replace(/^.*@/, "").split(/[/?#]/)[0];
+      return `${scheme}://${host}`;
+    })
     .replace(
-      /\b(?!resource:)([a-z][a-z0-9+.-]*):\/\/(?:[^\s/@"']*@)?([^\s/?#"']*)[^\s"')]*/gi,
-      "$1://$2",
+      /((?:bearer|basic|token|password|passwd|secret|key)["']?(?:\s*[=:]\s*|\s+)["']?)[^\s,;"']{6,}/gi,
+      "$1…",
     )
-    .replace(/\b(bearer|basic|token|password|secret|key)(\s*[=:]\s*|\s+)[^\s,;]{6,}/gi, "$1$2…")
     .replace(
-      /(^|[\s"'(=:])(?:file:)?(?:[a-z]:)?[\\/](?:[^\s\\/"':)]+[\\/])+([^\s\\/"':)]*)/gi,
-      "$1…/$2",
+      /(^|[\s"'(=:,[])(?!\/\/)(?:[a-z]:)?[\\/](?:[^\s\\/"':)]+[\\/])*([^\s\\/"':)]*)/gi,
+      (_, before, name) => `${before}…/${name}`,
     )
     .replace(/[A-Za-z0-9+_-]{24,}={0,2}/g, "…")
     .trim();

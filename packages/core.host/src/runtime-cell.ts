@@ -223,6 +223,7 @@ import {
   inputFailure,
   RUNTIME_MESSAGES,
   RUNTIME_TEXTS,
+  refOf,
 } from "./command-checks.js";
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
@@ -1140,17 +1141,17 @@ export class RuntimeCell {
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
     // its commands run with their input, result and failures checked (command-checks.ts)
-    const registry = new CheckedRegistry(
-      () => workspace,
-      (caller) => {
+    const registry = new CheckedRegistry(() => workspace, {
+      person: (caller) => {
         try {
-          const { level, agent } = this.principal(caller);
-          return level === "admin" && agent === undefined;
+          const { user, level, agent } = this.principal(caller);
+          return agent === undefined ? { user, administers: level === "admin" } : undefined;
         } catch {
-          return false; // a caller who is no member any more
+          return undefined; // a caller who is no member any more
         }
       },
-    );
+      add: (user, failed) => this.#failedRuns.add(user, failed),
+    });
     const workspace: Workspace = new Workspace({
       id: config.id,
       registry,
@@ -3313,9 +3314,13 @@ export class RuntimeCell {
       if (e instanceof BadRequest) return { status: 400, error: e.message };
       // a command's failure (command-checks.ts): its status, its message, and the failure itself
       if (e instanceof CommandFailure) {
-        if (method === "run" && who && who.agent === undefined)
-          this.#failedRuns.add(who.user, e, this.#ws.registry.command(e.command)?.title);
-        return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
+        const failure = e.toJSON();
+        // the person who ran it is answered what their own list says: no other way carries it
+        const ref = method === "run" && who?.agent === undefined ? refOf(e) : undefined;
+        const own =
+          who && ref ? this.#failedRuns.list(who.user).find((f) => f.id === ref) : undefined;
+        if (own) failure.message = own.message;
+        return { status: failureStatus(e.code), error: failure.message, failure };
       }
       throw e;
     }

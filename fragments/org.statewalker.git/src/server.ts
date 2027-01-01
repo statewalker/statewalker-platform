@@ -33,13 +33,15 @@ import { making, operations, type Repo, Wrote } from "./work.js";
 /** The instance's storage of the checkpoints: one hidden repository per project, by its URI. */
 export const STORAGE = { backend: "sqlite", root: "checkpoints" } as const;
 
-/** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. */
+/** Why an operation failed, as data. A bug (a `TypeError`, …) is none: it is thrown. Nor is what the
+ * host's file system said ("EACCES: …, mkdir '/srv/…'"): it names the host's own paths. */
 function failureOf(e: unknown): Failure {
   const bug =
     e instanceof TypeError ||
     e instanceof ReferenceError ||
     e instanceof RangeError ||
-    e instanceof SyntaxError;
+    e instanceof SyntaxError ||
+    /\bE[A-Z]{3,}: .*, [a-z]+\b/.test(String((e as Error | undefined)?.message));
   if (!(e instanceof Error) || bug) throw e;
   if (e instanceof AuthError) return { kind: "auth", status: e.status, message: e.message };
   if (e instanceof CommandFailure) return { kind: "declared", command: e.command, ...e.toJSON() };
