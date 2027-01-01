@@ -166,10 +166,11 @@ export class WorkbenchState implements WorkbenchApi {
       ask: (spec) => all.#ask({ ...spec, answeredBy: audience(spec) ?? user }, page),
       notify: (...given) => all.notify(...given),
       withdraw: (...given) => all.withdraw(...given),
-      // what a page's own call brings to that page is what it asked for: it may take the keys there
+      // what a page's own call brings to that page may be what its dialog was answered for: the page
+      // gives it the keys then
       focus: (id, on) =>
         on?.user === user && on.page === page
-          ? all.#focus({ id, ran: true }, on)
+          ? all.#focus({ id, own: true }, on)
           : all.focus(id, on),
       moved: (...given) => all.moved(...given),
       focusOutput: (...given) => all.focusOutput(...given),
@@ -290,7 +291,7 @@ export class WorkbenchState implements WorkbenchApi {
     this.#focus({ id: surfaceId }, on);
   }
 
-  #focus(view: { id: string; ran?: true }, on?: FocusedPage): void {
+  #focus(view: { id: string; ran?: true; own?: true }, on?: FocusedPage): void {
     const focused = { ...view, n: ++this.#focuses };
     if (on) this.#focused.set(on.user, { ...focused, ...(on.page ? { page: on.page } : {}) });
     else this.focused = focused;
