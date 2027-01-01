@@ -3,6 +3,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
+import { Build } from "@statewalker/fragment.build/api";
 import { ListRuns, RunScript, SetGrant } from "@statewalker/fragment.scripts/api";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { Block, BlockOf } from "../src/api.js";
@@ -32,6 +33,10 @@ const SOURCES = {
   return "Kept " + name;
 };
 `,
+  // at first it reads nothing of the project
+  "later.csv.ts": `export default () => "n\\n0\\n";`,
+  "later.sql": "select n from later",
+  "later.action.ts": `export default ({ n }, { sql }) => sql("create table later as select " + Number(n) + " as n");`,
   "note.action.ts": `export default async ({ text }, { files }) => {
   await files.write("out/notes.csv", "text\\n" + text + "\\n");
 };
@@ -141,4 +146,20 @@ inWorkerd("who only reads the project sees the form, and can't send it", async (
   expect(tab.model(surfaceId).writes).toBe(false);
   const input = { project: "lab", file: "save.action.ts", input: { name: "Eve", beds: 1 } };
   await expect(app.runAs("carol", RunScript, input)).rejects.toThrow();
+});
+
+inWorkerd("a loader that failed for want of what an action then makes is asked again", async () => {
+  const { app, write } = await startWithScripts(SOURCES);
+  const later = uri("lab/later.sql");
+  expect(tablesOf(await shown(app, later))).toEqual([[[0]]]);
+  await write(
+    "later.csv.ts",
+    `export default async (_, { sql }) => "n\\n" + (await sql("select n from later"))[0].n + "\\n";`,
+  );
+  await app.run(Build, { project: "lab" });
+  // what was made before stays
+  expect(tablesOf(await shown(app, later))).toEqual([[[0]]]);
+  const input = { project: "lab", file: "later.action.ts", input: { n: 7 } };
+  expect(await app.run(RunScript, input)).toMatchObject({ state: "ok" });
+  expect(tablesOf(await shown(app, later))).toEqual([[[7]]]);
 });

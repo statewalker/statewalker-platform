@@ -257,7 +257,10 @@ test("an input gives its value, as its kind has it, and the one entered before i
   expect(own.asked[1]?.[1]).toEqual({ q: "", n: 5, day: "2026-01-02", on: true });
   const chosen = { Q: "a 'b'", n: "x", day: "soon", on: "false" };
   const other = await page(text, answers, { chosen });
-  expect(other.asked[1]?.[1]).toEqual({ q: "a 'b'", n: null, day: null, on: false });
+  expect(other.asked[1]).toEqual([
+    "b $q ($n::double) ($day::date) $on",
+    { q: "a 'b'", n: null, day: null, on: false },
+  ]);
 });
 
 test("an input of no kind, and a name that is taken, say so", async () => {
@@ -330,6 +333,21 @@ test("a form has a field for each row, filled as its query says", async () => {
       { name: "id", label: "id", kind: "hidden", value: 7 },
     ],
   });
+});
+
+test("a field's value is the option it is, as it is sent when that is chosen", async () => {
+  const field = { name: "room", value: 1, options: [1, 2] };
+  const answers = { a: answer({ component: "form", action: "add.action.ts" }), b: answer(field) };
+  const { blocks } = await page("a; b", answers, { at: AT });
+  expect((only(blocks) as BlockOf<"form">).fields[0]).toMatchObject({ kind: "text", value: 1 });
+});
+
+test("a form without one of its fields is not shown, but why", async () => {
+  const form = { component: "form", action: "add.action.ts" };
+  const answers = { a: answer(form), b: answer({ name: "item" }), c: "no id", d: answer(form) };
+  const { blocks } = await page("a; b; c; b; d; b", answers, { at: AT });
+  expect(blocks.map((b) => b.type)).toEqual(["problem", "form"]);
+  expect(blocks[0]).toMatchObject({ line: 1, message: "no id" });
 });
 
 test("a form that names no action of the project can't be sent, nor is it a table", async () => {

@@ -109,29 +109,59 @@ export function Pages({
 
 type Told = { text: string; wrong?: boolean };
 
+/** How long after an action the page is given to ask its queries again (ms). */
+const FOLLOWS = 1500;
+
 /** A form, whose values its action gets when it is sent: what is entered stays until that went well. */
 export function Form({
   block,
   say,
   writes,
+  busy,
+  shown,
 }: {
   block: BlockOf<"form">;
   say: Say;
   writes: boolean;
+  /** The page is being read or asked. */
+  busy: boolean;
+  /** How often the page was shown whole. */
+  shown: number;
 }) {
   const id = useId();
   const [edited, setEdited] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const [told, setTold] = useState<Told>();
   const { fields, project, action, title, contents } = block;
-  // other values of the page's queries are another object: what was entered was not for it
+
+  // a field that the page fills with another value: what was entered was not for that one
   const filled = JSON.stringify(fields.map((f) => [f.name, f.value]));
   const last = useRef(filled);
   useEffect(() => {
     if (last.current === filled) return;
+    const before = new Map<string, unknown>(JSON.parse(last.current));
     last.current = filled;
-    setEdited({});
+    const other = (JSON.parse(filled) as [string, unknown][])
+      .filter(([name, value]) => before.get(name) !== value)
+      .map(([name]) => name);
+    setEdited((all) => Object.fromEntries(Object.entries(all).filter(([n]) => !other.includes(n))));
   }, [filled]);
+
+  // it went well: what was sent stays, and is not sent again, until the page shows the changed data
+  const [sent, setSent] = useState<number>();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (sent === undefined) return;
+    const timer = setTimeout(() => setWaited(true), FOLLOWS);
+    return () => clearTimeout(timer);
+  }, [sent]);
+  useEffect(() => {
+    if (sent === undefined || (shown === sent && (busy || !waited))) return;
+    setSent(undefined);
+    setWaited(false);
+    setEdited({});
+    setSending(false);
+  }, [sent, shown, busy, waited]);
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -152,17 +182,18 @@ export function Form({
         file: action,
         input,
       });
-      if (state !== "ok") return setTold({ text: error?.message ?? state, wrong: true });
-      setEdited({});
+      if (state !== "ok") throw new Error(error?.message ?? state);
       const said = answer === undefined ? undefined : JSON.parse(answer);
       const text = typeof said === "string" && said ? said : say("view.sent");
       setTold({ text: outdated ? `${text} ${say("view.older")}` : text });
+      setSent(shownNow.current);
     } catch (e) {
       setTold({ text: (e as Error).message, wrong: true });
-    } finally {
       setSending(false);
     }
   };
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
 
   return (
     <Card className="gap-4 px-4 py-4 shadow-none">

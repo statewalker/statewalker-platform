@@ -1,6 +1,6 @@
 import type { ScriptContext } from "@statewalker/fragment.scripts/api";
 
-/** A data loader: the supplies that the scripts keep, as a table of the page `supplies.sql`. */
+/** Data loader: table `supplies` for `supplies.sql`, out of this project's own database. */
 export default async (_: unknown, { sql }: ScriptContext) => {
   await sql(
     "create table if not exists supplies (id integer primary key, item, room, amount integer, bought integer)",

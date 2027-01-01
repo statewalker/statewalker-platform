@@ -99,7 +99,7 @@ async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
   await form.getByRole("button", { name: "Add" }).click();
   await page.getByRole("cell", { name: "Brass nails" }).waitFor({ timeout: 30_000 });
   // what the action said stays beside the changed rows
-  await form.getByText("Brass nails is on the list.").waitFor();
+  await form.getByText("Brass nails: added.").waitFor();
 }
 
 export async function pageChecks({ page, open }: HostPage) {

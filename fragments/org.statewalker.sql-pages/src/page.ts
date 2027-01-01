@@ -3,7 +3,11 @@
 // which asks its own engine, and for the `read` command, which asks the host's.
 
 import { chartData } from "@statewalker/core.sdk/a2ui";
-import { type Statement, statementsOf } from "@statewalker/fragment.sql-tables/statements";
+import {
+  type Statement,
+  statementsOf,
+  withNames,
+} from "@statewalker/fragment.sql-tables/statements";
 import {
   type Block,
   type BlockOf,
@@ -47,6 +51,8 @@ type Column = Answer["columns"][number];
 interface Control {
   /** Its value, which does not change any more. */
   value(): Value;
+  /** The input's kind: a date, and a number that is empty, are told to DuckDB as what they are. */
+  kind?: (typeof INPUTS)[number];
   failed?: boolean;
 }
 interface Choice extends Control {
@@ -202,7 +208,7 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
           const label = labelOf(props);
           current = { type, props };
           current.block = { type, line, name, label, kind, value, ...given(props, "placeholder") };
-          return { value: () => value };
+          return { kind, value: () => value };
         });
         break;
       }
@@ -276,11 +282,13 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
       if (block.fields.length === MAX_FIELDS)
         return problem(say("page.fields", { count: MAX_FIELDS }));
       const options = optionsOf(row.options);
+      // the option's own value, as it is sent when it is chosen
+      const chosen = options.find((o) => textOf(o.value) === textOf(row.value));
       block.fields.push({
         name,
         label: labelOf(row),
         kind,
-        value: entered(kind, row.value),
+        value: chosen && isGiven(row.value) ? chosen.value : entered(kind, row.value),
         ...(textOf(row.required) === "true" && { required: true }),
         ...given(row, "placeholder"),
         ...(options.length && { options }),
@@ -372,17 +380,31 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
     return values;
   };
 
+  /** `sql` whose dates and empty numbers have a type: a value alone is a text to DuckDB. */
+  const typed = (sql: string, values: Values) =>
+    withNames(sql, (name) => {
+      const control = controls.get(name.toLowerCase());
+      if (control?.kind === "date") return `($${name}::date)`;
+      return control?.kind === "number" && values[name] === null ? `($${name}::double)` : undefined;
+    });
+
   const statements = statementsOf(text);
   for (const statement of statements.slice(0, MAX_QUERIES)) {
     line = statement.line;
     try {
       const values = valuesFor(statement);
-      take(await ask(statement.sql, values));
+      take(await ask(typed(statement.sql, values), values));
     } catch (e) {
       if (!(e instanceof QueryFailed)) throw e;
       const { message, line: at } = placed(e.message, line);
       problem(message, at);
       if (current?.choice) current.choice.failed = true;
+      // a form without one of its fields would tell its action something else: it is not shown
+      else if (current?.block?.type === "form") {
+        const { block } = current;
+        if (blocks.includes(block)) blocks.splice(blocks.indexOf(block), 1);
+        block.action = "";
+      }
       // its title is not the next table's
       else if (current && !current.block) current.props = { ...current.props, title: undefined };
     }

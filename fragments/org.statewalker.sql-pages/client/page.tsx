@@ -43,6 +43,8 @@ export default function SqlPage(props: ComponentProps) {
   const chosenRef = useRef(chosen);
   const [files] = useState(() => new OpenFiles());
   const [blocks, setBlocks] = useState<readonly Block[]>();
+  /** How often the page was shown whole. */
+  const [shown, setShown] = useState(0);
   const shownRef = useRef(false);
   shownRef.current = !!blocks?.length;
   const [busy, setBusy] = useState<"reading" | "running" | "">("reading");
@@ -75,10 +77,14 @@ export default function SqlPage(props: ComponentProps) {
           if (!live()) throw new EngineProblem("stopped", "");
           return at.ask(sql, values);
         },
-        // a page that shows nothing yet shows what it has
-        ...(!shownRef.current && { shows: (some) => live() && setBlocks([...some]) }),
+        // a page that shows nothing yet shows what it has; a form once it is whole
+        ...(!shownRef.current && {
+          shows: (some) => live() && setBlocks(some.filter((b) => b.type !== "form")),
+        }),
       });
-      if (live()) setBlocks(shown);
+      if (!live()) return;
+      setBlocks(shown);
+      setShown((times) => times + 1);
     } catch (e) {
       if (live()) setFailed(why(e as Error, sayRef.current));
     } finally {
@@ -214,6 +220,8 @@ export default function SqlPage(props: ComponentProps) {
               say={say}
               choose={choose}
               writes={writes}
+              busy={!!busy}
+              shown={shown}
             />
           ) : blocks && !busy && !failed ? (
             <p className="text-sm text-muted-foreground">{say("view.empty")}</p>

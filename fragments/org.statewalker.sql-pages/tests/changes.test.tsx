@@ -63,6 +63,19 @@ vi.mock("../../org.statewalker.sql-tables/client/engine.js", () => {
       if (component === "input") return of({ component, name });
       if (component === "pages") return of({ component, name, rows: 30, size: 10 });
       if (component === "form") return of({ component, action: name });
+      if (component === "each")
+        return {
+          columns: ["component", "action", "name", "kind", "value"].map((name) => ({ name })),
+          // a form for each row of the file, with its id
+          rows: this.#data.split(",").flatMap((id) => [
+            ["form", "done.action.ts", null, null, null],
+            [null, null, "id", "hidden", id],
+            [null, null, `note ${id}`, null, null],
+          ]),
+          more: false,
+        };
+      // filled from the file, or with nothing
+      if (component === "amount") return of({ name: component, value: this.#data });
       if (component === "field") return of({ name });
       const given = Object.keys(values).length ? ` ${JSON.stringify(values)}` : "";
       return of({ v: `${sql} of ${this.#data}${given}` });
@@ -222,13 +235,18 @@ test("a form gives its action what is entered; an error keeps it, and a success 
   runs.answer = { state: "ok", answer: '"Kept Nails"' };
   fireEvent.click(screen.getByRole("button", { name: TEXTS["view.send"] }));
   await settled();
-  expect(item().value).toBe("");
-  // the data that it changed come while what it said stays
+  // the data that it changed come while what it said stays, and what was sent is not sent again
+  const fieldset = () => item().closest("fieldset")?.disabled;
+  expect([item().value, fieldset()]).toEqual(["Nails", true]);
+  put(DATA, "v1b");
+  change();
+  await settled();
+  expect([item().value, fieldset()]).toEqual(["", false]);
+  // what is typed while other data come, too
   put(DATA, "v2");
   gates.query = { ...gate(), of: "form" };
   change();
   await settled();
-  // what is typed meanwhile, too
   fireEvent.change(item(), { target: { value: "Glue" } });
   gates.query.open();
   await settled();
@@ -236,6 +254,78 @@ test("a form gives its action what is entered; an error keeps it, and a success 
   expect(screen.getByText("Kept Nails")).toBeTruthy();
   expect(item().value).toBe("Glue");
   expect(cells()).toEqual(["select b of v2", "select a of v2"]);
+});
+
+const MINE = { project: "resource://notes", writes: true };
+const send = (nth = 0) =>
+  fireEvent.click(
+    screen.getAllByRole("button", { name: TEXTS["view.send"] })[nth] as HTMLButtonElement,
+  );
+
+test("a form that changes a row shows what was sent until the page has the changed data", async () => {
+  put(FILE, "form add.action.ts; amount; field item");
+  put(DATA, "5");
+  const change = draw(MINE);
+  await settled();
+  const amount = () => screen.getByLabelText("amount") as HTMLInputElement;
+  fireEvent.change(amount(), { target: { value: "7" } });
+  runs.answer = { state: "ok" };
+  send();
+  await settled();
+  expect(amount().value).toBe("7");
+  put(DATA, "7");
+  change();
+  await settled();
+  // another's change fills its field, and leaves the others
+  fireEvent.change(screen.getByLabelText("item"), { target: { value: "y" } });
+  put(DATA, "8");
+  change();
+  await settled();
+  send();
+  expect(runs.asked.at(-1)).toMatchObject({ input: { amount: "8", item: "y" } });
+});
+
+test("an action that changes nothing of the page lets its form go", async () => {
+  put(FILE, "form add.action.ts; field item");
+  draw(MINE);
+  await settled();
+  const item = () => screen.getByLabelText("item") as HTMLInputElement;
+  fireEvent.change(item(), { target: { value: "Nails" } });
+  runs.answer = { state: "ok" };
+  send();
+  await settled();
+  expect(item().value).toBe("Nails");
+  await act(() => new Promise((done) => setTimeout(done, 1600)));
+  expect([item().value, item().closest("fieldset")?.disabled]).toEqual(["", false]);
+});
+
+test("a form is shown once all of its fields are there", async () => {
+  put(FILE, "select a; form add.action.ts; field item; field id");
+  gates.query = { ...gate(), of: "field id" };
+  draw(MINE);
+  await settled();
+  expect(cells()).toEqual(["select a of v1"]);
+  expect(screen.queryByLabelText("item")).toBeNull();
+  gates.query.open();
+  await settled();
+  expect(screen.getByLabelText("item")).toBeTruthy();
+});
+
+test("a form for each row goes with its row", async () => {
+  put(FILE, "each");
+  put(DATA, "1,2,3");
+  const change = draw(MINE);
+  await settled();
+  const three = screen.getByLabelText("note 3") as HTMLInputElement;
+  fireEvent.change(three, { target: { value: "soon" } });
+  put(DATA, "2,3");
+  change();
+  await settled();
+  expect(screen.queryByLabelText("note 1")).toBeNull();
+  expect(screen.getByLabelText("note 3")).toBe(three);
+  expect(three.value).toBe("soon");
+  send(1);
+  expect(runs.asked).toMatchObject([{ input: { id: "3", "note 3": "soon" } }]);
 });
 
 test("who may not write in the project can't send a form", async () => {

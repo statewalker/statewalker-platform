@@ -24,6 +24,36 @@ function commentEnd(text: string, from: number): number {
   return text.length;
 }
 
+/** What stands in `text` from its start to its end, with its place: a comment or a text is read whole. */
+function* wordsOf(
+  text: string,
+): Generator<{ word: string; name?: string | undefined; at: number }> {
+  const token = new RegExp(TOKEN);
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    const [word, name] = m;
+    if (word === "/*") token.lastIndex = commentEnd(text, m.index);
+    // a text between two `$tag$`
+    else if (/^\$.*\$$/.test(word)) {
+      const close = text.indexOf(word, token.lastIndex);
+      token.lastIndex = close < 0 ? text.length : close + word.length;
+    }
+    yield { word, name, at: m.index };
+  }
+}
+
+/** `sql` with each `$name` written as `as` says for its name; those it says nothing for stay. */
+export function withNames(sql: string, as: (name: string) => string | undefined): string {
+  let out = "";
+  let from = 0;
+  for (const { word, name, at } of wordsOf(sql)) {
+    const other = name && as(name);
+    if (!other) continue;
+    out += sql.slice(from, at) + other;
+    from = at + word.length;
+  }
+  return out + sql.slice(from);
+}
+
 /** The statements of `text`, without the `;` between them and what is comment alone. */
 export function statementsOf(text: string): Statement[] {
   const all: Statement[] = [];
@@ -39,19 +69,11 @@ export function statementsOf(text: string): Statement[] {
     start = -1;
     names = new Map();
   };
-  const token = new RegExp(TOKEN);
-  for (let m = token.exec(text); m; m = token.exec(text)) {
-    const [word, name] = m;
-    if (word === "/*") token.lastIndex = commentEnd(text, m.index);
-    else if (word === ";") end(m.index);
-    else if (word.trim() && !word.startsWith("--")) {
-      if (start < 0) start = m.index;
+  for (const { word, name, at } of wordsOf(text)) {
+    if (word === ";") end(at);
+    else if (word.trim() && word !== "/*" && !word.startsWith("--")) {
+      if (start < 0) start = at;
       if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
-      // a text between two `$tag$`
-      if (/^\$.*\$$/.test(word)) {
-        const close = text.indexOf(word, token.lastIndex);
-        token.lastIndex = close < 0 ? text.length : close + word.length;
-      }
     }
   }
   end(text.length);

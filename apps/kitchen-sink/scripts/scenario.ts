@@ -138,7 +138,7 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
     file: form.action,
     input: { item: "Brass nails", room: "Kitchen", amount: 30 },
   });
-  same("its action ran", [added.state, added.answer], ["ok", '"Brass nails is on the list."']);
+  same("its action ran", [added.state, added.answer], ["ok", '"Brass nails: added."']);
   const { table: found } = await supplies({ search: "NAILS" });
   same("the search finds the new row", found, [
     ["Brass nails", "Kitchen", 30, "no"],

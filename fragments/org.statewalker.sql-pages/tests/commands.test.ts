@@ -5,7 +5,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { FileActionsFor } from "@statewalker/system.files/api";
 import { beforeAll, expect, test } from "vitest";
-import { type Block, OpenPage, ReadPage } from "../src/api.js";
+import { type Block, type BlockOf, OpenPage, ReadPage } from "../src/api.js";
 import { start, uri, withEngine } from "./app.js";
 import { COSTS } from "./costs.js";
 
@@ -114,4 +114,28 @@ test("a .sql file offers it; its view names the page's files and follows them", 
   // a database beside it is asked instead, and one that is none is said
   await write("cabin/all.database.json", "no JSON");
   await tab.until(() => tab.model(surfaceId).problem);
+});
+
+test("an empty number or date is a null of its kind, and a date compares with dates", async () => {
+  const { app, write } = await start();
+  await write(
+    "cabin/some.sql",
+    `select 'input' as component, 'least' as name, 'number' as kind union all by name
+select 'input' as component, 'since' as name, 'date' as kind;
+select count(*) as n from costs
+where ($least is null or amount >= $least) and amount > coalesce($least, 0) - 1
+and ($since is null or date '2026-01-05' > $since) and $since::date is not distinct from $since;`,
+  );
+  const count = async (choices?: Record<string, string>) => {
+    const { content } = await app.run(ReadPage, {
+      file: uri("cabin/some.sql"),
+      ...(choices && { choices }),
+    });
+    return (content.at(-1) as BlockOf<"table">).rows;
+  };
+  const [[all]] = (await count()) as [[number]];
+  expect(all).toBeGreaterThan(0);
+  expect(await count({ least: "1000000", since: "2026-01-02" })).toEqual([[0]]);
+  expect(await count({ since: "2026-01-02" })).toEqual([[all]]);
+  expect(await count({ since: "2026-01-09" })).toEqual([[0]]);
 });

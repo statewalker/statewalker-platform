@@ -32,6 +32,10 @@ interface Drawn extends ComponentProps {
   choose(name: string, value: string): void;
   /** Whether the member may run the actions of the page's project. */
   writes: boolean;
+  /** The page is being read or asked. */
+  busy: boolean;
+  /** How often it was shown whole. */
+  shown: number;
 }
 
 /** Numbers that follow each other stand in a row, and so does what gives the queries values. */
@@ -52,6 +56,15 @@ function grouped(blocks: readonly Block[]): Block[][] {
 }
 
 export function Blocks({ blocks, ...p }: Drawn) {
+  const forms = new Map<string, number>();
+  /** A form's key: the same form of another row, as its hidden fields say, is another one. */
+  const keyOf = ({ action, line, fields }: BlockOf<"form">) => {
+    const hidden = fields.filter((f) => f.kind === "hidden").map((f) => f.value);
+    const key = JSON.stringify([action, line, hidden]);
+    const nth = forms.get(key) ?? 0;
+    forms.set(key, nth + 1);
+    return `form ${key} ${nth}`;
+  };
   return grouped(blocks).map((group, i) => {
     const [block] = group as [Block];
     if (block.type === "number")
@@ -83,8 +96,10 @@ export function Blocks({ blocks, ...p }: Drawn) {
     if (block.type === "form")
       return (
         <Form
-          key={`form ${block.action} ${block.line}`}
+          key={keyOf(block)}
           block={block}
+          busy={p.busy}
+          shown={p.shown}
           say={p.say}
           writes={p.writes}
         />

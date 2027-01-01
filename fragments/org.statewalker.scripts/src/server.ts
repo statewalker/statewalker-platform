@@ -752,8 +752,13 @@ async function keepNow(
   // changed while it ran: the page that asked for it shows what it read before
   const again = !error && !!run.reads?.old(run.reads.outside);
   const moved = again ? Date.now() : had?.moved;
+  // what failed after it read the project's data may go well once those change
+  const { apart, ...known } = had ?? {};
   const now: Made = error
-    ? { ...had, failed: { at, code, message, ...(path && { path }), ...(line && { line }) } }
+    ? {
+        ...(run.reads?.kept ? known : had),
+        failed: { at, code, message, ...(path && { path }), ...(line && { line }) },
+      }
     : {
         at,
         bytes: bytes?.length ?? 0,

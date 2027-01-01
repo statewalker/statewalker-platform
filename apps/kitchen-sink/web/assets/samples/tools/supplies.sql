@@ -1,6 +1,6 @@
--- A page that takes input and changes data: Show as a Page, in this file's menu. Its table is made by
--- the loader supplies.csv.ts, and its forms run the action supplies.action.ts.
-select 'title' as component, 'Supplies for the cabin' as contents;
+-- A page with a search and forms: Show as a Page, in this file's menu. Loader: supplies.csv.ts.
+-- Action of its forms: supplies.action.ts.
+select 'title' as component, 'Cabin supplies' as contents;
 
 select 'input' as component, 'search' as name, 'Search' as label, 'nails, kitchen…' as placeholder;
 select 'input' as component, 'open' as name, 'Only what is missing' as label, 'checkbox' as kind;

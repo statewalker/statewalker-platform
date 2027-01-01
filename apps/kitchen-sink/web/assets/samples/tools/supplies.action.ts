@@ -8,7 +8,7 @@ interface Supply {
   bought?: boolean;
 }
 
-/** A data action: the forms of the page `supplies.sql` add a supply, or change the one of `id`. */
+/** Data action: forms of `supplies.sql` add a supply, or change one by its `id`. */
 export default async (given: Supply, { sql }: ScriptContext) => {
   const { id, room, bought = false } = given;
   const item = given.item.trim();
@@ -17,8 +17,8 @@ export default async (given: Supply, { sql }: ScriptContext) => {
   if (amount < 1) throw new Error(`How many of “${item}” are needed?`);
   if (id === undefined) {
     await sql`insert into supplies (item, room, amount, bought) values (${item}, ${room}, ${amount}, ${bought})`;
-    return `${item} is on the list.`;
+    return `${item}: added.`;
   }
   await sql`update supplies set item = ${item}, room = ${room}, amount = ${amount}, bought = ${bought} where id = ${id}`;
-  return `${item} is changed.`;
+  return `${item}: changed.`;
 };
