@@ -9,6 +9,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchHits, SearchLines, SearchPanel, start } from "../client/client.js";
+import { marked, wholes } from "../client/lines.js";
 import { readyPatterns } from "../client/shared.js";
 import {
   INDEXES_PANEL,
@@ -489,6 +490,27 @@ it("marks the words searched, and says what to try when nothing is found", () =>
   expect(screen.getByText("Nothing matches. Try fewer words.")).toBeTruthy();
 });
 
+it("marks the whole date or amount that a pattern ready to use finds (platform#1108)", () => {
+  const of = (id: "date" | "amount" | "email", text: string) => {
+    const { container, unmount } = render(
+      <p>{marked(text, new RegExp(readyPatterns("en")[id], "gi"), true)}</p>,
+    );
+    const marks = [...container.querySelectorAll("mark")].map((m) => m.textContent);
+    unmount();
+    return marks;
+  };
+  expect(of("date", "On 14 March, then 2027-02-03.")).toEqual(["14 March", "2027-02-03"]);
+  expect(of("amount", "4 | 3 200 € | 12 600 €")).toEqual(["3 200 €", "12 600 €"]);
+  expect(of("email", "Ask bob.m@example.org, or")).toEqual(["bob.m@example.org"]);
+});
+
+it("hands the whole of what a ready pattern finds to the document that it opens", () => {
+  const text = "3 200 € on 14 March 2026, 4.50 € (today)";
+  const whole = wholes(text, new RegExp(readyPatterns("en").amount, "giu"));
+  expect([...text.matchAll(whole as RegExp)].map(([m]) => m.trim())).toContain("3 200 €");
+  expect(() => wholes("a+b (c)", /b/giu)).not.toThrow();
+});
+
 it("offers patterns ready to use, which the search takes", () => {
   for (const language of ["en", "de", "fr", "ru"])
     for (const pattern of Object.values(readyPatterns(language)))
@@ -499,6 +521,10 @@ it("offers patterns ready to use, which the search takes", () => {
   expect(finds("date", "2026-03-14")).toBe(true);
   expect(finds("date", "am 14. März", "de")).toBe(true);
   expect(finds("date", "14 rooms")).toBe(false);
+  // in whatever language the page is (platform#1108)
+  for (const date of ["14 March", "5 May", "30 April", "14. März", "1. Mai", "3 août", "2 Dez."])
+    for (const language of ["en", "de", "fr", "ru"])
+      expect(finds("date", date, language)).toBe(true);
   expect(finds("amount", "costs 1,200 €")).toBe(true);
   expect(finds("email", "ask bob.m@example.org")).toBe(true);
   const { props, run } = clientWith({

@@ -33,7 +33,7 @@ import {
   PageSource,
   ReadAgain,
 } from "./api.js";
-import { changesOf, fileOf, headingAt, isEdited, keptOf, nameFor } from "./kept.js";
+import { changesOf, fileOf, headingAt, isEdited, keptOf, nameFor, withLines } from "./kept.js";
 import { PageProblem, type ReadPage, readPage } from "./read.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a token of any contract
@@ -261,7 +261,7 @@ export const commands = () => [
         uri,
         text: fileOf(
           { title: name, added: new Date().toISOString() },
-          own?.title === name ? own.rest : body,
+          withLines(own?.title === name ? own.rest : body),
         ),
       });
       if (asked) await ctx.command(OpenResource)({ uri });

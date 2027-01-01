@@ -4,7 +4,7 @@
 // first; its links to other pages are made here.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { useModel, useViewState } from "@statewalker/core.shell.browser";
+import { type MenuPath, menuPaths, useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input } from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, renderMarkdown } from "@statewalker/webrun-views-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -28,6 +28,47 @@ export const pageHtml = (text: string) =>
     /\[([^\]]+)\]\(help:([\w./-]+)\)/g,
     '<a href="#" data-topic="$2">$1</a>',
   );
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A text that says "View › Team" says the submenu too, where this application has the entry in one:
+ * "View › Share › Team". */
+export function withSubmenus(text: string, paths: readonly MenuPath[]): string {
+  const ways = new Map(
+    paths
+      .filter(({ path }) => path.length > 2)
+      .map(({ path }) => [`${path[0]} › ${path.at(-1)?.replace(/…$/, "")}`, path]),
+  );
+  if (!ways.size) return text;
+  // the longest first: "Runs" is not "Run" and an "s"
+  const names = [...ways.keys()].sort((a, b) => b.length - a.length);
+  const any = names.map((name) => {
+    const [menu = "", ...entry] = name.split(" › ");
+    return `${escaped(menu)} › (?:\\*\\*)?${escaped(entry.join(" › "))}`;
+  });
+  return text.replace(
+    new RegExp(`(?<![\\p{L}\\p{N}])(?:${any.join("|")})(?![\\p{L}\\p{N}])`, "gu"),
+    (found) => {
+      const path = ways.get(found.replace("**", ""));
+      const [menu = ""] = path ?? [];
+      return path
+        ? [...path.slice(0, -1), found.slice(menu.length + " › ".length)].join(" › ")
+        : found;
+    },
+  );
+}
+
+/** Where a command is: "View menu", or its way there when it is in a submenu. */
+function whereOf(command: string, menu: string, inMenu: string, paths: readonly MenuPath[]) {
+  const path = paths.find((p) => p.command === command && p.path[0] === menu)?.path ?? [];
+  return path.length > 2 ? path.slice(0, -1).join(" › ") : inMenu.replace("{menu}", () => menu);
+}
+
+/** To its start, in every box it is scrolled in: the window's own, or the one around the view. */
+function toStart(element: HTMLElement | null) {
+  for (let box = element; box && box !== document.body; box = box.parentElement)
+    if (box.scrollTop) box.scrollTop = 0;
+}
 
 const TEXT_STYLE =
   "flex flex-col gap-3 text-sm leading-relaxed [&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:ps-5 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4";
@@ -92,7 +133,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
     const last = shown.current;
     shown.current = { id };
     if (last && last.id !== id && !last.back) setTrail((all) => [...all, last.id]);
-    body.current?.scrollTo?.(0, 0);
+    if (last && last.id !== id) toStart(body.current);
     // what was pressed went with the list it was in: the keys go to the page that opened
     const now = document.activeElement;
     if (last && last.id !== id && (!now || now === document.body))
@@ -127,6 +168,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
     open(link.dataset.topic ?? "");
   };
   const searching = !!typed.trim() && !!found;
+  const paths = page ? menuPaths() : [];
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -189,7 +231,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
               <div
                 className={TEXT_STYLE}
                 onClick={follow}
-                dangerouslySetInnerHTML={{ __html: pageHtml(page.text) }}
+                dangerouslySetInnerHTML={{ __html: pageHtml(withSubmenus(page.text, paths)) }}
               />
             </article>
             {page.commands.length ? (
@@ -200,7 +242,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
                       <span>{c.title}</span>
                       {c.menu ? (
                         <span className="text-xs text-muted-foreground">
-                          {(labels.inMenu ?? "").replace("{menu}", () => c.menu ?? "")}
+                          {whereOf(c.command, c.menu, labels.inMenu ?? "", paths)}
                         </span>
                       ) : null}
                       {c.key ? (

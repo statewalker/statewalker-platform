@@ -17,9 +17,10 @@ const asked = readdirSync(SRC)
 const errors = Object.values(api).flatMap((v) =>
   typeof v === "object" && v && "errors" in v ? Object.keys(v.errors ?? {}) : [],
 );
-// and what the settings dialog shows
+// and what the settings dialog shows, the editor's name in "Editor for {types}" among it
 const settings = [
   "settingsGroups.org.statewalker.typescript.title",
+  "providers.org.statewalker.typescript/editor",
   ...["title", "description"].map((part) => `settings.package-types.${part}`),
 ];
 const KEYS = [...new Set([...asked, ...errors.map((code) => `error.${code}`), ...settings])].sort();

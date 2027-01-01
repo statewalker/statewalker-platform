@@ -16,6 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import { FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
 import { FindThings, ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
+import { SearchIndex } from "./adapter.js";
 import {
   FindSimilar,
   INDEXES_PANEL,
@@ -180,10 +181,15 @@ export const views = () => [
         ...(await lineLabels(ctx)),
         noneUnder: await ctx.t("view.noneUnder", "Only {folder} was searched."),
         everywhere: await ctx.t("view.everywhere", "Search Everywhere"),
-        noneHint: await ctx.t(
-          "view.noneHint",
-          "Try fewer or other words. Clear the field to see which files are not read.",
-        ),
+        noneHint: [
+          ...((await ctx.get(SearchIndex).hasModel())
+            ? []
+            : [await ctx.t("view.wordsOnly", "Only the words themselves were searched for.")]),
+          await ctx.t(
+            "view.noneHint",
+            "Try fewer or other words. Clear the field to see which files are not read.",
+          ),
+        ].join(" "),
         "ready.date": await ctx.t("view.ready.date", "A date"),
         "ready.amount": await ctx.t("view.ready.amount", "An amount of money"),
         "ready.email": await ctx.t("view.ready.email", "An e-mail address"),

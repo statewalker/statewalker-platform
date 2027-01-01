@@ -170,3 +170,35 @@ export function nameFor(title: string): string {
       .replace(/[. ]+$/, "") || "Untitled"
   );
 }
+
+/** The shortest line that tells a text was broken at a width, as mails and old files are. */
+const WIDTH = 50;
+/** What only Markdown writes: a heading, a fence, a table's rule, bold, a link. */
+const MARKDOWN =
+  /^ {0,3}(?:#{1,6}[ \t]|```|~~~|\|?[ \t]*:?-{2,}:?[ \t]*\|)|\*\*[^*\n]{1,200}\*\*|\]\([^)\s]/m;
+/** A line that begins a block of its own in Markdown: an item, a quote, a rule, code set in. */
+const BLOCK = /^(?: {4}|\t| {0,3}(?:[-*+>][ \t]|\d{1,9}[.)][ \t]|[-*_=]{3,}[ \t]*$))/;
+
+/** A pasted text as Markdown that shows its lines as they were: a line break in a paragraph, which
+ * Markdown reads as a space, is written as a break (two spaces). One that only broke a long line at a
+ * width is a space, and a text that is Markdown stays as it is. */
+export function withLines(text: string): string {
+  if (MARKDOWN.test(text)) return text;
+  return text
+    .split(/(\n[ \t]*\n)/)
+    .map((piece, at) => {
+      if (at % 2) return piece;
+      const lines = piece.split("\n").map((line) => line.trimEnd());
+      const width = lines.reduce((most, line) => Math.max(most, line.length), 0);
+      const wrapped = (line: string, next: string) =>
+        width >= WIDTH &&
+        line.length + 1 + (next.trimStart().split(/\s/, 1)[0] ?? "").length > width;
+      return lines
+        .map((line, i) => {
+          const next = lines[i + 1];
+          return !next || !line || BLOCK.test(next) || wrapped(line, next) ? line : `${line}  `;
+        })
+        .join("\n");
+    })
+    .join("");
+}

@@ -24,13 +24,18 @@ const MODEL = {
     { id: "files.tree", title: "Tree", parent: "files", icon: "folder-tree" },
     { id: "git", title: "Git" },
     { id: "model", title: "Model", icon: "bot" },
+    { id: "agents-model", title: "Everyone's model", icon: "bot", everyone: true },
     { id: "policy", title: "Agents", icon: "bot" },
     { id: "policy.git", title: "Git", parent: "policy" },
     { id: "policy.shell", title: "Shell", parent: "policy" },
   ],
   settings: [
     setting("w/dark", "look", "Dark"),
-    setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
+    setting("e/hidden", "files.tree", "Hidden files", {
+      description: "Show them",
+      user: true,
+      lacks: "No files here",
+    }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
     setting("m/model", "model", "Model", {
       type: "string",
@@ -38,6 +43,7 @@ const MODEL = {
       scope: "user",
       workspace: "theirs",
     }),
+    setting("o/model", "agents-model", "The model", { type: "string", scope: "user" }),
     setting("a/git", "policy.git", "Commit"),
     setting("a/shell", "policy.shell", "Run"),
   ],
@@ -69,6 +75,7 @@ it("lists the groups with something to show, each with an icon, in two parts", (
     ["Tree", "folder-tree"],
     ["Git", "settings"],
     ["Model", "bot"],
+    ["Everyone's model", "bot"],
     // one page for all that agents may do: its groups have no icon of their own
     ["Agents", "bot"],
     ["S3 Storages…", "app-window"],
@@ -82,6 +89,8 @@ it("shows one group at a time, under its parent's name", () => {
   fireEvent.click(within(list).getByRole("button", { name: "Tree" }));
   expect(screen.getByRole("heading", { name: "Files › Tree" })).toBeTruthy();
   expect(screen.getByText("You have your own too, which this one replaces here")).toBeTruthy();
+  // what the application lacks for it (platform#1109)
+  expect(screen.getByText("No files here")).toBeTruthy();
   expect(screen.queryByText("Dark")).toBeNull();
   expect(screen.getByRole("switch", { name: "Hidden files" }).getAttribute("aria-checked")).toBe(
     "true",
@@ -177,4 +186,11 @@ it("finds a page of its own by its words, and opens it", () => {
   fireEvent.keyDown(search, { key: "Enter" });
   expect(JSON.stringify(act.mock.calls)).toContain("fragments/show");
   MODEL.pages.pop();
+});
+
+it("what the owner sets for everyone is not called one's own (#1113)", () => {
+  const { list } = dialog();
+  fireEvent.click(within(list).getByRole("button", { name: "Everyone's model" }));
+  expect(screen.queryByText("Your own settings")).toBeNull();
+  expect(screen.getByText("The owner sets this for everyone here")).toBeTruthy();
 });

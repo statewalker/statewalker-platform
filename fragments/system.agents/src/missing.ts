@@ -33,8 +33,14 @@ async function missing(ctx: Ctx, user: string | undefined): Promise<MissingModel
     : await ctx.t("missing.choose", "Choose a model");
   return {
     why: key
-      ? await ctx.t("missing.key", "No model answers here yet: its key is missing.")
-      : await ctx.t("missing.model", "No model answers here yet: none is chosen."),
+      ? await ctx.t(
+          "missing.key",
+          "No model answers here yet: its key is missing. You set it, for everyone here.",
+        )
+      : await ctx.t(
+          "missing.model",
+          "No model answers here yet: none is chosen. You choose it, for everyone here.",
+        ),
     ...(ctx.workspace.registry.command(ShowSettings.id) && {
       actions: [{ label, command: ShowSettings.id, args: { group: MODEL_SETTINGS } }],
     }),

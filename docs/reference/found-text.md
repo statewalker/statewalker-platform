@@ -44,6 +44,7 @@ An editor or a viewer gets the place as before, from `context.places((place) => 
 | Word | DOCX Editor | The words in the section | Words found only in the footnotes or endnotes |
 | Excel, CSV | Spreadsheet Viewer | The cells that hold the words; the rows, when none does | Charts and pictures |
 | PowerPoint | Presentation Viewer | The words on the slide | Words found only in a slide's notes; charts and pictures |
+| PowerPoint | PPTX Editor | The words on the slide, where one look goes over the whole word | Words found only in a slide's notes; charts and pictures |
 | E-book | E-book reader | The words in the chapter | |
 
 A result found by its meaning alone has its place opened, and the words of the query marked where they occur. A file of another kind opens as it does elsewhere.

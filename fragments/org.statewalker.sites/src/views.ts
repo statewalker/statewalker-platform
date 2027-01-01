@@ -5,9 +5,11 @@
 
 import { Access, type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { OpenResource } from "@statewalker/system.files/api";
 import { CancelJob } from "@statewalker/system.jobs/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { noticeOf, ShowSettings, Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTENTS_TYPE,
   EditContents,
@@ -68,13 +70,21 @@ function buttonOf(say: Say, site: SiteLine): { label: string; go: string; at: st
   return site.report ? [{ label: say("notice.report"), go: "open", at: site.report }] : [];
 }
 
+/** Tells a member what went wrong, with the button that its error gives (Choose a model). */
+function tell(ctx: Ctx, error: unknown, user: string | undefined): void {
+  const { message, actions } = noticeOf(error);
+  ctx
+    .get(Workbench)
+    .notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+}
+
 export const sitesType = viewType({
   type: SITES_TYPE,
   title: "Sites",
   icon: "globe",
   place: { zone: "side" },
-  on: [SitesChanged],
-  data: ["labels", "make", "sites", "none", "status"],
+  on: [SitesChanged, ...modelMoves()],
+  data: ["labels", "make", "missing", "sites", "none", "status"],
   async load({ data, params }, ctx) {
     const user = String(params?.user ?? "");
     const say = await sayIn(ctx.workspace);
@@ -83,6 +93,16 @@ export const sitesType = viewType({
     const sites = member ? await overview(ctx.workspace, askerOf(member, user)) : [];
     data.labels = { new: say("view.new") };
     data.make = acts ? [{}] : [];
+    // told before a site is named for nothing
+    const missing = acts && (await missingModel(ctx, user).catch(() => undefined));
+    data.missing = missing
+      ? [
+          {
+            why: missing.why,
+            choose: (missing.actions ?? []).slice(0, 1).map(({ label }) => ({ label })),
+          },
+        ]
+      : [];
     data.sites = sites.map((site) => ({
       open: acts ? [{ title: site.title, uri: site.uri }] : [],
       name: acts ? [] : [{ title: site.title }],
@@ -93,7 +113,12 @@ export const sitesType = viewType({
     data.status ??= "";
   },
   components: () => [
-    column("root", ["make", "none", "sites", "status"]),
+    column("root", ["make", "missing", "none", "sites", "status"]),
+    list("missing", "lacks", "/missing"),
+    column("lacks", ["why", "choose"]),
+    text("why", bind("why"), "caption"),
+    list("choose", "choice", "choose"),
+    ...act("choice", bind("label"), "choose"),
     list("make", "new", "/make"),
     ...act("new", bind("/labels/new"), "new"),
     text("none", bind("/none"), "caption"),
@@ -118,9 +143,12 @@ export const sitesType = viewType({
         .command(NewSite)
         .settle({})
         .then((r) => {
-          if (!("value" in r))
-            ctx.get(Workbench).notify("error", r.error.message, user ? { user } : {});
+          if (!("value" in r)) tell(ctx, r.error, user);
         });
+    },
+    /** The settings, where the owner chooses the model. */
+    async choose({ ctx }) {
+      await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
     },
     /** The site's contents, to edit. */
     async open({ object, input, ctx }) {
@@ -305,8 +333,7 @@ export const contentsType = viewType({
           ...(page !== undefined && { page: page === "yes" }),
         })
         .then((r) => {
-          if (!("value" in r))
-            ctx.get(Workbench).notify("error", r.error.message, user ? { user } : {});
+          if (!("value" in r)) tell(ctx, r.error, user);
         });
     },
     async read({ object, ctx }) {

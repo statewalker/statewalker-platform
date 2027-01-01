@@ -13,7 +13,14 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
-import { DOCUMENT_VIEWER, DOCX_EDITOR, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
+import {
+  DOCUMENT_VIEWER,
+  DOCX_EDITOR,
+  ID,
+  PPTX_EDITOR,
+  SHEET_VIEWER,
+  SLIDES_VIEWER,
+} from "./api.js";
 import { LABELS } from "./labels.js";
 import { revisionOf } from "./revision.js";
 
@@ -56,10 +63,19 @@ const VIEWERS = [
     mime: [`${OOXML}.presentationml.presentation`, "application/vnd.ms-powerpoint"],
     extensions: [".pptx", ".ppt", ".odp", ".otp"],
   },
+  {
+    view: own.adapter<View<ViewRef>>("pptx-editor"),
+    title: "PPTX Editor",
+    component: PPTX_EDITOR,
+    mime: [`${OOXML}.presentationml.presentation`],
+    extensions: [".pptx", ".pptm", ".ppsx", ".potx"],
+  },
 ] as const;
 
+/** The viewers that only show a file. */
+const ONLY_SHOW: readonly string[] = [SHEET_VIEWER, SLIDES_VIEWER];
 /** What whoever may write it edits in its viewer. */
-const EDITED = /\.(docx|docm|dotx|dotm)$/i;
+const EDITED = /\.(docx|docm|dotx|dotm|pptx|pptm|ppsx|potx)$/i;
 
 export const views = () =>
   VIEWERS.flatMap(({ view, title, component, mime, extensions }) => [
@@ -84,7 +100,8 @@ export const views = () =>
         object.data.locked = locked;
         object.data.reading = object.params.reading ?? (locked ? "yes" : "");
         // the page tells who only reads why nothing can be typed
-        object.data.editable = !object.data.reading && EDITED.test(resource.path);
+        object.data.editable =
+          !object.data.reading && !ONLY_SHOW.includes(component) && EDITED.test(resource.path);
         object.data.rev = revisionOf(bytes);
         object.data.labels = Object.fromEntries(
           await Promise.all(

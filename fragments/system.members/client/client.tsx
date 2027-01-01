@@ -179,11 +179,11 @@ export function InviteDialog({ say, make = makeInvite, onClose }: InviteDialogPr
               </NativeSelect>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
-                {say("invite.cancel")}
-              </Button>
               <Button type="submit" disabled={busy || !isUserName(asked)}>
                 {say("invite.make")}
+              </Button>
+              <Button type="button" variant="outline" onClick={onClose}>
+                {say("invite.cancel")}
               </Button>
             </DialogFooter>
           </form>
