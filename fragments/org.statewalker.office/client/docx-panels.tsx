@@ -183,7 +183,7 @@ export function FindBar(p: { t: Translate; replaces: boolean; onClose(): void })
         {!query
           ? ""
           : matches.length
-            ? `${Math.max(0, activeIndex) + 1} / ${matches.length}${search.truncated ? "+" : ""}`
+            ? `${activeIndex + 1} / ${matches.length}${search.truncated ? "+" : ""}`
             : search.isPending
               ? "…"
               : t("find.none")}

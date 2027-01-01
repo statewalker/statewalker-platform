@@ -107,7 +107,7 @@ export const LABELS = {
   "edit.pageSetup": "Page setup…",
   "edit.find": "Find and replace…",
   "edit.refused": "This can’t be changed in this editor.",
-  "edit.hidden": "This document has tracked changes or comments, which this editor doesn’t show. It can only be read here.",
+  "edit.hidden": "This document has tracked changes or comments, which this editor doesn’t show in full. It can only be read here.",
   "edit.openOther": "Edit in the Document Viewer",
   "page.size": "Paper",
   "page.custom": "Other ({size})",

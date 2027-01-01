@@ -106,7 +106,7 @@
   "edit.pageSetup": "Seite einrichten…",
   "edit.find": "Suchen und ersetzen…",
   "edit.refused": "Das lässt sich in diesem Editor nicht ändern.",
-  "edit.hidden": "Dieses Dokument enthält Änderungsvorschläge oder Kommentare, die dieser Editor nicht zeigt. Es kann hier nur gelesen werden.",
+  "edit.hidden": "Dieses Dokument enthält Änderungsvorschläge oder Kommentare, die dieser Editor nicht vollständig zeigt. Es kann hier nur gelesen werden.",
   "edit.openOther": "Im Document Viewer bearbeiten",
   "page.size": "Papier",
   "page.custom": "Anderes ({size})",

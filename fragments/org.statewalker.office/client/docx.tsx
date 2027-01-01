@@ -31,7 +31,7 @@ import {
 import { DOCUMENT_EDITOR_ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
 import { FindBar, PageSetupDialog } from "./docx-panels.js";
-import { act, DocxMenu, TextControls, useDocxTools } from "./docx-tools.js";
+import { act, afterSelection, DocxMenu, TextControls, useDocxTools } from "./docx-tools.js";
 import {
   currentPage,
   Failed,
@@ -75,7 +75,8 @@ const TEXTS: Readonly<Record<string, () => Promise<{ default: unknown }>>> = {
   ru: () => import("@docx-editor.dev/i18n/ru"),
 };
 
-/** What the engine draws over the text by itself: nothing. Its tools are the page's. */
+/** What the engine draws over the text by itself: nothing, nor the handles of its tables (their
+ * classes, below). Its tools are the page's. */
 const POPUPS = {
   hyperlink: false,
   contextMenu: false,
@@ -129,7 +130,10 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     t,
   );
   const { opened, editable } = editing;
-  const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", 100, isZoom);
+  const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
+  /** What shows a whole page, in percent. */
+  const [whole, setWhole] = useState(100);
+  const level = zoom === "fit-page" ? whole : zoom;
   const bytes = useMemo(() => opened && new Uint8Array(opened.bytes), [opened]);
   if (!bytes) return <Loading t={t} />;
   return (
@@ -142,9 +146,16 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
       colorMode={dark ? "dark" : "light"}
       mode={editable ? "edit" : "view"}
       popups={POPUPS}
-      {...(typeof zoom === "number"
-        ? { zoom: zoom / 100, zoomMode: { type: "fixed" } }
-        : { zoomMode: { type: "fit", fit: "pageWidth" } })}
+      {...(typeof level === "number"
+        ? { zoom: level / 100, zoomMode: { type: "fixed" } }
+        : {
+            zoomMode: {
+              type: "fit",
+              fit: "pageWidth",
+              // in a narrow view the page is smaller, in a wide one as large as it is
+              ...(level === "automatic" ? { maxZoom: 1 } : {}),
+            },
+          })}
       onReady={(ready) => {
         editor.current = ready;
         setLoaded(({ documents }) => ({ documents: documents + 1, edits: 0 }));
@@ -162,6 +173,7 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
         hidden={hidden}
         zoom={zoom}
         setZoom={setZoom}
+        setWhole={setWhole}
       />
     </DocxEditor.Root>
   );
@@ -176,8 +188,9 @@ function Document(p: {
   hidden: boolean;
   zoom: Zoom;
   setZoom(zoom: Zoom): void;
+  setWhole(percent: number): void;
 }) {
-  const { surfaceId, file, t, editor, editing, zoom, setZoom } = p;
+  const { surfaceId, file, t, editor, editing, zoom, setZoom, setWhole } = p;
   const { editable } = editing;
   const box = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLInputElement>(null);
@@ -187,16 +200,37 @@ function Document(p: {
   const { asked, ask, moves } = useAsked<string>();
   const [keys] = useState(leaving);
   const lastKey = useLastKey();
-  const [page, count, percent, failed] = useEditorState(
+  const [page, setPage] = useState(1);
+  const [count, percent, failed] = useEditorState(
     (s) =>
       [
-        s.page.current,
         s.page.total,
         Math.round(s.zoom * 100),
         !!(s.parseError || s.openFailure),
       ] as const,
     (a, b) => a.every((value, i) => value === b[i]),
   );
+
+  // the page being read, not the cursor's
+  const frame = useRef(0);
+  const scrolled = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      if (editor) setPage(editor.getCurrentPage("viewport"));
+    });
+  };
+
+  const height = useEditorState(({ pageSetup }) => pageSetup?.pageHeightTwips);
+  useEffect(() => {
+    const view = box.current;
+    if (zoom !== "fit-page" || !view || !height) return;
+    const watch = new ResizeObserver(() =>
+      // a pixel is 15 of Word's units; some air above and below the page
+      setWhole(Math.max(10, Math.floor(((view.clientHeight - 48) * 1500) / height))),
+    );
+    watch.observe(view);
+    return () => watch.disconnect();
+  }, [zoom, height, setWhole]);
 
   // what the document does not let change (a locked control) says so, once in a while
   const told = useRef(0);
@@ -206,7 +240,7 @@ function Document(p: {
     tell("info", t("edit.refused"));
   });
 
-  const editingTools = useDocxTools(editor, editing, t, {
+  const editingTools = useDocxTools(failed ? null : editor, editing, t, {
     link: () => setOpen("link"),
     picture: () => picture.current?.click(),
     pageSetup: () => setOpen("page"),
@@ -300,7 +334,8 @@ function Document(p: {
       ) : null}
       <div
         ref={box}
-        className="flex min-w-0 flex-1 flex-col"
+        className="flex min-w-0 flex-1 flex-col bg-muted/40 [&_.docx-table-column-controls]:hidden! [&_.docx-table-row-controls]:hidden! [&_.docx-table-select-layer]:hidden!"
+        onScrollCapture={scrolled}
         {...moves}
         onFocusCapture={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) keys.came(lastKey.current === "Tab");
@@ -391,6 +426,7 @@ async function insertPicture(editor: Editor, file: File): Promise<void> {
     ? (setup.pageWidthTwips - setup.marginsTwips.left - setup.marginsTwips.right) / 20
     : 450;
   const scale = Math.min(0.75, room / image.width);
+  afterSelection(editor);
   const done = await editor.executeImageCommand({
     type: "insertImage",
     data: new Uint8Array(await file.arrayBuffer()),

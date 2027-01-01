@@ -106,7 +106,7 @@
   "edit.pageSetup": "Mise en page…",
   "edit.find": "Rechercher et remplacer…",
   "edit.refused": "Ceci ne peut pas être modifié dans cet éditeur.",
-  "edit.hidden": "Ce document contient un suivi des modifications ou des commentaires, que cet éditeur n’affiche pas. Il ne peut être que lu ici.",
+  "edit.hidden": "Ce document contient un suivi des modifications ou des commentaires, que cet éditeur n’affiche pas entièrement. Il ne peut être que lu ici.",
   "edit.openOther": "Modifier dans Document Viewer",
   "page.size": "Papier",
   "page.custom": "Autre ({size})",

@@ -35,6 +35,15 @@ export function act(editor: Editor | null, command: Command | null): boolean {
   return done;
 }
 
+/** Puts the cursor after the selected text, which an insertion would otherwise replace. */
+export function afterSelection(editor: Editor): void {
+  const range = editor.getSelectionRange();
+  if (!range) return;
+  const { anchor, head } = range;
+  const at = anchor.blockId === head.blockId && anchor.offset > head.offset ? anchor : head;
+  editor.exec({ type: "setSelection", range: { anchor: at, head: at } });
+}
+
 /** The tools that are one command of the engine: id, its name there, and where it is shown. */
 const COMMANDS: readonly {
   id: string;
@@ -110,6 +119,11 @@ const SPACINGS = [1, 1.15, 1.5, 2];
 /** A new table: as the Document Viewer makes it. */
 const TABLE = { type: "insertTable", rows: 3, cols: 3 } satisfies Command;
 
+const insertTable = (editor: Editor) => {
+  afterSelection(editor);
+  act(editor, TABLE);
+};
+
 /** The document's tools, for the page's toolbox and menus; none while it is only read. */
 export function useDocxTools(
   editor: Editor | null,
@@ -158,6 +172,7 @@ export function useDocxTools(
           menu,
           icon,
           () => {
+            if (group === "insert" && id !== "header" && id !== "footer") afterSelection(editor);
             runToolbarCommand(editor, slot);
             editor.focus();
           },
@@ -196,7 +211,7 @@ export function useDocxTools(
       ),
       tool("link", "insert", "insert", "link", () => asked.current.link()),
       tool("picture", "insert", "insert", "picture", () => asked.current.picture()),
-      tool("table", "insert", "insert", "table", () => act(editor, TABLE), {
+      tool("table", "insert", "insert", "table", () => insertTable(editor), {
         enabled: editor.can(TABLE).ok,
       }),
       ...some("pageBreak", "footnote"),
@@ -240,6 +255,7 @@ function Choice(p: {
   );
 }
 
+/** In points; the engine takes halves of them, as Word's files do. */
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 /** Word writes its own styles' names in lower case ("heading 1"). */
 const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -260,9 +276,11 @@ export function TextControls({ editor, t }: { editor: Editor; t: Translate }) {
     () =>
       editor
         .getDocumentStyles()
-        .filter((s) => s.type === "paragraph" && !s.hidden && !s.semiHidden)
+        .filter(
+          (s) => s.type === "paragraph" && ((!s.hidden && !s.semiHidden) || s.styleId === style),
+        )
         .map((s) => [s.styleId, titled(s.name)] as const),
-    [editor],
+    [editor, style],
   );
   const set = (slot: ChromeSlotId, value: unknown) =>
     act(editor, commandForSlotValue(slot, value));
@@ -287,7 +305,7 @@ export function TextControls({ editor, t }: { editor: Editor; t: Translate }) {
         className="w-16"
         value={size}
         options={SIZES.map((n) => [String(n), String(n)] as const)}
-        onChoose={(n) => set("font.size", Number(n))}
+        onChoose={(n) => set("font.size", Number(n) * 2)}
       />
       <Colors
         label={t("edit.color")}
