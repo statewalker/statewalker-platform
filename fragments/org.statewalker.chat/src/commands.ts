@@ -212,8 +212,10 @@ const firstOf = async (
 };
 
 /** Opens a session's view, an empty one with the first questions, and brings it to the front, open
- * before or not, as a file's editor does (statewalker-platform#347). */
-const openSession = async (ctx: Ctx, id: string) => {
+ * before or not, as a file's editor does (statewalker-platform#347): on the page that asked, else on
+ * every page of the member's. With `starting`, on the page that asked alone: a page that starts
+ * opens its layout by no page's call, and leaves what the member reads in the others. */
+const openSession = async (ctx: Ctx, id: string, starting = false) => {
   const user = whose(ctx);
   const first = await firstOf(ctx, id);
   const views = ctx.get(Views);
@@ -226,7 +228,9 @@ const openSession = async (ctx: Ctx, id: string) => {
   // open already: it takes the new questions. Not awaited: a view reloads after the action it runs,
   // and `send` runs for a whole turn
   if (open && first.questions.length) void views.reload(surfaceId);
-  if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
+  const { page } = ctx;
+  if (ctx.workspace.registry.has(Workbench.id) && (page || !starting))
+    ctx.get(Workbench).focus(surfaceId, user ? { user, ...(page ? { page } : {}) } : undefined);
   return { surfaceId };
 };
 
@@ -288,8 +292,8 @@ export const commands = () => [
       await adopt(ctx, user);
       const chats = ctx.get(Chats);
       const unused = (await chats.list(user)).find(isNew);
-      if (unused) return openSession(ctx, unused.id);
-      return openSession(ctx, (await chats.create(user, "", Date.now())).id);
+      if (unused) return openSession(ctx, unused.id, true);
+      return openSession(ctx, (await chats.create(user, "", Date.now())).id, true);
     },
     { menu: { menu: STARTBAR, icon: "square-pen" } },
   ),
@@ -299,7 +303,7 @@ export const commands = () => [
     const chats = ctx.get(Chats);
     // one about a page is read in its page
     const last = (await chats.list(user)).find((s) => !s.about);
-    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id);
+    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id, true);
   }),
   command(ListSessions, async (ctx) => {
     await adopt(ctx, whose(ctx));

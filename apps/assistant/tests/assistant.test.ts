@@ -25,7 +25,7 @@ import {
   ShowTodos,
   TODOS_VIEW,
 } from "@statewalker/fragment.todos/api";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -218,7 +218,7 @@ test("an agent's question for a member reaches only that member (#328)", async (
   h.sleep();
 });
 
-test("a viewer's own question is unavailable at once: their page cannot answer it (#328)", async () => {
+test("a viewer's own question: unavailable at once without a page, asked and answered on theirs (#328, #1020)", async () => {
   const h = localHost(catalog, { debug: true });
   const RT2 = "alice/viewer-asks";
   const post = (token: string, method: string, ...args: unknown[]) =>
@@ -237,8 +237,15 @@ test("a viewer's own question is unavailable at once: their page cannot answer i
   });
   await post(alice, "share", "bob", "read");
   new Subscriber("tab", await h.connectWith(alice, RT2));
-  new Subscriber("tab", await h.connectWith(bob, RT2)); // read-only: it runs no action
-  const res = await post(bob, "run", AskUser.id, { title: "T", question: "Q?" });
-  expect(JSON.stringify(await res.json())).toMatch(/unavailable/);
+  const ask = () => post(bob, "run", AskUser.id, { title: "T", question: "Q?" });
+  // alice's page can't answer for bob
+  expect(JSON.stringify(await (await ask()).json())).toMatch(/unavailable/);
+  const tab = new Subscriber("tab", await h.connectWith(bob, RT2));
+  const asked = ask();
+  const own = dialogsView("bob");
+  await tab.until(() => tab.model(own)?.dialog?.title === "T");
+  const { id } = tab.model(own).dialog;
+  await tab.act(own, "answer", { id, choice: "ok", values: { answer: "Ada" } });
+  expect(await (await asked).text()).toContain("Ada");
   h.sleep();
 }, 10_000);

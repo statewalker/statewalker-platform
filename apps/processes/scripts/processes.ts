@@ -534,10 +534,13 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await page.screenshot({ path: `${shots}processes-request.png` });
     await asked.getByRole("button", { name: "Approve" }).click();
     await asked.waitFor({ state: "detached" });
-    // answered: the bell keeps the line, and has nothing to open any more
+    // answered: the bell says so, and keeps nothing that is over
     await bell.click();
-    await notice.waitFor();
-    await opens.waitFor({ state: "detached" });
+    await page
+      .locator("[data-notice]")
+      .filter({ hasText: "Your answer was sent: Approve this?" })
+      .waitFor();
+    await notice.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await front("review r0001");
     await run(1).getByTestId("run-status").getByText("completed").waitFor();
