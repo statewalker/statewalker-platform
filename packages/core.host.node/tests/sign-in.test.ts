@@ -279,29 +279,55 @@ it("a recovered name keeps what was shared with it, under the same rules", async
   expect(await opens(found.token)).toBe(403);
 });
 
-it("a key lost in a recovery is nobody's under any other name", async () => {
+it("a key is the person of one name only, also once it is lost", async () => {
   const { at, opens } = await runtimeOf("vic");
   const lost = await generatePersonKey();
   await enroll(lost, invite("wes"));
-  await enroll(lost, invite("wes-too")); // a second name of the same browser
   await at("share", ["wes", "editor"]);
+  // with another name, whoever has the lost key would be wes in every access list
+  const given = invite("xia");
+  expect((await enroll(lost, given)).status).toBe(422);
   const found = await join("wes", { recover: true });
   expect(await opens(found.token)).toBe(200);
   expect((await signIn(lost, "wes")).status).toBe(401);
-  // with another name, old or new, it would be wes in every access list
-  expect((await signIn(lost, "wes-too")).status).toBe(401);
-  const given = invite("xia");
   expect((await enroll(lost, given)).status).toBe(422);
   // the invite waits for a new key, which is somebody else
-  const fresh = await generatePersonKey();
-  const xia = await enroll(fresh, given);
+  const xia = await enroll(await generatePersonKey(), given);
   expect(xia.status).toBe(200);
   expect(await opens(xia.body.token)).toBe(403);
-  // the second name is recovered as another person
-  const too = await join("wes-too", { recover: true });
+});
+
+it("the key of a name given to somebody else stays the person's before", async () => {
+  const { at } = await runtimeOf("giver");
+  const first = await generatePersonKey();
+  expect((await enroll(first, invite("given-away"))).status).toBe(200);
+  await at("share", ["given-away", "editor"]);
+  const next = await join("given-away", { reassign: true });
+  expect((await enroll(first, invite("another"))).status).toBe(422);
+  expect((await enroll(first, invite("given-away", { reassign: true }))).status).toBe(422);
+  expect((await at("share", ["given-away", "viewer"])).body.value).toHaveProperty(next.key);
+});
+
+it("names that shared a key before: the first to sign in keeps it, the other starts anew", async () => {
+  const { at, opens } = await runtimeOf("sharer");
+  const key = await generatePersonKey();
+  expect((await enroll(key, invite("double"))).status).toBe(200);
+  await at("share", ["double", "editor"]);
+  // as an earlier version left it: a second name with the same key
+  const profile = host.env.PROFILE.getByName("double-too");
+  await profile.call("enroll", [key.id, { id: "x", expires: Date.now() + 60_000, recover: false }]);
+  expect((await signIn(key, "double")).status).toBe(200);
+  expect((await signIn(key, "double-too")).status).toBe(401);
+  const too = await join("double-too", { recover: true });
   expect(await opens(too.token)).toBe(403);
-  expect((await signIn(lost, "wes-too")).status).toBe(401);
-  expect(await opens(found.token)).toBe(200);
+  expect((await signIn(key, "double")).status).toBe(200);
+});
+
+it("an invite refused leaves the key free", async () => {
+  const key = await generatePersonKey();
+  await enroll(await generatePersonKey(), invite("held"));
+  expect((await enroll(key, invite("held"))).status).toBe(409);
+  expect((await enroll(key, invite("free"))).status).toBe(200);
 });
 
 it("a name given to somebody else through a device that opened it is a new person's", async () => {
