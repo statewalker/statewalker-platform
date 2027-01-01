@@ -48,6 +48,9 @@ export interface CodeEditorProps {
 export interface ProjectFiles {
   readonly files: FilesApi;
   readonly spec: FilesSpec;
+  /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
+   * the page then lets nobody type, and tells why. */
+  readonly readOnly: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
@@ -220,6 +223,9 @@ export interface StorageType {
   parameters: readonly StorageParameter[];
   /** false: its mounts are known, but no new one is offered. */
   offered?: boolean;
+  /** Nobody can write in its mounts (a version in a repository): the editors show their files only to
+   * read, and say so. */
+  readOnly?: boolean;
   /** The files of the mount named `mount`, of this kind, where the fragment serves them itself, from what the
    * runtime has already (a version in a repository, several folders compared): no backend of the
    * host opens its specs then, and `backend` only names them. Asked once per mount, for every

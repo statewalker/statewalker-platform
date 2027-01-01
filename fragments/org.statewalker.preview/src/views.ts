@@ -309,6 +309,17 @@ function movesOf(workspace: Workspace) {
   return known;
 }
 
+/** Whether `run` ends before any build moves on. One that is refused before throws here. */
+async function endsFirst(workspace: Workspace, run: Promise<unknown>): Promise<boolean> {
+  let stop = () => {};
+  const moved = new Promise<boolean>((resolve) => {
+    stop = workspace.onPublish((change) => {
+      if (change === BuildsChanged.id) resolve(false);
+    });
+  });
+  return Promise.race([run.then(() => true), moved]).finally(() => stop());
+}
+
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
 export const views = () => {
@@ -463,10 +474,20 @@ export const views = () => {
           object.fields.pinned = input.on === true ? String(object.data.project ?? "") : "";
           await follow(action);
         },
-        /** Builds the project now, as the member (who must be allowed to). */
-        build: acting(async (ctx, project) => {
-          if (ctx.workspace.registry.command(Build.id)) await ctx.runtime.run(Build, { project });
-        }),
+        /** Builds the project now, as the member (who must be allowed to). It answers once the
+         * build is under way: the view takes no change and no other action until an action ends, and
+         * a build can take minutes. */
+        build: async (action: ActionContext) => {
+          const { id } = action.object;
+          const views = action.ctx.get(Views);
+          await acting(async (ctx, project) => {
+            if (!ctx.workspace.registry.command(Build.id)) return;
+            const run = ctx.runtime.run(Build, { project });
+            if (await endsFirst(ctx.workspace, run)) return;
+            // what stops it from here on is told to the view
+            run.catch((e) => views.update(id, { error: failure(e) })).catch(() => {});
+          })(action);
+        },
       },
     }),
   ];

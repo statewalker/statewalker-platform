@@ -6,6 +6,7 @@
   "menus.run.org.statewalker.preview/show": "Exécuter le projet",
   "menus.view.org.statewalker.preview/show": "Aperçu",
   "view.build": "Compiler",
+  "view.rebuilding": "Compilation… Cette page est celle de la compilation précédente.",
   "view.building": "Compilation…",
   "view.failed": "La compilation a échoué. Voici la dernière qui a réussi.",
   "view.failed-first": "La compilation a échoué : il n’y a encore rien à montrer.",

@@ -31,7 +31,7 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChangeDatabase, MAX_ROWS, MakeDatabase, type SqlAnswer } from "../src/api.js";
+import { ChangeDatabase, MAX_ROWS, MakeDatabase, OpenSql, type SqlAnswer } from "../src/api.js";
 import { isTable, kindOf, madeName, nameIn, PAGE_BYTES } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
@@ -59,6 +59,10 @@ interface Model {
 }
 
 /** The data files of the projects, to choose one. */
+/** What was asked where another file was added, by the database made so: its own view goes on with
+ * it. */
+const carried = new Map<string, string>();
+
 const chooseFile = (say: Say, taken: ReadonlySet<string>, choose: (uri: string) => void) =>
   openPicker({
     // the page has no text of this name, and shows the one given
@@ -104,6 +108,8 @@ export default function SqlPanel(props: ComponentProps) {
   const [opened, setOpened] = useState<Opened>();
   const [failed, setFailed] = useState("");
   const [refused, setRefused] = useState("");
+  /** The view's database was made by this page just now: its file is told. */
+  const [made, setMade] = useState(false);
   /** The scripts that make their data now, by their URIs. */
   const [making, setMaking] = useState<ReadonlySet<string>>(new Set());
   const [tries, setTries] = useState(0);
@@ -273,7 +279,13 @@ export default function SqlPanel(props: ComponentProps) {
       setOpened(got);
       setReading(false);
       const first = got.tables.find((t) => !t.problem);
-      if (!text.current.trim() && !query && first) write(firstRows(first.name));
+      const asked = carried.get(uri);
+      if (asked !== undefined) {
+        carried.delete(uri);
+        setMade(true);
+      }
+      if (!text.current.trim() && !query && (asked || first))
+        write(asked || firstRows((first as { name: string }).name));
       await runRef.current();
     })().catch((e: Error) => {
       if (!live()) return;
@@ -308,7 +320,10 @@ export default function SqlPanel(props: ComponentProps) {
     change(() =>
       changing
         ? runCommand(ChangeDatabase, { database: changing, add: [file] })
-        : runCommand(MakeDatabase, { files: [uri, file], open: true }),
+        : runCommand(MakeDatabase, { files: [uri, file] }).then((its) => {
+            carried.set(its.uri, text.current);
+            return runCommand(OpenSql, { file: its.uri });
+          }),
     );
   /** Has the script at `at` make its data again; the view then hears that it is another one. */
   const make = async (at: string) => {
@@ -355,6 +370,18 @@ export default function SqlPanel(props: ComponentProps) {
                 {say("view.again")}
               </Button>
             ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {made ? (
+        <Alert className="rounded-none border-x-0 border-t-0">
+          <AlertDescription className="flex items-center gap-2">
+            <span className="min-w-0 flex-1" role="status">
+              {say("tables.added", { name: nameIn(uri) })}
+            </span>
+            <Button size="xs" variant="outline" onClick={() => setMade(false)}>
+              {say("tables.added.close")}
+            </Button>
           </AlertDescription>
         </Alert>
       ) : null}

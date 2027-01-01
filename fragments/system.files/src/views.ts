@@ -33,6 +33,7 @@ import {
   ID as FILES,
   FileContent,
   OpenResource,
+  ProjectFiles,
   Text,
 } from "./api.js";
 import { baseMayMove, newBase } from "./baseline.js";
@@ -178,7 +179,7 @@ export const views = () => [
     type: TEXT_EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["uri", "title", "status", "labels", "options"],
+    data: ["uri", "title", "status", "labels", "options", "locked"],
     async load(object, ctx) {
       object.data.labels = {
         body: await ctx.t("editor.body", "Text"),
@@ -194,6 +195,7 @@ export const views = () => [
       object.data.title = `${resource.path} (${resource.mime})`;
       object.data.options = { base: newBase() };
       object.data.status ??= "";
+      object.data.locked = resource.mount.require(ProjectFiles).readOnly;
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     on: [baseMayMove],

@@ -34,6 +34,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   comparePaths,
   type FileInfo,
@@ -239,6 +240,7 @@ const versionStorage = () =>
       icon: "history",
       backend: VERSION_BACKEND,
       offered: false,
+      readOnly: true,
       parameters: [],
       toSpec: (_, { spec }) => spec ?? { backend: VERSION_BACKEND },
       fromSpec: () => ({}),
@@ -353,7 +355,13 @@ const versionCommands = () => [
     used(mount);
     await closeUnused(ctx, mount.name);
     await selectionOf(ctx)?.refresh();
-    await selectionOf(ctx)?.reveal(mount.root);
+    const explorer = await selectionOf(ctx)?.reveal(mount.root);
+    // the explorer may be behind the Git view, where it was asked for
+    if (explorer && ctx.caller && ctx.workspace.registry.has(Workbench.id))
+      ctx.get(Workbench).focus(explorer, {
+        user: ctx.runtime.principal({ caller: ctx.caller }).user,
+        ...(ctx.page ? { page: ctx.page } : {}),
+      });
     tellWritten(projectOf(ctx, project)); // the Git views tell which versions are open
     return { uri: mount.root, name: mount.title, id: commit.id };
   }),

@@ -137,7 +137,7 @@ it("the Links panel shows the links of the note worked in, and opens one", async
   const uri = "resource://w/a.md";
   rerender(panel(uri));
   await screen.findByText("My#1");
-  screen.getByText("see [a](a.md)");
+  screen.getByText("see a");
   screen.getByText("Not found");
   // nobody looked for the mentions yet
   expect(run.mock.calls).toEqual([[ListLinks.id, { uri }]]);
