@@ -56,6 +56,23 @@ export function boxesOf({ runs }: PdfPageGeometry, { from, to }: FoundMatch): Bo
   return boxes;
 }
 
+/** The text of a page from that of each of its letters, and where a match in it is among the letters:
+ * the engine leaves some out of a text (the mark of a word cut at a line's end). */
+export function lettersOf(letters: readonly string[]) {
+  const text = letters.join("");
+  const at: number[] = [];
+  letters.forEach((letter, i) => {
+    for (let n = 0; n < letter.length; n++) at.push(i);
+  });
+  return {
+    text,
+    among: ({ from, to }: FoundMatch): FoundMatch => ({
+      from: at[from] ?? letters.length,
+      to: (at[to - 1] ?? letters.length - 1) + 1,
+    }),
+  };
+}
+
 /** What is marked in the document, and how to mark it. */
 export function useFound(engine: Engine, pdf: PdfDocumentObject) {
   const [shown, setShown] = useState<FoundOnPage>();
@@ -76,17 +93,21 @@ export function useFound(engine: Engine, pdf: PdfDocumentObject) {
         const last = geometry.runs.at(-1);
         const charCount = last ? last.charStart + last.glyphs.length : 0;
         if (!charCount || mine !== turn.current) return;
-        engine
-          .getTextSlices(pdf, [{ pageIndex: page - 1, charIndex: 0, charCount }])
-          .wait(([text = ""]) => {
-            if (mine !== turn.current) return;
-            const matches = foundIn(text, found);
-            const nearest = nearestFound(text, matches, found.near);
-            const boxes = matches.map((match) => boxesOf(geometry, match));
-            setShown({ page, matches: boxes, nearest });
-            const first = boxes[nearest]?.[0];
-            if (first) then(first.y);
-          }, nothing);
+        const each = Array.from({ length: charCount }, (_, charIndex) => ({
+          pageIndex: page - 1,
+          charIndex,
+          charCount: 1,
+        }));
+        engine.getTextSlices(pdf, each).wait((letters) => {
+          if (mine !== turn.current) return;
+          const { text, among } = lettersOf(letters);
+          const matches = foundIn(text, found);
+          const nearest = nearestFound(text, matches, found.near);
+          const boxes = matches.map((match) => boxesOf(geometry, among(match)));
+          setShown({ page, matches: boxes, nearest });
+          const first = boxes[nearest]?.[0];
+          if (first) then(first.y);
+        }, nothing);
       }, nothing);
     },
     [engine, pdf, clear],

@@ -94,6 +94,32 @@ test("goes to a section in the source and in the preview, once its text came", a
   expect(marks.get(FOUND_HIGHLIGHT)?.size ?? 0).toBe(0);
   expect(editor.element.querySelector(".cm-found-nearest")?.textContent).toBe("guide");
   expect(editor.element.querySelector(".sw-markdown")?.innerHTML).toBe(preview);
+  // typing in the source is moving on from the preview too, which stays unmarked as it is drawn anew
+  const source = editor.element.querySelector(".cm-content");
+  const left = () => marks.get(FOUND_NEAREST_HIGHLIGHT)?.size ?? 0;
+  const title = () => editor.element.querySelector(".sw-markdown h1")?.textContent;
+  source?.dispatchEvent(new Event("beforeinput", { bubbles: true }));
+  expect(left()).toBe(0);
+  editor.update({ uri, text: `# New\n\n${text}` });
+  await vi.waitFor(() => expect(title()).toBe("New"));
+  await new Promise((done) => setTimeout(done, 60));
+  expect(left()).toBe(0);
+  // a heading that comes above the section: the marks stay in it
+  const again = { pattern: "goals", flags: "iu" };
+  places.mock.lastCall?.[0]({ startLine: 7, section: "goals", found: again });
+  await vi.waitFor(() => expect(left()).toBe(1));
+  editor.update({ uri, text: `# Newer\n\n## Newest\n\n${text}` });
+  await vi.waitFor(() => expect(title()).toBe("Newer"));
+  await new Promise((done) => setTimeout(done, 60));
+  const [now] = marks.get(FOUND_NEAREST_HIGHLIGHT) ?? [];
+  expect(now?.startContainer.parentElement?.textContent).toBe("Goals");
+  expect(now?.startContainer.parentElement?.closest("blockquote")).toBeNull();
+  // a press in the preview takes the source's marks too
+  expect(editor.element.querySelector(".cm-found")).not.toBeNull();
+  const heading = editor.element.querySelector(".sw-markdown h1");
+  heading?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(left()).toBe(0);
+  expect(editor.element.querySelector(".cm-found")).toBeNull();
   editor.dispose();
   expect(marks.get(FOUND_NEAREST_HIGHLIGHT)?.size ?? 0).toBe(0);
   vi.unstubAllGlobals();

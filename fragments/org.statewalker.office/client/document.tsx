@@ -280,7 +280,11 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
               (e) => Number(e.getAttribute(NODE)) >= from,
             );
           return showParagraph(scroller, paragraphBy(nodes, first + match.part), nodes.length, () =>
-            marks?.show(found, () => rangeBetween(scroller, drawn(first), drawn(end))),
+            marks?.show(found, () => {
+              const start = drawn(first);
+              // scrolled to pages above it: nothing of theirs
+              return start ? rangeBetween(scroller, start, drawn(end)) : document.createRange();
+            }),
           );
         }
       }

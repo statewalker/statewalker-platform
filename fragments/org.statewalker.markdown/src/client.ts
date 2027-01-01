@@ -228,15 +228,18 @@ function preview(
     section(key: string, found?: FoundText) {
       // a section's key is of its heading's source, and one in a quote or a list starts none
       const sections = () => element.querySelectorAll(":scope > :is(h1, h2, h3, h4, h5, h6)");
-      const at = key ? headingAt(key, headingSources(text)) : -1;
+      const place = () => (key ? headingAt(key, headingSources(text)) : -1);
       // its text has not come yet
       wanted = element.childElementCount ? undefined : { key, ...(found ? { found } : {}) };
-      const heading = sections()[at];
+      const heading = sections()[place()];
       if (key) heading?.scrollIntoView({ block: "start" });
       else element.scrollTop = 0;
-      // a section that is no more marks nothing
-      if (key && !heading) marks.clear();
-      else marks.show(found, () => rangeBetween(element, sections()[at], sections()[at + 1]));
+      marks.show(found, () => {
+        // where it is now: headings may come above it. A section that is no more marks nothing
+        const at = place();
+        if (key && at < 0) return document.createRange();
+        return rangeBetween(element, sections()[at], sections()[at + 1]);
+      });
     },
     later(next: string) {
       clearTimeout(timer);
@@ -303,6 +306,7 @@ export function activate(renderer: ClientRenderer): void {
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
+      panes.dataset.oneDocument = "";
       const source = el("div", "min-w-0 overflow-hidden");
       const shown = preview(
         props.uri,

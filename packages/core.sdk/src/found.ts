@@ -102,10 +102,13 @@ export function foundInParts(
   return { matches, nearest: nearestFound(whole, kept, found.near) };
 }
 
-/** Calls `done` once, when the reader moves on from what was shown in `root`: they press in it, write
- * in it, or press Escape anywhere. Scrolling is not moving on. Returns what stops it. */
-export function untilMovedOn(root: HTMLElement, done: () => void): () => void {
-  const page = root.ownerDocument;
+/** Calls `done` once, when the reader moves on from what was shown in `shown`: they press in it, write
+ * in it, or press Escape anywhere. Scrolling is not moving on. What shows one document twice (its
+ * source and its preview) has the attribute `data-one-document`: a press in either is in both.
+ * Returns what stops it. */
+export function untilMovedOn(shown: HTMLElement, done: () => void): () => void {
+  const page = shown.ownerDocument;
+  const root = shown.closest<HTMLElement>("[data-one-document]") ?? shown;
   const stop = () => {
     root.removeEventListener("pointerdown", pressed, true);
     root.removeEventListener("beforeinput", over, true);

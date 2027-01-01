@@ -2,7 +2,7 @@
 
 import type { PdfPageGeometry } from "@embedpdf/models";
 import { expect, test } from "vitest";
-import { boxesOf } from "../client/found.js";
+import { boxesOf, lettersOf } from "../client/found.js";
 
 /** A run of letters of 10 by 12, the first one the page's letter `charStart`. */
 const run = (charStart: number, count: number, x: number, y: number) => ({
@@ -29,4 +29,13 @@ test("a match has one box on each line it is on, whatever its runs", () => {
     { x: 100, y: 70, width: 20, height: 12 },
   ]);
   expect(boxesOf(page, { from: 20, to: 22 })).toEqual([]);
+});
+
+test("letters the engine leaves out of the text do not move what is marked", () => {
+  // "docu-ments" cut at the line's end by a mark that is a letter of the page, and not of its text
+  const { text, among } = lettersOf([..."docu", "", ..."ments: lamp"]);
+  expect(text).toBe("documents: lamp");
+  const from = text.indexOf("lamp");
+  expect(among({ from, to: from + 4 })).toEqual({ from: from + 1, to: from + 5 });
+  expect(among({ from: 0, to: 9 })).toEqual({ from: 0, to: 10 });
 });
