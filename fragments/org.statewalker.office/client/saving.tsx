@@ -182,11 +182,16 @@ export function useSaving(
   fileNow.current = file;
 
   // one document in several tabs: only one of them has edits
-  const moves = useRef({ leave: () => {}, take: () => false as boolean });
+  const moves = useRef<Pick<Copy, "leave" | "take" | "saved">>({
+    leave() {},
+    take: () => false,
+    saved() {},
+  });
   const [copy] = useState<Copy>(() => ({
     busy: () => busy.current,
     leave: () => moves.current.leave(),
     take: () => moves.current.take(),
+    saved: (bytes, before) => moves.current.saved(bytes, before),
   }));
   const held = useSyncExternalStore(
     copies.subscribe,
@@ -349,6 +354,11 @@ export function useSaving(
         if (theirs) setQuestion({ ask: "conflict", theirs });
       } else goOn(left);
       return true;
+    },
+    saved(bytes, before) {
+      if (now.current.unsaved || move.current) return;
+      openOnly(bytes);
+      baseline.current.before = before;
     },
   };
   useEffect(() => {
@@ -533,14 +543,16 @@ export function useSaving(
         }
         if (checked.version === "failed" && !options.accepted?.includes("version"))
           return asked({ ask: "version", go: again("version") });
+        const before = options.over ?? base.disk;
         // known before the file's change comes back, which is then no news
-        baseline.current = { ...base, disk: bytes, before: options.over ?? base.disk, told: lost };
+        baseline.current = { ...base, disk: bytes, before, told: lost };
         try {
           await page.content.write(uri, bytes);
         } catch (e) {
           baseline.current = base;
           throw e;
         }
+        copies.saved(uri, copy, bytes, before);
         setClean(saved);
         setQuestion(undefined);
         done = true;
@@ -555,7 +567,7 @@ export function useSaving(
       }
       return done;
     },
-    [uri],
+    [uri, copy],
   );
 
   // whoever works on the file (a version of it, a restore) can save them first

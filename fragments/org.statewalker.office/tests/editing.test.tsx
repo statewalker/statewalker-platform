@@ -616,6 +616,28 @@ test("what a tab saved just before the switch is not taken for somebody else's c
   expect(b.now.question).toBeUndefined();
 });
 
+test("a tab has what another one saved at once, and no question about it (platform#1124)", async () => {
+  const { a, b, front } = await two();
+  await act(() => a.now.save());
+  const saved = b.write.mock.calls[0]?.[1] as Uint8Array; // the page is the last one started
+  await front(b, a);
+  expect(openedText(b)).toBe("Hello there");
+  await b.load();
+  await waitFor(() => expect(b.now).toMatchObject({ editable: true, unsaved: false }));
+  b.edit("Hello there, both");
+  // only now the change comes back
+  b.file(saved);
+  a.file(saved);
+  await act(async () => {});
+  expect(b.now.question).toBeUndefined();
+  await b.save();
+  expect(textOf(b.write.mock.calls[1]?.[1] as Uint8Array)).toBe("Hello there, both");
+  // an older version put back is news
+  b.file(word("Hello there"));
+  await b.load();
+  expect(openedText(b)).toBe("Hello there");
+});
+
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {
   const said = (d: Awaited<ReturnType<typeof open>>) =>
     d.run.mock.calls.filter(([id]) => id === "system.workbench/notify").length;
