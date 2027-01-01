@@ -5,6 +5,7 @@
 
 import {
   browserPerson,
+  needsNoLogin,
   PERSONAL_DATABASE,
   RUNTIME,
 } from "@statewalker/core.shell.browser/connection";
@@ -87,7 +88,12 @@ const held = new Map<string, () => void>();
 let whose: string | undefined;
 
 const SEPARATOR = "\n";
-const personNow = async () => (await browserPerson.get().catch(() => undefined))?.name ?? "";
+/** Whose edits this page keeps: the person signed in, and nobody's ("") where nobody signs in,
+ * whoever signs in at this address in another tab. */
+const personNow = async () => {
+  if (await needsNoLogin().catch(() => false)) return "";
+  return (await browserPerson.get().catch(() => undefined))?.name ?? "";
+};
 const keyOf = async (uri: string) => [await personNow(), RUNTIME, uri].join(SEPARATOR);
 
 /** Whether the edits under `key` are this page's to keep: no other page has the document unsaved. */
@@ -129,7 +135,8 @@ async function tidy(from: DraftDatabase): Promise<void> {
   const name = await personNow();
   whose ??= name;
   const since = Date.now() - KEPT_MS;
-  await from.tidy((key, at) => at < since || !key.startsWith(name + SEPARATOR));
+  const ours = [name + SEPARATOR, SEPARATOR];
+  await from.tidy((key, at) => at < since || !ours.some((start) => key.startsWith(start)));
 }
 
 export const draftStore = {
@@ -150,11 +157,12 @@ export const draftStore = {
    * nothing unsaved any more. */
   put: (uri: string, draft: () => Promise<StoredDraft | undefined>): Promise<void> =>
     inTurn(async () => {
-      if (!database || (whose !== undefined && whose !== (await personNow()))) return;
+      const signedOut = async () => whose !== undefined && whose !== (await personNow());
+      if (!database || (await signedOut())) return;
       const key = await keyOf(uri);
       if (!(await claim(key))) return;
       const kept = await draft();
-      if (kept) await database.put(key, { ...kept, at: Date.now() });
+      if (kept && !(await signedOut())) await database.put(key, { ...kept, at: Date.now() });
     }),
   /** The document has no unsaved edits any more. */
   forget: (uri: string): Promise<void> =>

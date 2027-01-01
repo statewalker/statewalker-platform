@@ -71,6 +71,9 @@ export const LABELS = {
   "edit.restored": "Your changes from last time are here again. They are not saved yet.",
   "edit.keepRestored": "Keep them",
   "edit.discard": "Discard them",
+  "edit.restoredSince":
+    "Your changes from last time are here again, with what you changed since. Nothing of it is saved yet.",
+  "edit.discardAll": "Discard all changes",
   "edit.lost": "Saving would remove from this document: {what}.",
   "edit.noVersion": "No version of the document could be kept before this change.",
   "edit.saveAnyway": "Save anyway",

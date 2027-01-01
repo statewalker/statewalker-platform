@@ -369,7 +369,10 @@ test("edits the page did not come to save are there again after it ended (platfo
     other.edit("Junk");
     await waitFor(() => expect(kept.size).toBe(2), { timeout: 4000 });
     const after = await open(original, { uri: other.uri });
-    expect(after.now.question?.ask).toBe("restored");
+    expect(after.now.question).not.toHaveProperty("since");
+    // the question says so when more would go
+    act(() => after.now.onTyped());
+    expect(after.now.question).toMatchObject({ ask: "restored", since: true });
     await act(async () => after.now.discard());
     expect(textOf(new Uint8Array(after.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
     expect(after.now.question).toBeUndefined();

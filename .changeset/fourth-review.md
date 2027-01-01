@@ -5,7 +5,8 @@
 ---
 
 What the agents' fourth review found. Words typed in a Word document are there again when the page
-ended before they were saved, and a phone says that they are not saved. A text too long for an
+ended before they were saved, until they are discarded or the person signs out, which now deletes
+the browser's databases named with `PERSONAL_DATABASE`; a phone says that they are not saved. A text too long for an
 editor says so in place of an empty page. "Run in This Workspace" shows the request it makes; All
 Views and the search of the settings find the Fragments page; the question before an install, and a
 page opened in the help, have the keys; Escape closes the help. Problems no longer says that no

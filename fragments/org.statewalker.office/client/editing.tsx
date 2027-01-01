@@ -122,8 +122,9 @@ type Question =
   | { ask: "conflict"; theirs: Uint8Array }
   | { ask: "lost"; lost: Kept[]; go(): void }
   | { ask: "version"; go(): void }
-  /** The document is shown as it was left unsaved when the page ended; `file`: as it is saved. */
-  | { ask: "restored"; file: Uint8Array };
+  /** The document is shown as it was left unsaved when the page ended; `file`: as it is saved;
+   * `since`: more was changed after that. */
+  | { ask: "restored"; file: Uint8Array; since?: boolean };
 
 export interface Editing {
   /** Whether the caller may edit; until it is known, not. */
@@ -400,7 +401,10 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     editable: editable && !readOnly && !editor.viewOnlyReason,
     unsaved,
     saving,
-    question,
+    question:
+      question?.ask === "restored" && (typed || editor.canUndo)
+        ? { ...question, since: true }
+        : question,
     opened,
     onTyped: () => {
       setTyped(true);
@@ -451,10 +455,10 @@ export function Asked({ editing, t }: { editing: Editing; t: Translate }) {
   const [text, buttons] =
     question.ask === "restored"
       ? [
-          t("edit.restored"),
+          t(question.since ? "edit.restoredSince" : "edit.restored"),
           [
             { label: t("edit.keepRestored"), run: editing.dismiss },
-            { label: t("edit.discard"), run: editing.discard },
+            { label: t(question.since ? "edit.discardAll" : "edit.discard"), run: editing.discard },
           ],
         ]
       : question.ask === "conflict"

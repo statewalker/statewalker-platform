@@ -70,6 +70,8 @@
   "edit.restored": "Ihre Änderungen vom letzten Mal sind wieder da. Sie sind noch nicht gespeichert.",
   "edit.keepRestored": "Behalten",
   "edit.discard": "Verwerfen",
+  "edit.restoredSince": "Ihre Änderungen vom letzten Mal sind wieder da, zusammen mit den neuen. Nichts davon ist gespeichert.",
+  "edit.discardAll": "Alle Änderungen verwerfen",
   "edit.lost": "Beim Speichern würde aus diesem Dokument entfernt: {what}.",
   "edit.noVersion": "Vor dieser Änderung konnte keine Version des Dokuments aufbewahrt werden.",
   "edit.saveAnyway": "Trotzdem speichern",

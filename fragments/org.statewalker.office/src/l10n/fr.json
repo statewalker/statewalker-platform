@@ -70,6 +70,8 @@
   "edit.restored": "Vos modifications de la dernière fois sont de nouveau là. Elles ne sont pas encore enregistrées.",
   "edit.keepRestored": "Les garder",
   "edit.discard": "Les abandonner",
+  "edit.restoredSince": "Vos modifications de la dernière fois sont de nouveau là, avec les nouvelles. Rien n’en est encore enregistré.",
+  "edit.discardAll": "Abandonner toutes les modifications",
   "edit.lost": "L’enregistrement supprimerait de ce document : {what}.",
   "edit.noVersion": "Aucune version du document n’a pu être conservée avant cette modification.",
   "edit.saveAnyway": "Enregistrer quand même",
