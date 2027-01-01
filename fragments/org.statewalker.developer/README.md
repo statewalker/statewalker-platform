@@ -11,7 +11,7 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 | --- | --- | --- | --- | --- |
 | `check` | Check a Project | write | agent, mcp | `not-found` |
 | `fix` | Fix With the Assistant | write |  | `not-found` |
-| `make` | Make a Project From a Sentence | write | mcp | `no-agent`, `no-template`, `no-storage`, `not-a-name` |
+| `make` | Make a Project From a Sentence | write | mcp | `no-model`, `no-template`, `no-storage`, `not-a-name` |
 | `start` | Start From a Sentence | read |  |  |
 
 **View types**
@@ -44,13 +44,14 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 - **`make`** goes from a sentence to a chat at work: it makes a project from the template (an application with a page, where the workspace has one) under a name taken from the sentence, builds it, shows its page in the preview, and opens a chat whose first message is the sentence. It answers once the assistant has begun. Over MCP a person's own token runs it; an agent's token does not, so no agent starts another.
 - **`check`** builds a project, then answers in one list what the builders, the tests and the page say is wrong, each with its file and line, and what the page shows. The page is the caller's own open preview, so it has run in a real browser. What could not be checked is in `unchecked`, with the reason: no page is open, the project has no tests, nothing builds it. `ok` says only that nothing wrong was found in what was checked.
 - **What the agent is told** in every session: read before a change, change little, check after each change, try on its page what a person will use, stop after three attempts at one error, say what was not checked, and commit, push, schedule or deploy only when asked. With a project in front it is told which one, and that project's rules.
+- **An agent held to a part of a project** (a chat on chosen documents) has no `check` of it: what the builds and the tests say tells of the rest.
 - **The project's rules** are the file `AGENTS.md` at its root, up to 12,000 characters. It is read as the user's agent: a file hidden from agents is not told. The rules say how to work in the project; they do not widen what an agent may do.
 - **First questions** of a new chat, about the project in front: why it does not build, what it does, what is worth improving; or how to start, where there is no project yet.
 - **"Fix With the Assistant"** in the Run menu, and the button beside a failing build in the Problems view, open a chat whose message names the first five errors. The person reads it, changes it and sends it.
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (`AgentPlugin`, `Questions`) and `@statewalker/fragment.chat` (`NewSession` with a draft, `AskNew`, `Ready`).
+- `@statewalker/fragment.assistant` (`AgentPlugin`, `Questions`) and `@statewalker/fragment.chat` (`NewSession` with a draft, `AskNew`).
 - `@statewalker/fragment.build` for the builds, their problems and the templates of projects.
 - Used where the application has them: `@statewalker/fragment.build-tests` (`ListTests`), `@statewalker/fragment.preview` (`ReadPage`, `UsePage`, `ShowPreview`) and `@statewalker/system.help` (`FindHelp`, `ReadHelp`).
 - `@statewalker/system.files`, `@statewalker/system.workbench` (the project a person works in) and `@statewalker/system.l10n`.

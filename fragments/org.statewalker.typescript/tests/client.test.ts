@@ -109,6 +109,25 @@ test("problems are the runtime's, of the unsaved text, and counted", async () =>
   dispose();
 });
 
+test("the problems are asked for again when another source of the project changes", async () => {
+  const { run, calls } = runtime({ "textDocument/diagnostic": { items: [] } });
+  let changed: (uri: string) => void = () => undefined;
+  const stop = vi.fn();
+  const watch = vi.fn((_uri: string, told: typeof changed) => {
+    changed = told;
+    return stop;
+  });
+  const { dispose } = editorOf("greet();", run, { watch });
+  expect(watch).toHaveBeenCalledWith("resource://notes/", expect.any(Function));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  changed("resource://notes/plan.md");
+  changed(URI);
+  changed(OTHER);
+  await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 3000 });
+  dispose();
+  expect(stop).toHaveBeenCalled();
+});
+
 test("definition and references: another file opens at its line, references by the picker", async () => {
   const { run } = runtime({
     "textDocument/definition": [{ uri: OTHER, range: at(4, 0) }],
@@ -183,7 +202,7 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   activate({
     define: (name, r, props) => {
       expect(name).toBe(TYPESCRIPT_EDITOR);
-      expect(props).toEqual(["text", "uri", "base", "newName"]);
+      expect(props).toEqual(["text", "uri", "base", "newName", "rename"]);
       render = r;
     },
   });

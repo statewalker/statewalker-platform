@@ -33,12 +33,6 @@
   "session.queued": "Будет отправлено после этого ответа",
   "session.unsent": "Нет ответа",
   "session.retry": "Повторить",
-  "session.noAgents": "Здесь агенты не отвечают: этот сервер их не запускает.",
-  "session.noModel": "Агент пока не отвечает: модель не выбрана.",
-  "session.ownerSets": "Агенты пока не отвечают: владелец должен их настроить.",
-  "session.noKey": "Агенты пока не отвечают: нет ключа модели.",
-  "session.setKey": "Задать ключ",
-  "session.choose": "Выбрать модель",
   "session.remove": "Убрать",
   "session.files": "Файлы и папки",
   "session.noFiles": "Нет файла с таким именем",
@@ -118,5 +112,11 @@
   "reviews.discarded": "Отклонено",
   "reviews.open": "Открыть чат",
   "views.reviews": "Изменения на проверку",
-  "menus.view.org.statewalker.chat/reviews": "Изменения на проверку"
+  "menus.view.org.statewalker.chat/reviews": "Изменения на проверку",
+  "session.deleted": "Чат удалён: {title}",
+  "found.kind": "Чат",
+  "session.delete.title": "Удалить «{title}»?",
+  "session.delete.message": "Вместе с ним пропадут то, что помнит его агент, и изменения, которые ждут там вашего решения. Вернуть их нельзя.",
+  "session.delete.ok": "Удалить чат",
+  "session.delete.cancel": "Отмена"
 }

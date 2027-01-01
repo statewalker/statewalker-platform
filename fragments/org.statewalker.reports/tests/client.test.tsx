@@ -15,6 +15,7 @@ import {
   ListReports,
   MakeReport,
   RemakeReport,
+  RemoveReport,
   RetryReport,
   SaveReportAs,
 } from "../src/api.js";
@@ -26,7 +27,7 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
 }));
 
 const labels = Object.fromEntries(
-  "collection about make all none noCollections making stop outdated unknown again loading saveAs docx xlsx pptx retry remove"
+  "collection about make all none noCollections making stop outdated unknown again loading saveAs docx xlsx pptx retry remove delete"
     .split(" ")
     .map((key) => [key, key]),
 );
@@ -86,6 +87,10 @@ it("makes a report of the collection chosen; stops one, opens one, makes one aga
   );
   fireEvent.click(screen.getByLabelText("again: Quiz: One"));
   await waitFor(() => expect(run).toHaveBeenCalledWith(RemakeReport.id, { report: "r1" }));
+  const remove = screen.getByLabelText("delete: Quiz: One") as HTMLButtonElement;
+  await waitFor(() => expect(remove.disabled).toBe(false));
+  fireEvent.click(remove);
+  await waitFor(() => expect(run).toHaveBeenCalledWith(RemoveReport.id, { report: "r1" }));
 });
 
 it("saves a report as what is made here, a workbook for a table alone, and opens it", async () => {

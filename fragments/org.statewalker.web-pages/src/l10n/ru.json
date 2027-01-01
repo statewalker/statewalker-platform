@@ -1,6 +1,6 @@
 {
-  "menus.file.org.statewalker.web-pages/add-page": "Веб-страница…",
-  "menus.file.org.statewalker.web-pages/add-text": "Вставленный текст…",
+  "menus.file.org.statewalker.web-pages/add-page": "Добавить веб-страницу…",
+  "menus.file.org.statewalker.web-pages/add-text": "Добавить вставленный текст…",
   "action.page": "Добавить веб-страницу…",
   "action.text": "Добавить вставленный текст…",
   "action.again": "Прочитать страницу заново",

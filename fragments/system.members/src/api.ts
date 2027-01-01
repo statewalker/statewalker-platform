@@ -95,6 +95,16 @@ export const LeaveTeam = command("leave", {
 /** Opens the caller's Team view. */
 export const ShowTeam = command("show", {
   title: "Team",
+  keywords: [
+    "invite",
+    "invite someone",
+    "add someone",
+    "people",
+    "members",
+    "users",
+    "roles",
+    "share",
+  ],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
@@ -134,6 +144,7 @@ export const CancelInvitation = command("cancel-invitation", {
 /** Opens the caller's Invitations view. */
 export const ShowInvitations = command("show-invitations", {
   title: "Invitations",
+  keywords: ["invite", "people", "links"],
   access: "admin",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

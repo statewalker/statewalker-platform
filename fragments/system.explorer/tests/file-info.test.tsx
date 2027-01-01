@@ -134,12 +134,13 @@ const tree = (info = "1") =>
     rows: [row(A), row(B, 1)],
     info,
   });
-const panel = () =>
+const panel = (more: Record<string, unknown> = {}) =>
   shown(FilePanel, {
     folder: "resource://notes",
     rows: [row(A), row(B)],
     selection: [A, B],
     info: "1",
+    ...more,
   });
 
 it("shows a row's heaviest status, and lists them all with their commands", async () => {
@@ -231,6 +232,51 @@ it("offers the actions on the whole selection in the context menu", async () => 
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Compare" }));
   expect(ran()).toEqual([{ command: "t/compare", args: { uris: [A, B] } }]);
+});
+
+/** The context menu's entries, once the page had `wait` ms, on a tree of these groups. */
+async function entriesAfter(wait: number) {
+  panel({
+    menuGroups: [{ id: "open" }, { id: "change" }, { id: "about" }],
+    menu: [
+      { command: "t/open", title: "Open", group: "open" },
+      { command: "t/rename", title: "Rename…", group: "change" },
+      { command: "t/about", title: "Properties", group: "about" },
+    ],
+  });
+  await settle();
+  fireEvent.contextMenu(screen.getByText("a.md"));
+  await settle(wait);
+  return screen.queryAllByRole("menuitem").map((i) => i.textContent);
+}
+const OFFERED = [
+  { title: "Elsewhere", command: "t/other", group: "nowhere" },
+  { title: "Older", command: "t/older" },
+  { title: "Chart", command: "t/chart", group: "open" },
+  { title: "Stage", command: "t/stage", group: "change", submenu: { title: "Git" } },
+  { title: "Discard", command: "t/discard", group: "change", submenu: { title: "Git" } },
+];
+
+it("puts each offered action in the group it names, the others at the menu's end", async () => {
+  actions = OFFERED;
+  expect(await entriesAfter(50)).toEqual([
+    ...["Open", "Chart", "Rename…", "Git", "Properties", "Elsewhere", "Older"],
+  ]);
+});
+
+it("opens the menu without waiting long, what comes later at its end", async () => {
+  run.mockImplementation(async (c: { id: string }) => {
+    if (c.id === "system.files/info") return { files: known };
+    await new Promise((r) => setTimeout(r, 1000));
+    return { actions: OFFERED.slice(2, 3) };
+  });
+  expect(await entriesAfter(100)).toEqual([]);
+  const own = ["Open", "Rename…", "Properties"];
+  const entries = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+  await settle(150);
+  expect(entries()).toEqual(own);
+  await settle(1000);
+  expect(entries()).toEqual([...own, "Chart"]);
 });
 
 it("shows the marks and the words as the name leaves place, a sign always", () => {

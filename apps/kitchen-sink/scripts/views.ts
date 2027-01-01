@@ -1,5 +1,5 @@
-// Opens every view of the View and Help menus and every dialog that a menu opens (an item that ends
-// in "…"), on a desktop and on a phone, and looks at each (scripts/look.ts). It knows nothing of what
+// Opens every view of the View and Help menus, of the File menu and of the settings, and every dialog
+// that a menu opens (an item that ends in "…"), on a desktop and on a phone, and looks at each (scripts/look.ts). It knows nothing of what
 // they are for: that is what the use cases are for (docs/use-cases.md).
 //
 // What is wrong today is listed in views.known.json, by finding, with where it shows. The run fails
@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { declaredContributions, type MenuItem } from "@statewalker/core.sdk";
 import { type HostApp, launchChromium, serveLocalPage } from "@statewalker/devkit.app.node/hosts";
 import { ToggleTheme } from "@statewalker/system.workbench/api";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { kitchenSinkApp } from "../application.ts";
 import { arm, look, selfCheck } from "./look.ts";
 import { openDialog, openView, selfCheckOpen, watchErrors } from "./open.ts";
@@ -51,7 +51,12 @@ function items(app: HostApp): { views: Item[]; dialogs: Item[] } {
         if (m.title.endsWith("…")) {
           if (["file", "edit", "view", "run", "help"].includes(m.menu))
             dialogs.set(m.command, item);
-        } else if (m.menu === "view" || m.menu === "help") views.set(m.command, item);
+        } else if (
+          ["view", "help", "settings"].includes(m.menu) ||
+          // a command that shows a view, and the same one when it runs again
+          (m.menu === "file" && m.command.split("/")[1]?.startsWith("show"))
+        )
+          views.set(m.command, item);
       }
     }
   }
@@ -71,33 +76,50 @@ const MENUS: Record<string, string> = {
   help: "Help",
 };
 
+/** Chooses a page of the settings, as a person does. */
+async function chooseSetting(page: Page, title: string) {
+  await choose(page, { menu: "file", command: "", title: "Settings", args: {} });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings
+    .getByRole("button", { name: title, exact: true })
+    .click()
+    .catch(async (e) => {
+      await page.keyboard.press("Escape");
+      throw e;
+    });
+}
+
+/** The item of that title in the `depth`th open menu, or in a submenu of it, which is then open. */
+async function itemOf(page: Page, title: string, depth: number): Promise<Locator | undefined> {
+  const menus = page.locator("[role=menu]");
+  const items = menus.nth(depth).locator('[role^="menuitem"]:visible');
+  for (const i of await items.filter({ hasText: title }).all())
+    if (
+      (await i.innerText()).split("\n")[0]?.trim() === title &&
+      (await i.getAttribute("aria-haspopup")) === null
+    )
+      return i;
+  for (const sub of await items.and(page.locator('[aria-haspopup="menu"]')).all()) {
+    await sub.press("Enter");
+    await menus.nth(depth + 1).waitFor();
+    const found = await itemOf(page, title, depth + 1);
+    if (found) return found;
+    await page.keyboard.press("ArrowLeft");
+    await menus.nth(depth + 1).waitFor({ state: "detached" });
+  }
+}
+
 /** Chooses an item in its menu, or in a submenu of it, as a person does. */
 async function choose(page: Page, { menu, title }: Item) {
+  if (menu === "settings") return chooseSetting(page, title);
   // a phone holds the menus in one
   const one = page.getByRole("menubar").getByRole("menuitem", { name: "Menu", exact: true });
-  if (await one.isVisible()) await one.click();
+  const phone = await one.isVisible();
+  if (phone) await one.click();
   const top = page.getByRole("menuitem", { name: MENUS[menu] as string, exact: true });
   await top.first().click();
   await page.waitForTimeout(100);
-  // the menu opened last: a phone's own holds "Help" too
-  const item = page
-    .locator("[role=menu]")
-    .last()
-    .locator('[role^="menuitem"]:visible', { hasText: title });
-  const named = async () => {
-    for (const i of await item.all())
-      if ((await i.innerText()).split("\n")[0]?.trim() === title) return i;
-  };
-  let found = await named();
-  if (!found) {
-    const menus = page.locator("[role=menu]");
-    const subs = menus.nth((await menus.count()) - 1).locator('[aria-haspopup="menu"]');
-    for (let i = 0; i < (await subs.count()) && !found; i++) {
-      await subs.nth(i).click();
-      await page.waitForTimeout(150);
-      found = await named();
-    }
-  }
+  const found = await itemOf(page, title, phone ? 1 : 0);
   if (found && (await found.getAttribute("aria-disabled")) !== "true") return found.click();
   throw new Error(found ? "its menu item is disabled" : "its menu does not have it");
 }

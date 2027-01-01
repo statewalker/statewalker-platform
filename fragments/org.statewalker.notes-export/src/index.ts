@@ -109,19 +109,25 @@ export default defineFragment({
     }),
     command(ListExports, async (ctx) => ({ exports: await ctx.get(Exports).list() })),
     command(OpenExport, async (ctx, { id }) => {
-      const made = (await ctx.get(Exports).list()).find((e) => e.id === id);
+      const all = await ctx.get(Exports).list();
+      const made = all.find((e) => e.id === id);
       if (!made) return fail(OpenExport, "not-found", { id });
       const { runtime } = ctx;
       const root = (await runtime.run(ListFiles, {})).entries[0]?.uri;
       if (!root) return fail(OpenExport, "no-project", {});
-      const day = new Date(made.at).toISOString().slice(0, 10);
+      const dayOf = (e: { at: number }) => new Date(e.at).toISOString().slice(0, 10);
+      const day = dayOf(made);
       const title = await ctx.t("file.title", "Notes of {day}", { day });
       const folder = await ctx.t("file.folder", "Exports");
-      // the export's number: two of one day have a file each
+      // two of one day have a file each: the first is named after the day alone, the next "…, 2"
+      // (a file "… (2)" is one of an earlier version, with the number of another export). None is ever
+      // removed, so that its place among them stays
+      const numberOf = ({ id }: { id: string }) => Number(id.replace(/^e/, ""));
+      const before = all.filter((e) => dayOf(e) === day && numberOf(e) < numberOf(made)).length;
       const { uri } = ctx.workspace.resource(
         [
           root.replace(/\/+$/, ""),
-          ...[folder, `${title} (${id.replace(/^e/, "")}).md`].map(encodeURIComponent),
+          ...[folder, `${title}${before ? `, ${before + 1}` : ""}.md`].map(encodeURIComponent),
         ].join("/"),
       );
       // written once: what someone changed in it since stays
@@ -138,7 +144,7 @@ export default defineFragment({
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: EXPORTS_VIEW, type: EXPORTS_TYPE }),
       }),
-      { menu: { menu: "view", group: "notes", order: 4, icon: "download" } },
+      { menu: { menu: "file", group: "exchange", order: 30, icon: "download" } },
     ),
 
     viewType({

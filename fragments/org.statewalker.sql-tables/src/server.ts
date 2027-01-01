@@ -4,7 +4,7 @@
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { type EngineFile, type EngineProblem, MAX_SAVED, type SqlEngineApi } from "./api.js";
-import { Database, type Format, SqlError } from "./engine/database.js";
+import { Database, type Format, type Params, SqlError } from "./engine/database.js";
 import { duckDbParts, hasDuckDb } from "./engine/parts.js";
 
 /** The most databases at a time, and how long one waits for the next question (ms). */
@@ -188,7 +188,9 @@ export const methods = {
     owner: string,
     sql: string,
     limits: { rows: number; size: number; time: number },
-  ) => on(memoryOf(ctx), key, owner, (db, stopped) => db.query(sql, { ...limits, stopped })),
+    params?: Params,
+  ) =>
+    on(memoryOf(ctx), key, owner, (db, stopped) => db.query(sql, { ...limits, stopped }, params)),
   save: (ctx: Ctx, key: string, owner: string, sql: string, format: Format, time: number) =>
     on(memoryOf(ctx), key, owner, async (db, stopped) => {
       return { bytes: await db.save(sql, format, { time, stopped, size: MAX_SAVED }) };
@@ -198,6 +200,7 @@ export const methods = {
     for (const run of its) run.stopped = true;
     return its.length;
   },
+  shipped: async (ctx: Ctx, name: string) => ctx.shipped?.read(name),
 } satisfies ServerOf<SqlEngineApi>;
 
 export const server = defineServer(methods);

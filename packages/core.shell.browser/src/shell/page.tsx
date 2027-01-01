@@ -22,6 +22,7 @@
 
 import { folderHandles } from "@statewalker/core.host.browser";
 import {
+  type ApplicationPlace,
   type AttachSnapshot,
   attachWorkspace,
   type Branding,
@@ -126,6 +127,7 @@ import {
   signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
+import { appPlaces, inLocale } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
@@ -176,8 +178,19 @@ import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
-import { Drawer, type PhoneAction, PhoneBar, type PhoneView, phonePlace } from "./phone.js";
+import { Drawer, type PhoneAction, PhoneBar, phonePlace } from "./phone.js";
 import { Moved, MovedAway, Taken, TakenAway } from "./place-settings.js";
+import {
+  arrangeAs,
+  arrangementOf,
+  asViews,
+  centreViews,
+  isHere,
+  openedBy,
+  placeButtons,
+  shownHere,
+  sizeLeft,
+} from "./place-views.js";
 import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
@@ -218,6 +231,7 @@ import {
   useT,
   viewList,
 } from "./workbench.js";
+import { followWriting, writtenIn } from "./writing.js";
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
@@ -733,6 +747,47 @@ function foldsAt(surfaceId: string, zone: string): Side | undefined {
   return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
 }
 
+/** The application's places on this page: which is in front, those of its views that are open, and a
+ * way to each. `open`: the panels there are, in any place; `mode`: how the page is drawn. */
+function useAppPlaces(
+  client: ClientStub,
+  open: readonly string[],
+  withModel: readonly string[],
+  mode: DeviceMode,
+) {
+  const version = useSyncExternalStore(appPlaces.subscribe, appPlaces.version);
+  useEffect(() => {
+    if (!appPlaces.on || !withModel.length) return;
+    appPlaces.settle(
+      open
+        .filter((id) => !pageTabs.get(id) && withModel.includes(id))
+        .map((id) => ({ id, by: openedBy(client, id) })),
+    );
+  }, [client, open, withModel]);
+  /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
+  const enter = (id: string) => {
+    appPlaces.enter(id);
+    const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
+    const [first] = appPlaces.commands();
+    if (first && !(has && appPlaces.left(mode)))
+      void runCommand(client, WORKBENCH, { command: first });
+  };
+  return { version, enter };
+}
+
+/** The places as buttons, the one in front pressed. */
+function usePlaceButtons(enter: (id: string) => void): RailButton[] {
+  const { locale } = useContext(PageTexts);
+  const front = appPlaces.front()?.id;
+  return appPlaces.list().map(({ id, title, icon }) => ({
+    id,
+    title: inLocale(title, locale) ?? id,
+    icon,
+    pressed: id === front,
+    onClick: () => enter(id),
+  }));
+}
+
 /** The panels brought to the front, the last one first; kept as the dock is drawn again (another
  * device mode or direction, the explorer opened again). */
 let recent: readonly string[] = [];
@@ -752,8 +807,17 @@ function Dock({
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const surfaces = useSurfaceIds(mirror);
-  const ids = usePanels(surfaces);
+  const open = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
+  const places = useAppPlaces(client, open, withModel, mode);
+  const ids = shownHere(open, client, (id) => {
+    const panel = api?.getPanel(id);
+    return panel && (zoneOf(panel) === "main" || panel.group.api.location.type === "floating");
+  });
+  /** The place drawn, by its version. */
+  const drawn = useRef(places.version);
+  /** The view to bring to the front once it is here, as its place comes. */
+  const awaited = useRef<{ id: string; keys: boolean }>(undefined);
   const ready = useMemo(
     () => ids.filter((id) => withModel.includes(pageTabs.surfaceOf(id))),
     [ids, withModel],
@@ -765,14 +829,25 @@ function Dock({
   const bring = (id: string, keys = false) => {
     if (pageSurfaces.inColumn(id)) column.set(true);
     const panel = api?.getPanel(id);
+    if (appPlaces.on && !panel) {
+      awaited.current = { id, keys };
+      // its place is known with its data
+      if (!withModel.includes(pageTabs.surfaceOf(id)) || ids.includes(id)) return;
+      const [place] = appPlaces.of(id, openedBy(client, id));
+      if (place) appPlaces.enter(place);
+      return;
+    }
     pageSides.reveal(panel?.group.id);
     panel?.api.setActive();
     if (keys && dock.current) focusIn(dock.current, id, KEYS_WITHIN);
   };
+  const bringing = useRef(bring);
+  bringing.current = bring;
   useFocus(client, bring, (tab, keys) => {
     if (keys && dock.current) focusIn(dock.current, tab, KEYS_WITHIN);
   });
   useReveal(bring);
+  useEffect(followWriting, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -945,6 +1020,18 @@ function Dock({
     };
   }, [api, mode, dir]);
 
+  // how this place is left, as another one comes
+  useEffect(() => {
+    if (!api || !appPlaces.on) return;
+    const leaving = () => {
+      if (restored.current) appPlaces.leave(mode, arrangementOf(api, client, recent));
+    };
+    appPlaces.leaving = leaving;
+    return () => {
+      if (appPlaces.leaving === leaving) appPlaces.leaving = undefined;
+    };
+  }, [api, client, mode]);
+
   // The panel in front, told to the runtime (File Properties shows its file). Before
   // the panels are added, so the first ones count too.
   useEffect(() => {
@@ -994,14 +1081,34 @@ function Dock({
         for (const panel of api.panels) panel.api.setTitle(titleOf(viewIn(panel), t, client));
       }
     }
+    const closeOthers = () => {
+      for (const panel of api.panels)
+        if (panel.id !== CENTRE && !ids.includes(panel.id)) {
+          closing.add(panel.id);
+          panel.api.close();
+        }
+    };
+    const entered = drawn.current !== places.version;
+    drawn.current = places.version;
+    const left = entered ? appPlaces.left(mode) : undefined;
+    // the views of the place before make room first
+    if (entered) closeOthers();
     keepCentre(api, dir);
     const fresh = ready.filter((id) => ids.includes(id) && !api.getPanel(id));
-    for (const id of placingOrder(fresh, client)) {
+    const before = (id: string) => left?.views.find((v) => v.id === id)?.zone;
+    const placing = placingOrder(fresh, client);
+    if (left) {
+      const rank = (id: string) => left.views.findIndex((v) => v.id === id) >>> 0;
+      placing.sort((a, b) => rank(a) - rank(b));
+    }
+    for (const id of placing) {
       const surfaceId = pageTabs.surfaceOf(id);
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      const chosen = chosenFor(client, RUNTIME, mode, surfaceId);
+      const was = before(id);
+      const chosen = was ?? chosenFor(client, RUNTIME, mode, surfaceId);
       const spot = spotFor(api, client, dir, recent, id, chosen, surfaceId);
+      Object.assign(spot, sizeLeft(left, was));
       // a file opens opposite the pane it is opened from, or last used; without panes, beside the
       // one worked in, whichever group of the centre that is
       const pane = isEditor(surfaceId) ? (openerOf(id) ?? lastPane(api, recent)) : undefined;
@@ -1024,7 +1131,7 @@ function Dock({
         spot.position = assistantSpot(api, surfaceId, recent, dir) ?? spot.position;
       else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
       // what the application opens at the end and below waits there, folded
-      const folds = foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
+      const folds = was ? undefined : foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot, assistant);
       const added = addBeside(
@@ -1055,12 +1162,14 @@ function Dock({
         homePanel?.group.api.setSize({ width: homeWidth });
       if (folds) pageSides.foldNew(folds, added.group, folds === "end" ? spot.width : spot.height);
     }
-    for (const panel of api.panels)
-      if (panel.id !== CENTRE && !ids.includes(panel.id)) {
-        closing.add(panel.id);
-        panel.api.close();
-      }
+    closeOthers();
     keepCentre(api, dir);
+    if (entered) arrangeAs(api, left, recent);
+    const asked = awaited.current;
+    if (asked && open.includes(asked.id) && withModel.includes(pageTabs.surfaceOf(asked.id))) {
+      awaited.current = undefined;
+      bringing.current(asked.id, asked.keys);
+    }
     // a tab that shows another file now
     for (const panel of api.panels) {
       const surfaceId = pageTabs.surfaceOf(panel.id);
@@ -1086,7 +1195,7 @@ function Dock({
     if (!keys || (keys !== panel && keys.group === panel.group)) return;
     keys.api.setActive();
     if (dock.current) focusIn(dock.current, keys.id);
-  }, [api, ids, ready, closing, t, client, dir, mode, wanted]);
+  }, [api, ids, open, ready, withModel, closing, t, client, dir, mode, wanted, places.version]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -1154,12 +1263,25 @@ function Dock({
     <>
       {/* its room is kept from the start: the dock is laid out once, at the width it keeps */}
       {api ? (
-        <DockRail api={api} client={client} mirror={mirror} bring={bring} openMenu={openMenu} />
+        <DockRail
+          api={api}
+          client={client}
+          mirror={mirror}
+          bring={bring}
+          openMenu={openMenu}
+          enter={places.enter}
+        />
       ) : (
         <span
           className={cn(
             "shrink-0",
-            pageFrame() === "workbench" ? "w-11" : column.isOpen() ? "w-64" : "w-12",
+            pageFrame() === "workbench"
+              ? appPlaces.on
+                ? "w-17"
+                : "w-11"
+              : column.isOpen()
+                ? "w-64"
+                : "w-12",
           )}
         />
       )}
@@ -1214,7 +1336,23 @@ function useRailItems(client: ClientStub, open: readonly string[]) {
   const settings = (menus.bar as { items: MenuItem[] }[])
     .flatMap((m) => m.items)
     .find((item) => item.command === ShowSettings.id);
+  // a view that is not open, as its menu entry names it
+  const named = [
+    ...(menus.bar as { items: MenuItem[] }[]).flatMap((m) => m.items),
+    ...(menus.activity as MenuItem[]),
+  ];
+  const entryOf = (command: string): RailButton | undefined => {
+    const item = named.find((i) => i.command === command && !Object.keys(argsOf(i)).length);
+    return item && { ...buttonOf(item), pressed: false };
+  };
   return {
+    entryOf,
+    // one after another, so the tabs are in their order; the first once more: it is in front
+    openAll: async (commands: readonly string[]) => {
+      const [first] = commands;
+      for (const command of first && commands.length > 1 ? [...commands, first] : commands)
+        await runCommand(client, WORKBENCH, { command });
+    },
     start: ((menus.start ?? []) as MenuItem[]).map(buttonOf),
     // a fragment's own button opens a view: one is enough while that is docked here
     more: (menus.activity as MenuItem[]).filter((item) => !open.includes(item.title)).map(buttonOf),
@@ -1303,12 +1441,15 @@ function DockRail({
   mirror,
   bring,
   openMenu,
+  enter,
 }: {
   api: DockviewApi;
   client: ClientStub;
   mirror: SurfaceMirror;
   bring(id: string): void;
   openMenu(id: string, at: Point): void;
+  /** Enters a place of the application. */
+  enter(id: string): void;
 }) {
   const t = useT();
   const known = useRef("");
@@ -1316,30 +1457,43 @@ function DockRail({
     useCallback(
       (cb: () => void) => {
         const hear = () => {
-          const now = JSON.stringify(railViews(api, pageSides));
+          const now = JSON.stringify({
+            sides: railViews(api, pageSides),
+            centre: appPlaces.on ? centreViews(api, client) : [],
+          });
           if (now === known.current) return;
           known.current = now;
           cb();
         };
         const offs = [api.onDidLayoutChange(hear), api.onDidActivePanelChange(hear)];
         const off = pageSides.subscribe(hear);
+        // the command that opened a view comes with its data
+        const named = appPlaces.on ? client.onChange(hear) : undefined;
         hear();
         return () => {
           off();
+          named?.();
           for (const one of offs) one.dispose();
         };
       },
-      [api],
+      [api, client],
     ),
     () => known.current,
   );
-  const shown = useMemo(() => JSON.parse(views || "[]") as RailView[], [views]);
+  const { sides: shown, centre } = useMemo(
+    () =>
+      JSON.parse(views || '{"sides":[],"centre":[]}') as {
+        sides: RailView[];
+        centre: { id: string; shown: boolean }[];
+      },
+    [views],
+  );
   const nameOf = (id: string) => titleOf(pageTabs.surfaceOf(id), t, client);
   const icon = (id: string) => iconOf(pageTabs.surfaceOf(id), client);
   // a view's name and icon come with its data
   useSyncExternalStore(
     useCallback((cb: () => void) => client.onChange(cb), [client]),
-    () => shown.map(({ id }) => `${nameOf(id)}:${icon(id)}`).join("\n"),
+    () => [...shown, ...centre].map(({ id }) => `${nameOf(id)}:${icon(id)}`).join("\n"),
   );
   const buttons = shown.map(
     ({ id, side, shown: pressed }, i): RailButton => ({
@@ -1352,10 +1506,52 @@ function DockRail({
       onMenu: (at) => openMenu(id, at),
     }),
   );
-  const { start, more, foot } = useRailItems(
+  const centred = centre.map(
+    ({ id, shown }): RailButton => ({
+      id,
+      title: nameOf(id),
+      icon: icon(id),
+      pressed: shown,
+      onClick: () => bring(id),
+      onMenu: (at) => openMenu(id, at),
+    }),
+  );
+  const { start, more, foot, entryOf, openAll } = useRailItems(
     client,
     buttons.map((b) => b.title),
   );
+  const places = usePlaceButtons(enter);
+  const { locale } = useContext(PageTexts);
+  if (appPlaces.on) {
+    const views = placeButtons(
+      [...buttons, ...centred].map((b) => ({
+        by: openedBy(client, b.id),
+        button: { ...b, apart: false },
+      })),
+      entryOf,
+      openAll,
+      locale,
+      recent,
+    );
+    if (pageFrame() === "assistant")
+      return (
+        <DockColumn
+          mirror={mirror}
+          client={client}
+          start={[...start, ...places]}
+          views={views}
+          foot={foot}
+        />
+      );
+    return (
+      <Rail
+        label={t("views", "Views")}
+        places={{ label: t("places", "Places"), buttons: places }}
+        views={views}
+        foot={foot}
+      />
+    );
+  }
   if (pageFrame() === "assistant")
     return (
       <DockColumn
@@ -1416,28 +1612,21 @@ function Stack({
 }) {
   const t = useT();
   const surfaces = useSurfaceIds(mirror);
-  const ids = usePanels(surfaces);
+  const open = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
+  const appPlace = useAppPlaces(client, open, withModel, "phone");
+  const placeRow = usePlaceButtons(appPlace.enter);
+  const ids = shownHere(open, client);
   const wb = useModel(client, WORKBENCH);
   const menus = useMenus(client, wb.menus);
-  const views = useMemo(
-    () =>
-      // a view's wishes come with its data model
-      ids.map((id): PhoneView => {
-        const shows = pageTabs.surfaceOf(id);
-        const model = client.model(shows);
-        return {
-          id,
-          type: pageSurfaces.type(model),
-          zone: pageSurfaces.zone(shows),
-          places: pageSurfaces.wishes(shows, model),
-        };
-      }),
-    [ids, withModel, client],
-  );
-  const places = useMemo(
-    () => new Map(views.map((view) => [view.id, phonePlace(view, views)])),
-    [views],
+  // a view's wishes come with its data model
+  const views = asViews(ids, client);
+  const places = new Map(
+    views.map((view) => {
+      const at = phonePlace(view, views);
+      // a place has one drawer for its views
+      return [view.id, appPlaces.on && at === "end" ? "start" : at] as const;
+    }),
   );
   // a view's place is known with its data, which may come after it
   const isReady = (id: string) => withModel.includes(pageTabs.surfaceOf(id));
@@ -1452,10 +1641,14 @@ function Stack({
   const [drawer, setDrawer] = useState<Column>();
   /** Without a file: the view shown in its place. */
   const [alone, setAlone] = useState(home);
+  // what the person writes in stays in front of a view that opens by itself
+  const writes = writtenIn() ?? "";
   const active = files.length
     ? files.includes(file)
       ? file
-      : (files.at(-1) ?? "")
+      : files.includes(writes)
+        ? writes
+        : (files.at(-1) ?? "")
     : ids.includes(alone)
       ? alone
       : ids.includes(home)
@@ -1464,7 +1657,14 @@ function Stack({
   /** The view to show once its data is here; `quiet`: without opening a drawer. */
   const [awaited, setAwaited] = useState<{ id: string; quiet: boolean }>();
   const show = (id: string, quiet = false) => {
-    if (!ids.includes(id)) return;
+    if (!ids.includes(id)) {
+      // in another place, or not here yet: its data tells
+      if (!appPlaces.on) return;
+      setAwaited({ id, quiet });
+      const [place] = appPlaces.of(id, openedBy(client, id));
+      if (place && open.includes(id) && isReady(id)) appPlaces.enter(place);
+      return;
+    }
     setAwaited(isReady(id) ? undefined : { id, quiet });
     if (!isReady(id)) return;
     const place = places.get(id);
@@ -1485,10 +1685,11 @@ function Stack({
     () => setDrawer(undefined),
   );
   useReveal((id) => latest.current(id));
-  const awaitedIsHere = !!awaited && isReady(awaited.id);
+  useEffect(followWriting, []);
+  const awaitedIsHere = !!awaited && isReady(awaited.id) && open.includes(awaited.id);
   useEffect(() => {
     if (awaited && awaitedIsHere) latest.current(awaited.id, awaited.quiet);
-  }, [awaited, awaitedIsHere]);
+  }, [awaited, awaitedIsHere, appPlace.version]);
   const [seen, setSeen] = useState<string[]>([]);
   useEffect(() => {
     if (!wanted || !ids.includes(wanted)) return;
@@ -1500,14 +1701,16 @@ function Stack({
   // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
   // is the view in front, kept and restored as the dock's are (N7)
   const restored = useRef(false);
+  const cameWith = useRef(appPlace.version);
   useEffect(() => {
     front.set(client, surfaceId);
     // a phone has one place for every view: only one with an outline is followed
     if (active) inFront(active, false);
     if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
-    // a link in a drawer led the file's tab elsewhere
-    setDrawer(undefined);
-  }, [active, surfaceId, client, dir]);
+    // a link in a drawer led the file's tab elsewhere; what left with its place didn't
+    if (cameWith.current === appPlace.version) setDrawer(undefined);
+    cameWith.current = appPlace.version;
+  }, [active, surfaceId, client, dir, appPlace.version]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
   useEffect(() => {
     if (ids.join("\n") === seen.join("\n")) return;
@@ -1516,11 +1719,14 @@ function Stack({
       ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
     const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
-    // the views there at the start open no drawer
-    if (next !== active) latest.current(next, first);
+    // the views there at the start open no drawer; of those that come with a place, the one asked for
+    // is shown, not the last
+    const asked = !!awaited && ids.includes(awaited.id);
+    if (active && writtenIn()) setFile(active);
+    else if (next !== active && !asked) latest.current(next, first);
     if (first) restored.current = true;
     setSeen(ids);
-  }, [ids, seen, active, home]);
+  }, [ids, seen, active, home, awaited]);
 
   const assistant = pageFrame() === "assistant";
   const nameOf = (id: string) => titleOf(pageTabs.surfaceOf(id), t, client);
@@ -1534,6 +1740,12 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view it was opened for went, answered or closed: back to the file, not to the next view. One
+  // left in another place is open still
+  const went = !!drawer && !!last[drawer] && !open.includes(last[drawer]);
+  useEffect(() => {
+    if (went) setDrawer(undefined);
+  }, [went]);
   // the view in an open drawer is the one in front: its tools are shown, then the file's again
   const over = drawer ? drawn : undefined;
   useEffect(() => {
@@ -1558,6 +1770,35 @@ function Stack({
       },
     ];
   };
+  // the place's views that are not open yet
+  const { entryOf, openAll } = useRailItems(client, []);
+  const { locale } = useContext(PageTexts);
+  const here = at("start");
+  const others = placeButtons(
+    here.map((id) => ({
+      by: openedBy(client, id),
+      button: { id, title: "", icon: "", pressed: true, onClick() {} },
+    })),
+    entryOf,
+    openAll,
+    locale,
+  )
+    .filter((b) => !b.pressed)
+    .map((b): PhoneAction => ({ id: b.id, label: b.title, icon: b.icon, run: b.onClick }));
+  const placeActions = placeRow.map(
+    ({ id, title, icon, pressed = false, onClick }): PhoneAction => ({
+      id,
+      label: title,
+      icon,
+      pressed,
+      run() {
+        const [first] = at("start");
+        if (!pressed || !first) onClick();
+        else if (drawer) setDrawer(undefined);
+        else show(last.start && at("start").includes(last.start) ? last.start : first);
+      },
+    }),
+  );
   const closing = (id: string) => t("tab.closeNamed", "Close {title}", { title: nameOf(id) });
   /** Closes a file's tab here, another view for everyone, as on a wider page. */
   const leave = (id: string) => {
@@ -1571,7 +1812,7 @@ function Stack({
   const tabs = files.filter(
     (id) => id === active || !assistant || !pageSurfaces.info(pageTabs.surfaceOf(id))?.listed,
   );
-  const row = alike.length > 1 ? alike : tabs;
+  const row = alike.length + others.length > 1 ? alike : tabs;
   const act = (item: MenuItem) => ({
     id: `${item.command}:${item.title}`,
     label: item.title,
@@ -1586,6 +1827,9 @@ function Stack({
   const status = (menus.status as MenuItem[])
     .filter((item) => item.icon && (!item.when?.length || item.when.includes(surfaceId)))
     .sort((a, b) => Number(a.align === "end") - Number(b.align === "end"));
+  const inMenus = new Set(
+    (menus.bar as { items: MenuItem[] }[]).flatMap((m) => m.items.map((item) => item.command)),
+  );
   return (
     <>
       <main className="relative flex min-h-0 flex-1 flex-col">
@@ -1634,6 +1878,13 @@ function Stack({
                 </span>
               );
             })}
+            {files.length
+              ? null
+              : others.map(({ id, label, run }) => (
+                  <Button key={id} size="sm" variant="ghost" className="shrink-0" onClick={run}>
+                    {label}
+                  </Button>
+                ))}
           </nav>
         ) : null}
         <StackPanel
@@ -1650,13 +1901,16 @@ function Stack({
             leave={drawn === home ? undefined : { label: closing(drawn), run: () => leave(drawn) }}
             closeLabel={t("tab.closeView", "Close")}
             onClose={() => setDrawer(undefined)}
-            views={(shown ?? []).map((id) => ({
-              id,
-              label: nameOf(id),
-              icon: iconOf(id, client),
-              pressed: id === drawn,
-              run: () => show(id),
-            }))}
+            views={[
+              ...(shown ?? []).map((id) => ({
+                id,
+                label: nameOf(id),
+                icon: iconOf(id, client),
+                pressed: id === drawn,
+                run: () => show(id),
+              })),
+              ...others,
+            ]}
           >
             <StackPanel
               key={drawn}
@@ -1689,18 +1943,26 @@ function Stack({
       {assistant ? null : (
         <PhoneBar
           label={t("actions", "Actions")}
-          actions={[
-            ...sideAction("start"),
-            ...(menus.activity as MenuItem[]).map(act),
-            ...status.map(act),
-            {
-              id: "commands",
-              label: t("commands", "Commands"),
-              icon: "command",
-              run: () => commandList.open(),
-            },
-            ...sideAction("end"),
-          ]}
+          places={
+            appPlaces.on ? { label: t("places", "Places"), actions: placeActions } : undefined
+          }
+          actions={
+            // the commands are in the menus: the places need the room
+            appPlaces.on
+              ? status.filter((item) => !inMenus.has(item.command)).map(act)
+              : [
+                  ...sideAction("start"),
+                  ...(menus.activity as MenuItem[]).map(act),
+                  ...status.map(act),
+                  {
+                    id: "commands",
+                    label: t("commands", "Commands"),
+                    icon: "command",
+                    run: () => commandList.open(),
+                  },
+                  ...sideAction("end"),
+                ]
+          }
         />
       )}
     </>
@@ -2194,6 +2456,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     branding?: Partial<Branding>;
     frame?: Frame;
     layout?: LayoutView[];
+    places?: ApplicationPlace[];
     fragments?: string[];
   };
   // a new version of the page starts now, before there is any work
@@ -2227,6 +2490,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   BRAND = applyBrand(described.branding, BASE);
   startAppearance(described.branding ?? {}, BASE, RUNTIME);
   setFrame(described.frame, described.branding?.greeting);
+  appPlaces.start(described.places, RUNTIME);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -2236,8 +2500,11 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     watch: (uri, changed) => {
       const { workspace } = attached;
       // made here, so that a lost connection tells of it too
-      const own = workspace.resource(uri).uri;
-      return workspace.onChange((other) => other === own && changed());
+      const own = workspace.resource(uri).uri.replace(/\/+$/, "");
+      const under = uri.endsWith("/") ? `${own}/` : undefined;
+      return workspace.onChange((other) => {
+        if (other === own || (under && other.startsWith(under))) changed(other);
+      });
     },
   });
   const snapshot = (await rt("attach")) as AttachSnapshot;
@@ -2345,8 +2612,9 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   addEventListener("online", pageLink.retry);
   // the application's initial layout (statewalker-platform#340): its views open, each in its dock
   // area, before the dock is drawn, so each lands where the layout puts it
+  const first = appPlaces.commands(appPlaces.list()[0])[0];
   const laidOut = await openLayout(
-    described.layout ?? [],
+    described.layout?.length ? described.layout : first ? [{ command: first }] : [],
     described.fragments ?? [],
     (command, args) => rt("run", command, args),
     (surfaceId, at) => {

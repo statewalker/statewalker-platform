@@ -5,6 +5,8 @@
 
 import { redact } from "@statewalker/core.sdk/access";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
+import { writeText } from "@statewalker/webrun-files";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { beforeEach, expect, test } from "vitest";
 import {
   Build,
@@ -15,6 +17,7 @@ import {
   MAX_PROJECT,
   type ProjectProblem,
 } from "../src/api.js";
+import { ignoreOf } from "../src/builder.js";
 import { start, until } from "./app.js";
 import { nextRead, opened, runs, UPPER } from "./stand-in.js";
 
@@ -66,6 +69,22 @@ test("a project whose manifest names a builder is built into its output folder",
   // the project is named by its URI too
   const again = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: SITE });
   expect(again.builds[0]?.state).toBe("ok");
+});
+
+test("what is no source: settings, packages, the output, collections, and what the project ignores", async () => {
+  const files = new MemFilesApi();
+  await writeText(files, "/.projectignore", "drafts/\n");
+  const ignored = await ignoreOf(files, "/build");
+  for (const path of [
+    ".project/manifest.json",
+    "node_modules/a/index.js",
+    "build/a.txt",
+    "collections/papers.collection.json",
+    "drafts/a.txt",
+  ])
+    expect(ignored(path), path).toBe(true);
+  for (const path of ["a.txt", "collections/a.json", "docs/a b.md"])
+    expect(ignored(path), path).toBe(false);
 });
 
 test("editing a file builds it again, and nothing else; its output follows", async () => {

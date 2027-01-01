@@ -24,9 +24,10 @@ import {
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { ShowSettings } from "@statewalker/system.workbench/api";
+import { ShowSettings, Workbench } from "@statewalker/system.workbench/api";
 import {
   CHAT_REVIEWS,
   CHAT_SESSION,
@@ -46,8 +47,15 @@ import {
   SESSION_TYPE,
   SESSIONS_TYPE,
 } from "./api.js";
-import { adopt, inThread, isNew, questionsAbout, shownSteps, whose } from "./commands.js";
-import { silenceOf } from "./silence.js";
+import {
+  adopt,
+  goesForGood,
+  inThread,
+  isNew,
+  questionsAbout,
+  shownSteps,
+  whose,
+} from "./commands.js";
 import { failure, turnIn, unsentOf } from "./turns.js";
 
 /** Drops the one with this id, never another one in its place; whether it was there. */
@@ -106,6 +114,29 @@ async function waitingIn(ctx: Ctx, user: string) {
   for (const [thread, { calls, files }] of all)
     if (!calls.length && !files.length) all.delete(thread);
   return all;
+}
+
+/** Asks before a session goes whose deletion no Undo brings back whole. */
+async function mayGo(ctx: Ctx, session: ChatSession): Promise<boolean> {
+  const title = session.title || (await ctx.t("session.untitled", "New chat"));
+  const user = whose(ctx);
+  const { choice } = await ctx.get(Workbench).ask({
+    ...(user && { answeredBy: user }),
+    title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
+    message: await ctx.t(
+      "session.delete.message",
+      "What its agent remembers, and the changes that wait there for your decision, go with it. They can't be brought back.",
+    ),
+    choices: [
+      {
+        id: "delete",
+        label: await ctx.t("session.delete.ok", "Delete Chat"),
+        variant: "destructive",
+      },
+      { id: "cancel", label: await ctx.t("session.delete.cancel", "Cancel") },
+    ],
+  });
+  return choice === "delete";
 }
 
 export const views = () => [
@@ -192,7 +223,10 @@ export const views = () => [
       },
       async delete({ object, input, ctx }) {
         try {
-          await ctx.runtime.run(DeleteSession, { id: String(input.id) });
+          const id = String(input.id);
+          const session = await ctx.get(Chats).find(whose(ctx), id);
+          if (session && (await goesForGood(ctx, session)) && !(await mayGo(ctx, session))) return;
+          await ctx.runtime.run(DeleteSession, { id });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
@@ -250,7 +284,7 @@ export const views = () => [
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged, WaitingChanged],
+    on: [ChatsChanged, WaitingChanged, ...modelMoves()],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -287,7 +321,7 @@ export const views = () => [
       "current",
       "labels",
       "status",
-      // why nobody would answer (`silenceOf`)
+      // why nobody would answer (`missingModel`)
       "silent",
       // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
       // without what became of it (it would send the next waiting message)
@@ -403,7 +437,6 @@ export const views = () => [
         remove: await ctx.t("session.remove", "Remove"),
         note: await ctx.t("session.note", "Save as note"),
         noted: await ctx.t("session.noted", "Saved as a note"),
-        choose: await ctx.t("session.choose", "Choose a model"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),
@@ -414,9 +447,9 @@ export const views = () => [
         noDocuments: await ctx.t("session.noDocuments", "It takes no document that you may read."),
         notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
-      object.data.silent = await silenceOf(ctx, String(object.params?.user ?? "")).catch(
-        () => null,
-      );
+      // why nobody would answer a message here, told before one is sent
+      object.data.silent =
+        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;

@@ -92,6 +92,7 @@ export const deploymentStorage = () =>
         icon: "server",
         backend: BACKEND,
         offered: false,
+        readOnly: true,
         parameters: [],
         toSpec: (_, { spec }) => spec ?? { backend: BACKEND },
         fromSpec: () => ({}),

@@ -15,7 +15,7 @@ import {
   type ProjectData,
   Projects,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -43,10 +43,11 @@ import { showProblems } from "./views.js";
 export const whose = (scope: CommandScope) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
-/** The projects the caller sees. */
+/** The projects the caller sees. None of an agent held to a part of it: a build reads the whole
+ * project, and its problems and its output tell of the rest. */
 export async function visibleProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
-  return ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {});
+  return notHeldToPart(ctx, await ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {}));
 }
 
 /** The project a build is of when none is named: the one the caller works in, else the first of

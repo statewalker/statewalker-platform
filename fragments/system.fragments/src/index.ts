@@ -223,7 +223,7 @@ export default defineFragment({
             .open({ id: fragmentsView(user), type: FRAGMENTS_TYPE, params: user ? { user } : {} }),
         };
       },
-      { menu: { menu: "view", group: "development", icon: "package" } },
+      { menu: { menu: "settings", icon: "package" } },
     ),
     fragmentsType,
   ],

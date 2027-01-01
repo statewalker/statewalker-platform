@@ -48,5 +48,7 @@
   "view.title": "Titel",
   "views.collection": "Sammlung",
   "views.collections": "Sammlungen",
-  "view.ask": "Zu diesen Dokumenten fragen"
+  "view.ask": "Zu diesen Dokumenten fragen",
+  "view.delete": "Löschen",
+  "removed": "Sammlung gelöscht: {title}"
 }

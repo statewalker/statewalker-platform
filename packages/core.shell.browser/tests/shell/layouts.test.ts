@@ -67,6 +67,14 @@ it("keeps a right-to-left layout apart, under `…:<mode>:rtl`, so the left-to-r
   );
 });
 
+it("keeps an application's places apart, the first one as the page was before there were any", () => {
+  layouts.save("alice/notes", "desktop", saved);
+  expect(layouts.load("alice/notes", "desktop", "ltr", true)).toEqual(saved);
+  layouts.save("alice/notes", "desktop", { place: true }, "ltr", true);
+  expect(layouts.load("alice/notes", "desktop", "ltr", true)).toEqual({ place: true });
+  expect(layouts.load("alice/notes", "desktop", "ltr", false)).toEqual(saved);
+});
+
 it("restores only the surfaces still open, dropping the groups left empty", () => {
   const pruned = pruneLayout(saved, ["explorer", "notes"]) as typeof saved;
   expect(Object.keys(pruned.panels)).toEqual(["explorer", "notes"]);

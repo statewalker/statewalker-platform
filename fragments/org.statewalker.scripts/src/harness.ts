@@ -60,7 +60,10 @@ export interface RunCalls {
   /** The platform beyond it: the project's files and the commands granted. */
   platform(ask: PlatformAsk): Promise<Answered>;
 }
-export type Answered = { value: unknown } | { refused: string };
+export type Answered = ({ value: unknown } | { refused: string }) & {
+  /** The files of the project that a command it ran was told to write. */
+  wrote?: string[];
+};
 
 /** What a script asks of the platform (platform.ts): a path in the project, or a command's id. */
 export type PlatformAsk =

@@ -151,6 +151,8 @@ test("an isolated page frames the preview's session origin, which serves the out
   await expect
     .poll(() => frame?.evaluate(mark).catch(() => true), { timeout: 20_000 })
     .toBeUndefined();
+  // the new document has run, up to its late error: before, it hears nothing it is asked
+  await expect.poll(() => errors.length, { timeout: 20_000 }).toBe(3);
 
   // elements chosen, by the pointer and by the keys: the page hears none of it, each tells where it
   // is written

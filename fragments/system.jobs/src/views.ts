@@ -112,7 +112,7 @@ export const views = () => {
     viewType({
       type: JOBS_TYPE,
       title: "Jobs",
-      icon: "list",
+      icon: "activity",
       // under the work: its progress is followed, not worked in
       place: { zone: "below", height: 240 },
       on: [JobsChanged],
@@ -139,7 +139,7 @@ export const views = () => {
     viewType({
       type: JOB_TYPE,
       title: "Job",
-      icon: "list",
+      icon: "activity",
       // with the jobs already open, else right of the list it is chosen from
       place: [
         { beside: JOB_TYPE, side: "tab" },

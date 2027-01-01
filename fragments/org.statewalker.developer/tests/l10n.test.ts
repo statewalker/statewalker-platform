@@ -19,7 +19,7 @@ const TEXTS: Record<string, string> = {
   "help.sentence.title": "",
   "help.sentence.text": "",
   "help.sentence.keywords": "",
-  "error.no-agent": "{why}",
+  "error.no-model": "{why}",
   "error.no-storage": "",
   "error.no-template": "{template} {templates}",
   "error.not-a-name": "{name}",

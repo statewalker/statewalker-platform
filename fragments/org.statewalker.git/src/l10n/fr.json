@@ -101,7 +101,7 @@
   "changes.discardAll": "Abandonner toutes les modifications",
   "changes.edit": "Ouvrir le fichier",
   "merge.under-way": "Fusion de {branch}",
-  "merge.left": "Résolvez les conflits, puis validez.",
+  "merge.left": "Résolvez les conflits, marquez chaque fichier comme résolu dans son menu, puis faites le commit.",
   "merge.ready": "Tous les conflits sont résolus : validez pour terminer.",
   "merge.abort": "Abandonner",
   "merge.ours": "Garder les nôtres",

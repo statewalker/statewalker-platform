@@ -1,13 +1,14 @@
 // The recipes there are, the reports made, and where a new one goes.
 
 import { type CommandScope, childUri, isFail, parentUri, plainUri } from "@statewalker/core.sdk";
-import { FindFiles, ReadFile, StatFile } from "@statewalker/system.files/api";
+import { ReadFile, StatFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
 import { FOLDER, type MakeParams, RECIPE_SUFFIX, type Recipe } from "./api.js";
 import { type Made, madeOf } from "./page.js";
 import { type FullRecipe, recipeOf, SHIPPED } from "./recipes.js";
 import type { Say } from "./texts.js";
 
-type Scope = Pick<CommandScope, "runtime" | "workspace">;
+type Scope = Pick<CommandScope, "runtime" | "workspace" | "caller">;
 
 const textOf = async ({ runtime }: Scope, uri: string): Promise<string | undefined> => {
   try {
@@ -34,11 +35,8 @@ export async function recipeWith(scope: Scope, id: string): Promise<FullRecipe> 
 }
 
 /** The files the caller may read whose path passes. */
-async function filesWhere(
-  { runtime }: Scope,
-  passes: (path: string) => boolean,
-): Promise<string[]> {
-  const { projects } = await runtime.run(FindFiles, {});
+async function filesWhere(scope: Scope, passes: (path: string) => boolean): Promise<string[]> {
+  const projects = await projectPaths(scope);
   return projects.flatMap(({ uri, paths }) =>
     paths.filter(passes).map((path) => childUri(uri, path)),
   );

@@ -5,6 +5,7 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
+import type { CommandToken } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
@@ -123,6 +124,19 @@ export interface NotificationAction {
   args?: Record<string, unknown>;
 }
 
+/** What a notification tells of a command that failed: its message, and the buttons its declared
+ * error gives (`actions` in the error's data, such as the one that opens the settings that are
+ * missing). */
+export function noticeOf(e: unknown): { message: string; actions?: NotificationAction[] } {
+  const message = String((e as Error)?.message ?? e);
+  const given = (e as { data?: { actions?: unknown } } | null)?.data?.actions;
+  const actions = (Array.isArray(given) ? given : []).filter(
+    (a): a is NotificationAction =>
+      typeof a?.label === "string" && typeof a.command === "string" && a.command !== "",
+  );
+  return actions.length ? { message, actions } : { message };
+}
+
 /** The settings group where a fragment declares how each kind of its notifications shows. */
 export const NOTICES_GROUP = "notifications";
 /** The choices of such a setting: a toast (and the bell's list), the bell's list alone, or
@@ -209,6 +223,39 @@ export interface WorkbenchApi {
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
+
+/** Something a person made that is no file, or a file by its name: found by what it is called or
+ * says, and opened by a command. */
+export interface FoundThing {
+  title: string;
+  /** What it is, in the reader's language ("Chat", "Todo"). */
+  kind: string;
+  icon?: string;
+  /** What tells it from another of the same title: the passage that holds the words, a folder. */
+  detail?: string;
+  /** What opens it. */
+  command: string;
+  args?: Record<string, unknown>;
+}
+
+/** What a `Findable` looks with: it acts as who asks. */
+export interface FindScope {
+  run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
+  /** The texts of a fragment, by its id, in the reader's language. */
+  texts(fragment: string): Promise<(key: string, english: string) => string>;
+}
+
+/** Tells the search and the list of Ctrl+P about what a fragment keeps that is no file. */
+export interface FindableApi {
+  /** What tells it from the others: "<fragment id>/<name>". */
+  id: string;
+  /** The things whose title or text holds `query`, the best first, at most `limit`. Answer only
+   * what who asks may read: what a command of yours tells them (`scope.run`). */
+  find(scope: FindScope, query: string, limit: number): Promise<readonly FoundThing[]>;
+}
+
+/** Provided by any number of fragments (`provide(Findable, …)`), on the workspace. */
+export const Findable = adapter<FindableApi>("findable");
 
 /** Tells what a call of one command would change, for the person who is asked to allow it: an
  * approval shows it instead of the call's arguments. A fragment provides one at the workspace level
@@ -345,7 +392,7 @@ export const ShowSettings = command("settings", {
 });
 /** Opens the settings at where the application runs, from which it moves to a server. */
 export const MoveApplication = command("move-application", {
-  title: "Move to…",
+  title: "Move This Application…",
   input: {},
   output: Shown,
 });
@@ -421,7 +468,7 @@ export const SetSetting = command("set-setting", {
 });
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
 export const SetLanguage = command("set-language", {
-  title: "Set the display language",
+  title: "Display Language…",
   input: {
     locale: s.optional(
       s.string({
@@ -447,7 +494,7 @@ export const SetLanguage = command("set-language", {
 });
 /** Switches the theme between light and dark, for whoever runs it (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
-  title: "Toggle dark mode",
+  title: "Toggle Dark Mode",
   access: "read", // it changes how the page looks to whoever runs it, nothing else
   input: {
     shown: s.optional(
@@ -473,6 +520,30 @@ export const Notify = command("notify", {
     }),
   },
   output: s.object({ ok: s.literal(true) }),
+});
+
+/** What the fragments found by a text, each thing with the command that opens it (`Findable`). */
+export const FindThings = command("find-things", {
+  title: "Find Files, Chats and More",
+  access: "read",
+  input: {
+    query: s.string({ pattern: /\S/, description: "A part of a title or of what was said" }),
+    without: s.optional(
+      s.array(s.string(), { description: "What is not asked: the ids of their providers" }),
+    ),
+  },
+  output: s.object({
+    found: s.array(
+      s.object({
+        title: s.string({ description: "Its name" }),
+        kind: s.string({ description: "What it is" }),
+        icon: s.optional(s.string({ description: "Its icon" })),
+        detail: s.optional(s.string({ description: "The passage found, or its folder" })),
+        command: s.string({ description: "The command that opens it" }),
+        args: s.optional(s.record(s.unknown(), { description: "Its arguments" })),
+      }),
+    ),
+  }),
 });
 
 /** The workbench view object changed (a notification, a dialog, a focus): it reloads. */

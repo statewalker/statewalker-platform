@@ -76,7 +76,7 @@ export const MAX_ADDRESS = 2000;
 
 /** Keeps a web page's main text as a Markdown file, with its address and the date. */
 export const AddPage = command("add-page", {
-  title: "Keep a web page",
+  title: "Add a Web Page…",
   description:
     "Reads the web page at a public address and keeps its main text as a Markdown file of a project, with its address and the date.",
   categories: ["Files"],
@@ -98,7 +98,7 @@ export const AddPage = command("add-page", {
 
 /** Keeps text as a Markdown file with a title. */
 export const AddText = command("add-text", {
-  title: "Keep text as a file",
+  title: "Add Pasted Text…",
   description: "Keeps text as a Markdown file of a project, under a title.",
   categories: ["Files"],
   tags: ["files.write"],

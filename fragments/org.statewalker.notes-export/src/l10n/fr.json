@@ -8,7 +8,7 @@
   "view.exportJob": "Exporter comme tâche",
   "view.empty": "Aucun export pour l'instant",
   "view.summary": "{count} notes, {at} UTC",
-  "menus.view.org.statewalker.notes-export/show": "Exports",
+  "menus.file.org.statewalker.notes-export/show": "Exports",
   "exported.one": "1 note exportée",
   "job.title.one": "Exporter 1 note",
   "view.summary.one": "1 note, {at} UTC",

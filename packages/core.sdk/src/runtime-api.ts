@@ -118,6 +118,9 @@ export interface CallPlace {
   /** The calls this one is embedded in: the runtime's own record, which stops a view from being
    * shown inside itself. Fragments pass it on, never make one. */
   within?: unknown;
+  /** The command that opens the view: a page shows it in the application's place that names it
+   * (`Application.places`). */
+  by?: string;
 }
 
 /** The place of a call the hub admitted (`ViewsApi.admit`). */
@@ -137,6 +140,8 @@ export interface ViewsApi {
    * a copy of its own, whose id is the one returned; what the call then does by the `ref`'s id is
    * done to that copy. What outlives the call (a subscription) uses `workspace.require(Views)`. */
   open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  /** A command answered that it shows the view `id`, whoever opened it (`CallPlace.by`). */
+  shown?(id: string, command: string): void;
   /** Checks a call that asks for a target before it runs: where it shows its result, or undefined
    * when it is not to run (it would show a view inside itself, or too many), a link standing in
    * its place. `at` is the place of the call that runs it. The runtime's `run` calls it. Absent

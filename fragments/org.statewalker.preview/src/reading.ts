@@ -34,6 +34,9 @@ import { answeringFiles, pageOf, projectFor, watch } from "./views.js";
 const WAIT = 15_000;
 /** And how long it may take for the steps of an agent, each seen by the person. */
 const WAIT_STEPS = 60_000;
+/** After how long with no answer the preview comes to the front: no page may draw it, as it is in
+ * another place of the application, or closed there. */
+const UNSEEN = 2_000;
 
 /** Both fail with the same errors where there is no page. */
 type OnPage = typeof ReadPage | typeof UsePage;
@@ -257,6 +260,13 @@ async function told(
   const id = crypto.randomUUID();
   const all = waitingOf(workspace);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const unseen = setTimeout(async () => {
+    // a page that takes its steps draws it
+    const now = await views.get(view).catch(() => undefined);
+    const drawn = !!(now?.data.asked as { by?: string } | undefined)?.by;
+    if (!drawn && all.has(id) && workspace.registry.has(Workbench.id))
+      workspace.require(Workbench).focus(view, { user });
+  }, UNSEEN);
   try {
     const answer = new Promise<Told | "stopped" | undefined>((done) => {
       all.set(id, { view, command, answer: done });
@@ -272,6 +282,7 @@ async function told(
     return fail(command, "no-answer", {});
   } finally {
     clearTimeout(timer);
+    clearTimeout(unseen);
     all.delete(id);
   }
 }

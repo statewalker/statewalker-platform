@@ -51,7 +51,7 @@ export async function fromSentence(shots?: string) {
         await page.setViewportSize({ width: 1500, height: 900 });
         await h.page.open(`runtime=${RT}`);
         await field.waitFor();
-        await page.getByText("No agent answers yet").first().waitFor();
+        await page.getByText("No model answers here yet").first().waitFor();
         check(
           await page.getByRole("button", { name: "New Project…" }).isVisible(),
           "with no model it says so, and offers a project without one",
@@ -59,7 +59,7 @@ export async function fromSentence(shots?: string) {
         await shoot("sentence-1-no-model");
         await chooseModel(h, model.base);
         await field.click();
-        await page.getByText("No agent answers yet").waitFor({ state: "detached" });
+        await page.getByText("No model answers here yet").waitFor({ state: "detached" });
         await field.fill(SENTENCE);
         await shoot("sentence-2-asked");
         await field.press("Enter");

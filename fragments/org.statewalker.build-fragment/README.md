@@ -10,8 +10,8 @@ Turns a project that holds a fragment's sources into a commit that a running app
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `new` | New Feature (Fragment)… | write |  | `refused` |
-| `release` | Build: Make a Stable Version | write |  | `refused` |
-| `run-here` | Build: Run It in This Workspace | write |  | `refused` |
+| `release` | Make a Stable Version | write |  | `refused` |
+| `run-here` | Run in This Workspace | write |  | `refused` |
 
 **Menu items and keys**
 

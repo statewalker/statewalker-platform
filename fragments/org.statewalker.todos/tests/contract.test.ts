@@ -41,11 +41,11 @@ test("its menu item is as before; no client half: the Todos tab is the view type
   const contributions = declaredContributions(fragment) ?? [];
   const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
   expect(menus.map((m) => [m.menu, m.title, m.command, m.icon])).toEqual([
-    ["view", "Todos", api.ShowTodos.id, "list"],
+    ["view", "Todos", api.ShowTodos.id, "list-todo"],
   ]);
   expect(fragment.client).toBeUndefined();
   const type = contributions.find((c): c is ViewTypeContribution => c.kind === "viewType");
-  expect(type).toMatchObject({ type: api.TODOS_TYPE, title: "Todos", icon: "list" });
+  expect(type).toMatchObject({ type: api.TODOS_TYPE, title: "Todos", icon: "list-todo" });
 });
 
 test("the runtime half stands alone; the package pairs it with its server part and version", async () => {

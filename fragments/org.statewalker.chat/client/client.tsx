@@ -8,6 +8,8 @@ import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client
 import {
   DRAG_TYPE,
   Embed,
+  type Missing,
+  MissingNote,
   openFile,
   pageFrame,
   pageGreeting,
@@ -20,13 +22,6 @@ import {
   useViewState,
 } from "@statewalker/core.shell.browser";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Collapsible,
@@ -732,10 +727,7 @@ export function ChatSession(view: ComponentProps) {
   const waiting = (model.waiting ?? []) as WaitingCall[];
   const waitingFiles = (model.waitingFiles ?? []) as WaitingFile[];
   // nobody would answer here (yet): why, and whether the settings change it
-  const silent = model.silent as
-    | { why: string; settings: boolean; set?: string }
-    | null
-    | undefined;
+  const silent = model.silent as Missing | null | undefined;
   // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
   // itself then, as another page of its member may start from it too
   const [draft, keepDraft] = useViewState(surfaceId, DRAFT, "");
@@ -966,14 +958,7 @@ export function ChatSession(view: ComponentProps) {
     <Suggestions questions={questions} disabled={sending} ask={(text) => post({ text, mode })} />
   );
   const notice = silent?.why ? (
-    <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{silent.why}</span>
-      {silent.settings ? (
-        <Button size="sm" variant="outline" onClick={() => runOn(client, surfaceId, "choose", {})}>
-          {silent.set ?? labels.choose}
-        </Button>
-      ) : null}
-    </div>
+    <MissingNote missing={silent} onAct={() => void runOn(client, surfaceId, "choose", {})} />
   ) : failed || model.status ? (
     <p role="alert" className="text-sm text-destructive">
       {failed || String(model.status)}
@@ -1184,7 +1169,7 @@ export function ChatSession(view: ComponentProps) {
           }}
           onFocus={() => {
             // a model may be chosen by now
-            if (silent?.settings) runOn(client, surfaceId, "look", {});
+            if (silent?.actions?.length) runOn(client, surfaceId, "look", {});
           }}
           onChange={(e) => {
             setText(e.target.value);
@@ -1261,7 +1246,6 @@ function SessionRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(session.title);
-  const [confirm, setConfirm] = useState(false);
   // in a list of names a row's buttons take their room as it is pointed at or used by the keys;
   // a touch screen has them at once
   const quiet = name
@@ -1360,25 +1344,10 @@ function SessionRow({
         variant="ghost"
         className={quiet}
         aria-label={`${labels.delete} ${session.title}`}
-        onClick={() => setConfirm(true)}
+        onClick={() => run("delete", { id: session.id })}
       >
         <Icon name="trash-2" plain />
       </Button>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {labels.delete} «{session.title}»
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run("delete", { id: session.id })}>
-              {labels.delete}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </li>
   );
 }

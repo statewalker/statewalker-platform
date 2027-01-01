@@ -65,7 +65,7 @@ const Action = ({ action }: { action: PhoneAction }) => (
 );
 
 /** A button of the bar, with its name. */
-const Named = ({ action }: { action: PhoneAction }) => (
+const Named = ({ action, place }: { action: PhoneAction; place?: boolean }) => (
   <button
     type="button"
     className={cn(
@@ -74,7 +74,8 @@ const Named = ({ action }: { action: PhoneAction }) => (
     )}
     // the words it shows come first, for who says them to press it
     aria-label={action.short ? `${action.short}: ${action.label}` : action.label}
-    aria-pressed={action.pressed}
+    aria-pressed={place ? undefined : action.pressed}
+    aria-current={(place && action.pressed) || undefined}
     onClick={action.run}
   >
     <Icon name={action.icon} plain className="size-5" />
@@ -88,14 +89,26 @@ const Named = ({ action }: { action: PhoneAction }) => (
 export const PhoneBar = ({
   label,
   actions,
+  places,
 }: {
   label: string;
   actions: readonly PhoneAction[];
+  /** The places of the application, before the rest. */
+  places?: { label: string; actions: readonly PhoneAction[] } | undefined;
 }) => (
   <nav
     aria-label={label}
     className="sw-bar flex shrink-0 items-center overflow-x-auto border-t px-1 pb-[env(safe-area-inset-bottom)] [scrollbar-width:none]"
   >
+    {places ? (
+      <ul aria-label={places.label} className="flex flex-[6] items-center">
+        {places.actions.map((action) => (
+          <li key={action.id} className="flex min-w-0 flex-1">
+            <Named action={action} place />
+          </li>
+        ))}
+      </ul>
+    ) : null}
     {actions.map((action) => (
       <Named key={action.id} action={action} />
     ))}

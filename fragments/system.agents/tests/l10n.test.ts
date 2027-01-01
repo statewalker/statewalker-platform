@@ -15,7 +15,7 @@ const asked = readdirSync(SRC)
 const ENGLISH = new Map(asked);
 const KEYS = [
   ...ENGLISH.keys(),
-  "menus.view.system.agents/show-usage",
+  "menus.settings.system.agents/show-usage",
   "views.usage",
   "views.model-key",
   "settingsGroups.system.agents/model.title",

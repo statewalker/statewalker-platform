@@ -22,6 +22,10 @@ import { passageOf } from "./find.js";
 /** The events kept per session, the newest. */
 const KEEP = 500;
 
+/** The chats taken off the list that can still come back, the newest of each member; and for how long. */
+const KEEP_REMOVED = 20;
+const DAY = 24 * 60 * 60 * 1000;
+
 const Session = s.object({
   id: s.string(),
   title: s.string(),
@@ -36,10 +40,12 @@ const Session = s.object({
 });
 
 /** Its stored state: each member's sessions (`sessions/<user>`), each session's events
- * (`events/<user>/<id>`), and the sequence the sessions' ids come from. */
+ * (`events/<user>/<id>`), what was removed and can come back (`removed/<user>`), and the sequence
+ * the sessions' ids come from. */
 const state = {
   sessions: s.map(s.array(Session, { default: [] })),
   events: s.map(s.array(EventSchema, { default: [] })),
+  removed: s.map(s.array(s.object({ session: Session, at: s.number() }), { default: [] })),
   next: s.integer({ default: 0 }),
 };
 type Ctx = ServerContext<typeof state>;
@@ -56,6 +62,22 @@ const save = (ctx: Ctx, user: string, session: ChatSession) =>
     user,
     sessionsOf(ctx, user).map((s) => (s.id === session.id ? session : s)),
   );
+
+/** Lets go of what was removed a day ago, or before the newest ones; the alarm comes for the rest. */
+const letGo = (ctx: Ctx) => {
+  const removed = ctx.state.map("removed");
+  let first = Number.POSITIVE_INFINITY;
+  for (const [user, all] of removed.list()) {
+    const kept = all.slice(-KEEP_REMOVED).filter(({ at }) => at > Date.now() - DAY);
+    for (const { session } of all)
+      if (!kept.some((k) => k.session.id === session.id))
+        eventsOf(ctx).delete(`${user}/${session.id}`);
+    if (kept.length) removed.put(user, kept);
+    else removed.delete(user);
+    first = Math.min(first, ...kept.map(({ at }) => at));
+  }
+  if (Number.isFinite(first)) ctx.alarm.set(first + DAY);
+};
 
 const methods = {
   /** A member's sessions, the last changed first. */
@@ -111,15 +133,36 @@ const methods = {
     ctx.emit(changed(ChatsChanged, { user, id }));
     return session;
   },
-  remove: (ctx, user: string, id: string): void => {
-    found(ctx, user, id);
+  /** Takes it off the list; `restore` puts it back, within a day, unless it goes `forGood`. */
+  remove: (ctx, user: string, id: string, forGood = false): void => {
+    const session = found(ctx, user, id);
     ctx.state.map("sessions").put(
       user,
       sessionsOf(ctx, user).filter((s) => s.id !== id),
     );
-    eventsOf(ctx).delete(`${user}/${id}`);
+    if (forGood) eventsOf(ctx).delete(`${user}/${id}`);
+    else {
+      const removed = ctx.state.map("removed");
+      removed.put(user, [...removed.get(user), { session, at: Date.now() }]);
+      letGo(ctx);
+    }
     ctx.emit(changed(ChatsChanged, { user, id }));
   },
+  /** A removed one is back with what was said there; null when it is gone for good. */
+  restore: (ctx, user: string, id: string): ChatSession | null => {
+    const removed = ctx.state.map("removed");
+    const all = removed.get(user);
+    const session = all.find((r) => r.session.id === id)?.session;
+    if (!session) return null;
+    removed.put(
+      user,
+      all.filter((r) => r.session.id !== id),
+    );
+    ctx.state.map("sessions").put(user, [...sessionsOf(ctx, user), session]);
+    ctx.emit(changed(ChatsChanged, { user, id }));
+    return session;
+  },
+  alarm: (ctx): void => letGo(ctx),
   events: (ctx, user: string, id: string): SessionEvent[] => {
     found(ctx, user, id);
     return eventsOf(ctx).get(`${user}/${id}`);

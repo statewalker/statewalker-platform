@@ -71,7 +71,7 @@ function buttonOf(say: Say, site: SiteLine): { label: string; go: string; at: st
 export const sitesType = viewType({
   type: SITES_TYPE,
   title: "Sites",
-  icon: "library",
+  icon: "globe",
   place: { zone: "side" },
   on: [SitesChanged],
   data: ["labels", "make", "sites", "none", "status"],

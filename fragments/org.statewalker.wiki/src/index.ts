@@ -9,8 +9,18 @@ import { AgentPlugin, Questions } from "@statewalker/fragment.assistant/api";
 import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Findable } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
-import { Answers, ID, ListWikis, SearchWiki, WIKI_ANSWER, WIKI_VIEWER } from "./api.js";
+import {
+  Answers,
+  ID,
+  ListSnapshots,
+  ListWikis,
+  SearchWiki,
+  ShowWiki,
+  WIKI_ANSWER,
+  WIKI_VIEWER,
+} from "./api.js";
 import { answering, answers } from "./ask.js";
 import { start } from "./background.js";
 import { commands } from "./commands.js";
@@ -48,6 +58,27 @@ export default defineFragment({
         name: "wiki",
         instructions: INSTRUCTIONS,
         tools: [ListWikis.id, SearchWiki.id],
+      }),
+    }),
+    // found by the search and by Ctrl+P
+    provide(Findable, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/saved`,
+        find: async ({ run, texts }, query) => {
+          const { snapshots } = await run(ListSnapshots, {});
+          const t = await texts(ID);
+          const wanted = query.toLowerCase();
+          return snapshots
+            .filter(({ title }) => title.toLowerCase().includes(wanted))
+            .map(({ id, title }) => ({
+              title,
+              kind: t("found.kind", "Saved answer"),
+              icon: "book-marked",
+              command: ShowWiki.id,
+              args: { snapshot: id },
+            }));
+        },
       }),
     }),
     // what a new session can ask about the wikis, from their documents' names

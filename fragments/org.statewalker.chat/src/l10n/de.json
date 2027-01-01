@@ -33,12 +33,6 @@
   "session.queued": "Wird nach dieser Antwort gesendet",
   "session.unsent": "Nicht beantwortet",
   "session.retry": "Erneut versuchen",
-  "session.noAgents": "Hier antwortet kein Agent: Dieser Server führt keine aus.",
-  "session.noModel": "Noch antwortet kein Agent: Es ist kein Modell gewählt.",
-  "session.ownerSets": "Noch antwortet kein Agent: Der Besitzer muss ihn einrichten.",
-  "session.noKey": "Noch antwortet kein Agent: Der Schlüssel des Modells fehlt.",
-  "session.setKey": "Schlüssel eingeben",
-  "session.choose": "Modell wählen",
   "session.remove": "Entfernen",
   "session.files": "Dateien und Ordner",
   "session.noFiles": "Keine Datei mit diesem Namen",
@@ -118,5 +112,11 @@
   "reviews.discarded": "Verworfen",
   "reviews.open": "Chat öffnen",
   "views.reviews": "Änderungen zur Prüfung",
-  "menus.view.org.statewalker.chat/reviews": "Änderungen zur Prüfung"
+  "menus.view.org.statewalker.chat/reviews": "Änderungen zur Prüfung",
+  "session.deleted": "Chat gelöscht: {title}",
+  "found.kind": "Chat",
+  "session.delete.title": "„{title}“ löschen?",
+  "session.delete.message": "Was sein Agent sich gemerkt hat und die Änderungen, die dort auf Ihre Entscheidung warten, gehen mit. Sie lassen sich nicht zurückholen.",
+  "session.delete.ok": "Chat löschen",
+  "session.delete.cancel": "Abbrechen"
 }

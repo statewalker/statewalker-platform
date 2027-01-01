@@ -33,12 +33,6 @@
   "session.queued": "Sera envoyé après cette réponse",
   "session.unsent": "Sans réponse",
   "session.retry": "Réessayer",
-  "session.noAgents": "Aucun agent ne répond ici : ce serveur n'en exécute pas.",
-  "session.noModel": "Aucun agent ne répond encore : aucun modèle n'est choisi.",
-  "session.ownerSets": "Aucun agent ne répond encore : le propriétaire doit le mettre en place.",
-  "session.noKey": "Aucun agent ne répond encore : il manque la clé du modèle.",
-  "session.setKey": "Définir la clé",
-  "session.choose": "Choisir un modèle",
   "session.remove": "Retirer",
   "session.files": "Fichiers et dossiers",
   "session.noFiles": "Aucun fichier de ce nom",
@@ -118,5 +112,11 @@
   "reviews.discarded": "Écarté",
   "reviews.open": "Ouvrir le chat",
   "views.reviews": "Changements à vérifier",
-  "menus.view.org.statewalker.chat/reviews": "Changements à vérifier"
+  "menus.view.org.statewalker.chat/reviews": "Changements à vérifier",
+  "session.deleted": "Discussion supprimée : {title}",
+  "found.kind": "Discussion",
+  "session.delete.title": "Supprimer « {title} » ?",
+  "session.delete.message": "Ce dont son agent se souvient et les changements qui y attendent votre décision partent avec elle. On ne peut pas les faire revenir.",
+  "session.delete.ok": "Supprimer la discussion",
+  "session.delete.cancel": "Annuler"
 }

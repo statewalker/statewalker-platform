@@ -2,6 +2,7 @@
 // names), its commands' declarations, and its texts in every language.
 
 import { contractProblems } from "@statewalker/core.sdk";
+import { NoModel } from "@statewalker/system.agents/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import de from "../src/l10n/de.json" with { type: "json" };
@@ -15,6 +16,12 @@ test("the fragment is org.statewalker.sites, written by its Workflow's steps", (
   expect(sites.bindings?.workflows?.map((w) => w.name)).toEqual(["write"]);
   expect(Object.keys(sites.steps ?? {}).sort()).toEqual(["begin", "finish", "work"]);
   expect(contractProblems(api)).toEqual([]);
+});
+
+test("without a model it fails as every fragment does", () => {
+  const same = JSON.parse(JSON.stringify(NoModel));
+  for (const { errors } of [api.NewSite, api.WriteSite, api.RewritePage])
+    expect(JSON.parse(JSON.stringify(errors?.["no-model"]))).toEqual(same);
 });
 
 test.each(Object.entries({ de, fr, ru }))(

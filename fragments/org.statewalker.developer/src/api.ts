@@ -5,6 +5,7 @@
 import type { ResultOf } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { FIXES } from "@statewalker/fragment.build/api";
+import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.developer";
 const { command, key } = declare(ID);
@@ -147,7 +148,7 @@ export const Make = command("make", {
     surfaceId: s.string({ description: "The chat's view" }),
   }),
   errors: {
-    "no-agent": s.object({ why: s.string() }, { description: "{why}" }),
+    "no-model": NoModel,
     "no-template": s.object(
       { template: s.string(), templates: s.string() },
       { description: 'No template "{template}". There are: {templates}' },

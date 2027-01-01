@@ -1,5 +1,5 @@
 {
-  "menus.view.system.s3/show-storages": "Хранилища S3",
+  "menus.settings.system.s3/show-storages": "Хранилища S3",
   "form.cancel": "Отмена",
   "note.mounted": "Хранилище S3 «{id}» подключено",
   "note.unavailable": "Хранилище S3 «{id}» недоступно: {error}",

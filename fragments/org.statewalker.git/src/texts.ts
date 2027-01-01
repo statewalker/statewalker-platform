@@ -63,7 +63,7 @@ export const TEXTS = {
   "run.undone": "After the undo",
   // a merge under way
   "merge.under-way": "Merging {branch}",
-  "merge.left": "Resolve the conflicts, then commit.",
+  "merge.left": "Resolve the conflicts, mark each file as resolved in its menu, then commit.",
   "merge.ready": "Every conflict is resolved: commit to finish.",
   "merge.abort": "Abort",
   "merge.ours": "Keep ours",

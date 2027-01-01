@@ -1,5 +1,5 @@
 {
-  "menus.view.system.s3/show-storages": "Stockages S3",
+  "menus.settings.system.s3/show-storages": "Stockages S3",
   "form.cancel": "Annuler",
   "note.mounted": "Stockage S3 « {id} » monté",
   "note.unavailable": "Le stockage S3 « {id} » est indisponible : {error}",

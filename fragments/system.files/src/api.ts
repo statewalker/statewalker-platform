@@ -16,7 +16,7 @@ import type { FileMovesApi } from "./moves.js";
 export type { FilesSpec };
 
 export const ID = "system.files";
-const { command, adapter, change } = declare(ID);
+const { command, adapter, change, key } = declare(ID);
 
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
@@ -48,6 +48,9 @@ export interface CodeEditorProps {
 export interface ProjectFiles {
   readonly files: FilesApi;
   readonly spec: FilesSpec;
+  /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
+   * the page then lets nobody type, and tells why. */
+  readonly readOnly: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
@@ -220,6 +223,9 @@ export interface StorageType {
   parameters: readonly StorageParameter[];
   /** false: its mounts are known, but no new one is offered. */
   offered?: boolean;
+  /** Nobody can write in its mounts (a version in a repository): the editors show their files only to
+   * read, and say so. */
+  readOnly?: boolean;
   /** The files of the mount named `mount`, of this kind, where the fragment serves them itself, from what the
    * runtime has already (a version in a repository, several folders compared): no backend of the
    * host opens its specs then, and `backend` only names them. Asked once per mount, for every
@@ -857,6 +863,9 @@ export const ListFiles = command("list", {
   output: s.object({ entries: s.array(EntrySchema) }),
   errors: storage,
 });
+/** What finds files by their names for the workbench's `FindThings` (`Findable.id`): who searches
+ * the files by what they say leaves it out. */
+export const FILES_FOUND = key("files");
 /** Every file, to find one by its name: dot files, dot folders and `node_modules` left out, at most
  * 10,000 of each project, those of the outer folders first. A project whose storage is out of
  * reach has none. */
@@ -871,6 +880,10 @@ export const FindFiles = command("find-files", {
         name: s.string(),
         paths: described(s.array(s.string()), "Each file's path in the project"),
         truncated: described(s.boolean(), "Whether the project has more files than these"),
+        copy: optional(
+          s.string(),
+          "What it is a copy of files as, in the interface language, where nobody writes: a deployment, a version",
+        ),
       }),
     ),
   }),
@@ -1324,7 +1337,7 @@ export const EditMount = command("edit-mount", {
 });
 /** Takes a project out of the workspace (its files stay in their storage). */
 export const Unmount = command("unmount", {
-  title: "Unmount",
+  title: "Unmount…",
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),
@@ -1824,16 +1837,33 @@ const MarkSchema = s.object({
  * which opens a box of details. What a person has to act on is a status instead. */
 export type Mark = Infer<typeof MarkSchema>;
 
+/** The groups of a file's context menu that an offered action stands in: `open` shows what is there,
+ * `new` makes a file, `clipboard`, `change` changes the file, `transfer` moves or copies it, or keeps
+ * it the same as another, `versions` is about earlier states of it, `project` is work on the project
+ * or the storage, `about` tells or sets how it is treated. */
+export type FileActionGroup =
+  | "open"
+  | "new"
+  | "clipboard"
+  | "change"
+  | "transfer"
+  | "versions"
+  | "project"
+  | "about";
+
 const ActionSchema = s.object({
   title: s.string(),
   icon: s.optional(s.string()),
   destructive: s.optional(s.boolean()),
+  /** The group of the menu it stands in; the menu's end when it names none, as those of fragments
+   * built before there were any, or one the menu does not have. */
+  group: s.optional(s.string()),
   /** The entry it is under, with the others of the same one ("Git"), instead of in the menu itself. */
   submenu: s.optional(s.object({ title: s.string(), icon: s.optional(s.string()) })),
   ...Runs,
 });
 /** An action on the files it was offered for: a context menu's item. */
-export type FileAction = Infer<typeof ActionSchema>;
+export type FileAction = Infer<typeof ActionSchema> & { group: FileActionGroup };
 export interface FileActionSource {
   /** The actions on all of `uris` together, for whoever asks. */
   offer(uris: readonly string[], by: AskedBy): Promise<readonly FileAction[]>;

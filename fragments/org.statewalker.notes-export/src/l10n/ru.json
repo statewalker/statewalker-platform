@@ -8,7 +8,7 @@
   "view.exportJob": "Экспортировать как задание",
   "view.empty": "Экспортов пока нет",
   "view.summary": "Заметок: {count}, {at} UTC",
-  "menus.view.org.statewalker.notes-export/show": "Экспорты",
+  "menus.file.org.statewalker.notes-export/show": "Экспорты",
   "exported.one": "Экспортировано заметок: {count}",
   "job.title.one": "Экспорт заметок: {count}",
   "view.summary.one": "Заметок: {count}, {at} UTC",

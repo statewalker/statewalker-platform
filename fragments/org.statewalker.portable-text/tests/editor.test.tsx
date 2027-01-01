@@ -273,3 +273,72 @@ test("a table is edited in its cells, and one nobody touched stays as it is", as
   expect(screen.getAllByRole("table")).toHaveLength(2);
   expect(screen.getByText("a").closest("td, th")).not.toBeNull();
 });
+
+test("letters typed on a last block that is no text start a new line under it", async () => {
+  const { editor, send, value, becomes } = await opened("One\n\n---\n");
+  const path = [{ _key: String(value().at(-1)?._key) }];
+  await send({ type: "focus" });
+  await send({
+    type: "select",
+    at: { anchor: { path, offset: 0 }, focus: { path, offset: 0 } },
+  } as never);
+  await waitFor(() => expect(editor().getSnapshot().context.selection?.focus.path).toEqual(path));
+  act(() => screen.getByTestId("pt-editable").focus());
+  const none = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+  await send({
+    type: "keyboard.keydown",
+    originEvent: { key: "N", code: "KeyN", ...none },
+  } as never);
+  await send({ type: "insert.text", text: "ow" } as never);
+  await becomes("One\n\n---\n\nNow\n");
+});
+
+test("a page that holds only its heading takes what is typed under it, and is not written before", async () => {
+  const { send, value, written, type, becomes } = await opened("# 2027-01-01\n\n");
+  await send({ type: "focus" });
+  await waitFor(() => expect(value()).toHaveLength(2));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(written.filter((text) => text !== "# 2027-01-01\n\n")).toEqual([]);
+  await type("The attic");
+  await becomes("# 2027-01-01\n\nThe attic\n");
+});
+
+test("a click on the page under a last heading starts a line there, one on the heading does not", async () => {
+  const { send, value, type, becomes } = await opened("One\n\n# Two\n");
+  const last = value().at(-1) as unknown as { _key: string; children: { _key: string }[] };
+  const point = {
+    path: [{ _key: last._key }, "children", { _key: last.children[0]?._key }],
+    offset: 3,
+  };
+  const click = (isEditor: boolean) =>
+    send({
+      type: "mouse.click",
+      position: {
+        block: "end",
+        isEditor,
+        isContainer: false,
+        selection: { anchor: point, focus: point },
+      },
+    } as never);
+  await click(false);
+  expect(value()).toHaveLength(2);
+  await click(true);
+  expect(value()).toHaveLength(3);
+  await type("under");
+  await becomes("One\n\n# Two\n\nunder\n");
+});
+
+test("Picture… left with Escape leaves the page as it was; one typed stays", async () => {
+  const { send, use, type, value } = await opened("One\n");
+  const text = () => (value()[0] as unknown as { children: { text: string }[] }).children[0]?.text;
+  await send({ type: "focus" });
+  await use("picture");
+  await waitFor(() => expect(text()).toContain("!["));
+  fireEvent.keyDown(window, { key: "l" });
+  await type("la");
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(text()).toBe("One"));
+  await type("![");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(text()).toContain("![");
+});

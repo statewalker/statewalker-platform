@@ -3,8 +3,10 @@
 
 import { type Ctx, fail, Projects, Views, viewType } from "@statewalker/core.sdk";
 import { ListTemplates, NewProject } from "@statewalker/fragment.build/api";
-import { AskNew, Ready } from "@statewalker/fragment.chat/api";
+import { AskNew } from "@statewalker/fragment.chat/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
+import type { MissingModel } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Make, START_PANEL, START_TYPE, startView } from "./api.js";
 import { nameOf } from "./naming.js";
@@ -16,6 +18,8 @@ export interface StartModel {
   /** The template that is chosen before the person chooses. */
   usual: string;
   examples: string[];
+  /** Why no agent would answer, and what the person can do about it. */
+  missing: MissingModel | null;
   labels: Record<string, string>;
 }
 
@@ -55,8 +59,8 @@ async function projectFrom(ctx: Ctx, { text, template, name, uri }: Asked) {
 export async function make(ctx: Ctx, asked: Asked) {
   const { registry } = ctx.workspace;
   // asked before anything is made: a project nobody works on is not what was wanted
-  const { why } = await ctx.runtime.run(Ready, {});
-  if (why) return fail(Make, "no-agent", { why });
+  const missing = await missingModel(ctx);
+  if (missing) return fail(Make, "no-model", missing);
   const { project, template } = await projectFrom(ctx, asked);
   const user = whose(ctx);
   // the agent is told which project its person works in
@@ -102,8 +106,9 @@ export const startPage = viewType({
   title: "Start",
   icon: "message-square",
   place: { zone: "main" },
-  data: ["templates", "usual", "examples", "labels"],
-  async load({ data }, ctx) {
+  on: modelMoves(),
+  data: ["templates", "usual", "examples", "missing", "labels"],
+  async load({ data, params }, ctx) {
     const { templates } = await ctx.runtime.run(ListTemplates, {});
     const t = ctx.t;
     Object.assign(data, {
@@ -114,6 +119,7 @@ export const startPage = viewType({
         await t("start.habits", "A habit tracker with a week of checkboxes"),
         await t("start.recipes", "A page that keeps my recipes and finds them by an ingredient"),
       ],
+      missing: (await missingModel(ctx, String(params?.user ?? ""))) ?? null,
       labels: {
         title: await t("start.title", "What do you want to make?"),
         placeholder: await t("start.placeholder", "Say it in a sentence or two"),
@@ -121,7 +127,6 @@ export const startPage = viewType({
         making: await t("start.making", "Making the project…"),
         template: await t("start.template", "Starts from"),
         examples: await t("start.examples", "For example"),
-        choose: await t("start.choose", "Choose a model"),
         own: await t("start.own", "New Project…"),
         ownWhy: await t("start.ownWhy", "You can also begin without the assistant:"),
       },

@@ -7,6 +7,7 @@
 
 import { declare } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
+import type { SiteTable } from "@statewalker/fragment.sql-tables/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { FetchedPackage } from "./packages.js";
 import type { Site } from "./site.js";
@@ -38,6 +39,27 @@ export type Needs = {
   library: string[];
 };
 
+/** The tables that a page's queries ask: a database of the project, or a folder's data files. */
+export type PageDatabase = {
+  /** What the build knows it by. */
+  key: string;
+  /** Its files by their paths in the site, with their tables; `left`: why the site has not one. */
+  files: { path: string; name: string; tables?: SiteTable[]; left?: "outside" | "excluded" }[];
+  /** Why it has none. */
+  problem?: string;
+};
+/** What a page asks in SQL with: the site's module for it, and the databases by what a cell says
+ * ("" is its folder's). */
+export type PageSql = { code: string; databases: Record<string, PageDatabase> };
+/** A query asked when the site is built, and the file of the site that has its answer. */
+export type SavedQuery = {
+  out: string;
+  query: string;
+  /** Its database's `key`. */
+  key: string;
+  line?: number;
+};
+
 /** A part of a page: its text up to the next heading. */
 export type Section = {
   /** Its heading's; none before the first. */
@@ -56,11 +78,19 @@ export interface Rendered {
   /** The module that runs its cells (`scriptPath`) and its source map; none without cells. */
   script?: Mapped;
   imports: string[];
+  /** What it asks in SQL: whether as it runs, and what is asked when the site is built. */
+  asks?: { live: boolean; saved: SavedQuery[] };
   problems: Problem[];
 }
 
 /** Makes the page of the notebook `path`, whose source is `text`, in `site`. */
-export type Render = (path: string, text: string, urls: PageUrls, site: Site) => Promise<Rendered>;
+export type Render = (
+  path: string,
+  text: string,
+  urls: PageUrls,
+  site: Site,
+  sql?: PageSql,
+) => Promise<Rendered>;
 
 /** A module as a browser loads it, none when it does not compile, and the project's files it
  * imports. */

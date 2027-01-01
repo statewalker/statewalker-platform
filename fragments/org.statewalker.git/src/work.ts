@@ -9,6 +9,7 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import {
   ChangeType,
   CheckoutStage,
+  CheckoutStatus,
   Git,
   type GitOptions,
   isPushSuccessful,
@@ -384,6 +385,13 @@ export const operations = {
     return { value: { changes: await changesOf(git), ...(merging ? { merging } : {}) } };
   },
 
+  /** The files of a new folder, which the status tells of whole ("src/"). */
+  inside: async ({ git }: Repo, { folder }: { folder: string }): Promise<Done<string[]>> => ({
+    value: (await changesOf(git)).flatMap((c) =>
+      c.unstaged === "?" && c.path !== folder && c.path.startsWith(folder) ? [c.path] : [],
+    ),
+  }),
+
   /** What the files panels show of a repository: its status, what it ignores, the names of its
    * remotes and its last commit. */
   overview: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Overview>> => ({
@@ -616,7 +624,14 @@ export const operations = {
     const checkout = git.checkout().setName(theirs ? afterRemote(theirs) : name);
     if (create || theirs) checkout.setCreateBranch(true);
     if (theirs) checkout.setStartPoint(theirs);
-    await checkout.call();
+    const done = await checkout.call();
+    // it answers a refusal, and throws none
+    if (done.status === CheckoutStatus.CONFLICTS)
+      throw new Error(
+        done.conflicts.length
+          ? `${done.conflicts.join(", ")}: changed here and not committed, and ${name} has another version. Commit or discard the changes first`
+          : (done.message ?? `${name} could not be checked out`),
+      );
     if (theirs) await git.branchSetUpstream().setUpstream(theirs).call();
     const after = await headOf(git);
     return {

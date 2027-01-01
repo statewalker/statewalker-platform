@@ -9,6 +9,7 @@ import {
   type Ctx,
   childUri,
   isVaultRef,
+  pathIn,
   Vault,
   vaultRef,
   type Workspace,
@@ -170,12 +171,46 @@ export async function act(
   ask: ActAsk,
   source?: Asked,
 ): Promise<Answered> {
+  const named = ask[0] === "run" ? namedBy(ctx, uri, ask[1], ask[2]) : [];
+  const before = await versionsOf(ctx, uri, named);
+  let answer: Answered;
   try {
-    return { value: await perform(ctx, uri, grant, ask, source) };
+    answer = { value: await perform(ctx, uri, grant, ask, source) };
   } catch (e) {
-    return { refused: String((e as Error)?.message ?? e) };
+    answer = { refused: String((e as Error)?.message ?? e) };
   }
+  if (!named.length) return answer;
+  // one it only read is not its own: its next change makes the script's data old
+  const after = await versionsOf(ctx, uri, named);
+  const wrote = named.filter((_, i) => after[i] !== before[i]);
+  return wrote.length ? { ...answer, wrote } : answer;
 }
+
+/** The files of the project that a command which may write is given: those named alone, as in `to`. */
+function namedBy({ workspace }: Ctx, project: string, id: string, input: unknown): string[] {
+  const access = workspace.registry.command(id)?.access;
+  if (!access || access === "read" || !input || typeof input !== "object") return [];
+  return Object.values(input).flatMap((uri) => {
+    const path = typeof uri === "string" ? pathIn(project, uri) : undefined;
+    return path ? [path] : [];
+  });
+}
+
+/** What tells one content of each file from the next. */
+const versionsOf = ({ workspace }: Ctx, project: string, paths: string[]) =>
+  Promise.all(
+    paths.map(async (path) => {
+      try {
+        const { files, path: at } = workspace
+          .resource(childUri(project, path))
+          .require(FileContent);
+        const stats = await files.stats(at);
+        return stats?.kind === "file" ? `${stats.size} ${stats.lastModified}` : stats?.kind;
+      } catch {
+        return undefined; // no file can be there
+      }
+    }),
+  );
 
 /** Where the owner's vault keeps the secret `name` of the project at `uri`. */
 export const secretKey = async (

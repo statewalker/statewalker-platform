@@ -456,6 +456,7 @@ const isBundle = (path: string) => /\.bundle$/i.test(path);
 const importing = (say: Say, file: string): FileAction => ({
   title: say("action.import"),
   icon: "file-input",
+  group: "versions",
   command: ImportBundle.id,
   args: { file, ask: true },
 });
@@ -487,12 +488,14 @@ const fileActions = () =>
             {
               title: say("action.init"),
               icon: "git-branch",
+              group: "versions",
               command: Init.id,
               args: { project: path ? first : mount.name },
             },
             {
               title: say("action.import"),
               icon: "file-input",
+              group: "versions",
               command: ImportBundle.id,
               args: { project: path ? first : mount.name, ask: true },
             },
@@ -516,6 +519,7 @@ const fileActions = () =>
             icon,
             command: command.id,
             args: { project, ...args },
+            group: "versions",
             submenu,
             ...more,
           });

@@ -66,6 +66,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.scripts/made-data` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -82,7 +83,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `aiUsed`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `made`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `aiUsed`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -167,6 +168,23 @@ export default async ({ lastRunAt }: { lastRunAt: number | null }) =>
 - **Where it is:** a blob of the project's data, `made/data/weather.json`, never a file of the project. So a refresh is no change in git and builds nothing, and other scripts read it with `blobs.get`. The script's source is not among what a build publishes.
 - **A file of the project goes first:** where `data/weather.json` exists, the script is not used, and Problems says so. Of two scripts for one file the first by name is used, and Problems names the other.
 - **Who is answered** is as for the page: a member who may read the project and the script.
+- **For other fragments** the adapter `MadeData` reads it as their caller, and `@statewalker/fragment.scripts/made` in a page; the change `DataMade` tells that it is another one. `org.statewalker.sql-tables` asks it in SQL. An agent, and the runtime's own work, get what is there and start no script.
+
+**Data actions.** A script named `<name>.action.ts` (or `.js` …) changes data, the pair of a script that makes a data file. A form of a page made of queries ([`org.statewalker.sql-pages`](../org.statewalker.sql-pages)) runs it:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async ({ item, amount }: { item: string; amount: number | null }, { sql }: ScriptContext) => {
+  if (!amount) throw new Error("How many?"); // shown at the form, which keeps what was entered
+  await sql`insert into supplies (item, amount) values (${item}, ${amount})`;
+  return `${item} is on the list.`;
+};
+```
+
+- **The name is its consent:** a form may come out of data, so it can name no other script. What it is given comes from a page, its hidden fields too: the action checks it.
+- **What it may change** is what any script may: the project's database and blobs, files in the granted folder, what the data sources let it. **Who may run it** is who may run any script: write access to the project.
+- **When it has run,** also when it failed, the data files that scripts make from the project's database, its blobs or a data source are old, and so are those made from a file that it wrote: the pages that show them ask for them again. Data that a script fetches from an address of its own, with no data source, stays until it is made again in another way.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -350,5 +368,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

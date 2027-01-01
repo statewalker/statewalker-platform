@@ -1,0 +1,198 @@
+---
+description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into."
+---
+
+# One application
+
+An application is made of fragments written by different people, and whoever uses it should not
+notice. Seven rules take care of that. Each one says what a person can rely on wherever they are in
+the application, and comes with the few lines of code that give it to your fragment. After this page
+you can write a fragment that behaves as its neighbours do, and know which checks will tell you when
+it does not.
+
+## A view follows the project
+
+**Status: today.** A view that shows one project shows the one its member works in: that of the file
+they last brought to the front, or the one they chose in another view. Choosing a project in your view
+counts as choosing it everywhere, and a project pinned in a view stays.
+
+`Workbench` knows the project of each member (`projectOf`), takes a choice (`workOn`), and tells the
+views with the change `ProjectChosen`. The view listens for its own member's only.
+
+From `fragments/org.statewalker.search/src/views.ts`:
+
+```ts
+    on: [changeWhen(ProjectChosen, ({ user }, params) => user === (params.user ?? ""))],
+```
+
+## What can't work yet says why, before
+
+**Status: today.** A person learns that something is missing before they type a question or start a
+job, in the same words wherever they are, with the button that mends it. A failure after the work
+began is for what nobody could know.
+
+For the language model this is ready to use: `missingModel` tells what is missing and gives the button,
+`modelMoves` lists the changes after which to look again, and the page's `MissingNote` draws both. A
+command that needs the model fails with the same words.
+
+From `fragments/org.statewalker.summaries/src/commands.ts`:
+
+```ts
+    if (!(await own.model())) return fail(Update, "no-model", await noModel(ctx));
+```
+
+The data of a declared error may hold `actions`: the workbench shows them as the buttons of the
+notification, whatever the error is about.
+
+## What is removed comes back
+
+**Status: today.** A removal runs at once and its notification offers **Undo**. A question before it is
+only for what can't come back, and then it says so. People stop reading questions that are always
+there.
+
+`offerUndo` tells it, to the member alone. It takes the command that brings the thing back and its
+arguments.
+
+From `fragments/org.statewalker.collections/src/commands.ts`:
+
+```ts
+    await offerUndo(
+      ctx,
+      await ctx.t("removed", "Collection deleted: {title}", { title }),
+      RestoreCollection,
+      { collection, text },
+    );
+```
+
+Something small goes along in the arguments, as here. Something larger stays in the server part for a
+while: a deleted chat is kept there for a day, then an alarm lets it go
+(`fragments/org.statewalker.chat/src/server.ts`).
+
+## One search finds it all
+
+**Status: today.** Whatever a person made is found by its name in the Search view and with
+<kbd>Ctrl</kbd>+<kbd>P</kbd>, and opens from there. Files are found without your help. Tell about
+anything else you keep with a `Findable`: what it is, its title, and the command that opens it.
+
+From `fragments/org.statewalker.wiki/src/index.ts`:
+
+```ts
+    provide(Findable, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/saved`,
+        find: async ({ run, texts }, query) => {
+          const { snapshots } = await run(ListSnapshots, {});
+```
+
+`run` runs a command as whoever searches, so they find what they may read and nothing else.
+
+## A view has one place, one icon and a noun for a name
+
+**Status: today.** The View menu lists things to look at: Chats, Collections, Jobs. Each has an icon
+that no other view has, and the name of its content. What a person sets once belongs in the settings
+(`setting`, `settingsGroup`), and what makes something belongs in the menu of its object, with a
+verb.
+
+The icons that the page draws are in `packages/core.ui.view-shadcn/src/internal/components/icon.tsx`.
+Any other name shows a plain file, so add the one you need there.
+
+## A menu entry stands with its kind
+
+**Status: today.** A menu is read by its groups, so an entry goes into the group of what it does, not
+into one of its fragment's own. An action offered on a file names its group, and the explorer puts it
+there.
+
+From `fragments/org.statewalker.collections/src/add-to.ts`:
+
+```ts
+          {
+            title: t("action.add", "Add to Collection…"),
+            icon: "library",
+            group: "transfer",
+            command: AddTo.id,
+            args: { uris: [...uris] },
+          },
+```
+
+| Group | Holds |
+| --- | --- |
+| `open` | what shows the file |
+| `new` | what makes another file |
+| `clipboard` | cut, copy, paste |
+| `change` | what changes the file |
+| `transfer` | what moves or copies it, or keeps it the same as another |
+| `versions` | its earlier states |
+| `project` | work on its project or its storage |
+| `about` | what tells or sets how it is treated |
+
+## One command, one name
+
+**Status: today.** The title of a command is its name in every menu, in the list of commands and for
+agents. It is in Title Case and ends with "…" when it asks for something more. In a dialog the main
+button says what it does ("Create", "Rename", "Delete"), not "OK": read alone it is still clear.
+
+## An application groups its views in places
+
+**Status: today.** Ten fragments bring forty views, and a person works with four of them at a time. An
+application names its `places`: what one does there is the name, and the views for it are the list. The
+bar shows the places by name, then the views of the one in front. The open files stay as one goes from
+place to place, and each place comes back as it was left.
+
+From `apps/kitchen-sink/application.ts`:
+
+```ts
+    {
+      id: "ask",
+      title: { en: "Ask", fr: "Demander", de: "Fragen", ru: "Спросить" },
+      icon: "message-circle",
+      views: [ShowSessions.id, ShowCollections.id, ShowWiki.id, ShowReports.id, ShowSites.id],
+    },
+```
+
+A view is a command that shows it. Name it in every place where it is of use: the Explorer is in Files
+and in Build. Give `tabs` to views that are read one after another, such as a script's code, its data
+and who may run it: they share one button, and open as tabs. A view that no place names is still found
+under All Views, and opens in the place in front.
+
+A fragment has nothing to do for it, and knows no place: the same view stands in the places of one
+application and without any in another.
+
+## The checks
+
+**Status: today.** The repository's own tests read the declarations of every fragment and fail on a
+new offender. What broke a rule when the rule was written is listed in
+`tests/declaration-rules.known.json`, and the list only gets shorter.
+
+| Rule | Check |
+| --- | --- |
+| what is removed comes back | a command that removes offers Undo or asks, in `tests/declaration-rules.test.ts` |
+| one place, one icon | an icon of the View menu names one thing, and is one that the page draws |
+| places | a place names commands that there are |
+| one command, one name | a command has one name, its own title and in every menu; `tests/dialog-buttons.test.ts` reads the dialogs |
+| names a person can read | a menu item is in Title Case; a setting says what it does; the help explains each view |
+
+## The demo
+
+Open the application that has every fragment:
+
+```sh
+cd apps/kitchen-sink && node scripts/run.ts serve   # then open http://localhost:8080
+```
+
+Delete a chat and press **Undo** in its notification. Press <kbd>Ctrl</kbd>+<kbd>P</kbd> and type a word
+of a chat, a todo or a file. Open a file of another project and watch the views turn to it.
+
+## Reference
+
+| Name | Use | Declared in | Status |
+| --- | --- | --- | --- |
+| `Workbench.projectOf(user)`, `.workOn(uri, user)` | the project a member works in | `@statewalker/system.workbench/api` | today |
+| `ProjectChosen` | the change that tells the views | `@statewalker/system.workbench/api` | today |
+| `missingModel(ctx, user?)`, `modelMoves()`, `noModel(ctx)` | what is missing for the model, when to ask again, a command's error | `@statewalker/system.agents/no-model` | today |
+| `MissingNote` | draws what is missing, with its button | `@statewalker/core.shell.browser` | today |
+| `offerUndo(ctx, said, command, args)` | the notification with Undo | `@statewalker/system.workbench/undo` | today |
+| `Findable` | what a fragment keeps, for the search and the list of commands | `@statewalker/system.workbench/api` | today |
+| `FindThings` | the command that asks every `Findable` | `@statewalker/system.workbench/api` | today |
+| `Application.places` | the places of an application | `@statewalker/core.sdk` | today |
+| `FileAction.group` | the group of an action on a file | `@statewalker/system.files/api` | today |

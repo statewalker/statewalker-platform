@@ -439,7 +439,7 @@ export const views = [
   viewType({
     type: RUNS_TYPE,
     title: "Runs",
-    icon: "list",
+    icon: "history",
     on: [RunsChanged],
     data: ["labels", "runs", "page", "status", "refused"],
     async load(object, scope) {

@@ -13,7 +13,9 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { chosen } from "@statewalker/core.sdk/access";
-import { FindFiles, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { Delete, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -26,6 +28,8 @@ import {
   MAX_FILES,
   MakeCollection,
   OwnFolder,
+  RemoveCollection,
+  RestoreCollection,
   ShowCollections,
   SUFFIX,
 } from "./api.js";
@@ -53,7 +57,12 @@ async function readOne(
 
 const theOne = async (
   ctx: Ctx,
-  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection | typeof OwnFolder,
+  token:
+    | typeof GetCollection
+    | typeof ListDocuments
+    | typeof ChangeCollection
+    | typeof OwnFolder
+    | typeof RemoveCollection,
   collection: string,
 ): Promise<Collection> => {
   const one = await readOne(ctx, collection);
@@ -107,7 +116,7 @@ export const commands = () => [
   }),
 
   command(ListCollections, async (ctx) => {
-    const { projects } = await ctx.runtime.run(FindFiles, {});
+    const projects = await projectPaths(ctx);
     const files = projects.flatMap(({ uri, paths }) =>
       paths.filter((path) => path.endsWith(SUFFIX)).map((path) => childUri(uri, path)),
     );
@@ -142,6 +151,27 @@ export const commands = () => [
     const next = { title: title?.trim() ?? now.title, files };
     await write(ctx, uri, next);
     return { uri, ...next };
+  }),
+
+  command(RemoveCollection, async (ctx, { collection }) => {
+    const { title } = await theOne(ctx, RemoveCollection, collection);
+    const { text = "" } = await ctx.runtime.run(ReadFile, { uri: collection });
+    await ctx.runtime.run(Delete, { uri: collection, confirm: false });
+    await offerUndo(
+      ctx,
+      await ctx.t("removed", "Collection deleted: {title}", { title }),
+      RestoreCollection,
+      { collection, text },
+    );
+    return { collection };
+  }),
+  command(RestoreCollection, async (ctx, { collection: uri, text }) => {
+    const held = uri.endsWith(SUFFIX) ? parsed(text) : undefined;
+    if (!held) return fail(RestoreCollection, "not-a-collection", { collection: uri });
+    if ((await ctx.runtime.run(StatFile, { uri })).exists)
+      return fail(RestoreCollection, "exists", { uri });
+    await ctx.runtime.run(WriteFile, { uri, text });
+    return { uri, ...held };
   }),
 
   command(OwnFolder, async (ctx, { collection: uri }) => {

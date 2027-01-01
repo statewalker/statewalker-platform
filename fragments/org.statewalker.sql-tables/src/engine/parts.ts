@@ -34,13 +34,20 @@ export function duckDbParts(): Promise<DuckDbParts> {
   return at;
 }
 
+/** A module that a site keeps packed (scripts/site.ts). */
+const unpacked = ({ body }: Response) =>
+  new Response(body?.pipeThrough(new DecompressionStream("gzip")), {
+    headers: { "content-type": "application/wasm" },
+  });
+
 /** The parts, each fetched from its address. */
 export const fetchDuckDb =
   (urlOf: (file: string) => string | URL) => async (): Promise<DuckDbParts> => {
     const get = async (name: string) => {
       const url = String(urlOf(`${name}.wasm`));
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      const sent = await fetch(url);
+      if (!sent.ok) throw new Error(`${url}: ${sent.status}`);
+      const response = /\.gzip$/.test(url) ? unpacked(sent) : sent;
       // compiled while it comes, where the server says what it is
       return /^application\/wasm/.test(response.headers.get("content-type") ?? "")
         ? WebAssembly.compileStreaming(response)

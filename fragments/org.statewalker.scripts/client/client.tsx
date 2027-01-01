@@ -38,6 +38,7 @@ import {
 import { TEXTS } from "../src/texts.js";
 import { AccessPanel } from "./access.js";
 import { DataPanel, usePage } from "./data.js";
+import { useFollowing } from "./following.js";
 import { ScheduleOf } from "./schedule.js";
 import { ROW, TEXT, TITLE, timeOf } from "./styles.js";
 
@@ -60,6 +61,9 @@ interface Model {
   run?: ScriptRunDetails | null;
   error?: string;
   stale?: number;
+  /** The project the member works in, and the one they did when this was read. */
+  current?: string | null;
+  seen?: string | null;
 }
 type Say = (key: keyof typeof TEXTS, params?: Record<string, unknown>) => string;
 
@@ -107,10 +111,10 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
               type="button"
               className="cursor-pointer underline [overflow-wrap:anywhere]"
               onClick={() =>
-                void openFile(
-                  `${project}/${place.split("/").map(encodeURIComponent).join("/")}`,
-                  error.line ? { place: { startLine: error.line } } : undefined,
-                )
+                void openFile(`${project}/${place.split("/").map(encodeURIComponent).join("/")}`, {
+                  ownTab: true,
+                  ...(error.line ? { place: { startLine: error.line } } : {}),
+                })
               }
             >
               {place}
@@ -247,6 +251,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "show", {});
   }, [m.stale, client, surfaceId]);
+  useFollowing(client, surfaceId, m);
 
   const start = (of: string) =>
     act("run", { project, file: of, input: inputs[`${project}/${of}`] ?? "" });

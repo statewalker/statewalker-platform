@@ -123,17 +123,30 @@ test("only an argument that is a file is made a URI: no text, and no project's n
     properties: { left: text("The first folder, by its URI"), right: text("The second folder") },
     required: ["left", "right"],
   });
-  const { ran, run } = shell({ commands: [create, build, compare] });
+  const query = command("org.statewalker.sql-tables/query", {
+    properties: { files: { type: "array", items: { type: "string" } }, sql: text("A query") },
+    required: ["files"],
+  });
+  const { ran, run } = shell({ commands: [create, build, compare, query] });
   const markdown = "# Title\n\n![a](../a%20b.png) 50% // done";
   await run("files-new-document", ["r.docx", markdown]);
   await run("build-status", ["--project", "notes"]);
   await run("build-status", ["--project", "/notes"]);
   await run("compare-folders", ["a", "/notes/b"]);
+  await run("sql-tables-query", [
+    "--files",
+    "./a.csv",
+    "--files",
+    "/notes/b.csv",
+    "--sql",
+    "from a",
+  ]);
   expect(ran.map(([, args]) => args)).toEqual([
     { uri: "resource://my/notes/docs/r.docx", markdown },
     { project: "notes" },
     { project: "resource://my/notes" },
     { left: "resource://my/notes/docs/a", right: "resource://my/notes/b" },
+    { files: ["resource://my/notes/docs/a.csv", "resource://my/notes/b.csv"], sql: "from a" },
   ]);
 });
 

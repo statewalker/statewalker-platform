@@ -2,8 +2,8 @@
 // methods called with a context whose stored state (`ctx.state`) is opened over an in-memory store
 // seeded with `stored`, as the instance's kv holds it (plain JSON by key, the format every
 // fragment wrote before `state`). A test seeds what an existing instance holds and checks the
-// methods read it unchanged. Only `state`, `emit`, `appRuntime`, `envelope` and `access` (every
-// URI readable) are given; any other member of the context throws when used.
+// methods read it unchanged. Only `state`, `emit`, `appRuntime`, `envelope`, `alarm` (its
+// time is kept, nothing comes) and `access` (every URI readable) are given; any other member of the context throws when used.
 
 import {
   type Kv,
@@ -41,6 +41,7 @@ export function serverInstance<S extends ServerMethods>(
 ) {
   const kv = memoryKv(stored);
   const events: unknown[] = [];
+  let alarm: number | undefined;
   const given: Partial<ServerContext<never>> = {
     state: openState(kv, stateDeclarationOf(server)) as never,
     appRuntime,
@@ -50,6 +51,14 @@ export function serverInstance<S extends ServerMethods>(
       check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])),
     },
     emit: (event) => void events.push(event),
+    alarm: {
+      set: (at) => {
+        alarm = at;
+      },
+      delete: () => {
+        alarm = undefined;
+      },
+    },
   };
   const ctx = new Proxy(given, {
     get(target, name) {
@@ -79,5 +88,7 @@ export function serverInstance<S extends ServerMethods>(
       Object.fromEntries([...kv.data].map(([k, v]) => [k, JSON.parse(v)])),
     /** The events its methods sent (`ctx.emit`). */
     events,
+    /** When its alarm is set to come; undefined: it is not set. */
+    alarm: () => alarm,
   };
 }

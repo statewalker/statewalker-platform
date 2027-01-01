@@ -92,8 +92,8 @@ test("a sentence makes a project, shows its page, and is what the agent is asked
 test("where no agent answers nothing is made, and who only reads is not asked", async () => {
   const { app, run } = await start({ project: false });
   await expect(run(Make, { text: "A clock" })).rejects.toMatchObject({
-    code: "no-agent",
-    data: { why: "No agent answers here: this server does not run them." },
+    code: "no-model",
+    data: { why: "No model answers here: this server does not run agents." },
   });
   expect(await run(StatFile, { uri: "resource://notes/clock" })).toMatchObject({ exists: false });
   await app.call("share", "carol", "viewer");

@@ -12,7 +12,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { FileContent } from "@statewalker/system.files/api";
+import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { LABELS } from "./labels.js";
 import { revisionOf } from "./revision.js";
@@ -65,16 +65,18 @@ export const views = () =>
     }),
     viewType({
       type: view.id,
-      data: ["title", "uri", "rev", "labels", "reading", "editable"],
+      data: ["title", "uri", "rev", "labels", "reading", "editable", "locked"],
       async load(object, ctx) {
         const resource = ctx.workspace.resource(object.params.uri);
         const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
         object.data.title = resource.path;
         object.data.uri = resource.uri;
         // shown inside another view (`system.files/show-file`): not edited there
-        object.data.reading = object.params.reading ?? "";
+        const locked = resource.mount.require(ProjectFiles).readOnly;
+        object.data.locked = locked;
+        object.data.reading = object.params.reading ?? (locked ? "yes" : "");
         // the page tells who only reads why nothing can be typed
-        object.data.editable = !object.params.reading && EDITED.test(resource.path);
+        object.data.editable = !object.data.reading && EDITED.test(resource.path);
         object.data.rev = revisionOf(bytes);
         object.data.labels = Object.fromEntries(
           await Promise.all(

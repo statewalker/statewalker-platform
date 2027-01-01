@@ -34,6 +34,7 @@ import {
 import {
   AT_A_TIME,
   type Connection,
+  DataMade,
   DEFAULT_LIMITS,
   type Deploy,
   ID,
@@ -48,6 +49,7 @@ import {
   MAX_SOURCES,
   MAX_VARIABLES,
   MAX_WAITING,
+  type MadeFile,
   MadeMoved,
   type ProjectData,
   type ProjectScripts,
@@ -94,6 +96,7 @@ import {
 import { scriptsHost } from "./host.js";
 import { follow, keyAt, know, leave, places } from "./keys.js";
 import {
+  isAction,
   type Made,
   type MadeProblem,
   madeBy,
@@ -260,10 +263,13 @@ function forget(ctx: Ctx): void {
 }
 
 /** `version`: it came in use. */
-const announce = (ctx: Ctx, version?: string) =>
-  ctx.emit(
-    changed(ScriptsChanged, { project: ctx.state.get("project"), ...(version && { version }) }),
-  );
+const announce = (ctx: Ctx, version?: string) => {
+  const project = ctx.state.get("project");
+  ctx.emit(changed(ScriptsChanged, { project, ...(version && { version }) }));
+  // other code makes other data
+  if (version !== undefined) dataMoved(ctx);
+};
+const dataMoved = (ctx: Ctx) => ctx.emit(changed(DataMade, { project: ctx.state.get("project") }));
 
 /** Keeps a run's log as it comes, `most` lines of it and all it did of the platform, and tells the
  * open views now and then. */
@@ -487,8 +493,13 @@ class Reads {
   /** Files of the project that changed while it ran, and those of them that no script wrote. */
   readonly changed = new Set<string>();
   readonly outside = new Set<string>();
+  /** It asked what an action may change beside the files: the project's database and blobs, or a
+   * source. And an action ended while it ran. */
+  kept = false;
+  acted = false;
 
   asked([what, path]: PlatformAsk): void {
+    if (what === "source") this.kept = true;
     if (what === "run" || what === "source") return;
     let at: string;
     try {
@@ -500,6 +511,10 @@ class Reads {
     else if (what === "list") this.#read.add(`${at}/`);
     else this.#own.add(at);
   }
+  /** A command it ran wrote them. */
+  wrote(paths: readonly string[]): void {
+    for (const path of paths) this.#own.add(path);
+  }
   get read(): string[] {
     return [...this.#read].filter((path) => !this.#own.has(path)).slice(0, MAX_READS);
   }
@@ -508,34 +523,55 @@ class Reads {
   }
   /** Whether what it read is another one already: `changed`, or `outside` alone. */
   old(paths: Set<string>): boolean {
-    return readsOne(
-      this.read,
-      [...paths].filter((path) => !this.#own.has(path)),
+    return (
+      (this.acted && this.kept) ||
+      readsOne(
+        this.read,
+        [...paths].filter((path) => !this.#own.has(path)),
+      )
     );
   }
 }
 /** The files noted of a run. */
 const MAX_READS = 1000;
 
-/** How long a script's write is known for one (ms): it is told of soon after (following.ts). */
-const WRITTEN = 5_000;
-/** The files that scripts wrote lately, by the instance: when. A page whose script writes a file at
+/** How long a script's write is known for one until it is told of (following.ts), which a busy host does
+ * seconds later, and how long after that, as it may be told twice (ms). */
+const WRITTEN = 60_000;
+const TOLD = 5_000;
+/** The files that scripts wrote lately, by the instance: until when it is no news. A page whose script writes a file at
  * each request would load for ever if that file's change had it load again. */
 const written = new Map<string, Map<string, number>>();
 
-function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
+/** Notes what a run is about to write, as `noted` does; answers what takes that back, for a write that
+ * is refused: the next change of the file is someone else's. */
+function wrote(ctx: Ctx, [what, path]: PlatformAsk, news: boolean): (() => void) | undefined {
   if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
-    return;
+    return undefined;
+  try {
+    const at = namesOf(path).join("/");
+    const before = written.get(nameOf(ctx, ""))?.get(at);
+    noted(ctx, [at], news);
+    return () => {
+      const files = written.get(nameOf(ctx, ""));
+      if (before === undefined) files?.delete(at);
+      else files?.set(at, before);
+    };
+  } catch {
+    return undefined; // refused
+  }
+}
+
+/** A script writes `paths`: no news to the pages, unless they are `news`. */
+function noted(ctx: Ctx, paths: readonly string[], news: boolean): void {
   const name = nameOf(ctx, "");
   const files = written.get(name) ?? new Map<string, number>();
   written.set(name, files);
   const now = Date.now();
-  for (const [file, at] of files) if (now - at > WRITTEN) files.delete(file);
-  try {
-    files.set(namesOf(path).join("/"), now);
-  } catch {
-    // refused
-  }
+  for (const [file, until] of files) if (now > until) files.delete(file);
+  for (const path of paths)
+    if (news) files.delete(path);
+    else files.set(path, now + WRITTEN);
 }
 
 /** How long one request of the model may take, in milliseconds. */
@@ -618,7 +654,7 @@ function platform(
   log: Log,
   { values, secrets, keys }: GivenHere,
   think: (ask: AiAsk) => Promise<Answered>,
-  reads?: Reads,
+  { reads, acts: isAct }: { reads?: Reads | undefined; acts: boolean },
 ) {
   let acts = 0;
   const hide = (text: string) =>
@@ -628,8 +664,8 @@ function platform(
     const deed = deedOf(ask);
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
-    reads?.asked(ask);
-    wrote(ctx, ask);
+    // what an action writes is news to who shows it: a person ran it, no page by itself
+    const undo = wrote(ctx, ask, isAct);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -638,6 +674,13 @@ function platform(
       answer = (await ctx.ask(ACTING, asked)) as Answered;
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
+    }
+    // a file that it was not let write is not its own
+    if (undo && "refused" in answer) undo();
+    else reads?.asked(ask);
+    if (answer.wrote) {
+      reads?.wrote(answer.wrote);
+      noted(ctx, answer.wrote, isAct);
     }
     if (deed) {
       const text =
@@ -648,14 +691,20 @@ function platform(
   };
 }
 
-/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers. */
+/** Starts a run; `schedule`: the one that asks for it; `request`: the one it answers; `awaited`: who
+ * asks for its data file waits for it. */
 function begin(
   ctx: Ctx,
   file: string,
   input: string | undefined,
   limits: Limits,
   { keys, ...given }: GivenHere,
-  { schedule, request, asker }: { schedule?: Kept; request?: ScriptRequest; asker?: Asker } = {},
+  {
+    schedule,
+    request,
+    asker,
+    awaited,
+  }: { schedule?: Kept; request?: ScriptRequest; asker?: Asker; awaited?: boolean } = {},
 ) {
   const { loader, envelope } = ctx;
   const host = scriptsHost(loader);
@@ -697,6 +746,7 @@ function begin(
       alone = why;
     },
   );
+  const acts = !request && isAction(file);
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -709,8 +759,11 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }, think, reads),
-      data: (ask) => dataOf(ctx).asked(ask),
+      platform: platform(ctx, log, { ...given, keys }, think, { reads, acts }),
+      data: (ask) => {
+        if (reads) reads.kept = true;
+        return dataOf(ctx).asked(ask);
+      },
     },
   });
   const name = nameOf(ctx, id);
@@ -729,11 +782,14 @@ function begin(
             at: started,
             version: version.id,
             ...(reads && { reads }),
+            ...(awaited && { awaited }),
             ...(alone && { who: asker?.who }),
           },
           made,
           told,
         );
+      // whether it went well or not: it may have changed some
+      if (acts) acted(ctx);
       sql(
         ctx,
         "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
@@ -797,7 +853,15 @@ const makerOf = (ctx: Ctx, makes: string) => inUse(ctx)?.files.find((f) => madeB
  * script whose data file another one makes. `who`: the one whom it failed for, and nobody else. */
 async function keepNow(
   ctx: Ctx,
-  run: { file: string; makes: string; at: number; version: string; reads?: Reads; who?: string },
+  run: {
+    file: string;
+    makes: string;
+    at: number;
+    version: string;
+    reads?: Reads;
+    awaited?: boolean;
+    who?: string;
+  },
   bytes: Uint8Array | undefined,
   failure: RunError | undefined,
 ): Promise<RunError | undefined> {
@@ -817,9 +881,11 @@ async function keepNow(
   // changed while it ran: the page that asked for it shows what it read before
   const again = !error && !!run.reads?.old(run.reads.outside);
   const moved = again ? Date.now() : had?.moved;
+  // what failed after it read the project's data may go well once those change
+  const { apart, ...known } = had ?? {};
   const now: Made = error
     ? {
-        ...had,
+        ...(run.reads?.kept ? known : had),
         failed: {
           at,
           code,
@@ -835,6 +901,7 @@ async function keepNow(
         code,
         ...(run.reads?.read.length && { reads: run.reads.read }),
         ...(run.reads?.own.length && { writes: run.reads.own }),
+        ...(run.reads && !run.reads.kept && { apart: true }),
         ...(run.reads?.old(run.reads.changed) && { stale: Date.now() }),
         ...(moved && { moved }),
       };
@@ -845,20 +912,15 @@ async function keepNow(
   ctx.state.put("made", { ...Object.fromEntries(others), [file]: now });
   if (error || had?.failed || again)
     ctx.emit(changed(MadeMoved, { project: ctx.state.get("project"), file }));
+  // who waits for it has it: told as well, a view of two scripts that read what the other writes would
+  // have them run for ever
+  if (!error && (!run.awaited || again)) dataMoved(ctx);
   return error;
 }
 
 /** The runs that a request of a data file started or waits for, by the instance, the script and its
  * code: one asked for after a save does not wait for the code before it. */
 const making = new Map<string, Promise<PageAnswer | undefined>>();
-
-/** Why a script did not start, in words: its page shows them, or tells them to who made it. */
-const notStartedFor = ({ code, data }: { code: string; data?: unknown }) => {
-  const why = (RunScript.errors as Record<string, { description?: string }>)[code]?.description;
-  return (why ?? code).replace(/\{(\w+)\}/g, (whole, name) =>
-    String((data as Record<string, unknown> | undefined)?.[name] ?? whole),
-  );
-};
 
 /** Whose request of the page a run answers, for the limits of the model. */
 const askerFor = (ctx: Ctx, by: Answering, headers: ScriptRequest["headers"]): Promise<Asker> =>
@@ -873,8 +935,8 @@ async function make(
 ): Promise<PageAnswer | undefined> {
   const given = await givenTo(ctx, file, true);
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
-  const run = begin(ctx, file, undefined, limits, given, { asker });
-  if (isFailed(run)) return told(503, notStartedFor(run["~failed"]));
+  const run = begin(ctx, file, undefined, limits, given, { asker, awaited: true });
+  if (isFailed(run)) return told(503, whyNot(ctx, run["~failed"]));
   await running.get(nameOf(ctx, run.id))?.ended;
   return undefined;
 }
@@ -883,7 +945,12 @@ async function make(
 function touched(ctx: Ctx, paths: string[]): boolean {
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
   const lately = written.get(nameOf(ctx, ""));
-  const outside = paths.filter((path) => Date.now() - (lately?.get(path) ?? 0) > WRITTEN);
+  const now = Date.now();
+  const outside = paths.filter((path) => now > (lately?.get(path) ?? 0));
+  // told of: the next change of it is someone else's
+  for (const path of paths)
+    if (lately?.has(path) && !outside.includes(path))
+      lately.set(path, Math.min(lately.get(path) ?? 0, now + TOLD));
   for (const [run, { reads }] of running)
     if (reads && run.startsWith(mine))
       for (const path of paths) {
@@ -910,8 +977,106 @@ function touched(ctx: Ctx, paths: string[]): boolean {
       ]),
     ),
   });
+  // not for what scripts write themselves, as for the pages
+  if (old.some((file) => reads(file, outside))) dataMoved(ctx);
   return true;
 }
+
+/** An action ran: the data made from what the project keeps, or from a source, is old. */
+function acted(ctx: Ctx): void {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, { reads }] of running) if (reads && run.startsWith(mine)) reads.acted = true;
+  const made = ctx.state.get("made");
+  const old = Object.keys(made).filter((file) => !made[file]?.apart);
+  if (!old.length) return;
+  const stale = Date.now();
+  ctx.state.put("made", {
+    ...made,
+    ...Object.fromEntries(old.map((file) => [file, { ...made[file], stale, moved: stale }])),
+  });
+  const project = ctx.state.get("project");
+  for (const file of old) ctx.emit(changed(MadeMoved, { project, file }));
+  dataMoved(ctx);
+}
+
+/** Why a script does not start, as its command says it. */
+const whyNot = (ctx: Ctx, { code, data }: { code: string; data: unknown }): string => {
+  const errors: Record<string, { description?: string }> = RunScript.errors ?? {};
+  const given = { project: ctx.state.get("project").split("/").at(-1), ...(data as object) };
+  return (errors[code]?.description ?? code).replace(/\{(\w+)\}/g, (_, name) =>
+    String((given as Record<string, unknown>)[name] ?? ""),
+  );
+};
+
+interface Found {
+  makes: string;
+  code: string;
+  its: Made | undefined;
+  bytes: Uint8Array | null;
+  old: boolean;
+  refused?: PageAnswer;
+}
+/** What is kept of the data file that the script `file` makes; `asking`: made first, for who asks, when
+ * there is none, another code made it, or a file it was made of changed. `refused`: it could not
+ * start. Undefined for a script that makes none. */
+async function madeNow(
+  ctx: Ctx,
+  file: string,
+  asking: { limits: Limits; asker: Asker } | undefined,
+): Promise<Found | undefined> {
+  // one that goes on already, by its schedule or by hand
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  if (asking)
+    for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
+  const version = inUse(ctx);
+  const makes = madeBy(file);
+  if (!makes || !version || makerOf(ctx, makes) !== file) return undefined;
+  const code = await codeOf(ctx, version.id, file);
+  const name = `${nameOf(ctx, file)}@${code}`;
+  const kept = async (): Promise<Found> => {
+    const its = ctx.state.get("made")[file];
+    const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
+    return { makes, code, its, bytes, old: its?.code !== code || !!its.stale };
+  };
+  let found = await kept();
+  if (!asking) return found;
+  const { limits, asker } = asking;
+  let refused: PageAnswer | undefined;
+  const done = () => {
+    const { failed, stale = 0 } = found.its ?? {};
+    const mine = !failed?.who || failed.who === asker.who;
+    const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
+    return (!!found.bytes && !found.old) || (failedNow && mine);
+  };
+  // a run that was joined may have failed for another alone: then it is made again, for this one at
+  // last, unless it is there when the turn comes
+  for (let tries = 0; tries < 3 && !done(); tries++) {
+    const joined = tries < 2 ? making.get(name) : undefined;
+    const now =
+      joined ??
+      inTurn(waits(ctx), async () => {
+        found = await kept();
+        return done() ? undefined : make(ctx, file, limits, asker);
+      });
+    making.set(name, now);
+    refused = await now.finally(() => {
+      if (making.get(name) === now) making.delete(name);
+    });
+    found = await kept();
+    if (!joined || !found.its?.failed?.who) break;
+  }
+  return { ...found, ...(refused && { refused }) };
+}
+
+/** Why the data of a script that failed was not made, and where. */
+const failureOf = (its: Made | undefined): string => {
+  const { message = "It was not made", path, line } = its?.failed ?? {};
+  return `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`;
+};
+
+/** Why what is kept is not made anew: its script could not start, or failed. */
+const whyOld = ({ refused, its }: Found): string | undefined =>
+  refused ? new TextDecoder().decode(refused.body) : its?.failed && failureOf(its);
 
 /** The data file that the script `file` makes: as it was made last by the code in use, of the files
  * as they are, else made now. When that fails, the data before it, which says so (`x-data: failed`). */
@@ -921,59 +1086,47 @@ async function load(
   by: Answering,
   headers: ScriptRequest["headers"],
 ): Promise<PageAnswer> {
-  // one that goes on already, by its schedule or by hand
-  const mine = `${ctx.appRuntime}:${ctx.key}/`;
-  for (const [run, r] of running) if (r.makes === file && run.startsWith(mine)) await r.ended;
-  const version = inUse(ctx);
-  const makes = madeBy(file);
-  if (!makes || !version || makerOf(ctx, makes) !== file) return { status: 404, headers: [] };
-  const code = await codeOf(ctx, version.id, file);
-  const name = `${nameOf(ctx, file)}@${code}`;
-  const kept = async () => {
-    const its = ctx.state.get("made")[file];
-    const bytes = its?.at === undefined ? null : await dataOf(ctx).getBlob(madeKey(makes));
-    return { its, bytes };
-  };
-  let { its, bytes } = await kept();
-  let refused: PageAnswer | undefined;
   const asker = await askerFor(ctx, by, headers);
-  const done = () => {
-    const { failed, stale = 0 } = its ?? {};
-    const mine = !failed?.who || failed.who === asker.who;
-    const failedNow = failed?.code === code && failed.at > stale && Date.now() - failed.at < RETRY;
-    return (!!bytes && its?.code === code && !stale) || (failedNow && mine);
-  };
-  // a run that was joined may have failed for another alone: then it is made again, for this one at
-  // last, unless it is there when the turn comes
-  for (let tries = 0; tries < 3 && !done(); tries++) {
-    const joined = tries < 2 ? making.get(name) : undefined;
-    const now =
-      joined ??
-      inTurn(waits(ctx), async () => {
-        ({ its, bytes } = await kept());
-        return done() ? undefined : make(ctx, file, by.limits, asker);
-      });
-    making.set(name, now);
-    refused = await now.finally(() => {
-      if (making.get(name) === now) making.delete(name);
-    });
-    ({ its, bytes } = await kept());
-    if (!joined || !its?.failed?.who) break;
-  }
-  if (!bytes) {
-    if (refused) return refused;
-    const { message = "It was not made", path, line } = its?.failed ?? {};
-    return told(500, `${message}${path ? `\n${path}${line ? `:${line}` : ""}` : ""}`);
-  }
+  const found = await madeNow(ctx, file, { limits: by.limits, asker });
+  if (!found) return { status: 404, headers: [] };
+  const { makes, its, bytes, refused } = found;
+  if (!bytes) return refused ?? told(500, failureOf(its));
+  const at = its?.at ?? 0;
+  const why = whyOld(found);
   return {
     status: 200,
     headers: [
       ["content-type", typeOf(makes)],
-      ["last-modified", new Date(its?.at ?? 0).toUTCString()],
-      ["x-data", refused || its?.failed || its?.code !== code ? "failed" : "ok"],
+      ["last-modified", new Date(at).toUTCString()],
+      ["x-made", String(at)],
+      // its code alone: a file that changed while it was made is told as a change
+      ["x-data", refused || its?.failed || its?.code !== found.code ? "failed" : "ok"],
+      ...(why !== undefined && !by.visitor
+        ? [["x-failed", encodeURIComponent(why)] as [string, string]]
+        : []),
     ],
     body: bytes,
   };
+}
+
+/** The same for another fragment. */
+async function made(
+  ctx: Ctx,
+  file: string,
+  limits: Limits | null,
+): Promise<MadeFile | { refused: string }> {
+  const member = ctx.envelope.principal ?? "";
+  const asking = limits ? { limits, asker: await askerOf(nameOf(ctx, ""), [], member) } : undefined;
+  const found = await madeNow(ctx, file, asking);
+  if (!found) {
+    const { files } = inUse(ctx) ?? {};
+    const code = files ? "no-script" : ctx.state.get("built") ? "not-used" : "not-built";
+    return { refused: whyNot(ctx, { code, data: { file } }) };
+  }
+  const { its, bytes, old } = found;
+  const why = whyOld(found);
+  if (!bytes) return { refused: why ?? "The script has not run yet: run it to make its data" };
+  return { at: its?.at ?? 0, bytes, old, ...(why !== undefined && { failed: why }) };
 }
 
 // ---- the schedules -------------------------------------------------------------------------------
@@ -1215,7 +1368,7 @@ async function answer(ctx: Ctx, request: ScriptRequest, by: Answering): Promise<
   if ("reason" in given) return told(503, `${given.names}: ${given.reason}`);
   const asker = await askerFor(ctx, by, request.headers);
   const run = begin(ctx, by.file, undefined, by.limits, given, { request, asker });
-  if (isFailed(run)) return told(503, notStartedFor(run["~failed"]));
+  if (isFailed(run)) return told(503, whyNot(ctx, run["~failed"]));
   const now = running.get(nameOf(ctx, run.id));
   const outcome = await now?.its.done;
   if (outcome?.response) return outcome.response;
@@ -1288,6 +1441,7 @@ const methods = {
     ),
 
   load: async (ctx, by, headers) => shownTo(by, await load(ctx, by.file, by, headers)),
+  made: (ctx, file, limits) => made(ctx, file, limits),
   touched: async (ctx, paths) => touched(ctx, paths),
   notMade: async (ctx) => {
     const version = inUse(ctx);

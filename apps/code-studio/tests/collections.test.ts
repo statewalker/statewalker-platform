@@ -2,13 +2,19 @@
 // documents of a project, a chat held to them, and a report that is a page of that project.
 
 import { servePageFiles } from "@statewalker/core.host/page";
+import { WITHOUT_COLLECTIONS } from "@statewalker/core.sdk/access";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
+import { BuildStatus, CleanBuild, ListProblems } from "@statewalker/fragment.build/api";
+import { ListTests, RunTests } from "@statewalker/fragment.build-tests/api";
 import { NewSession, RestOn } from "@statewalker/fragment.chat/api";
 import { ListDocuments, MakeCollection } from "@statewalker/fragment.collections/api";
+import { Check } from "@statewalker/fragment.developer/api";
+import { ReadPage } from "@statewalker/fragment.preview/api";
 import { ListReports, MakeReport } from "@statewalker/fragment.reports/api";
 import { RunScript, ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
+import { ReadLog, ReadWorker } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS, SetProviderKey } from "@statewalker/system.agents/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { GetJob } from "@statewalker/system.jobs/api";
@@ -64,6 +70,10 @@ test("workerd: documents of a project are chosen, a chat is held to them, a repo
       "docs/offer-b.md": "# Offer B\n\nOffer B: 7900 euros, zinc, done by July.\n",
       "secret/pin.md": "PIN 4711\n",
       "pin.ts": 'export default (_, { files }) => files.read("secret/pin.md");\n',
+      "said.json.ts":
+        'export default async (_, { files }) => {\n  throw new Error(await (await files.read("secret/pin.md")).text());\n};\n',
+      "wrangler.json": JSON.stringify({ name: "roof", main: "worker.ts" }),
+      "worker.ts": 'export default { fetch: () => new Response("a worker") };\n',
     }))
       await run(WriteFile, { uri: `${project}/${path}`, text });
     const { uri: collection } = await run(MakeCollection, {
@@ -102,6 +112,33 @@ test("workerd: documents of a project are chosen, a chat is held to them, a repo
       for (const files of [["notes/roof/docs"], ["notes/roof", "!notes/roof/secret"]])
         expect(await answered(files, token, args)).toMatch(/not-found/);
     }
+    // nor by what is made of the whole project, and tells of it: its builds and the problems, its
+    // tests, its page, its checks, its Worker
+    await run(RunScript, { project, file: "said.json.ts" }).catch(() => undefined);
+    expect(await answered(undefined, ListProblems, { project })).toContain("4711");
+    for (const token of [
+      ListProblems,
+      BuildStatus,
+      CleanBuild,
+      RunTests,
+      ListTests,
+      Check,
+      ReadPage,
+      ReadWorker,
+      ReadLog,
+    ])
+      for (const files of [["notes/roof/docs"], ["notes/roof", "!notes/roof/secret"]])
+        expect(await answered(files, token, { project }), token.id).toMatch(/not-found|no-project/);
+    // a chat on all of it keeps them
+    for (const token of [ListProblems, BuildStatus, ListTests, Check, ReadWorker])
+      expect(
+        await answered(["notes/roof", WITHOUT_COLLECTIONS], token, { project }),
+        token.id,
+      ).not.toMatch(/not-found|no-project/);
+    for (const token of [ListProblems, BuildStatus])
+      expect(await answered(["notes/roof", "!notes/roof/secret"], token, {})).not.toMatch(
+        /4711|notes\/roof/,
+      );
 
     const { job, uri } = await run(MakeReport, { collection, recipe: "table" });
     let ended: Json;

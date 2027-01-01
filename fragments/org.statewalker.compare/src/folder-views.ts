@@ -129,7 +129,7 @@ const folderActions = () =>
         const t = await workspace.require(L10n).translator(ID);
         const say = (key: keyof typeof TEXTS) => t(key, TEXTS[key]);
         const action = (title: string, command: string, args: Record<string, unknown>) =>
-          [{ title, icon: "columns-2", command, args }] satisfies FileAction[];
+          [{ title, icon: "columns-2", group: "open", command, args }] satisfies FileAction[];
         if (!second) return action(say("action.with"), CompareWith.id, { uri: first });
         if (!third)
           return action(say("action.two"), ShowFolders.id, inOrder(workspace, first, second));

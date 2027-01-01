@@ -58,7 +58,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { noticeOf, Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTEXT_MENU,
   Drop,
@@ -462,23 +462,32 @@ function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: un
   void ctx.runtime
     .run(token, args)
     .then((output) => workbench.focusOutput(output, { user, page }))
-    .catch((e) =>
-      workbench.notify("error", String((e as Error)?.message ?? e), user ? { user } : {}),
-    );
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      workbench.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** A menu item's command, on `uri` (a context menu's entry) when given; the view it shows comes
- * to the front on the page that ran it (`page`). */
-const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
+ * to the front on the page that ran it (`page`). One that takes several entries takes all of
+ * `selection`, where `uri` is one of them: what is marked is what it is for. */
+const runItem = (ctx: Ctx, input: Record<string, unknown>, selection: string[] = []) => {
+  const { properties } = (ctx.workspace.registry.command(String(input.command))?.input ?? {}) as {
+    properties?: object;
+  };
+  const several =
+    selection.length > 1 && selection.includes(String(input.uri)) && "uris" in (properties ?? {});
   detach(
     ctx,
     { kind: "command", id: String(input.command) } as CommandToken<object, unknown>,
     {
       ...((input.args as object) ?? {}),
       ...(input.uri ? { uri: String(input.uri) } : {}),
+      ...(several ? { uris: selection } : {}),
     },
     input.page,
   );
+};
 
 /** Opens the folders down to `uri`. */
 function openTo(object: View, uri: string) {
@@ -706,7 +715,7 @@ const folderList = {
       deskOf(ctx).lastView = object.id;
       if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
         object.fields.selection = [String(input.uri)];
-      runItem(ctx, input);
+      runItem(ctx, input, object.fields.selection as string[]);
     },
     async drop({ input, ctx }) {
       detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
@@ -962,7 +971,7 @@ export const views = () => [
         await activate(ctx, object);
         if (input.uri && !(object.fields.selection ?? []).includes(String(input.uri)))
           select(object, String(input.uri));
-        runItem(ctx, input);
+        runItem(ctx, input, object.fields.selection as string[]);
       },
       async drop({ input, ctx }) {
         detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });

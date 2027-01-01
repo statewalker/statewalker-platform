@@ -18,7 +18,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import {
   Build,
   BuildStatus,
@@ -54,11 +54,12 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   return Object.fromEntries(entries.map(([k], i) => [k, texts[i] as string]));
 }
 
-/** The projects the caller sees. */
+/** The projects the caller sees. None of an agent held to a part of it: a page is made of the whole
+ * project. */
 async function visible(ctx: Ctx): Promise<ProjectData[]> {
   const { workspace, caller } = ctx;
   if (!workspace.registry.has(Projects.id)) return [];
-  return ctx.get(Projects).list(caller ? { caller } : {});
+  return notHeldToPart(ctx, await ctx.get(Projects).list(caller ? { caller } : {}));
 }
 
 /** The project a name or URI names among those the caller sees (a 404 else); none named, the
@@ -170,15 +171,18 @@ export async function dataOf(
   only = "",
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
-  // a file's own page is the output's, whoever answers for the project
-  const page = file ? null : await pageOf(ctx, project);
+  const answers = await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
-  if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
+  if (ctx.caller && (file || !answers))
+    ctx.get(Access).assert(output, "read", { caller: ctx.caller });
   const projects = (await visible(ctx)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await ctx.runtime
     .run(StatFile, { uri: output })
     .catch(() => ({ exists: false }) as const);
+  // a file's own page is the output's, whoever answers for the project: what it asks the project's
+  // scripts is theirs to answer
+  const page = file && !stat.exists ? null : answers;
   return {
     project: project.uri,
     name: project.name,
@@ -305,6 +309,17 @@ function movesOf(workspace: Workspace) {
   return known;
 }
 
+/** Whether `run` ends before any build moves on. One that is refused before throws here. */
+async function endsFirst(workspace: Workspace, run: Promise<unknown>): Promise<boolean> {
+  let stop = () => {};
+  const moved = new Promise<boolean>((resolve) => {
+    stop = workspace.onPublish((change) => {
+      if (change === BuildsChanged.id) resolve(false);
+    });
+  });
+  return Promise.race([run.then(() => true), moved]).finally(() => stop());
+}
+
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
 
 export const views = () => {
@@ -416,7 +431,7 @@ export const views = () => {
           const { project } = object.data;
           const shown = (await visible(ctx)).find((p) => p.uri === project);
           Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
-            page: fileOf(object) ? null : await pageOf(ctx, shown),
+            page: fileOf(object) && !object.data.built ? null : await pageOf(ctx, shown),
           });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */
@@ -459,10 +474,20 @@ export const views = () => {
           object.fields.pinned = input.on === true ? String(object.data.project ?? "") : "";
           await follow(action);
         },
-        /** Builds the project now, as the member (who must be allowed to). */
-        build: acting(async (ctx, project) => {
-          if (ctx.workspace.registry.command(Build.id)) await ctx.runtime.run(Build, { project });
-        }),
+        /** Builds the project now, as the member (who must be allowed to). It answers once the
+         * build is under way: the view takes no change and no other action until an action ends, and
+         * a build can take minutes. */
+        build: async (action: ActionContext) => {
+          const { id } = action.object;
+          const views = action.ctx.get(Views);
+          await acting(async (ctx, project) => {
+            if (!ctx.workspace.registry.command(Build.id)) return;
+            const run = ctx.runtime.run(Build, { project });
+            if (await endsFirst(ctx.workspace, run)) return;
+            // what stops it from here on is told to the view
+            run.catch((e) => views.update(id, { error: failure(e) })).catch(() => {});
+          })(action);
+        },
       },
     }),
   ];

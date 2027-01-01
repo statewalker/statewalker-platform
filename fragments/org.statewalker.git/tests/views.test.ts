@@ -146,6 +146,27 @@ test("a project's folder in a repository's storage shows that repository", async
   expect((tab.model(surfaceId) as Json).project).toBe("resource://p/site");
 });
 
+test("a refused switch stays said when the view reads the project again by itself", async () => {
+  const dir = project();
+  git(dir, "switch", "-q", "-c", "side");
+  put(dir, "a.txt", "theirs\n");
+  git(dir, "commit", "-q", "-am", "side");
+  git(dir, "switch", "-q", "-");
+  put(dir, "a.txt", "mine\n");
+  const { h, alice, ok } = await start([onDisk(dir)]);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "p" });
+  const m = () => tab.model(surfaceId) as Json;
+  await tab.until(() => filled(m()));
+  await tab.act(surfaceId, "switch", { name: "side" });
+  await tab.until(() => m().error);
+  expect(m().error).toMatch(/a\.txt/);
+  await tab.act(surfaceId, "refresh", { auto: true });
+  expect(m().error).toMatch(/a\.txt/);
+  await tab.act(surfaceId, "refresh");
+  expect(m().error).toBe("");
+});
+
 test("a storage whose name has a percent sign is shown by its name", async () => {
   const { h, alice, ok } = await start([{ ...onDisk(project()), name: "a/50% off" }]);
   const tab = new Subscriber("alice", await h.connectWith(alice, RT));
@@ -167,6 +188,12 @@ test("changes are staged and committed from the view, a commit's files and a fil
   await tab.act(surfaceId, "commit", { message: "second", staged: true });
   await tab.until(() => m().commits.length === 2);
   expect(git(dir, "status", "--short").trim()).toBe("?? secret/");
+
+  // a new folder is one entry, and lists what a commit would take of it
+  await tab.act(surfaceId, "show", { show: { selected: "secret/" } });
+  await tab.until(() => m().inside);
+  expect(m().inside.files.every((path: string) => path.startsWith("secret/"))).toBe(true);
+  expect(m().inside.files.length).toBeGreaterThan(0);
 
   await tab.act(surfaceId, "show", { show: { commit: m().commits[0].id } });
   await tab.until(() => m().files?.length === 1);

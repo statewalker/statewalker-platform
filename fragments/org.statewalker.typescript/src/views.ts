@@ -16,7 +16,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { FileContent } from "@statewalker/system.files/api";
+import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 
@@ -38,7 +38,7 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["uri", "title", "status", "labels", "options"],
+    data: ["uri", "title", "status", "labels", "options", "locked"],
     async load(object, ctx) {
       object.data.labels = {
         conflict: await ctx.t(
@@ -47,6 +47,7 @@ export const views = () => [
         ),
         keepMine: await ctx.t("editor.keepMine", "Keep mine"),
         newName: await ctx.t("editor.newName", "New name"),
+        rename: await ctx.t("editor.rename", "Rename"),
         takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
       const resource = ctx.workspace.resource(object.params.uri);
@@ -54,6 +55,7 @@ export const views = () => [
       object.data.title = resource.path;
       object.data.options = { base: newBase() };
       object.data.status ??= "";
+      object.data.locked = resource.mount.require(ProjectFiles).readOnly;
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     on: [baseMayMove],
@@ -70,6 +72,7 @@ export const views = () => [
         base: bind("/options/base"),
         uri: object.params.uri,
         newName: bind("/labels/newName"),
+        rename: bind("/labels/rename"),
       },
       text("status", bind("/status"), "caption"),
     ],

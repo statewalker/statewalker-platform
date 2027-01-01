@@ -7,7 +7,7 @@ import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
 import { asAgent, onlyReading } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import { Build } from "@statewalker/fragment.build/api";
-import { CallStop, type CallStopApi } from "@statewalker/system.workbench/api";
+import { CallStop, type CallStopApi, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { type PageStep, previewView, ReadPage, ShowPreview, UsePage } from "../src/api.js";
 import { STEP_TEXTS, stepLine } from "../src/steps.js";
@@ -231,4 +231,34 @@ test("the person who is asked reads the steps in words", async () => {
     "Go to /list",
     "Show the page as wide as a phone",
   ]);
+});
+
+test("a preview that no page draws, as it is in another place, comes to the front", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "web" });
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  await app.ok(app.alice, ShowWorkbench, {});
+  const view = previewView("alice");
+  const model = () => tab.model(view) as Json;
+  const inFront = () =>
+    tab
+      .surfaces()
+      .some((id) => !!id.startsWith("workbench") && (tab.model(id) as Json)?.focus?.id === view);
+  // steps that a page took are seen there, however long they take
+  const steps = [{ do: "go" as const, path: "/" }];
+  const used = app.run<Json>(app.agent, UsePage, { project: "web", steps });
+  await tab.until(() => !!model()?.asked);
+  await tab.act(view, "take", { id: model().asked.id, by: "one" });
+  await new Promise((done) => setTimeout(done, 2500));
+  expect(inFront()).toBe(false);
+  await tab.act(view, "stop", { on: true });
+  await used;
+  await tab.act(view, "stop", { on: false });
+  const read = app.run<Json>(app.agent, ReadPage, { project: "web" });
+  await tab.until(() => !!model()?.asked);
+  // a page that draws it answers by itself: nothing moves before it may have
+  expect(inFront()).toBe(false);
+  await tab.until(inFront);
+  await tab.act(view, "told", { id: model().asked.id, version: model().version, ...REPORT });
+  expect((await read).value?.text).toBe("one");
 });
