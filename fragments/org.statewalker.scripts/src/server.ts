@@ -535,29 +535,35 @@ class Reads {
 /** The files noted of a run. */
 const MAX_READS = 1000;
 
-/** How long a script's write is known for one (ms): it is told of soon after (following.ts). */
-const WRITTEN = 5_000;
-/** The files that scripts wrote lately, by the instance: when. A page whose script writes a file at
+/** How long a script's write is known for one until it is told of (following.ts), which a busy host does
+ * seconds later, and how long after that, as it may be told twice (ms). */
+const WRITTEN = 60_000;
+const TOLD = 1_000;
+/** The files that scripts wrote lately, by the instance: until when it is no news. A page whose script writes a file at
  * each request would load for ever if that file's change had it load again. */
 const written = new Map<string, Map<string, number>>();
 
-function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
+/** Notes what a run is about to write, as `noted` does. */
+function wrote(ctx: Ctx, [what, path]: PlatformAsk, news: boolean): void {
   if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
     return;
   try {
-    wroteAt(ctx, [namesOf(path).join("/")]);
+    noted(ctx, [namesOf(path).join("/")], news);
   } catch {
     // refused
   }
 }
 
-function wroteAt(ctx: Ctx, paths: readonly string[]): void {
+/** A script writes `paths`: no news to the pages, unless they are `news`. */
+function noted(ctx: Ctx, paths: readonly string[], news: boolean): void {
   const name = nameOf(ctx, "");
   const files = written.get(name) ?? new Map<string, number>();
   written.set(name, files);
   const now = Date.now();
-  for (const [file, at] of files) if (now - at > WRITTEN) files.delete(file);
-  for (const path of paths) files.set(path, now);
+  for (const [file, until] of files) if (now > until) files.delete(file);
+  for (const path of paths)
+    if (news) files.delete(path);
+    else files.set(path, now + WRITTEN);
 }
 
 /** How long one request of the model may take, in milliseconds. */
@@ -652,7 +658,7 @@ function platform(
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
     reads?.asked(ask);
     // what an action writes is news to who shows it: a person ran it, no page by itself
-    if (!isAct) wrote(ctx, ask);
+    wrote(ctx, ask, isAct);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -664,7 +670,7 @@ function platform(
     }
     if (answer.wrote) {
       reads?.wrote(answer.wrote);
-      if (!isAct) wroteAt(ctx, answer.wrote);
+      noted(ctx, answer.wrote, isAct);
     }
     if (deed) {
       const text =
@@ -929,7 +935,12 @@ async function make(
 function touched(ctx: Ctx, paths: string[]): boolean {
   const mine = `${ctx.appRuntime}:${ctx.key}/`;
   const lately = written.get(nameOf(ctx, ""));
-  const outside = paths.filter((path) => Date.now() - (lately?.get(path) ?? 0) > WRITTEN);
+  const now = Date.now();
+  const outside = paths.filter((path) => now > (lately?.get(path) ?? 0));
+  // told of: the next change of it is someone else's
+  for (const path of paths)
+    if (lately?.has(path) && !outside.includes(path))
+      lately.set(path, Math.min(lately.get(path) ?? 0, now + TOLD));
   for (const [run, { reads }] of running)
     if (reads && run.startsWith(mine))
       for (const path of paths) {

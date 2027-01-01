@@ -168,6 +168,8 @@ inWorkerd(
     const { surfaceId } = await app.run(OpenSql, { file: database });
     const tab = new Subscriber("alice", await app.connect("alice"));
     await tab.until(() => tab.model(surfaceId)?.uri);
+    // the changes before have been told: those of the scripts are then told late, as on a busy host
+    await new Promise((done) => setTimeout(done, 1500));
     const { rev } = tab.model(surfaceId);
     await app.run(ListTables, { files: [database] });
     expect(await runs(app)).toBe(2);
