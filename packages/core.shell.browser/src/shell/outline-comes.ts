@@ -18,8 +18,9 @@ const ARRIVES = 10_000;
 const WIDTH = 280;
 const DOCUMENT = 480;
 
-export const isOutline = (panel: IDockviewPanel): boolean =>
-  viewIn(panel).startsWith(OUTLINE_VIEW_PREFIX);
+/** Whether a view is the Outline. */
+export const isOutline = (surfaceId: string): boolean => surfaceId.startsWith(OUTLINE_VIEW_PREFIX);
+const showsOutline = (panel: IDockviewPanel) => isOutline(viewIn(panel));
 
 const keyOf = (runtime: string) => `statewalker.outline-away:${runtime}`;
 
@@ -41,8 +42,10 @@ export class OutlineComes {
   #file: { tab: string; but: object | undefined; until: number } | undefined;
   /** Until when the view, asked for here, is waited for. */
   #coming = 0;
-  /** The view last used in each group at a side. */
-  readonly #used = new Map<string, string>();
+  /** Until when it comes to the front as it arrives: the person asked for it. */
+  #asked = 0;
+  /** The views the person uses: the last one of each group, and one on its way to the dock. */
+  readonly #used = new Set<string>();
 
   connect(link: OutlineLink): () => void {
     this.#link = link;
@@ -72,7 +75,7 @@ export class OutlineComes {
     }
   }
 
-  #panel = () => this.#link?.api.panels.find(isOutline);
+  #panel = () => this.#link?.api.panels.find(showsOutline);
 
   #come(tab: string): void {
     const link = this.#link;
@@ -93,7 +96,7 @@ export class OutlineComes {
     // among the documents, or in a window of its own, it is where the person wants it
     if (!side) return;
     if (!link.sides.isFolded(side)) {
-      if (this.#used.get(group.id) !== group.activePanel?.id) this.#front(panel);
+      if (!this.#inUse(panel)) this.#front(panel);
     } else if (opens(side === "below" ? 0 : (link.sides.folded()[side]?.[group.id] ?? WIDTH))) {
       this.#front(panel);
       link.sides.unfold(side);
@@ -106,33 +109,40 @@ export class OutlineComes {
     panel.group.model.openPanel(panel, { skipSetGroupActive: true });
   }
 
-  /** Whether the view `surfaceId`, just here, was asked for by this page itself. */
-  expects(surfaceId: string): boolean {
-    return surfaceId.startsWith(OUTLINE_VIEW_PREFIX) && Date.now() < this.#coming;
+  /** Whether the view `surfaceId`, just here, opens behind the others: an Outline nobody asked for
+   * here. This page opened it by itself, or another one of the person's. */
+  behind(surfaceId: string): boolean {
+    return isOutline(surfaceId) && Date.now() > this.#asked;
   }
 
-  /** It was added to the dock, behind the others. */
+  /** It was added to the dock so: in front of its side when this page opened it. */
   arrived(panel: IDockviewPanel): void {
+    if (Date.now() > this.#coming || zoneOf(panel) === "main") return;
     this.#coming = 0;
-    if (zoneOf(panel) === "main") return;
-    if (this.#used.get(panel.group.id) !== panel.group.activePanel?.id) this.#front(panel);
+    if (!this.#inUse(panel)) this.#front(panel);
   }
+
+  /** Whether the person uses what is in front in the group of `panel`. */
+  #inUse = ({ group }: IDockviewPanel) => this.#used.has(group.activePanel?.id ?? "");
 
   /** The person uses a view: chose it, or clicked or typed in it. */
   use(id: string | undefined): void {
-    const panel = id === undefined ? undefined : this.#link?.api.getPanel(id);
-    if (!panel) return;
-    this.#used.set(panel.group.id, panel.id);
+    if (id === undefined) return;
+    for (const other of this.#link?.api.getPanel(id)?.group.panels ?? [])
+      this.#used.delete(other.id);
+    this.#used.add(id);
   }
 
   /** The person asked for a view: the Outline is wanted again. */
   shown(id: string): void {
-    if (id.startsWith(OUTLINE_VIEW_PREFIX)) this.#keep(false);
+    if (!isOutline(id)) return;
+    this.#asked = Date.now() + ARRIVES;
+    this.#keep(false);
   }
 
   /** The person closed a view. */
   closed(panel: IDockviewPanel): void {
-    if (isOutline(panel)) this.#keep(true);
+    if (showsOutline(panel)) this.#keep(true);
   }
 
   /** The person folds a side: the Outline's, or the one it would open at. */

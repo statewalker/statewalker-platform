@@ -179,7 +179,7 @@ import { NewDevice } from "./link-device.js";
 import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
-import { outlineComes } from "./outline-comes.js";
+import { isOutline, outlineComes } from "./outline-comes.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
@@ -608,7 +608,10 @@ function useFocus(
   latest.current = (asked, model) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id, takesKeys(model));
+    if (!isEditor(id)) {
+      if (askedHere(model)) outlineComes.use(id);
+      return show(id, takesKeys(model));
+    }
     const tab = pageTabs.show(id);
     // one an agent opens, or another page, was not asked for here
     if (askedHere(model)) pageTabs.opened(tab);
@@ -1314,7 +1317,7 @@ function Dock({
       const folds = was ? undefined : foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot, assistant);
-      const quiet = outlineComes.expects(surfaceId);
+      const quiet = outlineComes.behind(surfaceId);
       const added = addBeside(
         api,
         () =>
@@ -1922,7 +1925,15 @@ function Stack({
     const saved = first
       ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
-    const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
+    const next = stackFront({
+      ids,
+      seen,
+      active,
+      home,
+      saved,
+      layout: pageSurfaces.laidOut(),
+      behind: isOutline,
+    });
     // the views there at the start open no drawer; of those that come with a place, the one asked for
     // is shown, not the last
     const asked = !!awaited && ids.includes(awaited.id);

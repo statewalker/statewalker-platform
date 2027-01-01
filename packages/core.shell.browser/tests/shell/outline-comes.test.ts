@@ -94,12 +94,21 @@ it("comes to the front of its side, and the file stays the view worked in", asyn
 it("opens when it is not there yet, in front of what its side shows", async () => {
   await openFile("tab-1");
   expect(open).toHaveBeenCalledOnce();
-  expect(comes.expects(OUTLINE)).toBe(true);
-  expect(comes.expects("preview")).toBe(false);
+  expect(comes.behind(OUTLINE)).toBe(true);
+  expect(comes.behind("preview")).toBe(false);
   comes.arrived(add(OUTLINE, "aside", "preview", true));
   expect(beside()).toBe(OUTLINE);
   expect(api.activePanel?.id).toBe("tab-1");
-  expect(comes.expects(OUTLINE)).toBe(false);
+});
+
+it("stays behind when another page of the person's opened it, and not once they ask for it", () => {
+  expect(comes.behind(OUTLINE)).toBe(true);
+  const panel = add(OUTLINE, "aside", "preview", true);
+  comes.arrived(panel);
+  expect(beside()).toBe("preview");
+  panel.api.close();
+  comes.shown(OUTLINE);
+  expect(comes.behind(OUTLINE)).toBe(false);
 });
 
 it("waits for a file that is still read, and comes for its pages alone too", async () => {
@@ -146,6 +155,11 @@ it("doesn't cover the view of its side that the person uses", async () => {
   api.getPanel("preview")?.api.setActive();
   await openFile("tab-2");
   expect(beside()).toBe(OUTLINE);
+  // chosen in a menu, and on its way still
+  comes.use("links");
+  add("links", "aside", "preview");
+  await openFile("tab-3");
+  expect(beside()).toBe("links");
 });
 
 it("stays closed once the person closed it, until they show it", async () => {
