@@ -412,6 +412,43 @@ export class Page {
     });
   }
 
+  /** Are there words that a person sees, and that no text says: letters of a font that doesn't say
+   * what they are, or a picture as large as a scan, whatever text is printed on it? */
+  hidesWords(): boolean {
+    const { its } = this.#open;
+    const nameless = this.#reading((text, count) => {
+      // a sign alone, such as the dot of a list, is no word
+      for (let i = 0, run = 0; i < count; i++) {
+        const none = its.FPDFText_HasUnicodeMapError(text, i) === 1;
+        run = none ? run + 1 : 0;
+        if (run > 1) return true;
+      }
+      return false;
+    });
+    return nameless || this.#pictured() >= SCAN * this.width * this.height;
+  }
+  /** How much of the page is pictures, in its own points. */
+  #pictured(): number {
+    const { its } = this.#open;
+    let sum = 0;
+    const look = (object: number, to: Matrix, depth: number) => {
+      const kind = its.FPDFPageObj_GetType(object);
+      if (kind !== KIND.form && kind !== KIND.picture) return;
+      its.FPDFPageObj_GetMatrix(object, this.#cells);
+      const inner = times(this.#numbers(4, 6) as unknown as Matrix, to);
+      if (kind === KIND.picture) {
+        // a picture is drawn in a square of one point
+        const [a, b, c, d] = inner;
+        sum += Math.abs(a * d - b * c);
+      } else if (depth <= DEEP)
+        for (let i = 0, n = its.FPDFFormObj_CountObjects(object); i < n; i++)
+          look(its.FPDFFormObj_GetObject(object, i), inner, depth + 1);
+    };
+    for (let i = 0, n = its.FPDFPage_CountObjects(this.#page); i < n; i++)
+      look(its.FPDFPage_GetObject(this.#page, i), [1, 0, 0, 1, 0, 0], 0);
+    return sum;
+  }
+
   /** Is there something drawn that has no text? */
   hasPicture(): boolean {
     const { its } = this.#open;
@@ -422,6 +459,9 @@ export class Page {
     return false;
   }
 }
+
+/** The part of a page that pictures with words in them take. */
+const SCAN = 0.1;
 
 type Matrix = readonly [number, number, number, number, number, number];
 const times = ([a, b, c, d, e, f]: Matrix, [A, B, C, D, E, F]: Matrix): Matrix => [
@@ -487,7 +527,7 @@ export interface Blackened {
   found: number;
   /** Which of the words are on the pages. */
   seen: Set<number>;
-  /** Pages that are pictures: their words are not seen. */
+  /** Pages with words that are not seen: scans, large pictures, letters without a meaning. */
   unread: number[];
   /** Pages (from 0) that can't be kept without what was to go: each becomes a picture. */
   pictures: Set<number>;
@@ -518,7 +558,8 @@ export function blacken(
       const flat = page.clear();
       page.flatten();
       const letters = page.letters();
-      if (!letters.some((l) => /\S/.test(l)) && page.hasPicture()) made.unread.push(at + 1);
+      const bare = !letters.some((l) => /\S/.test(l));
+      if ((bare && page.hasPicture()) || page.hidesWords()) made.unread.push(at + 1);
       const boxes: Box[] = [];
       let left = 0;
       for (const { from, to, word } of words.in(letters)) {

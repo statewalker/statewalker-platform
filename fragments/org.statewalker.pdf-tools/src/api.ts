@@ -273,7 +273,7 @@ const Area = s.strict({
 export const RedactPdf = command("redact", {
   title: "Black Out in a PDF…",
   description:
-    "Makes a copy of a PDF without some of its words, or without what stands in some areas of its pages: black boxes stand there, and what was under them is not in the file. Words go from bookmarks, links and the document's properties too. Comments, attachments and earlier versions are not in the copy, and filled fields become plain text. Nothing is made when a word would still be in it. Words in scanned pages are not seen: unread names these pages.",
+    "Makes a copy of a PDF without some of its words, or without what stands in some areas of its pages: black boxes stand there, and what was under them is not in the file. Words go from bookmarks, links and the document's properties too. Comments, attachments and earlier versions are not in the copy, and filled fields become plain text. Nothing is made when a word would still be in it. Words in scans and large pictures are not seen, nor those of fonts that don't say their letters: unread names the pages that have them. Look at these, and black out areas there.",
   categories: ["Files"],
   tags: ["files.write.pdf"],
   keywords: ["pdf", "redact", "black out", "censor", "anonymize", "remove text", "hide", "privacy"],
@@ -310,7 +310,8 @@ export const RedactPdf = command("redact", {
     ),
     unread: s.optional(
       s.string({
-        description: "Pages that are pictures, such as scans: their words were not seen",
+        description:
+          "Pages that may show the words still: scans, pages with large pictures, and letters that a font doesn't name. Their words were not seen",
       }),
     ),
     pictures: s.optional(
@@ -335,7 +336,7 @@ export const RedactPdf = command("redact", {
     "nothing-said": error({}, "Say which words or which areas to black out"),
     "nothing-found": error(
       { file: s.string(), unread: s.string() },
-      "Nothing of it was found in {file}. Words in scanned pages are not seen",
+      "Nothing of it was found in {file}. Words in scans and pictures are not seen",
     ),
     "still-there": error(
       { file: s.string() },
