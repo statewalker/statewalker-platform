@@ -3,7 +3,6 @@
 // comes from those files, links its source, and is verified before its page is saved.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.sites";
 const { command, adapter, change, key } = declare(ID);
@@ -33,6 +32,23 @@ const Site = s.string({
 });
 const NoSite = s.object({ uri: s.string() }, { description: "{uri} is no site" });
 const ReadOnly = s.object({ uri: s.string() }, { description: "You may not change {uri}" });
+/** As system.agents' `NoModel`, written here: the packages these tests run on need this one built
+ * before that one, and its types would be missing then. */
+const NoModel = s.object(
+  {
+    why: s.string({ description: "What is missing, in the language of whoever asks" }),
+    actions: s.optional(
+      s.array(
+        s.object({
+          label: s.string(),
+          command: s.string(),
+          args: s.optional(s.record(s.unknown())),
+        }),
+      ),
+    ),
+  },
+  { description: "{why}" },
+);
 const Busy = s.object({ job: s.string() }, { description: "This site is being written already" });
 
 export const PageInfo = s.object({
