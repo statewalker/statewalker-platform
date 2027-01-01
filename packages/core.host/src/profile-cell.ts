@@ -344,33 +344,30 @@ export class ProfileCell {
     return this.linkState(ticket, now);
   }
 
-  /** The first key of this name, when none of its devices has it any more (./edge/person-keys). */
-  lostKey(): string | undefined {
-    const person = this.person();
-    return person && !this.devices().some((d) => d.key === person) ? person : undefined;
+  /** In the object named after a key: the name whose person it is (./edge/person-keys). */
+  keyOf(): string | undefined {
+    return this.kv.get<string>("identity/key-of");
   }
 
-  /** In the object named after a key: the person of `name` lost it. The first name keeps it. */
-  retire(name: string) {
-    if (this.retiredBy() === undefined) this.kv.put("identity/retired", name);
-  }
-
-  retiredBy(): string | undefined {
-    return this.kv.get<string>("identity/retired");
+  /** Keeps `name` as that name, unless there is one; answers with the one it has. */
+  keepKeyOf(name: string): string {
+    const kept = this.keyOf();
+    if (kept === undefined) this.kv.put("identity/key-of", name);
+    return kept ?? name;
   }
 
   /** Gives this name to whoever has `key`, once per `invite`. A name already taken stays with its
    * person, unless the invite recovers it: then `key` opens it in place of every device and passkey
    * before, and its person stays who access lists name. One that reassigns it makes `key` its person.
    * Asking again (the first answer was lost) changes nothing, and uses the invite up for anybody
-   * else. `retired` (./edge/person-keys): `key` was somebody's (`key`), or this name's first key is
-   * another name's (`person`), which a recovery then replaces. "stale": `key` cannot be a person
-   * anew, and the invite is left for a fresh one. */
+   * else. `held` (./edge/person-keys): `key` cannot be this name's person (`key`), or this name's
+   * first key is another name's (`person`), which a recovery then replaces. "stale": the name needs
+   * a key that is nobody's, and the invite waits for it. */
   enroll(
     key: string,
     invite: { id: string; expires: number; recover: boolean; reassign?: boolean },
     label?: unknown,
-    retired: { key?: boolean; person?: boolean } = {},
+    held: { key?: boolean; person?: boolean } = {},
     now = Date.now(),
   ): "enrolled" | "used" | "taken" | "stale" {
     const known = this.person();
@@ -381,8 +378,8 @@ export class ProfileCell {
     }
     if (spent) return "used";
     if (known !== undefined && !invite.recover) return "taken";
-    const anew = known === undefined || !!invite.reassign || !!retired.person;
-    if (anew && (retired.key || key === known)) return "stale";
+    const anew = known === undefined || !!invite.reassign || !!held.person;
+    if (anew && (held.key || key === known)) return "stale";
     this.spend(invite.id, invite.expires, now);
     for (const [k] of this.kv.list("identity/device/")) this.kv.delete(k);
     for (const [k] of this.kv.list("identity/passkey/")) this.kv.delete(k);
