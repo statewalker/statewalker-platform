@@ -192,18 +192,11 @@ export function useEditing(
   const busy = useRef(false);
 
   // one document in several tabs: only one of them has edits
-  const moves = useRef({
-    leave: () => {},
-    take: () => false as boolean,
-    saved: (_bytes: Uint8Array) => {},
-  });
-  /** The file as it is now: as it came, or as another tab saved it since. */
-  const known = useRef<Uint8Array>(new Uint8Array());
+  const moves = useRef({ leave: () => {}, take: () => false as boolean });
   const [copy] = useState<Copy>(() => ({
     busy: () => busy.current,
     leave: () => moves.current.leave(),
     take: () => moves.current.take(),
-    saved: (bytes) => moves.current.saved(bytes),
   }));
   const held = useSyncExternalStore(
     copies.subscribe,
@@ -293,13 +286,8 @@ export function useEditing(
     take() {
       const left = drafts.get(uri);
       if (!left) return false;
-      void left.then((kept) => goOn(kept, known.current), notify);
+      void left.then((kept) => goOn(kept, bytesOf(file.bytes)), notify);
       return true;
-    },
-    // at once: what is typed here next must not stand on the file from before it
-    saved(bytes) {
-      known.current = bytes;
-      if (!now.current.unsaved && !equal(bytes, baseline.current.disk)) openOnly(bytes);
     },
   };
   useEffect(() => {
@@ -327,7 +315,6 @@ export function useEditing(
   useEffect(() => {
     let live = true;
     const bytes = bytesOf(file.bytes);
-    known.current = bytes;
     const elsewhere = () => !readOnly && copies.heldFrom(uri, copy);
     // edits left unsaved are for the editor, and for one tab of it
     const left = readOnly || elsewhere() ? undefined : drafts.get(uri);
@@ -346,7 +333,6 @@ export function useEditing(
             ?.run(CanEdit.id, { uri })
             .catch(() => undefined)) as { editable: boolean } | undefined);
         if (!live) return;
-        const bytes = known.current;
         if (elsewhere()) openOnly(bytes);
         else if (kept && may?.editable) {
           copies.claim(uri, copy);
@@ -470,8 +456,6 @@ export function useEditing(
           baseline.current = base;
           throw e;
         }
-        known.current = bytes;
-        copies.saved(uri, copy, bytes);
         draft.current = false;
         setClean(saved);
         setQuestion(undefined);
@@ -487,7 +471,7 @@ export function useEditing(
       }
       return done;
     },
-    [uri, copy],
+    [uri],
   );
 
   // whoever works on the file (a version of it, a restore) can save them first

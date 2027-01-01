@@ -13,8 +13,6 @@ export interface Copy {
   leave(): void;
   /** Goes on with the edits a copy kept; whether there are any. */
   take(): boolean;
-  /** Another copy wrote the file, which is now `bytes`. */
-  saved(bytes: Uint8Array): void;
 }
 
 /** The copies of the open documents, by the documents' URIs. */
@@ -63,11 +61,6 @@ export class Copies {
     if (of?.writer !== copy) return;
     of.writer = undefined;
     this.#tell();
-  }
-
-  /** `by` wrote the file: the other copies show it, before its change comes back to the page. */
-  saved(uri: string, by: Copy, bytes: Uint8Array): void {
-    for (const copy of this.#all.get(uri)?.copies ?? []) if (copy !== by) copy.saved(bytes);
   }
 
   /** The edits go on in `to`. */

@@ -450,31 +450,6 @@ test("one document in two tabs has one text: what is typed goes along to the tab
   await waitFor(() => expect(text(b)).toBe("Once more"));
 });
 
-test("a document saved in one tab is what the other goes on from, before its change comes back (platform#1124)", async () => {
-  const original = word("Hello");
-  const text = (d: Awaited<ReturnType<typeof open>>) =>
-    textOf(new Uint8Array(d.now.opened?.bytes as ArrayBuffer));
-  const a = await open(original, { shown: true });
-  const b = await open(original, { uri: a.uri, shown: false });
-  a.edit("Hello there");
-  await a.save();
-  const saved = b.write.mock.calls[0]?.[1] as Uint8Array;
-  // the other has it at once, and may be typed in
-  await waitFor(() => expect(text(b)).toBe("Hello there"));
-  await b.load();
-  a.show(false);
-  b.show(true);
-  await waitFor(() => expect(b.now.editable).toBe(true));
-  b.edit("Hello there, both");
-  // the change is no news to either, nor when the edits go back to the first
-  b.file(saved);
-  expect(b.now).toMatchObject({ unsaved: true, question: undefined });
-  b.show(false);
-  a.show(true);
-  await waitFor(() => expect(text(a)).toBe("Hello there, both"));
-  expect(a.now.question).toBeUndefined();
-});
-
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {
   const said = (d: Awaited<ReturnType<typeof open>>) =>
     d.run.mock.calls.filter(([id]) => id === "system.workbench/notify").length;
