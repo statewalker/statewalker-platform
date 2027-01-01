@@ -4,8 +4,8 @@
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { start } from "../client/client.js";
 import SqlPage from "../client/page.js";
 import { TEXTS } from "../src/texts.js";
@@ -70,6 +70,9 @@ const put = (uri: string, text: string) => {
   files[uri] = { bytes: new TextEncoder().encode(text), mtime: ++times };
 };
 
+// no page is left with work of React's to do when the file's jsdom closes: Testing Library unmounts by
+// itself only where `afterEach` is a global
+afterEach(cleanup);
 beforeEach(() => {
   document.body.innerHTML = "";
   gates.open = gates.query = gates.read = undefined;
