@@ -1,7 +1,5 @@
 ---
 "@statewalker/system.agents": minor
-"@statewalker/fragment.assistant": minor
-"@statewalker/fragment.chat": minor
 ---
 
 An answer is kept as a page only where everybody may read what its agent opened, in every turn of
