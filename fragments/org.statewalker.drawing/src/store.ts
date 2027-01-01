@@ -5,7 +5,16 @@
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
-import { type Drop, dropped, type Press, partsIn, press, reachOf, selectedOf } from "./hand.js";
+import {
+  type Drop,
+  dropped,
+  type Look,
+  type Press,
+  partsIn,
+  press,
+  reachOf,
+  selectedOf,
+} from "./hand.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
 import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
@@ -33,6 +42,8 @@ export type Ctx = ServerContext<typeof state>;
 const BATCH = 500_000;
 /** So many of the last changes are remembered by the tiles they made wrong. */
 const RECENT = 20;
+/** And the most tiles that are told of them: with more, all are asked for anew. */
+const TOLD = 2000;
 /** An object whose props are longer is listed without them. */
 const LONG = 4000;
 
@@ -123,7 +134,12 @@ export class Store {
   /** The last changes, each one later than the one before: a page that has seen the change before
    * the first of them needs only these tiles anew. */
   get recent(): readonly Wronged[] {
-    return this.#recent;
+    let room = TOLD;
+    const from = this.#recent.findLastIndex(({ tiles }) => {
+      room -= tiles.length;
+      return room < 0;
+    });
+    return this.#recent.slice(from + 1);
   }
   get box(): Box | undefined {
     const boxes = this.#scene
@@ -365,8 +381,11 @@ export class Store {
   reach = (grab: Grab, keys: Keys) => reachOf(this.#scene, this.#dealt, grab, keys);
   /** The steps of a hand that lets go. */
   dropped = (drop: Drop) => dropped(this.#scene, this.#dealt, drop);
-  selected = (ids: readonly string[]) => selectedOf(this.#scene, ids);
-  parts = () => partsIn(this.#scene);
+  look = (ids: readonly string[], rev?: number): Look => ({
+    rev: this.rev,
+    selected: selectedOf(this.#scene, ids),
+    ...(rev !== this.rev && { list: partsIn(this.#scene) }),
+  });
   within = (box: Box, inGroup?: string) => within(this.#scene, this.#dealt, box, inGroup);
   /** Goes into the group `id` at a place: what is taken there then. */
   enter(id: string, at: { x: number; y: number }, zoom: number): string | undefined {

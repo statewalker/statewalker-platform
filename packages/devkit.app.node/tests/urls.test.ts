@@ -76,12 +76,17 @@ test("a package's font and stylesheet are copied beside the chunks, also when na
   mkdirSync(styles, { recursive: true });
   writeFileSync(join(styles, "package.json"), '{ "name": "styles", "exports": { "./*": "./*" } }');
   writeFileSync(join(styles, "editor.css"), "p { color: red }");
+  writeFileSync(join(styles, "styles-worker.mjs"), "postMessage(1)");
   writeFileSync(join(dir, "letters.ttf"), "font bytes");
   writeFileSync(
     join(dir, "app.js"),
     `export const urls = [
   new URL("./letters.ttf", import.meta.url).href,
   new URL("styles/editor.css", import.meta.url).href,
+  new URL(
+    "styles/styles-worker.mjs",
+    import.meta.url,
+  ).href,
   new URL("absent/editor.css", import.meta.url).href,
 ];
 `,
@@ -95,9 +100,10 @@ test("a package's font and stylesheet are copied beside the chunks, also when na
   await build.write({ dir: out, format: "esm", assetFileNames: "chunks/[name]-[hash][extname]" });
   await build.close();
   const { urls } = (await import(/* @vite-ignore */ join(out, "app.js"))) as { urls: string[] };
-  expect(urls.slice(0, 2).map((url) => readFileSync(new URL(url), "utf8"))).toEqual([
+  expect(urls.slice(0, 3).map((url) => readFileSync(new URL(url), "utf8"))).toEqual([
     "font bytes",
     "p { color: red }",
+    "postMessage(1)",
   ]);
-  expect(urls[2]).toMatch(/absent\/editor\.css$/); // not there to begin with: left as it is
+  expect(urls[3]).toMatch(/absent\/editor\.css$/); // not there to begin with: left as it is
 });

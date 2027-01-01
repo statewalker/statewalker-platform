@@ -1,0 +1,291 @@
+// What the editor gives the page to draw: its tools, its layers and the values of what is selected
+// (core.sdk/client). Each makes a step of a change, as an agent's call would.
+
+import type {
+  DocumentOutline,
+  DocumentProperties,
+  EditorTool,
+  OutlineEntry,
+} from "@statewalker/core.sdk/client";
+import type { Step } from "../src/api.js";
+import type { Part, Selected } from "../src/hand.js";
+import type { Label } from "../src/labels.js";
+import type { Style } from "../src/model/scene.js";
+import type { HandModel } from "../src/views.js";
+import type { Tool } from "./canvas.js";
+
+export type Translate = (key: Label, params?: Record<string, string | number>) => string;
+
+export interface Offered {
+  t: Translate;
+  hand: HandModel | undefined;
+  /** Nobody changes it here. */
+  reading: boolean;
+  tool: Tool;
+  zoom: number;
+  run(action: string, context?: object): void;
+  take(tool: Tool): void;
+  zoomTo(zoom: number): void;
+  fit(): void;
+  /** Selects one, and shows it. */
+  go(id: string): void;
+}
+
+const ZOOMS = [5, 10, 25, 50, 75, 100, 150, 200, 400, 800, 1600];
+const SIDES = ["left", "center", "right", "top", "middle", "bottom"] as const;
+
+const KINDS: Record<string, Label> = {
+  rectangle: "rectangle",
+  ellipse: "ellipse",
+  path: "path",
+  text: "text",
+  arrow: "arrow",
+  group: "group",
+  layer: "layer",
+};
+const kindName = (t: Translate, kind: string) => t(KINDS[kind] ?? "shape");
+
+/** What may be changed of what is selected. */
+const own = ({ hand, reading }: Offered): Selected | undefined => {
+  const selected = hand?.selected;
+  return selected?.ids.length && !selected.locked && !reading ? selected : undefined;
+};
+const edit = (o: Offered, step: Step, take = false) =>
+  o.run("edit", { steps: [step], ...(take && { take }) });
+
+function colour(o: Offered, name: "fill" | "stroke"): EditorTool {
+  const selected = own(o);
+  return {
+    id: name,
+    label: o.t(name),
+    group: "paint",
+    atSelection: true,
+    enabled: !!selected,
+    value: {
+      type: "color",
+      line: name === "stroke",
+      is: selected?.style[name] ?? "none",
+      set: (value) =>
+        selected &&
+        edit(o, {
+          do: "style",
+          ids: selected.ids,
+          // a line has no width of its own before it has a colour
+          style: {
+            [name]: value,
+            ...(name === "stroke" && !selected.style.width && { width: 2 }),
+          } as Style,
+        }),
+    },
+  };
+}
+
+export function toolsOf(o: Offered): EditorTool[] {
+  const { t } = o;
+  const percent = Math.round(o.zoom * 100);
+  const zoom: EditorTool = {
+    id: "zoom",
+    label: t("zoom"),
+    group: "zoom",
+    menu: "view",
+    value: {
+      type: "choice",
+      is: String(percent),
+      choices: [
+        { id: "fit", label: t("fit") },
+        ...[...new Set([...ZOOMS, percent])]
+          .sort((a, b) => a - b)
+          .map((z) => ({ id: String(z), label: `${z}%` })),
+      ],
+      set: (id) => (id === "fit" ? o.fit() : o.zoomTo(Number(id) / 100)),
+    },
+  };
+  if (o.reading || !o.hand) return [zoom];
+  const selected = own(o);
+  const ids = selected?.ids ?? [];
+  const inHand = (id: Tool, icon: string, key: string): EditorTool => ({
+    id,
+    label: t(id),
+    icon,
+    key,
+    inHand: true,
+    pressed: o.tool === id,
+    run: () => o.take(id),
+  });
+  const of = (
+    id: Label,
+    icon: string,
+    run: () => void,
+    more: Partial<EditorTool> = {},
+  ): EditorTool => ({
+    id,
+    label: t(id),
+    icon,
+    group: "shape",
+    menu: "edit",
+    atSelection: true,
+    enabled: ids.length > 0,
+    run: () => ids.length > 0 && run(),
+    ...more,
+  });
+  return [
+    {
+      id: "undo",
+      label: t("undo"),
+      icon: "undo-2",
+      group: "undo",
+      menu: "edit",
+      key: "Ctrl+Z",
+      run: () => o.run("undo"),
+    },
+    {
+      id: "redo",
+      label: t("redo"),
+      icon: "redo-2",
+      group: "undo",
+      menu: "edit",
+      key: "Ctrl+Shift+Z",
+      run: () => o.run("redo"),
+    },
+    inHand("select", "mouse-pointer", "V"),
+    inHand("hand", "hand", "H"),
+    colour(o, "fill"),
+    colour(o, "stroke"),
+    of("duplicate", "copy", () => edit(o, { do: "duplicate", ids }, true), { key: "Ctrl+D" }),
+    of("raise", "arrow-up", () => edit(o, { do: "order", ids, to: "up" }), { key: "Ctrl+]" }),
+    of("lower", "arrow-down", () => edit(o, { do: "order", ids, to: "down" }), { key: "Ctrl+[" }),
+    ...(selected?.one?.holds
+      ? [
+          of("ungroup", "ungroup", () => edit(o, { do: "ungroup", ids }, true), {
+            key: "Ctrl+Shift+G",
+          }),
+        ]
+      : ids.length > 1
+        ? [of("grouped", "group", () => edit(o, { do: "group", ids }, true), { key: "Ctrl+G" })]
+        : []),
+    of("remove", "trash-2", () => edit(o, { do: "remove", ids }), { key: "Delete" }),
+    zoom,
+  ];
+}
+
+export function outlineOf(o: Offered): DocumentOutline | undefined {
+  const { t, hand, reading } = o;
+  if (!hand?.list) return undefined;
+  const entries = (parts: readonly Part[]): OutlineEntry[] =>
+    parts.map(({ id, kind, name, hidden, locked, parts }) => ({
+      id,
+      label: name ?? kindName(t, kind),
+      ...(hidden && { hidden }),
+      ...(locked && { locked }),
+      ...(parts && { children: entries(parts) }),
+    }));
+  return {
+    entries: entries(hand.list.parts),
+    layers: true,
+    more: hand.list.more,
+    ...(hand.ids?.length === 1 && { active: hand.ids[0] as string }),
+    go: o.go,
+    ...(!reading && {
+      hide: (id: string, hidden: boolean) => edit(o, { do: "set", ids: [id], hidden }),
+      lock: (id: string, locked: boolean) => edit(o, { do: "set", ids: [id], locked }),
+      move: (id: string, to: "up" | "down") => edit(o, { do: "order", ids: [id], to }),
+    }),
+  };
+}
+
+const shown = (n: number) => String(Number(n.toFixed(2)));
+const numberIn = (text: string): number | undefined => {
+  const n = Number(text.replace(",", ".").replace(/[%°\s]|px/g, ""));
+  return text.trim() && Number.isFinite(n) ? n : undefined;
+};
+
+export function propertiesOf(o: Offered): DocumentProperties | undefined {
+  const { t } = o;
+  const selected = own(o);
+  if (!selected) return undefined;
+  const { ids, box, frame, one, style } = selected;
+  const field = (
+    id: Label,
+    group: string,
+    is: string,
+    set: (value: number) => Step | undefined,
+  ): EditorTool => ({
+    id,
+    label: t(id),
+    group,
+    value: {
+      type: "text",
+      is,
+      set: (text) => {
+        const value = numberIn(text);
+        const step = value !== undefined && text !== is && set(value);
+        if (step) edit(o, step);
+      },
+    },
+  });
+  const styled = (style: Style): Step => ({ do: "style", ids, style });
+  const angle = frame && (Math.atan2(frame.m[1], frame.m[0]) * 180) / Math.PI;
+  return {
+    of: one ? (one.name ?? kindName(t, one.kind)) : t("shapes", { count: ids.length }),
+    fields: [
+      ...(one?.holds ? [] : [colour(o, "fill"), colour(o, "stroke")]),
+      ...(one?.holds
+        ? []
+        : [
+            field("width", "paint", style.width === undefined ? "" : shown(style.width), (width) =>
+              width >= 0 ? styled({ width }) : undefined,
+            ),
+          ]),
+      field("opacity", "paint", `${Math.round((style.opacity ?? 1) * 100)}%`, (n) =>
+        styled({ opacity: Math.min(100, Math.max(0, n)) / 100 }),
+      ),
+      ...(box
+        ? [
+            field("x", "place", shown(box.x), (x) => ({
+              do: "transform",
+              ids,
+              move: [x - box.x, 0],
+            })),
+            field("y", "place", shown(box.y), (y) => ({
+              do: "transform",
+              ids,
+              move: [0, y - box.y],
+            })),
+          ]
+        : []),
+      ...(one && frame && !one.holds && ids[0]
+        ? (["w", "h"] as const).map((side) =>
+            field(side, "place", shown(frame.box[side]), (n) =>
+              n > 0
+                ? { do: "fit", id: ids[0] as string, box: { ...frame.box, [side]: n } }
+                : undefined,
+            ),
+          )
+        : []),
+      ...(one
+        ? []
+        : [
+            {
+              id: "align",
+              label: t("align"),
+              group: "place",
+              value: {
+                type: "choice",
+                is: "",
+                choices: SIDES.map((id) => ({ id, label: t(id) })),
+                set: (to) => edit(o, { do: "align", ids, to: to as (typeof SIDES)[number] }),
+              },
+            } satisfies EditorTool,
+          ]),
+      ...(one && angle !== undefined
+        ? [
+            field("turn", "place", `${shown(angle)}°`, (to) => ({
+              do: "transform",
+              ids,
+              turn: to - angle,
+            })),
+          ]
+        : []),
+    ],
+  };
+}

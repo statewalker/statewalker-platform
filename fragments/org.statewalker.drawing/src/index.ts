@@ -11,15 +11,20 @@ import {
   ReadDrawing,
   RedoDrawing,
   UndoDrawing,
+  VECTOR_MAP,
 } from "./api.js";
-import { drawings, followMoves } from "./drawings.js";
+import { drawings, followMoves, Hands, hands } from "./drawings.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
   title: "Drawings",
   requires: [L10n],
+  client: { source: "../client/client.tsx", components: [VECTOR_MAP] },
   contributes: [
     adapter(Drawings, drawings),
+    adapter(Hands, hands),
+    ...views(),
     followMoves,
     command(NewDrawing, via(Drawings, "create"), {
       args: ({ file, steps = [] }) => [file, steps],

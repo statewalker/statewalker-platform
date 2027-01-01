@@ -47,7 +47,8 @@
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "client"
   ],
   "scripts": {
     "build": "tsdown",
@@ -61,19 +62,23 @@
   },
   "dependencies": {
     "@chenglou/pretext": "catalog:",
+    "@fontsource-variable/geist": "catalog:",
     "@maplibre/vt-pbf": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:",
     "clipper2-ts": "catalog:",
     "fractional-indexing": "catalog:",
     "lineclip": "catalog:",
+    "maplibre-gl": "catalog:",
     "perfect-arrows": "catalog:",
     "rbush": "catalog:",
     "simplify-js": "catalog:"
   },
   "devDependencies": {
-    "@fontsource-variable/geist": "catalog:",
     "@mapbox/vector-tile": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
@@ -81,11 +86,17 @@
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
     "@types/rbush": "catalog:",
+    "@types/react": "catalog:",
+    "jsdom": "catalog:",
     "pbf": "catalog:",
+    "react": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers"
   },
   "sideEffects": false
 }

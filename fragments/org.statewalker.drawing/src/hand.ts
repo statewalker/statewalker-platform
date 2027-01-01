@@ -35,6 +35,8 @@ export interface Taken {
   lifted?: Lifted & { nodes: readonly Node[] };
   /** The one of several selected that alone is, when the hand lets go without having moved. */
   only?: string;
+  /** What was taken is not in the group gone into: it is out of it. */
+  out?: true;
 }
 /** The hand lets go at `at`. */
 export interface Drop {
@@ -95,12 +97,14 @@ export function press(scene: Scene, dealt: Dealt, { keys, inGroup, handle, ...on
   };
   if (handle) return { ids, ...lifted(ids) };
   const hit = pick(scene, dealt, on.at, 4 / on.zoom);
-  if (!hit) return { ids: keys.shift ? ids : [] };
+  if (!hit) return { ids: keys.shift ? ids : [], out: true };
+  const inside = Array.from(scene.chain(scene.get(hit.parent))).some((n) => n.id === inGroup);
+  const out = inGroup !== undefined && !inside && { out: true as const };
   const { id } = taken(scene, hit, inGroup);
   const had = ids.includes(id);
-  if (had && keys.shift) return { ids: ids.filter((i) => i !== id) };
+  if (had && keys.shift) return { ids: ids.filter((i) => i !== id), ...out };
   const now = had ? ids : keys.shift ? [...ids, id] : [id];
-  return { ids: now, ...lifted(now), ...(had && now.length > 1 && { only: id }) };
+  return { ids: now, ...out, ...lifted(now), ...(had && now.length > 1 && { only: id }) };
 }
 
 /** What can be reached with other keys held. */
@@ -191,4 +195,12 @@ export function partsIn(scene: Scene): { parts: Part[]; more: boolean } {
   };
   const parts = those(null);
   return { parts, more: left < 0 };
+}
+
+/** What a page shows of a drawing beside its tiles. */
+export interface Look {
+  rev: number;
+  selected: Selected;
+  /** The layers and what is in them. */
+  list?: ReturnType<typeof partsIn>;
 }

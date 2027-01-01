@@ -62,11 +62,11 @@ function edited(
   ctx: Ctx,
   file: string,
   steps: readonly Step[],
-): { changed: number; ids: string[][] } | NotMade {
+): { changed: number; ids: string[][]; rev: number } | NotMade {
   try {
     const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
     if (answer.changed) tell(ctx, file, answer);
-    return { changed: answer.changed, ids };
+    return { changed: answer.changed, ids, rev: answer.rev };
   } catch (e) {
     if (!(e instanceof WrongStep)) throw e;
     return failed(e.why.code, { step: e.step, ...e.why.data }) as NotMade & Failed<string, unknown>;
@@ -173,12 +173,12 @@ const methods = {
   reach: (ctx, grab: Grab, keys: Keys) => storeOf(ctx).reach(grab, keys),
   /** What the hand made is one change; `ids` are those it is about now. */
   drop(ctx, file: string, drop: Drop) {
-    const steps = storeOf(ctx).dropped(drop);
-    if (!steps.length) return { changed: 0, ids: [] as string[][] };
+    const store = storeOf(ctx);
+    const steps = store.dropped(drop);
+    if (!steps.length) return { changed: 0, ids: [] as string[][], rev: store.rev };
     return edited(ctx, file, steps);
   },
-  selected: (ctx, ids: readonly string[]) => storeOf(ctx).selected(ids),
-  parts: (ctx) => storeOf(ctx).parts(),
+  look: (ctx, ids: readonly string[], rev?: number) => storeOf(ctx).look(ids, rev),
   within: (ctx, box: Box, inGroup?: string) => storeOf(ctx).within(box, inGroup),
   enter: (ctx, id: string, at: Point, zoom: number) => storeOf(ctx).enter(id, at, zoom),
   tile: (ctx, tile: Tile): Promise<Uint8Array> => storeOf(ctx).tile(tile),

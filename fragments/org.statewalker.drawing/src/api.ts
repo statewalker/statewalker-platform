@@ -22,6 +22,8 @@ export const MAX_ROWS = 1000;
 export const ROWS = 200;
 /** What a drawing's tiles are asked under: `tiles/<key>/<z>/<x>/<y>`. */
 export const TILES = "tiles";
+/** The component that draws them. */
+export const VECTOR_MAP = "VectorMap";
 
 // ---- what an object is -----------------------------------------------------------------------
 

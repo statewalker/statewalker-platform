@@ -31,7 +31,7 @@ import {
   type TakenBack,
   TILES,
 } from "./api.js";
-import type { Drop, Lifted, Part, Press, Selected, Taken } from "./hand.js";
+import type { Drop, Lifted, Look, Press, Taken } from "./hand.js";
 import { HEAD } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
@@ -62,6 +62,7 @@ async function stampOf({ files, path }: Content) {
   return { stamp: `${stats.lastModified}-${stats.size}`, size: stats.size };
 }
 
+type Dropped = Edited & { rev: number };
 /** What the fragment's own views ask for besides: a hand on the drawing (src/hand.ts). */
 export interface HandsApi {
   press(
@@ -69,9 +70,10 @@ export interface HandsApi {
     on: Press,
   ): Promise<(Omit<Taken, "lifted"> & { lifted?: Lifted }) | NotOpened>;
   reach(file: string, grab: Grab, keys: Keys): Promise<{ reach?: Reach } | NotOpened>;
-  drop(file: string, drop: Drop): Promise<Edited | NotOpened | NotMade>;
-  selected(file: string, ids: readonly string[]): Promise<Selected | NotOpened>;
-  parts(file: string): Promise<{ parts: Part[]; more: boolean } | NotOpened>;
+  /** `rev`: the change it is, which the tiles have to show before the page forgets what it drew. */
+  drop(file: string, drop: Drop): Promise<Dropped | NotOpened | NotMade>;
+  /** What is selected of `ids`, and the list of all when it is another than at `rev`. */
+  look(file: string, ids: readonly string[], rev?: number): Promise<Look | NotOpened>;
   within(file: string, box: Box, inGroup?: string): Promise<{ ids: string[] } | NotOpened>;
   /** Goes into group `id` at a place: what is taken there then. */
   enter(file: string, id: string, at: Point, zoom: number): Promise<{ id?: string } | NotOpened>;
@@ -148,14 +150,13 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
         return reach ? { reach } : {};
       }),
     drop: (file, drop) =>
-      writable<Edited, NotMade>(file, async (drawing) => {
+      writable<Dropped, NotMade>(file, async (drawing) => {
         const answer = await drawing.drop(file, drop);
         return isFailed(answer)
           ? (answer as NotMade)
-          : { file, ...(answer as Omit<Edited, "file">) };
+          : { file, ...(answer as Omit<Dropped, "file">) };
       }),
-    selected: (file, ids) => readable(file, ({ drawing }) => drawing.selected(ids)),
-    parts: (file) => readable(file, ({ drawing }) => drawing.parts()),
+    look: (file, ids, rev) => readable(file, ({ drawing }) => drawing.look(ids, rev)),
     within: (file, box, inGroup) =>
       readable(file, async ({ drawing }) => ({ ids: await drawing.within(box, inGroup) })),
     enter: (file, group, at, zoom) =>
