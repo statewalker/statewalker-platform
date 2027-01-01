@@ -77,6 +77,7 @@
   "menus.system.explorer/context.system.files/download": "Herunterladen",
   "explorer.allProjects": "Alle Ordner",
   "explorer.titleAt": "Explorer: {folder}",
+  "explorer.loading": "Wird geladen…",
   "explorer.empty": "Hier ist nichts",
   "explorer.treeMode": "Baum",
   "explorer.listMode": "Liste",
