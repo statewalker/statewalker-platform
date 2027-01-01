@@ -4,9 +4,9 @@
 
 import { EndType, FillRule, inflatePaths, JoinType, union } from "clipper2-ts";
 import simplify from "simplify-js";
-import { boundsOf, kindOf, type Lines } from "./kinds.js";
+import { boundsOf, kindOf, type Lines, lookOf } from "./kinds.js";
 import { FAMILY, widthOf } from "./letters.js";
-import { at, type Box, type Matrix, type Point } from "./matrix.js";
+import { at, type Box, joined, type Matrix, type Point } from "./matrix.js";
 import { flat, inside, type Op } from "./outline.js";
 import type { Node, Scene } from "./scene.js";
 
@@ -49,6 +49,11 @@ const filled = (n: Node) => painted(n.style?.fill) && !kindOf(n).open;
 
 /** The first and the last turn that a node is drawn in, without working out its outline. */
 export function turnsOf(n: Node, scene: Scene): [first: number, last: number] {
+  const parts = lookOf(n);
+  if (parts) {
+    const turns = parts.map((part) => turnsOf(part, scene));
+    return [Math.min(3, ...turns.map(([a]) => a)), Math.max(0, ...turns.map(([, b]) => b))];
+  }
   if (kindOf(n).text) return [TURN.t, TURN.t];
   if (kindOf(n).ink) return [TURN.f, TURN.f];
   const line = lined(n) ? TURN[straight(scene.world(n)) ? "l" : "g"] : 0;
@@ -150,6 +155,8 @@ export function opacityOf(n: Node, scene: Scene): number {
 
 /** The parts of `n` for a screen where a unit is `k` pixels. */
 export function partsOf(n: Node, scene: Scene, k: number): Part[] {
+  const its = lookOf(n);
+  if (its) return its.flatMap((part) => partsOf(part, scene, k));
   const kind = kindOf(n);
   const m = scene.world(n);
   const o = opacityOf(n, scene);
@@ -229,6 +236,11 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
 
 /** The box of all that is drawn of `n`: its line and its head too. */
 export function drawnBox(n: Node, scene: Scene): Box | undefined {
+  const parts = lookOf(n);
+  if (parts) {
+    const boxes = parts.map((part) => drawnBox(part, scene)).filter((b) => b !== undefined);
+    return boxes.length ? joined(boxes) : undefined;
+  }
   const m = scene.world(n);
   const box = boundsOf(n, scene, m);
   if (!box) return undefined;

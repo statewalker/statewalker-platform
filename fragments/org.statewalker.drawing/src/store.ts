@@ -4,7 +4,7 @@
 
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
+import { type Completed, MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
 import {
   type Drop,
   dropped,
@@ -21,9 +21,9 @@ import {
 import { batches, Kept, type Sql, type Wronged } from "./kept.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
-import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
+import { FRAME, type Frame, lineOf, nodeOf, type Read, written } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
-import { boundsOf } from "./model/kinds.js";
+import { boundsOf, KINDS } from "./model/kinds.js";
 import { type Box, joined, type Point } from "./model/matrix.js";
 import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
@@ -55,7 +55,22 @@ export interface Answer {
   rev: number;
   slots: number;
   tiles: string[];
+  /** Objects of other fragments' kinds that changed or are gone: those fragments are to be asked
+   * what became of them (`complete`). */
+  others?: Touched[];
 }
+export interface Touched {
+  id: string;
+  kind: string;
+}
+const touched = ({ id, kind }: Node): Touched => ({ id, kind });
+const isOther = (node: Node | undefined): node is Node =>
+  !!node && !Object.hasOwn(KINDS, node.kind);
+const othersIn = (changes: readonly Change[]): Touched[] =>
+  changes.flatMap(({ id, before, after }) => {
+    const other = [after, before].find(isOther);
+    return other ? [{ id, kind: other.kind }] : [];
+  });
 
 interface Row extends Record<string, unknown> {
   id: string;
@@ -72,6 +87,9 @@ export class Store {
   #dealt: Dealt;
   readonly #kept: Kept;
   readonly #sql: Sql;
+  #kinds: ReadonlySet<string> = new Set();
+  /** Those of other fragments that the file brought, until they are worked out. */
+  unasked: Touched[] = [];
 
   constructor(readonly ctx: Pick<Ctx, "storage" | "state">) {
     this.#sql = (query, ...values) => ctx.storage.sql.exec(query, ...values).toArray();
@@ -82,6 +100,7 @@ export class Store {
     ])
       this.#sql(`CREATE TABLE IF NOT EXISTS ${table}`);
     this.#scene = this.#load();
+    this.unasked = [...this.#scene.nodes.values()].filter(isOther).map(touched);
     this.#dealt = deal(this.#scene);
     this.#kept = new Kept(this.#sql);
   }
@@ -89,6 +108,41 @@ export class Store {
   #load(): Scene {
     const rows = this.#sql("SELECT text FROM objects WHERE text IS NOT NULL");
     return new Scene(rows.map(({ text }) => nodeOf(text as string)));
+  }
+  /** The kinds that other fragments add here. */
+  set kinds(kinds: readonly string[]) {
+    this.#kinds = new Set(kinds);
+    this.#scene.others = this.#kinds;
+  }
+  /** All objects of those kinds. */
+  get others(): Node[] {
+    return this.#kinds.size
+      ? [...this.#scene.nodes.values()].filter((n) => this.#kinds.has(n.kind))
+      : [];
+  }
+  /** What other fragments say that their objects are now. Of `who`'s last change it is a part. */
+  complete(done: readonly Completed[], who?: string): Answer {
+    this.unasked = [];
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const changes = this.#scene.change(() => {
+      for (const { id, ...now } of done) {
+        const node = this.#scene.get(id);
+        if (!isOther(node)) continue;
+        const next = { ...node, ...now };
+        if (!same(next, node)) this.#scene.put(next);
+      }
+    });
+    if (!changes.length) return this.#answer(0, []);
+    const lines = this.#record(changes);
+    const [step] =
+      who === undefined
+        ? []
+        : this.#sql(
+            "SELECT n FROM steps WHERE who = ? AND undone = 0 ORDER BY n DESC LIMIT 1",
+            who,
+          );
+    if (step) this.#add(step.n as number, changes, lines);
+    return this.#now(changes.length);
   }
   get rev(): number {
     return this.ctx.state.get("rev");
@@ -146,7 +200,10 @@ export class Store {
     state.put("frame", frame);
     state.put("stamp", stamp);
     if (!changed) return this.#answer(0, []);
-    return this.#now(changed, new Scene(scene.values()));
+    const next = new Scene(scene.values());
+    next.others = this.#kinds;
+    this.unasked = [...scene.values()].filter(isOther).map(touched);
+    return this.#now(changed, next);
   }
 
   /** The file's text with all that changed here, and until which change that is. */
@@ -187,7 +244,8 @@ export class Store {
     });
     const lines = this.#record(changes);
     if (changes.length) this.#remember(who, changes, lines);
-    return { ids, answer: changes.length ? this.#now(changes.length) : this.#answer(0, []) };
+    if (!changes.length) return { ids, answer: this.#answer(0, []) };
+    return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
   }
 
   /** Takes back the last change of `who` that is still there, or makes the last one again. */
@@ -214,7 +272,7 @@ export class Store {
       if (!changes.length) continue;
       this.#record(changes, new Map(rows.map((r) => [r.id as string, r.line as number])));
       const ids = changes.filter((c) => c.after).map((c) => c.id);
-      return { ids, answer: this.#now(changes.length) };
+      return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
     }
   }
 
@@ -239,7 +297,7 @@ export class Store {
       const line = was?.line ?? places.get(id) ?? ++last;
       lines.set(id, line);
       const filed = was?.filed ?? null;
-      if (after) rows.push({ id, line, text: JSON.stringify(after), filed });
+      if (after) rows.push({ id, line, text: lineOf(after), filed });
       else if (filed !== null) rows.push({ id, line, text: null, filed });
       else gone.push(id);
     }
@@ -261,6 +319,17 @@ export class Store {
     forget("who = ? AND undone = 1", who);
     const [{ n } = { n: 1 }] = this.#sql("SELECT coalesce(max(n), 0) + 1 AS n FROM steps");
     this.#sql("INSERT INTO steps VALUES (?, ?, 0)", n, who);
+    this.#add(n as number, changes, lines);
+    forget(
+      "who = ? AND n <= (SELECT n FROM steps WHERE who = ? ORDER BY n DESC LIMIT 1 OFFSET ?)",
+      who,
+      who,
+      MAX_UNDO,
+    );
+  }
+
+  /** Step `n` is about `changes` too: what it found before it stays. */
+  #add(n: number, changes: readonly Change[], lines: ReadonlyMap<string, number>): void {
     const rows = changes.map(({ id, before, after }) => [
       id,
       lines.get(id),
@@ -269,16 +338,11 @@ export class Store {
     ]);
     for (const batch of batches(rows))
       this.#sql(
-        `INSERT INTO changes SELECT ?, value->>0, value->>1, value->>2, value->>3 FROM json_each(?)`,
+        `INSERT INTO changes SELECT ?, value->>0, value->>1, value->>2, value->>3 FROM json_each(?)
+         WHERE true ON CONFLICT (step, id) DO UPDATE SET after = excluded.after`,
         n,
         batch,
       );
-    forget(
-      "who = ? AND n <= (SELECT n FROM steps WHERE who = ? ORDER BY n DESC LIMIT 1 OFFSET ?)",
-      who,
-      who,
-      MAX_UNDO,
-    );
   }
 
   /** The scene changed: deals it anew, and forgets the tiles that showed what differs. */

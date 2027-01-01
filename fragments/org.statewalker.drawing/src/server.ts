@@ -16,6 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
 import {
+  type Completed,
   DrawingChanged,
   hasShapes,
   type NotMade,
@@ -32,7 +33,7 @@ import type { Box, Point } from "./model/matrix.js";
 import { isTile, type Tile } from "./model/tiles.js";
 import { Unread as NoGeoJson } from "./shapes/geojson.js";
 import { Shapes } from "./shapes/store.js";
-import { type Answer, type Ctx, Store, state, WrongStep } from "./store.js";
+import { type Answer, type Ctx, Store, state, type Touched, WrongStep } from "./store.js";
 
 /** Each instance's drawing, while it is awake. */
 const stores = new WeakMap<object, Store | Shapes>();
@@ -86,16 +87,30 @@ const whoOf = ({ envelope: { principal = "", agent } }: Ctx) =>
 
 const tell = (ctx: Ctx, file: string, { rev, slots, tiles }: Answer) =>
   ctx.emit(changed(DrawingChanged, { file, rev, slots, tiles }));
+/** The tiles of a change that is told of once other fragments said what became of their objects. */
+const untold = new WeakMap<object, string[]>();
+const told = (ctx: Ctx, file: string, answer: Answer): { others?: Touched[] } => {
+  const { others } = answer;
+  if (!others?.length) {
+    tell(ctx, file, answer);
+    return {};
+  }
+  untold.set(ctx.state, answer.tiles);
+  return { others };
+};
 
 function edited(
   ctx: Ctx,
   file: string,
   steps: readonly Step[],
-): { changed: number; ids: string[][] } | NotMade {
+): { changed: number; ids: string[][]; others?: Touched[] } | NotMade {
   return asked(() => {
     const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
-    if (answer.changed) tell(ctx, file, answer);
-    return { changed: answer.changed, ids };
+    return {
+      changed: answer.changed,
+      ids,
+      ...(answer.changed && told(ctx, file, answer)),
+    };
   });
 }
 /** What `work` answers, or why it can't. */
@@ -203,16 +218,30 @@ const methods = {
 
   // ---- a drawing's ------------------------------------------------------------------------------
   /** Undefined when the file is another than the one it knows: it is to be given (`take`). */
-  at(ctx, stamp: string) {
+  at(ctx, stamp: string, kinds: readonly string[] = []) {
     if (ctx.state.get("stamp") !== stamp) return undefined;
     const store = storeOf(ctx);
+    if (store instanceof Store) store.kinds = kinds;
+    const unasked = (store instanceof Store && kinds.length && store.unasked) || [];
     const { slots, box, rev, recent } = store;
     const { problem } = store instanceof Shapes ? store : {};
     return {
       ...{ slots, rev, recent: [...recent] },
       ...(box && { box }),
       ...(problem && { problem }),
+      ...(unasked.length && { unasked }),
     };
+  },
+  /** All objects of the kinds that other fragments add. */
+  others: (ctx) => drawingOf(ctx).others,
+  /** What those fragments say that their objects are now, and the change that this is. */
+  complete(ctx, file: string, done: readonly Completed[], own: boolean): { rev: number } {
+    const answer = drawingOf(ctx).complete(done, own ? whoOf(ctx) : undefined);
+    const before = untold.get(ctx.state);
+    untold.delete(ctx.state);
+    if (before || answer.changed)
+      tell(ctx, file, { ...answer, tiles: [...new Set([...(before ?? []), ...answer.tiles])] });
+    return { rev: answer.rev };
   },
   take(ctx, file: string, text: string, stamp: string) {
     let its: ReturnType<typeof read>;
@@ -261,8 +290,11 @@ const methods = {
   edit: (ctx, file: string, steps: readonly Step[]) => edited(ctx, file, steps),
   undo(ctx, file: string, again = false) {
     const { ids, answer } = storeOf(ctx).undo(whoOf(ctx), again);
-    if (answer.changed) tell(ctx, file, answer);
-    return { changed: answer.changed, ids };
+    return {
+      changed: answer.changed,
+      ids,
+      ...(answer.changed && told(ctx, file, answer)),
+    };
   },
   press(ctx, on: Press): Omit<Taken, "lifted"> & { lifted?: Lifted } {
     const { lifted, ...its } = storeOf(ctx).press(on);

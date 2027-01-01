@@ -29,9 +29,12 @@ import { type TextProps, Typing } from "./typing.js";
 /** What is made with the pointer, and how it looks then. */
 export const MAKERS = ["ink", "marker", "rectangle", "ellipse", "arrow", "path", "text"] as const;
 export type Maker = (typeof MAKERS)[number];
+/** A kind that another fragment adds, made from one place to another. */
+type Other = `other:${string}`;
+const otherOf = (tool: Tool) => (tool.startsWith("other:") ? tool.slice(6) : undefined);
 /** What the pointer does: it takes and moves objects, it moves the view, it takes ink away, or it
  * makes something. */
-export type Tool = "select" | "hand" | "eraser" | Maker;
+export type Tool = "select" | "hand" | "eraser" | Maker | Other;
 const isMaker = (tool: Tool): tool is Maker => (MAKERS as readonly string[]).includes(tool);
 /** A pen and a highlighter write, and go on writing. */
 const writes = (tool: Tool): tool is "ink" | "marker" => tool === "ink" || tool === "marker";
@@ -98,6 +101,8 @@ interface Drag {
   empty?: boolean;
   /** What is being made. */
   makes?: Maker;
+  /** And when another fragment says what it is: nothing of it is known before it is made. */
+  other?: string;
   over?: boolean;
 }
 
@@ -281,13 +286,19 @@ export class Canvas {
     }
     if (this.#wet) this.#inks.draw();
     this.#wet = false;
+    if (drag?.other && drag.at && !drag.over) this.#drawLine(drag, drag.at);
     const { width, height } = this.#size;
     const { x, y, zoom } = this.camera;
     const preview = (drag?.at && drag.preview) || this.#dropped;
     const selected = this.options.hand()?.selected;
     const m: Matrix = [zoom, 0, 0, zoom, width / 2 - x * zoom, height / 2 - y * zoom];
     this.#typing?.place(m);
-    const makes = isMaker(this.tool) || this.tool === "eraser" || !!drag?.makes || !!this.#typing;
+    const makes =
+      isMaker(this.tool) ||
+      !!otherOf(this.tool) ||
+      this.tool === "eraser" ||
+      !!drag?.makes ||
+      !!this.#typing;
     const grips = this.#grips(preview);
     const ends = preview ? preview.ends : selected?.ends;
     // a point of a file of shapes is as large however near it is
@@ -310,7 +321,9 @@ export class Canvas {
       handles: !!selected?.ids.length && !selected.locked && !point && this.tool === "select",
       reach: coarse() ? 28 : 13,
       ...(drag?.at && preview && { lines: preview.lines, says: preview.says }),
-      ...(drag?.empty && drag.at && { marquee: [drag.start, this.#onScreen(drag.at)] }),
+      ...(drag?.empty &&
+        !drag.other &&
+        drag.at && { marquee: [drag.start, this.#onScreen(drag.at)] }),
     });
   }
   #onScreen({ x, y }: Point): Point {
@@ -366,7 +379,7 @@ export class Canvas {
     this.options.svg.style.cursor =
       this.tool === "hand" || this.#space
         ? "grab"
-        : isMaker(this.tool) || this.tool === "eraser"
+        : isMaker(this.tool) || otherOf(this.tool) || this.tool === "eraser"
           ? "crosshair"
           : "";
   }
@@ -433,6 +446,7 @@ export class Canvas {
     { handle, touch }: { handle?: string | undefined; touch?: boolean } = {},
   ): void {
     const makes = isMaker(this.tool) ? this.tool : undefined;
+    const other = otherOf(this.tool);
     const spot = /^(?:point|in|out):(\d+):(\d+)$/.exec(handle ?? "");
     if (this.#open) this.#open.spot = spot ? [Number(spot[1]), Number(spot[2])] : undefined;
     const n = ++this.#n;
@@ -445,9 +459,10 @@ export class Canvas {
       ...{ n, pointer, from, start, keys },
       ...(makes && { makes }),
       // a text's column is a box drawn here
-      ...(makes === "text" && { empty: true }),
+      ...((makes === "text" || other) && { empty: true }),
+      ...(other && { other }),
       asked:
-        makes === "text"
+        makes === "text" || other
           ? Promise.resolve()
           : this.options.run("press", { n, on }).then(async (taken) => {
               if (taken) await this.#lifted(drag);
@@ -671,6 +686,21 @@ export class Canvas {
         at = { x: from.x + CLICKED.x / zoom, y: from.y + CLICKED.y / zoom };
       }
     }
+    if (drag.other) {
+      if (this.#drag === drag) this.#drag = undefined;
+      const line = at && this.#lineOf(drag, at);
+      // who draws walls goes on: Escape takes the tool away
+      if (line) {
+        const { from, to } = line;
+        const [x, y] = [from.x, from.y];
+        const props = { from: { x: 0, y: 0 }, to: { x: to.x - x, y: to.y - y } };
+        const step = { do: "create", kind: drag.other, x, y, props };
+        await this.#made("edit", { steps: [step], take: true });
+      }
+      this.options.changed();
+      this.draw();
+      return;
+    }
     if (makes === "text") {
       if (this.#drag === drag) this.#drag = undefined;
       const wide = at ? Math.abs(at.x - from.x) : 0;
@@ -729,6 +759,18 @@ export class Canvas {
   /** As many digits as are seen. */
   #short(v: number): number {
     return Number(v.toFixed(Math.max(0, Math.ceil(1 + Math.log10(this.camera.zoom)))));
+  }
+
+  /** From where to where a hand goes that makes one of another fragment; Shift keeps it straight. */
+  #lineOf({ from, keys }: Drag, at: Point): { from: Point; to: Point } {
+    const to = keys.shift ? straightened(from, at) : at;
+    const short = ({ x, y }: Point) => ({ x: this.#short(x), y: this.#short(y) });
+    return { from: short(from), to: short(to) };
+  }
+  #drawLine(drag: Drag, at: Point): void {
+    const { from, to } = this.#lineOf(drag, at);
+    const style = { stroke: "#2563eb", width: 2 / this.camera.zoom };
+    this.#drawn({ kind: "path", m: SAME, style, props: { pieces: [{ points: [from, to] }] } });
   }
 
   // ── a path, point by point ──────────────────────────────────────────────────────────────────
@@ -884,7 +926,7 @@ export class Canvas {
     this.#drag = undefined;
     drag.over = true;
     void drag.asked.then(() => this.options.run("drop", { n: drag.n }));
-    if (drag.preview) void this.options.board.settle();
+    if (drag.preview || drag.other) void this.options.board.settle();
     this.options.changed();
     this.draw();
   }
@@ -931,7 +973,7 @@ export class Canvas {
       ArrowDown: [0, by],
     }[e.key];
     const ctrl = e.ctrlKey || e.metaKey;
-    const makes = isMaker(this.tool) && !!own && !ctrl;
+    const makes = (isMaker(this.tool) || !!otherOf(this.tool)) && !!own && !ctrl;
     if (e.key === " ") this.#spaced(true);
     else if (makes && (step || e.key === "Enter")) this.#byKey(step, keysOf(e));
     else if (e.key === "Backspace" && this.#pen) {

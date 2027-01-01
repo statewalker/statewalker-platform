@@ -81,10 +81,12 @@ const boundsOfAll = (scene: Scene, nodes: readonly Node[]): Box | undefined => {
 };
 
 /** `props` as its kind takes them. */
-function checked(kind: string, props: unknown): void {
+function checked(scene: Scene, kind: string, props: unknown): void {
   const its = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
-  if (!its) throw wrong(`no kind "${kind}": ${Object.keys(KINDS).join(", ")}`);
-  const [problem] = validate(its.props as Schema, props);
+  if (!its && !scene.others.has(kind))
+    throw wrong(`no kind "${kind}": ${[...Object.keys(KINDS), ...scene.others].join(", ")}`);
+  // the runtime half has checked those of another fragment (src/others.ts)
+  const [problem] = its ? validate(its.props as Schema, props) : [];
   if (problem) throw wrong(`${kind} props: ${problem.message}`);
   if (JSON.stringify(props).length > MAX_OBJECT) throw wrong("the object is too long");
 }
@@ -119,7 +121,7 @@ type Run<D extends Step["do"]> = (scene: Scene, step: Extract<Step, { do: D }>) 
 const RUNS: { [D in Step["do"]]: Run<D> } = {
   create(scene, { id = newId(), kind, x = 0, y = 0, m, parent = null, name, style, props = {} }) {
     if (scene.get(id)) throw wrong(`"${id}" is there already`);
-    checked(kind, props);
+    checked(scene, kind, props);
     holder(scene, parent);
     for (const followed of kindOf({ kind, props } as Node).follows?.({ props } as Node) ?? [])
       nodeOf(scene, followed);
@@ -209,7 +211,7 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
       const next = { ...node, ...(props && { props: { ...node.props, ...props } }) };
       if (props) {
         if (scene.is("locked", scene.get(id))) throw wrong(`"${id}" is locked`);
-        checked(node.kind, next.props);
+        checked(scene, node.kind, next.props);
       }
       const [called, hide, lock] = [
         name === undefined ? was : name,

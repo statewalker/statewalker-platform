@@ -1,7 +1,7 @@
 // What of a drawing is at a place, and what a hand takes there.
 
 import { type Ink, wayOf } from "./ink.js";
-import { boundsOf, kindOf, ownBox } from "./kinds.js";
+import { boundsOf, kindOf, lookOf, ownBox } from "./kinds.js";
 import { at, type Box, inverse, joined, type Matrix, type Point, SAME } from "./matrix.js";
 import { flat, inside } from "./outline.js";
 import type { Node, Scene } from "./scene.js";
@@ -23,6 +23,8 @@ function away(rings: readonly Point[][], p: Point): number {
 
 /** Whether `p` is on `n`, or nearer to it than `slack`. */
 export function isOn(n: Node, scene: Scene, p: Point, slack: number): boolean {
+  const parts = lookOf(n);
+  if (parts) return parts.some((part) => isOn(part, scene, p, slack));
   const kind = kindOf(n);
   const m = scene.world(n);
   const own = at(inverse(m), p.x, p.y);

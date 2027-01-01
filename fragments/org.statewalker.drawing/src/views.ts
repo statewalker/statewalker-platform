@@ -51,6 +51,7 @@ import { LAYERS, type SlotLayer } from "./layers.js";
 import type { Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
 import { DEEPEST } from "./model/tiles.js";
+import { type NamedKind, namesOf } from "./others.js";
 
 const { adapter } = declare(ID);
 const Drawing = adapter<View<ViewRef>>("editor");
@@ -76,6 +77,8 @@ export interface EditorModel {
   locked: boolean;
   /** It is a file of very many shapes: it has no groups, no order to change and no words. */
   shapes: boolean;
+  /** The kinds of objects that other fragments add, in the reader's language. */
+  kinds: readonly NamedKind[];
   /** Why there is no drawing. */
   problem: string;
   /** Where the tiles are: `fragment://<fragment>/<path>` is asked from the fragment's routes as the
@@ -136,6 +139,7 @@ const shownBy = (type: string, component: string) =>
       "labels",
       "locked",
       "shapes",
+      "kinds",
       "problem",
       "tiles",
       "picture",
@@ -162,6 +166,7 @@ const shownBy = (type: string, component: string) =>
         labels: Object.fromEntries(labels),
         locked: resource.mount.require(ProjectFiles).readOnly,
         shapes: hasShapes(uri),
+        kinds: hasShapes(uri) ? [] : await namesOf(ctx.workspace),
         problem: await problemOf(ctx, opened),
         layers: LAYERS,
         slots: 0,

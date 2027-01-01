@@ -49,7 +49,8 @@ const Told = command("told", {
   output: s.array(s.string()),
 });
 
-export async function application(data = "") {
+/** `more`: fragments beside ours. */
+export async function application(data = "", more: ReturnType<typeof defineFragment>[] = []) {
   let told: string[] = [];
   const probe = defineFragment({
     id: PROBE,
@@ -84,6 +85,7 @@ export async function application(data = "") {
       withServer(drawing, server),
       texts,
       probe,
+      ...more,
     ],
     { owner: "alice", ...(data ? { data } : {}) },
   );

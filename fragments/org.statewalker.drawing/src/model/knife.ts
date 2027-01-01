@@ -14,6 +14,7 @@ export const spots = new WeakSet<object>();
 
 /** Whether it is an area that can be cut: no word, no line, and nothing that holds others. */
 export function isArea(node: Node): boolean {
+  if (node.drawn) return false;
   const kind = kindOf(node);
   if (kind.text || kind.open || kind.ink || kind.holds) return false;
   return node.kind !== "path" || node.props.pieces.every((p: { closed?: boolean }) => p.closed);

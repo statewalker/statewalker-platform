@@ -11,6 +11,7 @@ import type { Step } from "../src/api.js";
 import type { Part, Selected } from "../src/hand.js";
 import type { Label } from "../src/labels.js";
 import { newId, type Style } from "../src/model/scene.js";
+import type { NamedKind } from "../src/others.js";
 import type { HandModel } from "../src/views.js";
 import { MAKERS, type Tool } from "./canvas.js";
 import type { TextProps } from "./typing.js";
@@ -24,6 +25,8 @@ export interface Offered {
   reading: boolean;
   /** It is a file of very many shapes: areas, lines and points, side by side. */
   shapes: boolean;
+  /** The kinds that other fragments add. */
+  kinds: readonly NamedKind[];
   tool: Tool;
   zoom: number;
   run(action: string, context?: object): void;
@@ -52,7 +55,8 @@ const KINDS: Record<string, Label> = {
   group: "group",
   layer: "layer",
 };
-const kindName = (t: Translate, kind: string) => t(KINDS[kind] ?? "shape");
+const kindName = ({ t, kinds }: Offered, kind: string) =>
+  kinds.find((k) => k.kind === kind)?.title ?? t(KINDS[kind] ?? "shape");
 
 /** What may be changed of what is selected. */
 const own = ({ hand, reading }: Offered): Selected | undefined => {
@@ -73,6 +77,9 @@ const cuts = ({ shapes }: Offered, selected: Selected | undefined): boolean => {
 
 /** Something is made with the tool in the hand. */
 const makes = ({ tool }: Offered) => (MAKERS as readonly string[]).includes(tool);
+/** One of other fragments looks as they say, and its colours are theirs. */
+const others = ({ kinds }: Offered, one: Selected["one"]) =>
+  kinds.some(({ kind }) => kind === one?.kind);
 
 function colour(o: Offered, name: "fill" | "stroke"): EditorTool {
   const selected = makes(o) ? undefined : own(o);
@@ -169,11 +176,9 @@ export function toolsOf(o: Offered): EditorTool[] {
   if (o.reading || !o.hand) return [zoom];
   const selected = own(o);
   const ids = selected?.ids ?? [];
-  const inHand = (id: Tool, icon: string, key: string): EditorTool => ({
-    id,
-    label: t(id),
-    icon,
-    key,
+  const inHand = (id: Tool, icon: string, key?: string, label = t(id as Label)): EditorTool => ({
+    ...{ id, label, icon },
+    ...(key && { key }),
     inHand: true,
     pressed: o.tool === id,
     run: () => o.take(id),
@@ -219,6 +224,9 @@ export function toolsOf(o: Offered): EditorTool[] {
     inHand("ellipse", "circle", "E"),
     ...(o.shapes ? [] : [inHand("arrow", "move-up-right", "A")]),
     inHand("path", "pen-tool", "P"),
+    ...o.kinds.flatMap(({ kind, title, icon }) =>
+      icon ? [inHand(`other:${kind}`, icon, undefined, title)] : [],
+    ),
     ...(o.shapes
       ? []
       : [
@@ -229,7 +237,7 @@ export function toolsOf(o: Offered): EditorTool[] {
         ]),
     ...(o.tool === "ink" || o.tool === "marker"
       ? [colour(o, "stroke"), thick(o)]
-      : selected?.one?.holds
+      : selected?.one?.holds || (selected && others(o, selected.one))
         ? []
         : selected?.one?.kind === "ink"
           ? [colour(o, "stroke")]
@@ -272,12 +280,12 @@ export function toolsOf(o: Offered): EditorTool[] {
 }
 
 export function outlineOf(o: Offered): DocumentOutline | undefined {
-  const { t, hand, reading, shapes } = o;
+  const { hand, reading, shapes } = o;
   if (!hand?.list) return undefined;
   const entries = (parts: readonly Part[]): OutlineEntry[] =>
     parts.map(({ id, kind, name, hidden, locked, parts }) => ({
       id,
-      label: name ?? kindName(t, kind),
+      label: name ?? kindName(o, kind),
       ...(hidden && { hidden }),
       ...(locked && { locked }),
       ...(parts && { children: entries(parts) }),
@@ -333,14 +341,14 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
   const styled = (style: Style): Step => ({ do: "style", ids, style });
   const angle = frame && (Math.atan2(frame.m[1], frame.m[0]) * 180) / Math.PI;
   return {
-    of: one ? (one.name ?? kindName(t, one.kind)) : t("shapes", { count: ids.length }),
+    of: one ? (one.name ?? kindName(o, one.kind)) : t("shapes", { count: ids.length }),
     fields: [
-      ...(one?.holds
+      ...(one?.holds || others(o, one)
         ? []
         : one?.kind === "ink"
           ? [colour(o, "stroke")]
           : [colour(o, "fill"), colour(o, "stroke")]),
-      ...(one?.holds
+      ...(one?.holds || others(o, one)
         ? []
         : one?.kind === "ink"
           ? [
@@ -373,7 +381,7 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
             })),
           ]
         : []),
-      ...(one && frame && !one.holds && !point && ids[0]
+      ...(one && frame && !one.holds && !others(o, one) && !point && ids[0]
         ? (["w", "h"] as const).map((side) =>
             field(side, "place", shown(frame.box[side]), (n) =>
               n > 0

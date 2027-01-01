@@ -44,8 +44,10 @@ import { HEAD } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
 import type { Reach } from "./model/reach.js";
+import { othersOf } from "./others.js";
 import type { server } from "./server.js";
 import { TAIL as CLOSES, HEAD as OPENS } from "./shapes/geojson.js";
+import type { Touched } from "./store.js";
 
 const MB = 1_000_000;
 /** A GeoJSON file is read in pieces of this size. */
@@ -182,6 +184,15 @@ function filed(f: AdapterLink<typeof server>) {
   const contentOf = (file: string) => workspace.resource(file).require(FileContent);
   const isDrawing = (file: string) => file.toLowerCase().endsWith(EXTENSION) || hasShapes(file);
 
+  const others = othersOf(workspace);
+  /** Asks the fragments whose objects changed what became of them: the change that this is. */
+  const completed = async (
+    drawing: Drawing,
+    file: string,
+    changed: readonly Touched[],
+    own: boolean,
+  ) => drawing.complete(file, await others.complete(await drawing.others(), changed), own);
+
   /** The drawing of `file`, as the file is now. */
   async function opened(file: string) {
     const name = nameOf(file);
@@ -198,7 +209,7 @@ function filed(f: AdapterLink<typeof server>) {
     readings.set(workspace, all);
     const done = all.get(key);
     if (done !== undefined) return failed("reading", { file: name, done });
-    let now = await drawing.at(its.stamp);
+    let now = await drawing.at(its.stamp, others.kinds);
     if (!now && hasShapes(file)) {
       const told = async () => {
         const now = await drawing.at(its.stamp);
@@ -224,16 +235,17 @@ function filed(f: AdapterLink<typeof server>) {
       now = await drawing.at(its.stamp);
     }
     if (now?.problem) return failed("unreadable", { file: name, ...now.problem });
-    if (now) return { drawing, content, key, now };
-    const text = (await content.text()) ?? "";
-    const problem = await drawing.take(file, text, its.stamp);
-    if (problem) return failed("unreadable", { file: name, ...problem });
-    return {
-      drawing,
-      content,
-      key,
-      now: (await drawing.at(its.stamp)) as Omit<Opened, "tiles" | "picture">,
-    };
+    if (!now) {
+      const text = (await content.text()) ?? "";
+      const problem = await drawing.take(file, text, its.stamp);
+      if (problem) return failed("unreadable", { file: name, ...problem });
+      now = await drawing.at(its.stamp, others.kinds);
+    }
+    if (now?.unasked) {
+      await completed(drawing, file, now.unasked, false);
+      now = await drawing.at(its.stamp, others.kinds);
+    }
+    return { drawing, content, key, now: now as Omit<Opened, "tiles" | "picture"> };
   }
   type Open = Exclude<Awaited<ReturnType<typeof opened>>, NotOpened>;
 
@@ -248,20 +260,27 @@ function filed(f: AdapterLink<typeof server>) {
   const writable = <T extends { changed: number }, F>(
     file: string,
     work: (its: Open["drawing"]) => Promise<T | F>,
+    /** What other fragments make of it is taken back with it. */
+    own = true,
   ) => {
     may(file, "write");
     return readable(file, async ({ drawing, content }) => {
-      const answer = await work(drawing);
-      if (isFailed(answer) || !(answer as T).changed) return answer;
+      const said = await work(drawing);
+      if (isFailed(said) || !(said as T).changed) return said;
+      const { others: touched, ...answer } = said as T & { others?: Touched[]; rev?: number };
+      if (touched) {
+        const { rev } = await completed(drawing, file, touched, own);
+        if (answer.rev !== undefined) Object.assign(answer, { rev });
+      }
       if (hasShapes(file)) {
         if ((await drawing.toWrite()) <= AT_ONCE) await written(file, drawing, content);
-        return answer;
+        return answer as unknown as T;
       }
       const { text, rev } = await drawing.text();
       await content.write(text);
       const its = await stampOf(content);
       if (its) await drawing.filed(rev, its.stamp);
-      return answer;
+      return answer as unknown as T;
     });
   };
 
@@ -275,7 +294,7 @@ function filed(f: AdapterLink<typeof server>) {
     });
   };
 
-  return { may, contentOf, isDrawing, readable, writable, save };
+  return { may, contentOf, isDrawing, readable, writable, save, others };
 }
 
 export function hands(f: AdapterLink<typeof server>): HandsApi {
@@ -315,18 +334,24 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
 
 export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
   const { workspace, caller } = f;
-  const { may, contentOf, isDrawing, readable, writable } = filed(f);
+  const { may, contentOf, isDrawing, readable, writable, others } = filed(f);
 
   const edit = (file: string, steps: readonly Step[]) =>
     writable<Edited, NotMade>(file, async (drawing) => {
+      const wrong = await others.check(steps, async (ids) => {
+        const listed = await drawing.list({ ids, rows: ids.length });
+        return isFailed(listed) ? [] : (listed as Listed).objects.map(({ object }) => object);
+      });
+      if (wrong) return wrong;
       const answer = await drawing.edit(file, steps);
       return isFailed(answer) ? (answer as NotMade) : { file, ...(answer as Omit<Edited, "file">) };
     });
   const back = (file: string, again: boolean) =>
-    writable<TakenBack, never>(file, async (drawing) => ({
+    writable<TakenBack, never>(
       file,
-      ...(await drawing.undo(file, again)),
-    }));
+      async (drawing) => ({ file, ...(await drawing.undo(file, again)) }),
+      false,
+    );
 
   return {
     async moved(moves) {

@@ -38,6 +38,7 @@ function editor(ids: string[], more: Partial<Offered> = {}) {
     hand: { selected: selectedOf(scene, ids), ids, list: partsIn(scene) } as HandModel,
     reading: false,
     shapes: false,
+    kinds: [],
     tool: "select",
     zoom: 1,
     run,

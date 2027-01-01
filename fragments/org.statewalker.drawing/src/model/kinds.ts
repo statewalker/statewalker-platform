@@ -1,7 +1,7 @@
 // The kinds of objects. Each says its outline as a path; who draws it, finds it or writes it as
 // another format needs nothing else.
 
-import type { Schema } from "@statewalker/core.sdk/schema";
+import { type Schema, validate } from "@statewalker/core.sdk/schema";
 import { getArrow, getBoxToBoxArrow } from "perfect-arrows";
 import {
   ArrowProps,
@@ -10,6 +10,7 @@ import {
   InkProps,
   PathProps,
   RectangleProps,
+  StyleSchema,
   TextProps,
 } from "../api.js";
 import { type Ink, inkPath } from "./ink.js";
@@ -24,6 +25,7 @@ import {
   type Matrix,
   moved,
   type Point,
+  SAME,
   times,
 } from "./matrix.js";
 import { ellipse, flat, type Op, pieces, polygon, rectangle } from "./outline.js";
@@ -223,7 +225,31 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     },
   },
 };
-/** A kind that nothing here knows: its objects stay in the file, and nothing of them is drawn. */
+/** What a kind of another fragment may be drawn with. */
+const PARTS = ["rectangle", "ellipse", "path", "text"];
+const looks = new WeakMap<object, readonly Node[]>();
+/** What an object of another fragment's kind looks like, as objects that lie in it; undefined for
+ * one of ours. What a file says of it that can't be drawn is left out. */
+export function lookOf(node: Node): readonly Node[] | undefined {
+  if (!Array.isArray(node.drawn) || Object.hasOwn(KINDS, node.kind)) return undefined;
+  let its = looks.get(node);
+  if (!its) {
+    its = node.drawn.flatMap(({ kind, m = SAME, style, props }): Node[] => {
+      const sound =
+        PARTS.includes(kind) &&
+        !validate((KINDS[kind] as Kind).props, props).length &&
+        (!style || !validate(StyleSchema, style).length) &&
+        m.length === 6 &&
+        m.every(Number.isFinite);
+      if (!sound) return [];
+      return [{ id: node.id, kind, parent: node.id, order: "", m, ...(style && { style }), props }];
+    });
+    looks.set(node, its);
+  }
+  return its;
+}
+/** A kind that nothing here knows: its objects stay in the file, and what of them is drawn is what
+ * their line says (`lookOf`). */
 const UNKNOWN: Kind = { title: "Object", props: HolderProps, draw: nothing };
 export const kindOf = (node: Node): Kind =>
   Object.hasOwn(KINDS, node.kind) ? (KINDS[node.kind] as Kind) : UNKNOWN;
@@ -238,6 +264,14 @@ export function ownBox(n: Node, scene: Scene): Box | undefined {
     const all = scene.children(n.id).flatMap((child) => {
       const box = ownBox(child, scene);
       return box ? corners(child.m, box) : [];
+    });
+    return all.length ? boxOf(all) : undefined;
+  }
+  const parts = lookOf(n);
+  if (parts) {
+    const all = parts.flatMap((part) => {
+      const box = ownBox(part, scene);
+      return box ? corners(part.m, box) : [];
     });
     return all.length ? boxOf(all) : undefined;
   }

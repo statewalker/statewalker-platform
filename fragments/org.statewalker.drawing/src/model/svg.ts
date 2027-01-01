@@ -1,6 +1,6 @@
 // The drawing as an SVG picture: what its tiles show, in one text that any browser opens.
 
-import { kindOf, type Lines } from "./kinds.js";
+import { kindOf, type Lines, lookOf } from "./kinds.js";
 import { FAMILY, widthOf } from "./letters.js";
 import { type Box, joined, type Matrix } from "./matrix.js";
 import type { Op } from "./outline.js";
@@ -75,6 +75,8 @@ function drawn(scene: Scene, node: Node, boxes: Box[]): string {
     const inner = scene.children(node.id).map((child) => drawn(scene, child, boxes));
     return inner.some(Boolean) ? tag("g", own, title + inner.join("")) : "";
   }
+  const parts = lookOf(node);
+  if (parts) return tag("g", own, title + parts.map((part) => drawn(scene, part, boxes)).join(""));
   const box = drawnBox(node, scene);
   if (!box) return "";
   boxes.push(box);

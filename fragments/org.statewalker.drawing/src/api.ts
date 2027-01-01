@@ -131,6 +131,17 @@ const Props = s.json<Record<string, unknown>>({
 });
 const Name = s.string({ maxLength: 500 });
 
+/** One thing of what an object of another fragment's kind looks like (`ObjectKinds`): an object of
+ * ours, without a name or an order of its own. Of each object all areas are under all lines, and
+ * those under all words. */
+const PartSchema = s.strict({
+  kind: s.enum(["rectangle", "ellipse", "path", "text"]),
+  m: s.optional(Six),
+  style: s.optional(StyleSchema),
+  props: Props,
+});
+export type DrawnPart = Infer<typeof PartSchema>;
+
 const ObjectSchema = s.object({
   id: s.string(),
   kind: s.string(),
@@ -142,6 +153,11 @@ const ObjectSchema = s.object({
   locked: s.optional(s.boolean()),
   style: s.optional(StyleSchema),
   props: Props,
+  drawn: s.optional(
+    s.array(PartSchema, {
+      description: "What one of another fragment's kind looks like: that fragment works it out",
+    }),
+  ),
 });
 /** An object of a drawing, as its line in the file says it. */
 export type DrawingObject = Infer<typeof ObjectSchema>;
@@ -167,7 +183,7 @@ export const StepSchema = s.union([
       id: s.optional(Id),
       kind: s.string({
         description:
-          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w?, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; ink {size, points, parts?, force?, even?}, what a pen wrote, in the color of its stroke; group {} and layer {}, which hold others",
+          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w?, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; ink {size, points, parts?, force?, even?}, what a pen wrote, in the color of its stroke; group {} and layer {}, which hold others; and the kinds that other fragments add, as their help says",
       }),
       x: s.optional(s.number({ description: "Where its own corner goes; y grows downwards" })),
       y: s.optional(s.number()),
@@ -523,6 +539,44 @@ export interface DrawingsApi {
   moved(moves: readonly { from: string; to: string }[]): Promise<void>;
 }
 export const Drawings = adapter<DrawingsApi>("drawings");
+
+// ---- kinds of other fragments ----------------------------------------------------------------------
+
+/** A kind of object that another fragment adds. */
+export interface OtherKind {
+  /** In English; its translation is the text `kinds.<kind>` of the fragment that adds it. */
+  title: string;
+  /** What its `props` are. An object lies at `m`, as every other. */
+  props: Schema;
+  /** A tool in the hand makes it from one place to another: its `props` are then `from` and `to`,
+   * each `{x, y}`, and what `complete` adds. */
+  tool?: {
+    /** A Lucide icon. */
+    icon: string;
+  };
+}
+/** What `complete` says of an object: what is left out stays as it is. */
+export interface Completed {
+  id: string;
+  m?: DrawingObject["m"];
+  props?: Record<string, unknown>;
+  drawn: DrawnPart[];
+}
+export interface ObjectKindsApi {
+  kinds: Readonly<Record<string, OtherKind>>;
+  /** Says what objects of these kinds look like, and sets right what a change left: a door that is
+   * beside its wall, a wall that was made longer by its handles. It is given all of them in the
+   * drawing and the ids of those that changed or are gone, and answers for those that are to be
+   * another than they are. Its answer is part of the change, and is taken back with it. */
+  complete(
+    objects: readonly DrawingObject[],
+    changed: ReadonlySet<string>,
+  ): readonly Completed[] | Promise<readonly Completed[]>;
+}
+/** Provided by any number of fragments on the workspace: `provide(ObjectKinds, …)`. What was worked
+ * out is in the file too, so an application without that fragment still shows its objects, and moves
+ * them. */
+export const ObjectKinds = adapter<ObjectKindsApi>("object-kinds");
 
 const ChangedSchema = s.object({
   file: s.string(),
