@@ -1,7 +1,7 @@
 {
+  "error.no-model": "{why}",
   "error.busy": "Il est déjà en cours de création",
   "error.no-format": "Rien ici ne crée de fichiers .{format}",
-  "error.no-model": "Aucun modèle n'est choisi : le propriétaire le fait dans les réglages",
   "error.not-failed": "Ce rapport n’est pas parmi ceux qui ont échoué",
   "error.no-recipe": "Pas de recette {recipe}",
   "error.not-a-report": "{report} n'est pas un rapport",

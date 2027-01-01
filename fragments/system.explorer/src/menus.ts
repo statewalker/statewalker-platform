@@ -16,6 +16,7 @@ import {
   Delete,
   Download,
   Duplicate,
+  type FileActionGroup,
   MountStorage,
   NewFile,
   NewFolder,

@@ -1,5 +1,5 @@
 {
-  "error.no-model": "Kein Modell ist gewählt: Der Eigentümer wählt es in den Einstellungen",
+  "error.no-model": "{why}",
   "error.no-project": "Ein solches Projekt gibt es nicht",
   "error.nothing-there": "Dort gibt es nichts zu beschreiben",
   "help.summaries.keywords": "Zusammenfassung, Zusammenfassungen, Überblick, worum es geht, Tokens, schnelles Modell",
@@ -13,7 +13,6 @@
   "view.files": "Dateien mit Text: {count}",
   "view.goOn": "Weitermachen",
   "view.intro": "Das Modell liest jede Datei einmal und schreibt, worum es darin geht; Agenten und die Suche finden Dokumente danach. Ändert sich eine Datei, arbeitet es wieder, und es hält an Ihrem monatlichen Limit an Tokens an. Ausschalten verwirft die Zusammenfassungen.",
-  "view.noModel": "Kein Modell ist gewählt: Wählen Sie eines in den Einstellungen.",
   "view.only": "nur {names}",
   "view.refresh": "Aktualisieren",
   "view.refused": "Nur ein Eigentümer kann das sehen.",

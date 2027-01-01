@@ -249,8 +249,7 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   // and it says so before anything is sent
   await tab.until(() => tab.model(surfaceId).silent?.why);
   expect(tab.model(surfaceId).silent).toEqual({
-    why: "No agent answers here: this server does not run them.",
-    settings: false,
+    why: "No model answers here: this server does not run agents.",
   });
   await tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));

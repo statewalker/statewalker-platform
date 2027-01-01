@@ -1,7 +1,7 @@
 {
+  "error.no-model": "{why}",
   "error.busy": "Он уже создаётся",
   "error.no-format": "Здесь ничто не создаёт файлы .{format}",
-  "error.no-model": "Модель не выбрана: владелец выбирает её в настройках",
   "error.not-failed": "Этого отчёта нет среди неудавшихся",
   "error.no-recipe": "Нет рецепта {recipe}",
   "error.not-a-report": "{report} не является отчётом",

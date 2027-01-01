@@ -5,7 +5,14 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
-import { dialogsView, Notify, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import {
+  dialogsView,
+  Notify,
+  noticeOf,
+  SetSetting,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "../src/api.js";
 import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start, Withdraw } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -122,4 +129,15 @@ test("one of the same key takes the place of the last, and is taken back once it
   await app.run(Withdraw, { key: "q" });
   await app.run(Withdraw, { key: "q", user: "bob" });
   await bob.until(() => texts().join() === "other");
+});
+
+test("a failure's notice has its message, and the buttons its declared error gives", () => {
+  const button = { label: "Choose a model", command: "system.workbench/settings" };
+  const failure = (data: unknown) => Object.assign(new Error("No model"), { data });
+  expect(noticeOf(failure({ why: "", actions: [button, { label: "no command" }, null] }))).toEqual({
+    message: "No model",
+    actions: [button],
+  });
+  expect(noticeOf(failure({ actions: "x" }))).toEqual({ message: "No model" });
+  expect(noticeOf("gone")).toEqual({ message: "gone" });
 });

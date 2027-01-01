@@ -1,5 +1,5 @@
 {
-  "error.no-model": "Aucun modèle n'est choisi : son propriétaire le choisit dans les paramètres",
+  "error.no-model": "{why}",
   "error.no-project": "Ce projet n'existe pas",
   "error.nothing-there": "Il n'y a rien à décrire là",
   "help.summaries.keywords": "résumé, résumés, aperçu, de quoi parle, tokens, modèle rapide",
@@ -13,7 +13,6 @@
   "view.files": "Fichiers avec du texte : {count}",
   "view.goOn": "Continuer",
   "view.intro": "Le modèle lit chaque fichier une fois et écrit de quoi il parle ; les agents et la recherche s'en servent pour trouver les documents. Il travaille de nouveau quand un fichier change, et s'arrête à votre limite mensuelle de tokens. Désactiver supprime les résumés.",
-  "view.noModel": "Aucun modèle n'est choisi : choisissez-en un dans les paramètres.",
   "view.only": "seulement {names}",
   "view.refresh": "Actualiser",
   "view.refused": "Seul un propriétaire peut voir ceci.",

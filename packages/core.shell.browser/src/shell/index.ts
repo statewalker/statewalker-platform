@@ -10,6 +10,7 @@ export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type Dropped, droppedFiles } from "./dropped.js";
 export { pageFrame, pageGreeting, useListedInFront } from "./frame.js";
 export { useAllowed } from "./member.js";
+export { type Missing, MissingNote } from "./missing-note.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openFile } from "./page-tabs.js";
 export { closeOpposite, goOpposite, openOpposite, showOpposite } from "./panes.js";

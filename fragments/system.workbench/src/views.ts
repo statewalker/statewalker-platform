@@ -56,6 +56,7 @@ import {
   MENU_BAR_SETTING,
   MoreSettings,
   type MoreSettingsApi,
+  noticeOf,
   OUTLINE_TYPE,
   SetSetting,
   STARTBAR,
@@ -119,8 +120,6 @@ const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState
 /** The command a menu item or a button names, by its id: the runtime runs it as the caller. */
 const byId = (id: string) => ({ kind: "command", id }) as CommandToken<object, unknown>;
 
-const message = (e: unknown) => String((e as Error)?.message ?? e);
-
 /** The caller works in the project of the file the view `id` shows, if it shows one: a file of no
  * project, or a view of none, leaves the project they worked in. */
 async function workOnFile(ctx: Ctx, id: string): Promise<void> {
@@ -159,7 +158,10 @@ function start(input: Record<string, unknown>, ctx: Ctx): void {
     .run(byId(command), args)
     .then(shown)
     .then((output) => state.focusOutput(output, { user, page: input.page }))
-    .catch((e) => state.notify("error", message(e), user ? { user } : {}));
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      state.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** The user an action runs as (none: the runtime's own). */

@@ -27,7 +27,7 @@
   "viewer.none": "Noch kein Wiki: Jeder oberste Ordner eines Projekts ist eines.",
   "viewer.open": "Öffnen",
   "viewer.question": "Die Wikis fragen",
-  "viewer.quoted": "Aus den Wikis zitiert: Kein Modellanbieter ist eingerichtet.",
+  "viewer.quoted": "Aus den Wikis zitiert, nicht beantwortet.",
   "viewer.noSource": "Keine Quelle: Diese Antwort nennt keines Ihrer Dokumente; prüfen Sie sie, bevor Sie sie verwenden. Sie kann nicht gespeichert werden.",
   "viewer.reindex": "Neu indizieren",
   "viewer.report": "Bericht",

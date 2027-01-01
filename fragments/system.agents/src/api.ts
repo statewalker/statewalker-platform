@@ -8,8 +8,8 @@
 // its key from their vault. A host that does not bind the harness's Durable Objects (plain Node)
 // leaves it unavailable, and every call says so.
 
-import type { CommandAccess } from "@statewalker/core.sdk";
-import { declare, s } from "@statewalker/core.sdk/schema";
+import type { CommandAccess, Ctx } from "@statewalker/core.sdk";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "system.agents";
@@ -229,6 +229,51 @@ export const GetAgentsStatus = command("status", {
     reason: s.optional(s.string({ description: "Why the agent cannot answer now" })),
   }),
 });
+
+/** Why nothing that needs the model can work here yet, in the words of whoever asks, and the button
+ * that changes it, for who may. Views show it where the work would start. */
+const MISSING = {
+  why: s.string({ description: "What is missing, in the language of whoever asks" }),
+  /** What they can do about it (the workbench's `NotificationAction`s): none for who is no owner. */
+  actions: s.optional(
+    s.array(
+      s.object({
+        label: s.string(),
+        command: s.string(),
+        args: s.optional(s.record(s.unknown())),
+      }),
+    ),
+  ),
+};
+const MissingSchema = s.object(MISSING);
+export type MissingModel = Infer<typeof MissingSchema>;
+
+export const GetMissingModel = command("missing", {
+  title: "What the Model Lacks",
+  access: "read",
+  input: {
+    user: s.optional(
+      s.string({ description: "Whom it is told, where the runtime asks (a view's `load`)" }),
+    ),
+  },
+  output: s.object({ missing: s.optional(MissingSchema) }),
+});
+
+/** The error of a command that can't start without a model (`missingModel` is its data): the
+ * workbench shows its text with its button. */
+export const NoModel = s.object(MISSING, { description: "{why}" });
+
+/** What is missing for a model to answer here, for `ctx`'s caller, or for `user` where the runtime
+ * asks; undefined when one answers. Ask it before the work starts, and before anything is typed for
+ * nothing. */
+export async function missingModel(ctx: Ctx, user?: string): Promise<MissingModel | undefined> {
+  if (!ctx.workspace.registry.command(GetMissingModel.id)) return undefined;
+  return (await ctx.runtime.run(GetMissingModel, user ? { user } : {})).missing;
+}
+
+/** The data of a command's `NoModel`, once its model said it is not ready. */
+export const noModel = async (ctx: Ctx): Promise<MissingModel> =>
+  (await missingModel(ctx)) ?? { why: "No model answers here now" };
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {

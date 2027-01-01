@@ -11,7 +11,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { ListDocuments } from "@statewalker/fragment.collections/api";
-import { Model } from "@statewalker/system.agents/api";
+import { Model, noModel } from "@statewalker/system.agents/api";
 import { DocumentEditor, NewDocument, ReadFile, StatFile } from "@statewalker/system.files/api";
 import {
   ForgetReport,
@@ -75,7 +75,7 @@ async function start(
   if (!recipe) return fail(token, "no-recipe", { recipe: asked.recipe });
   const { registry } = ctx.workspace;
   if (!registry.has(Model.id) || !(await ctx.workspace.requireFor(Model, undefined).ready()))
-    return fail(token, "no-model", {});
+    return fail(token, "no-model", await noModel(ctx));
   const params = { ...asked, uri: asked.uri ?? pageFor(ctx, asked) };
   const table = recipe.shape === "table" ? true : undefined;
   params.uri = await freeFor(ctx, params, table);

@@ -120,6 +120,19 @@ export interface NotificationAction {
   args?: Record<string, unknown>;
 }
 
+/** What a notification tells of a command that failed: its message, and the buttons its declared
+ * error gives (`actions` in the error's data, such as the one that opens the settings that are
+ * missing). */
+export function noticeOf(e: unknown): { message: string; actions?: NotificationAction[] } {
+  const message = String((e as Error)?.message ?? e);
+  const given = (e as { data?: { actions?: unknown } } | null)?.data?.actions;
+  const actions = (Array.isArray(given) ? given : []).filter(
+    (a): a is NotificationAction =>
+      typeof a?.label === "string" && typeof a.command === "string" && a.command !== "",
+  );
+  return actions.length ? { message, actions } : { message };
+}
+
 /** The settings group where a fragment declares how each kind of its notifications shows. */
 export const NOTICES_GROUP = "notifications";
 /** The choices of such a setting: a toast (and the bell's list), the bell's list alone, or

@@ -70,7 +70,7 @@
   "error.no-builder": "Rien ici ne construit de notebooks",
   "error.no-files": "Ces sources ne contiennent aucun fichier lisible",
   "error.no-folder": "Nommez le dossier, ou un fichier du projet",
-  "error.no-model": "Aucun modèle ne répond : son propriétaire en choisit un, et sa clé, dans les Paramètres",
+  "error.no-model": "{why}",
   "error.no-site": "{uri} n’est pas un site",
   "error.no-sites": "Il n’y a pas de site où l’ajouter : créez-en un d’abord",
   "error.no-source": "Le texte nomme la source {number}, qui n’est pas donnée",

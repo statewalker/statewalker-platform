@@ -26,7 +26,7 @@ import {
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
-import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS, missingModel } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { ShowSettings } from "@statewalker/system.workbench/api";
@@ -61,45 +61,6 @@ import {
 } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** Why nobody would answer a message here, said before one is sent: this host runs no agents, or
- * no model is chosen yet (`settings`: they say which). "" when an agent answers. */
-async function silenceOf(
-  ctx: Ctx,
-  user: string,
-): Promise<{ why: string; settings: boolean; set?: string }> {
-  const { registry } = ctx.workspace;
-  if (!registry.command(GetAgentsStatus.id)) return { why: "", settings: false };
-  const { available, configured, needs } = await ctx.runtime.run(GetAgentsStatus, {});
-  if (!available)
-    return {
-      why: await ctx.t("session.noAgents", "No agent answers here: this server does not run them."),
-      settings: false,
-    };
-  if (configured) return { why: "", settings: false };
-  // the model is the owner's: only an owner is offered the settings
-  if (user && levelOf(ctx, user) !== "admin")
-    return {
-      why: await ctx.t("session.ownerSets", "No agent answers yet: the owner has to set it up."),
-      settings: false,
-    };
-  const key = needs === "key";
-  return {
-    why: key
-      ? await ctx.t("session.noKey", "No agent answers yet: the key of the model is missing.")
-      : await ctx.t("session.noModel", "No agent answers yet: no model is chosen."),
-    settings: !!registry.command(ShowSettings.id),
-    ...(key ? { set: await ctx.t("session.setKey", "Set the key") } : {}),
-  };
-}
-
-const levelOf = (ctx: Ctx, user: string) => {
-  try {
-    return ctx.runtime.member(user).level;
-  } catch {
-    return undefined;
-  }
-};
 
 /** The messages of a session's view that got no answer, oldest first. */
 const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
@@ -437,7 +398,6 @@ export const views = () => [
         remove: await ctx.t("session.remove", "Remove"),
         note: await ctx.t("session.note", "Save as note"),
         noted: await ctx.t("session.noted", "Saved as a note"),
-        choose: await ctx.t("session.choose", "Choose a model"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),
@@ -448,9 +408,9 @@ export const views = () => [
         noDocuments: await ctx.t("session.noDocuments", "It takes no document that you may read."),
         notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
-      object.data.silent = await silenceOf(ctx, String(object.params?.user ?? "")).catch(
-        () => null,
-      );
+      // why nobody would answer a message here, told before one is sent
+      object.data.silent =
+        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;

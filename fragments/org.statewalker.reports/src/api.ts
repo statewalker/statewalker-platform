@@ -3,6 +3,7 @@
 // result). Every statement in it rests on exact words of a document, which code has compared.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.reports";
 const { adapter, change, command, key } = declare(ID);
@@ -58,7 +59,6 @@ const NotFound = s.object(
   { collection: s.string() },
   { description: "No collection {collection}, or it can't be read" },
 );
-const NoModel = s.object({}, { description: "No model is chosen: the owner does it in Settings" });
 const Busy = s.object({ job: s.string() }, { description: "It is being made already" });
 const Nothing = s.object({}, { description: "No document of the collection holds text to read" });
 const NotForAll = s.object(
