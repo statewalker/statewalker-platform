@@ -17,7 +17,11 @@ you choose the fragments of an application of your own.
 **Setting defaults:** `org.statewalker.fsm-process/library` `"examples"`.
 <!-- provides:end -->
 
-It is a list of fragments and a layout, with no code of its own. A new workspace starts with the
+Six places group its views: Files, Notes, Ask, Build, Share and Activity. The open files stay from
+one place to the next. What is set once (storages, indexes, servers of tools, what the model used)
+is in the settings.
+
+It is a list of fragments, its places and a layout, with no code of its own. A new workspace starts with the
 files of [web/assets/samples](web/assets/samples), and its page opens on
 [`welcome.md`](web/assets/samples/welcome.md), which says what to try:
 

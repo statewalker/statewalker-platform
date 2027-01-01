@@ -85,7 +85,7 @@ const tools = { expose: ["agent", "mcp"] as const, categories: ["Build"] };
 /** Runs every test file of a project now (the one its caller works in, unless it names one), and
  * answers what they said. After an edit the files it reaches run by themselves. */
 export const RunTests = command("run", {
-  title: "Tests: Run",
+  title: "Run All Tests",
   description:
     "Runs all tests of a project now and answers which passed and which failed, and why.",
   tags: ["build.run"],

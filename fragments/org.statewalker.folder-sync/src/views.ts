@@ -159,7 +159,7 @@ const buttons = (id: string): Component => ({
 export const pairsType = viewType({
   type: PAIRS_TYPE,
   title: "Synchronized Folders",
-  icon: "refresh-cw",
+  icon: "folder-sync",
   place: { zone: "side" },
   on: [PairsChanged],
   data: ["pairs", "none", "status"],

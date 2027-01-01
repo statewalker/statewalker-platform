@@ -435,15 +435,13 @@ it("lists the sessions: New, open one, rename it", () => {
   });
 });
 
-it("deletes a session only once confirmed; shows the empty list", () => {
+it("deletes a session at once, as its notice has Undo; shows the empty list", () => {
   const { props, run } = clientWith(SESSIONS_VIEW, {
     labels: listLabels,
     sessions: [{ id: "s1", title: "Ideas", created: 1, updated: 1 }],
   });
   render(<ChatSessions {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "Delete Ideas" }));
-  expect(run).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(run).toHaveBeenLastCalledWith(SESSIONS_VIEW, { name: "delete", context: { id: "s1" } });
   document.body.innerHTML = "";
   const none = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions: [] });

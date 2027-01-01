@@ -1,0 +1,107 @@
+// What a place of the application shows (place-views.ts): its views among the open ones, its buttons
+// in the bar, its entries in the View menu.
+
+import { beforeEach, expect, it, vi } from "vitest";
+import { appPlaces, inLocale, menuOfPlaces } from "../../src/shell/app-places.js";
+import { type OpenView, placeButtons, shownHere, sizeLeft } from "../../src/shell/place-views.js";
+
+const PLACES = [
+  { id: "files", title: { en: "Files", fr: "Fichiers" }, icon: "files", views: ["x/explorer"] },
+  {
+    id: "build",
+    title: "Build",
+    icon: "hammer",
+    views: ["x/preview", { title: "Scripts", icon: "braces", tabs: ["x/scripts", "x/data"] }],
+  },
+];
+beforeEach(() => {
+  localStorage.clear();
+  appPlaces.start(PLACES, "alice/a");
+});
+
+it("a place shows its own views, and what the centre holds that no place names", () => {
+  const surfaces: Record<string, object> = {
+    explorer: { by: "x/explorer", zone: "side" },
+    preview: { by: "x/preview", zone: "aside" },
+    chat: { zone: "main" },
+    odd: { zone: "aside" },
+  };
+  const client = { model: (id: string) => ({ surface: surfaces[id] }) } as never;
+  const ids = Object.keys(surfaces);
+  appPlaces.settle([{ id: "odd", by: undefined }]);
+  const centred = (id: string) => id === "chat";
+  expect(shownHere(ids, client, centred)).toEqual(["explorer", "chat", "odd"]);
+  appPlaces.enter("build");
+  expect(shownHere(ids, client, centred)).toEqual(["preview", "chat"]);
+  appPlaces.start();
+  expect(shownHere(ids, client, centred)).toEqual(ids);
+});
+
+it("the bar has a button for each view of the place, open or not, and one for its tabs", () => {
+  appPlaces.enter("build");
+  const button = (id: string, pressed = false) => ({
+    id,
+    title: id,
+    icon: "x",
+    pressed,
+    onClick: vi.fn(),
+  });
+  const openAll = vi.fn();
+  const buttons = (open: OpenView[], recent: string[] = []) =>
+    placeButtons(open, (command) => button(command), openAll, "en", recent);
+  const closed = buttons([{ by: undefined, button: button("odd") }]);
+  expect(closed.map((b) => b.title)).toEqual(["x/preview", "Scripts", "odd"]);
+  closed[1]?.onClick();
+  expect(openAll).toHaveBeenCalledWith(["x/scripts", "x/data"]);
+
+  // open behind another view: the one shown last comes back
+  const [scripts, data] = [button("scripts"), button("data")];
+  const open = [
+    { by: "x/scripts", button: scripts },
+    { by: "x/data", button: data },
+  ];
+  const tabs = buttons(open, ["data", "scripts"])[1];
+  expect(tabs?.pressed).toBe(false);
+  tabs?.onClick();
+  expect([data.onClick.mock.calls.length, scripts.onClick.mock.calls.length]).toEqual([1, 0]);
+  const front = { by: "x/scripts", button: button("scripts", true) };
+  expect(buttons([front, { by: "x/data", button: data }])[1]?.pressed).toBe(true);
+  expect(openAll).toHaveBeenCalledTimes(1);
+});
+
+it("the View menu has a submenu for each place, one in it for its tabs; the rest stays", () => {
+  const menu = {
+    id: "view",
+    groups: [{ id: "appearance", title: "Appearance" }],
+    items: [
+      { command: "x/data", title: "Data" },
+      { command: "x/explorer", title: "Explorer" },
+      { command: "x/theme", title: "Theme", group: "appearance" },
+    ],
+  };
+  const { groups, items } = menuOfPlaces(menu, PLACES, "fr");
+  expect(groups).toEqual([
+    { id: "places" },
+    { id: "places.files", title: "Fichiers", icon: "files", submenu: true },
+    { id: "places.build", title: "Build", icon: "hammer", submenu: true },
+    { id: "places.build.1", title: "Scripts", icon: "braces", submenu: true },
+    { id: "appearance", title: "Appearance" },
+  ]);
+  expect(items.map((i: { group?: string }) => i.group)).toEqual([
+    "places.build.1",
+    "places.files",
+    "appearance",
+  ]);
+  expect(menuOfPlaces(menu, [], "fr")).toBe(menu);
+});
+
+it("a title is in the page's language, else in English; a side has the size it was left with", () => {
+  expect(["fr-CA", "de"].map((l) => inLocale(PLACES[0]?.title, l))).toEqual(["Fichiers", "Files"]);
+  const left = { views: [], front: [], sizes: { start: 300, below: 120 }, folded: [] };
+  expect(["side", "below", "aside", undefined].map((z) => sizeLeft(left, z as never))).toEqual([
+    { width: 300 },
+    { height: 120 },
+    {},
+    {},
+  ]);
+});

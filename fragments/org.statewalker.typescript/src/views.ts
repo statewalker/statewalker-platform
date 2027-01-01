@@ -47,6 +47,7 @@ export const views = () => [
         ),
         keepMine: await ctx.t("editor.keepMine", "Keep mine"),
         newName: await ctx.t("editor.newName", "New name"),
+        rename: await ctx.t("editor.rename", "Rename"),
         takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
       const resource = ctx.workspace.resource(object.params.uri);
@@ -71,6 +72,7 @@ export const views = () => [
         base: bind("/options/base"),
         uri: object.params.uri,
         newName: bind("/labels/newName"),
+        rename: bind("/labels/rename"),
       },
       text("status", bind("/status"), "caption"),
     ],

@@ -7,7 +7,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { onMayWrite } from "../../src/shell/member.js";
-import { OnlyReadNote, Workbench } from "../../src/shell/workbench.js";
+import { OnlyReadNote, pickOn, Workbench } from "../../src/shell/workbench.js";
 
 const OWN = "workbench-dialogs-cleo";
 const menus = {
@@ -50,7 +50,7 @@ function page(level: string | undefined) {
 }
 const commands = async () => {
   fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
-  await screen.findByPlaceholderText("Find a command");
+  await screen.findByPlaceholderText("Find a command, a file, a chat…");
   return (await screen.findAllByRole("option")).map((o) => o.textContent);
 };
 const bar = () => screen.getAllByRole("menuitem").map((m) => m.textContent);
@@ -74,7 +74,9 @@ it("one who only reads is offered the reading commands, run through their own vi
   fireEvent.keyDown(document.body, { key: "n", altKey: true });
   expect(run).not.toHaveBeenCalled();
   expect(await commands()).toEqual(["LookFileAlt+L"]);
-  fireEvent.keyDown(screen.getByPlaceholderText("Find a command"), { key: "Enter" });
+  fireEvent.keyDown(screen.getByPlaceholderText("Find a command, a file, a chat…"), {
+    key: "Enter",
+  });
   expect(run).toHaveBeenCalledWith(OWN, {
     name: "run",
     context: expect.objectContaining({ command: "f/look" }),
@@ -139,4 +141,20 @@ it("over a file nobody can change, the page says so, also to one who may write",
   expect(screen.queryByRole("note")).toBeNull();
   render(<OnlyReadNote client={client} surfaceId="old" />);
   expect(screen.getByRole("note").textContent).toMatch(/^Read-only/);
+});
+
+it("a key right after a click waits until the runtime took what was picked", async () => {
+  const { run } = page("write");
+  const ran = () => run.mock.calls.map(([, { name }]) => name);
+  let taken = () => {};
+  run.mockImplementationOnce(() => new Promise<void>((resolve) => (taken = resolve)));
+  void pickOn({ run } as unknown as ClientStub, "explorer", "click", { uri: "a.md" });
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(ran()).toEqual(["click"]);
+  taken();
+  await vi.waitFor(() => expect(ran()).toEqual(["click", "run"]));
+  // nothing waits: at once
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  expect(ran()).toEqual(["click", "run", "run"]);
 });

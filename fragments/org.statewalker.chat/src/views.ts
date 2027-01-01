@@ -26,10 +26,11 @@ import {
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
-import { GetAgentsStatus, MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { ShowSettings } from "@statewalker/system.workbench/api";
+import { ShowSettings, Workbench } from "@statewalker/system.workbench/api";
 import {
   CHAT_REVIEWS,
   CHAT_SESSION,
@@ -53,6 +54,7 @@ import {
 } from "./api.js";
 import {
   adopt,
+  goesForGood,
   inThread,
   isNew,
   questionsAbout,
@@ -62,45 +64,6 @@ import {
 } from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** Why nobody would answer a message here, said before one is sent: this host runs no agents, or
- * no model is chosen yet (`settings`: they say which). "" when an agent answers. */
-async function silenceOf(
-  ctx: Ctx,
-  user: string,
-): Promise<{ why: string; settings: boolean; set?: string }> {
-  const { registry } = ctx.workspace;
-  if (!registry.command(GetAgentsStatus.id)) return { why: "", settings: false };
-  const { available, configured, needs } = await ctx.runtime.run(GetAgentsStatus, {});
-  if (!available)
-    return {
-      why: await ctx.t("session.noAgents", "No agent answers here: this server does not run them."),
-      settings: false,
-    };
-  if (configured) return { why: "", settings: false };
-  // the model is the owner's: only an owner is offered the settings
-  if (user && levelOf(ctx, user) !== "admin")
-    return {
-      why: await ctx.t("session.ownerSets", "No agent answers yet: the owner has to set it up."),
-      settings: false,
-    };
-  const key = needs === "key";
-  return {
-    why: key
-      ? await ctx.t("session.noKey", "No agent answers yet: the key of the model is missing.")
-      : await ctx.t("session.noModel", "No agent answers yet: no model is chosen."),
-    settings: !!registry.command(ShowSettings.id),
-    ...(key ? { set: await ctx.t("session.setKey", "Set the key") } : {}),
-  };
-}
-
-const levelOf = (ctx: Ctx, user: string) => {
-  try {
-    return ctx.runtime.member(user).level;
-  } catch {
-    return undefined;
-  }
-};
 
 /** The messages of a session's view that got no answer, oldest first. */
 const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
@@ -160,6 +123,29 @@ async function waitingIn(ctx: Ctx, user: string) {
   for (const [thread, { calls, files }] of all)
     if (!calls.length && !files.length) all.delete(thread);
   return all;
+}
+
+/** Asks before a session goes whose deletion no Undo brings back whole. */
+async function mayGo(ctx: Ctx, session: ChatSession): Promise<boolean> {
+  const title = session.title || (await ctx.t("session.untitled", "New chat"));
+  const user = whose(ctx);
+  const { choice } = await ctx.get(Workbench).ask({
+    ...(user && { answeredBy: user }),
+    title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
+    message: await ctx.t(
+      "session.delete.message",
+      "What its agent remembers, and the changes that wait there for your decision, go with it. They can't be brought back.",
+    ),
+    choices: [
+      {
+        id: "delete",
+        label: await ctx.t("session.delete.ok", "Delete Chat"),
+        variant: "destructive",
+      },
+      { id: "cancel", label: await ctx.t("session.delete.cancel", "Cancel") },
+    ],
+  });
+  return choice === "delete";
 }
 
 export const views = () => [
@@ -246,7 +232,10 @@ export const views = () => [
       },
       async delete({ object, input, ctx }) {
         try {
-          await ctx.runtime.run(DeleteSession, { id: String(input.id) });
+          const id = String(input.id);
+          const session = await ctx.get(Chats).find(whose(ctx), id);
+          if (session && (await goesForGood(ctx, session)) && !(await mayGo(ctx, session))) return;
+          await ctx.runtime.run(DeleteSession, { id });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
@@ -304,7 +293,7 @@ export const views = () => [
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged, WaitingChanged],
+    on: [ChatsChanged, WaitingChanged, ...modelMoves()],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -341,7 +330,7 @@ export const views = () => [
       "current",
       "labels",
       "status",
-      // why nobody would answer (`silenceOf`)
+      // why nobody would answer (`missingModel`)
       "silent",
       // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
       // without what became of it (it would send the next waiting message)
@@ -457,7 +446,6 @@ export const views = () => [
         remove: await ctx.t("session.remove", "Remove"),
         note: await ctx.t("session.note", "Save as note"),
         noted: await ctx.t("session.noted", "Saved as a note"),
-        choose: await ctx.t("session.choose", "Choose a model"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),
@@ -468,9 +456,9 @@ export const views = () => [
         noDocuments: await ctx.t("session.noDocuments", "It takes no document that you may read."),
         notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
-      object.data.silent = await silenceOf(ctx, String(object.params?.user ?? "")).catch(
-        () => null,
-      );
+      // why nobody would answer a message here, told before one is sent
+      object.data.silent =
+        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;

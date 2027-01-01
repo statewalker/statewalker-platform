@@ -1,6 +1,7 @@
 // The project a command or a view is about, with its Worker.
 
 import { Access, type Ctx, type ProjectData, Projects } from "@statewalker/core.sdk";
+import { notHeldToPart } from "@statewalker/core.sdk/access";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { Workers } from "./api.js";
 import { siteOf } from "./site.js";
@@ -42,10 +43,11 @@ export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
 /** The project a command is about: the one it names, else the one the caller works in, else the first
- * of theirs with a Worker. */
+ * of theirs with a Worker. None of an agent held to a part of a project: its Worker is built from all
+ * of it. */
 export async function chosen(ctx: Ctx, name?: string) {
   const access = ctx.caller ? ctx.get(Access).of({ caller: ctx.caller }) : undefined;
-  const all = await projectsOf(ctx, (uri) => access?.(uri) !== "hidden");
+  const all = notHeldToPart(ctx, await projectsOf(ctx, (uri) => access?.(uri) !== "hidden"));
   return chosenOf(ctx, all, name, ctx.get(Workbench).projectOf(whose(ctx)));
 }
 

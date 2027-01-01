@@ -58,7 +58,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { noticeOf, Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTEXT_MENU,
   Drop,
@@ -462,9 +462,10 @@ function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: un
   void ctx.runtime
     .run(token, args)
     .then((output) => workbench.focusOutput(output, { user, page }))
-    .catch((e) =>
-      workbench.notify("error", String((e as Error)?.message ?? e), user ? { user } : {}),
-    );
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      workbench.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** A menu item's command, on `uri` (a context menu's entry) when given; the view it shows comes

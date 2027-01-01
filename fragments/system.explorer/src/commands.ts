@@ -272,6 +272,6 @@ export const commands = () => [
         await views.open({ id, type: PANE_TYPE, params: { folder: folders[i] } });
       return { surfaceId: PANES[0] };
     },
-    { menu: { menu: "view", group: "files", order: 2, icon: "columns-2" } },
+    { menu: { menu: "file", group: "open", icon: "columns-2" } },
   ),
 ];

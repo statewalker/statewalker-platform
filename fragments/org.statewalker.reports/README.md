@@ -15,6 +15,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | `save-as` | Save a Report as an Office File | write | agent, mcp | `not-a-report`, `no-format`, `not-for-all` |
 | `retry` | Try a Failed Report Again | write |  | `not-failed`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `forget` | Remove a Failed Report | write |  | `not-failed` |
+| `remove` | Delete Report | write |  | `not-a-report` |
+| `restore` | Bring a Deleted Report Back | write |  | `not-a-report`, `exists` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 

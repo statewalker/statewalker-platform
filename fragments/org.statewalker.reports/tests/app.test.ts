@@ -17,6 +17,7 @@ import jobs from "@statewalker/system.jobs";
 import { CancelJob, GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import * as api from "../src/api.js";
 import modelFragment, { model, reset } from "./model.js";
@@ -485,3 +486,27 @@ test("one that failed stays on the list with its reason, until tried again or re
   await c.forgetReport({ job: second });
   expect((await c.listReports({})).failed).toEqual([]);
 }, 90_000);
+
+test("a report is deleted without a question; its notice's Undo brings it back as it was", async () => {
+  const { app, c, make, read } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const { uri, text } = await make("summary");
+  const { reports } = await c.listReports({});
+  await c.removeReport({ report: uri });
+  expect((await c.listReports({})).reports).toEqual([]);
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  expect(notice().message).toBe("Report deleted: Summary: House");
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect.poll(async () => (await c.listReports({})).reports).toEqual(reports);
+  expect(await read(uri)).toBe(text);
+  await expect(c.restoreReport(args)).rejects.toMatchObject({ code: "exists" });
+  const other = { report: `${N}/plan.md` };
+  await expect(c.removeReport(other)).rejects.toMatchObject({ code: "not-a-report" });
+  await expect(c.restoreReport({ ...other, text: "# Plan" })).rejects.toMatchObject({
+    code: "not-a-report",
+  });
+}, 60_000);

@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./undo": {
+      "source": "./src/undo.ts",
+      "types": "./dist/undo.d.ts",
+      "import": "./dist/undo.js",
+      "default": "./dist/undo.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

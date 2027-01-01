@@ -15,6 +15,7 @@ import {
 } from "@statewalker/core.sdk";
 import { Build, Products } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
+import { noModel } from "@statewalker/system.agents/no-model";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -126,7 +127,7 @@ async function write(
   const contents = await sites.contents(site);
   const only = page ? contents.pages.find((p) => p.file === file) : undefined;
   if (page && !only) return fail(token, "no-site", { uri });
-  if (!(await sites.model())) return fail(token, "no-model", {});
+  if (!(await sites.model())) return fail(token, "no-model", await noModel(ctx));
   const say = await sayIn(workspace);
   const started = await sites.start(
     only
@@ -153,7 +154,7 @@ async function ready(
   if (!site) return fail(token, "no-site", { uri });
   if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
   const sites = sitesOf(ctx.workspace);
-  if (!(await sites.model())) return fail(token, "no-model", {});
+  if (!(await sites.model())) return fail(token, "no-model", await noModel(ctx));
   return { site, sites, say: await sayIn(ctx.workspace) };
 }
 
@@ -272,6 +273,10 @@ async function newSite(
 ) {
   const { workspace } = ctx;
   const say = await sayIn(workspace);
+  const sites = sitesOf(workspace);
+  // before anything is asked or typed for nothing
+  const model = await sites.model();
+  if (!model) return fail(NewSite, "no-model", await noModel(ctx));
   // where: the project of the folder it is about
   const folderUri = input.from ?? (await pickProject(ctx, say, input.name === undefined));
   if (folderUri === "") return { cancelled: true as const };
@@ -285,11 +290,6 @@ async function newSite(
     : undefined;
   const folder = stats?.kind === "file" ? at.slice(0, at.lastIndexOf("/")) : at;
   const inside = folder.slice(project.length + 1);
-
-  const sites = sitesOf(workspace);
-  // before anything is typed for nothing
-  const model = await sites.model();
-  if (!model) return fail(NewSite, "no-model", {});
 
   /** The site that these make, and its files; refused for what is wrong with them. */
   const checked = async (named: string, given: string[]) => {
@@ -404,6 +404,8 @@ export const commands = () => [
     const { pages } = await sitesOf(ctx.workspace).contents(site);
     const page = pages.find((p) => p.file === file);
     if (!page) return fail(RewritePage, "no-site", { uri });
+    if (!(await sitesOf(ctx.workspace).model()))
+      return fail(RewritePage, "no-model", await noModel(ctx));
     const answer = await ask(ctx, {
       title: say("rewrite.title", { page: page.title }),
       message: say("rewrite.message"),
@@ -506,7 +508,7 @@ export const commands = () => [
           .open({ id: sitesView(user), type: SITES_TYPE, params: user ? { user } : {} }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 5, icon: "library" } },
+    { menu: { menu: "view", group: "assistant", order: 5, icon: "globe" } },
   ),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);

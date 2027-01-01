@@ -11,7 +11,7 @@ export const chartsHelp: HelpContribution = {
       title: "Charts in a page",
       text: `A page, a note and an answer of the assistant can show a chart of a table: a CSV, TSV or JSON file of the project.
 
-**Show as a Chart…** in the menu of such a file, or **Chart from a Table…** in the View menu, opens it as a chart: choose its kind and its columns, and press **Draw**. **Put into a Page…** adds the chart to a page of the workspace.
+**Show as a Chart…** in the menu of such a file, or **New › Chart from a Table…** in the File menu, opens it as a chart: choose its kind and its columns, and press **Draw**. **Put into a Page…** adds the chart to a page of the workspace.
 
 The page keeps it as a few lines, which can be written by hand too: add a code block, type **view** as its language, and write in it:
 

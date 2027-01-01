@@ -16,6 +16,7 @@ import {
   Views,
   Visited,
 } from "@statewalker/core.sdk";
+import { notHeldToPart } from "@statewalker/core.sdk/access";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { ProjectFiles, StorageTypes } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -241,7 +242,9 @@ export default defineFragment({
     command(
       Deploy,
       async (ctx, { project: wanted, name, stable = false }) => {
-        const all = (await ctx.get(Projects).list(as(ctx))).filter((p) => !isDeployed(p));
+        const all = notHeldToPart(ctx, await ctx.get(Projects).list(as(ctx))).filter(
+          (p) => !isDeployed(p),
+        );
         const at = wanted?.replace(/\/+$/, "") ?? ctx.get(Workbench).projectOf(whose(ctx));
         const project =
           all.find((p) => p.uri === at) ??
@@ -268,7 +271,7 @@ export default defineFragment({
           throw e;
         }
       },
-      { menu: [{ menu: "run", group: "build", order: 6, icon: "server" }] },
+      { menu: [{ menu: "run", group: "build", order: 6, icon: "rocket" }] },
     ),
     command(ListDeployments, async (ctx) => ({
       deployments: await list(ctx, seenBy(ctx, ctx.caller)),
@@ -370,7 +373,7 @@ export default defineFragment({
       return ctx.command(ShowPreview)({ project: mount.root });
     }),
     command(ShowDeployments, async (ctx) => ({ surfaceId: await openView(ctx) }), {
-      menu: [{ menu: "view", group: "development", order: 6, icon: "server" }],
+      menu: [{ menu: "view", group: "development", order: 6, icon: "rocket" }],
     }),
     adapter<DeploymentsApi>(Deployments, (f) => ({
       list: ({ caller } = {}) => list(f, seenBy(f, caller)),

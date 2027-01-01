@@ -116,6 +116,7 @@ export const pageAction = provide(FileActions, {
         {
           title: t("action.page", "Show as a Page"),
           icon: "chart-column",
+          group: "open" as const,
           command: OpenPage.id,
           args: { file: uri },
         },

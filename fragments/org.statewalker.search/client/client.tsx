@@ -6,9 +6,16 @@
 // icon), not the client half's.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import {
+  openFile,
+  runCommand,
+  runOn,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import { Button, Icon, Input, ScrollArea, Toggle } from "@statewalker/core.ui.view-shadcn";
 import { isNote, plainLine } from "@statewalker/system.files/addresses";
+import { type FoundThing, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
@@ -199,11 +206,52 @@ export function SearchHits({ client, surfaceId }: ComponentProps) {
   return <Hits results={results} query={query} labels={labels} reader={model.reader === true} />;
 }
 
+/** What was found that is no file (a chat, a todo), each opened by its own command. */
+function Things({
+  things,
+  labels,
+  open,
+}: {
+  things: FoundThing[];
+  labels: Labels;
+  open: (thing: FoundThing) => void;
+}) {
+  return (
+    <section aria-label={labels.things}>
+      <h2 className="px-2 font-medium text-sm">{labels.things}</h2>
+      <ul className="flex flex-col">
+        {things.map((thing, at) => {
+          const { title, kind, icon, detail } = thing;
+          return (
+            <li key={at}>
+              <button
+                type="button"
+                className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                aria-label={`${labels.open} ${kind}: ${title}`}
+                onClick={() => open(thing)}
+              >
+                {icon && <Icon name={icon} className="mt-0.5 size-4 shrink-0" />}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-medium">{title}</span>
+                  <span className="truncate text-muted-foreground text-xs">
+                    {[kind, detail].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
   const lines = (model.lines ?? null) as LineFound[] | null;
+  const things = (model.things ?? []) as FoundThing[];
   const busy = model.busy === true;
   const reader = model.reader === true;
   // what is typed, until another search was asked for meanwhile
@@ -394,7 +442,17 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             </Button>
           </p>
         )}
-        {!idle && results?.length === 0 && (
+        {!idle && !busy && things.length > 0 && (
+          <Things
+            things={things}
+            labels={labels}
+            open={({ command, args = {} }) => runCommand(client, WORKBENCH_VIEW, { command, args })}
+          />
+        )}
+        {!idle && things.length > 0 && !!results?.length && (
+          <h2 className="px-2 font-medium text-sm">{labels.inFiles}</h2>
+        )}
+        {!idle && results?.length === 0 && !things.length && (
           <p className="text-sm text-muted-foreground">
             {labels.none} {labels.noneHint}
           </p>

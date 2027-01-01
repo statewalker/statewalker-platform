@@ -38,6 +38,9 @@ export interface Picker {
   /** In their order while nothing is typed; with a `note` for the foot of the list (what it leaves
    * out). */
   items(): PickerList | Promise<PickerList>;
+  /** What else is found by the text typed, after the items that hold it: asked once the typing
+   * rests. */
+  more?(query: string): Promise<readonly PickerItem[]>;
 }
 
 export type PickerList =
@@ -62,6 +65,10 @@ export const openPicker = (picker: Picker): void => open.set(picker);
 
 /** Whether one is shown. */
 export const picking = (): boolean => !!open.picker;
+
+/** The rest in the typing after which more is asked for (ms), and the shortest text it is for. */
+const REST = 200;
+const SHORTEST = 2;
 
 /** How many are drawn: typing finds the others. */
 const DRAWN = 100;
@@ -142,15 +149,42 @@ function Shown({
       live = false;
     };
   }, [picker]);
-  const shown = useMemo(() => found(items ?? [], query).slice(0, DRAWN), [items, query]);
-  const icons = items?.some((i) => i.icon);
+  const [more, setMore] = useState<{ of: string; items: readonly PickerItem[] }>();
+  const wanted = query.trim();
+  const asks = !!picker.more && wanted.length >= SHORTEST;
+  useEffect(() => {
+    if (!asks) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      picker.more?.(wanted).then(
+        (items) => live && setMore({ of: wanted, items }),
+        // what it lists by itself stays found
+        () => live && setMore({ of: wanted, items: [] }),
+      );
+    }, REST);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [picker, asks, wanted]);
+  const searching = asks && more?.of !== wanted;
+  const shown = useMemo(
+    () => [
+      ...found(items ?? [], query).slice(0, DRAWN),
+      // until the answer for this text comes, what was found for the one before stays in place
+      ...(asks ? (more?.items ?? []) : []),
+    ],
+    [items, query, asks, more],
+  );
+  const icons = shown.some((i) => i.icon) || items?.some((i) => i.icon);
   const choose = ({ choose }: PickerItem) => {
     open.set(undefined);
     if (typeof choose === "function") choose();
     else run(choose.command, choose.args ?? {});
   };
   const none =
-    failed ?? (items ? t("picker.none", "Nothing found") : t("picker.loading", "Loading…"));
+    failed ??
+    (items && !searching ? t("picker.none", "Nothing found") : t("picker.loading", "Loading…"));
   return (
     <CommandDialog
       open

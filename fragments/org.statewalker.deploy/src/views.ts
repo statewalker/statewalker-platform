@@ -87,7 +87,7 @@ const row = (id: string): Component => ({
 export const deploymentsType = viewType({
   type: DEPLOYMENTS_TYPE,
   title: "Deployments",
-  icon: "server",
+  icon: "rocket",
   place: { zone: "side" },
   on: [DeploymentsChanged, ScriptsChanged],
   data: ["deployments", "none", "who", "status"],

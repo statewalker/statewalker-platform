@@ -17,8 +17,9 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 | `run-report` | Run a Report | write |  | `no-wiki`, `no-questions`, `unavailable` |
 | `snapshots` | Answers and Reports | read |  |  |
 | `snapshot` | Answer or Report | read |  | `no-snapshot` |
-| `delete-snapshot` | Delete | write |  | `no-snapshot` |
-| `show` | Wiki | read |  |  |
+| `delete-snapshot` | Delete a Saved Answer | write |  | `no-snapshot` |
+| `restore-snapshot` | Bring a Deleted Answer Back | write |  | `no-snapshot` |
+| `show` | Wiki | read |  | `no-snapshot` |
 
 **View types**
 
@@ -35,11 +36,12 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 | `org.statewalker.wiki/store` | workspace | any |  |
 | `org.statewalker.wiki/answers` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
+| `system.workbench/findable` | workspace | any |  |
 | `org.statewalker.assistant/questions` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `visible`, `saveSnapshot`, `snapshots`, `snapshot`, `deleteSnapshot`.
+- Server part (its fragment instance): `visible`, `saveSnapshot`, `snapshots`, `snapshot`, `deleteSnapshot`, `restoreSnapshot`, `alarm`.
 - Client half (`../client/client.tsx`): the components `WikiViewer`, `WikiAnswer`.
 
 **Requires**
@@ -49,7 +51,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 
 - `wikis` lists every top-level folder of every Project but dot folders, with what its index holds and how many of its documents could not be read (`unread`). `search` (`{ query, wiki?, limit?, size? }`) returns the sections that match best, each with its document, its place in it (lines in a text, else the page, the slide, or the sheet and rows), snippet and citation `[[/<path>#<section>]]`, and with `size` its text, all of them cut to so many characters together as the search fragment cuts them; the search fragment brings each index up to date first. Both are exposed to agents and MCP as reads. `reindex` (`{ wiki?, force? }`) brings an index up to date and reports what it added, updated and removed; it is not exposed.
 - `ask` (`{ question, wiki?, collection?, steps? }`) answers from the sections a search finds: retrieve, compose, verify. When the owner has chosen a model and set its key (system.agents' `Model`), that model is asked through the harness's model gateway, with the twelve best sources, cut to 12,000 characters, as the system prompt and the question as the user's message. When they do not answer, the model names other words, and it is asked again with what they find: three searches at most, never twice for the same words, and after the last it has to answer. Most questions take one request. Without it, the answer quotes the best sections. A model that cannot answer (its provider refuses, or the owner's vault is locked and no page of hers is open) fails it as `unavailable`, with why. Either way only the citations that resolve to a section found are kept, and an unresolved one leaves the text. `steps` is a key under which the runtime tells the viewer which step the question is at (`steps.ts`), to the asking member alone. `unread` says how many documents of the wikis asked could not be read, as the caller sees them. It is exposed to agents and MCP as a read. With `collection` (the URI of a collection of `org.statewalker.collections`) it answers from that collection's documents instead of the wikis', in whatever project and folder they are: every search is held to them by the caller's narrowed rights (`collected.ts`), and a citation's path is `<project>/<path>`.
-- Snapshots: `save-answer` (`{ answer }`), `run-report` (`{ title, questions, wiki? }`: each question asked, the answers saved as one report), `snapshots`, `snapshot` (`{ id }`), `delete-snapshot`. They are frozen: a later change of the wiki leaves them as they were. They are each member's own. On a read, an answer that cites what the caller may no longer read is left out. None is exposed.
+- Snapshots: `save-answer` (`{ answer }`), `run-report` (`{ title, questions, wiki? }`: each question asked, the answers saved as one report), `snapshots`, `snapshot` (`{ id }`), `delete-snapshot`, whose notice offers Undo for a day (`restore-snapshot`). They are frozen: a later change of the wiki leaves them as they were. They are each member's own. On a read, an answer that cites what the caller may no longer read is left out. None is exposed.
 - The index is the search fragment's: one index per Project, fed by the change stream, filtered per caller at query time. A wiki is searched under its folder, its documents only (`extensions`: Markdown, text, PDF, Word, Excel, PowerPoint, OpenDocument and EPUB files; not code or data), with each section's text; its sections are the search's blocks (Markdown and Word at their headings, text in paragraph chunks, PDF by page, a presentation by slide, an e-book by chapter, a workbook by sheet and rows). A kind of file is read through system.files' `MarkdownAdapter`, so Office, PDF and EPUB files are searched where the application has the fragments that read them, a section's key its block's. Search ranks them by BM25 (SQLite FTS5). `wikis` counts what the index holds under each wiki's folder, `reindex` brings that part of the index up to date (`org.statewalker.search/reindex`), and a cited section's text is the search's block (`org.statewalker.search/block`), as the caller may read it.
 - **The index follows the pages.** The first change of a wiki since the runtime woke has the search bring that wiki's part of its index up to date, in the background (`background.ts`, on `ProjectChanges`). From then on the chain of `org.statewalker.build` that fills the index follows each change by itself, so the first search after a large change is fast. Dot folders and files at the top of a mount are left out.
 - The runtime asks for this, never a member: a change batch names no author, and the index is the runtime's. It reads every file as the runtime, and every search filters what it answers per caller (`access.check`, agents included). A long indexing goes on as the chain's own job, which only admins see.
@@ -122,6 +124,6 @@ Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.scripts`](../org.statewalker.scripts), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

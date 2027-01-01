@@ -24,6 +24,7 @@ import { isNote } from "@statewalker/system.files/addresses";
 import { BELOW_FILE, OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddNote,
   CopyNote,
@@ -142,60 +143,39 @@ export default defineFragment({
         if (!value.trim()) return fail(NewNote, "empty", {});
         const note = await ctx.get(Notes).add(value);
         // Undo removes the note it added (apps/notes' Undo)
-        const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-        workbench.notify(
-          "info",
+        await offerUndo(
+          ctx,
           await ctx.t("newNote.added", "Note added: {text}", { text: firstWords(note.text) }),
-          {
-            ...(user && { user }),
-            actions: [
-              {
-                label: await ctx.t("newNote.undo", "Undo"),
-                command: RemoveNote.id,
-                args: { id: note.id },
-              },
-              ...(isFile(note.id)
-                ? [
-                    {
-                      label: await ctx.t("newNote.open", "Open"),
-                      command: OpenFile.id,
-                      args: { path: note.id },
-                    },
-                  ]
-                : []),
-            ],
-          },
+          RemoveNote,
+          { id: note.id },
+          isFile(note.id)
+            ? [
+                {
+                  label: await ctx.t("newNote.open", "Open"),
+                  command: OpenFile.id,
+                  args: { path: note.id },
+                },
+              ]
+            : [],
         );
         return note;
       },
       {
         menu: [
           { menu: "file", group: "new", order: 2, key: "Ctrl+Alt+N", icon: "file-plus" },
-          { menu: STATUSBAR, title: "New Note", icon: "file-plus" },
+          { menu: STATUSBAR, title: "New Note…", icon: "file-plus" },
         ],
       },
     ),
     command(RemoveNote, async (ctx, { id }) => {
       const removed = await ctx.get(Notes).remove(id);
       if (isFailed(removed)) return fail(RemoveNote, "not-found", { id });
-      // its text is for whoever removed it alone
-      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-      ctx
-        .get(Workbench)
-        .notify(
-          "info",
-          await ctx.t("removed", "Note removed: {text}", { text: firstWords(removed.text) }),
-          {
-            ...(user && { user }),
-            actions: [
-              {
-                label: await ctx.t("newNote.undo", "Undo"),
-                command: RestoreNote.id,
-                args: { ...removed },
-              },
-            ],
-          },
-        );
+      await offerUndo(
+        ctx,
+        await ctx.t("removed", "Note removed: {text}", { text: firstWords(removed.text) }),
+        RestoreNote,
+        { ...removed },
+      );
       return { id };
     }),
     command(RestoreNote, (ctx, note) => ctx.get(Notes).restore(note)),

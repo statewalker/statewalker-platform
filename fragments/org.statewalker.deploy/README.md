@@ -117,7 +117,7 @@ Whoever may write in the project deploys it, and whoever may write in the deploy
 only an administrator removes one, exports it or opens it to visitors. An agent lists the deployments, deploys and changes the
 release; the assistant asks its user before each of the last two, even where the user lets it write
 unasked. A program that calls the commands with a token of its own is not asked about: it does what its
-token allows.
+token allows. An agent held to a part of a project does not deploy it.
 
 **Where it runs.** An application needs this fragment, `org.statewalker.scripts` for the scripts and
 `org.statewalker.preview` for the pages: neither builders, editors nor git. A release comes there with a

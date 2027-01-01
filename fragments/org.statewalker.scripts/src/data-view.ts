@@ -17,7 +17,15 @@ import {
 } from "./api.js";
 import { scriptProjects, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
-import { type ActionContext, labelsOf, movesOf, word } from "./views.js";
+import {
+  type ActionContext,
+  currentOf,
+  labelsOf,
+  memberOf,
+  mineChosen,
+  movesOf,
+  turned,
+} from "./views.js";
 
 /** What a project's scripts keep, read as the caller. */
 async function kept(ctx: Ctx, wanted?: string): Promise<Record<string, unknown>> {
@@ -32,7 +40,11 @@ export async function showData(ctx: Ctx, user: string, project?: string): Promis
   const views = ctx.get(Views);
   const id = dataView(user);
   const surfaceId = await views.open({ id, type: DATA_TYPE, params: user ? { user } : {} });
-  await views.update(id, { ...(await kept(ctx, project)), error: "" });
+  await views.update(id, {
+    ...(await kept(ctx, project)),
+    error: "",
+    seen: currentOf(ctx, user),
+  });
   return surfaceId;
 }
 
@@ -66,7 +78,7 @@ export const dataViews = (): Contribution[] => {
     async ({ object, input, ctx }: ActionContext) => {
       const { data } = object;
       const given = (input ?? {}) as Record<string, unknown>;
-      const project = word(given.project) ?? word(data.project) ?? "";
+      const project = (await turned(ctx, memberOf(object), given, data.project)) ?? "";
       let more: Record<string, unknown> = {};
       let error = "";
       try {
@@ -76,14 +88,17 @@ export const dataViews = (): Contribution[] => {
       }
       // the answer of another project's query is not this one's
       const answer = project === data.project ? {} : { answer: null };
-      Object.assign(data, await kept(ctx, project), answer, more, { error });
+      Object.assign(data, await kept(ctx, project), answer, more, {
+        error,
+        seen: currentOf(ctx, memberOf(object)),
+      });
     };
   return [
     viewType({
       type: DATA_TYPE,
       title: "Scripts' data",
       icon: "database",
-      on: [ScriptsChanged],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",
@@ -94,16 +109,19 @@ export const dataViews = (): Contribution[] => {
         "answer",
         "error",
         "stale",
+        "current",
+        "seen",
       ],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["data.title"];
         object.data.stale = movesOf(ctx.workspace);
+        object.data.current = currentOf(ctx, memberOf(object));
       },
       components: () => [{ id: "root", component: DATA_PANEL }],
       actions: {
-        /** Reads the view again, on the project given. */
+        /** Reads the view again, on the project given, or (`follow`) the one worked in now. */
         show: acting(async () => undefined),
         query: acting(async (ctx, project, { sql }) => ({
           answer: await ctx.runtime.run(QueryData, { project, sql: String(sql ?? "") }),

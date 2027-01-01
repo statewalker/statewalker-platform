@@ -77,6 +77,8 @@ export interface LanguageServerOptions {
   rename?(ask: { text: string; offset: number; name: string }): Promise<readonly TextChange[]>;
   /** What is asked for a new name, in the interface language. */
   newName?(): string | undefined;
+  /** What its button says. */
+  renameLabel?(): string | undefined;
 }
 
 /** A name at a place of a text. */
@@ -388,7 +390,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
       label: options.newName?.() || "New name",
       input: { value: view.state.sliceDoc(word.from, word.to), name: "name", required: "" },
       focus: true,
-      submitLabel: "OK",
+      submitLabel: options.renameLabel?.() || "Rename",
     });
     void result.then(async (form) => {
       view.focus();

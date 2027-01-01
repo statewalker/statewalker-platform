@@ -43,6 +43,7 @@ import {
 import { agentsHelp } from "./help.js";
 import { answers } from "./host.js";
 import { clearKey, keyType, setKey } from "./key.js";
+import { missingCommand } from "./missing.js";
 import { model, usage } from "./model.js";
 import type { Settings, server } from "./server.js";
 import { usageType } from "./usage.js";
@@ -98,10 +99,11 @@ export default defineFragment({
           }),
         };
       },
-      { menu: { menu: "view", group: "activity", icon: "gauge" } },
+      { menu: { menu: "settings", icon: "gauge" } },
     ),
     usageType,
     command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),
+    missingCommand(),
     // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
     command(SetProviderKey, (ctx, { key }) => setKey(ctx, key)),
     command(ClearProviderKey, (ctx) => clearKey(ctx)),

@@ -212,7 +212,7 @@ export const commands = () => [
       if (address === undefined) await ctx.command(OpenResource)({ uri });
       return { uri, title: page.title, length: page.markdown.length };
     }),
-    { menu: { menu: "file", group: "new", title: "Web Page…", icon: "globe" } },
+    { menu: { menu: "file", group: "new", title: "Add a Web Page…", icon: "globe" } },
   ),
 
   command(
@@ -267,7 +267,7 @@ export const commands = () => [
       if (asked) await ctx.command(OpenResource)({ uri });
       return { uri, title: name, length: body.length };
     }),
-    { menu: { menu: "file", group: "new", title: "Pasted Text…", icon: "clipboard-paste" } },
+    { menu: { menu: "file", group: "new", title: "Add Pasted Text…", icon: "clipboard-paste" } },
   ),
 
   command(

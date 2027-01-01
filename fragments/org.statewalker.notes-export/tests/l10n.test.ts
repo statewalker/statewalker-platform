@@ -42,7 +42,7 @@ const read = (locale: string) =>
   JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<string, string>;
 const KEYS = [
   ...Object.keys(ENGLISH),
-  "menus.view.org.statewalker.notes-export/show",
+  "menus.file.org.statewalker.notes-export/show",
   "error.not-found",
   "error.no-project",
 ].sort();

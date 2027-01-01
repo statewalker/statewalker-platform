@@ -22,6 +22,11 @@ export interface HeldAgent {
 export const MAX_WITHIN = 200;
 export const MAX_WITHIN_LETTERS = 20_000;
 
+/** Leaves out the files that say what an agent is held to (collections of documents): it would choose
+ * there what its next turn is held to. They are no secret, so leaving them out makes no part of a
+ * folder (`notHeldToPart`). */
+export const WITHOUT_COLLECTIONS = "!**/*.collection.json";
+
 const SEPARATOR = "\n";
 /** In the name, one that only reads. Where it is not known, it is a set that holds no file. */
 const READS = JSON.stringify("reads");

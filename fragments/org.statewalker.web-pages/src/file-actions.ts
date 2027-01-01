@@ -39,6 +39,7 @@ export const fileActions = () =>
                 {
                   title: t("action.again", "Read the Page Again"),
                   icon: "refresh-cw",
+                  group: "change",
                   command: ReadAgain.id,
                   args: { uri },
                 },
@@ -58,12 +59,14 @@ export const fileActions = () =>
           {
             title: t("action.page", "Add a Web Page…"),
             icon: "globe",
+            group: "new",
             command: AddPage.id,
             args: { folder: uri },
           },
           {
             title: t("action.text", "Add Pasted Text…"),
             icon: "clipboard-paste",
+            group: "new",
             command: AddText.id,
             args: { folder: uri },
           },

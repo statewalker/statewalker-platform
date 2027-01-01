@@ -76,7 +76,7 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
       title: "File panels and properties",
       text: `A file panel shows one folder as a list, with sizes and dates. Open two side by side and drag files from one to the other. **Thumbnails**, in its **"…"** menu, shows pictures and first pages instead.
 
-**Two File Panes**, in the **View** menu, puts two folders side by side. A file opened from one shows in the other, over its list, and the keys stay in the first:
+**Two File Panes**, in the **File** menu, puts two folders side by side. A file opened from one shows in the other, over its list, and the keys stay in the first:
 
 - \`Enter\` opens, \`F4\` opens to edit, \`Ctrl+Enter\` opens a folder in the opposite pane or a file in one more tab.
 - \`Escape\` closes the file, and the list it covered is back. In a file, it returns to the list.

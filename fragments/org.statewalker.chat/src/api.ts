@@ -372,11 +372,20 @@ export const RenameSession = command("rename", {
     "no-title": s.object({}, { description: "A title cannot be empty" }),
   },
 });
-/** Deletes a session and closes its view. */
+/** Deletes a session and closes its view. Its notice offers Undo; after a day it is gone. One whose
+ * agent waits for decisions on its changes goes for good, and so does the assistant's own: the list
+ * asks before it deletes these. */
 export const DeleteSession = command("delete", {
   title: "Delete Chat",
   input: { id: Id },
   output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
+  errors: { "not-found": NotFound },
+});
+/** Brings a deleted session back, with what was said there (the Undo of its notice). */
+export const RestoreSession = command("restore", {
+  title: "Bring a Deleted Chat Back",
+  input: { id: Id },
+  output: SessionSchema,
   errors: { "not-found": NotFound },
 });
 /** Opens a chat where nothing was said yet: the caller's, if they have one, else a new one. */
@@ -478,7 +487,10 @@ export interface ChatsApi {
   rest(user: string, id: string, rests: Rests | null): Promise<ChatSession>;
   /** What its next messages are for. */
   mode(user: string, id: string, mode: Mode): Promise<ChatSession>;
-  remove(user: string, id: string): Promise<void>;
+  /** Takes it off the list; `restore` puts it back, within a day, unless it goes `forGood`. */
+  remove(user: string, id: string, forGood?: boolean): Promise<void>;
+  /** null: it is gone for good. */
+  restore(user: string, id: string): Promise<ChatSession | null>;
   events(user: string, id: string): Promise<SessionEvent[]>;
   /** Adds `events` to the member's `own` session, made when there is none; those it holds already
    * are not added again. */

@@ -100,6 +100,7 @@ export const fileActions = provide(FileActions, {
               {
                 title: t("action.make", "New SQL Database from These Files"),
                 icon: "database",
+                group: "new" as const,
                 command: MakeDatabase.id,
                 args: { files: [...uris], open: true },
               },
@@ -111,6 +112,7 @@ export const fileActions = provide(FileActions, {
         {
           title: t("action.query", "Query with SQL"),
           icon: "database",
+          group: "open" as const,
           command: OpenSql.id,
           args: { file: uri },
         },

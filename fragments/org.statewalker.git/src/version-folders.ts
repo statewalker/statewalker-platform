@@ -481,6 +481,7 @@ const versionActions = () =>
               before: { uri, label: short(spec.commit) },
               after: { uri: childUri(spec.repository, path) },
             },
+            group: "versions",
             submenu,
           });
         out.push(
@@ -489,6 +490,7 @@ const versionActions = () =>
             icon: "git-branch",
             command: ShowHistory.id,
             args: { project: projectAt(workspace, spec.repository), panel: true },
+            group: "versions",
             submenu,
           },
           {
@@ -496,6 +498,7 @@ const versionActions = () =>
             icon: "x",
             command: CloseVersion.id,
             args: { uri: mount.root },
+            group: "versions",
             submenu,
           },
         );

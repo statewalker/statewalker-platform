@@ -9,7 +9,7 @@
 // leaves it unavailable, and every call says so.
 
 import type { CommandAccess } from "@statewalker/core.sdk";
-import { declare, s } from "@statewalker/core.sdk/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "system.agents";
@@ -229,6 +229,39 @@ export const GetAgentsStatus = command("status", {
     reason: s.optional(s.string({ description: "Why the agent cannot answer now" })),
   }),
 });
+
+/** Why nothing that needs the model can work here yet, in the words of whoever asks, and the button
+ * that changes it, for who may. Views show it where the work would start. */
+const MISSING = {
+  why: s.string({ description: "What is missing, in the language of whoever asks" }),
+  /** What they can do about it (the workbench's `NotificationAction`s): none for who is no owner. */
+  actions: s.optional(
+    s.array(
+      s.object({
+        label: s.string(),
+        command: s.string(),
+        args: s.optional(s.record(s.unknown())),
+      }),
+    ),
+  ),
+};
+const MissingSchema = s.object(MISSING);
+export type MissingModel = Infer<typeof MissingSchema>;
+
+export const GetMissingModel = command("missing", {
+  title: "What the Model Lacks",
+  access: "read",
+  input: {
+    user: s.optional(
+      s.string({ description: "Whom it is told, where the runtime asks (a view's `load`)" }),
+    ),
+  },
+  output: s.object({ missing: s.optional(MissingSchema) }),
+});
+
+/** The error of a command that can't start without a model (`missingModel` is its data): the
+ * workbench shows its text with its button. */
+export const NoModel = s.object(MISSING, { description: "{why}" });
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {

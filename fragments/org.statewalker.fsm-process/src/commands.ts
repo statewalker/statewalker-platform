@@ -98,7 +98,7 @@ export const commands = [
   command(
     ShowRuns,
     async (scope) => ({ surfaceId: await openFor(scope, RUNS_TYPE, viewIds.runs) }),
-    { menu: { menu: "view", group: "activity", order: 2, icon: "list" } },
+    { menu: { menu: "view", group: "activity", order: 2, icon: "history" } },
   ),
   command(OpenRun, (scope, { run }) =>
     engineAct(OpenRun, async () => {

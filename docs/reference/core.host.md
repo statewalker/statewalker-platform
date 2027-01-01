@@ -92,7 +92,7 @@ alone, in the runtime's storage: at most 100 of them and 1 MiB, the oldest dropp
 
 The runtime keeps an index of jobs. The fragment's instance keeps each job's own record: who started it, its progress, its log and its result. The index always reads a job back from its instance, and refuses one that the instance never started.
 
-- The person who started a job and the administrators see it and can cancel it. An agent sees its user's jobs and cancels only its own.
+- The person who started a job and the administrators see it and can cancel it. An agent sees its user's jobs and cancels only its own; one held to chosen files sees only its own.
 - A cancel sets the job's signal. The running step can stop early, and no other step starts. A job that is only waiting ends at once.
 - A job's step that runs in the runtime acts as the job's starter. It fails if they are no longer a member.
 - A fragment with jobs of another kind adds them from its `start`. They are named `<fragment>:<id>`, and the same rules about who sees and cancels apply. A source that fails is left out of the list and logged.

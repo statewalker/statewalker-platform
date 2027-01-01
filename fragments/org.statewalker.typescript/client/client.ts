@@ -148,6 +148,7 @@ export function activate(renderer: ClientRenderer): void {
           return edits;
         },
         newName: () => latest.newName,
+        renameLabel: () => latest.rename,
       });
       const editor = createCodeEditor(
         element,
@@ -199,6 +200,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "base", "newName"],
+    ["text", "uri", "base", "newName", "rename"],
   );
 }
