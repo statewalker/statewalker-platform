@@ -137,6 +137,8 @@ const ROUTES = [
   PEOPLE_ROUTE,
   ...DEVICE_ROUTES,
 ];
+/** Those that ask about the name in their body. An enrolment never does: its invite says the name. */
+const BY_NAME = ["/auth/sign-in", PEOPLE_ROUTE, ...DEVICE_ROUTES];
 
 /** Answers a sign-in route; undefined for any other path under /auth. */
 export async function signIn(
@@ -211,7 +213,7 @@ export async function signIn(
   };
   try {
     // where the list of people is whole, another name is nobody's (../people)
-    if (route !== "/auth/setup" && isUserName(body?.name))
+    if (BY_NAME.includes(route) && isUserName(body?.name))
       if ((await hosts.call("hostStanding", [body.name])) === "unknown")
         env = without(env, body.name);
     const kept = await people(route, body ?? {}, env, person, proven);

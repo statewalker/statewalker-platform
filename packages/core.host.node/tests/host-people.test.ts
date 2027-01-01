@@ -259,6 +259,17 @@ it("answers for a name nobody has as for one that somebody has", async () => {
   expect(await host.api("profile", "nobody", "dump")).toEqual({});
 });
 
+it("takes the name of an invite from the invite alone", async () => {
+  const ann = await key();
+  await setUp("ann", ann);
+  const { invite } = (await asks("ann", ann, "invite-keeper", "bob")).body;
+  const named = async () =>
+    prove("/auth/enroll", await key(), "enroll", invite, { invite, name: "bob" });
+  expect((await named()).status).toBe(200);
+  expect((await named()).status).not.toBe(200); // used
+  expect(await host.api("profile", "host:nobody", "dump")).toEqual({});
+});
+
 it("keeps its last keeper", async () => {
   const { ann } = await both();
   expect((await asks("ann", ann, "unmake-keeper", "ann")).status).toBe(409);
