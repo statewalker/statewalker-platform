@@ -1,9 +1,13 @@
 // Edits of a Word document that its file does not hold yet, kept in this browser while they are
 // unsaved: a page that ends (a reload, a phone that closes it, access taken away for a moment) has
 // them again when the document is opened in it. They are one person's in one workspace, and one
-// page's at a time: a second tab opens the file as it is.
+// page's at a time: a second tab opens the file as it is. Signing out deletes them.
 
-import { browserPerson, RUNTIME } from "@statewalker/core.shell.browser/connection";
+import {
+  browserPerson,
+  PERSONAL_DATABASE,
+  RUNTIME,
+} from "@statewalker/core.shell.browser/connection";
 
 /** What is kept of an unsaved document: the file it was edited from, as it was last read or written,
  * and the document as edited. */
@@ -37,7 +41,7 @@ async function inStore<T>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => Promise<T>,
 ): Promise<T> {
-  const opening = indexedDB.open("statewalker-word-drafts", 1);
+  const opening = indexedDB.open(`${PERSONAL_DATABASE}word-drafts`, 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
   const db = await settled(opening);
   try {
@@ -73,10 +77,14 @@ let database: DraftDatabase | undefined =
 export const setDraftDatabase = (other: DraftDatabase | undefined): void => {
   database = other;
   held.clear();
+  whose = undefined;
 };
 
 /** The documents whose edits this page keeps, by key, and what lets another page have them. */
 const held = new Map<string, () => void>();
+
+/** Who the page's edits are of: signed out since, a page that ends keeps nothing more. */
+let whose: string | undefined;
 
 const SEPARATOR = "\n";
 const personNow = async () => (await browserPerson.get().catch(() => undefined))?.name ?? "";
@@ -116,15 +124,22 @@ function inTurn<T>(work: () => Promise<T>): Promise<T | undefined> {
   return done;
 }
 
+/** Forgets what nobody came back to, and what somebody else left who used this browser. */
+async function tidy(from: DraftDatabase): Promise<void> {
+  const name = await personNow();
+  whose ??= name;
+  const since = Date.now() - KEPT_MS;
+  await from.tidy((key, at) => at < since || !key.startsWith(name + SEPARATOR));
+}
+
 export const draftStore = {
+  /** Forgets old edits and somebody else's. */
+  tidy: (): Promise<void> => inTurn(async () => void (database && (await tidy(database)))),
   /** The edits left unsaved in the document `uri`, if this page may have them. */
   get: (uri: string): Promise<StoredDraft | undefined> =>
     inTurn(async () => {
       if (!database) return undefined;
-      // somebody else signed in to this browser since: nothing of the last one stays
-      const mine = (await personNow()) + SEPARATOR;
-      const since = Date.now() - KEPT_MS;
-      await database.tidy((key, at) => at < since || !key.startsWith(mine));
+      await tidy(database);
       const key = await keyOf(uri);
       if (!(await claim(key))) return undefined;
       const found = await database.get(key);
@@ -135,7 +150,7 @@ export const draftStore = {
    * nothing unsaved any more. */
   put: (uri: string, draft: () => Promise<StoredDraft | undefined>): Promise<void> =>
     inTurn(async () => {
-      if (!database) return;
+      if (!database || (whose !== undefined && whose !== (await personNow()))) return;
       const key = await keyOf(uri);
       if (!(await claim(key))) return;
       const kept = await draft();

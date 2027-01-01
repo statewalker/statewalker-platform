@@ -353,8 +353,9 @@ test("edits the page did not come to save are there again after it ended (platfo
     const again = await open(original, { uri: first.uri });
     expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Hello there");
     expect(again.now.unsaved).toBe(true);
-    expect(again.now.question).toBeUndefined();
+    expect(again.now.question?.ask).toBe("restored");
     await again.save();
+    expect(again.now.question).toBeUndefined();
     const saved = again.write.mock.calls[0]?.[1] as Uint8Array;
     expect(textOf(saved)).toBe("Hello there");
     expect(xmlOf(saved)).toContain("footnoteReference");
@@ -362,6 +363,16 @@ test("edits the page did not come to save are there again after it ended (platfo
     // closed at once after typing, they are kept too
     again.edit("Hello once more");
     again.hook.unmount();
+    await waitFor(() => expect(kept.size).toBe(1));
+    // and may be given up, as Undo does not go back behind them
+    const other = await open(original);
+    other.edit("Junk");
+    await waitFor(() => expect(kept.size).toBe(2), { timeout: 4000 });
+    const after = await open(original, { uri: other.uri });
+    expect(after.now.question?.ask).toBe("restored");
+    await act(async () => after.now.discard());
+    expect(textOf(new Uint8Array(after.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+    expect(after.now.question).toBeUndefined();
     await waitFor(() => expect(kept.size).toBe(1));
   } finally {
     setDraftDatabase(undefined);

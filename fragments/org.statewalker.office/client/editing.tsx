@@ -121,7 +121,9 @@ const SOURCES = ["sourceXml", "sourceTextPatch", "sourceTextPatches", "sourceRun
 type Question =
   | { ask: "conflict"; theirs: Uint8Array }
   | { ask: "lost"; lost: Kept[]; go(): void }
-  | { ask: "version"; go(): void };
+  | { ask: "version"; go(): void }
+  /** The document is shown as it was left unsaved when the page ended; `file`: as it is saved. */
+  | { ask: "restored"; file: Uint8Array };
 
 export interface Editing {
   /** Whether the caller may edit; until it is known, not. */
@@ -134,6 +136,8 @@ export interface Editing {
   save(): Promise<void>;
   keepMine(): void;
   takeTheirs(): void;
+  /** Gives up the edits the browser kept. */
+  discard(): void;
   dismiss(): void;
   /** What the engine is to open now: the file, or the edits left unsaved in it. */
   opened?: { bytes: ArrayBuffer };
@@ -229,6 +233,8 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         if (kept && may?.editable) {
           const { own, disk, told, edited } = kept;
           again({ baseline: { own, disk, told }, edited });
+          // undo does not go back behind them
+          if (equal(disk, bytes)) setQuestion({ ask: "restored", file: bytes });
         } else if (kept) openOnly(bytes);
         else open(bytes);
       })();
@@ -411,6 +417,9 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     takeTheirs() {
       if (question?.ask === "conflict") open(question.theirs);
     },
+    discard() {
+      if (question?.ask === "restored") open(question.file);
+    },
     dismiss: () => setQuestion(undefined),
   };
 }
@@ -440,26 +449,34 @@ export function Asked({ editing, t }: { editing: Editing; t: Translate }) {
   const { question } = editing;
   if (!question) return null;
   const [text, buttons] =
-    question.ask === "conflict"
+    question.ask === "restored"
       ? [
-          t("edit.conflict"),
+          t("edit.restored"),
           [
-            { label: t("edit.keepMine"), run: editing.keepMine },
-            { label: t("edit.takeTheirs"), run: editing.takeTheirs },
+            { label: t("edit.keepRestored"), run: editing.dismiss },
+            { label: t("edit.discard"), run: editing.discard },
           ],
         ]
-      : [
-          question.ask === "lost"
-            ? t("edit.lost").replace(
-                "{what}",
-                question.lost.map((kind) => t(LOST[kind])).join(", "),
-              )
-            : t("edit.noVersion"),
-          [
-            { label: t("edit.saveAnyway"), run: question.go },
-            { label: t("edit.cancel"), run: editing.dismiss },
-          ],
-        ];
+      : question.ask === "conflict"
+        ? [
+            t("edit.conflict"),
+            [
+              { label: t("edit.keepMine"), run: editing.keepMine },
+              { label: t("edit.takeTheirs"), run: editing.takeTheirs },
+            ],
+          ]
+        : [
+            question.ask === "lost"
+              ? t("edit.lost").replace(
+                  "{what}",
+                  question.lost.map((kind) => t(LOST[kind])).join(", "),
+                )
+              : t("edit.noVersion"),
+            [
+              { label: t("edit.saveAnyway"), run: question.go },
+              { label: t("edit.cancel"), run: editing.dismiss },
+            ],
+          ];
   return (
     <Alert className="rounded-none border-x-0 border-t-0">
       <AlertDescription className="flex flex-wrap items-center gap-2">
