@@ -29,6 +29,7 @@ import {
   BuiltPage,
   FileContent,
   MARKDOWN_EDITOR_SETTING,
+  ProjectFiles,
 } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
@@ -64,7 +65,7 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["title", "editor", "status", "labels", "options"],
+    data: ["title", "editor", "status", "labels", "options", "locked"],
     async load(object, ctx) {
       object.data.labels = {
         placeholder: await ctx.t("editor.placeholder", "Start writing, or type / to insert"),
@@ -79,6 +80,7 @@ export const views = () => [
       object.data.title = resource.path;
       object.data.editor = await ctx.t("editor.name", "Rich Text");
       object.data.status ??= "";
+      object.data.locked = resource.mount.require(ProjectFiles).readOnly;
       // a client half's component is given texts and numbers only; bound to a datum itself, not to
       // a part of one, it would be read-only
       const page = ctx.workspace.registry.has(BuiltPage.id)

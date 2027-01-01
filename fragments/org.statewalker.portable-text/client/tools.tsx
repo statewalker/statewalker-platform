@@ -18,6 +18,7 @@ import {
   moveBlock,
   type Path,
   pathAtCursor,
+  startPicture,
 } from "./blocks.js";
 import type { CellsState } from "./cells/page.js";
 
@@ -292,7 +293,7 @@ export function PageTools({
         group: "insert",
         menu: "insert",
         // as one types it: the project's pictures are listed there
-        run: act(() => editor.send({ type: "insert.text", text: "![" })),
+        run: act(() => startPicture(editor)),
       },
       {
         id: "property",

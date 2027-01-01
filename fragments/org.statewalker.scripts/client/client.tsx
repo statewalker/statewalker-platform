@@ -111,10 +111,10 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
               type="button"
               className="cursor-pointer underline [overflow-wrap:anywhere]"
               onClick={() =>
-                void openFile(
-                  `${project}/${place.split("/").map(encodeURIComponent).join("/")}`,
-                  error.line ? { place: { startLine: error.line } } : undefined,
-                )
+                void openFile(`${project}/${place.split("/").map(encodeURIComponent).join("/")}`, {
+                  ownTab: true,
+                  ...(error.line ? { place: { startLine: error.line } } : {}),
+                })
               }
             >
               {place}

@@ -59,13 +59,18 @@ export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
 /** What serves a mount's files in this runtime, when its kind of storage does (`StorageType.open`);
  * undefined for one of a host's backend or of a page. */
 export function servedHere(mount: Mount): (() => FilesApi) | undefined {
+  const type = kindsOf(mount).find((kind) => kind.open);
+  return type && (() => type.open?.(mount.name) as FilesApi);
+}
+
+/** The kinds of storage that a mount may be of. */
+function kindsOf(mount: Mount): StorageType[] {
   const { workspace } = mount;
   const { backend } = storageOf(mount);
-  for (const p of workspace.registry.match(workspace, StorageTypes.id)) {
+  return workspace.registry.match(workspace, StorageTypes.id).flatMap((p) => {
     const type = p.create(workspace) as StorageType | undefined;
-    if (type?.open && type.backend === backend) return () => type.open?.(mount.name) as FilesApi;
-  }
-  return undefined;
+    return type?.backend === backend ? [type] : [];
+  });
 }
 
 /** Connects a mount's storage again: the instance that holds it opens it anew, or the page that
@@ -133,6 +138,7 @@ export const adapters = () => [
       return {
         files,
         spec,
+        readOnly: kindsOf(project).some((kind) => kind.readOnly),
         async list() {
           const uris: string[] = [];
           for await (const e of files.list("/", { recursive: true })) {

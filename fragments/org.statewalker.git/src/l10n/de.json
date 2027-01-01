@@ -101,7 +101,7 @@
   "changes.discardAll": "Alle Änderungen verwerfen",
   "changes.edit": "Datei öffnen",
   "merge.under-way": "{branch} wird zusammengeführt",
-  "merge.left": "Lösen Sie die Konflikte und committen Sie dann.",
+  "merge.left": "Lösen Sie die Konflikte, markieren Sie jede Datei in ihrem Menü als gelöst und committen Sie dann.",
   "merge.ready": "Alle Konflikte sind gelöst: Committen Sie zum Abschluss.",
   "merge.abort": "Abbrechen",
   "merge.ours": "Unsere behalten",

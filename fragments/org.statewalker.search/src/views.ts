@@ -164,7 +164,7 @@ export const views = () => [
         : undefined;
       object.data.current = current ? shownPath(current) : "";
       object.data.labels = {
-        onlyIn: await ctx.t("view.onlyIn", "Only in {project}"),
+        onlyIn: await ctx.t("view.onlyIn", "Only in the folder {project}"),
         query: await ctx.t("view.query", "Search the projects"),
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
@@ -177,6 +177,8 @@ export const views = () => [
           "Finds each line that looks so, as a regular expression says: [0-9] is any digit, .* anything, | means or. One + or * at the most, and no parentheses.",
         ),
         ...(await lineLabels(ctx)),
+        noneUnder: await ctx.t("view.noneUnder", "Only {folder} was searched."),
+        everywhere: await ctx.t("view.everywhere", "Search Everywhere"),
         noneHint: await ctx.t(
           "view.noneHint",
           "Try fewer or other words. Clear the field to see which files are not read.",

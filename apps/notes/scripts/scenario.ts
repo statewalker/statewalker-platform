@@ -371,7 +371,8 @@ export async function scenario({
     ],
   );
   const day = await rt(A, "run", DailyNote.id, { date: "2026-12-25" });
-  assert.deepEqual(day, { uri: "resource://notes/Daily/2026-12-25.md", created: true });
+  const christmas = "resource://notes/Daily/2026-12-25.md";
+  assert.deepEqual(day, { uri: christmas, created: true, surfaceId: `editor:${christmas}` });
 
   step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
   const snapshot = await rt(A, "attach");

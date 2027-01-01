@@ -20,7 +20,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `set-language` | Display Language… | write |  | `not-a-language`, `no-page` |
 | `outline` | Outline | read |  |  |
 | `settings` | Settings | write |  |  |
-| `move-application` | Move to… | write |  |  |
+| `move-application` | Move This Application… | write |  |  |
 
 **View types**
 
@@ -29,7 +29,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 **Menu items and keys**
 
 - View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`)
-- File: Settings (`settings`, key `Ctrl+,`); Move to… (`move-application`)
+- File: Settings (`settings`, key `Ctrl+,`); Move This Application… (`move-application`)
 
 **Adapters and resource views**
 

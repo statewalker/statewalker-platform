@@ -178,7 +178,7 @@
             {
               "id": "system.workbench/move-application",
               "source": "system.workbench",
-              "title": "Move to…"
+              "title": "Move This Application…"
             },
             {
               "id": "system.help/show",
