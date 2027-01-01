@@ -9,7 +9,7 @@ import { getResolvedPDFJS } from "unpdf";
 import { expect, test, vi } from "vitest";
 import { LIMITS } from "../src/limits.js";
 import { work } from "../src/work.js";
-import { AT, application, IN_WORKERD } from "./application.js";
+import { AT, application, IN_WORKERD, withPdfium } from "./application.js";
 import { hex, name, pdf, seen, textsOf } from "./pdfs.js";
 
 /** A part of it is looked for in what is stored, in whatever way that is written. */
@@ -33,11 +33,8 @@ async function readWith(bytes: Uint8Array, password?: string) {
 }
 
 async function desk() {
-  const { mkdtempSync, readdirSync, readFileSync, statSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { shipPdfium } = await import("../scripts/ship-pdfium.js");
-  const folder = mkdtempSync(`${tmpdir()}/pdf-tools-`);
-  await shipPdfium(folder);
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const folder = await withPdfium();
   const data = `${folder}/data`;
   const its = await application({ shipped: `${folder}/shipped`, data });
   const tab = new Subscriber("tab", await its.app.connect());

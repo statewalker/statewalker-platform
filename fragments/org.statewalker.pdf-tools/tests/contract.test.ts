@@ -20,6 +20,7 @@ test("its commands are under its id, in a contract that stands alone", () => {
       "from-pictures",
       "merge",
       "protect",
+      "redact",
       "split",
       "to-pictures",
       "unprotect",

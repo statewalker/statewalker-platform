@@ -197,11 +197,14 @@ const NAMED = new Set<Refusal["reason"]>([
   "bad-picture",
   "not-protected",
   "limited",
+  "still-there",
+  "nothing-found",
 ]);
 
 function refusing({ reason, file, data }: Refusal, pdfs: readonly Pdf[], limits: Limits) {
   if (reason === "too-large") return tooLarge(limits);
-  if (NAMED.has(reason)) return new Refusing(reason, { file: pdfs[file ?? 0]?.name ?? "" });
+  if (NAMED.has(reason))
+    return new Refusing(reason, { file: pdfs[file ?? 0]?.name ?? "", ...data });
   return new Refusing(reason, data ?? {});
 }
 

@@ -13,6 +13,7 @@ import {
   PagesToPictures,
   PicturesToPdf,
   ProtectPdf,
+  RedactPdf,
   SplitPdf,
   UnprotectPdf,
 } from "./api.js";
@@ -42,6 +43,7 @@ export const fileActions = () =>
                 [t("action.split", "Split…"), "scissors", SplitPdf.id, { file }],
                 [t("action.compress", "Compress…"), "chevrons-down-up", CompressPdf.id, { file }],
                 [t("action.draw", "Pages to Pictures…"), "image", PagesToPictures.id, { file }],
+                [t("action.redact", "Black Out…"), "eraser", RedactPdf.id, { file }],
                 [t("action.protect", "Protect…"), "lock", ProtectPdf.id, { file }],
                 [
                   t("action.unprotect", "Copy without Password…"),

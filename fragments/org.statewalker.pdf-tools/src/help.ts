@@ -9,6 +9,7 @@ import {
   PagesToPictures,
   PicturesToPdf,
   ProtectPdf,
+  RedactPdf,
   SplitPdf,
   UnprotectPdf,
 } from "./api.js";
@@ -26,6 +27,7 @@ export const toolsHelp: HelpContribution = {
 - **Split…** makes a folder with a file for each page, for every so many pages, or for each range.
 - **Compress…** makes a smaller copy: its pictures get fewer pixels, its text stays as it is. You are told how much smaller it became.
 - **Pages to Pictures…** makes a folder with a PNG or JPEG picture of each page.
+- **Black Out…** takes words out of a copy: out of its pages, its bookmarks and its properties. What was under the black boxes is not in the file, nor are comments, attachments and earlier versions. Words in scanned pages are not seen: you are told which pages these are. For a part of a page, open the PDF, choose **Mark areas to black out** in the viewer and draw boxes.
 - **Protect…** makes a copy that only a password opens. Keep the password: it is stored nowhere, and without it nobody opens the copy.
 - **Copy without Password…** makes a copy that opens without one, when you know the password.
 
@@ -48,6 +50,8 @@ The other tools refuse a PDF that is protected: make a copy without its password
         "pictures",
         "password",
         "protect",
+        "black out",
+        "redact",
       ],
       commands: [
         MergePdfs.id,
@@ -56,6 +60,7 @@ The other tools refuse a PDF that is protected: make a copy without its password
         CompressPdf.id,
         PagesToPictures.id,
         PicturesToPdf.id,
+        RedactPdf.id,
         ProtectPdf.id,
         UnprotectPdf.id,
       ],

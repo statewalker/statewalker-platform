@@ -38,8 +38,9 @@ file](tests/screenshots/2-versions.png), [with a project under git](tests/screen
 [with a budget asked in SQL](tests/screenshots/4-sql.png),
 [with two files in one database, as a chart](tests/screenshots/5-database.png),
 [with a page made of queries](tests/screenshots/6-sql-page.png), [with a notebook that asks its
-project's tables](tests/screenshots/7-notebook.png) and [with a page whose form added a
-row](tests/screenshots/8-sql-form.png).
+project's tables](tests/screenshots/7-notebook.png), [with a page whose form added a
+row](tests/screenshots/8-sql-form.png) and [with a part of a PDF marked to be blacked
+out](tests/screenshots/9-black-out.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and

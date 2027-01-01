@@ -30,9 +30,49 @@ export type Task =
   | { do: "draw"; pages?: string; dots: number; format: Picture }
   /** `password` opens the new file, `owner` (the same when empty) lifts its limits too. */
   | { do: "lock"; password: string; owner: string; print: boolean; copy: boolean }
-  | { do: "unlock"; password: string };
+  | { do: "unlock"; password: string }
+  /** Blacks out each of `words` (all, or the matches chosen by their numbers) and what stands in
+   * `areas`. With `look` it only says where the words are. */
+  | {
+      do: "redact";
+      words: string[];
+      whole: boolean;
+      areas: Area[];
+      matches?: number[];
+      look?: boolean;
+    };
+/** A part of a page as it is shown, in points from its upper left corner. */
+export interface Area {
+  page: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+/** A word found: its number among all, and the line it is in. */
+export interface Match {
+  number: number;
+  page: number;
+  /** Which of the words asked for. */
+  word: number;
+  text: string;
+}
+/** What is said of the words looked for. */
+export interface Report {
+  matches: Match[];
+  /** How many there are on the pages: the list has an end. */
+  found: number;
+  /** In bookmarks, links, notes and what the document says of itself. */
+  beside: number;
+  /** Those of the words that are nowhere, by their places among those asked for. */
+  missing: number[];
+  /** Pages that are pictures, whose words are not seen, as they are written. */
+  unread: string;
+  /** Pages that became pictures, as they are written. */
+  pictures: string;
+}
 /** What PDFium does, in a Worker of its own. */
-export const BY_PDFIUM: readonly Task["do"][] = ["draw", "unlock"];
+export const BY_PDFIUM: readonly Task["do"][] = ["draw", "unlock", "redact"];
 
 export interface Job {
   sizes: number[];
@@ -55,6 +95,9 @@ export type Reason =
   | "not-protected"
   /** The password opens it, but does not lift its limits. */
   | "limited"
+  /** A word, or what stood in an area, would still be in the file. */
+  | "still-there"
+  | "nothing-found"
   /** Its storage, or the host, gave up. */
   | "busy"
   | "not-on-this-host";
@@ -72,6 +115,7 @@ export interface Piece {
   pages: string;
   count: number;
   last: boolean;
+  report?: Report;
 }
 export type Head = { refused: Refusal } | { count: number } | Piece;
 

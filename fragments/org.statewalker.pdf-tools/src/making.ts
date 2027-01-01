@@ -14,7 +14,7 @@ import { FileContent, FileSelection, OpenResource } from "@statewalker/system.fi
 import { type DialogInput, type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import { ID } from "./api.js";
 import { known, type Pdf, Refusing, run, withFreeName } from "./files.js";
-import type { Piece, Task } from "./job.js";
+import type { Piece, Report, Task } from "./job.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a token of any contract
 type AnyToken = CommandToken<any, any, any>;
@@ -138,6 +138,12 @@ export const stemOf = (name: string | undefined) =>
     .replace(/\.pdf$/i, "")
     .trim();
 
+interface MadeFile {
+  uri: string;
+  pages: number;
+  size: number;
+  report?: Report;
+}
 /** One new file made of `pdfs`, and its size; `said` is what the person is told of it. */
 export const makeFile = (
   ctx: Ctx,
@@ -145,17 +151,17 @@ export const makeFile = (
   task: Task,
   folder: string,
   stem: string,
-  said: (made: { uri: string; pages: number; size: number }) => Promise<string>,
+  said: (made: MadeFile) => Promise<string>,
 ) =>
   telling(
     ctx,
     async () => {
-      let made = { uri: "", pages: 0, size: 0 };
-      await run(ctx, pdfs, task, ({ count }, write, size) =>
+      let made: MadeFile = { uri: "", pages: 0, size: 0 };
+      await run(ctx, pdfs, task, ({ count, report }, write, size) =>
         // found once the file is there: another may have taken a name while it was made
         withFreeName(ctx, folder, stem, ".pdf", async (uri) => {
           await write(uri);
-          made = { uri, pages: count, size };
+          made = { uri, pages: count, size, ...(report ? { report } : {}) };
         }),
       );
       return made;

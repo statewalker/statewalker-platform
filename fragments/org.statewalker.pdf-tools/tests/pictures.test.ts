@@ -18,7 +18,7 @@ import { LIMITS } from "../src/limits.js";
 import { scaled, unfiltered } from "../src/pixels.js";
 import { shown } from "../src/shown.js";
 import { Source } from "../src/source.js";
-import { AT, application, IN_WORKERD } from "./application.js";
+import { AT, application, IN_WORKERD, withPdfium } from "./application.js";
 import { name, pdf, seen } from "./pdfs.js";
 
 /** A picture as a camera makes them: nothing in it repeats. Its left half is red, its right blue. */
@@ -280,11 +280,8 @@ test("pages drawn as pictures, where the application ships PDFium", async () => 
     "where this application runs",
   );
   if (IN_WORKERD) return;
-  const { mkdtempSync } = await import("node:fs");
-  const { shipPdfium } = await import("../scripts/ship-pdfium.js");
-  const folder = mkdtempSync(`${(await import("node:os")).tmpdir()}/pdf-tools-`);
-  await shipPdfium(folder);
-  const { run, write, read, names } = await application({ shipped: `${folder}/shipped` });
+  const shipped = `${await withPdfium()}/shipped`;
+  const { run, write, read, names } = await application({ shipped });
   const { turned } = await jpegs(6);
   await write("t.jpg", turned);
   const t = await run.picturesToPdf({ files: [`${AT}/t.jpg`], paper: "picture" });

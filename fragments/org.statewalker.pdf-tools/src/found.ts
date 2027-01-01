@@ -1,0 +1,93 @@
+// Words looked for in a text as a person reads it: in any case, over the end of a line, with the
+// letters that were printed as one (the "fi" of some fonts) or cut by a hyphen.
+
+/** A part of a text, by its letters. */
+export interface Found {
+  from: number;
+  /** After its last. */
+  to: number;
+  /** Which of the words it is. */
+  word: number;
+}
+
+/** Nothing that is seen: soft hyphens, what PDFium has for one, marks of no width. */
+const UNSEEN = /(?!\s)[\p{Cc}\u00ad\u200b-\u200d\u2060\ufeff\ufffe]/u;
+const HYPHEN = /[-\u2010\u2011]/u;
+const LINE = /[\r\n]/u;
+const SPACE = /\s/u;
+
+/** A text to look in, and for each of its letters which of the given ones it was. */
+function folded(letters: readonly string[]) {
+  let text = "";
+  const at: number[] = [];
+  const add = (its: string, i: number) => {
+    text += its;
+    for (let n = 0; n < its.length; n++) at.push(i);
+  };
+  for (let i = 0; i < letters.length; i++) {
+    const letter = letters[i] as string;
+    if (UNSEEN.test(letter) || HYPHEN.test(letter)) {
+      // a word cut at the end of a line goes on in the next
+      let next = i + 1;
+      while (SPACE.test(letters[next] ?? "")) next++;
+      if (letters.slice(i + 1, next).some((l) => LINE.test(l))) i = next - 1;
+      continue;
+    }
+    if (SPACE.test(letter)) {
+      if (!text.endsWith(" ")) add(" ", i);
+    } else add(letter.normalize("NFKC").toLowerCase(), i);
+  }
+  return { text, at };
+}
+
+const LETTER = /[\p{L}\p{N}\p{M}]/u;
+
+export class Words {
+  readonly #any: (RegExp | undefined)[];
+  readonly #whole: boolean;
+
+  constructor(words: readonly string[], whole = false) {
+    this.#whole = whole;
+    this.#any = words.map((word) => {
+      // a file may have no letter for a space
+      const parts = folded([...word.normalize("NFC")])
+        .text.trim()
+        .split(" ")
+        .filter(Boolean);
+      const its = parts.map((p) => p.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")).join(" ?");
+      return its ? new RegExp(its, "gu") : undefined;
+    });
+  }
+
+  /** Each place in a text, given letter by letter. */
+  in(letters: readonly string[]): Found[] {
+    const { text, at } = folded(letters);
+    const found = this.#any.flatMap((pattern, word) =>
+      pattern
+        ? [...text.matchAll(pattern)].flatMap(({ 0: its, index }) => {
+            const end = index + its.length;
+            if (this.#whole && !(edge(text, index) && edge(text, end))) return [];
+            return [{ from: at[index] as number, to: (at[end - 1] as number) + 1, word }];
+          })
+        : [],
+    );
+    return found.sort((a, b) => a.from - b.from || a.to - b.to);
+  }
+  has = (text: string) => this.in([...text.normalize("NFC")]).length > 0;
+
+  /** The text with something else in the place of each word. */
+  without(text: string, instead: string): string {
+    const letters = [...text.normalize("NFC")];
+    let made = "";
+    let done = 0;
+    for (const { from, to } of this.in(letters)) {
+      if (from >= done) made += letters.slice(done, from).join("") + instead;
+      done = Math.max(done, to);
+    }
+    return made + letters.slice(done).join("");
+  }
+}
+
+/** Is a text's place between two words, or at the start or the end of one? */
+const edge = (text: string, at: number) =>
+  !(LETTER.test(text.charAt(at - 1)) && LETTER.test(text.charAt(at)));

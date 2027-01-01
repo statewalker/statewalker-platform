@@ -44,13 +44,13 @@ export class Copy {
   readonly #waiting: [PDFObject, PDFRef][] = [];
   readonly #from: Source;
   readonly #to: PDFContext;
-  /** Some pages are left out: what is shared with them is sifted. */
+  /** Some pages are left out, or it was asked for: what is shared with them is sifted. */
   readonly some: boolean;
   /** The copies of the chosen pages, in their order. */
   readonly pages: PDFRef[] = [];
 
   /** `chosen`: the pages by their place, from 0; one may be there twice. */
-  constructor(from: Source, to: PDFContext, chosen: readonly number[]) {
+  constructor(from: Source, to: PDFContext, chosen: readonly number[], sifted = false) {
     this.#from = from;
     this.#to = to;
     for (const at of chosen) {
@@ -60,7 +60,7 @@ export class Copy {
       if (its && !this.#made.has(its)) this.#made.set(its, ref);
     }
     const kept = new Set(chosen);
-    this.some = kept.size < from.pages.length;
+    this.some = sifted || kept.size < from.pages.length;
     const shown = new Set(chosen.flatMap((at) => from.annotations(at)));
     from.pages.forEach(({ ref }, at) => {
       if (kept.has(at)) return;

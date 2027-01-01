@@ -48,6 +48,8 @@ export async function opened(
     pages,
     /** A copy of a part of its memory. */
     bytesAt: (at: number, size: number) => memory.HEAPU8.slice(at, at + size),
+    /** Writes into it. */
+    put: (at: number, its: Uint8Array) => memory.HEAPU8.set(its, at),
     room,
   };
 }

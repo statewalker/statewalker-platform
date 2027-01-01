@@ -5,6 +5,7 @@ export default fragmentConfig(import.meta.url, {
   node: { globalSetup: ["tests/setup.ts"] },
   workerd: [
     "tests/app.test.ts",
+    "tests/found.test.ts",
     "tests/lock.test.ts",
     "tests/pictures.test.ts",
     "tests/work.test.ts",

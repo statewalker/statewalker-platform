@@ -65,6 +65,7 @@
     "@jsquash/jpeg": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.ocr": "workspace:^",
+    "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

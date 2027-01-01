@@ -261,6 +261,89 @@ export const PagesToPictures = command("to-pictures", {
   errors: { ...notWorked, ...notPages },
 });
 
+const Length = s.number({ minimum: 0, maximum: 20_000 });
+const Area = s.strict({
+  page: s.integer({ minimum: 1 }),
+  left: s.describe(Length, "From the left edge of the page as it is shown, in points (72 an inch)"),
+  top: s.describe(Length, "From its upper edge"),
+  width: Length,
+  height: Length,
+});
+
+export const RedactPdf = command("redact", {
+  title: "Black Out in a PDF…",
+  description:
+    "Makes a copy of a PDF without some of its words, or without what stands in some areas of its pages: black boxes stand there, and what was under them is not in the file. Words go from bookmarks, links and the document's properties too. Comments, attachments and earlier versions are not in the copy, and filled fields become plain text. Nothing is made when a word would still be in it. Words in scanned pages are not seen: unread names these pages.",
+  categories: ["Files"],
+  tags: ["files.write.pdf"],
+  keywords: ["pdf", "redact", "black out", "censor", "anonymize", "remove text", "hide", "privacy"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    words: optional(
+      s.array(s.string({ minLength: 1, maxLength: 500 }), { maxItems: 200 }),
+      "Words or phrases to take out wherever they are, in any case, also as parts of longer words",
+    ),
+    whole: optional(s.boolean(), "true: not where they are a part of a longer word"),
+    areas: optional(s.array(Area, { maxItems: 1000 }), "Areas of pages to take out"),
+    look: optional(
+      s.boolean(),
+      "true: makes nothing, and answers where the words are, each place with its number",
+    ),
+    matches: optional(
+      s.array(s.integer({ minimum: 1 }), { minItems: 1, maxItems: 5000 }),
+      "Only these places on the pages, by the numbers that look gave for the same words; all when absent",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", blacked out\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    found: s.optional(s.integer({ description: "How often the words are on the pages" })),
+    missing: s.optional(
+      s.array(s.string(), { description: "Those of the words that are nowhere in the file" }),
+    ),
+    unread: s.optional(
+      s.string({
+        description: "Pages that are pictures, such as scans: their words were not seen",
+      }),
+    ),
+    pictures: s.optional(
+      s.string({ description: "Pages that could only be kept as pictures in the new file" }),
+    ),
+    matches: s.optional(
+      s.array(
+        s.object({
+          number: s.integer(),
+          page: s.integer(),
+          word: s.string(),
+          text: s.string({ description: "The words around it" }),
+        }),
+        { description: "With look: where the words are, the first 2000" },
+      ),
+    ),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    "no-page": notPages["no-page"],
+    "nothing-said": error({}, "Say which words or which areas to black out"),
+    "nothing-found": error(
+      { file: s.string(), unread: s.string() },
+      "Nothing of it was found in {file}. Words in scanned pages are not seen",
+    ),
+    "still-there": error(
+      { file: s.string() },
+      "Some of it could not be taken out of {file} for sure: nothing was made",
+    ),
+  },
+});
+
 /** They have no password among their input: a dialog asks for it, so no list of calls has it, and no
  * agent is given it. For the same reason neither agents nor MCP reach them. */
 const byPerson = "Asks the person in a dialog; the password is no argument.";

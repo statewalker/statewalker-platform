@@ -34,7 +34,10 @@ const methods = {
     const pdfium = byPdfium ? await shipped?.read("pdfium.wasm") : undefined;
     if (byPdfium && !pdfium) return refused("not-on-this-host");
     if (file.size > limits.size) return refused("too-large");
-    const time = Math.min(limits.longest, limits.time + (limits.perMB * file.size) / 1024 ** 2);
+    // each page is drawn, cut and read again
+    const often = job.task.do === "redact" ? 3 : 1;
+    const own = often * (limits.time + (limits.perMB * file.size) / 1024 ** 2);
+    const time = Math.min(limits.longest, own);
     const turn = 2 * limits.longest;
     const answer = await inTurn(turn, async () => {
       // one at a time, so under one name: workerd ends none, and keeps each name in memory

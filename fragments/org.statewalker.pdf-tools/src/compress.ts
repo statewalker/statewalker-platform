@@ -115,11 +115,11 @@ export function reach({ context, catalog, pages }: Source) {
 }
 
 /** The picture written anew, when that is surely the same picture and much smaller. */
-async function smaller(
+export async function smaller(
   source: Source,
   stream: PDFRawStream,
   place: Place | undefined,
-  { dots, quality }: (typeof LEVELS)[Level],
+  { dots = 0, quality }: { dots?: number; quality: number },
   jpeg: () => Promise<Jpeg>,
 ): Promise<PDFRawStream | undefined> {
   const { context } = source;

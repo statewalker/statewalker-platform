@@ -18,6 +18,16 @@ import { pdf } from "./pdfs.js";
 export const IN_WORKERD = navigator.userAgent === "Cloudflare-Workers";
 export const AT = "resource://notes/papers";
 
+/** A new folder, PDFium in its "shipped" (on Node, which reads what an application ships from there). */
+export async function withPdfium(): Promise<string> {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { shipPdfium } = await import("../scripts/ship-pdfium.js");
+  const folder = mkdtempSync(`${tmpdir()}/pdf-tools-`);
+  await shipPdfium(folder);
+  return folder;
+}
+
 /** `shipped`: the folder of the files the application ships. */
 export async function application({ loads = true, locale = "", shipped = "", data = "" } = {}) {
   // inside workerd the host has a Worker Loader of its own

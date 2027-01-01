@@ -1,0 +1,40 @@
+// How words are found in the text of a page.
+
+import { expect, test } from "vitest";
+import { Words } from "../src/found.js";
+
+const found = (words: string[], text: string, whole = false) => {
+  const letters = [...text];
+  return new Words(words, whole)
+    .in(letters)
+    .map(({ from, to, word }) => [letters.slice(from, to).join(""), word]);
+};
+
+test("words are found in any case, over lines, cut by a hyphen, and with letters printed as one", () => {
+  expect(found(["john smith"], "Dear John\r\nSmith, JOHN  SMITH")).toEqual([
+    ["John\r\nSmith", 0],
+    ["JOHN  SMITH", 0],
+  ]);
+  expect(found(["Kunde"], "der Kun-\r\nde und der Kun\u0002de, der Kun\u00adde")).toHaveLength(3);
+  expect(found(["Jean-Pierre"], "Jean-Pierre, Jean-\r\nPierre")).toHaveLength(2);
+  expect(found(["office"], "The o\ufb03ce")).toEqual([["o\ufb03ce", 0]]);
+  expect(found(["John Smith"], "JohnSmith")).toHaveLength(1);
+  expect(found(["Иванов", "a.b"], "ИВАНОВ a.b axb")).toEqual([
+    ["ИВАНОВ", 0],
+    ["a.b", 1],
+  ]);
+  expect(found(["", "  ", "-"], "a - b")).toEqual([]);
+});
+
+test("whole words only, when that is asked", () => {
+  expect(found(["Ann"], "Ann plans, planning with Ann's", false)).toHaveLength(3);
+  expect(found(["Ann"], "Ann, planning with Ann's annex", true)).toHaveLength(2);
+  expect(found(["Müller"], "Müllers Müller", true)).toHaveLength(1);
+});
+
+test("a title without them", () => {
+  const words = new Words(["John Smith"]);
+  expect(words.without("Letter of John Smith, to john smith", "…")).toBe("Letter of …, to …");
+  expect(words.has("JOHN SMITH")).toBe(true);
+  expect(words.without("nobody", "…")).toBe("nobody");
+});

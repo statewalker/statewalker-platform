@@ -46,15 +46,27 @@ export class Build {
   add(
     from: Source,
     chosen: readonly number[],
-    { turn = () => 0, title }: { turn?: (at: number) => number; title?: string } = {},
+    {
+      turn = () => 0,
+      title,
+      sifted = false,
+      titled = (title) => title,
+    }: {
+      turn?: (at: number) => number;
+      title?: string;
+      /** Nothing is taken along that no page shows, though none is left out. */
+      sifted?: boolean;
+      /** What a bookmark is called in the result. */
+      titled?: (title: PDFObject) => PDFObject;
+    } = {},
   ) {
-    const copy = new Copy(from, this.#to, chosen);
+    const copy = new Copy(from, this.#to, chosen, sifted);
     const fields = this.#fieldsOn(from, copy, chosen);
     copy.copyPages(chosen, this.#tree(), turn);
     this.#pages.push(...copy.pages);
     this.#addFields(from, copy, fields);
     this.#addLayers(from, copy);
-    const own = from.bookmarks().flatMap((b) => made(b, copy));
+    const own = from.bookmarks().flatMap((b) => made(b, copy, titled));
     const [first] = copy.pages;
     if (title === undefined) this.#bookmarks.push(...own);
     else if (first)
@@ -242,9 +254,13 @@ export class Build {
 }
 
 /** A bookmark as the result has it: gone when neither it nor one under it leads to a page there. */
-function made({ title, to, kids }: Bookmark, copy: Copy): Made[] {
+function made(
+  { title, to, kids }: Bookmark,
+  copy: Copy,
+  titled: (title: PDFObject) => PDFObject,
+): Made[] {
   const target = to && copy.target(to);
-  const under = kids.flatMap((kid) => made(kid, copy));
+  const under = kids.flatMap((kid) => made(kid, copy, titled));
   if (!target && !under.length) return [];
-  return [{ title, kids: under, ...(target ? { to: target } : {}) }];
+  return [{ title: titled(title), kids: under, ...(target ? { to: target } : {}) }];
 }

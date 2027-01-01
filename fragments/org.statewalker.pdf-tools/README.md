@@ -1,6 +1,6 @@
 # @statewalker/fragment.pdf-tools
 
-Makes new PDF files of the ones in a project: merges several into one, splits one into several, keeps, reorders, leaves out or turns pages, and makes a PDF smaller. It makes a PDF of pictures, and pictures of its pages. It protects a PDF with a password, and makes an open copy of a protected one. People start each tool from the menu of a file in the explorer, and an assistant or an MCP client calls it as a command. The files it is given always stay as they are.
+Makes new PDF files of the ones in a project: merges several into one, splits one into several, keeps, reorders, leaves out or turns pages, and makes a PDF smaller. It makes a PDF of pictures, and pictures of its pages. It takes words and parts of pages out of a PDF and leaves black boxes there. It protects a PDF with a password, and makes an open copy of a protected one. People start each tool from the menu of a file in the explorer, and an assistant or an MCP client calls it as a command. The files it is given always stay as they are.
 
 ## Provides
 
@@ -15,6 +15,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 | `compress` | Compress a PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-gain` |
 | `from-pictures` | Pictures to PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-found`, `not-a-folder`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-pictures`, `bad-picture` |
 | `to-pictures` | Pages to Pictures… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `bad-pages`, `no-page` |
+| `redact` | Black Out in a PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-page`, `nothing-said`, `nothing-found`, `still-there` |
 | `protect` | Protect a PDF… | write |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-password`, `passwords-differ`, `second-password`, `long-password` |
 | `unprotect` | Copy a PDF without Its Password… | write |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `wrong-password`, `not-protected`, `limited` |
 
@@ -23,6 +24,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `system.files/file-actions` | workspace | any |  |
+| `org.statewalker.pdf/area-tool` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.pdf-tools/work` | workspace | any |  |
 
@@ -45,6 +47,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 - `from-pictures` (`{ files?, paper?, name?, folder?, choose? }`) makes a PDF of 1 to 50 PNG and JPEG pictures, one a page, on `a4` (when absent), `letter`, or pages as large as each picture.
 - `to-pictures` (`{ file?, pages?, format?, dots?, folder?, choose? }`) draws pages as `png` (when absent) or `jpeg`, at 36 to 600 dots an inch (150 when absent), in a new folder.
 - `protect` (`{ file?, name?, folder? }`) makes a copy that only a password opens (AES-256), and that may be printed and copied or not. `unprotect` makes a copy that opens without one. Each asks the person for the password in a dialog, and with no page it answers `unavailable`. The password is no argument, so it is in no list of calls; neither agents nor MCP reach the two. It is stored nowhere.
+- `redact` (`{ file?, words?, whole?, areas?, look?, matches?, name?, folder?, choose? }`) makes a copy without `words`, and without what stands in `areas` (`{ page, left, top, width, height }`, in points from the upper left corner of the page as it is shown). With `look` it makes nothing and answers where the words are, each place with its number; `matches` takes only the places of these numbers. It answers how many it found, which words are nowhere (`missing`), which pages are pictures whose words it can't see (`unread`), and which became pictures (`pictures`).
 - The new files go beside the PDF, or to `folder`, under a name that nothing has: "contract, merged.pdf", then "contract, merged 2.pdf". No file is ever replaced. When a call fails, what it had written is removed.
 - Pages are written as `3, 1-2, 8-`: page 3, then 1 and 2, then 8 to the last. `9-1` goes backwards, and a page may be there twice.
 - Without files, a command takes the PDFs, or the pictures, selected in the explorer. With `choose`, as the menus call it, the person chooses in a dialog first, and is asked again when what they wrote can't be done.
@@ -70,6 +73,14 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 - A JPEG goes into a PDF as it is, and stands as the camera held it (its EXIF turn). A PNG goes in whole, with what is see-through in it, but without its texts and its colour profile.
 - Pages are drawn by PDFium, as the PDF viewer draws them, with what the fields of a form were filled in with. A very large page gets fewer dots, 30 million pixels at most.
 
+**What is blacked out**
+
+- Words are found in any case, over the end of a line and where a hyphen cuts them, also as parts of longer words unless `whole` says otherwise.
+- The letters, the parts of pictures and the lines and shapes under a box are taken out of the page's drawing. A scan is black in the picture itself; the unseen text that a program laid over it goes too. A link in a box goes with it.
+- The copy is built anew of what its pages show. In bookmarks and properties █████ stands for a word. Comments, hidden notes, attachments, scripts, tags for screen readers, metadata and earlier versions are not in it. Fields and notes that are seen become a part of their page.
+- The copy is opened and searched again before it is written. Each page is compared with what it was: one that looks different outside the boxes, or that still holds something of a box, becomes a picture of itself at 200 dots an inch, black boxes in it. A word that is still anywhere else means that nothing is made (`still-there`).
+- The width of a box still tells how long a word was.
+
 **Passwords**
 
 - A PDF that may not be printed or copied has a second password, which lifts these limits. Keeping to them is up to the program that opens the PDF.
@@ -93,8 +104,8 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 - `@statewalker/system.files` (`FileContent`, the explorer's menu and selection), `@statewalker/system.workbench` (the dialogs, the notices, the help) and `@statewalker/system.l10n`.
 - `@statewalker/fragment.ocr/ranges`, which lends files to a Worker by ranges.
-- `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, and PDFium (`@embedpdf/pdfium`), which draws pages and takes passwords off. They run in the Worker alone.
-- PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures` and `unprotect` answer `not-on-this-host`, and the rest works.
+- `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, and PDFium (`@embedpdf/pdfium`), which draws pages, takes words out of them, and takes passwords off. They run in the Worker alone.
+- PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures`, `redact` and `unprotect` answer `not-on-this-host`, and the rest works.
 - A host with a Worker Loader: workerd, CellB on Node, Bun and in the browser, or Cloudflare. Elsewhere the commands answer `not-on-this-host`.
 
 ## Use
@@ -106,6 +117,7 @@ import {
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
+  RedactPdf,
   SplitPdf,
 } from "@statewalker/fragment.pdf-tools/api";
 
@@ -119,6 +131,7 @@ await ctx.command(SplitPdf)({ file: uri, ranges: "1-3, 4-" });
 const { before, after } = await ctx.command(CompressPdf)({ file: uri, level: "small" });
 await ctx.command(PicturesToPdf)({ files: ["resource://notes/receipt.jpg"] });
 await ctx.command(PagesToPictures)({ file: uri, pages: "1", dots: 300 });
+await ctx.command(RedactPdf)({ file: uri, words: ["John Smith", "+33 1 23 45 67 89"] });
 ```
 
 An application includes it by listing `org.statewalker.pdf-tools` in its `Application.fragments`.
@@ -127,6 +140,8 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 
 - `tests/work.test.ts`: what the tools make, as another reader (PDF.js) sees it: pages, sizes, turns, links, bookmarks, forms and layers; that what was left out is in no stream of the file; damaged, protected and hostile PDFs. It runs on Node and inside workerd.
 - `tests/pictures.test.ts`: compressed PDFs, pictures made a PDF and turned, pages drawn.
+- `tests/redact.test.ts`: words and areas blacked out, and looked for in the text, in every unpacked stream, in fields, comments, bookmarks and properties, and in the pixels of a scan.
+- `tests/found.test.ts`: how words are found in a text.
 - `tests/lock.test.ts`: PDFs protected and opened, as PDF.js reads them, and the password looked for in all that is stored or said.
 - `tests/app.test.ts`: the commands on a test application, with the Worker they load: names, folders, two calls at once, the dialogs, the explorer's menu, and who may do what.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`: the contract stands alone, and every text is translated.
@@ -137,6 +152,6 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.ocr`](../org.statewalker.ocr), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.pdf`](../org.statewalker.pdf), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->
