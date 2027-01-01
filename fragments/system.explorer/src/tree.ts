@@ -37,7 +37,8 @@ export function pathTo(top: string, uri: string): string[] {
 }
 
 export type EntryKind = "mount" | "directory" | "virtual" | "file";
-export const isFolder = (kind: string | undefined) => !!kind && kind !== "file" && kind !== "error";
+export const isFolder = (kind: string | undefined) =>
+  !!kind && !["file", "error", "loading"].includes(kind);
 
 export interface Entry {
   uri: string;
@@ -51,6 +52,8 @@ export interface Entry {
 
 export interface Listing {
   entries: Entry[];
+  /** Its storage has not answered yet. */
+  loading?: boolean;
   /** Why the folder's storage did not list it: the mounts inside it are shown all the same. */
   error?: { message: string; mount: Mount };
 }
@@ -111,11 +114,13 @@ export async function nearest(workspace: Workspace, uri: string): Promise<string
 }
 
 /** What is in `folder`: its storage's entries and the mounts inside it, not sorted (the top is in
- * the mounts' order). `stored` answers what the storages list. */
+ * the mounts' order). `stored` answers what the storages list;
+ * with `whole` a slow one is waited for. */
 export async function listTree(
   workspace: Workspace,
   folder: string,
   stored: Listings,
+  whole = false,
 ): Promise<Listing> {
   const inner = mounted(workspace, folder);
   const own = new Set(inner.filter((e) => e.kind === "mount").map((e) => e.uri));
@@ -126,8 +131,11 @@ export async function listTree(
     return { entries: inner };
   }
   const entries = new Map<string, Entry>();
+  let loading: boolean | undefined;
   try {
-    for (const e of await stored.of(at)) {
+    const listed = await stored.of(at, whole);
+    loading = listed.loading;
+    for (const e of listed.entries) {
       const uri = childUri(folder, e.name);
       if (own.has(uri)) continue;
       entries.set(uri, {
@@ -147,7 +155,7 @@ export async function listTree(
   }
   // a folder of the storage that also leads to a mount stays the storage's own
   for (const e of inner) if (!entries.has(e.uri)) entries.set(e.uri, e);
-  return { entries: [...entries.values()] };
+  return { entries: [...entries.values()], ...(loading ? { loading } : {}) };
 }
 
 /** What a folder is called where there is room for one name: a mount's title, else its last

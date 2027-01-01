@@ -178,6 +178,7 @@ import { NewDevice } from "./link-device.js";
 import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
+import { hideOpening, isOpening, keepOpening } from "./opening.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
@@ -2425,6 +2426,20 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   useEffect(() => {
     if (theme !== undefined) applyAppearance({ theme, style, accent });
   }, [theme, style, accent]);
+  useEffect(() => {
+    // in the person's language and colours, so once both are known
+    if (!texts || theme === undefined) return;
+    const say = (key: string, english: string) => texts[`page.${key}`] ?? english;
+    keepOpening({
+      opening: say("opening.now", "Opening…"),
+      slow: say("opening.slow", "Still opening. The first time takes longer."),
+      failed: say(
+        "opening.failed",
+        "The application could not be loaded. Check the connection, then load this page again.",
+      ),
+    });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the look's parts change the colours
+  }, [texts, theme, style, accent]);
   return (
     <PageDirection locale={locale}>
       <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
@@ -2555,6 +2570,7 @@ async function signedIn(): Promise<void> {
     refused,
   } = await entryOf(person, invited, opened);
   if (already) return signedInAs(already);
+  hideOpening(true);
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
@@ -2590,6 +2606,7 @@ async function signedIn(): Promise<void> {
           enroll={(invite) => person.enroll(invite)}
           decline={(invite) => person.decline(invite)}
           passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
+          addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
           onSignedIn={onSignedIn}
         />
       ),
@@ -2597,6 +2614,7 @@ async function signedIn(): Promise<void> {
   );
   root.unmount();
   box.remove();
+  hideOpening(false);
   signedInAs(signed);
 }
 
@@ -2732,13 +2750,17 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     owner: ownsRuntime,
     read: (id, hash) => rt("clientHalf", id, hash) as Promise<string>,
   };
-  for (const info of snapshot.clients) {
+  // all at once: one after the other, each would wait for the network in its turn
+  const loading = snapshot.clients.map((info) => ({ info, half: loadClientHalf(info, source) }));
+  // one that fails is told of below, in its turn
+  for (const { half } of loading) half.catch(() => undefined);
+  for (const { info, half: coming } of loading) {
     const { id, hash, components } = info;
     const refuse = (refusal: Extract<LoadedHalf, { refused: string }>) => {
       if (refusal.error) console.error(`${id}: its client half did not load`, refusal.error);
       for (const name of components) page.component?.(name, refusedHalf(id, refusal));
     };
-    const loaded = await loadClientHalf(info, source);
+    const loaded = await coming;
     if ("refused" in loaded) {
       refuse(loaded);
       continue;
@@ -2949,7 +2971,7 @@ function AccessEnded() {
 
 function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
-  if (!root.hasChildNodes())
+  if (isOpening(root))
     createRoot(root).render(
       error instanceof NoAccess ? (
         <AccessEnded />

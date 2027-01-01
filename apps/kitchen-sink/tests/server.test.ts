@@ -3,7 +3,7 @@
 // run there, and a project's own pages on the domain for them.
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +39,10 @@ test("installed: a person let in runs a script, and projects' pages have a domai
 }, async () => {
   await buildWorkerd();
   await buildWeb();
+  // as its container's image is built: a start takes the Worker's bundle from here
+  server("prepare");
+  const prepared = `${root}workerd/prepared/prepared.json`;
+  const made = statSync(prepared).mtimeMs;
   const home = join(dir, "kitchen-sink");
   server("init", home, `https://${HOST}`);
   const port = await freePort();
@@ -62,6 +66,8 @@ test("installed: a person let in runs a script, and projects' pages have a domai
     child.stdout.on("data", (d) => String(d).includes("http://") && ready());
     child.on("exit", () => failed(new Error(`the server ended: ${said}`)));
   });
+  // its settings are no part of the bundle: it was not made again
+  expect(statSync(prepared).mtimeMs).toBe(made);
   const post = async (path: string, body: object, token?: string): Promise<Json> => {
     const res = await fetch(`http://127.0.0.1:${port}${path}`, {
       method: "POST",
