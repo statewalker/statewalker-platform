@@ -57,6 +57,7 @@ import {
 } from "./api.js";
 import { draftFiles } from "./drafts.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
+import { readsOf, watched } from "./reads.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
@@ -577,6 +578,8 @@ export function turnHost(
       (isPlanning(scope) ? await chosenPolicy(scope, "write") : await writesAre()) === "review")());
   /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
   let told: Promise<Told[]> | undefined;
+  /** The files its agent opens. */
+  const reads = readsOf(scope.workspace, turnsUser(scope) ?? "", thread);
   /** What became of the calls the member reviewed since the last turn: read once a turn, and
    * forgotten when it ended with the agent told. */
   let decided: Promise<Outcomes> | undefined;
@@ -784,9 +787,10 @@ export function turnHost(
       return decision === "allow" ? "acceptEdits" : decision === "review" ? DRAFT_MODE : "default";
     },
     async files(base) {
-      return (await isDrafting())
-        ? draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
+      const files = (await isDrafting())
+        ? await draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
         : base;
+      return watched(files, reads.add);
     },
     async beforeTools() {
       // a plan changes nothing that would have to be kept first
@@ -801,7 +805,11 @@ export function turnHost(
     async failed() {
       await overOf((await told?.catch(() => [])) ?? []);
     },
-    async ended(events) {
+    async ended(given) {
+      const read = given.length ? reads.take() : [];
+      const events = read.length
+        ? [...given.slice(0, -1), { ...(given.at(-1) as SessionEvent), read }]
+        : given;
       const last = events.at(-1);
       if (last?.role === "agent" && isPlanning(scope)) {
         await (await decided)?.told();
