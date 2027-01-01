@@ -96,6 +96,7 @@ import {
 import { scriptsHost } from "./host.js";
 import { follow, keyAt, know, leave, places } from "./keys.js";
 import {
+  isAction,
   type Made,
   type MadeProblem,
   madeBy,
@@ -492,8 +493,13 @@ class Reads {
   /** Files of the project that changed while it ran, and those of them that no script wrote. */
   readonly changed = new Set<string>();
   readonly outside = new Set<string>();
+  /** It asked what an action may change beside the files: the project's database and blobs, or a
+   * source. And an action ended while it ran. */
+  kept = false;
+  acted = false;
 
   asked([what, path]: PlatformAsk): void {
+    if (what === "source") this.kept = true;
     if (what === "run" || what === "source") return;
     let at: string;
     try {
@@ -513,9 +519,12 @@ class Reads {
   }
   /** Whether what it read is another one already: `changed`, or `outside` alone. */
   old(paths: Set<string>): boolean {
-    return readsOne(
-      this.read,
-      [...paths].filter((path) => !this.#own.has(path)),
+    return (
+      (this.acted && this.kept) ||
+      readsOne(
+        this.read,
+        [...paths].filter((path) => !this.#own.has(path)),
+      )
     );
   }
 }
@@ -623,7 +632,7 @@ function platform(
   log: Log,
   { values, secrets, keys }: GivenHere,
   think: (ask: AiAsk) => Promise<Answered>,
-  reads?: Reads,
+  { reads, acts: isAct }: { reads?: Reads | undefined; acts: boolean },
 ) {
   let acts = 0;
   const hide = (text: string) =>
@@ -634,7 +643,8 @@ function platform(
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
     reads?.asked(ask);
-    wrote(ctx, ask);
+    // what an action writes is news to who shows it: a person ran it, no page by itself
+    if (!isAct) wrote(ctx, ask);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -708,6 +718,7 @@ function begin(
       alone = why;
     },
   );
+  const acts = !request && isAction(file);
   const its = runScript({
     loader,
     bundle: `${ID}/${ctx.appRuntime}:${ctx.key}@${version.id}`,
@@ -720,8 +731,11 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }, think, reads),
-      data: (ask) => dataOf(ctx).asked(ask),
+      platform: platform(ctx, log, { ...given, keys }, think, { reads, acts }),
+      data: (ask) => {
+        if (reads) reads.kept = true;
+        return dataOf(ctx).asked(ask);
+      },
     },
   });
   const name = nameOf(ctx, id);
@@ -746,6 +760,8 @@ function begin(
           made,
           told,
         );
+      // whether it went well or not: it may have changed some
+      if (acts) acted(ctx);
       sql(
         ctx,
         "update runs set state = ?, ended = ?, answer = ?, error = ? where id = ?",
@@ -837,9 +853,11 @@ async function keepNow(
   // changed while it ran: the page that asked for it shows what it read before
   const again = !error && !!run.reads?.old(run.reads.outside);
   const moved = again ? Date.now() : had?.moved;
+  // what failed after it read the project's data may go well once those change
+  const { apart, ...known } = had ?? {};
   const now: Made = error
     ? {
-        ...had,
+        ...(run.reads?.kept ? known : had),
         failed: {
           at,
           code,
@@ -855,6 +873,7 @@ async function keepNow(
         code,
         ...(run.reads?.read.length && { reads: run.reads.read }),
         ...(run.reads?.own.length && { writes: run.reads.own }),
+        ...(run.reads && !run.reads.kept && { apart: true }),
         ...(run.reads?.old(run.reads.changed) && { stale: Date.now() }),
         ...(moved && { moved }),
       };
@@ -928,6 +947,23 @@ function touched(ctx: Ctx, paths: string[]): boolean {
   // not for what scripts write themselves, as for the pages
   if (old.some((file) => reads(file, outside))) dataMoved(ctx);
   return true;
+}
+
+/** An action ran: the data made from what the project keeps, or from a source, is old. */
+function acted(ctx: Ctx): void {
+  const mine = `${ctx.appRuntime}:${ctx.key}/`;
+  for (const [run, { reads }] of running) if (reads && run.startsWith(mine)) reads.acted = true;
+  const made = ctx.state.get("made");
+  const old = Object.keys(made).filter((file) => !made[file]?.apart);
+  if (!old.length) return;
+  const stale = Date.now();
+  ctx.state.put("made", {
+    ...made,
+    ...Object.fromEntries(old.map((file) => [file, { ...made[file], stale, moved: stale }])),
+  });
+  const project = ctx.state.get("project");
+  for (const file of old) ctx.emit(changed(MadeMoved, { project, file }));
+  dataMoved(ctx);
 }
 
 /** Why a script does not start, as its command says it. */

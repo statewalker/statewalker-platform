@@ -7,8 +7,8 @@ import { createRequire } from "node:module";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
 import SqlPage from "../client/page.js";
 import { OpenPage, SQL_PAGE } from "../src/api.js";
@@ -68,6 +68,8 @@ const run = async (command: string, args: { uri: string }) => {
   return { uri: args.uri, exists: size !== undefined, kind: "file", size, mtime: 1 };
 };
 
+// what a test left running ends with its page
+afterEach(cleanup);
 beforeEach(() => {
   document.body.innerHTML = "";
   asked.length = 0;

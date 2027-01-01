@@ -27,6 +27,21 @@ const Rows = {
   rows: s.array(s.array(s.json<unknown>({}))),
   more: s.boolean({ description: "Whether there are more rows than these" }),
 };
+/** What a person enters on a page, and in a form, which has longer texts and values that are not
+ * shown too. */
+export const INPUTS = ["text", "number", "date", "checkbox"] as const;
+export const FIELDS = [...INPUTS, "long", "hidden"] as const;
+const FieldSchema = s.object({
+  name: s.string(),
+  label: s.string(),
+  kind: s.enum(FIELDS),
+  value: Value,
+  required: s.optional(s.boolean()),
+  placeholder: s.optional(s.string()),
+  options: s.optional(s.array(s.object({ value: Value, label: s.string() }))),
+});
+export type Field = Infer<typeof FieldSchema>;
+
 const BlockSchema = s.union([
   s.object({ type: s.literal("title"), line: Line, text: s.string(), level: s.integer() }),
   s.object({
@@ -67,6 +82,48 @@ const BlockSchema = s.union([
     },
     { description: "What a person chooses: `value` is chosen now, the queries below use `$name`" },
   ),
+  s.object(
+    {
+      type: s.literal("input"),
+      line: Line,
+      name: s.string(),
+      label: s.string(),
+      kind: s.enum(INPUTS),
+      value: Value,
+      placeholder: s.optional(s.string()),
+    },
+    { description: "What a person enters: `value` now, which the queries below use as `$name`" },
+  ),
+  s.object(
+    {
+      type: s.literal("pages"),
+      line: Line,
+      name: s.string(),
+      rows: s.integer({ description: "How many rows there are in all" }),
+      size: s.integer({ description: "How many are on a page" }),
+      value: s.integer({ description: "The page shown now, from 1: `$name` in the queries below" }),
+      last: s.integer({ description: "The last page" }),
+    },
+    { description: "The pages of a long result" },
+  ),
+  s.object(
+    {
+      type: s.literal("form"),
+      line: Line,
+      title: Title,
+      contents: s.optional(s.string()),
+      project: s.string({ description: "The project's URI, for the command that runs a script" }),
+      action: s.string({
+        description: "The DataAction it runs: a script, its path in the project",
+      }),
+      button: s.optional(s.string()),
+      fields: s.array(FieldSchema),
+    },
+    {
+      description:
+        "A form that changes data: a person fills it and presses its button, which runs the script `action` with the fields' values by their names as its input",
+    },
+  ),
   s.object({ type: s.literal("table"), line: Line, title: Title, ...Rows }),
   s.object({
     type: s.literal("chart"),
@@ -98,7 +155,7 @@ const NotAPage = s.object(
 export const ReadPage = command("read", {
   title: "Read a SQL Page",
   description:
-    "Runs the queries of a page made of SQL (a .sql file) and answers what the page shows: its titles, texts, numbers, choices, tables and the rows of its charts. Other choices than the page's own are given by name; the queries that use them follow.",
+    "Runs the queries of a page made of SQL (a .sql file) and answers what the page shows: its titles, texts, numbers, choices, inputs, forms, tables and the rows of its charts. Other values than the page's own are given by name; the queries that use them follow.",
   categories: ["Files"],
   keywords: ["sql", "page", "dashboard", "report", "numbers", "chart", "table"],
   access: "read",
@@ -108,7 +165,7 @@ export const ReadPage = command("read", {
     choices: s.optional(
       s.describe(
         s.record(Value),
-        'What is chosen, by the names of the page\'s choices, { "room": "Kitchen" }; each one\'s first option when absent',
+        'What is chosen and entered, by the names of the page\'s choices, inputs and pages, { "room": "Kitchen", "search": "tiles", "page": 2 }; what the page has at first when absent',
       ),
     ),
     rows: s.optional(
@@ -125,7 +182,9 @@ export const ReadPage = command("read", {
     "not-a-page": NotAPage,
     "not-a-choice": s.object(
       { name: s.string() },
-      { description: "The page has no such choice, or it does not offer that value: {name}" },
+      {
+        description: "The page has no such choice or input, or it does not take that value: {name}",
+      },
     ),
     "no-engine": s.object(
       {},
@@ -147,7 +206,7 @@ export const OpenPage = command("open", {
   description:
     "Shows a .sql file as a page: its queries, one after the other, as titles, numbers, charts, tables and choices.",
   categories: ["Files"],
-  keywords: ["sql", "page", "dashboard", "report", "chart"],
+  keywords: ["sql", "page", "dashboard", "report", "chart", "form", "search"],
   access: "read",
   input: s.strict({ file: s.string({ description: "The file's resource URI" }) }),
   output: s.object({ surfaceId: s.string() }),

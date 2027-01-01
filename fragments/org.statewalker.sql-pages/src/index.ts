@@ -2,7 +2,15 @@
 // browser's page, and `read`, which answers what it shows with no page open, for agents. Both ask
 // org.statewalker.sql-tables, as whoever asks. It has no server part: there is nothing to keep.
 
-import { command, defineFragment, fail, nameOf, provide, Views } from "@statewalker/core.sdk";
+import {
+  command,
+  defineFragment,
+  fail,
+  nameOf,
+  Projects,
+  provide,
+  Views,
+} from "@statewalker/core.sdk";
 import { QuerySql } from "@statewalker/fragment.sql-tables/api";
 import { mayRead } from "@statewalker/fragment.sql-tables/sources";
 import { FileContent } from "@statewalker/system.files/api";
@@ -31,10 +39,12 @@ export default defineFragment({
         mayRead(ctx)(file) && (await ctx.workspace.resource(file).require(FileContent).text());
       if (typeof text !== "string") return fail(ReadPage, "not-found", { file: name });
       const say = sayer(await labelsIn(ctx));
+      const project = await ctx.get(Projects).of(file);
       const query = ctx.command(QuerySql);
       const content = await runPage(text, {
         say,
         rows,
+        ...(project && { at: { uri: file, project: project.uri } }),
         ...(choices && { chosen: choices }),
         ask: timed(
           async (sql, params, seconds) => {
@@ -57,9 +67,9 @@ export default defineFragment({
       // an agent is told that it chose what there is not, rather than shown something else
       for (const [wanted, value] of Object.entries(choices ?? {})) {
         const at = content.find(
-          (b) => b.type === "choice" && b.name.toLowerCase() === wanted.toLowerCase(),
+          (b) => "value" in b && b.name.toLowerCase() === wanted.toLowerCase(),
         );
-        if (at?.type !== "choice" || String(at.value) !== String(value))
+        if (!at || !("value" in at) || String(at.value) !== String(value))
           return fail(ReadPage, "not-a-choice", { name: wanted });
       }
       return { title: name.replace(/\.sql$/i, ""), content };
