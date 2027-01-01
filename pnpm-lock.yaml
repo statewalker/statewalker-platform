@@ -857,6 +857,9 @@ importers:
       '@statewalker/ai-environment':
         specifier: 'catalog:'
         version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/fragment.preview':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.preview
       '@statewalker/httpeers-person':
         specifier: 'catalog:'
         version: 0.2.0
@@ -1966,6 +1969,9 @@ importers:
       '@statewalker/ai-environment':
         specifier: 'catalog:'
         version: 0.6.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/fragment.preview':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.preview
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
