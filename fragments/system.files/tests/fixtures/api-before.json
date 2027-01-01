@@ -569,9 +569,13 @@
         },
         "base64": {
           "type": "string"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Of a file larger than 8 MB, in place of base64"
         }
       },
-      "required": ["name", "base64"]
+      "required": ["name"]
     },
     "errors": {
       "bad-uri": {
@@ -609,6 +613,22 @@
         },
         "required": ["uri"],
         "description": "Not a file: {uri}"
+      },
+      "too-large": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": ["name", "size", "max"],
+        "description": "The file \"{name}\" is {size} MB. One of more than {max} MB can't be downloaded here"
       }
     }
   },
@@ -3144,11 +3164,14 @@
               },
               "base64": {
                 "type": "string"
+              },
+              "size": {
+                "type": "number"
               }
             },
-            "required": ["name", "base64"]
+            "required": ["name"]
           },
-          "description": "The files: each its name, or its path in the folder (\"photos/a.jpg\"), and its bytes as base64"
+          "description": "The files: each its name, or its path in the folder (\"photos/a.jpg\"), and its bytes as base64; one that is larger than 8 MB its size instead, and its bytes are then written to the content route"
         },
         "folders": {
           "type": "array",
@@ -3174,6 +3197,22 @@
           "items": {
             "type": "string"
           }
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "uri"]
+          },
+          "description": "The files named without their bytes: where to write them"
         }
       },
       "required": ["uris"]

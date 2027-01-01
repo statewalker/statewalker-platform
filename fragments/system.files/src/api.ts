@@ -306,6 +306,10 @@ const StorageUnavailable = error(
 const Unavailable = error({ title: s.string() }, 'unavailable: no page to ask "{title}"');
 const NotFound = error({ uri: s.string() }, "No {uri}");
 const NotAFile = error({ uri: s.string() }, "Not a file: {uri}");
+const TooLarge = error(
+  { name: s.string(), size: s.number(), max: s.number() },
+  'The file "{name}" is {size} MB. One of more than {max} MB can\'t be downloaded here',
+);
 const NotAFolder = error({ uri: s.string() }, "{uri} is not a folder");
 const NoSelection = error({}, "Select a file or folder first");
 const NoProject = error({}, "No project to create in");
@@ -1056,20 +1060,36 @@ const UploadFolders = optional(
   s.array(s.string()),
   'Folders to make, also with no file in them ("photos/empty")',
 );
+/** The largest file a folder takes from a computer, and gives back to it, in bytes: what the content
+ * route of a host takes in one request. */
+export const LARGEST_FILE = 100 * 1024 * 1024;
 /** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
- * Upload item picks them and sends each as base64. */
+ * Upload item picks them: it sends the small ones here as base64, and names the others with their
+ * size; those it then writes, as bytes, where the answer says they wait (`waiting`). */
 export const Upload = command("upload", {
   title: "Upload Files…",
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(
-      s.array(s.object({ name: s.string(), base64: s.string() })),
-      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64',
+      s.array(
+        s.object({
+          name: s.string(),
+          base64: s.optional(s.string()),
+          size: s.optional(s.number()),
+        }),
+      ),
+      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64; one that is larger than 8 MB its size instead, and its bytes are then written to the content route',
     ),
     folders: UploadFolders,
     onClash: OnClashSchema,
   }),
-  output: s.object({ uris: s.array(s.string()) }),
+  output: s.object({
+    uris: s.array(s.string()),
+    waiting: optional(
+      s.array(s.object({ name: s.string(), uri: s.string() })),
+      "The files named without their bytes: where to write them",
+    ),
+  }),
   errors: uploading,
 });
 /** The name each file or folder of an upload gets in the folder: what is there already is asked
@@ -1088,13 +1108,23 @@ export const PlaceFiles = command("place-files", {
   }),
   errors: uploading,
 });
-/** A file's name and bytes (base64), which the page's Download item saves. */
+/** A file's name and bytes (base64), which the page's Download item saves; of a large one its URI,
+ * whose bytes the page reads from the content route. */
 export const Download = command("download", {
   title: "Download",
   access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent") }),
-  output: s.object({ name: s.string(), base64: s.string() }),
-  errors: { ...storage, "no-selection": NoSelection, "not-a-file": NotAFile },
+  output: s.object({
+    name: s.string(),
+    base64: s.optional(s.string()),
+    uri: optional(s.string(), "Of a file larger than 8 MB, in place of base64"),
+  }),
+  errors: {
+    ...storage,
+    "no-selection": NoSelection,
+    "not-a-file": NotAFile,
+    "too-large": TooLarge,
+  },
 });
 /** What creating an entry may fail with. */
 const creating = {

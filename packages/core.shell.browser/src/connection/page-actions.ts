@@ -1,13 +1,14 @@
 // PROTOTYPE: the page's part of the menu items that need a page (`MenuItem.page`). "upload" picks
 // files (in the click, a user gesture, as the browser requires) and passes them to the item's
-// command as base64; "download" runs the item's command and saves the `{ name, base64 }` it
-// answers; "copy" runs the item's command and writes the text it answers (`text`, else `uri`) to
-// the clipboard; "reconnect" asks the browser for access to a picked folder again (in the click)
-// before its command opens the mount anew. The commands run on the runtime like any other, so an agent or the JSON API calls them
-// with the files itself. An error becomes a notification, as a menu's run does.
+// command (`uploadFiles`: the small ones as base64); "download" runs the item's command and saves
+// the `{ name, base64 }` it answers, or the bytes at the `uri` of a large file; "copy" runs the
+// item's command and writes the text it answers (`text`, else `uri`) to the clipboard; "reconnect"
+// asks the browser for access to a picked folder again (in the click) before its command opens the
+// mount anew. The commands run on the runtime like any other, so an agent or the JSON API calls
+// them with the files itself. An error becomes a notification, as a menu's run does.
 
 import { fromBase64, toBase64 } from "@statewalker/core.sdk";
-import { rt } from "./platform.js";
+import { content, rt } from "./platform.js";
 import { grantFolder } from "./storages.js";
 
 export interface PageItem {
@@ -16,7 +17,43 @@ export interface PageItem {
   page?: string;
 }
 
-const fileBase64 = async (file: Blob) => toBase64(new Uint8Array(await file.arrayBuffer()));
+const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
+
+/** What one call of an upload's command carries at most, in bytes: a file as base64 in JSON takes
+ * many times its size in the server's memory. */
+const INLINE_BYTES = 8 * 1024 * 1024;
+
+/** Runs the upload `command` on `files`, each under its name or path. The first ones go in the call,
+ * as base64; the command gets the size of the others and answers where each waits (`waiting`), and
+ * their bytes are written there, one file after the other. One that fails is told, and stops none
+ * of the others. */
+export async function uploadFiles(
+  command: string,
+  args: Record<string, unknown>,
+  files: { name: string; file: Blob }[],
+) {
+  let left = INLINE_BYTES;
+  const sent: ({ name: string; base64: string } | { name: string; size: number })[] = [];
+  for (const { name, file } of files) {
+    if (file.size > left) sent.push({ name, size: file.size });
+    else {
+      left -= file.size;
+      sent.push({ name, base64: toBase64(await bytesOf(file)) });
+    }
+  }
+  const answer = (await rt("run", command, { ...args, files: sent })) as
+    | { waiting?: { name: string; uri: string }[] }
+    | undefined;
+  for (const { name, uri } of answer?.waiting ?? []) {
+    const file = files.find((f) => f.name === name)?.file;
+    if (!file) continue;
+    try {
+      await content.write(uri, await bytesOf(file));
+    } catch (e) {
+      await notifyError(`${name}: ${(e as Error)?.message ?? e}`);
+    }
+  }
+}
 
 const pick = () =>
   new Promise<File[]>((resolve) => {
@@ -26,8 +63,7 @@ const pick = () =>
     input.click();
   });
 
-const save = (name: string, base64: string) => {
-  const bytes = fromBase64(base64);
+const save = (name: string, bytes: Uint8Array<ArrayBuffer>) => {
   const a = Object.assign(document.createElement("a"), {
     href: URL.createObjectURL(new Blob([bytes])),
     download: name,
@@ -69,20 +105,25 @@ export function runPageItem(item: PageItem, uri?: string): boolean {
     void (async () => {
       const files = await picked;
       if (!files.length) return;
-      const sent = await Promise.all(
-        files.map(async (f) => ({ name: f.name, base64: await fileBase64(f) })),
+      await uploadFiles(
+        item.command,
+        args,
+        files.map((file) => ({ name: file.name, file })),
       );
-      await rt("run", item.command, { ...args, files: sent });
     })().catch(notifyError);
     return true;
   }
   if (item.page === "download") {
     void (async () => {
-      const { name, base64 } = (await rt("run", item.command, args)) as {
+      const { name, base64, uri } = (await rt("run", item.command, args)) as {
         name: string;
-        base64: string;
+        base64?: string;
+        uri?: string;
       };
-      save(name, base64);
+      const bytes =
+        base64 === undefined && uri ? await content.read(uri) : fromBase64(base64 ?? "");
+      if (!bytes) throw new Error(`${name} is no longer there`);
+      save(name, bytes as Uint8Array<ArrayBuffer>);
     })().catch(notifyError);
     return true;
   }

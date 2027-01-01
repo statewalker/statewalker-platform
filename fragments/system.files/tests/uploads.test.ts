@@ -1,6 +1,7 @@
 // Files that come from the person's computer (statewalker-platform#580): in their folders, under
 // their own names, asked about once when the folder has some of them, never written over unasked.
 
+import { type Ctx, fillParams } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import {
   CopyTo,
@@ -11,17 +12,18 @@ import {
   Upload,
   WriteFile,
 } from "../src/api.js";
+import { fitting } from "../src/uploads.js";
 import { testRuntime } from "./app.js";
 
 const N = "resource://notes";
 const file = (name: string, text = name) => ({ name, base64: btoa(text) });
 
 async function setup() {
-  const { run } = await testRuntime({ mounts: ["notes", "other"] });
+  const { run, api } = await testRuntime({ mounts: ["notes", "other"] });
   const names = async (uri: string) =>
     (await run(ListFiles, { uri })).entries.map((e) => e.name).sort();
   const text = async (uri: string) => (await run(ReadFile, { uri })).text;
-  return { run, names, text };
+  return { run, names, text, api };
 }
 
 test("files come in with the folders they stand in, the empty ones too", async () => {
@@ -85,4 +87,46 @@ test("what the folder has already is replaced, kept beside or left out, never un
   expect(await names(`${N}/photos`)).toEqual(["new.txt", "old.txt"]);
   expect(await names(N)).toContain("photos copy");
   expect((await run(Download, { uri: `${N}/photos copy` })).base64).toBe(btoa("a file"));
+});
+
+test("a file named with its size waits for its bytes; one that is too large is told, the others come", async () => {
+  const { run, text, names } = await setup();
+  const MB = 1024 * 1024;
+  const answer = await run(Upload, {
+    uri: N,
+    files: [
+      { name: "film.mov", size: 600 * MB },
+      { name: "trip/b.bin", size: 9 * MB },
+      file("a.txt"),
+    ],
+  });
+  expect(answer).toEqual({
+    uris: [`${N}/a.txt`],
+    waiting: [{ name: "trip/b.bin", uri: `${N}/trip/b.bin` }],
+  });
+  expect(await text(`${N}/a.txt`)).toBe("a.txt");
+  // nothing is made for a file that has not come yet
+  expect(await names(N)).toEqual(["a.txt"]);
+  const told: string[] = [];
+  const ctx = {
+    t: async (_: string, english: string, params?: object) => fillParams(english, params),
+  } as Pick<Ctx, "t">;
+  const film = { name: "film.mov", size: 600 * MB };
+  expect(await fitting(ctx, [film], (message) => told.push(message))).toEqual([]);
+  expect(told).toEqual([
+    'The file "film.mov" was not uploaded: it is 600 MB, and one file can have 100 MB at most.',
+  ]);
+});
+
+test("a large file is downloaded by its address, one that is too large not at all", async () => {
+  const { run, api } = await setup();
+  const write = (name: string, mb: number) =>
+    api("writeContent", `${N}/${name}`, new Uint8Array(mb * 1024 * 1024));
+  await write("b.bin", 9);
+  expect(await run(Download, { uri: `${N}/b.bin` })).toEqual({ name: "b.bin", uri: `${N}/b.bin` });
+  await write("c.bin", 101);
+  await expect(run(Download, { uri: `${N}/c.bin` })).rejects.toMatchObject({
+    code: "too-large",
+    data: { name: "c.bin", size: 101, max: 100 },
+  });
 });
