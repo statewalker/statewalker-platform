@@ -251,7 +251,8 @@ async function joined(page: Page, run: ReturnType<typeof runIn>) {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name of the new document").fill("The roof");
   await dialog.getByRole("button", { name: "Join", exact: true }).click();
-  await page.getByText("The roof.pdf is made").first().waitFor({ timeout: 60_000 });
+  // in the explorer: only what is started in the page itself is told of by a message
+  await page.getByText("The roof.pdf", { exact: true }).first().waitFor({ timeout: 60_000 });
 }
 
 export const SHOTS: PageShot[] = [
