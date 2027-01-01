@@ -573,11 +573,23 @@ export const RemoveIndex = command("remove-index", {
   input: {
     project: ProjectName,
     kinds: Kinds("Only these kinds (meaning, parts); the whole index when absent, or with words"),
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
   },
   output: s.object({ index: ChosenSchema }),
   errors: {
     "not-a-project": NotAProject,
     "several-projects": SeveralProjects,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
     "bad-manifest": BadManifest,
   },
 });

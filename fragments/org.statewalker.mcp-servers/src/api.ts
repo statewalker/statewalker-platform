@@ -125,9 +125,7 @@ export const RemoveServer = command("remove", {
   tags: ["servers.manage"],
   input: {
     id: Id,
-    confirm: s.optional(
-      s.boolean({ description: "false: one that has a key goes without a question" }),
-    ),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
   },
   output: s.object({ servers: s.array(ServerSchema) }),
   errors: { "not-found": NotFound, "owner-only": OwnerOnly },

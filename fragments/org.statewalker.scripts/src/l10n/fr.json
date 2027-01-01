@@ -221,5 +221,10 @@
   "variable.forget.title": "Retirer le secret {name} ?",
   "variable.forget.message": "Sa valeur quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
   "variable.forget.yes": "Retirer le secret",
-  "variable.removed": "Variable retirée : {name}"
+  "variable.removed": "Variable retirée : {name}",
+  "schedule.remove.title": "Retirer la planification de {file} ?",
+  "schedule.remove.message": "Le script reste, et ne s’exécute plus qu’à la main.",
+  "schedule.remove.yes": "Retirer la planification",
+  "variable.remove.title": "Retirer la variable {name} ?",
+  "variable.remove.yes": "Retirer la variable"
 }

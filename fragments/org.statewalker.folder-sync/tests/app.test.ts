@@ -73,7 +73,7 @@ test("two storages get each other's files, then each change", async () => {
   expect(await settled(it)).toMatchObject({ state: "synced", files: 2 });
 
   // no longer
-  expect(await it.run(UnpairFolders, { id: pair.id })).toEqual({ a: A, b: B });
+  expect(await it.run(UnpairFolders, { id: pair.id, confirm: false })).toEqual({ a: A, b: B });
   expect((await it.run(ListPairs)).pairs).toEqual([]);
   await it.write(`${A}/one.md`, "alone");
   await new Promise((r) => setTimeout(r, 1500));

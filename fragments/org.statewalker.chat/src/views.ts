@@ -27,7 +27,7 @@ import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { ShowSettings, Workbench } from "@statewalker/system.workbench/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   CHAT_REVIEWS,
   CHAT_SESSION,
@@ -47,15 +47,7 @@ import {
   SESSION_TYPE,
   SESSIONS_TYPE,
 } from "./api.js";
-import {
-  adopt,
-  goesForGood,
-  inThread,
-  isNew,
-  questionsAbout,
-  shownSteps,
-  whose,
-} from "./commands.js";
+import { adopt, inThread, isNew, questionsAbout, shownSteps, whose } from "./commands.js";
 import { failure, turnIn, unsentOf } from "./turns.js";
 
 /** Drops the one with this id, never another one in its place; whether it was there. */
@@ -114,29 +106,6 @@ async function waitingIn(ctx: Ctx, user: string) {
   for (const [thread, { calls, files }] of all)
     if (!calls.length && !files.length) all.delete(thread);
   return all;
-}
-
-/** Asks before a session goes whose deletion no Undo brings back whole. */
-async function mayGo(ctx: Ctx, session: ChatSession): Promise<boolean> {
-  const title = session.title || (await ctx.t("session.untitled", "New chat"));
-  const user = whose(ctx);
-  const { choice } = await ctx.get(Workbench).ask({
-    ...(user && { answeredBy: user }),
-    title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
-    message: await ctx.t(
-      "session.delete.message",
-      "What its agent remembers, and the changes that wait there for your decision, go with it. They can't be brought back.",
-    ),
-    choices: [
-      {
-        id: "delete",
-        label: await ctx.t("session.delete.ok", "Delete Chat"),
-        variant: "destructive",
-      },
-      { id: "cancel", label: await ctx.t("session.delete.cancel", "Cancel") },
-    ],
-  });
-  return choice === "delete";
 }
 
 export const views = () => [
@@ -223,10 +192,7 @@ export const views = () => [
       },
       async delete({ object, input, ctx }) {
         try {
-          const id = String(input.id);
-          const session = await ctx.get(Chats).find(whose(ctx), id);
-          if (session && (await goesForGood(ctx, session)) && !(await mayGo(ctx, session))) return;
-          await ctx.runtime.run(DeleteSession, { id });
+          await ctx.runtime.run(DeleteSession, { id: String(input.id) });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);

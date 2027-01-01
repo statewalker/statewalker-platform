@@ -241,7 +241,10 @@ export const CONFIRM = {
   "marks.message":
     "Both versions are still in the text, between <<<<<<< and >>>>>>>. Open the file, keep what is right and delete the marks.",
   "marks.ok": "Mark as resolved anyway",
-  "branch.title": "Delete the branch {name}?",
+  "delete.title": "Delete the branch {name}?",
+  "delete.message": "The commits that other branches have stay.",
+  "delete.ok": "Delete branch",
+  "branch.title": "Delete {name} with its own commits?",
   "branch.message": "It has commits no other branch has: they are lost with it.",
   "branch.ok": "Delete branch",
   "abort.title": "Abort the merge?",

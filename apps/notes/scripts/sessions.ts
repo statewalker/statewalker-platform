@@ -475,6 +475,7 @@ export async function sessionsScenario(
   await all(shutOut, of("bob"));
   noLeaks("access taken back");
   await alice.run(TEAM, RemoveNote, {
+    confirm: false,
     id: (await alice.run(TEAM, ListNotes)).notes.find((n: Json) => n.text === later).id,
   });
   notes.pop();

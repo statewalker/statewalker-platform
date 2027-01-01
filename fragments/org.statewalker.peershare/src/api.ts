@@ -109,7 +109,10 @@ export const RemoveService = command("remove-service", {
   title: "Remove a Shared Service",
   categories: ["Sharing"],
   tags: ["peershare.share"],
-  input: { id: ServiceId },
+  input: {
+    id: ServiceId,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: SharerSchema,
   errors: { refused: Refused },
 });

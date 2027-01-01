@@ -41,7 +41,10 @@ export const Unexpose = command("unexpose", {
   categories: ["Sharing"],
   tags: ["peers.share"],
   access: "admin",
-  input: { peer: Peer },
+  input: {
+    peer: Peer,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: List,
 });
 /** The peers that may reach this runtime. */

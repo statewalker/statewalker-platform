@@ -672,7 +672,7 @@ export function RunView(props: ComponentProps) {
   const history = model.history as RunHistory | null | undefined;
   const can = (model.can ?? {}) as Partial<Can>;
   const run = runner(props);
-  const [confirm, setConfirm] = useState(false);
+  const [asked, setAsked] = useState<"cancel" | "terminate">();
   if (!info) return null;
   const live = info.live;
   return (
@@ -743,29 +743,31 @@ export function RunView(props: ComponentProps) {
       {live && (can.cancel || can.terminate) && (
         <div className="flex gap-2">
           {can.cancel && (
-            <Button size="sm" variant="outline" onClick={() => run("cancel", { run: info.run })}>
+            <Button size="sm" variant="outline" onClick={() => setAsked("cancel")}>
               <Icon name="circle-x" plain />
               {labels.cancel}
             </Button>
           )}
           {can.terminate && (
-            <Button size="sm" variant="destructive" onClick={() => setConfirm(true)}>
+            <Button size="sm" variant="destructive" onClick={() => setAsked("terminate")}>
               <Icon name="octagon-x" plain />
               {labels.terminate}
             </Button>
           )}
         </div>
       )}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialog open={!!asked} onOpenChange={(open) => !open && setAsked(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{labels.terminate}</AlertDialogTitle>
-            <AlertDialogDescription>{labels.confirm}</AlertDialogDescription>
+            <AlertDialogTitle>{asked && labels[asked]}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {asked === "cancel" ? labels.confirmCancel : labels.confirm}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{labels.keep}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run("terminate", { run: info.run })}>
-              {labels.terminate}
+            <AlertDialogAction onClick={() => asked && run(asked, { run: info.run })}>
+              {asked && labels[asked]}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

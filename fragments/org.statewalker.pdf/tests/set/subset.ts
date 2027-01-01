@@ -166,7 +166,7 @@ export async function subset(run: HostRun, folder: string, write: boolean) {
     uri: addressOf(".project/manifest.json"),
     text: JSON.stringify({ name: "set" }),
   });
-  await command(RemoveIndex, { project: "set" });
+  await command(RemoveIndex, { project: "set", confirm: false });
   const removed = await paths("Watson clothes");
   await command(CreateIndex, { project: "set", kinds: ["words"], extensions: ["pdf"] });
   await settled();
