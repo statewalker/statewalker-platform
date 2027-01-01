@@ -273,7 +273,11 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     () => [...editingTools, ...viewing, ...beside, ...saved],
     [editingTools, viewing, beside, saved],
   );
-  const selection = useParagraphPlace(editable ? scroller : null, nodes);
+  const selection = useParagraphPlace(
+    editable ? scroller : null,
+    nodes,
+    `${percent} ${comments.showComments} ${changes.showTrackedChanges}`,
+  );
   useDocument(surfaceId, {
     outline,
     tools,
@@ -386,7 +390,7 @@ function textStart(paragraph: Element): number {
 }
 
 /** Where the paragraph with the cursor is, for its tools. */
-function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown) {
+function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown, layout: string) {
   const [at, setAt] = useState<{ paragraph: Element; field: HTMLElement | null }>();
   useEffect(() => {
     if (!scroller) return setAt(undefined);
@@ -395,16 +399,20 @@ function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown) {
       if (!node || !scroller.contains(node)) return;
       const element = node instanceof Element ? node : node.parentElement;
       const paragraph = element?.closest(`[${NODE}], [data-docx-paragraph-host]`);
-      const field = document.activeElement as HTMLElement | null;
+      const active = document.activeElement as HTMLElement | null;
+      // a tool used by keyboard has the focus while the text changes
+      const tool = active?.closest("[data-selection-tools]");
       if (paragraph)
-        setAt((was) =>
-          was?.paragraph === paragraph && was.field === field ? was : { paragraph, field },
-        );
+        setAt((was) => {
+          const field = tool ? (was?.field ?? null) : active;
+          return was?.paragraph === paragraph && was.field === field ? was : { paragraph, field };
+        });
     };
     document.addEventListener("selectionchange", moved);
     return () => document.removeEventListener("selectionchange", moved);
   }, [scroller]);
-  // told again as the document changes: the paragraph may be taller, or drawn anew
+  // told again as the document or the pages' layout changes: the paragraph may be taller, drawn anew
+  // or elsewhere
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   return useMemo<SelectionPlace | undefined>(() => {
     if (!scroller || !at) return undefined;
@@ -426,7 +434,7 @@ function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown) {
       },
       focus: () => at.field?.focus(),
     };
-  }, [scroller, at, nodes]);
+  }, [scroller, at, nodes, layout]);
 }
 
 /** What is shown beside the pages, when the document has some, as switches. */
