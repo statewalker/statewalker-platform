@@ -28,6 +28,7 @@ export const LABELS = {
   "viewer.more": "More",
   "sheet.readOnly": "This view shows the file and does not change it.",
   "sheet.asText": "Edit as Text",
+  "sheet.leave": "Press Escape to leave the cells.",
   "sheet.close": "Close",
   "edit.save": "Save",
   "edit.unsaved": "Not saved",

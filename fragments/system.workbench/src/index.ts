@@ -21,12 +21,14 @@ import {
   APPEARANCE_VIEW,
   BROWSER_DATA_VIEW,
   KeepViewState,
+  MoveApplication,
   NOTICES_GROUP,
   Notify,
   OpenViewStates,
   OUTLINE_TYPE,
   outlineView,
   PageTabs,
+  PLACE_VIEW,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
@@ -44,7 +46,14 @@ import { findCommand } from "./find.js";
 import { chooseLook, LOOKS_SETTING, lookPart, ownLook, sharedLook } from "./look.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
-import { APPEARANCE_TYPE, BROWSER_DATA_TYPE, SETTINGS_TYPE, views, YOU_TYPE } from "./views.js";
+import {
+  APPEARANCE_TYPE,
+  BROWSER_DATA_TYPE,
+  PLACE_TYPE,
+  SETTINGS_TYPE,
+  views,
+  YOU_TYPE,
+} from "./views.js";
 
 /** The user a command runs as (none: the runtime's own). */
 const callerOf = (ctx: Ctx) =>
@@ -160,6 +169,15 @@ export default defineFragment({
       order: 80,
       view: { id: YOU_VIEW, type: YOU_TYPE },
     }),
+    settingsGroup({
+      id: "place",
+      title: "Where it runs",
+      icon: "server",
+      section: "options",
+      description: "In this browser, or on a server where it goes on without it",
+      order: 85,
+      view: { id: PLACE_VIEW, type: PLACE_TYPE },
+    }),
     // last: it is about this browser, not a preference
     settingsGroup({
       id: "browser-data",
@@ -242,5 +260,8 @@ export default defineFragment({
       },
       { menu: { menu: "file", group: "settings", key: "Ctrl+,", icon: "settings" } },
     ),
+    command(MoveApplication, (ctx) => ctx.runtime.run(ShowSettings, { group: "place" }), {
+      menu: { menu: "file", group: "settings" },
+    }),
   ],
 });

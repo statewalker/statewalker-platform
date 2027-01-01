@@ -254,11 +254,12 @@ A `PathRule` is `{ path, mode, user?, role?, agent? }`. `path` is a URI (it and 
 ### Tokens: `./access/tokens`
 
 ```ts
-import { asAgent, authorize, bearer, issueToken, withinFiles } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, authorize, bearer, issueToken, onlyReading, withinFiles } from "@statewalker/core.sdk/access/tokens";
 
 const token = issueToken(secretKeyHex, "alice");
 const agent = asAgent(token, "assistant"); // runs only commands exposed to agents
 const held = withinFiles(agent, ["notes/guide", "work/**/*.md", "!work/drafts"]); // and reaches only these files
+const planning = onlyReading(agent); // and writes nothing, whatever alice may do
 
 const user = authorize(bearer(request), publicKeyHex, {
   runtime: "alice/notes",
@@ -270,7 +271,7 @@ const user = authorize(bearer(request), publicKeyHex, {
 });
 ```
 
-A token says who its user is, which teams they belong to and when it expires. Whoever holds it can narrow it (`attenuate`, `asAgent`) without the key, and nobody can widen it: rights or teams claimed in an added block count for nothing. A block added with a regular expression (`.matches()`) makes the token invalid. `authorize` throws an `AuthError`: 401 for a token that is missing, forged, expired or revoked, 403 for one that is not allowed. `authorized` also returns the teams and the agent. `withinFiles` holds an agent to chosen files (`<project>/<path>`, with the masks `*`, `?` and `**`, and `!` first to leave some out): every other file is hidden from it, in commands, searches, file tools and the jobs it starts, and the folders on the way to a chosen file can only be listed. Narrowed twice, it reaches what both choose. The files travel in the agent's name (`principal().agent`), which `agentOf` of `/access` takes apart for a person to read. It holds what is reached by a file's address: what a command answers from other data (a list of chats, say) is up to that command. `forRuntime` narrows a token to one runtime, as the edge does before a runtime gets it; the same token and runtime always give the same result. `authorizeProfileWrite` accepts only the owner's own token. `revocationId` names a token so that it, and all those narrowed from it, can be revoked.
+A token says who its user is, which teams they belong to and when it expires. Whoever holds it can narrow it (`attenuate`, `asAgent`) without the key, and nobody can widen it: rights or teams claimed in an added block count for nothing. A block added with a regular expression (`.matches()`) makes the token invalid. `authorize` throws an `AuthError`: 401 for a token that is missing, forged, expired or revoked, 403 for one that is not allowed. `authorized` also returns the teams and the agent. `withinFiles` holds an agent to chosen files (`<project>/<path>`, with the masks `*`, `?` and `**`, and `!` first to leave some out): every other file is hidden from it, in commands, searches, file tools and the jobs it starts, and the folders on the way to a chosen file can only be listed. Narrowed twice, it reaches what both choose. `onlyReading` makes an agent that only reads: every call that needs more is refused, and it writes no file, though its user may (`agentOf(agent).reads`). The files travel in the agent's name (`principal().agent`), which `agentOf` of `/access` takes apart for a person to read. It holds what is reached by a file's address: what a command answers from other data (a list of chats, say) is up to that command. `forRuntime` narrows a token to one runtime, as the edge does before a runtime gets it; the same token and runtime always give the same result. `authorizeProfileWrite` accepts only the owner's own token. `revocationId` names a token so that it, and all those narrowed from it, can be revoked.
 
 ### Peers: `./access/peer`
 

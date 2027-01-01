@@ -58,6 +58,7 @@ import {
   CopyTo,
   MountStorage,
   MoveTo,
+  OpenResource,
   Reconnect,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -306,6 +307,9 @@ export function FilesTree(p: ComponentProps) {
     else if (k === "ArrowRight") pick("right");
     else if (k === "ArrowLeft" || (k === "Backspace" && list)) pick("left");
     else if (k === " ") pick("toggle");
+    // the file it opens takes the keys, as one opened from a menu does
+    else if (k === "Enter" && cursor?.kind === "file")
+      act("run", { command: OpenResource.id, uri: cursor.uri, args: { reveal: false } });
     else if (k === "Enter" && cursor) pick("click", { uri: cursor.uri, kind: cursor.kind });
     else if (k.toLowerCase() === "a" && mod) pick("select");
     else if (k === "Escape") pick("select", { uris: [] });

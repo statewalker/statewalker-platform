@@ -630,6 +630,7 @@ export async function scenario({
       "notes",
       "search",
       "you",
+      "place",
       "browser-data",
     ],
   );

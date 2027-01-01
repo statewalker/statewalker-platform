@@ -64,7 +64,7 @@ class Usage extends Error {}
 const FILES = /^(uris?|under|folders?|left|right|a|b)$/;
 /** Those that take a file or something else (a project's name, a version): a
  * word is a path where it looks like one (`/notes`, `./a.md`). No other argument is changed. */
-const FILE_OR_NAME = /^(from|to|file|base|build|project)$/;
+const FILE_OR_NAME = /^(from|to|files?|database|base|build|project)$/;
 const isPath = (name: string, word: string) =>
   FILES.test(name) || (FILE_OR_NAME.test(name) && /^(\.{0,2}\/|\.{1,2}$)/.test(word));
 

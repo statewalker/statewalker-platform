@@ -48,3 +48,36 @@ it("goes to what was around it when it is gone", async () => {
   await settled();
   expect(document.activeElement).toBe(screen.getByRole("tree"));
 });
+
+it("waits for a button that was disabled while the dialog was open", async () => {
+  const Asks = ({ open, busy }: { open: boolean; busy: boolean }) => (
+    <>
+      <div tabIndex={0} role="tree" aria-label="Files">
+        <button type="button" disabled={busy}>
+          Put
+        </button>
+      </div>
+      {open ? (
+        <Dialog open>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Page</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
+  const { rerender } = render(<Asks open={false} busy={false} />);
+  const put = screen.getByRole<HTMLButtonElement>("button", { name: "Put" });
+  put.focus();
+  rerender(<Asks open={false} busy />);
+  // as a browser does with a button that is disabled
+  act(() => put.blur());
+  rerender(<Asks open busy />);
+  await settled();
+  rerender(<Asks open={false} busy />);
+  await settled();
+  expect(document.activeElement).toBe(document.body);
+  rerender(<Asks open={false} busy={false} />);
+  await act(() => new Promise((done) => setTimeout(done, 100)));
+  expect(document.activeElement).toBe(put);
+});

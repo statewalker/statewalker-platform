@@ -74,6 +74,7 @@ Only `core.ui.view-shadcn` and `core.shell.browser` render UI or depend on React
 - [`@statewalker/fragment.scripts`](fragments/org.statewalker.scripts): The fragment `org.statewalker.scripts`: TypeScript files of a project that run on the platform: built as they change, run by hand in a Worker of their own with a time and memory limit, each run kept with its log, its answer and the place of its error; the scripts share a SQLite database and blobs, read the project's files, and write a folder or run commands that an administrator granted. Translations: de, fr, ru.
 - [`@statewalker/fragment.search`](fragments/org.statewalker.search): The fragment `org.statewalker.search`: full-text search of the projects' files on statewalker-search's indexer (SQLite FTS5 in the fragment instance's own storage), one index per project, fed by the change stream and filtered per caller, its search a command for views, people and agents, and a search view drawn by its React client half. Translations: de, fr, ru.
 - [`@statewalker/fragment.sites`](fragments/org.statewalker.sites): The fragment `org.statewalker.sites`: a site of Markdown pages the assistant writes from chosen files, following a tree of topics; every statement comes from those files, links its source, and is verified before the page is saved. Translations: de, fr, ru.
+- [`@statewalker/fragment.sql-pages`](fragments/org.statewalker.sql-pages): The fragment `org.statewalker.sql-pages`: a `.sql` file whose queries name components (title, text, number, choice, chart, table, link), shown as a page, and read by agents and MCP. Translations: de, fr, ru.
 - [`@statewalker/fragment.sql-tables`](fragments/org.statewalker.sql-tables): The fragment `org.statewalker.sql-tables`: data files (CSV, TSV, Parquet, Excel) as tables, queried with SQL by people, agents and MCP; DuckDB as WebAssembly in the page and in the fragment's server part, on every host whose application ships it. Translations: de, fr, ru.
 - [`@statewalker/fragment.summaries`](fragments/org.statewalker.summaries): The fragment `org.statewalker.summaries`: a short summary of each file, folder and collection of the projects an owner chose, written by the fast model once for each content; the search finds files by them, and agents read them to know what is there. Translations: de, fr, ru.
 - [`@statewalker/fragment.tally`](fragments/org.statewalker.tally): The fragment `org.statewalker.tally`: a count its server part keeps, with a view showing it, +1 and Reset (the assistant application).
@@ -105,7 +106,7 @@ Requirements: Node 24 and pnpm 10 through corepack (the version is pinned in `pa
 
 1. `corepack enable`
 2. `pnpm install`
-3. `pnpm run build` — builds every package's `dist/` with tsdown, dependencies first.
+3. `pnpm run build` — builds every package's and fragment's `dist/` with tsdown, dependencies first, then the applications. An application loads what its fragments load, and pnpm gives no such order to packages that depend on each other in a circle.
 4. `pnpm run test` — vitest in every package, then the repository's own tests (`pnpm run test:repo`).
 5. `pnpm run typecheck` — `tsc --noEmit` in every package. Needs step 3 (see below).
 6. `pnpm run lint:check` and `pnpm run format:check` — Biome, as CI runs them. `pnpm run lint` and `pnpm run format` apply the fixes.
@@ -135,7 +136,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 | Command | Does |
 | --- | --- |
-| `pnpm run build` | `pnpm -r run build` (tsdown) |
+| `pnpm run build` | the `build` of every package and fragment (tsdown), then of every application |
 | `pnpm run test` | `pnpm -r run test` (vitest), then `test:repo` |
 | `pnpm run test:changed` | the same for the packages with changes since `origin/main` only (built first), then `test:repo`: a check while you work, as it leaves out the packages that depend on them |
 | `pnpm run test:repo` | the tests of `tests/`, which span modules |

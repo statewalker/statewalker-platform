@@ -19,7 +19,12 @@ const errors = Object.values(api).flatMap((t) =>
     : [],
 );
 const KEYS = [
-  ...new Set([...asked, ...errors, "menus.settings.org.statewalker.mcp-servers/show", "views.servers"]),
+  ...new Set([
+    ...asked,
+    ...errors,
+    "menus.settings.org.statewalker.mcp-servers/show",
+    "views.servers",
+  ]),
 ].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {

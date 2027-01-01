@@ -100,6 +100,14 @@ test("its menu items and keys, and the groups of the View menu", () => {
       icon: "settings",
       source: "system.workbench",
     },
+    {
+      source: "system.workbench",
+      command: "system.workbench/move-application",
+      title: "Move to…",
+      access: "write",
+      menu: "file",
+      group: "settings",
+    },
   ]);
   expect(registry.menuGroups("view").map((g) => g.id)).toEqual([
     "layout",

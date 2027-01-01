@@ -87,9 +87,12 @@ export function contextOf(step: ModelStep, model: string): { messages: unknown[]
 }
 
 /** The model's message as the step's answer. */
-export function answerOf(message: ModelMessage): ModelStepAnswer {
+export function answerOf(
+  message: ModelMessage,
+  cut: (text: string) => string = (text) => text,
+): ModelStepAnswer {
   if (message.stopReason === "error" || message.stopReason === "aborted")
-    throw new Error(message.errorMessage || "the model did not answer");
+    throw new Error(cut(message.errorMessage || "the model did not answer"));
   const parts = (message.content ?? []) as {
     type?: string;
     text?: string;
@@ -172,10 +175,11 @@ export async function requestModel(
     () => true,
     { session: ID, user: target.user, project: "" },
   );
-  used(useOf(message));
+  const use = useOf(message);
+  used(use);
   // the key never goes back, even when the provider echoes it (in the text or a call's args)
-  const answer = answerOf(message);
   const cut = (text: string) => redactSecrets(text, [secret]);
+  const answer = answerOf(message, cut);
   return {
     ...(answer.text !== undefined ? { text: cut(answer.text) } : {}),
     ...(answer.toolCalls
@@ -187,5 +191,6 @@ export async function requestModel(
         }
       : {}),
     ...(answer.cut ? { cut: answer.cut } : {}),
+    used: use,
   };
 }

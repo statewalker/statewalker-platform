@@ -43,7 +43,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { RUNTIME, rt, runPageItem } from "../connection/index.js";
+import { moving, RUNTIME, rt, runPageItem } from "../connection/index.js";
 import { appPlaces, inLocale, menuOfPlaces } from "./app-places.js";
 import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
@@ -64,6 +64,8 @@ export interface MenuItem {
   title: string;
   /** What its command asks of who runs it. */
   access?: CommandAccess;
+  /** Other words it is looked for by. */
+  keywords?: string[];
   group?: string;
   order?: number;
   when?: string[];
@@ -148,23 +150,28 @@ export function useLook(client: ClientStub): { look: Json; chosen: Json } {
 /** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,
  * a key, the list of commands), and what it shows is where the person goes on. */
 let followsUntil = 0;
+/** Whether that command was a dialog's answer. */
+let answered = false;
 /** Whoever does something else meanwhile stays where they are. */
 const stays = () => {
   followsUntil = 0;
   for (const type of ["keydown", "pointerdown"]) removeEventListener(type, stays, true);
 };
-function follows() {
+function follows(answer: boolean) {
   followsUntil = Date.now() + 8000;
+  answered = answer;
   // the key or the click that runs it is on its way still
   setTimeout(() => {
     for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
   });
 }
 /** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
- * asked for it, once (`ran`). One that comes from elsewhere meanwhile (a file clicked just before the
- * command) does not. Never on a touch screen, where a field that takes them opens the keyboard. */
+ * asked for it, once (`ran`), or this page's own call did (`own`), which goes on with the answer just
+ * given here. One that comes from elsewhere meanwhile (a file clicked just before the command) does
+ * not. Never on a touch screen, where a field that takes them opens the keyboard. */
 export function takesKeys(model: unknown): boolean {
-  if (!(model as Json)?.focus?.ran) return false;
+  const focus = (model as Json)?.focus;
+  if (!focus?.ran && !(focus?.own && answered)) return false;
   const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
   stays();
   return takes;
@@ -172,7 +179,8 @@ export function takesKeys(model: unknown): boolean {
 
 /** Runs an action of a view object; answers whether the runtime took it. */
 export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
-  if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
+  const answer = name === "answer" && context.choice !== "cancel";
+  if (name === "run" || answer) follows(answer);
   return client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
@@ -705,12 +713,12 @@ export function MenuBar({
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
 
 /** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
- * a viewer has none). */
+ * a viewer has none, but one that also edits says so, `editable`). */
 export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
   const t = useT();
   const level = useLevel(client);
   const model = useModel(client, surfaceId);
-  if (level !== "read" || typeof model.text !== "string") return null;
+  if (level !== "read" || (typeof model.text !== "string" && model.editable !== true)) return null;
   return (
     <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
       {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
@@ -729,15 +737,21 @@ export function useToasts(
   notes: Json[],
   run: (item: { command: string; args: Json }) => void,
   dismiss: (id: string) => void,
+  withdrawn?: string[],
 ) {
   // a runtime that started again counts its ids from one: a notification is its id and its time
   const seen = useRef(new Set<string>(notes.map(noticeKey)));
   useEffect(() => {
-    pageNotices.update(source, notes, (note, action) => {
-      run(action);
-      dismiss(note.id);
-      toast.dismiss(noticeKey(note));
-    });
+    pageNotices.update(
+      source,
+      notes,
+      (note, action) => {
+        run(action);
+        dismiss(note.id);
+        toast.dismiss(noticeKey(note));
+      },
+      withdrawn,
+    );
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));
@@ -766,7 +780,7 @@ export function useToasts(
           ...(second ? { cancel: second } : {}),
         });
       }
-  }, [source, notes, run, dismiss]);
+  }, [source, notes, run, dismiss, withdrawn]);
 }
 
 /** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
@@ -794,6 +808,16 @@ export function Toasts({
       ),
     [t],
   );
+  const unprotected = t(
+    "place.unprotected",
+    "This browser may clear the application when its disk runs low",
+  );
+  useEffect(() => {
+    // work taken offline in a browser that did not agree to keep it (place-settings.tsx)
+    void moving
+      .unprotected()
+      .then((yes) => yes && toast.warning(unprotected, { duration: 15_000 }));
+  }, [unprotected]);
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster
@@ -910,6 +934,7 @@ function commandPicker(
         id: `${m.id}:${item.command}:${i}`,
         label: item.title,
         detail: m.title,
+        words: item.keywords,
         icon: item.icon,
         hint: item.key,
         choose: () => run(item),
@@ -958,6 +983,7 @@ function viewPicker(menu: Json, run: (item: MenuItem) => void, locale: string) {
       id: `${item.command}:${i}`,
       label: item.title,
       ...(detail ? { detail } : {}),
+      words: item.keywords,
       icon: item.icon,
       hint: item.key,
       choose: () => run(item),
@@ -1122,6 +1148,7 @@ export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
     model.notifications ?? [],
     (item) => runOn(client, surfaceId, "run", item),
     (id) => runOn(client, surfaceId, "dismiss", { id }),
+    model.withdrawn,
   );
   return dialog ? (
     <DialogView

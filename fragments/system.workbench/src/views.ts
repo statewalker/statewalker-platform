@@ -72,6 +72,7 @@ import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./st
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 export const APPEARANCE_TYPE = declare(WORKBENCH).key("appearance");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
+export const PLACE_TYPE = declare(WORKBENCH).key("place");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
@@ -291,7 +292,17 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "onPages", "notifications", "focus", "moves", "level", "look", "chosen"],
+    data: [
+      "dialog",
+      "onPages",
+      "notifications",
+      "withdrawn",
+      "focus",
+      "moves",
+      "level",
+      "look",
+      "chosen",
+    ],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -299,6 +310,7 @@ export const views = () => [
       object.data.dialog = member ? state.current(member) : null;
       object.data.onPages = member ? state.currentOn(member) : {};
       object.data.notifications = member ? state.notificationsOf(member) : [];
+      object.data.withdrawn = member ? state.withdrawnOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
@@ -437,6 +449,12 @@ export const views = () => [
     title: "Data kept in this browser",
     data: [],
     components: () => [{ id: "root", component: "BrowserData" }],
+  }),
+  viewType({
+    type: PLACE_TYPE,
+    title: "Where it runs",
+    data: [],
+    components: () => [{ id: "root", component: "Place" }],
   }),
   viewType({
     type: YOU_TYPE,

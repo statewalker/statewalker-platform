@@ -60,6 +60,7 @@ const writer = (
       place: () => "",
       data: (f) => f,
       modules: "",
+      also: (p: string) => `See also: ${p}`,
       flow: (f) => f,
     },
     chartTitle: () => "",

@@ -55,6 +55,7 @@ import {
 } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH, ShowSearch } from "@statewalker/fragment.search/api";
 import { ShowSites, ID as SITES } from "@statewalker/fragment.sites/api";
+import { ID as SQL_PAGES } from "@statewalker/fragment.sql-pages/api";
 import { ID as SQL } from "@statewalker/fragment.sql-tables/api";
 import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
@@ -119,6 +120,7 @@ export const kitchenSinkApp: Application = {
     OCR,
     CHARTS,
     SQL,
+    SQL_PAGES,
     WEB_PAGES,
     // versions and copies of files
     GIT,

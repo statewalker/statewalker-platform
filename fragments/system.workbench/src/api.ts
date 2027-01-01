@@ -43,6 +43,9 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** Where the page's application runs, and the way elsewhere: a group of the settings dialog, filled
+ * by the page. */
+export const PLACE_VIEW = "place";
 /** The person's own style and accent, which the page draws in the settings' Appearance. */
 export const APPEARANCE_VIEW = "appearance";
 /** The type of the Outline panel, for a view that opens as a tab beside it (`place: { beside }`). */
@@ -266,6 +269,17 @@ export interface CallPreviewApi {
 }
 export const CallPreview = adapter<CallPreviewApi>("call-preview");
 
+/** Ends a call of one command that an agent made, when its person stops the agent's turn. A fragment
+ * provides one at the workspace level for a command that goes on for a while and does something the
+ * person sees; without one, the call goes on to its end. */
+export interface CallStopApi {
+  /** The command's id. */
+  command: string;
+  /** Ends the calls of `user`'s agent with these arguments; none may run any more. */
+  stop(args: Record<string, unknown>, by: { user: string }): void;
+}
+export const CallStop = adapter<CallStopApi>("call-stop");
+
 /** A setting known only once the runtime runs, declared as `setting()` declares one. */
 export interface ComputedSetting {
   /** Its key among the fragment's own (the full key is "<fragment-id>/<key>"; no "/" in it). */
@@ -374,6 +388,12 @@ export const ShowWorkbench = command("show", {
 export const ShowSettings = command("settings", {
   title: "Settings",
   input: { group: s.optional(s.string({ description: "The settings group to open at (its id)" })) },
+  output: Shown,
+});
+/** Opens the settings at where the application runs, from which it moves to a server. */
+export const MoveApplication = command("move-application", {
+  title: "Move to…",
+  input: {},
   output: Shown,
 });
 /** Opens the Outline panel: the headings, declarations or other parts of the document worked in,

@@ -49,6 +49,7 @@ import { answerStep, useAgents } from "./agents.js";
 import {
   type AddressedRequest,
   type AgentStepAnswer,
+  type AskedQuestion,
   type DebugControl,
   type DebuggerPanelRead,
   type EngineApi,
@@ -392,6 +393,13 @@ async function runHere(ctx: FsmContext, who: Principal, run: string) {
 
 type ListedRun = RunListEntry & { waiting: Waiting[] };
 
+/** What a run that asked somebody came to: with its last question and whoever gave the answer, where the
+ * run itself asked it. What its sub-processes asked several people has no one question and name. */
+function outcomeOf({ instance, message, answer }: AskedQuestion, said: string) {
+  const by = answer?.inPlaceBy ?? answer?.by;
+  return instance === "root" ? { asked: message, said, ...(by ? { by } : {}) } : { said };
+}
+
 const methods = {
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
    * link.ts). */
@@ -475,8 +483,11 @@ const methods = {
     const info = await api.run(run);
     const entries = await allEntries(api, run);
     const from = Math.max(0, Number(since) || 0);
+    const { asked, outcome } = info.live ? { asked: [] } : await historyOf(host, api, run);
+    const last = asked.at(-1);
     return {
       ...runJob(ctx, info, await openCount(bindActor(host.api, HOST), info)),
+      ...(outcome && last ? { outcome: outcomeOf(last, outcome) } : {}),
       log: entries.slice(from).map((e, i) => ({
         stamp: from + i + 1,
         at: stampTime(e.stamp) ?? info.startedAt ?? 0,

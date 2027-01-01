@@ -3,6 +3,7 @@
 
 import type { ProjectTemplateSpec } from "@statewalker/fragment.build/api";
 import { ID, NOTES_TEMPLATE } from "./api.js";
+import { AI_TEMPLATES } from "./templates-ai.js";
 
 const manifestOf = (name: string, triggers: object[]) =>
   `${JSON.stringify({ name, natures: [ID], scripts: { triggers } }, null, 2)}\n`;
@@ -156,4 +157,4 @@ const refuse = (status: number, error: string) => Response.json({ error }, { sta
   }),
 };
 
-export const TEMPLATES = [api, notes];
+export const TEMPLATES = [api, notes, ...AI_TEMPLATES];

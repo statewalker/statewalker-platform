@@ -30,11 +30,23 @@ export const notebooksHelp: HelpContribution = {
       text: `\`FileAttachment("data/sales.csv")\` reads a file of the project: \`.csv({ typed: true })\` for rows, \`.json()\`, \`.text()\`, \`.image()\` and others.
 
 - **Made by a script:** \`data/sales.json.ts\` makes \`data/sales.json\` when a page asks for it, and by a schedule. The page reads it as any file.
+- **Asked in SQL:** a \`sql\` block asks the tables of the database in the notebook's folder, else the data files there, and \`\${…}\` in it gives it a value of the page. \`sql output=days\` gives the rows to other cells. With \`sql save\` it is asked once, when the site is built, and the page has the answer alone: the way for large files, and for those that \`exclude\` keeps out of the site.
 - **Asked of a script:** a page calls the project's own requests with \`fetch("/api/…")\`, answered by the script that is the project's page.
 - A cell imports the project's TypeScript with \`import { x } from "./lib/x.ts"\` and a package with \`import x from "npm:x"\`. The site has its packages itself.
 
 Only the code that a cell imports is published. What a script reads, its keys and its own code stay out of the site.`,
-      keywords: ["csv", "json", "file", "image", "FileAttachment", "import", "npm", "fetch"],
+      keywords: [
+        "csv",
+        "json",
+        "file",
+        "image",
+        "FileAttachment",
+        "import",
+        "npm",
+        "fetch",
+        "sql",
+        "database",
+      ],
     },
   ],
 };

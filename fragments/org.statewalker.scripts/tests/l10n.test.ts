@@ -33,7 +33,7 @@ const KEYS = [
     "has-data",
     "no-file",
   ].map((c) => `error.${c}`),
-  ...["scripts", "api"].flatMap((name) => [
+  ...["scripts", "api", "answers", "digest"].flatMap((name) => [
     `template.${name}.title`,
     `template.${name}.description`,
   ]),

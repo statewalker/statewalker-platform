@@ -163,7 +163,9 @@ const waitsOn = (item: Item): string | undefined =>
 /** A harness item as the assistant shows it, if it shows it. */
 function eventOf(item: Item, at: number): AgentEvent | undefined {
   if (item.kind === "message" && typeof item.text === "string")
-    return { role: item.role === "user" ? "user" : "agent", text: item.text, at };
+    return item.role === "user"
+      ? { role: "user", text: item.text.split(SAID_END).at(-1) ?? "", at }
+      : { role: "agent", text: item.text, at };
   if (item.kind === "tool_call")
     return {
       role: "tool",
@@ -241,6 +243,19 @@ interface Held {
   /** What its agent was held to at its last turn; no turn before in `own` reached more. */
   within: HeldAgent["within"];
 }
+/** What was said before a conversation moved to a workspace of its own, for its first message there:
+ * the newest of it. */
+const MOST_SAID = 20_000;
+/** Where that ends, and the member's own words begin: they are shown these alone. */
+const SAID_END = "\n\nEnd of what was said before.)\n\n";
+export function saidBefore(events: readonly AgentEvent[]): string {
+  const said = events
+    .filter(({ role, text }) => role !== "tool" && text.trim())
+    .map(({ role, text }) => `${role === "user" ? "User" : "You"}: ${text}`)
+    .join("\n\n")
+    .slice(-MOST_SAID);
+  return said ? `(What was said in this conversation before:\n\n${said}${SAID_END}` : "";
+}
 /** Whether an agent held to `now` reaches every file it reached when it was held to `before`, as far
  * as the two say it themselves: it may then keep what it remembers. */
 export function reachesAsMuch(before: HeldAgent["within"], now: HeldAgent["within"]): boolean {
@@ -293,18 +308,36 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
 
   /** The conversation of `thread` in the harness: once held to chosen files it has a workspace of its
    * own (`own`), where it stays also when it is held to none again. For a turn held to `within`, and
-   * to less than the last one, that is a new one, without a session yet. */
+   * to less than the last one, that is a new one, without a session yet. One whose agent only `reads`
+   * has its own too: what another conversation's turn may do meanwhile is not its. */
   async function placeOf(
     user: string,
     thread?: string,
     within?: HeldAgent["within"],
-  ): Promise<{ own?: string; session?: string }> {
+    reads?: boolean,
+  ): Promise<{ own?: string; session?: string; moves?: string }> {
     const kept = await server.session(user, heldThread(thread));
     const held = kept ? (JSON.parse(kept) as Held) : undefined;
     if (held && (!within || reachesAsMuch(held.within, within)))
       return { own: held.own, session: held.session };
     if (within?.length) return { own: `${heldThread(thread)}:${crypto.randomUUID()}` };
-    return { session: await server.session(user, thread) };
+    const session = await server.session(user, thread);
+    if (reads)
+      return {
+        own: `${heldThread(thread)}:${crypto.randomUUID()}`,
+        ...(session ? { moves: session } : {}),
+      };
+    return { ...(session ? { session } : {}) };
+  }
+
+  /** What a session of the harness holds. */
+  async function heldBy(token: string, session: string): Promise<AgentEvent[]> {
+    const page = await ok<{ items: Item[] }>({
+      method: "GET",
+      path: `/v1/sessions/${encodeURIComponent(session)}/items`,
+      token,
+    });
+    return eventsOf(page.items ?? [], 0);
   }
 
   /** Puts the member's grant in the registry: their projects as their agent may reach them and
@@ -369,6 +402,13 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     };
     registry().grants.set(ws, entry);
     return { token: mint(member.user, ws), project: projects[0] as string, ws };
+  }
+
+  /** A token to read what the member's own workspace holds. Their grant there stays as it is: a turn of
+   * another conversation, which may write, may run with it now. */
+  async function toRead(member: AgentMember): Promise<string> {
+    const ws = workspaceOf(await server.runtime(), member.user);
+    return registry().grants.has(ws) ? mint(member.user, ws) : (await grant(member)).token;
   }
 
   async function startSession(token: string, project: string) {
@@ -591,8 +631,11 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     },
 
     async send(member, text, progress, host, thread) {
-      const { within } = agentOf(member.agent ?? "");
-      const place = await placeOf(member.user, thread, within);
+      const { within, reads } = agentOf(member.agent ?? "");
+      const place = await placeOf(member.user, thread, within, reads);
+      const before = place.moves
+        ? saidBefore(await heldBy(await toRead(member), place.moves).catch(() => []))
+        : "";
       const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
@@ -614,7 +657,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
           method: "POST",
           path: `/v1/sessions/${encodeURIComponent(id)}/messages`,
           token,
-          body: { content: text },
+          body: { content: `${before}${text}` },
         });
       };
       let posted!: (turnId: string | undefined) => void;
@@ -712,12 +755,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const { own, session } = await placeOf(member.user, thread);
       if (!session || !(await server.available())) return [];
       const { token } = await grant(member, own);
-      const page = await ok<{ items: Item[] }>({
-        method: "GET",
-        path: `/v1/sessions/${encodeURIComponent(session)}/items`,
-        token,
-      });
-      return eventsOf(page.items ?? [], 0);
+      return heldBy(token, session);
     },
 
     async hasThread(user, thread) {

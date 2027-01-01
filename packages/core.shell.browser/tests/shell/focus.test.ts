@@ -57,6 +57,10 @@ it("gives the keys to the view a command shows, once, unless the person went on 
   // a file clicked just before the command comes first: the keys wait for the
   // command's own view
   runOn(client, "workbench", "run", { command: "x/show" });
-  expect(takesKeys({ focus: { id: "editor:resource://w/a.md", n: 2, page: PAGE } })).toBe(false);
+  const clicked = { focus: { id: "editor:resource://w/a.md", n: 2, page: PAGE, own: true } };
+  expect(takesKeys(clicked)).toBe(false);
   expect(takesKeys(asked)).toBe(true);
+  // what a view's own question was answered for (a chart put into a page) takes them
+  runOn(client, "workbench", "answer", { id: 1, choice: "ok" });
+  expect(takesKeys(clicked)).toBe(true);
 });

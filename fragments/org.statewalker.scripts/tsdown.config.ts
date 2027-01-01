@@ -6,6 +6,7 @@ export default defineConfig({
     "src/api.ts",
     "src/server.ts",
     "src/runner.ts",
+    "src/made.ts",
     "src/steps.ts",
     "src/host.ts",
     "src/keys.ts",

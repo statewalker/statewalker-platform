@@ -48,7 +48,11 @@ afterEach(() => {
 export async function opened(
   text: string,
   /** Props of the component; `embed` is the page's. */
-  { embed, ...props }: Partial<RichTextEditorProps> & Pick<InstanceContext, "embed"> = {},
+  {
+    embed,
+    reading,
+    ...props
+  }: Partial<RichTextEditorProps> & Pick<InstanceContext, "embed" | "reading"> = {},
 ) {
   type Define = Parameters<ClientRenderer["define"]>;
   let make: Define[1] | undefined;
@@ -68,6 +72,7 @@ export async function opened(
   const context = {
     run,
     embed,
+    reading,
     places: (to: typeof go) => (go = to),
     tools: (given: readonly EditorTool[]) => (tools = given),
     write: (_field: string, value: string) => written.push(value),

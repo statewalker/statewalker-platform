@@ -13,7 +13,9 @@ export const TEXTS = {
   "view.project": "Project",
   "host.off":
     "Scripts are off on this server. Here a script could read the server's files and its environment, its keys among them. The server's operator turns them on with STATEWALKER_SCRIPTS=on in its environment.",
-  "host.none": "Scripts do not run on this host: it loads no Worker.",
+  "host.none":
+    "Scripts do not run on this server: it was started on a host that runs none. Whoever runs the server can start it on one that does: CellB, workerd or Cloudflare.",
+  "schedule.nohost": "Scripts do not run on this server, so it does not start by itself.",
   "script.run": "Run",
   "script.open": "Open the file",
   "script.input": "Input",
@@ -56,6 +58,8 @@ export const TEXTS = {
   "waiting.resume": "Unlock and run",
   "page.title": "Page",
   "page.answers": "It answers the project's requests: Request in, Response out",
+  "page.other": "{file} answers them now: it stops when you choose this one.",
+  "page.mark": "answers requests",
   "page.open": "Open the page",
   "page.notbuilt": "This project is not built yet. Its page shows here once it is.",
   "page.noscript":
@@ -106,6 +110,13 @@ export const TEXTS = {
   "access.folder.hint": "None; / for the whole project",
   "access.commands": "Run the commands",
   "access.nocommands": "No command here can be granted to scripts.",
+  "access.ai": "Ask the owner's model",
+  "access.ai.tokens": "Tokens a month, for all of them",
+  "access.ai.visitor": "Tokens a day, for each visitor of the page",
+  "access.ai.novisitor": "None: visitors without an account get no answer",
+  "access.ai.used": "Used in {month}: {tokens} tokens",
+  "access.ai.unasked":
+    'The project does not ask for it: its manifest has no "ai": true under "scripts"',
   "access.save": "Save the grant",
   "access.writers":
     "Whoever may change the project's scripts uses this grant, these variables and data sources, secrets included.",

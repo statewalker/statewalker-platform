@@ -37,6 +37,8 @@ import {
   Input,
   ScrollArea,
   Textarea,
+  ToggleGroup,
+  ToggleGroupItem,
 } from "@statewalker/core.ui.view-shadcn";
 import {
   answerOf,
@@ -67,10 +69,14 @@ import {
   CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
+  type ChosenElement,
   DRAFT,
+  elementName,
   FindFiles,
   type FoundSession,
   KeepAnswer,
+  LetGo,
+  type Mode,
   NameFiles,
   type Rests as OnThese,
   type ReviewedChange,
@@ -79,13 +85,16 @@ import {
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
+  SetMode,
   ShowAnswer,
   ShowReviews,
   StopSession,
   sessionView,
   UndoTurn,
   type Unsent,
+  type WaitingElement,
 } from "../src/api.js";
+import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
 import { Review, Reviews } from "./review.js";
@@ -277,12 +286,148 @@ function SaveAsNote({ text, labels }: { text: string; labels: Labels }) {
   );
 }
 
+/** The elements of a previewed page that a message is about: each opens the file it is written in. */
+function Chosen<E extends ChosenElement>({
+  elements,
+  labels,
+  letGo,
+}: {
+  elements: readonly E[];
+  labels: Labels;
+  /** Takes one out of the message; none: it is sent. */
+  letGo?: (element: E) => void;
+}) {
+  return (
+    <ul aria-label={labels.chosen} className="flex flex-wrap gap-1">
+      {elements.map((element, i) => {
+        const name = elementName(element);
+        const [place] = element.places;
+        const file = place && `${shownPath(place.uri)}${place.line ? `:${place.line}` : ""}`;
+        return (
+          <li
+            key={(element as { key?: string }).key ?? i}
+            className="flex max-w-full items-center rounded-md border bg-background text-foreground text-xs"
+          >
+            <button
+              type="button"
+              disabled={!place}
+              title={file}
+              className="flex min-w-0 items-center gap-1 px-2 py-1 enabled:cursor-pointer enabled:hover:underline"
+              onClick={() =>
+                place &&
+                void openFile(place.uri, place.line ? { place: { startLine: place.line } } : {})
+              }
+            >
+              <Icon name="mouse-pointer-click" plain />
+              <span className="truncate">{name}</span>
+            </button>
+            {letGo && (
+              <button
+                type="button"
+                aria-label={labels.letGo?.replace("{name}", name)}
+                className="cursor-pointer rounded-sm px-1 py-1 text-muted-foreground hover:text-foreground"
+                onClick={() => letGo(element)}
+              >
+                <Icon name="x" plain />
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A message of the user's: their words, and what they pointed at. */
+function Mine({ text: message, labels }: { text: string; labels: Labels }) {
+  const { text, chosen } = splitChosen(message);
+  return (
+    <>
+      {text}
+      {chosen.length > 0 && (
+        <div className="mt-2 whitespace-normal">
+          <Chosen elements={chosen} labels={labels} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What can be done with a plan: `edited`, its text as its reader changes it. */
+interface PlanToBuild {
+  edited?: string;
+  edit: (text: string | undefined) => void;
+  build: (text: string) => void;
+  /** A turn is running. */
+  disabled: boolean;
+}
+
+/** Has a plan carried out, as it is or as its reader changed it. */
+function PlanActions({ plan, text, labels }: { plan: PlanToBuild; text: string; labels: Labels }) {
+  const { edited, edit, build, disabled } = plan;
+  const changed = edited !== undefined && edited.trim() !== text.trim();
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-2">
+      <Button
+        size="sm"
+        disabled={disabled || edited?.trim() === ""}
+        onClick={() =>
+          // as it is, the agent knows it: it need not be said again
+          build(changed ? `${labels.carryOutEdited}\n\n${edited}` : (labels.carryOut ?? ""))
+        }
+      >
+        <Icon name="hammer" plain />
+        {labels.buildThis}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => edit(edited === undefined ? text : undefined)}
+      >
+        {edited === undefined ? labels.editPlan : labels.cancelEdit}
+      </Button>
+    </div>
+  );
+}
+
+/** What the next message is for: the work, or a plan of it. */
+function ModeSwitch({
+  mode,
+  labels,
+  choose,
+}: {
+  mode: Mode;
+  labels: Labels;
+  choose: (mode: Mode) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <ToggleGroup
+        type="single"
+        size="sm"
+        variant="outline"
+        aria-label={labels.mode}
+        value={mode}
+        onValueChange={(m) => m && choose(m as Mode)}
+      >
+        {(["build", "plan"] as const).map((m) => (
+          <ToggleGroupItem key={m} value={m} className="h-7 px-2 text-xs">
+            {labels[m]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {mode === "plan" && <span className="text-muted-foreground">{labels.planning}</span>}
+    </div>
+  );
+}
+
 function Message({
   event,
   labels,
   view,
   keep,
   noting,
+  plan,
 }: {
   event: SessionEvent;
   labels: Labels;
@@ -291,6 +436,8 @@ function Message({
   keep?: () => void;
   /** It can be kept as a note: an answer that is whole. */
   noting?: boolean;
+  /** It is a plan to carry out: the last word of its conversation. */
+  plan?: PlanToBuild;
 }) {
   const mine = event.role === "user";
   return (
@@ -303,7 +450,20 @@ function Message({
       )}
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
-      {mine ? event.text : <Words text={event.text} view={view} />}
+      {mine ? (
+        <Mine text={event.text} labels={labels} />
+      ) : plan?.edited !== undefined ? (
+        <Textarea
+          autoFocus
+          value={plan.edited}
+          aria-label={labels.editPlan}
+          className="max-h-[60dvh] min-h-40"
+          onChange={(e) => plan.edit(e.target.value)}
+        />
+      ) : (
+        <Words text={event.text} view={view} />
+      )}
+      {plan && <PlanActions plan={plan} text={event.text} labels={labels} />}
       {noting && !mine ? (
         <SaveAsNote text={event.text} labels={labels} />
       ) : keep ? (
@@ -445,10 +605,12 @@ function Changed({
 /** A message of the user's that is not in the conversation (queued, or not answered): why, and
  * what can be done with it. */
 function Waiting({
+  labels,
   text,
   note,
   actions,
 }: {
+  labels: Labels;
   text: string;
   note?: string;
   actions: { label?: string; disabled?: boolean; run: () => void }[];
@@ -456,7 +618,7 @@ function Waiting({
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
       <div className="whitespace-pre-wrap break-words rounded-message bg-message px-3 py-2 text-sm text-message-foreground opacity-60 ring-1 ring-message-border ring-inset">
-        {text}
+        <Mine text={text} labels={labels} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         {note}
@@ -553,6 +715,13 @@ export function ChatSession(view: ComponentProps) {
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
+  const pointed = (model.chosen ?? []) as WaitingElement[];
+  const letGo = (elements: readonly WaitingElement[]) => {
+    if (!elements.length) return;
+    Promise.resolve(
+      page?.run(LetGo.id, { view: surfaceId, keys: elements.map(({ key }) => key) }),
+    ).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
   const unsent = (model.unsent ?? []) as Unsent[];
   // what its agent wants to change, until the member said
   const waiting = (model.waiting ?? []) as WaitingCall[];
@@ -598,14 +767,35 @@ export function ChatSession(view: ComponentProps) {
       })
       .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
+  // what the next message is for: as chosen here, until the session says so
+  const kept: Mode = model.mode === "plan" ? "plan" : "build";
+  const [picked, setPicked] = useState<Mode>();
+  const mode = picked ?? kept;
+  useEffect(() => setPicked((now) => (now === kept ? undefined : now)), [kept]);
+  const choose = (mode: Mode) => {
+    setPicked(mode);
+    // one about a page is not there before its first message, which says it
+    const id = String(model.session ?? "");
+    if (!id) return;
+    Promise.resolve(page?.run(SetMode.id, { id, mode })).catch((e: unknown) => {
+      setPicked(undefined);
+      setFailed(String((e as Error)?.message ?? e));
+    });
+  };
+  // the plan as its reader changes it, and which one that is
+  const [edited, setEdited] = useViewState<{ at: number; text: string } | null>(
+    surfaceId,
+    "plan",
+    null,
+  );
   // what was sent while a turn runs waits here, in the page, so that it can still be taken back
-  const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
+  const [queue, setQueue] = useState<{ id: number; text: string; mode: Mode }[]>([]);
   const nextId = useRef(0);
   // a message on its way, until its turn ends
   const [sending, setSending] = useState(false);
   // what the runtime did not take: refused, or (`since`: the last event then) the connection was
   // lost before its outcome came, and it may have been sent
-  const [lost, setLost] = useState<{ id: number; text: string; since?: number }[]>([]);
+  const [lost, setLost] = useState<{ id: number; text: string; mode: Mode; since?: number }[]>([]);
   useEffect(() => {
     const refused = lost.filter((m) => m.since === undefined);
     keepDraft([...[...refused, ...queue].map((m) => m.text), text].filter(Boolean).join("\n\n"));
@@ -652,7 +842,7 @@ export function ChatSession(view: ComponentProps) {
     grown.observe(content.current);
     return () => grown.disconnect();
   }, []);
-  const post = (context: { text: string; retry?: string }) => {
+  const post = (context: { text: string; mode: Mode; retry?: string }) => {
     setFailed("");
     setSending(true);
     const since = events.at(-1)?.at ?? 0;
@@ -665,14 +855,25 @@ export function ChatSession(view: ComponentProps) {
       if (interrupted || context.retry === undefined)
         setLost((all) => [
           ...all,
-          { id: nextId.current++, text: context.text, ...(interrupted ? { since } : {}) },
+          {
+            id: nextId.current++,
+            text: context.text,
+            mode: context.mode,
+            ...(interrupted ? { since } : {}),
+          },
         ]);
     });
   };
   const send = () => {
     if (!text.trim()) return;
-    if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
-    else post({ text });
+    const message = withChosen(
+      text,
+      pointed.map(({ key: _, ...element }) => element),
+    );
+    letGo(pointed);
+    if (busy || sending || queue.length)
+      setQueue((q) => [...q, { id: nextId.current++, text: message, mode }]);
+    else post({ text: message, mode });
     setText("");
     setCaret(0);
     setClosed(undefined);
@@ -704,12 +905,23 @@ export function ChatSession(view: ComponentProps) {
     const next = steps.slice(i + 1).find((step) => !accepted(step.event))?.event;
     return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
   };
+  /** What the reader of a plan does with it. */
+  const planOf = ({ at }: SessionEvent): PlanToBuild => ({
+    ...(edited?.at === at ? { edited: edited.text } : {}),
+    edit: (text) => setEdited(text === undefined ? null : { at, text }),
+    build: (text) => {
+      setEdited(null);
+      if (mode !== "build") choose("build");
+      post({ text, mode: "build" });
+    },
+    disabled: busy || sending || queue.length > 0,
+  });
   // the next in the queue once the turn ends; one not answered holds the rest back
   const [next] = queue;
   useEffect(() => {
     if (busy || sending || unsent.length || lost.length || !next) return;
     setQueue((q) => q.filter((m) => m.id !== next.id));
-    post({ text: next.text });
+    post({ text: next.text, mode: next.mode });
   });
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mention && e.key === "Escape") {
@@ -743,7 +955,7 @@ export function ChatSession(view: ComponentProps) {
   // the assistant's page starts with where to write in its middle, what to ask under it
   const starts = nothing && !inPage && pageFrame() === "assistant";
   const suggestions = (
-    <Suggestions questions={questions} disabled={sending} ask={(text) => post({ text })} />
+    <Suggestions questions={questions} disabled={sending} ask={(text) => post({ text, mode })} />
   );
   const notice = silent?.why ? (
     <MissingNote missing={silent} onAct={() => void runOn(client, surfaceId, "choose", {})} />
@@ -819,6 +1031,9 @@ export function ChatSession(view: ComponentProps) {
                     !current.includes(step.event)
                   }
                   {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
+                  {...(step.event.plan && isAnswer(i) && i === steps.length - 1
+                    ? { plan: planOf(step.event) }
+                    : {})}
                 />
               );
             if (!changes) return [drawn];
@@ -840,6 +1055,7 @@ export function ChatSession(view: ComponentProps) {
           )}
           {unsent.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.unsent}
@@ -847,7 +1063,7 @@ export function ChatSession(view: ComponentProps) {
                 {
                   label: labels.retry,
                   disabled: busy || sending,
-                  run: () => post({ text: m.text, retry: m.id }),
+                  run: () => post({ text: m.text, mode: m.mode ?? mode, retry: m.id }),
                 },
                 {
                   label: labels.remove,
@@ -863,6 +1079,7 @@ export function ChatSession(view: ComponentProps) {
               const drop = () => setLost((all) => all.filter((other) => other.id !== m.id));
               return (
                 <Waiting
+                  labels={labels}
                   key={m.id}
                   text={m.text}
                   note={labels.unsent}
@@ -872,7 +1089,7 @@ export function ChatSession(view: ComponentProps) {
                       disabled: sending,
                       run: () => {
                         drop();
-                        post({ text: m.text });
+                        post({ text: m.text, mode: m.mode });
                       },
                     },
                     { label: labels.remove, run: drop },
@@ -887,6 +1104,7 @@ export function ChatSession(view: ComponentProps) {
           )}
           {queue.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.queued}
@@ -911,6 +1129,10 @@ export function ChatSession(view: ComponentProps) {
         />
       )}
       {starts ? null : rests}
+      {pointed.length > 0 && (
+        <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
+      )}
+      <ModeSwitch mode={mode} labels={labels} choose={choose} />
       <div className="sw-composer relative flex items-end gap-2">
         {files && (
           <Files

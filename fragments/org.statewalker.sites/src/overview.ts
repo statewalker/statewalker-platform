@@ -83,17 +83,20 @@ export async function lineOf(ws: Workspace, site: SitePlace, asker: Asker): Prom
   const failed = count("failed");
   const waiting = count("planned", "outdated");
   const measuring = !!job && (await sites.measuring.runs(site.uri, job.id));
+  const checking = !!job && !measuring && (await sites.health.runs(site.uri, job.id));
   const state: SiteStanding = measuring
     ? "measuring"
-    : job
-      ? "writing"
-      : failed
-        ? "failed"
-        : contents.problems.length
-          ? "problems"
-          : waiting
-            ? "waiting"
-            : "current";
+    : checking
+      ? "checking"
+      : job
+        ? "writing"
+        : failed
+          ? "failed"
+          : contents.problems.length
+            ? "problems"
+            : waiting
+              ? "waiting"
+              : "current";
   const file = run && run.job === job?.id ? run.pages[run.at] : undefined;
   const page = contents.pages.find((p) => p.file === file)?.title;
   const uri = addressOf(`${site.uri}/${REPORT}`);

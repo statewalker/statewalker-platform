@@ -82,6 +82,22 @@ export class ProfileCell {
     else this.kv.put(`setting/${key}`, value);
   }
 
+  /** Changes one item of a setting that is a list of named things (the user's mounts), in one step:
+   * their runtimes, each an object of its own, may change it at the same time. `change`: with a
+   * `name`, a new item, refused when its name is taken; else the fields that change of the one there
+   * is; null removes it. */
+  setNamed(key: string, name: string, change: object | null) {
+    const items = (this.getSetting(key) ?? []) as { name: string }[];
+    const at = items.findIndex((i) => i.name === name);
+    if (change && "name" in change) {
+      if (at >= 0) throw new Error(`There is a "${name}" already, in ${key}`);
+      items.push({ ...change, name });
+    } else if (at < 0) return;
+    else if (change) items[at] = { ...(items[at] as { name: string }), ...change };
+    else items.splice(at, 1);
+    this.setSetting(key, items.length ? items : null);
+  }
+
   /** The runtimes this user (or team) may reach: theirs, and those shared with them
    * (statewalker/statewalker-root#834, host.json). An index only: each runtime decides again. */
   runtimes(): string[] {
@@ -94,6 +110,35 @@ export class ProfileCell {
 
   unlistRuntime(id: string) {
     this.kv.delete(`runtime/${id}`);
+  }
+
+  /** The addresses under this name whose runtimes are owned by someone else: a team's members'.
+   * No list to show: only what `canTake` asks. */
+  addresses(): string[] {
+    return this.kv.list("address/").map(([k]) => k.slice("address/".length));
+  }
+
+  /** App runtime `id` is on loan: another place runs it, and may bring it back (moving.ts). */
+  lendRuntime(id: string) {
+    this.unlistRuntime(id);
+    this.kv.put(`lent/${id}`, true);
+  }
+
+  /** It is here again. */
+  returnRuntime(id: string) {
+    this.kv.delete(`lent/${id}`);
+  }
+
+  isLent(id: string): boolean {
+    return !!this.kv.get(`lent/${id}`);
+  }
+
+  takeAddress(id: string) {
+    this.kv.put(`address/${id}`, true);
+  }
+
+  freeAddress(id: string) {
+    this.kv.delete(`address/${id}`);
   }
 
   settings() {

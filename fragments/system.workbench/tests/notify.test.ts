@@ -129,6 +129,10 @@ test("one of the same key takes the place of the last, and is taken back once it
   await app.run(Withdraw, { key: "q" });
   await app.run(Withdraw, { key: "q", user: "bob" });
   await bob.until(() => texts().join() === "other");
+  // named to the pages, whose own list holds it still
+  const gone = () => (bob.model(dialogsView("bob")) as Json).withdrawn;
+  await bob.until(() => gone().length === 1);
+  expect(gone()[0]).toMatch(/^note-\d+@\d+$/);
 });
 
 test("a failure's notice has its message, and the buttons its declared error gives", () => {

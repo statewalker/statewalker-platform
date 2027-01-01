@@ -6,7 +6,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import { expect, test, vi } from "vitest";
 import { dialogsView, PageTabs, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
-import { Change, Look, start } from "./app.js";
+import { AskOne, Change, Look, start } from "./app.js";
 
 type App = Awaited<ReturnType<typeof start>>;
 
@@ -60,6 +60,18 @@ test("one who only reads runs a reading command from their own view, and no othe
   expect(cleo.model(own).notifications).toEqual([
     expect.objectContaining({ level: "error", message: expect.stringMatching(/may not run/) }),
   ]);
+}, 60_000);
+
+test("one who only reads is asked on their page, and answers", async () => {
+  const app = await start();
+  await app.call("share", "cleo", "viewer");
+  const cleo = await page(app, "cleo");
+  const own = dialogsView("cleo");
+  const answer = app.runAs("cleo", AskOne, {});
+  await cleo.until(() => cleo.model(own)?.dialog?.title === "Which one?");
+  const { id } = cleo.model(own).dialog;
+  expect(await cleo.act(own, "answer", { id, choice: "first" })).toEqual({ ok: true });
+  expect(await answer).toEqual({ choice: "first" });
 }, 60_000);
 
 test("a run under a session that is over is refused as the action's own outcome", async () => {

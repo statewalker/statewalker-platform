@@ -4,13 +4,23 @@
 // `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
 // Cloudflare deployment in cloudflare/.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { appBuilder, type BuildOptions } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
+import { shipSite } from "../../../fragments/org.statewalker.sql-tables/scripts/site.ts";
 import { catalog } from "../catalog.ts";
 import pkg from "../package.json" with { type: "json" };
+import { catalog as applications } from "./applications.ts";
 
 export const root = new URL("..", import.meta.url).pathname;
 
@@ -30,7 +40,7 @@ const APIS = Object.keys(pkg.dependencies)
   .filter((name) => /^@statewalker\/(system|fragment)\./.test(name))
   .map((name) => `${name}/api`);
 
-const builder = appBuilder({
+const build = {
   root,
   catalog,
   fragmentFolder,
@@ -49,13 +59,22 @@ const builder = appBuilder({
     // DuckDB for the SQL the runtime answers in a tab (org.statewalker.sql-tables)
     { from: "@statewalker/fragment.sql-tables/duckdb.wasm", files: /\.wasm$/, to: "duckdb" },
   ],
-});
+};
+const builder = appBuilder(build);
 
-export const { buildWeb, catalogFragments } = builder;
+export const { catalogFragments } = builder;
+
+let shipping: Promise<void> | undefined;
+/** What the sites of notebooks ask in SQL with, among the files the application ships
+ * (org.statewalker.sql-tables): shipped/org.statewalker.sql-tables/. */
+const ship = () => {
+  shipping ??= shipSite(root);
+  return shipping;
+};
 
 /** TypeScript's libraries as one module of the Worker, which has no folder to read them from
  * (src/hosts/entry-workerd.ts): workerd/typescript-libs.json. */
-function writeTypeScriptLibs() {
+function writeTypeScriptLibs(root: string) {
   const lib = dirname(createRequire(import.meta.url).resolve("typescript-js/lib/lib.es5.d.ts"));
   const files = readdirSync(lib).filter((f) => /^lib\.[a-z0-9.]+\.d\.ts$/.test(f));
   mkdirSync(`${root}workerd`, { recursive: true });
@@ -65,12 +84,18 @@ function writeTypeScriptLibs() {
   );
 }
 
-export const buildWorkerd = (options?: BuildOptions) => {
-  writeTypeScriptLibs();
+export const buildWeb = async (...options: Parameters<typeof builder.buildWeb>) => {
+  await ship();
+  return builder.buildWeb(...options);
+};
+export const buildWorkerd = async (options?: BuildOptions) => {
+  await ship();
+  writeTypeScriptLibs(root);
   return builder.buildWorkerd(options);
 };
-export const buildCloudflare = (prefix: string, options?: BuildOptions) => {
-  writeTypeScriptLibs();
+export const buildCloudflare = async (prefix: string, options?: BuildOptions) => {
+  await ship();
+  writeTypeScriptLibs(root);
   return builder.buildCloudflare(prefix, options);
 };
 
@@ -85,6 +110,7 @@ export const app: HostApp = {
   // the runtime in this process (the node host, `serve node`): S3, and TypeScript's libraries from
   // the package, and DuckDB; esbuild-wasm runs as it is on Node
   backends: async () => {
+    await ship();
     await import("../src/hosts/backends.ts");
     const { useTypeScriptLibs } = await import("@statewalker/fragment.typescript/libs");
     const { nodeLibs } = await import("@statewalker/fragment.typescript/node");
@@ -102,6 +128,37 @@ export const app: HostApp = {
     },
   ],
 };
+
+/** The same hosts on a server with three applications (applications.ts), for the scenario of two
+ * accounts (users.ts): its Worker's entries and bindings, copied beside another catalog into
+ * data/applications/, where its builds and its data go too. */
+export function applicationsApp(): HostApp {
+  const at = `${root}data/applications/`;
+  rmSync(at, { recursive: true, force: true });
+  for (const path of ["src/hosts", "wrangler.jsonc"])
+    cpSync(`${root}${path}`, `${at}${path}`, { recursive: true });
+  writeFileSync(
+    `${at}catalog.ts`,
+    `// Written by scripts/build.ts.
+export { catalog, default } from "../../scripts/applications.ts";
+`,
+  );
+  const builder = appBuilder({
+    ...build,
+    root: at,
+    catalog: applications,
+    runtimeRelease: { ...build.runtimeRelease, catalog: `${at}catalog.ts` },
+  });
+  return {
+    ...app,
+    root: at,
+    catalog: applications,
+    buildWorkerd(options) {
+      writeTypeScriptLibs(at);
+      return builder.buildWorkerd(options);
+    },
+  };
+}
 
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "cloudflare") {
   const { folders } = await buildCloudflare("kitchen-sink");

@@ -258,6 +258,7 @@ export function DataPanel({ client, surfaceId }: ComponentProps) {
             </div>
           ) : others.length ? (
             <div className="flex flex-wrap items-center gap-1 px-2 py-2">
+              <span aria-hidden="true">{say("data.from")}</span>
               <NativeSelect
                 size="sm"
                 aria-label={say("data.from")}

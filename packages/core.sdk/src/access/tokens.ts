@@ -88,6 +88,12 @@ export function withinFiles(token: string, files: Files): string {
   return attenuate(token, "only({files});", { files: text });
 }
 
+/** `token` narrowed for an agent that only reads: a call that needs more is refused, whatever its
+ * user may do and whatever is added to the token later, and no file is written with it, by a command,
+ * a file tool or a job. Like `withinFiles`, it makes the token an agent's. */
+export const onlyReading = (token: string): string =>
+  attenuate(token, 'reads(true); check if needs("read");');
+
 /** A key pair only a holder of `token` can make, the same each time for the same `purpose`: a
  * token holds a secret (its proof), so its digest is one too. */
 async function keypairOf(token: string, purpose: string) {
@@ -171,6 +177,7 @@ const slows = (verified: VerifiedBiscuit) =>
 function agentOf(verified: VerifiedBiscuit): string | undefined {
   let agent: string | undefined;
   const within: Files[] = [];
+  let reads = false;
   for (const block of verified.token.blocks.slice(1))
     for (const fact of block.facts) {
       const { name, terms } = fact.predicate;
@@ -178,10 +185,12 @@ function agentOf(verified: VerifiedBiscuit): string | undefined {
       const text = term && "v" in term ? term.v : undefined;
       if (name === "agent" && terms.length === 1 && typeof text === "string") agent ??= text;
       // a set that can't be read holds no file: it was written to narrow
+      // (whatever it says: it was written to narrow)
+      if (name === "reads") reads = true;
       if (name === "only") within.push(terms.length === 1 ? filesIn(text) : []);
     }
-  if (!within.length) return agent;
-  return heldAgent({ name: agent ?? "agent", within });
+  if (!within.length && !reads) return agent;
+  return heldAgent({ name: agent ?? "agent", within, ...(reads ? { reads } : {}) });
 }
 
 /** The files a token's `only(<JSON>)` names. */

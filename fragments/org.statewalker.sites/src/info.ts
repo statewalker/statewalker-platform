@@ -15,6 +15,8 @@ import { CancelJob } from "@statewalker/system.jobs/api";
 import {
   AddFacts,
   BuildSite,
+  CheckSite,
+  DecideProposals,
   MeasureSite,
   NewSite,
   type PageState,
@@ -24,7 +26,7 @@ import {
   WriteSite,
 } from "./api.js";
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
-import { COVERAGE, REPORT } from "./contents.js";
+import { COVERAGE, HEALTH, LOG, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
 import { buildsNotebooks } from "./notebooks.js";
 import { sayIn, sitesOf } from "./sites.js";
@@ -161,7 +163,9 @@ export const fileActions = () =>
                   title: say(
                     (await sites.measuring.runs(site.uri, job.id))
                       ? "action.stop.measure"
-                      : "action.stop",
+                      : (await sites.health.runs(site.uri, job.id))
+                        ? "action.stop.check"
+                        : "action.stop",
                   ),
                   icon: "square",
                   group: "project" as const,
@@ -171,7 +175,7 @@ export const fileActions = () =>
               ];
           }
           const file = pageOf(scope, site, uri as string);
-          if (file === REPORT) return [];
+          if (file === REPORT || file === LOG) return [];
           const whole = {
             title: say("action.write"),
             icon: "file-pen",
@@ -185,6 +189,24 @@ export const fileActions = () =>
             command: MeasureSite.id,
             args: { uri },
           };
+          const check = {
+            title: say(file === HEALTH ? "action.check.again" : "action.check"),
+            icon: "heart-pulse",
+            group: "project" as const,
+            command: CheckSite.id,
+            args: { uri },
+          };
+          if (file === HEALTH)
+            return [
+              {
+                title: say("action.decide"),
+                icon: "list-checks",
+                group: "project" as const,
+                command: DecideProposals.id,
+                args: { uri },
+              },
+              check,
+            ];
           if (file === COVERAGE)
             return [
               {
@@ -218,7 +240,7 @@ export const fileActions = () =>
                     },
                   ]
                 : []),
-              ...(written ? [measure] : []),
+              ...(written ? [measure, check] : []),
             ];
           }
           const { pages } = await sites.contents(site);

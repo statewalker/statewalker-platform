@@ -16,6 +16,7 @@ const asked = readdirSync(SRC)
 const ENGLISH = new Map([...asked, ...Object.entries(TEXTS)]);
 const KEYS = [
   ...ENGLISH.keys(),
+  "keywords.system.members/show",
   "menus.view.system.members/show",
   "views.invitations",
   "views.team",

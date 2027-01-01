@@ -1013,6 +1013,10 @@
               "truncated": {
                 "type": "boolean",
                 "description": "Whether the project has more files than these"
+              },
+              "copy": {
+                "type": "string",
+                "description": "What it is a copy of files as, in the interface language, where nobody writes: a deployment, a version"
               }
             },
             "required": ["uri", "name", "paths", "truncated"]

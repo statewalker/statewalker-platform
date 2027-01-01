@@ -18,7 +18,7 @@ import {
 } from "@statewalker/devkit.app.node/hosts";
 import { processExamplesApp, processesApp } from "../application.ts";
 import { app, root } from "./build.ts";
-import { processesPageChecks, processesSteps } from "./processes.ts";
+import { processesPageChecks, processesSteps, requestWhileWriting } from "./processes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;
@@ -49,7 +49,10 @@ if ((HOSTS as readonly string[]).includes(command)) {
       ...(run.edge ? { edge: run.edge } : {}),
       show: (label, value) => console.log(`   ${label}: ${JSON.stringify(value)}`),
     });
-    if (run.page) await processesPageChecks(run.page.browser, run.page.origin, `${root}data/`);
+    if (run.page) {
+      await requestWhileWriting(run.page.browser, run.page.origin);
+      await processesPageChecks(run.page.browser, run.page.origin, `${root}data/`);
+    }
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));

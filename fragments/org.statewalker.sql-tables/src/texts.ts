@@ -1,6 +1,8 @@
 // Every text of the view, by key, in English: its data model carries them translated (`labels`), and
 // the sidecar has the other languages under the same keys.
 
+import type { Ctx } from "@statewalker/core.sdk";
+
 export const TEXTS = {
   "view.title": "SQL: {name}",
   "view.reading": "Reading the files…",
@@ -26,6 +28,11 @@ export const TEXTS = {
   "tables.astext": "Read as texts, as they hold values of several kinds: {columns}.",
   "tables.unsaved":
     "Formulas saved without their results: {count}. They read as NULL; Excel writes the results when it saves the file.",
+  "tables.made": "Made by a script: {time}",
+  "tables.made.again": "Make Again",
+  "tables.made.making": "Making…",
+  "tables.made.failed": "This is the data before, as the script failed since: {reason}",
+  "tables.made.none": "The script did not make its data: {reason}",
   "tables.range": "Cells",
   "tables.range.hint": "The cells of this tab's table, for example A3:F120",
   "tables.range.use": "Read these cells",
@@ -67,3 +74,9 @@ export const TEXTS = {
   "answer.took": "{time} ms",
 } as const;
 export type TextKey = keyof typeof TEXTS;
+
+/** The texts of `keys` in the language of who reads. */
+export const labelsOf = async (ctx: Ctx, keys: readonly TextKey[]) =>
+  Object.fromEntries(
+    await Promise.all(keys.map(async (key) => [key, await ctx.t(key, TEXTS[key])] as const)),
+  );

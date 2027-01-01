@@ -61,6 +61,7 @@ Cells:
 Data:
 - \`FileAttachment("rain.csv")\` takes a path from the notebook's own folder, written as it is, never made of parts: \`.csv({ typed: true })\`, \`.json()\`, \`.text()\`, \`.image()\`, \`.url()\`.
 - An image in the text: \`![Rain](rain.png)\`.
+- Rows asked in SQL (DuckDB's), where this application has SQL on data files: a \`sql\` block asks the tables of the first \`.database.json\` in the notebook's folder, else the data files there, each a table named as its file: \`select day, rain from rain where rain >= \${least}\`. It shows its rows; \`sql output=wet\` gives them to other cells as \`wet\`. \`sql database=../data/shop.database.json\` asks another database of the project. \`sql save\` asks once, when the site is built, and publishes the answer alone: for large or private data, with no \`\${…}\` in it. A name of several words stands in double quotes.
 - What only a server may do (a key, a database, an address that refuses browsers) belongs to a script of the project, if this application has scripts: it makes the data file, or answers \`fetch("/api/…")\`. Never write a key in a notebook: its readers read it.
 
 Code used by several notebooks: \`import { mm } from "./lib/units.ts"\` in a cell, a file of the project. Packages: \`import confetti from "npm:canvas-confetti@1.9.3"\`, with a version.

@@ -11,5 +11,8 @@ export function workerUrl(base: URL, params: URLSearchParams): URL {
   if (params.get("debug") === "1") url.searchParams.set("debug", "1");
   const mesh = params.get("mesh") ?? "";
   if (MESH_FILE.test(mesh) && !mesh.startsWith(".")) url.searchParams.set("mesh", mesh);
+  // the page's own application, not one it only takes from its server: its files are those kept with
+  // the page (core.host.browser offline.ts)
+  if (params.get("host") === "browser") url.searchParams.set("host", "browser");
   return url;
 }

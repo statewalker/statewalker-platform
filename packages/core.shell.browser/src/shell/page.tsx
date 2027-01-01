@@ -54,6 +54,7 @@ import {
   isEditor,
   KeepViewState,
   OpenViewStates,
+  PLACE_VIEW,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -103,9 +104,12 @@ import {
   type Invitation,
   type LoadedHalf,
   loadClientHalf,
+  moving,
   NoAccess,
+  nameOwnRuntime,
   narrow,
   needsNoLogin,
+  offline,
   onSignedOut,
   openRuntime,
   ownsRuntime,
@@ -175,6 +179,7 @@ import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, phonePlace } from "./phone.js";
+import { Moved, MovedAway, Taken, TakenAway } from "./place-settings.js";
 import {
   arrangeAs,
   arrangementOf,
@@ -189,6 +194,7 @@ import {
 import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
+import { onShowView } from "./show-view.js";
 import { type Column, foldedIn, pageSides, SIDES, type Side } from "./sides.js";
 import { SignIn } from "./sign-in.js";
 import { titleRows } from "./slots.js";
@@ -225,12 +231,13 @@ import {
   useT,
   viewList,
 } from "./workbench.js";
+import { followWriting, writtenIn } from "./writing.js";
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** The views the groups of the settings dialog show (what this browser keeps, the model's key): they
  * stay open once the dialog is closed. */
-const inSettings = new Set<string>([APPEARANCE_VIEW, BROWSER_DATA_VIEW, YOU_VIEW]);
+const inSettings = new Set<string>([APPEARANCE_VIEW, BROWSER_DATA_VIEW, PLACE_VIEW, YOU_VIEW]);
 const isInSettings = (id: string) => {
   // told while the dialog is closed too: one left open is no tab
   const { settingsViews } = (pageClient?.model(WORKBENCH) ?? {}) as { settingsViews?: string[] };
@@ -602,11 +609,13 @@ function inFront(panelId: string, worked: boolean) {
   pageTools.inFront(panelId, worked);
 }
 
-/** Brings a view to the front with `show` when the Outline view goes to an entry of it. */
+/** Brings a view to the front with `show` when the Outline view goes to an entry of it, or a client half
+ * asks for it. */
 function useReveal(show: (id: string) => void) {
   const latest = useRef(show);
   latest.current = show;
   useEffect(() => pageOutlines.onReveal((id) => latest.current(id)), []);
+  useEffect(() => onShowView((id) => latest.current(id)), []);
 }
 
 type Point = { x: number; y: number };
@@ -838,6 +847,7 @@ function Dock({
     if (keys && dock.current) focusIn(dock.current, tab, KEYS_WITHIN);
   });
   useReveal(bring);
+  useEffect(followWriting, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -1631,10 +1641,14 @@ function Stack({
   const [drawer, setDrawer] = useState<Column>();
   /** Without a file: the view shown in its place. */
   const [alone, setAlone] = useState(home);
+  // what the person writes in stays in front of a view that opens by itself
+  const writes = writtenIn() ?? "";
   const active = files.length
     ? files.includes(file)
       ? file
-      : (files.at(-1) ?? "")
+      : files.includes(writes)
+        ? writes
+        : (files.at(-1) ?? "")
     : ids.includes(alone)
       ? alone
       : ids.includes(home)
@@ -1671,6 +1685,7 @@ function Stack({
     () => setDrawer(undefined),
   );
   useReveal((id) => latest.current(id));
+  useEffect(followWriting, []);
   const awaitedIsHere = !!awaited && isReady(awaited.id) && open.includes(awaited.id);
   useEffect(() => {
     if (awaited && awaitedIsHere) latest.current(awaited.id, awaited.quiet);
@@ -1707,7 +1722,8 @@ function Stack({
     // the views there at the start open no drawer; of those that come with a place, the one asked for
     // is shown, not the last
     const asked = !!awaited && ids.includes(awaited.id);
-    if (next !== active && !asked) latest.current(next, first);
+    if (active && writtenIn()) setFile(active);
+    else if (next !== active && !asked) latest.current(next, first);
     if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home, awaited]);
@@ -1724,6 +1740,11 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view it was opened for went, answered or closed: back to the file, not to the next view
+  const went = !!drawer && !!last[drawer] && !ids.includes(last[drawer]);
+  useEffect(() => {
+    if (went) setDrawer(undefined);
+  }, [went]);
   // the view in an open drawer is the one in front: its tools are shown, then the file's again
   const over = drawer ? drawn : undefined;
   useEffect(() => {
@@ -2437,11 +2458,28 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     places?: ApplicationPlace[];
     fragments?: string[];
   };
+  // a new version of the page starts now, before there is any work
+  if (await offline.renewed()) return new Promise<void>(() => {});
   await signedIn();
+  if (moving.here) {
+    // before its moves are asked for: they go by its name
+    await nameOwnRuntime(async () => !!(await moving.state()));
+    // the application may have left this tab: never made anew here
+    let went = await moving.state();
+    const half = went?.state;
+    if (half === "opening" || half === "taking")
+      went = await moving.resume().catch(() => moving.state());
+    // the server kept what was on its way here
+    if (half === "taking" && !went) throw new Moved({ to: location.origin, state: "gone" });
+    if (went && went.state !== "here") throw new Moved(went);
+    void offline.keep();
+  }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
   const described = await openRuntime(
     () => rt("describe") as Promise<Described>,
     async () => {
+      const away = await moving.away();
+      if (away) throw new Taken(away); // a browser has it: never made anew here
       const [owner] = RUNTIME.split("/");
       await rt("create", { id: RUNTIME, owner, application: APPLICATION });
       await onCreate?.(start());
@@ -2676,7 +2714,15 @@ function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
   if (!root.hasChildNodes())
     createRoot(root).render(
-      error instanceof NoAccess ? <AccessEnded /> : <Failure error={error} />,
+      error instanceof NoAccess ? (
+        <AccessEnded />
+      ) : error instanceof Moved ? (
+        <MovedAway note={error.note} />
+      ) : error instanceof Taken ? (
+        <TakenAway away={error.away} />
+      ) : (
+        <Failure error={error} />
+      ),
     );
 }
 
@@ -2707,7 +2753,12 @@ export function startPage({
       send: (id: number, data: string) => bridged[id]?.postMessage(data),
       handles: folderHandles,
       booted: BOOT
-        ? boot(onCreate, afterStart).catch((e) => {
+        ? boot(onCreate, afterStart).catch(async (e) => {
+            // no network, and the application is in this browser
+            if (await moving.onlyHere()) {
+              location.replace(moving.linkHere());
+              return;
+            }
             showFailure(e);
             throw e;
           })

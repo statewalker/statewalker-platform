@@ -221,10 +221,11 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     expect(out.start).toMatchObject({ supervised: true, code: "runtime@", workers: ["runtime@"] });
     expect(out.installed).toEqual([BUILTIN, LOADED]);
     expect(out.v1).toBe("loaded v1");
-    // the key that signs tokens, and the Worker's other variables, stay out of its reach
+    // the key that signs tokens, and the Worker's other variables, stay out of its reach; who may
+    // bring applications here (a tab says so), is the runtime's to answer
     expect(out.variables).toEqual([
       "AUTH_PUBLIC_KEY",
-      ...(host === "browser" ? [] : ["PUBLIC_ORIGIN"]),
+      host === "browser" ? "AUTH_ARRIVALS" : "PUBLIC_ORIGIN",
     ]);
     const refused = expect.stringMatching(/^Not this app runtime's/);
     const reaches = {

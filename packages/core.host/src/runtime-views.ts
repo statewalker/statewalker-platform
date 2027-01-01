@@ -1101,14 +1101,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     void this.reload(id);
   }
 
-  /** The live connections that see a view of `user`'s (`audienceOf`) and may act on it: that
-   * member's own that do not only read (a reader runs no action, so cannot answer it), and the
-   * in-process ones. Without `user`: every live connection. */
+  /** The live connections that see a view of `user`'s (`audienceOf`): that member's own, a reader's
+   * too (a type says what they may do on a view of theirs, `readerActions`: the dialogs they
+   * answer), and the in-process ones. Without `user`: every live connection. */
   connectionsOf(user?: string): number {
     if (user === undefined) return this.connections;
     let n = 0;
-    for (const who of this.#served.values())
-      if (who === undefined || (who.user === user && !who.readOnly)) n++;
+    for (const who of this.#served.values()) if (who === undefined || who.user === user) n++;
     return n;
   }
 

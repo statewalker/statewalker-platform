@@ -39,6 +39,7 @@ import {
 import { THEME_SETTING } from "@statewalker/system.workbench/api";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useState } from "react";
+import { cameHere } from "./place-settings.js";
 import { PAGE, runOn, useLook, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -72,6 +73,13 @@ let last: string | undefined;
 
 export function SettingsDialog(p: ComponentProps) {
   const { on, groups } = useModel(p.client, p.surfaceId);
+  // an application that just moved to this page was asked to from this dialog, which came along
+  const [came] = useState(cameHere);
+  const over = came && !!groups && !on;
+  useEffect(() => {
+    if (over) runOn(p.client, p.surfaceId, "leave", {});
+  }, [over, p.client, p.surfaceId]);
+  if (over) return null;
   // opened on another page, by this member or another
   return groups && (!on || on.includes(PAGE)) ? <OpenSettings {...p} /> : null;
 }

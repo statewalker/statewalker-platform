@@ -10,6 +10,7 @@ import {
   openSession,
   sessionOrigins,
 } from "@statewalker/fragment.peershare/session";
+import { withDrawn } from "../../client/choose.js";
 import { type FrameMessage, frameScript, MESSAGE, told } from "../../client/frame.js";
 import { type Live, serveOutput, servePage } from "../../client/serve.js";
 import { withBreakpoints } from "../../client/stops.js";
@@ -26,17 +27,61 @@ const files = new Map<string, string>([
     `${OUTPUT}/main.js`,
     'document.body.dataset.isolated = String(globalThis.crossOriginIsolated);\nconsole.log("started", { n: 1 });\nsetTimeout(() => {\n  throw new Error("late");\n});\n',
   ],
+  // what a React page is once built, with a stand-in for React
+  [
+    `${OUTPUT}/app.html`,
+    '<!doctype html><title>app</title><main></main><p data-source-file="notes/a.md"><i data-source-line="7">cell</i></p><script type="module" src="./app.js"></script>',
+  ],
+  [`${OUTPUT}/jsx-dev-runtime.js`, "export const jsxDEV = (type, props) => ({ type, props });"],
+  [
+    `${OUTPUT}/app.js`,
+    `import {jsxDEV as _jsxDEV} from "./jsx-dev-runtime.js";
+const used = _jsxDEV("Button", {}, void 0, false, {fileName: "src/app.tsx", lineNumber: 40});
+const button = _jsxDEV("button", {children: "Add"}, void 0, false, {fileName: "src/ui/button.tsx", lineNumber: 12});
+const node = Object.assign(document.createElement("button"), {
+  id: "add",
+  innerHTML: "<b>Add</b>",
+  __reactProps$x: button.props,
+  __reactFiber$x: { return: { type: () => {}, memoizedProps: used.props, return: null } },
+});
+addEventListener("click", () => (document.title = "pressed"));
+node.onpointerdown = () => (document.title = "pressed");
+document.querySelector("main").append(node);
+`,
+  ],
+  // what an agent uses: fields whose changes only an input event tells, as React's
+  [
+    `${OUTPUT}/use.html`,
+    `<!doctype html><title>use</title>
+<form id="f"><label>Name <input id="name"></label><label>Secret <input type="password" value="s3cret"></label>
+<label>Size <select id="size"><option value="s">Small</option><option value="l">Large</option></select></label>
+<label><input type="checkbox" id="gift"> Gift</label><input type="number" aria-label="Count"><button>Add</button></form>
+<button disabled>Pay</button><button style="display:none">Ghost</button>
+<ul><li>Row <button>Remove</button><li>Row <button>Remove</button></ul>
+<a href="https://example.com/x">Out</a><a href="/app.html">Next</a><div id="card" onclick="log('card')">Card</div><p id="out"></p>
+<script>
+const seen = [];
+const log = (what) => { seen.push(what); document.querySelector("#out").textContent = seen.join(" "); };
+document.querySelector("#name").addEventListener("input", (e) => log("name=" + e.target.value));
+document.querySelector("#size").addEventListener("change", (e) => log("size=" + e.target.value));
+document.querySelector("#gift").addEventListener("change", (e) => log("gift=" + e.target.checked));
+document.querySelector("#f").addEventListener("submit", (e) => { e.preventDefault(); log("sent"); });
+document.querySelectorAll("li button").forEach((b, i) => b.addEventListener("pointerdown", () => log("removed" + i)));
+</script>`,
+  ],
   [`${OUTPUT}/site.css`, "body { color: rgb(1, 2, 3); }"],
 ]);
 /** A breakpoint on the module's second line. */
 const live: Live = {
   script: frameScript(location.origin),
-  module: (path, code) =>
-    withBreakpoints(
-      code,
-      async () => undefined,
-      { project: "resource://w/web", output: OUTPUT, path },
-      { [`resource://w/web/${path}`]: [2] },
+  module: async (path, code) =>
+    withDrawn(
+      await withBreakpoints(
+        code,
+        async () => undefined,
+        { project: "resource://w/web", output: OUTPUT, path },
+        { "resource://w/web/main.js": [2] },
+      ),
     ),
 };
 const read = async (uri: string) => {

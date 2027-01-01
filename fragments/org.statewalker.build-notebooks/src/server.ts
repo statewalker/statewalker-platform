@@ -11,7 +11,7 @@ import { fetchPackage } from "./packages.js";
 import { pageOf } from "./page.js";
 
 const methods = {
-  page: async (_, path, text, urls, site) => pageOf(path, text, urls, site),
+  page: async (_, path, text, urls, site, sql) => pageOf(path, text, urls, site, sql),
   module: (_, path, source, cdn) => moduleOf(path, source, cdn),
   fetched: (_, url, origin) => fetchPackage(url, origin),
 } satisfies ServerOf<Pick<NotebooksServerApi, "page" | "module" | "fetched">>;

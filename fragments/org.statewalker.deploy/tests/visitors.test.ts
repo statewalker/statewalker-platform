@@ -4,6 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { LIVE, start } from "./app.js";
@@ -213,7 +214,7 @@ inWorkerd("the view: asked in a dialog, with the link for who may give it", asyn
   const { app, on } = await start(SOURCES, MANIFEST);
   await on.deploy({});
   await app.call("share", "bob", "viewer");
-  type Row = { address: string; buttons: { label: string }[] };
+  type Row = { address: string; link?: string; buttons: { label: string }[] };
   const seen = async (user: string) => {
     const tab = new Subscriber(user, await app.connect(user));
     const { surfaceId } = (await app.runAs(user, `${ID}/show`)) as { surfaceId: string };
@@ -225,8 +226,42 @@ inWorkerd("the view: asked in a dialog, with the link for who may give it", asyn
   expect(alice.row()?.buttons.map((b) => b.label)).toContain("Visitors…");
   expect(bob.row()?.buttons.map((b) => b.label)).not.toContain("Visitors…");
   const { link = "" } = await on.setVisitors({ deployment: "tools", visitors: "link" });
-  await alice.tab.until(() => alice.row()?.address === `Open to who has the link: ${link}`);
+  await alice.tab.until(() => alice.row()?.link === link);
   await bob.tab.until(() => bob.row()?.address === `Open to who has the link: ${AT}`);
   await on.setVisitors({ deployment: "tools", visitors: "nobody" });
   await bob.tab.until(() => bob.row()?.address === `Closed to visitors: ${AT}`);
+});
+
+inWorkerd("an address that is not allowed, or taken, is asked for again", async () => {
+  const { app, on } = await start(SOURCES, MANIFEST);
+  for (const name of ["tools", "other"]) await on.deploy({ name });
+  await expect(
+    on.setVisitors({ deployment: "tools", visitors: "everyone", address: "Tools Lab" }),
+  ).rejects.toMatchObject({ code: "invalid-input" });
+  await on.setVisitors({ deployment: "other", visitors: "everyone", address: "taken" });
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  await app.runAs("alice", ShowWorkbench.id);
+  const view = "workbench";
+  type Dialog = { id: string; message: string; inputs: { name: string; value: string }[] };
+  const answered = new Set<string>();
+  const asked = async (): Promise<Dialog> => {
+    const now = () => tab.model(view)?.dialog as Dialog | undefined;
+    await tab.until(() => !!now() && !answered.has(now()?.id as string));
+    return now() as Dialog;
+  };
+  const answer = async (address: string) => {
+    const { id } = await asked();
+    answered.add(id);
+    await tab.act(view, "answer", { id, choice: "ok", values: { visitors: "everyone", address } });
+  };
+  const value = (dialog: Dialog, name: string) => dialog.inputs.find((i) => i.name === name)?.value;
+  const done = on.setVisitors({ deployment: "tools" });
+  await answer("Tools Lab");
+  const again = await asked();
+  expect(again.message).toContain("An address can't hold “Tools Lab”");
+  expect([value(again, "visitors"), value(again, "address")]).toEqual(["everyone", "tools-lab"]);
+  await answer("taken");
+  expect((await asked()).message).toContain("The address “taken” is taken.");
+  await answer("tools-lab");
+  expect((await done).url).toBe("https://tools-lab.sites.example.org");
 });

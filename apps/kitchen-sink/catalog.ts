@@ -145,6 +145,8 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import sqlPages from "@statewalker/fragment.sql-pages";
+import sqlPagesTexts from "@statewalker/fragment.sql-pages/l10n";
 import sqlRuntime from "@statewalker/fragment.sql-tables";
 import sqlTexts from "@statewalker/fragment.sql-tables/l10n";
 import sqlPackage from "@statewalker/fragment.sql-tables/package.json" with { type: "json" };
@@ -314,6 +316,7 @@ export const catalog = newCatalog(
     scripts,
     workers,
     sql,
+    sqlPages,
     deploy,
     developer,
     agents,
@@ -365,6 +368,7 @@ export const catalog = newCatalog(
     scriptsTexts,
     workersTexts,
     sqlTexts,
+    sqlPagesTexts,
     deployTexts,
     developerTexts,
     agentsTexts,

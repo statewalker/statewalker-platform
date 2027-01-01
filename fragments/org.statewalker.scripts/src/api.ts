@@ -8,6 +8,9 @@ import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
+import type { MadeDataApi } from "./made-data.js";
+
+export type { MadeDataApi };
 
 export const ID = "org.statewalker.scripts";
 const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
@@ -24,6 +27,13 @@ export interface Limits {
   minutes: number;
 }
 export const DEFAULT_LIMITS: Limits = { seconds: 60, lines: 1000, days: 10, minutes: 1 };
+/** The longest prompt of the model, its instructions or a question, and the longest schema, in
+ * characters. */
+export const MAX_PROMPT = 200_000;
+export const MAX_SCHEMA = 20_000;
+/** The least and the most tokens that a limit of the model may be. */
+export const MIN_TOKENS = 1000;
+export const MAX_TOKENS = 1_000_000_000;
 /** The longest line of a log and the longest answer that are kept, in characters. */
 export const MAX_LINE = 4000;
 export const MAX_ANSWER = 200_000;
@@ -72,6 +82,52 @@ export interface ScriptContext {
   /** The project's data sources, by the names its manifest gives them. Each has what its kind has;
    * one that is not connected refuses. */
   sources: Readonly<Record<string, ScriptSource>>;
+  /** The owner's language model. It refuses until the project's manifest asks for it
+   * (`"scripts": { "ai": true }`) and an administrator allows it. */
+  ai: ScriptAi;
+}
+/** The owner's model: its key and its name stay on the platform's side. Each request counts against
+ * the project's limit, and against a visitor's where a page is answered; one past a limit refuses. */
+export interface ScriptAi {
+  /** What the model answers. */
+  text(prompt: string, options?: AiOptions): Promise<string>;
+  /** Data that fits a JSON Schema of an object (plain ones: no `pattern`, no `$ref`): what does not fit is refused. */
+  data<T = Record<string, unknown>>(
+    prompt: string,
+    schema: Record<string, unknown>,
+    options?: AiOptions,
+  ): Promise<T>;
+  /** An answer from documents alone: those of a folder of the project ("docs"), of a file, of a
+   * collection ("papers.collection.json"), or of a data source that is a folder. */
+  ask(about: string | { source: string; path?: string }, question: string): Promise<AiAnswer>;
+}
+export interface AiOptions {
+  /** Instructions, which come before the prompt. */
+  system?: string;
+  /** `strong`, the default, writes and reasons; `fast` is for many small requests. */
+  use?: "fast" | "strong";
+  /** The longest answer, in tokens: 4096 by default. */
+  maxTokens?: number;
+}
+export interface AiAnswer {
+  /** With [1], [2]… after what each source says; empty when nothing there matches. */
+  text: string;
+  /** What it cites, in the order of those numbers. */
+  sources: {
+    /** The file, by its path in the project, or in the data source `source`. */
+    path: string;
+    source?: string;
+    title: string;
+    snippet: string;
+    /** Its place: lines, a page, a slide, or rows of a sheet. */
+    startLine?: number;
+    endLine?: number;
+    page?: number;
+    slide?: number;
+    sheet?: string;
+    startRow?: number;
+    endRow?: number;
+  }[];
 }
 /** A data source: its key and its address stay on the platform's side. */
 export interface ScriptSource {
@@ -296,7 +352,13 @@ const notStarted = {
         "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
     },
   ),
-  none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
+  none: s.object(
+    {},
+    {
+      description:
+        "Scripts do not run on this server: it was started on a host that runs none. Whoever runs the server can start it on one that does: CellB, workerd or Cloudflare",
+    },
+  ),
   locked: s.object(
     { names: s.string(), reason: s.string() },
     { description: "The script needs a secret, {names}, and does not get it: {reason}" },
@@ -634,6 +696,16 @@ const GrantSchema = s.object({
   /** The folder of the project where they write: "/" for all of it; absent for none. */
   folder: s.optional(s.string()),
   commands: s.array(s.string()),
+  /** They may ask the owner's model; absent for not. */
+  ai: s.optional(
+    s.object({
+      /** The most tokens of a month, read and written, by all of them. */
+      tokens: s.integer({ minimum: MIN_TOKENS, maximum: MAX_TOKENS }),
+      /** The most of a day for each who opens their page. Absent: a visitor with no account has
+       * none, and a member no limit of their own. */
+      visitor: s.optional(s.integer({ minimum: 1, maximum: MAX_TOKENS })),
+    }),
+  ),
 });
 const OfferedSchema = s.object({ id: s.string(), title: s.string(), access: s.string() });
 /** A command that scripts may be granted. */
@@ -643,13 +715,21 @@ export type OfferedCommand = Infer<typeof OfferedSchema>;
 export const ReadGrant = command("read-grant", {
   title: "Scripts: Read the Grant",
   description:
-    "Tells which folder a project's scripts may write and which commands they may run, and what can be granted.",
+    "Tells which folder a project's scripts may write, which commands they may run, whether they may ask the owner's model and how much of it they used, and what can be granted.",
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "read",
   ...tools,
   input: { project },
-  output: s.object({ grant: GrantSchema, offered: s.array(OfferedSchema) }),
+  output: s.object({
+    grant: GrantSchema,
+    offered: s.array(OfferedSchema),
+    ai: s.object({
+      asked: s.boolean({ description: "The project's manifest asks for the owner's model" }),
+      month: s.string({ description: "The month, in UTC" }),
+      used: s.integer({ minimum: 0, description: "The tokens its scripts used in it" }),
+    }),
+  }),
   errors: { "not-found": notFound },
 });
 
@@ -657,7 +737,7 @@ export const ReadGrant = command("read-grant", {
 export const SetGrant = command("set-grant", {
   title: "Scripts: Set the Grant",
   description:
-    "Lets a project's scripts write in one folder of it and run the commands named, and nothing more.",
+    "Lets a project's scripts write in one folder of it, run the commands named and ask the owner's model within a limit, and nothing more.",
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "admin",
@@ -673,6 +753,26 @@ export const SetGrant = command("set-grant", {
       s.array(s.string({ maxLength: 200 }), {
         description: "The ids of commands; none by default",
       }),
+    ),
+    ai: s.optional(
+      s.object(
+        {
+          tokens: s.integer({
+            minimum: MIN_TOKENS,
+            maximum: MAX_TOKENS,
+            description: "The most tokens of a month, read and written",
+          }),
+          visitor: s.optional(
+            s.integer({
+              minimum: 1,
+              maximum: MAX_TOKENS,
+              description:
+                "The most tokens of a day for each who opens their page; without it a visitor with no account gets no answer of the model",
+            }),
+          ),
+        },
+        { description: "They may ask the owner's model; not without it" },
+      ),
     ),
   },
   output: s.object({ grant: GrantSchema }),
@@ -1048,8 +1148,13 @@ export interface ProjectScripts {
   setSource(name: string, to: Connection | undefined): Promise<boolean>;
   grant(): Promise<ScriptGrant>;
   setGrant(grant: ScriptGrant): Promise<void>;
+  /** The tokens of the owner's model that its scripts used this month. */
+  aiUsed(): Promise<{ month: string; tokens: number }>;
   /** Starts the runs that wait for a secret, waiting for a person to unlock the vault. */
   resume(): Promise<{ runs: string[]; locked?: string }>;
+  /** The data file that the script `file` makes: made now where there is none, or an old one; as it
+   * is without `limits`. */
+  made(file: string, limits: Limits | null): Promise<MadeFile | { refused: string }>;
 }
 
 /** Something moved in the scripts of `project`: a version came in use (`version`), a run started,
@@ -1058,6 +1163,10 @@ export const ScriptsChanged = change<{ project: string; version?: string }>("scr
 
 /** The script `file` failed to make its data file, or made it again after it had failed. */
 export const MadeMoved = change<{ project: string; file: string }>("made-moved");
+
+/** The data that a script of `project` makes is another one, or would be if it were made again: it was
+ * made, a file it is made of changed, or its code. Who shows it asks for it again (`MadeData`). */
+export const DataMade = change<{ project: string }>("data-made");
 
 /** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
 export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");
@@ -1107,6 +1216,20 @@ export interface ScriptsApi {
 }
 export const Scripts = adapter<ScriptsApi>("scripts");
 
+// ---- the data files that scripts make, for other fragments (statewalker/statewalker-root#1228) ------
+
+/** The data file a script made. */
+export interface MadeFile {
+  /** When (ms). */
+  at: number;
+  bytes: Uint8Array;
+  /** Its script, or a file it is made of, changed since. */
+  old: boolean;
+  /** Why the script failed since: this is the data before. */
+  failed?: string;
+}
+export const MadeData = adapter<MadeDataApi>("made-data");
+
 // ---- the scripts of a release, for a fragment that deploys projects (statewalker-root#1164) -------
 
 /** The nature of a project whose scripts came built (`Releases`): they run as any project's, and no
@@ -1138,8 +1261,9 @@ export interface StandaloneScripts {
   /** Where the project's files are, among the static files, and all else that only it reads. */
   files: string;
   data: AsyncIterable<{ path: string; bytes: Uint8Array }>;
-  /** What works on the platform alone: the commands granted, the sources that are folders. */
-  without: { commands: string[]; folders: string[] };
+  /** What works on the platform alone: the commands granted, the sources that are folders, the
+   * owner's model where the scripts may ask it. */
+  without: { commands: string[]; folders: string[]; ai: boolean };
 }
 
 /** The runtime's own work: who uses it checks what its caller may do. */

@@ -13,6 +13,7 @@ import {
   type ChatsApi,
   ChatsChanged,
   type FoundSession,
+  type Mode,
   type Rests,
   type SessionEvent,
 } from "./api.js";
@@ -35,6 +36,7 @@ const Session = s.object({
     s.object({ collection: s.string(), title: s.string(), without: s.array(s.string()) }),
   ),
   own: s.optional(s.literal(true)),
+  mode: s.optional(s.literal("plan")),
 });
 
 /** Its stored state: each member's sessions (`sessions/<user>`), each session's events
@@ -118,6 +120,15 @@ const methods = {
   rest: (ctx, user: string, id: string, rests: Rests | null): ChatSession => {
     const { rests: _, ...bare } = found(ctx, user, id);
     const session = rests ? { ...bare, rests } : bare;
+    save(ctx, user, session);
+    ctx.emit(changed(ChatsChanged, { user, id }));
+    return session;
+  },
+  /** What its next messages are for. It is no message either. */
+  mode: (ctx, user: string, id: string, mode: Mode): ChatSession => {
+    const { mode: was = "build", ...bare } = found(ctx, user, id);
+    const session = mode === "plan" ? { ...bare, mode } : bare;
+    if (mode === was) return session;
     save(ctx, user, session);
     ctx.emit(changed(ChatsChanged, { user, id }));
     return session;

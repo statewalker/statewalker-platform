@@ -105,6 +105,24 @@ test.each(HOSTS)(
       expect(texts(held.events).join("\n")).not.toContain("PAGE Held");
       expect(calls).toEqual(["read_page Home"]);
 
+      // a plan reads there, and writes nothing, also where the owner allows every write
+      const allow = { key: `${ASSISTANT}/policy-write`, scope: "user" };
+      await run(alice, SetSetting, { ...allow, value: "allow" });
+      const plan = async (id: string) =>
+        texts(
+          (
+            await run(alice, RunTurn, {
+              text: call(id, { page: "Plan" }),
+              thread: "plan",
+              plan: true,
+            })
+          ).events,
+        ).join("\n");
+      expect(await plan(read)).toContain("PAGE Plan");
+      expect(await plan(write)).toMatch(/tool: failed/);
+      expect(calls.splice(1)).toEqual(["read_page Plan"]);
+      await run(alice, SetSetting, { ...allow, value: "ask" });
+
       // not marked: a write, so it asks. Denied, nothing is sent; allowed, it runs
       const tab = new Subscriber("alice", await h.connect(RT));
       const bench = dialogsView("alice");

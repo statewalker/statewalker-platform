@@ -46,11 +46,14 @@ import {
   ID,
   KeepAnswer,
   LastChat,
+  LetGo,
   ListSessions,
+  MAX_CHOSEN,
   NameFiles,
   NewSession,
   OpenSession,
   PageChat,
+  PointAt,
   pageChatView,
   REVIEWS_TYPE,
   RenameSession,
@@ -62,6 +65,7 @@ import {
   SESSIONS_TYPE,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
   ShowReviews,
   ShowSessions,
@@ -70,6 +74,7 @@ import {
   sessionsView,
   sessionView,
   UndoTurn,
+  type WaitingElement,
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
@@ -176,6 +181,7 @@ type OnOne =
   | typeof ReviewChanges
   | typeof RenameSession
   | typeof RestOn
+  | typeof SetMode
   | typeof DeleteSession
   | typeof OpenSession;
 
@@ -227,8 +233,10 @@ const firstOf = async (
 };
 
 /** Opens a session's view, an empty one with the first questions, and brings it to the front, open
- * before or not, as a file's editor does (statewalker-platform#347). */
-const openSession = async (ctx: Ctx, id: string) => {
+ * before or not, as a file's editor does (statewalker-platform#347): on the page that asked, else on
+ * every page of the member's. With `starting`, on the page that asked alone: a page that starts
+ * opens its layout by no page's call, and leaves what the member reads in the others. */
+const openSession = async (ctx: Ctx, id: string, starting = false) => {
   const user = whose(ctx);
   const first = await firstOf(ctx, id);
   const views = ctx.get(Views);
@@ -241,7 +249,9 @@ const openSession = async (ctx: Ctx, id: string) => {
   // open already: it takes the new questions. Not awaited: a view reloads after the action it runs,
   // and `send` runs for a whole turn
   if (open && first.questions.length) void views.reload(surfaceId);
-  if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
+  const { page } = ctx;
+  if (ctx.workspace.registry.has(Workbench.id) && (page || !starting))
+    ctx.get(Workbench).focus(surfaceId, user ? { user, ...(page ? { page } : {}) } : undefined);
   return { surfaceId };
 };
 
@@ -254,6 +264,27 @@ const openAbout = async (ctx: Ctx, uri: string) => {
     params: { user, about: uri },
   });
   return { surfaceId };
+};
+
+/** Changes the elements that wait in the view `id`; one change after the other. */
+const waiting = new WeakMap<Workspace, Promise<unknown>>();
+const changeChosen = (
+  ctx: Ctx,
+  id: string,
+  change: (now: WaitingElement[]) => WaitingElement[],
+): Promise<WaitingElement[]> => {
+  const before = waiting.get(ctx.workspace) ?? Promise.resolve();
+  const done = before.then(async () => {
+    const views = ctx.get(Views);
+    const chosen = change(((await views.get(id))?.data.chosen ?? []) as WaitingElement[]);
+    await views.update(id, { chosen });
+    return chosen;
+  });
+  waiting.set(
+    ctx.workspace,
+    done.catch(() => {}),
+  );
+  return done;
 };
 
 export const commands = () => [
@@ -296,6 +327,33 @@ export const commands = () => [
     }
     return session;
   }),
+  command(SetMode, async (ctx, { id, mode }) => {
+    await theirs(ctx, SetMode, id);
+    return ctx.get(Chats).mode(whose(ctx), id, mode);
+  }),
+  command(PointAt, async (ctx, { elements }) => {
+    const user = whose(ctx);
+    const chats = ctx.get(Chats);
+    const open = new Set(await ctx.get(Views).list());
+    // opened last, it was not always changed last
+    const shown = (await chats.list(user)).find((s) => open.has(sessionView(user, s.id)));
+    const { id } = shown ?? (await chats.create(user, "", Date.now()));
+    const surfaceId = sessionView(user, id);
+    if (!shown) await openSession(ctx, id);
+    let full = false;
+    await changeChosen(ctx, surfaceId, (now) => {
+      full = now.length + elements.length > MAX_CHOSEN;
+      return full ? now : [...now, ...elements.map((e) => ({ ...e, key: crypto.randomUUID() }))];
+    });
+    return full ? fail(PointAt, "too-many-elements", {}) : { id, surfaceId };
+  }),
+  // a command, not an action of the view: those wait for the turn that runs
+  command(LetGo, async (ctx, { view, keys }) => {
+    const open = await ctx.get(Views).get(view);
+    if (open?.type !== SESSION_TYPE || open.params.user !== whose(ctx)) return { left: 0 };
+    const left = await changeChosen(ctx, view, (now) => now.filter((e) => !keys.includes(e.key)));
+    return { left: left.length };
+  }),
   command(
     StartChat,
     async (ctx) => {
@@ -303,8 +361,8 @@ export const commands = () => [
       await adopt(ctx, user);
       const chats = ctx.get(Chats);
       const unused = (await chats.list(user)).find(isNew);
-      if (unused) return openSession(ctx, unused.id);
-      return openSession(ctx, (await chats.create(user, "", Date.now())).id);
+      if (unused) return openSession(ctx, unused.id, true);
+      return openSession(ctx, (await chats.create(user, "", Date.now())).id, true);
     },
     { menu: { menu: STARTBAR, icon: "square-pen" } },
   ),
@@ -314,7 +372,7 @@ export const commands = () => [
     const chats = ctx.get(Chats);
     // one about a page is read in its page
     const last = (await chats.list(user)).find((s) => !s.about);
-    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id);
+    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id, true);
   }),
   command(ListSessions, async (ctx) => {
     await adopt(ctx, whose(ctx));
@@ -323,11 +381,12 @@ export const commands = () => [
   command(FindSessions, async (ctx, { query }) => ({
     found: await ctx.get(Chats).search(whose(ctx), query),
   })),
-  command(SendMessage, async (ctx, { id, text, stream }) => {
+  command(SendMessage, async (ctx, { id, text, stream, mode: asked }) => {
     const said = text.trim();
     const user = whose(ctx);
     // the caller's own session, whose history the harness keeps
     const session = await theirs(ctx, SendMessage, id);
+    const mode = asked ?? session.mode;
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
     // its title from the start: a chat whose first answer is still being written, or failed, is no
@@ -338,6 +397,7 @@ export const commands = () => [
       text: said,
       ...inThread(session),
       ...(within ? { within } : {}),
+      ...(mode === "plan" ? { plan: true } : {}),
       ...(stream ? { stream } : {}),
     });
     await ctx.get(Chats).append(user, id, events, titleOf(said), Date.now());

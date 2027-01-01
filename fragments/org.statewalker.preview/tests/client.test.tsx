@@ -5,6 +5,7 @@
 // a new version reloads the frame; a page with no session origins says so; its buttons run the
 // view's actions.
 
+import { OpenSession, PointAt } from "@statewalker/fragment.chat/api";
 import { setBreakpoints } from "@statewalker/system.files/breakpoints";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -22,6 +23,12 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+
+const front = vi.hoisted(() => vi.fn());
+vi.mock("@statewalker/core.shell.browser", async (real) => ({
+  ...(await real<object>()),
+  showView: front,
+}));
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -435,9 +442,9 @@ test("a built page asks the fragment that answers for the project for what the o
     await move(next);
   }
   expect(asked.mock.calls).toEqual(Array(2).fill([{ [MESSAGE]: { do: "reload" } }, origin]));
-  // while it can't answer, the output still shows
+  // while it can't answer, the output still shows, and why what it asks fails
   await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
-  expect(screen.queryByText("Not built")).toBeNull();
+  expect(screen.getByRole("note").textContent).toBe("Not built");
   expect(frame()).toBeTruthy();
   // an address with a file of its own is asked of that file
   await move({
@@ -586,4 +593,185 @@ test("a tab of its own is offered where it can show the page: on the application
   expect(opensAlone(of("p.example.com"), "example.com")).toBe(true);
   expect(opensAlone(of("p.sessions.net"), "kitchen.example.com")).toBe(false);
   expect(opensAlone("http://ps-a.localhost:8101/", "localhost")).toBe(false);
+});
+
+// a notebook's page beside its blocks, and beside its text (statewalker-platform#1035)
+test("one page in two views is served once, and another window's is said in words", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array()), write: vi.fn() } } as never);
+  const url = (p = "/") => `http://ps-pv-twice.localhost${p}`;
+  const session = { name: "pv-twice", origin: url(""), url, close: vi.fn(async () => {}) };
+  const open = vi
+    .fn(async () => session)
+    .mockRejectedValueOnce(new Error('"app" is already served by another client'));
+  setOpener(open);
+  const shows = (id: string) =>
+    render(<PreviewPanel {...clientWith(id, { ...model("pv-twice"), only: "/a.html" }).props} />);
+  const refused = shows("preview-page-1");
+  await screen.findByText(TEXTS["view.elsewhere"]);
+  refused.unmount();
+  shows("preview-page-1");
+  await screen.findByTitle("web");
+  shows("preview-page-2");
+  await waitFor(() => expect(screen.getAllByTitle("web")).toHaveLength(2));
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(session.close).not.toHaveBeenCalled();
+});
+
+test("elements chosen in the page go to the chat, with the project's files they are written in", async () => {
+  const { tell, asked } = await previewed(
+    "choose",
+    { points: true },
+    { [`${WEB}/src/app.tsx`]: "<b/>" },
+  );
+  const command = vi.fn(async (id: string) => (id === PointAt.id ? { id: "s7" } : {}));
+  start({
+    content: {
+      read: async (uri: string) => (uri === `${WEB}/src/app.tsx` ? new Uint8Array(1) : undefined),
+    },
+    run: command,
+  } as never);
+  await tell({ kind: "start", path: "/list" });
+  const button = { tag: "button", name: "Add", html: "<button>", path: "#add" };
+  // nothing is taken before the person chooses, whatever the page tells
+  await tell({ kind: "chosen", element: { ...button, places: [] } });
+  expect(command).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Choose elements for the chat" }));
+  expect(asked).toHaveBeenLastCalledWith(
+    { [MESSAGE]: { do: "choose", on: true } },
+    expect.any(String),
+  );
+  expect(screen.getByRole("status").textContent).toContain("Escape ends");
+  await tell({ kind: "at", element: { ...button, places: [] } });
+  expect(screen.getByRole("status").textContent).toBe("button “Add”");
+  const places = [
+    { file: "src/app.tsx", line: 4 },
+    { file: "../secret.md", line: 1 },
+    { file: "https://cdn/react.js", line: 1 },
+    { file: "src/gone.tsx", line: 1 },
+  ];
+  await tell({ kind: "chosen", element: { ...button, places } });
+  expect(command).toHaveBeenLastCalledWith(PointAt.id, {
+    elements: [{ ...button, page: "/list", places: [{ uri: `${WEB}/src/app.tsx`, line: 4 }] }],
+  });
+  expect(screen.getByRole("status").textContent).toBe("In the chat: button “Add”");
+  // a page that loads again meanwhile is told to go on; Escape there ends it, in the chat
+  asked.mockClear();
+  await tell({ kind: "start", path: "/list" });
+  expect(asked).toHaveBeenLastCalledWith(
+    { [MESSAGE]: { do: "choose", on: true } },
+    expect.any(String),
+  );
+  await tell({ kind: "unchoosing" });
+  expect(command).toHaveBeenLastCalledWith(OpenSession.id, { id: "s7" });
+  expect(screen.queryByText("In the chat: button “Add”")).toBeNull();
+});
+
+test("an agent's steps are carried out one after another, in one page, as the person sees them", async () => {
+  const steps = [
+    { do: "type", name: "Task", text: "Tea" },
+    { do: "click", name: "Add" },
+    { do: "phone-width" },
+    { do: "click", name: "Gone" },
+    { do: "click", name: "Never" },
+  ];
+  const { run, asked, tell, move, frame } = await previewed("use", {});
+  // drawn nowhere here: it is brought to the front, where the person sees it
+  front.mockClear();
+  const acts = (name: string) =>
+    run.mock.calls
+      .map(([, a]) => a as { name: string; context: Record<string, unknown> })
+      .filter((a) => a.name === name)
+      .map((a) => a.context);
+  const last = () =>
+    ((asked.mock.calls.at(-1)?.[0] ?? {}) as Record<string, Record<string, unknown>>)[MESSAGE] ??
+    {};
+  const shows = (text: string, more = {}) =>
+    tell({ kind: "page", id: last().id, title: "web", text, ...more });
+  const wait = (ms = 200) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  await tell({ kind: "start", path: "/" });
+  await tell({ kind: "log", level: "log", text: "before" });
+  await move({ asked: { id: "u1", project: WEB, steps } });
+  // it says that it takes them, and does nothing before it is the one
+  const [{ by } = {}] = acts("take");
+  expect(acts("take")).toEqual([{ id: "u1", by: expect.any(String) }]);
+  expect(asked).not.toHaveBeenCalled();
+  await move({ asked: { id: "u1", project: WEB, steps, by } });
+  expect(front.mock.calls).toEqual([["preview-use"]]);
+  expect(last()).toMatchObject({ do: "read" });
+  await shows("Tasks\nNothing\nEnd");
+  expect(last()).toMatchObject({ do: "act", step: steps[0] });
+  expect(screen.getByRole("status").textContent).toContain('Type "Tea" in "Task"');
+  await tell({ kind: "acted", id: "another" });
+  expect(last()).toMatchObject({ do: "act" });
+  await tell({ kind: "acted", id: last().id });
+  await shows("Tasks\nNothing\nEnd");
+  // this one leads to another page, which clears the console: its lines count all the same
+  expect(last()).toMatchObject({ do: "act", step: steps[1] });
+  await tell({ kind: "log", level: "error", text: "no" });
+  await tell({ kind: "start", path: "/list" });
+  expect(last()).toMatchObject({ do: "read" });
+  // it starts once more before it told
+  asked.mockClear();
+  await tell({ kind: "start", path: "/list" });
+  expect(last()).toMatchObject({ do: "read" });
+  await tell({ kind: "log", level: "log", text: "there" });
+  await shows("Tasks\nTea\nEnd");
+  // (the width needs nothing of the page but to be looked at again)
+  await wait(20);
+  expect(frame().className).toContain("w-[390px]");
+  await shows("Tasks\nTea\nTea\nEnd", { controls: [{ role: "button", name: "Add" }, "x"] });
+  expect(last()).toMatchObject({ do: "act", step: steps[3] });
+  await tell({ kind: "acted", id: last().id, problem: 'The page has no "Gone" to use' });
+  await wait();
+  expect(acts("told")).toEqual([
+    {
+      id: "u1",
+      done: 3,
+      problem: 'The page has no "Gone" to use',
+      path: "/list",
+      title: "web",
+      added: ["Tea", "Tea"],
+      removed: ["Nothing"],
+      errors: 1,
+      console: [
+        { level: "error", text: "no" },
+        { level: "log", text: "there" },
+      ],
+      controls: [{ role: "button", name: "Add" }],
+    },
+  ]);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("the person stops an agent's steps, and allows them again", async () => {
+  const steps = [
+    { do: "click", name: "Add" },
+    { do: "click", name: "Pay" },
+  ];
+  const { run, asked, tell, move } = await previewed("stop", {});
+  const acts = (name: string) =>
+    run.mock.calls
+      .map(([, a]) => a as { name: string; context: Record<string, unknown> })
+      .filter((a) => a.name === name)
+      .map((a) => a.context);
+  const last = () =>
+    ((asked.mock.calls.at(-1)?.[0] ?? {}) as Record<string, Record<string, unknown>>)[MESSAGE] ??
+    {};
+  await tell({ kind: "start", path: "/" });
+  // another page of theirs does it
+  await move({ asked: { id: "u0", project: WEB, steps, by: "another" } });
+  expect(asked).not.toHaveBeenCalled();
+  await move({ asked: { id: "u2", project: WEB, steps } });
+  await move({ asked: { id: "u2", project: WEB, steps, by: acts("take")[0]?.by } });
+  await tell({ kind: "page", id: last().id, title: "web", text: "" });
+  expect(last()).toMatchObject({ step: steps[0] });
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(acts("stop")).toEqual([{ on: true }]);
+  await move({ asked: null, barred: true });
+  await tell({ kind: "acted", id: last().id });
+  expect(last()).toMatchObject({ step: steps[0] });
+  expect(acts("told")).toEqual([]);
+  expect(screen.getByRole("status").textContent).toContain("it no longer uses this page");
+  fireEvent.click(screen.getByRole("button", { name: "Allow again" }));
+  expect(acts("stop")).toEqual([{ on: true }, { on: false }]);
 });

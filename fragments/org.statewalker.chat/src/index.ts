@@ -93,6 +93,7 @@ export default defineFragment({
         "find",
         "rename",
         "rest",
+        "mode",
         "remove",
         "restore",
         "events",

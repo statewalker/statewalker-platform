@@ -65,7 +65,7 @@ test("a page shows which parts import which, and the steps its sentences tell", 
   // another import: the diagram follows, with no request
   await a.write("src/core/more.ts", 'import { readLines } from "../app/main.js";\n');
   await a.site();
-  expect(model.asked.filter((x) => !x.startsWith("facts"))).toEqual([]);
+  expect(model.asked.filter((x) => !/^(facts|place)/.test(x))).toEqual([]);
   expect(await a.read("about/values.md")).toContain("  n2 --> n1\n");
   // a person's own stands in its place
   const mine = page.replace("  n1 --> n2\n```", "  n1 ==> n2\n```");

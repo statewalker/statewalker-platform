@@ -1,13 +1,13 @@
 // Every file of the projects, to find one by its name (File > Open File…): as the caller sees them,
 // dot files and folders left out.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { FindThings } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { FindFiles, OpenResource, WriteFile } from "../src/api.js";
-import { tempDir, testRuntime } from "./app.js";
+import { testRuntime } from "./app.js";
 
 test("find-files lists each project's files, but not what is hidden from the caller", async () => {
   const s = await testRuntime({ mounts: ["notes", "other"] });
@@ -30,18 +30,16 @@ test("find-files lists each project's files, but not what is hidden from the cal
 });
 
 test("find-files leaves installed packages out, and says when it leaves out more", async () => {
-  const root = tempDir();
+  // in memory: a disk is asked about each of them, one after the other
+  const initialFiles: Record<string, string> = { "/readme.md": "" };
   const fill = (folder: string, files: number) => {
-    mkdirSync(join(root, folder), { recursive: true });
-    for (let i = 0; i < files; i++) writeFileSync(join(root, folder, `f${i}`), "");
+    for (let i = 0; i < files; i++) initialFiles[`/${folder}/f${i}`] = "";
   };
   fill("node_modules/p", 3);
   fill("a/deep", 10_000);
   fill("src", 1);
-  writeFileSync(join(root, "readme.md"), "");
-  const s = await testRuntime({
-    mounts: [{ name: "big", files: { backend: "unwatched", root } } as never],
-  });
+  registerFilesBackend("many", () => new MemFilesApi({ initialFiles }));
+  const s = await testRuntime({ mounts: [{ name: "big", files: { backend: "many" } } as never] });
   const project = (await s.run(FindFiles, {}))?.projects[0];
   expect(project?.truncated).toBe(true);
   expect(project?.paths).toHaveLength(10_000);

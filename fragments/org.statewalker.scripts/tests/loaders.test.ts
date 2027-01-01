@@ -4,6 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { childUri, instanceName } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ListProblems } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
@@ -11,7 +12,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { clashes, madeBy } from "../src/loaders.js";
 import { projectKey } from "../src/scripts.js";
-import { SITE, start } from "./app.js";
+import { ReadMade, SITE, start } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -349,3 +350,65 @@ inWorkerd("who may not read the script gets none; the preview knows where to ask
   expect(page).toMatchObject({ fragment: ID, files: { "w.json": `${SITE}/w.json.ts` } });
   expect(page.file).toBeUndefined();
 });
+
+inWorkerd(
+  "another fragment gets the data as its caller, made anew for a person alone",
+  async () => {
+    const its = await site({
+      "data/t.csv": "-33",
+      "data/m.csv.ts": `export default async (_, { files }) => (await files.read("data/t.csv")).text();\n`,
+      "data/plain.ts": "export default () => 1;\n",
+      "bad.json.ts": "export default () => { throw new Error('no wind'); };\n",
+    });
+    const { app, write, make, runs } = its;
+    const at = (path: string) => ({ uri: `${SITE}/${path}` });
+    const as = async (token: string, path: string) => {
+      const answer = await app.host.fetch(
+        new Request("http://local/api/runtime/run", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name: app.runtime, args: [ReadMade.id, at(path)] }),
+        }),
+      );
+      return ((await answer.json()) as { value?: unknown }).value;
+    };
+    const agent = asAgent(await app.host.login("alice"), "assistant");
+    // an agent starts none, and is told so
+    expect(await as(agent, "data/m.csv.ts")).toEqual({
+      refused: expect.stringContaining("not run"),
+    });
+    expect(await runs()).toEqual([]);
+    const first = await app.run(ReadMade, at("data/m.csv.ts"));
+    expect(first).toMatchObject({ text: "-33", old: false });
+    expect(await as(agent, "data/m.csv.ts")).toEqual(first);
+    // a file it is made of changed: old for the agent, made again for the person
+    await write("data/t.csv", "-44");
+    await vi.waitFor(
+      async () => expect(await as(agent, "data/m.csv.ts")).toEqual({ ...first, old: true }),
+      WAIT,
+    );
+    expect(await runs()).toHaveLength(1);
+    const second = await app.run(ReadMade, at("data/m.csv.ts"));
+    expect(second).toMatchObject({ text: "-44", old: false });
+    // other code that fails: the data before it, and why
+    await write("data/m.csv.ts", "export default () => { throw new Error('gone'); };\n");
+    await make();
+    expect(await app.run(ReadMade, at("data/m.csv.ts"))).toEqual({
+      ...second,
+      old: true,
+      failed: expect.stringMatching(/^gone\ndata\/m.csv.ts:1$/),
+    });
+    expect(await app.run(ReadMade, at("bad.json.ts"))).toEqual({
+      refused: expect.stringContaining("no wind"),
+    });
+    // a script that makes none, a file, and who may not read
+    for (const path of ["data/plain.ts", "data/t.csv", "none.json"])
+      expect(await app.run(ReadMade, at(path))).toEqual({ none: true });
+    await app.call("share", "carol", "viewer");
+    expect(await app.runAs("carol", ReadMade, at("data/m.csv.ts"))).toMatchObject({ text: "-44" });
+    await app.call("setRules", [{ path: at("data/m.csv.ts").uri, mode: "hidden", user: "carol" }]);
+    const hidden = await app.runAs("carol", ReadMade, at("data/m.csv.ts")).catch((e) => e.status);
+    expect([{ none: true }, 404]).toContainEqual(hidden);
+    await expect(app.runAs("mallory", ReadMade, at("data/m.csv.ts"))).rejects.toThrow();
+  },
+);
