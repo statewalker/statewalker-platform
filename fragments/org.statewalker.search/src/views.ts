@@ -29,6 +29,7 @@ import {
   Search,
   SearchPattern,
 } from "./api.js";
+import { folderInFront } from "./in-front.js";
 import { addressOf } from "./names.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -158,14 +159,14 @@ export const views = () => [
       object.data.rereading ??= "";
       const user = String(object.params?.user ?? "");
       object.data.reader = readsOnly(ctx, user);
-      // the project its member works in: the page offers to search it alone
+      // where the file they look at is: the page offers to search that alone
       const current = ctx.workspace.registry.has(Workbench.id)
-        ? ctx.workspace.require(Workbench).projectOf(user)
+        ? await folderInFront(ctx.workspace, user)
         : undefined;
       object.data.current = current ? shownPath(current) : "";
       object.data.labels = {
         onlyIn: await ctx.t("view.onlyIn", "Only in the folder {project}"),
-        query: await ctx.t("view.query", "Search the projects"),
+        query: await ctx.t("view.query", "Search the files"),
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
@@ -188,7 +189,7 @@ export const views = () => [
         "ready.email": await ctx.t("view.ready.email", "An e-mail address"),
         things: await ctx.t("view.things", "Chats, todos and more"),
         inFiles: await ctx.t("view.inFiles", "In the files"),
-        empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
+        empty: await ctx.t("view.empty", "Type words to find them in the files."),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(
           "view.readingHint",

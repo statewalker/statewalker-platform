@@ -484,6 +484,7 @@ async function kindOf(ctx: Ctx, id: string | undefined): Promise<Known | undefin
         ...(await Promise.all(all.map((k) => told(ctx, k)))).map((t) => ({
           id: t.id,
           label: t.title,
+          ...(t.help ? { help: t.help } : {}),
         })),
         { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
       ],

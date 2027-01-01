@@ -48,7 +48,7 @@ startPage({
     try {
       await run(OpenResource, { uri: "resource://notes/welcome.md" });
       await run(ShowPreview, { project: "web" });
-      await run(Build, { project: "web" });
+      await run(Build, { project: "web", unasked: true });
     } catch (error) {
       console.error("the samples were not opened:", error);
     }

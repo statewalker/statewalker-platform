@@ -4,8 +4,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { WriteFile } from "@statewalker/system.files/api";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { indexesView, ShowIndexes, ShowSearch, searchView } from "../src/api.js";
 import { fragments, type Json } from "./app.js";
@@ -137,5 +137,28 @@ test("the panel of the indexes is its member's own, and holds only its texts", a
   expect(JSON.stringify(bob.model(surfaceId))).not.toContain("site");
   const alice = await app.run(ShowIndexes);
   expect(alice.surfaceId).toBe(indexesView("alice"));
+  app.sleep();
+});
+
+test("the view offers the folder of the file in front, while it is open", async () => {
+  const app = await testApplication(fragments, { owner: "alice" });
+  await app.run(WriteFile, { uri: "resource://notes/papers/offer.md", text: "# Offer" });
+  await app.run(WriteFile, { uri: "resource://notes/web/.project/manifest.json", text: "{}" });
+  await app.run(WriteFile, { uri: "resource://notes/web/src/a.md", text: "# A" });
+  const alice = new Subscriber("alice", await app.connect());
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await app.run(ShowSearch);
+  await alice.until(() => alice.model(surfaceId)?.labels);
+  expect(alice.model(surfaceId).current).toBe("");
+  const front = async (uri: string) => {
+    const opened = await app.run(OpenResource, { uri });
+    await alice.until(() => alice.model(WORKBENCH_VIEW));
+    await alice.act(WORKBENCH_VIEW, "activate", { id: opened.surfaceId });
+  };
+  await front("resource://notes/papers/offer.md");
+  await alice.until(() => alice.model(surfaceId).current === "/notes/papers");
+  // a project's file offers the project
+  await front("resource://notes/web/src/a.md");
+  await alice.until(() => alice.model(surfaceId).current.startsWith("/notes/web"));
   app.sleep();
 });
