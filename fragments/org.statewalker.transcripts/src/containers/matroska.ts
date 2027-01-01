@@ -229,6 +229,8 @@ export async function matroska(bytes: Bytes): Promise<Container> {
         at = its.start;
         continue;
       }
+      if (its.id === ID.time && its.end - its.start > 8)
+        throw new Unreadable("damaged", "WebM with a time too long");
       if (its.id === ID.time) time = whole(await bytes.read(its.start, its.end - its.start));
       if (its.id === ID.simple || its.id === ID.block) yield* await sound(its.start, its.end);
       at = its.end;

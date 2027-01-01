@@ -71,6 +71,9 @@ export class Unreadable extends Error {
   }
 }
 
+/** The most that is read at once: a file may say any size of its parts. */
+export const MOST = 64 * 1024 * 1024;
+
 /** Reads a file in blocks, and keeps the last few: what is asked for is mostly the next. */
 export class Bytes {
   readonly #blocks = new Map<number, Promise<Uint8Array>>();
@@ -96,6 +99,7 @@ export class Bytes {
   /** `length` bytes from `at`, fewer at the file's end. */
   async read(at: number, length: number): Promise<Uint8Array> {
     const end = Math.min(this.size, at + length);
+    if (end - at > MOST) throw new Unreadable("damaged", "a part too large");
     if (at < 0 || end <= at) return new Uint8Array(0);
     const [first, last] = [Math.floor(at / this.block), Math.floor((end - 1) / this.block)];
     if (last - first > 2) return this.file.get(at, end);

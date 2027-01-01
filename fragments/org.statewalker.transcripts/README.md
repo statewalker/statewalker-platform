@@ -78,7 +78,7 @@ Writes down what is said in a recording or a video. People start it from the men
 - `read-document`, the search and the wikis read a recording as any other document: in sections of about a minute, each called by the time it begins (`2:03`) and with that time as its place (`{ time: 123 }`, in seconds).
 - One that is not heard yet waits, and is told as `recognizing`. A job of the application hears those that wait, one after the other, so documents are found long before. Then what reads the recording is told, and its text is there.
 - A recording that a person transcribes goes first: the job stops after the piece it hears, and goes on later.
-- The text is the one `transcribe` writes, and is made once. A copy is known at once, and so is a file moved elsewhere. The text in a language that a person chose takes the place of the one whose language was found.
+- The text is the one `transcribe` writes, and is made once. A copy is known at once, and so is a file moved elsewhere; one of more than 30 MB only while it keeps its date, since it may have been edited. The text in a language that a person chose takes the place of the one whose language was found.
 - Music, a film without words, and a sound of an unknown type are no documents (`not-text`). One whose Worker ends three times is given up (`not-on-this-host`) until somebody transcribes it.
 - The setting "Listen to recordings and videos" turns it off.
 
@@ -87,7 +87,7 @@ Writes down what is said in a recording or a video. People start it from the men
 - The workspace's owner can choose a service outside to hear recordings in place of our own model, in Settings, "Speech service". It is off at first. Only the owner's own settings count: nobody else who may edit the workspace can send its recordings elsewhere.
 - Two kinds: any service with OpenAI's `POST <address>/audio/transcriptions` (OpenAI, Groq, or a server of your own, such as faster-whisper's), and Cloudflare Workers AI, by the account's ID.
 - The settings, the dialog and the player say where the sound goes. What is sent is the sound alone, in pieces of 30 seconds at most, as WAV files of 16 kHz; never the file, its name or its picture.
-- The key is kept in the owner's vault (`set-service-key`, `forget-service-key`) and goes to the service alone. No page, job or log has it, and a redirect is not followed.
+- The key is kept in the owner's vault (`set-service-key`, `forget-service-key`) and goes to the service alone that was chosen when it was given: at another address it is not sent, and that service needs its own. No page, job or log has it, and a redirect is not followed.
 - Recordings for the search go there only with "Also for the search". When it is off, our own model hears those, where the application ships one.
 - A service that takes no more (429), or gives no answer, is asked again for about 15 minutes. Then the person is told why; what was heard is kept, and asking again goes on from there. A refused key is told at once.
 - Where the application runs in the browser, the service must let pages of other sites ask it (CORS). Otherwise it is told as giving no answer.

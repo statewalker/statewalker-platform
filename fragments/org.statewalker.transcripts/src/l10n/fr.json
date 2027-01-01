@@ -29,6 +29,8 @@
   "key.label": "Clé",
   "key.message": "Le service vous la donne sur son site. Elle est conservée scellée dans votre coffre : elle n’est envoyée qu’au service, et personne ne la voit, pas même vous.",
   "key.missing": "Il n’a pas de clé. Votre propre service n’en a peut-être pas besoin.",
+  "key.no-service": "Choisissez d’abord le service de transcription",
+  "key.other": "La clé de votre coffre est celle de {host} et n’est pas envoyée à ce service : définissez la sienne.",
   "key.replace": "Remplacer la clé…",
   "key.save": "Enregistrer la clé",
   "key.set": "Définir la clé…",

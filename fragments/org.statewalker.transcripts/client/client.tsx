@@ -269,7 +269,11 @@ interface ToldProps {
 }
 /** How far what is said is known, and what can be done about it. */
 function Told({ said, writes, t, onHear, onSave }: ToldProps) {
-  const [asked, setAsked] = useState(false);
+  /** The person asked for it; then what was known when that was done, until the next answer says more. */
+  const [by, setBy] = useState<"asked" | Said>();
+  const now = useRef(said);
+  now.current = said;
+  const asked = !!by && (by === "asked" || by === said);
   const { state, share = 0, phrases = NONE, to } = said ?? {};
   if (state === "none") return null;
   const percent = Math.floor(100 * share);
@@ -297,8 +301,11 @@ function Told({ said, writes, t, onHear, onSave }: ToldProps) {
         <Button
           size="sm"
           onClick={() => {
-            setAsked(true);
-            void onHear().catch(() => setAsked(false));
+            setBy("asked");
+            void onHear().then(
+              () => setBy(now.current),
+              () => setBy(undefined),
+            );
           }}
         >
           {t("said.hear")}

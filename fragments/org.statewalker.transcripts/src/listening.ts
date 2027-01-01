@@ -22,8 +22,9 @@ export const EXTENSIONS = [
 ].map((its) => `.${its}`);
 export const RECORDINGS = new RegExp(`(${EXTENSIONS.join("|").replaceAll(".", "\\.")})$`, "i");
 
-/** A recording by its content: a copy of a large one is known too. */
-export const identified = (content: FileContent) => identify(content, false);
+/** A recording by its content; a large one by its date too, as it may be edited where no sample of it
+ * is taken: a part that was made silent must not stay in its text. */
+export const identified = (content: FileContent) => identify(content);
 
 /** The content's hash, without reading it again while the file is as it was. */
 const hashes = new Map<string, string>();

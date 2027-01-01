@@ -210,6 +210,12 @@ async function hostFor(ws: Workspace): Promise<string | undefined> {
   return service && new URL(service.address).host;
 }
 
+/** Whether a job works on the recording that somebody had heard: one that ended leaves a part of it. */
+const beingHeard = async (ws: Workspace, uri: string) =>
+  (await ws.require(Jobs).list({})).some(
+    (job) => job.fragment === ID && job.ended === undefined && job.resources?.includes(uri),
+  );
+
 /** Has the recording heard now, and its text kept: for the player. */
 export async function hearNow(ctx: Ctx, uri: string): Promise<void> {
   const [file] = (await filesAt(ctx, [uri], RECORDINGS)) as [Chosen];
@@ -232,6 +238,8 @@ const readPhrases = command(
     if (!hash) return { state: "none" as const, ...nothing };
     const server = ws.requireFor(Listener, undefined);
     let found = await server.phrases(hash, known);
+    if (found && found.state !== "heard" && (await beingHeard(ws, uri)))
+      found = { ...found, state: "hearing" };
     if (found?.state === "unheard" && (await listens(ws))) {
       // it waits from now on, as one that the search reads
       await documentAt(ws, uri).catch(() => undefined);

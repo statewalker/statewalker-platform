@@ -11,6 +11,7 @@ import {
   phrasesOf,
   pictured,
   TOKENS,
+  wholeOf,
 } from "./hearing.js";
 import { LANGUAGES } from "./languages.js";
 import { RATE } from "./sound.js";
@@ -118,7 +119,11 @@ export async function listener(wasm: WebAssembly.Module, model: Model) {
     return (logits.data as Float32Array).slice(at * size, (at + 1) * size);
   };
 
-  return async (samples: Float32Array, language?: string): Promise<Heard> => {
+  /** Hears half a minute; `left`: from this second on there was more than the model says at once. */
+  async function hear(
+    samples: Float32Array,
+    language?: string,
+  ): Promise<Heard & { left?: number }> {
     const sound = await encoded(samples);
     let its = language ? LANGUAGES.indexOf(language) : -1;
     if (its < 0) {
@@ -150,12 +155,33 @@ export async function listener(wasm: WebAssembly.Module, model: Model) {
         break;
       }
     }
+    const most = tokens.length >= MOST ? wholeOf(tokens) : undefined;
     decoder.end();
     dropTensor(sound.out);
     const found = LANGUAGES[its] as string;
     if (silent > SILENT && sure / (tokens.length + 1) < UNSURE)
       return { language: found, phrases: [] };
-    return { language: found, phrases: phrasesOf(tokens, bytesOf, samples.length / RATE) };
+    const seconds = samples.length / RATE;
+    if (most && most.from < seconds - 1)
+      return {
+        language: found,
+        phrases: phrasesOf(most.tokens, bytesOf, seconds),
+        left: most.from,
+      };
+    return { language: found, phrases: phrasesOf(tokens, bytesOf, seconds) };
+  }
+
+  return async (samples: Float32Array, language?: string): Promise<Heard> => {
+    let { left, ...all } = await hear(samples, language);
+    // a language whose words take many tokens, or somebody who speaks fast: the rest by itself
+    for (let n = 0, from = left; from !== undefined && n < 6; n++) {
+      const rest = await hear(samples.slice(Math.floor(from * RATE)), all.language);
+      const at = from;
+      const later = rest.phrases.map((p) => ({ ...p, start: p.start + at, end: p.end + at }));
+      all = { ...all, phrases: [...all.phrases, ...later] };
+      from = rest.left === undefined ? undefined : from + rest.left;
+    }
+    return all;
   };
 }
 

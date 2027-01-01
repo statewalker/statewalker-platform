@@ -12,7 +12,6 @@ import {
 import type { Turn } from "@statewalker/fragment.ocr/background";
 import { startOnce, state } from "@statewalker/fragment.ocr/background-server";
 import { type LentFile, StorageFailed } from "@statewalker/fragment.ocr/ranges";
-import type { Phrases } from "./api.js";
 import type { Cursor } from "./containers/track.js";
 import type { Phrase } from "./hearing.js";
 import { ListenFlow, TranscribeFlow, type TranscribeParams } from "./job.js";
@@ -284,13 +283,18 @@ const methods = {
     const sql = tables(storage);
     const own = await ownOf(ctx);
     // one that somebody had heard is read, though none is heard for the search
-    if (!hearer && !heardOf(sql, hash, own)) return undefined;
+    const nobody = !hearer && !heardOf(sql, hash, own);
     // the file as it was before is there no more
     if (sql("SELECT 1 FROM address WHERE uri = ? AND hash <> ?", uri, hash).length) {
       sql("DELETE FROM address WHERE uri = ? AND hash <> ?", uri, hash);
       tidy(sql);
     }
     sql("INSERT OR IGNORE INTO address (uri, hash) VALUES (?, ?)", uri, hash);
+    if (nobody) {
+      // once a person has it heard, whoever reads documents is told that it is one now
+      sql("INSERT OR IGNORE INTO wanted (hash, told) VALUES (?, 1)", hash);
+      return undefined;
+    }
     const heard = heardOf(sql, hash, own);
     if (heard) {
       // known already, from `transcribe` or from a copy: nobody has to be told
@@ -314,7 +318,7 @@ const methods = {
     hash: string,
     known?: { text: string; count: number },
     by?: string,
-  ): Promise<Phrases | undefined> {
+  ): ReturnType<ServerApi["phrases"]> {
     if (!(await hearerOf(ctx, by))) return undefined;
     const sql = tables(ctx.storage);
     const own = await ownOf(ctx);
@@ -324,17 +328,18 @@ const methods = {
     const its =
       heard ?? rowsOf(sql, hash, own).sort((a, b) => Number(b.share) - Number(a.share))[0];
     const share = heard ? 1 : Number(its?.share ?? 0);
+    const waits = !!wanted && !wanted.told && Number(wanted.failed) < TRIES;
     const state = heard
       ? heard.trouble && heard.trouble !== "too-long"
         ? "failed"
         : "heard"
-      : share
-        ? "hearing"
-        : wanted && Number(wanted.failed) >= TRIES
-          ? "failed"
-          : wanted && !wanted.told
-            ? "waiting"
-            : "unheard";
+      : wanted && Number(wanted.failed) >= TRIES
+        ? "failed"
+        : !waits
+          ? "unheard"
+          : share
+            ? "hearing"
+            : "waiting";
     const text = its?.key.slice(hash.length + 1) ?? "";
     const all = its ? phrasesAt(sql, its.key) : [];
     // a piece cut off is heard again: what follows may be less than the caller has

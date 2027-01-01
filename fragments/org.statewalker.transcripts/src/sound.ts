@@ -239,6 +239,8 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
     const [first, ...others] = chunk?.channels ?? [];
     if (!chunk || !first?.length) return;
     if (chunk.sampleRate !== rate || !resample) {
+      if (!(chunk.sampleRate >= 4000 && chunk.sampleRate <= 400_000))
+        throw new Unreadable("damaged", `sound at ${chunk.sampleRate}`);
       rate = chunk.sampleRate;
       resample = resampler(rate);
     }
@@ -259,8 +261,9 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
         if (gap > 0 && decoded && packet.time > start) {
           // silence of a few hours at most
           const silence = Math.min(gap, 6 * 3600);
-          for (let left = silence; left > 0; left -= LONGEST) {
-            add(new Float32Array(Math.round(Math.min(left, LONGEST) * RATE)), time);
+          for (let passed = 0; passed < silence; passed += LONGEST) {
+            const part = Math.min(silence - passed, LONGEST);
+            add(new Float32Array(Math.round(part * RATE)), time + passed);
             yield* ready();
           }
         }
@@ -272,6 +275,7 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
       take(decoder.decode({ data: packet.data, timestamp: time, isKeyframe: true, trackId: 1 }));
       broken = 0;
     } catch (e) {
+      if (e instanceof Unreadable) throw e;
       // a packet may be damaged, or all of them not what this decoder reads
       if (++broken > 50 && !decoded) throw new Unreadable("unknown-sound", String(e));
     }

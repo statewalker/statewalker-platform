@@ -139,7 +139,15 @@ export function serviceEar(service: Service, time: number) {
   const { kind, address, model, key } = service;
   const { host } = new URL(address);
   const name = serviceName(service);
-  const hidden = (text: string) => (key ? text.replaceAll(key, "…") : text);
+  /** What was said, without the key or a long part of it, and only then cut. */
+  const told = (its: unknown) => {
+    const text = typeof its === "string" ? its.slice(0, 20_000) : "";
+    if (!key) return line(text, 200);
+    const without = text
+      .replaceAll(key, "…")
+      .replace(/[^\s"'`:,;()<>[\]{}]{8,}/g, (part) => (key.includes(part) ? "…" : part));
+    return line(without, 200);
+  };
 
   async function send(wav: Uint8Array<ArrayBuffer>, language: string | undefined) {
     const headers: Record<string, string> = {
@@ -175,7 +183,7 @@ export function serviceEar(service: Service, time: number) {
       if (wait >= 0) after = wait;
       text = await limited(res);
     } catch (e) {
-      const detail = hidden(line((e as Error)?.message, 200));
+      const detail = told((e as Error)?.message);
       throw new ServiceRefused({ why: "unreachable", host, ...(detail ? { detail } : {}) });
     }
     let answer: Json;
@@ -215,8 +223,7 @@ export function serviceEar(service: Service, time: number) {
               ? "unreachable"
               : "refused";
       const moved = status === 0 || (status >= 300 && status < 400);
-      const detail =
-        hidden(line(said, 200)) || (moved ? "it leads to another address" : `HTTP ${status}`);
+      const detail = told(said) || (moved ? "it leads to another address" : `HTTP ${status}`);
       throw new ServiceRefused({
         why,
         host,

@@ -195,6 +195,23 @@ test.each([
   expect(asked).toHaveLength(1);
 });
 
+test.each([
+  // as a service repeats the start of it, and as it is told when it is no header
+  [`sk-proj-${"a1B2c3D4".repeat(32)}`, (key: string) => `Incorrect key: ${key.slice(0, 180)}`],
+  ["sk-live-first second-half-1234", (key: string) => `"Bearer ${key}" is an invalid header value`],
+  ["sk-live-first1234", (key: string) => `${" ".repeat(150)}${"no ".repeat(60)}${key}`],
+])("no part of a key is told, however it is repeated", async (key, message) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    throw new Error(message(key));
+  });
+  const e = await openai({ key })
+    .hear(SILENCE, undefined)
+    .catch((e) => e);
+  expect(e.refused.why).toBe("unreachable");
+  for (const part of key.split(" "))
+    expect(JSON.stringify(e.refused)).not.toContain(part.slice(0, 12));
+});
+
 test("one that isn't there is told too; languages and texts in odd forms", async () => {
   close();
   const its = serviceEar({ kind: "openai", address: "http://127.0.0.1:9/x", model: "m" }, 5000);
@@ -246,7 +263,10 @@ test("a recording is heard by the service in pieces, with the owner's key, and g
   const logged = vi.spyOn(console, "warn");
   const { app, run, write, read, ended, openVault } = await withService();
   await openVault();
-  expect(await run.setServiceKey({ key: KEY })).toEqual({ ok: true });
+  // a break of lines that was pasted with it is no part of it
+  expect(await run.setServiceKey({ key: `${KEY.slice(0, 8)}\n ${KEY.slice(8)}\n` })).toEqual({
+    ok: true,
+  });
   await write("talk.wav", tone());
   answer = (its) =>
     asked.length === 3 ? { status: 429, headers: { "retry-after": "0" }, body: {} } : spoken(its);
@@ -290,6 +310,43 @@ test("a vault that no page opens is told, and nothing is sent", async () => {
   const { job } = await run.transcribe({ file: talk });
   expect(await ended(job)).toMatchObject({ output: { refused: "locked" } });
   expect(asked).toEqual([]);
+}, 60_000);
+
+test("a key goes to the service it was given for, and to no other", async () => {
+  const { app, run, write, ended, openVault, set } = await withService({
+    [SERVICE.address]: "https://speech.test/v1",
+  });
+  await openVault();
+  await run.setServiceKey({ key: KEY });
+  await set({ [SERVICE.address]: `${base}/v1` });
+  await write("talk.wav", tone());
+  await ended((await run.transcribe({ file: talk })).job);
+  expect(asked.length).toBeGreaterThan(3);
+  expect(new Set(asked.map(({ key }) => key))).toEqual(new Set([undefined]));
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  await app.run(ShowSettings, { group: SERVICE_SETTINGS });
+  await tab.until(() => tab.model(SERVICE_KEY_TYPE)?.state);
+  expect(tab.model(SERVICE_KEY_TYPE)?.state).toContain("is for speech.test");
+  // none without a service
+  await set({ [SERVICE.kind]: "" });
+  expect(await run.setServiceKey({ key: KEY })).toEqual({ ok: false });
+}, 60_000);
+
+test("one that a person has heard is a document from then on; what was given up half-way is not at work", async () => {
+  const { run, write, ended, document, told } = await withService();
+  await write("talk.wav", tone());
+  expect(await document("talk.wav")).toBe("not-text");
+  answer = (its) => (asked.length > 2 ? { status: 403 } : spoken(its));
+  await ended((await run.transcribe({ file: talk })).job);
+  const half = await run.readPhrases({ file: talk });
+  expect(half).toMatchObject({ state: "unheard", share: expect.closeTo(0.4, 0) });
+  expect(half.phrases.length).toBeGreaterThan(0);
+  expect(told).toEqual([]);
+  answer = spoken;
+  await ended((await run.transcribe({ file: talk, name: "again" })).job);
+  // the search, which was told that it is no text, reads it again
+  await vi.waitFor(() => expect(told).toEqual(["talks/talk.wav"]), { timeout: 10_000 });
+  expect(await document("talk.wav")).toMatchObject({ sections: expect.anything() });
 }, 60_000);
 
 test("a refused key ends the job and is told; what is asked again goes on", async () => {

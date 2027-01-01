@@ -96,6 +96,36 @@ test("a long recording is cut in its pauses, nothing lost and nothing twice, and
   }
 });
 
+test("a gap in a recording's times is silence, wherever it goes on", async () => {
+  const container = {
+    track: { codec: "pcm" as const, sampleRate: RATE, channels: 1, sample: "f32" as const },
+    // sound from 0 to 40 seconds, and from 400 to 440
+    async *packets(from?: { at: number }) {
+      for (let i = from?.at ?? 0; i < 80; i++) {
+        const data = new Uint8Array(
+          Float32Array.from({ length: RATE }, (_, n) => Math.sin(n / 9)).buffer,
+        );
+        yield { at: i, time: i < 40 ? i : 360 + i, data };
+      }
+    },
+  };
+  const all = async (from?: Piece["next"]) => {
+    const out: Piece[] = [];
+    for await (const its of pieces(container, from)) out.push(its);
+    return out.map(({ start, end, samples }) => [start.toFixed(1), end.toFixed(1), samples.length]);
+  };
+  const found = await all();
+  expect(found.filter(([, , length]) => length).map(([start]) => Number(start))).toEqual([
+    0,
+    expect.any(Number),
+    expect.closeTo(400, 0),
+    expect.any(Number),
+  ]);
+  const nexts: Piece["next"][] = [];
+  for await (const { next } of pieces(container)) nexts.push(next);
+  for (const [i, next] of nexts.entries()) expect(await all(next)).toEqual(found.slice(i + 1));
+});
+
 test("silence is not heard, and its time counts", async () => {
   const quiet = new Float32Array(70 * RATE);
   quiet.set(talk([3], 0), 62 * RATE);
@@ -137,6 +167,102 @@ test("a file that holds no sound says why", async () => {
   expect(await why(new Uint8Array(0))).toBe("unknown-sound");
   expect(await why(wav(new Float32Array(0)))).toBe("no-sound");
   expect(await why(fixture("speech.m4a").subarray(0, 2000))).toBe("damaged");
+});
+
+/** A box of an MP4 file. */
+function box(name: string, ...parts: (number[] | Uint8Array)[]): Uint8Array {
+  const body = parts.flatMap((part) => [...part]);
+  return Uint8Array.from([...u32(body.length + 8), ...new TextEncoder().encode(name), ...body]);
+}
+const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const zeros = (n: number) => new Uint8Array(n);
+/** An MP4 of one track of MP3, its index as it is given. */
+const film = (stbl: Uint8Array[], ...after: Uint8Array[]) =>
+  Buffer.concat([
+    box("ftyp", zeros(4)),
+    box(
+      "moov",
+      box(
+        "trak",
+        box("tkhd", zeros(12), u32(1)),
+        box(
+          "mdia",
+          box("mdhd", zeros(12), u32(1000), u32(0)),
+          box("hdlr", zeros(8), new TextEncoder().encode("soun")),
+          box(
+            "minf",
+            box(
+              "stbl",
+              box(
+                "stsd",
+                zeros(8),
+                box(".mp3", zeros(16), [0, 1, 0, 16], zeros(4), u32(0x1f400000)),
+              ),
+              ...stbl,
+            ),
+          ),
+        ),
+      ),
+      box("mvex", box("trex", zeros(4), u32(1), zeros(16))),
+    ),
+    ...after,
+  ]);
+
+test("a file of some hundred bytes that names millions of packets is refused at once", async () => {
+  const many = 0xffffffff;
+  const index = (fixed: number, count: number) => [
+    box("stts", zeros(4), u32(1), u32(many), u32(0)),
+    box("stsc", zeros(4), u32(1), u32(1), u32(many), u32(1)),
+    box("stsz", zeros(4), u32(fixed), u32(count)),
+    box("stco", zeros(4), u32(1), u32(40)),
+  ];
+  const fragment = (size: number, has: number) =>
+    box(
+      "moof",
+      box(
+        "traf",
+        box("tfhd", u32(0x18), u32(1), u32(0), u32(size)),
+        box("trun", u32(has), u32(many)),
+      ),
+    );
+  const block = (time: number) => [
+    ...[0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0xff],
+    // a track of Opus
+    ...[0x16, 0x54, 0xae, 0x6b, 0x90, 0xae, 0x8e, 0xd7, 0x81, 1, 0x83, 0x81, 2, 0x86, 0x86],
+    ...new TextEncoder().encode("A_OPUS"),
+    ...[0x1f, 0x43, 0xb6, 0x75, 0xff, 0xe7, 0x08, ...u32(time), 0, 0, 0],
+  ];
+  const files: Record<string, { bytes: Uint8Array; size?: number }> = {
+    index: { bytes: film(index(1, many)) },
+    fragment: { bytes: film([], fragment(1, 0)) },
+    "fragment with sizes": { bytes: film([], fragment(1, 0x200)) },
+    "a time of 3 GB": { bytes: Uint8Array.from(block(0xb2d05e00)), size: 3.1e9 },
+  };
+  for (const [name, { bytes, size = bytes.length }] of Object.entries(files)) {
+    let largest = 0;
+    const file = {
+      size,
+      async get(start: number, end: number) {
+        largest = Math.max(largest, end - start);
+        const out = new Uint8Array(Math.min(end - start, 1e6));
+        out.set(bytes.subarray(start, end).subarray(0, out.length));
+        return out;
+      },
+    };
+    const from = Date.now();
+    const why = await (async () => {
+      for await (const _ of pieces(await open(file)));
+    })().catch((e) => (e instanceof Unreadable ? `${e.reason}: ${e.detail}` : String(e)));
+    expect(why, name).toMatch(/^damaged: (MP4 with more sound|WebM with a time)/);
+    expect(Date.now() - from, name).toBeLessThan(1000);
+    expect(largest, name).toBeLessThan(64 * 1024 * 1024);
+  }
+  // packets of no bytes are none, however many
+  await expect(
+    (async () => {
+      for await (const _ of pieces(await open(inMemory(film([], fragment(0, 0))))));
+    })(),
+  ).rejects.toMatchObject({ reason: "no-sound" });
 });
 
 test("damaged files end, and never in a long or endless work", async () => {
