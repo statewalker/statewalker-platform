@@ -43,7 +43,7 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
     code: "empty",
     message: "A note cannot be empty",
   });
-  await expect(run(RemoveNote, { id: "n99" })).rejects.toMatchObject({
+  await expect(run(RemoveNote, { id: "n99", confirm: false })).rejects.toMatchObject({
     code: "not-found",
     message: 'No note "n99"',
     data: { id: "n99" },
@@ -52,7 +52,7 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   expect(await run(CopyNote, { id: bread.id })).toEqual({ text: "buy bread" });
   app.sleep();
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "call Ada"]);
-  expect(await run(RemoveNote, { id: bread.id })).toEqual({ id: bread.id });
+  expect(await run(RemoveNote, { id: bread.id, confirm: false })).toEqual({ id: bread.id });
   expect(texts(await run(ListNotes))).toEqual(["call Ada"]);
   // removed in the view, its notice has Undo, which puts it back in its place
   await run(AddNote, { text: "sweep" });

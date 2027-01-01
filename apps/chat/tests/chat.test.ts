@@ -57,7 +57,7 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   await run(RenameSession, { id, title: "Plans" });
   expect((await run(ListSessions)).sessions[0]).toMatchObject({ id, title: "Plans" });
   await expect(run(RenameSession, { id, title: " " })).rejects.toThrow(/title/i);
-  await run(DeleteSession, { id });
+  await run(DeleteSession, { id, confirm: false });
   expect((await run(ListSessions)).sessions).toEqual([]);
   await expect(run(SessionHistory, { id })).rejects.toThrow(/no session/i);
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
@@ -139,7 +139,7 @@ test("each member has their own sessions: another member neither lists nor reads
   expect((await run(bob, ListSessions)).sessions).toEqual([]);
   await expect(run(bob, SessionHistory, { id })).rejects.toThrow(/no session/i);
   await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toThrow(/no session/i);
-  await expect(run(bob, DeleteSession, { id })).rejects.toThrow(/no session/i);
+  await expect(run(bob, DeleteSession, { id, confirm: false })).rejects.toThrow(/no session/i);
   await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toThrow(/no session/i);
   // his own are his
   const his = await run(bob, NewSession, { title: "Bob's" });

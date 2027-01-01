@@ -319,7 +319,7 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   await run(RenameSession, { id, title: "Plans" });
   expect((await run(ListSessions)).sessions[0]).toMatchObject({ id, title: "Plans" });
   await expect(run(RenameSession, { id, title: " " })).rejects.toMatchObject({ code: "no-title" });
-  await run(DeleteSession, { id });
+  await run(DeleteSession, { id, confirm: false });
   expect((await run(ListSessions)).sessions).toEqual([]);
   await expect(run(SessionHistory, { id })).rejects.toMatchObject({ code: "not-found" });
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
@@ -348,7 +348,7 @@ test("a deleted chat comes back by its notice's Undo, with what was said; to its
   const { id } = await run(NewSession);
   await run(Said, { id, text: "plan the trip" });
   const kept = (await run(ListSessions)).sessions;
-  await run(DeleteSession, { id });
+  await run(DeleteSession, { id, confirm: false });
   expect((await run(ListSessions)).sessions).toEqual([]);
   const notice = () => tab.model(dialogsView("test"))?.notifications?.[0] as Json;
   await tab.until(() => notice());
@@ -644,7 +644,9 @@ test("each member has their own sessions: another member neither lists nor reads
   await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toMatchObject({
     code: "not-found",
   });
-  await expect(run(bob, DeleteSession, { id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(run(bob, DeleteSession, { id, confirm: false })).rejects.toMatchObject({
+    code: "not-found",
+  });
   await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toMatchObject({
     code: "not-found",
   });
@@ -774,7 +776,7 @@ test("a page holds a chat about itself, each reader's own, kept from its first m
   );
   expect(turns[0]?.told).toContain('"/notes/Lamp room.md"');
   // deleted from the list, the page's chat starts over
-  await run("alice", DeleteSession, { id: sessions[0].id });
+  await run("alice", DeleteSession, { id: sessions[0].id, confirm: false });
   await tab.until(() => tab.model(own)?.events.length === 0);
   await tab.act(own, "send", { text: "again" });
   await tab.until(() => tab.model(own)?.events.length === 2);
@@ -797,7 +799,7 @@ test("a page's chat that was deleted leaves nothing unanswered in the page", asy
   await tab.act(own, "send", { text: "two" });
   await tab.until(() => tab.model(own)?.unsent.length === 1);
   const [{ id }] = (await run("alice", ListSessions)).sessions;
-  await run("alice", DeleteSession, { id });
+  await run("alice", DeleteSession, { id, confirm: false });
   await tab.until(() => tab.model(own)?.unsent.length === 0);
   expect(tab.model(own)).toMatchObject({ status: "", events: [], session: "" });
 });
@@ -1381,7 +1383,7 @@ test("a session shows the changes that wait in it, and they go with it", async (
     { session: id, chat: "New chat", title: "Keep", about: "text: one", accepted: false },
   ]);
   await run(Keep, { thread: one, text: "three" });
-  await run(DeleteSession, { id });
+  await run(DeleteSession, { id, confirm: false });
   await tab.until(() => !tab.model(all).lately.length);
   const left = (await run({ id: "org.statewalker.assistant/waiting-calls" })).calls;
   expect(left).toMatchObject([{ about: "text: two" }]);

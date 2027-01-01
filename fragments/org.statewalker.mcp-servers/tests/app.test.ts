@@ -114,7 +114,7 @@ test("a member's own server is theirs alone", async () => {
   await expect(app.runAs("carol", api.AddServer, { address })).rejects.toMatchObject({
     status: 403,
   });
-  await app.runAs("bob", api.RemoveServer, { id: own.id });
+  await app.runAs("bob", api.RemoveServer, { id: own.id, confirm: false });
   expect(await found(app, "bob")).toEqual([`read ${READ}`, `write ${WRITE}`]);
 }, 60_000);
 

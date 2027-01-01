@@ -60,7 +60,7 @@ test("a runtime admits no peer until one is exposed to; then that one, or any wi
   expect(await run(Expose, { peer: ANY_PEER })).toEqual(["bob-laptop", "*"]);
   expect(await admits("eve")).toBe(true);
   expect(await run(ListPeers, {})).toEqual(["bob-laptop", "*"]);
-  expect(await run(Unexpose, { peer: ANY_PEER })).toEqual(["bob-laptop"]);
+  expect(await run(Unexpose, { peer: ANY_PEER, confirm: false })).toEqual(["bob-laptop"]);
   expect(await admits("eve")).toBe(false);
   // kept in the fragment's own instance, never a setting anyone with write could change
   expect(stored().peers).toEqual(["bob-laptop"]);
@@ -111,7 +111,7 @@ test("a peer no longer exposed to is so again by Undo", async () => {
   const tab = new Subscriber("tab", await app.connect());
   await app.run(ShowWorkbench);
   await app.run(Expose, { peer: "bob-laptop" });
-  expect(await app.run(Unexpose, { peer: "bob-laptop" })).toEqual([]);
+  expect(await app.run(Unexpose, { peer: "bob-laptop", confirm: false })).toEqual([]);
   await undo(tab, "alice", "bob-laptop no longer reaches this workspace");
   await expect.poll(() => app.run(ListPeers)).toEqual(["bob-laptop"]);
 });

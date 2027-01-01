@@ -98,7 +98,10 @@ test("a folder is paired from the explorer: the other one is asked for, and made
     ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []).map((n: Json) => n.message);
   await tab.until(() => told().length === 1);
   expect(told()[0]).toMatch(/are the same now, and are kept so\. Files: 1$/);
-  await it.run(UnpairFolders, { id: ((await it.run(ListPairs)).pairs[0] as Json).id });
+  await it.run(UnpairFolders, {
+    id: ((await it.run(ListPairs)).pairs[0] as Json).id,
+    confirm: false,
+  });
   await tab.until(() => told().length === 2);
   expect(told()[1]).toMatch(/no longer synchronized\. Both keep their files\.$/);
 }, 60_000);

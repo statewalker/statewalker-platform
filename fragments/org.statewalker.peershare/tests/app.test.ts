@@ -62,7 +62,7 @@ test("a Sharer's name and Services are kept, and survive a sleep", async () => {
     target: "https://handbook.example.org",
   });
   expect(edited).toMatchObject({ id: "docs", name: "Handbook", isDefault: true });
-  const after = await run(RemoveService, { id: "docs" });
+  const after = await run(RemoveService, { id: "docs", confirm: false });
   expect(after.services).toEqual([
     expect.objectContaining({ id: "dev-server", isDefault: true, enabled: false }),
   ]);
@@ -79,7 +79,7 @@ test("a target a kind cannot share is refused, and says why", async () => {
   await expect(
     run(AddService, { name: " ", kind: "bridged", target: "http://localhost:3000" }),
   ).rejects.toThrow("A Service needs a name");
-  await expect(run(RemoveService, { id: "nope" })).rejects.toMatchObject({
+  await expect(run(RemoveService, { id: "nope", confirm: false })).rejects.toMatchObject({
     code: "refused",
     message: "No such Service",
     data: { reason: "unknown-service", message: "No such Service" },
@@ -150,7 +150,9 @@ test("each member has their own Sharer", async () => {
   await call(alice, "share", "bob", "editor");
   await run(alice, AddService, { name: "Mine", kind: "bridged", target: "http://localhost:1" });
   expect((await run(bob, GetSharer)).services).toEqual([]);
-  await expect(run(bob, RemoveService, { id: "mine" })).rejects.toThrow("No such Service");
+  await expect(run(bob, RemoveService, { id: "mine", confirm: false })).rejects.toThrow(
+    "No such Service",
+  );
   expect((await run(alice, GetSharer)).services).toHaveLength(1);
 });
 
@@ -174,7 +176,7 @@ test("a Service removed comes back by Undo as it was: paused, and the Default", 
   await add("one");
   await add("two");
   await run(ToggleService, { id: "one", enabled: false });
-  await run(RemoveService, { id: "one" });
+  await run(RemoveService, { id: "one", confirm: false });
   await undo(tab, "test", "Service removed: one");
   await expect
     .poll(async () =>

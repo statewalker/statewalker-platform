@@ -97,5 +97,9 @@
   "view.ready.email": "Une adresse e-mail",
   "view.things": "Discussions, tâches et autres",
   "view.inFiles": "Dans les fichiers",
-  "index.removed": "Index retiré : {project}"
+  "index.removed": "Index retiré : {project}",
+  "index.remove.title": "Retirer l’index de {project} ?",
+  "index.remove.message": "Les recherches n’y trouvent plus rien. Les fichiers restent.",
+  "index.remove.kinds": "Une partie seulement disparaît. Les fichiers restent.",
+  "index.remove.yes": "Retirer l’index"
 }

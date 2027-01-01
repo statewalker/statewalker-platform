@@ -85,5 +85,7 @@
   "views.links-of": "Liens",
   "settings.links-below.title": "Liens sous chaque note",
   "settings.links-below.description": "Affiche sous le texte d’une note ce qui y mène, où elle mène et qui la nomme",
-  "fillings.file.below.org.statewalker.notes/show-links-of": "Liens et mentions"
+  "fillings.file.below.org.statewalker.notes/show-links-of": "Liens et mentions",
+  "remove.title": "Supprimer la note « {text} » ?",
+  "remove.yes": "Supprimer la note"
 }

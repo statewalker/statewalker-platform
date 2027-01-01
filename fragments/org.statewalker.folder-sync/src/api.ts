@@ -111,8 +111,18 @@ export const UnpairFolders = command("unpair", {
   keywords: ["disconnect", "mirror", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
-  input: s.strict({ id: s.string({ description: "The pair's id, as `list` names it" }) }),
-  output: s.object({ a: Folder, b: Folder }),
+  input: s.strict({
+    id: s.string({ description: "The pair's id, as `list` names it" }),
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  }),
+  output: s.union([
+    s.object({ a: Folder, b: Folder }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: PAIR_GONE,
 });
 

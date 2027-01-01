@@ -38,5 +38,9 @@
   "variable.forget.title": "Retirer le secret {name} ?",
   "variable.forget.message": "Sa valeur quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
   "variable.forget.yes": "Retirer le secret",
-  "variable.removed": "Variable retirée : {name}"
+  "variable.removed": "Variable retirée : {name}",
+  "log.clear.title": "Vider le journal de {name} ?",
+  "log.clear.yes": "Vider le journal",
+  "variable.remove.title": "Retirer la variable {name} ?",
+  "variable.remove.yes": "Retirer la variable"
 }

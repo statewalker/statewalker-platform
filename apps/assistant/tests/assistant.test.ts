@@ -52,7 +52,7 @@ test("todos are added, listed oldest first, cleared, and kept across a sleep (A1
   await expect(run(AddTodo, { text: " " })).rejects.toThrow(/1 to 200/);
   h.sleep();
   expect(await run(ListTodos)).toEqual({ items: ["milk", "bread"] });
-  await run(ClearTodos);
+  await run(ClearTodos, { confirm: false });
   expect(await run(ListTodos)).toEqual({ items: [] });
 });
 

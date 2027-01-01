@@ -139,8 +139,18 @@ export const RemoveNote = command("remove", {
   tags: ["notes.write"],
   keywords: ["delete", "erase", "memo"],
   expose: ["agent", "mcp"],
-  input: { id: Id },
-  output: s.object({ id: s.string({ description: "The removed note's id" }) }),
+  input: {
+    id: Id,
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ id: s.string({ description: "The removed note's id" }) }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "not-found": NotFound },
 });
 /** Puts back the note that was just removed: the Undo of its notice. */

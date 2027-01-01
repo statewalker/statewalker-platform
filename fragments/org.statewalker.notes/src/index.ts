@@ -24,7 +24,7 @@ import { isNote } from "@statewalker/system.files/addresses";
 import { BELOW_FILE, OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddNote,
   CopyNote,
@@ -147,7 +147,7 @@ export default defineFragment({
           ctx,
           await ctx.t("newNote.added", "Note added: {text}", { text: firstWords(note.text) }),
           RemoveNote,
-          { id: note.id },
+          { id: note.id, confirm: false },
           isFile(note.id)
             ? [
                 {
@@ -167,7 +167,20 @@ export default defineFragment({
         ],
       },
     ),
-    command(RemoveNote, async (ctx, { id }) => {
+    command(RemoveNote, async (ctx, { id, confirm = true }) => {
+      const note = (await ctx.get(Notes).list()).find((n) => n.id === id);
+      if (!note) return fail(RemoveNote, "not-found", { id });
+      if (
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("remove.title", "Remove the note “{text}”?", {
+            text: firstWords(note.text),
+          }),
+          undo: true,
+          yes: await ctx.t("remove.yes", "Remove Note"),
+        }))
+      )
+        return { cancelled: true as const };
       const removed = await ctx.get(Notes).remove(id);
       if (isFailed(removed)) return fail(RemoveNote, "not-found", { id });
       await offerUndo(

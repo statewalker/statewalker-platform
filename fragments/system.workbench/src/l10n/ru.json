@@ -385,5 +385,6 @@
   "views.you": "Вы",
   "menus.view.system.workbench/outline": "Структура",
   "views.appearance": "Внешний вид",
-  "notice.undo": "Отменить"
+  "notice.undo": "Отменить",
+  "question.undo": "«Отменить» в следующем сообщении вернёт это."
 }

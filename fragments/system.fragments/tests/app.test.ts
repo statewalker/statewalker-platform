@@ -222,7 +222,7 @@ test("the owner alone sets the repositories, also an editor's setting of the sam
   await app.call("share", "carol", "admin");
   for (const scope of ["workspace", "user"])
     expect(await as("carol", api.AddRepository.id, { uri: theirs, scope })).toBe(403);
-  expect(await as("carol", api.RemoveRepository.id, { uri: own })).toBe(403);
+  expect(await as("carol", api.RemoveRepository.id, { uri: own, confirm: false })).toBe(403);
   const key = `${api.ID}/${api.REPOSITORIES}`;
   await as("bob", "system.workbench/set-setting", { key, value: [theirs] });
   expect(await m.listRepositories({})).toEqual({

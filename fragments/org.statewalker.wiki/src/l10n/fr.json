@@ -58,5 +58,7 @@
   "views.ask-result": "Réponse des wikis",
   "views.search-result": "Recherche dans les wikis",
   "viewer.deleted": "Réponse enregistrée supprimée : {title}",
-  "found.kind": "Réponse enregistrée"
+  "found.kind": "Réponse enregistrée",
+  "viewer.delete.title": "Supprimer la réponse enregistrée « {title} » ?",
+  "viewer.delete.yes": "Supprimer la réponse"
 }

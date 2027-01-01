@@ -51,7 +51,7 @@ test("notes are added, listed in the order added, removed, and kept across a sle
   expect(texts((await run(ListNotes)).notes)).toEqual(["buy milk", "answer Alice"]);
   // New Note with its text given asks nothing
   await run(NewNote, { text: "call Bob" });
-  await run(RemoveNote, { id: b.id });
+  await run(RemoveNote, { id: b.id, confirm: false });
   expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
   await expect(run(AddNote, { text: "  " })).rejects.toThrow(/empty/i);
   h.sleep();
@@ -99,7 +99,7 @@ test("Copy gives the note's text; the view speaks French when the user does", as
   await expect(run(CopyNote, { id: "nope" })).rejects.toThrow(/nope/);
 
   const tab = new Subscriber("tab", h.connect(RT));
-  await run(RemoveNote, { id: note.id });
+  await run(RemoveNote, { id: note.id, confirm: false });
   const { surfaceId } = await run(ShowNotes);
   await tab.until(() => tab.model(surfaceId)?.empty);
   expect(tab.model(surfaceId).empty).toBe("No notes yet");
@@ -128,7 +128,7 @@ test("New Note's notification offers Undo, which removes the note it added (N3b)
     (tab.model(bench)?.notifications ?? []).find((n: Json) => /call Carol/.test(n.message));
   await tab.until(() => added());
   expect(added().actions).toEqual([
-    { label: "Undo", command: RemoveNote.id, args: { id: note.id } },
+    { label: "Undo", command: RemoveNote.id, args: { id: note.id, confirm: false } },
     {
       label: "Open",
       command: OpenFile.id,

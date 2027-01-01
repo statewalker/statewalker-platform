@@ -30,7 +30,7 @@ test("todos are added trimmed, listed oldest first, kept across a sleep, and cle
   expect(await app.run(AddTodo, { text: " bread " })).toEqual({ items: ["milk", "bread"] });
   app.sleep();
   expect(await app.run(ListTodos)).toEqual({ items: ["milk", "bread"] });
-  expect(await app.run(ClearTodos)).toEqual({ items: [] });
+  expect(await app.run(ClearTodos, { confirm: false })).toEqual({ items: [] });
   expect(await app.run(ListTodos)).toEqual({ items: [] });
   app.sleep();
 });
@@ -57,7 +57,7 @@ test("a todo is finished by its text, put back, and one that is not there is ref
     items: ["bread", "milk"],
   });
   await app.run(FinishTodo, { text: "bread" });
-  expect(await app.run(ClearTodos)).toEqual({ items: [] });
+  expect(await app.run(ClearTodos, { confirm: false })).toEqual({ items: [] });
   app.sleep();
 });
 
