@@ -132,7 +132,7 @@ inWorkerd("paused, started again and removed; a copied project's is off", async 
   await app.run(ShowWorkbench);
   const kept = on.removeSchedule({ file: "a.ts" });
   await answer(tab, "alice", "Remove the schedule of a.ts?", "cancel");
-  await kept;
+  expect(await kept).toEqual({ cancelled: true });
   expect(await schedule()).toMatchObject({ on: true });
   const gone = on.removeSchedule({ file: "a.ts" });
   await answer(tab, "alice", "Remove the schedule of a.ts?");

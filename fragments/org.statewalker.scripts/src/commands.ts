@@ -443,7 +443,7 @@ export const commands = (): Contribution[] => [
         yes: await ctx.t("schedule.remove.yes", TEXTS["schedule.remove.yes"]),
       }))
     )
-      return {};
+      return { cancelled: true as const };
     const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, undefined));
     if (refused === "not-a-project")
       return fail(RemoveSchedule, "not-found", { project: project.name });

@@ -235,5 +235,6 @@
   "settings.files-branch.description": "Der Branch des Ordners eines Repositorys und sein Stand zum entfernten",
   "delete.title": "Branch {name} löschen?",
   "delete.message": "Commits, die auch andere Branches haben, bleiben.",
-  "delete.ok": "Branch löschen"
+  "delete.ok": "Branch löschen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

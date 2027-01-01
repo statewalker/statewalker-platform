@@ -1452,11 +1452,20 @@ test("files of a draft are accepted in their session, which has their Undo; one 
     { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
   ]);
   await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
-  // a deleted session's draft goes with it, for good: the list asks first, and no Undo is offered
-  await run(Drafted, { thread });
   const { surfaceId: list } = await run(ShowSessions);
   await run(ShowWorkbench);
   await tab.until(() => tab.model(list)?.sessions?.length);
+  // its agent writes while the question stands: that it can't come back is asked anew
+  const asked = () => tab.model(dialogsView("test"))?.dialog as Json;
+  const late = tab.act(list, "delete", { id });
+  await tab.until(() => asked()?.message.includes("You can undo it"));
+  await run(Drafted, { thread });
+  await tab.act(dialogsView("test"), "answer", { id: asked().id, choice: "yes" });
+  await tab.until(() => asked()?.message.includes("can't be brought back"));
+  await tab.act(dialogsView("test"), "answer", { id: asked().id, choice: "cancel" });
+  await late;
+  await tab.until(() => !asked());
+  // a deleted session's draft goes with it, for good: the list asks first, and no Undo is offered
   const ids = async () => (await run(ListSessions)).sessions.map((s: Json) => s.id);
   const answer = async (choice: string) => {
     const deleting = tab.act(list, "delete", { id });

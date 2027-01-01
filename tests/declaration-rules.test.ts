@@ -59,6 +59,19 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     expect(run(command, at({ expose: [] }))).toEqual([]);
   });
 
+  test("names a command of agents that asks, and doesn't say when nobody is there", () => {
+    const rule = "a command that agents may run and that asks says when nobody is there to ask";
+    const confirmed = (..._: unknown[]) => true;
+    const asks = (more: object) => ({
+      commands: [
+        { fragment: "f", value: { id: "f/remove-bed", run: () => confirmed("sure?"), ...more } },
+      ],
+    });
+    expect(run(rule, asks({ expose: ["agent"] }))).toEqual(["f/remove-bed"]);
+    expect(run(rule, asks({ expose: ["agent"], errors: { "nobody-to-ask": {} } }))).toEqual([]);
+    expect(run(rule, asks({}))).toEqual([]);
+  });
+
   test("what is removed", () => {
     const rule = "a command asks before it removes something";
     const removes = (id: string, run: unknown) => ({

@@ -354,6 +354,22 @@ it("RunToolbar: live and paused, its acts run the contract's actions", () => {
   expect(action(run, 1)).toEqual({ name: "continue", context: {} });
 });
 
+it("RunToolbar: Cancel and Terminate ask first", async () => {
+  const { props, run } = clientWith({ context: live, control: { status: "running", held: [] } });
+  render(<RunToolbar {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Terminate" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("It ends at once");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep Running" }));
+  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel Run" }),
+  );
+  expect(action(run)).toEqual({ name: "cancel", context: {} });
+});
+
 it("RunToolbar: a definition starts, paused or not; a finished run is read-only", () => {
   const def = clientWith({ context: { mode: "definition", process: "Steps", live: false } });
   render(<RunToolbar {...def.props} />);

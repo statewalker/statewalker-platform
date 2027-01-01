@@ -59,9 +59,7 @@ export default defineFragment({
     }),
     command(ClearTodos, async (ctx, { finished = false, confirm = true }) => {
       const now = await listed(ctx);
-      const { done = [] } = now;
-      const items = finished ? [] : now.items;
-      const count = items.length + done.length;
+      const count = (finished ? 0 : now.items.length) + (now.done?.length ?? 0);
       if (
         count &&
         confirm &&
@@ -75,14 +73,15 @@ export default defineFragment({
         }))
       )
         return now;
-      const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
-      if (count) {
+      // what was there as it went: a todo may have come while the question stood
+      const { items, done } = await ctx.get(Todos).clear(finished);
+      if (items.length + done.length) {
         const said = finished
           ? await ctx.t("cleared.finished", "Finished todos cleared")
           : await ctx.t("cleared", "Todos cleared");
         await offerUndo(ctx, said, RestoreTodos, { items, done });
       }
-      return cleared;
+      return listed(ctx);
     }),
     command(RestoreTodos, async (ctx, { items, done }) =>
       listed(ctx, await ctx.get(Todos).restore(items, done)),
