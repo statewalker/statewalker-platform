@@ -75,8 +75,8 @@ function hold(by: unknown, unsaved: boolean): void {
   else removeEventListener("beforeunload", leaving);
 }
 
-/** The engine of the Document Viewer, and the one of DOCX Editor. */
-export type EngineId = "extend" | "docx-editor";
+/** The engine of the Document Viewer, the one of DOCX Editor, and the one of PPTX Editor. */
+export type EngineId = "extend" | "docx-editor" | "pptx-editor";
 
 /** The document as an engine holds it, and the file it makes of it. */
 export interface Engine {
