@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { PasskeyError } from "../../src/connection/passkey.js";
 import { SignIn } from "../../src/shell/sign-in.js";
 
 afterEach(cleanup);
@@ -142,4 +143,31 @@ it.each([
   );
   expect(screen.getByText(new RegExp(says))).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+});
+
+it("signs in with a passkey, and says why when it did not", async () => {
+  const passkey = vi.fn(async () => signed);
+  passkey.mockRejectedValueOnce(new PasskeyError("other"));
+  const onSignedIn = vi.fn();
+  render(<SignIn enroll={async () => signed} passkey={passkey} onSignedIn={onSignedIn} />);
+  const button = screen.getByRole("button", { name: "Sign In with a Passkey" });
+  fireEvent.click(button);
+  await screen.findByText(/does not sign anybody in/);
+  fireEvent.click(button);
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+});
+
+it("offers no passkey to who opens an invite, nor where the browser has none", () => {
+  const { rerender } = render(<SignIn enroll={async () => signed} onSignedIn={() => {}} />);
+  expect(screen.queryByRole("button", { name: /Passkey/ })).toBeNull();
+  rerender(
+    <SignIn
+      key="invited"
+      invited={{ name: "alice", invite: "i1" }}
+      enroll={async () => signed}
+      passkey={async () => signed}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: /Passkey/ })).toBeNull();
 });

@@ -12,22 +12,19 @@ export const RUNNING = new Set(["queued", "running"]);
 
 const turnPath = (id: string) => `/v1/turns/${encodeURIComponent(id)}`;
 
-/** What a turn used so far, as the harness totals its requests. It counts the tokens put in the
- * provider's cache nowhere but in the cost: `UNIT_COST` makes the cost their number. */
+/** What a turn used so far, as the harness totals its requests, those that shortened its history
+ * before it included. The tokens read from the provider's cache, and those put there, are counts of
+ * their own. */
 export const useOf = (turn: Item): ModelUse => {
   const u = turn.usage ?? {};
   const cached = Number(u.cached_tokens) || 0;
   return {
-    input: (Number(u.input_tokens) || 0) + cached + Math.round(Number(u.cost) || 0),
+    input: (Number(u.input_tokens) || 0) + cached + (Number(u.cache_write_tokens) || 0),
     output: Number(u.output_tokens) || 0,
     cached,
     requests: Number(u.requests) || 0,
   };
 };
-
-/** The model's prices for the harness, per million tokens: only a token put in the cache costs, one
- * each. No price is known here, and the harness shows none. */
-export const UNIT_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 1_000_000 };
 
 /** Stops a turn that goes on. */
 export const cancelTurn = (server: Pick<HarnessApi, "harness">, token: string, id: string) =>

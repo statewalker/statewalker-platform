@@ -26,6 +26,9 @@ import { KEY_PREFIX } from "./levels.js";
 export const isUserName = (name: unknown): name is string =>
   typeof name === "string" && /^[a-z0-9-]{1,64}$/.test(name);
 
+/** Whether `key` is a public key a person or their device may have. */
+export const isPersonKey = async (key: string): Promise<boolean> => !!(await verifyingKeyOf(key));
+
 /** A person as an access list and a path rule name them: by their public key, whatever name they
  * have on the host. No user or team name has a colon. */
 export const principalOf = (person: string): string => `${KEY_PREFIX}${person}`;
@@ -63,10 +66,10 @@ export function deviceLinkIn(text: string): { name: string; link: string } | und
   return found ? { name: found[1] as string, link: found[2] as string } : undefined;
 }
 
-/** What a device proves its key for: to list the devices of `name`, start a link, remove a device,
- * or approve the one that opened the link. A name and a key have no colon. */
+/** What a device proves its key for: to list what opens `name`, start a link, remove a device,
+ * approve the one that opened the link, or add (`passkeyName`, ./passkey) or remove a passkey. A name and a key have no colon. */
 export const deviceSubject = (
-  ask: "list" | "link" | "remove" | "approve",
+  ask: "list" | "link" | "remove" | "approve" | "add-passkey" | "remove-passkey",
   name: string,
   device = "",
 ): string => `${ask}:${name}:${device}`;

@@ -119,10 +119,18 @@ export const METHODS = {
   profile: {
     edge: [
       "personOf",
+      "person",
       "enroll",
+      "keyOf",
+      "keepKeyOf",
       "spend",
       "devices",
       "removeDevice",
+      "passkeys",
+      "passkey",
+      "addPasskey",
+      "removePasskey",
+      "openWithPasskey",
       "startLink",
       "openLink",
       "linkState",
