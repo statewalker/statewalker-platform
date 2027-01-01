@@ -205,7 +205,7 @@ select ';' as mark, 7 as seven -- the last`;
   const tabs = screen.getAllByRole("tab");
   expect(tabs.map((t) => t.textContent)).toEqual([
     "1select max(amount) as most from cities",
-    "2select towns from cities",
+    "It failed 2select towns from cities",
     "3select ';' as mark, 7 as seven",
   ]);
   expect(cells()).toEqual(["20"]);

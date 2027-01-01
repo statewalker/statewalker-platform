@@ -55,12 +55,10 @@ export function Answers(p: {
           onClick={() => p.choose(i)}
         >
           {problem === undefined ? null : (
-            <Icon
-              name="circle-alert"
-              plain
-              className="shrink-0 text-destructive"
-              aria-label={say("answer.failed")}
-            />
+            <>
+              <Icon name="circle-x" plain className="text-destructive" />
+              <span className="sr-only">{say("answer.failed")} </span>
+            </>
           )}
           <span className="tabular-nums">{i + 1}</span>
           <span className="truncate font-mono">{sql.slice(0, 80).replace(/\s+/g, " ")}</span>
