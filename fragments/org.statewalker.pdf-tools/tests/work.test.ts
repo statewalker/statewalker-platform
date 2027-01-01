@@ -103,7 +103,7 @@ test("arranged: kept, reordered, repeated and turned; what is left out is gone",
 });
 
 test("what pages share goes only where it is used", async () => {
-  const shared = await pdf("A", 3, (d, pages) => {
+  const shared = await pdf("A", 5, (d, pages) => {
     const { context } = d;
     const stream = (data: string, dict = {}) => context.register(context.stream(data, dict));
     const picture = (data: string) =>
@@ -121,14 +121,17 @@ test("what pages share goes only where it is used", async () => {
       context.obj({
         XObject: {
           ...pictures,
+          "\u009b": pictures.P2,
           F1: form("/P1 Do"),
           F2: form("/P2 Do", { Resources: { XObject: pictures } }),
         },
         Font: { T3: { Type: "Font", Subtype: "Type3", CharProcs: { a: letter } } },
+        ExtGState: { G1: { SMask: { S: "Alpha", G: form("/P1 Do") } } },
         ColorSpace: { DefaultRGB: name("DeviceRGB"), Other: name("DeviceGray") },
       }),
     );
-    const contents = ["/F1 Do", "/F#32 Do", "BT /T3 9 Tf (a) Tj ET"];
+    // by a form, by one with a list of its own, by a letter, by a mask, by a name that is no ASCII
+    const contents = ["/F1 Do", "/F#32 Do", "BT /T3 9 Tf (a) Tj ET", "/G1 gs", "/\u009b Do"];
     pages.forEach(({ node }, i) => {
       node.delete(name("Resources"));
       node.set(
@@ -147,7 +150,7 @@ test("what pages share goes only where it is used", async () => {
       return all.match(/PICTURE-\d/g);
     }),
   );
-  expect(held).toEqual([["PICTURE-1"], ["PICTURE-2"], ["PICTURE-3"]]);
+  expect(held).toEqual([1, 2, 3, 1, 2].map((n) => [`PICTURE-${n}`]));
   // nothing is looked for when no page is left out
   const { one } = await does({ do: "arrange", turn: 90 }, [shared]);
   expect((await inside(one)).match(/PICTURE-\d/g)).toHaveLength(3);

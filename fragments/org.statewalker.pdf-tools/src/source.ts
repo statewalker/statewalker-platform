@@ -235,8 +235,14 @@ export class Source {
   }
 }
 
-const decoder = new TextDecoder("latin1");
-const latin = (bytes: Uint8Array) => decoder.decode(bytes);
+/** A letter for each byte, as pdf-lib reads names (`TextDecoder` has no such encoding: what it calls
+ * latin1 is another). */
+function latin(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return text;
+}
 
 /** A name or a text, as one key; undefined for anything else. */
 export const textOf = (object: PDFObject | undefined): string | undefined =>

@@ -205,14 +205,18 @@ export class Copy {
         const key = name(word);
         if (used.has(key)) continue;
         used.add(key);
-        for (const kind of ["XObject", "Pattern", "Font"]) {
-          const value = kinds.get(name(kind))?.get(key);
-          const its = value && this.#from.context.lookup(value);
-          const dict = its instanceof PDFRawStream ? its.dict : its;
-          if (!value || !(dict instanceof PDFDict) || dict.has(name("Resources"))) continue;
-          if (kind === "Font")
-            waiting.push(...(this.#from.dict(dict.get(name("CharProcs")))?.values() ?? []));
-          else if (dict.get(name("Subtype")) !== name("Image")) waiting.push(value);
+        const has = (kind: string) => kinds.get(name(kind))?.get(key);
+        const state = this.#from.dict(has("ExtGState"));
+        const mask = this.#from.dict(state?.get(name("SMask")))?.get(name("G"));
+        for (const drawn of [has("XObject"), has("Pattern"), mask]) {
+          const its = drawn && this.#from.context.lookup(drawn);
+          if (its instanceof PDFRawStream && its.dict.get(name("Subtype")) !== name("Image"))
+            waiting.push(its);
+        }
+        for (const each of [has("Font"), this.#from.list(state?.get(name("Font")))[0]]) {
+          const font = this.#from.dict(each);
+          if (font && !font.has(name("Resources")))
+            waiting.push(...(this.#from.dict(font.get(name("CharProcs")))?.values() ?? []));
         }
       }
     }
