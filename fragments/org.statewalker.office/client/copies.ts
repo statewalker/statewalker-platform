@@ -63,6 +63,14 @@ export class Copies {
     this.#tell();
   }
 
+  /** The edits did not get away from `copy`. */
+  keep(uri: string, copy: Copy): void {
+    const of = this.#all.get(uri);
+    if (!of?.copies.has(copy)) return;
+    of.writer = copy;
+    this.#tell();
+  }
+
   /** The edits go on in `to`. */
   give(uri: string, to: Copy): void {
     const of = this.#all.get(uri);

@@ -29,6 +29,7 @@ import {
 import {
   Asked,
   contextMenu,
+  isRefused,
   LinkDialog,
   NotSaved,
   PictureField,
@@ -150,7 +151,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   });
 
   const editing = useEditing(editor, file, t, useShown(scroller));
-  const { opened, editable } = editing;
+  const { opened, editable, onImported } = editing;
   const fixed = useFixedParagraph(t);
   const picture = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
@@ -168,6 +169,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       if (!live) return;
       try {
         await importDocxFile(new File([opened.bytes], file.name));
+        onImported(opened);
         if (live) setState("shown");
       } catch {
         if (live) setState("failed");
@@ -176,9 +178,8 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     return () => {
       live = false;
     };
-  }, [opened, file.name, importDocxFile]);
-  // the engine reports a file it cannot read by its status, not by a rejection
-  const refused = /^(Failed to load|Only \.)/.test(editor.status);
+  }, [opened, file.name, importDocxFile, onImported]);
+  const refused = isRefused(editor);
 
   useEffect(() => setDocumentTheme(dark ? "dark" : "light"), [dark, setDocumentTheme]);
 
