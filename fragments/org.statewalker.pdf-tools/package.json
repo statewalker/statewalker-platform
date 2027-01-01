@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.pdf-tools`: merges PDF files, splits one, and keeps, reorders, leaves out or turns its pages, always as a new file, on every host.",
+  "description": "The fragment `org.statewalker.pdf-tools`: merges PDF files, splits one, keeps, reorders, leaves out or turns its pages, makes it smaller, and makes PDFs of pictures and pictures of pages, always as a new file, on every host.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -61,11 +61,14 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "catalog:",
+    "@embedpdf/pdfium": "catalog:",
+    "@jsquash/jpeg": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^",
+    "fast-png": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",

@@ -159,6 +159,9 @@ catalogs:
     '@jridgewell/trace-mapping':
       specifier: ^0.3.31
       version: 0.3.31
+    '@jsquash/jpeg':
+      specifier: 2.1.0
+      version: 2.1.0
     '@lezer/highlight':
       specifier: ^1.2.5
       version: 1.2.5
@@ -4683,6 +4686,12 @@ importers:
       '@cantoo/pdf-lib':
         specifier: 'catalog:'
         version: 2.11.1(html-entities@2.6.3)
+      '@embedpdf/pdfium':
+        specifier: 'catalog:'
+        version: 2.15.1
+      '@jsquash/jpeg':
+        specifier: 'catalog:'
+        version: 2.1.0
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -4698,6 +4707,9 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      fast-png:
+        specifier: 'catalog:'
+        version: 8.0.0
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -8678,6 +8690,10 @@ packages:
 
   '@jspm/core@2.1.0':
     resolution: {integrity: sha512-3sRl+pkyFY/kLmHl0cgHiFp2xEqErA8N3ECjMs7serSUBmoJ70lBa0PG5t0IM6WJgdZNyyI0R8YFfi5wM8+mzg==}
+
+  '@jsquash/jpeg@2.1.0':
+    resolution: {integrity: sha512-2ItDglA5j5ASm00U4X3DP4BYk3EMUWpjGAE2XRQDDd3knqQRk6EQBCFzE59RvhT7avwxcm+/voa3oFvA7ai32g==}
+    engines: {node: '>=20'}
 
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
@@ -16189,6 +16205,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   '@jspm/core@2.1.0': {}
+
+  '@jsquash/jpeg@2.1.0': {}
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 

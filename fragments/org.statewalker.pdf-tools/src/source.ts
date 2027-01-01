@@ -19,6 +19,7 @@ import {
 import { name } from "./copy.js";
 import { Refused } from "./job.js";
 import { type Limits, UNPACKED } from "./limits.js";
+import { unfiltered } from "./pixels.js";
 
 /** The most entries of a tree of names or bookmarks looked at, and how deep. */
 const ENTRIES = 50_000;
@@ -94,6 +95,9 @@ export class Source {
     }
   }
 
+  get document(): PDFDocument {
+    return this.#document;
+  }
   get catalog(): PDFDict {
     return this.#document.catalog;
   }
@@ -223,6 +227,41 @@ export class Source {
       return latin(decodePDFRawStream(stream).decode());
     } catch {
       if (burst) throw new Refused("too-large");
+      return undefined;
+    } finally {
+      unpacked = before;
+    }
+  }
+
+  /** How a stream is packed, the outermost first. */
+  filtersOf(dict: PDFDict): string[] {
+    const its = this.context.lookup(dict.get(name("Filter")));
+    return (its instanceof PDFArray ? its.asArray() : [its]).flatMap(
+      (f) => textOf(this.context.lookup(f)) ?? [],
+    );
+  }
+
+  /** What a stream of rows holds, each of so many bytes, `pixel` of them for one; undefined when it
+   * can't be read, or is too much. */
+  bytesOf(stream: PDFRawStream, row: number, pixel: number): Uint8Array | undefined {
+    if (!this.filtersOf(stream.dict).length) return stream.contents;
+    const how = this.dict(this.list(stream.dict.get(name("DecodeParms")))[0]);
+    const said = (key: string, or: number) => {
+      const its = this.context.lookup(
+        (how ?? this.dict(stream.dict.get(name("DecodeParms"))))?.get(name(key)),
+      );
+      return its instanceof PDFNumber ? its.asNumber() : or;
+    };
+    const filtered = said("Predictor", 1);
+    if (filtered > 1)
+      if (filtered < 10 || said("Columns", 1) * pixel !== row || said("Colors", 1) !== pixel)
+        return undefined;
+    const before = unpacked;
+    try {
+      const bytes = decodePDFRawStream(stream).decode();
+      return filtered > 1 ? unfiltered(bytes, row, pixel) : bytes;
+    } catch {
+      burst = false;
       return undefined;
     } finally {
       unpacked = before;

@@ -7,10 +7,11 @@ import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { ID } from "./api.js";
-import { commands } from "./commands.js";
 import { fileActions } from "./file-actions.js";
 import { answer } from "./files.js";
 import { toolsHelp } from "./help.js";
+import { pageCommands } from "./page-commands.js";
+import { pictureCommands } from "./picture-commands.js";
 import type { server } from "./server.js";
 import { PdfWork, type PdfWorkApi } from "./tokens.js";
 
@@ -18,11 +19,12 @@ export default defineFragment({
   id: ID,
   title: "PDF Tools",
   requires: [FileContent, L10n, Workbench],
-  bindings: { loader: true },
+  bindings: { loader: true, shipped: true },
   // its server part asks for ranges of the files, and gives back what was made
   answer,
   contributes: [
-    ...commands(),
+    ...pageCommands(),
+    ...pictureCommands(),
     fileActions(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => toolsHelp }) }),
     // its server part, as the runtime: what it is lent was read as the caller

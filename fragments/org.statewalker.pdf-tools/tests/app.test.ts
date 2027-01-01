@@ -1,59 +1,13 @@
 // The commands on the fragment's test application, with the Worker its server part loads: what is
 // made and where, what is asked of the person, who may do it, and what is refused.
 
-import "@statewalker/core.host.node/backends";
 import { Subscriber } from "@statewalker/core.host/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
-import filesRuntime from "@statewalker/system.files";
-import { FileActionsFor, ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { server as filesServer } from "@statewalker/system.files/server";
-import l10n from "@statewalker/system.l10n";
-import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
-import workbench from "@statewalker/system.workbench";
+import { FileActionsFor } from "@statewalker/system.files/api";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import tools from "../src/index.js";
-import texts from "../src/l10n/index.js";
-import { server } from "../src/server.js";
+import { AT, application, IN_WORKERD } from "./application.js";
 import { pdf, seen, textsOf } from "./pdfs.js";
-
-const IN_WORKERD = navigator.userAgent === "Cloudflare-Workers";
-const AT = "resource://notes/papers";
-
-async function application({ loads = true, locale = "" } = {}) {
-  // inside workerd the host has a Worker Loader of its own
-  const { loader, running } = IN_WORKERD
-    ? { loader: undefined, running: new Set() }
-    : (await import("./loader.js")).threads();
-  const app = await testApplication(
-    [l10n, workbench, withServer(filesRuntime, filesServer), withServer(tools, server), texts],
-    {
-      owner: "alice",
-      ...(loads && loader ? { bindings: { loader } } : {}),
-      ...(locale ? { settings: { [LOCALE_SETTING]: locale } } : {}),
-    },
-  );
-  const write = (name: string, bytes: Uint8Array) =>
-    app.run(WriteFile, {
-      uri: `${AT}/${name}`,
-      base64: Buffer.from(bytes).toString("base64"),
-    });
-  const read = async (uri: string) => {
-    const { base64 = "" } = (await app.run(ReadFile, { uri, encoding: "base64" })) as {
-      base64?: string;
-    };
-    return new Uint8Array(Buffer.from(base64, "base64"));
-  };
-  const names = async (uri = AT) =>
-    ((await app.run(ListFiles, { uri })) as { entries: { name: string }[] }).entries
-      .map(({ name }) => name)
-      .sort();
-  await write("a.pdf", await pdf("A", 2));
-  await write("b.pdf", await pdf("B", 3));
-  return { app, run: commandsOf(app, api), write, read, names, running };
-}
 
 test("merged beside the first, under a name nothing has; the sources stay as they are", async () => {
   const { run, read, names, running } = await application();
@@ -167,10 +121,15 @@ test("only who may read the files and write in the folder", async () => {
       .map((a) => a.title);
   expect(await offered("bob", files)).toEqual([]);
   expect(await offered("alice", files)).toEqual(["Merge PDFs…"]);
-  expect(await offered("alice", [files[0] as string])).toEqual(["Arrange Pages…", "Split…"]);
+  expect(await offered("alice", [files[0] as string])).toEqual([
+    "Arrange Pages…",
+    "Split…",
+    "Compress…",
+    "Pages to Pictures…",
+  ]);
   expect(await offered("alice", [AT])).toEqual([]);
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
-  for (const local of ["merge", "split", "arrange"])
+  for (const local of ["merge", "split", "arrange", "compress", "from-pictures", "to-pictures"])
     expect(
       tools.some((t) => t.includes("pdf-tools") && t.endsWith(local)),
       local,

@@ -2,13 +2,21 @@
 // run them here.
 
 import { Build } from "./build.js";
+import { compress, saved } from "./compress.js";
 import { type Piece, Refused, type Task } from "./job.js";
+import { type Codec, type Jpeg, jpegOf } from "./jpeg.js";
 import type { Limits } from "./limits.js";
 import { pagesIn, rangesOf, written } from "./page-list.js";
+import { Album } from "./pictures.js";
 import { Source } from "./source.js";
 
 /** A file made, whole. */
 export type Made = Omit<Piece, "last"> & { bytes: Uint8Array };
+
+/** Compiled WebAssembly, for what needs it. */
+export type Tools = { codec?: Codec };
+/** A result is given when it is at least this much smaller. */
+const WORTH = 0.97;
 
 /** Does the task with `files` PDFs, each read when it is its turn; gives each file it makes to
  * `take`. Answers the pages of the first. Throws `Refused`. */
@@ -18,10 +26,20 @@ export async function work(
   read: (file: number) => Promise<Uint8Array>,
   limits: Limits,
   take: (made: Made) => Promise<void>,
+  tools: Tools = {},
 ): Promise<number> {
   let made = 0;
+  /** The bytes of the file opened last. */
+  let before = 0;
+  let codec: Promise<Jpeg> | undefined;
+  const jpeg = () => {
+    if (!tools.codec) throw new Error("No codec was given");
+    codec ??= jpegOf(tools.codec);
+    return codec;
+  };
   const open = async (file: number) => {
     const bytes = await read(file);
+    before = bytes.length;
     try {
       return await Source.open(bytes, limits);
     } catch (e) {
@@ -61,9 +79,37 @@ export async function work(
     return count;
   }
 
+  if (task.do === "bind") {
+    const album = await Album.start();
+    for (let file = 0; file < files; file++)
+      try {
+        await album.add(await read(file), task.paper);
+      } catch (e) {
+        if (e instanceof Refused) e.file = file;
+        throw e;
+      }
+    const bytes = await saved(album.document);
+    if (bytes.length > limits.made) throw new Refused("too-large");
+    await take({ part: 0, pages: files > 1 ? `1-${files}` : "1", count: files, bytes });
+    return files;
+  }
+  if (task.do === "draw") throw new Error("Pages are drawn by another Worker");
+
   const source = await open(0);
   const count = source.pages.length;
   if (task.do === "count") return count;
+
+  if (task.do === "compress") {
+    const bytes = await compress(source, task.level, jpeg);
+    if (bytes.length > before * WORTH) throw new Refused("no-gain");
+    await take({
+      part: 0,
+      pages: written(Array.from({ length: count }, (_, i) => i + 1)),
+      count,
+      bytes,
+    });
+    return count;
+  }
 
   if (task.do === "split") {
     const { every = 1, ranges } = task;

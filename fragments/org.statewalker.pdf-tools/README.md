@@ -1,6 +1,6 @@
 # @statewalker/fragment.pdf-tools
 
-Makes new PDF files of the ones in a project: merges several into one, splits one into several, and keeps, reorders, leaves out or turns pages. People start each tool from the menu of a PDF in the explorer, and an assistant or an MCP client calls it as a command. The PDFs it is given always stay as they are.
+Makes new PDF files of the ones in a project: merges several into one, splits one into several, keeps, reorders, leaves out or turns pages, and makes a PDF smaller. It makes a PDF of pictures, and pictures of its pages. People start each tool from the menu of a file in the explorer, and an assistant or an MCP client calls it as a command. The files it is given always stay as they are.
 
 ## Provides
 
@@ -12,6 +12,9 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 | `merge` | Merge PDFs… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `one-file` |
 | `split` | Split a PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `bad-pages`, `no-page` |
 | `arrange` | Arrange Pages of a PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `bad-pages`, `no-page`, `nothing-left`, `nothing-asked` |
+| `compress` | Compress a PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-gain` |
+| `from-pictures` | Pictures to PDF… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `not-found`, `not-a-folder`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-pictures`, `bad-picture` |
+| `to-pictures` | Pages to Pictures… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `bad-pages`, `no-page` |
 
 **Adapters and resource views**
 
@@ -24,7 +27,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 **Halves**
 
 - Server part (its fragment instance): `run`.
-- Host bindings (its server part's context): `ctx.loader`.
+- Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`.
 
 **Requires**
 
@@ -36,9 +39,12 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 - `merge` (`{ files?, name?, folder?, choose? }`) joins 2 to 50 PDFs in the order given. Each file gets a bookmark with its name, over the bookmarks it had.
 - `split` (`{ file?, every?, ranges?, folder?, choose? }`) makes a folder with a file for each page, for every so many pages (`every`), or for each range (`ranges`).
 - `arrange` (`{ file?, pages?, remove?, turn?, turned?, name?, folder?, choose? }`) makes one new PDF: `pages` are kept in the order written, `remove` are left out, and `turned` (all when absent) are turned by 90, 180 or 270 degrees to the right.
+- `compress` (`{ file?, level?, name?, folder?, choose? }`) makes a smaller copy and answers its bytes and those of the source. `level` is `small`, `medium` (when absent) or `high`. When less than 3% would be gained it makes nothing and answers `no-gain`.
+- `from-pictures` (`{ files?, paper?, name?, folder?, choose? }`) makes a PDF of 1 to 50 PNG and JPEG pictures, one a page, on `a4` (when absent), `letter`, or pages as large as each picture.
+- `to-pictures` (`{ file?, pages?, format?, dots?, folder?, choose? }`) draws pages as `png` (when absent) or `jpeg`, at 36 to 600 dots an inch (150 when absent), in a new folder.
 - The new files go beside the PDF, or to `folder`, under a name that nothing has: "contract, merged.pdf", then "contract, merged 2.pdf". No file is ever replaced. When a call fails, what it had written is removed.
 - Pages are written as `3, 1-2, 8-`: page 3, then 1 and 2, then 8 to the last. `9-1` goes backwards, and a page may be there twice.
-- Without files, a command takes the PDFs selected in the explorer. With `choose`, as the menus call it, the person chooses in a dialog first, and is asked again when what they wrote can't be done.
+- Without files, a command takes the PDFs, or the pictures, selected in the explorer. With `choose`, as the menus call it, the person chooses in a dialog first, and is asked again when what they wrote can't be done.
 
 **What goes along with a page**
 
@@ -50,29 +56,48 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 - A page that is left out is not in the file, not even unseen: neither its text nor the values of its fields.
 - A document's attachments, scripts, page labels and the tags for screen readers are not copied. A digital signature does not hold for the new file.
 
+**What makes a PDF smaller**
+
+- Its pictures get no more pixels than its largest page shows at 110, 150 or 220 dots an inch, and are written as JPEG. One that was JPEG is replaced when that saves 15%; one that had lost nothing, when that saves half, so that drawings with sharp lines stay sharp.
+- A picture stays as it is when JPEG can't surely keep it: in CMYK, with a palette, in black and white only, with colours that are left out or read in another way, packed in a rarer way, smaller than 10 KB, or over 30 million pixels. What is see-through stays so.
+- What nothing in the PDF leads to, what the program that made it kept for itself, and its small pictures of the pages are left out. Everything else, such as text, links, forms, attachments and the tags for screen readers, stays. A digital signature does not hold for the copy.
+
+**Pictures**
+
+- A JPEG goes into a PDF as it is, and stands as the camera held it (its EXIF turn). A PNG goes in whole, with what is see-through in it.
+- Pages are drawn by PDFium, as the PDF viewer draws them. A very large page gets fewer dots, 30 million pixels at most.
+
 **What is refused**
 
 - `protected`: a PDF that is encrypted, also one that opens without a password but limits what may be done with it.
-- `damaged`: a file that is no PDF, or one that was cut off.
+- `damaged`: a file that is no PDF, or one that was cut off. `bad-picture`: one that is no PNG or JPEG.
 - `too-large`: more than 100 MB of files, 10,000 pages, 500 files made, 300 MB made, or a file that takes too long.
 - A caller who may not read a file, or may not write in the folder.
 
 **How a PDF is opened**
 
-- A PDF is not trusted. It is opened in a Worker that the host loads for the call, with no binding and no network, and that is ended afterwards. It is given the bytes of the files and gives back the new ones. A file that makes it run without end, or out of memory, ends that Worker and not the application.
+- Neither a PDF nor a picture is trusted. It is opened in a Worker that the host loads for the call, with no binding and no network, and that is ended afterwards. It is given the bytes of the files and gives back the new ones. A file that makes it run without end, or out of memory, ends that Worker and not the application.
 - One call works at a time in a process; up to eight others wait for a minute, then are told that it is `busy`.
 
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, the explorer's menu and selection), `@statewalker/system.workbench` (the dialogs, the notices, the help) and `@statewalker/system.l10n`.
 - `@statewalker/fragment.ocr/ranges`, which lends files to a Worker by ranges.
-- `@cantoo/pdf-lib`, which reads and writes PDFs. It runs in the Worker alone.
+- `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, and PDFium (`@embedpdf/pdfium`), which draws pages. They run in the Worker alone.
+- PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures` answers `not-on-this-host`, and the rest works.
 - A host with a Worker Loader: workerd, CellB on Node, Bun and in the browser, or Cloudflare. Elsewhere the commands answer `not-on-this-host`.
 
 ## Use
 
 ```ts
-import { ArrangePages, MergePdfs, SplitPdf } from "@statewalker/fragment.pdf-tools/api";
+import {
+  ArrangePages,
+  CompressPdf,
+  MergePdfs,
+  PagesToPictures,
+  PicturesToPdf,
+  SplitPdf,
+} from "@statewalker/fragment.pdf-tools/api";
 
 const { uri } = await ctx.command(MergePdfs)({
   files: ["resource://notes/contract.pdf", "resource://notes/annex.pdf"],
@@ -81,6 +106,9 @@ const { uri } = await ctx.command(MergePdfs)({
 await ctx.command(ArrangePages)({ file: uri, pages: "12, 1-11", remove: "4" });
 await ctx.command(SplitPdf)({ file: uri, ranges: "1-3, 4-" });
 // { folder: "resource://notes/contract, merged, split", files: [{ uri, pages: 3 }, …] }
+const { before, after } = await ctx.command(CompressPdf)({ file: uri, level: "small" });
+await ctx.command(PicturesToPdf)({ files: ["resource://notes/receipt.jpg"] });
+await ctx.command(PagesToPictures)({ file: uri, pages: "1", dots: 300 });
 ```
 
 An application includes it by listing `org.statewalker.pdf-tools` in its `Application.fragments`.
@@ -88,9 +116,10 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 ## Test
 
 - `tests/work.test.ts`: what the tools make, as another reader (PDF.js) sees it: pages, sizes, turns, links, bookmarks, forms and layers; that what was left out is in no stream of the file; damaged, protected and hostile PDFs. It runs on Node and inside workerd.
+- `tests/pictures.test.ts`: compressed PDFs, pictures made a PDF and turned, pages drawn.
 - `tests/app.test.ts`: the commands on a test application, with the Worker they load: names, folders, two calls at once, the dialogs, the explorer's menu, and who may do what.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`: the contract stands alone, and every text is translated.
-- The kitchen sink's scenario merges, arranges and splits a PDF on its hosts.
+- The kitchen sink's scenario merges, arranges and splits a PDF, draws it, and makes a smaller PDF of the pictures, on its hosts.
 
 ## Layer
 

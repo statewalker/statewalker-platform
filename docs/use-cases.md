@@ -115,8 +115,9 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 4. Find the text of a scanned page or of a photo of a letter.
 5. Open a file that nothing here can show: a `.zip`, a drawing in `.dwg`.
 6. Join two PDFs into one, and make another without its first page.
+7. Make a PDF of two photos, and a smaller copy of it for an email.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 are new files, and the ones they were made of are as before.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 and 7 are new files, and the ones they were made of are as before.
 Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)

@@ -6,6 +6,16 @@ import type { Limits } from "./limits.js";
 /** The turns of a page, in degrees to the right. */
 export const TURNS = [90, 180, 270] as const;
 
+/** How small a PDF is made. */
+export const LEVELS = ["small", "medium", "high"] as const;
+export type Level = (typeof LEVELS)[number];
+/** The pages that pictures go on: each of its picture's size, or of a paper's. */
+export const PAPERS = ["a4", "letter", "picture"] as const;
+export type Paper = (typeof PAPERS)[number];
+/** What pages are drawn as. */
+export const PICTURES = ["png", "jpeg"] as const;
+export type Picture = (typeof PICTURES)[number];
+
 export type Task =
   | { do: "count" }
   /** `names`: how the bookmark of each file is called. */
@@ -13,7 +23,11 @@ export type Task =
   /** Each so many pages, or each range, a file. */
   | { do: "split"; every?: number; ranges?: string }
   /** The pages to keep, in their new order; those to leave out; those to turn, all when absent. */
-  | { do: "arrange"; pages?: string; remove?: string; turn?: number; turned?: string };
+  | { do: "arrange"; pages?: string; remove?: string; turn?: number; turned?: string }
+  | { do: "compress"; level: Level }
+  /** The files are pictures. */
+  | { do: "bind"; paper: Paper }
+  | { do: "draw"; pages?: string; dots: number; format: Picture };
 
 export interface Job {
   sizes: number[];
@@ -25,10 +39,13 @@ export interface Job {
 export type Reason =
   | "protected"
   | "damaged"
+  | "bad-picture"
   | "too-large"
   | "no-page"
   | "bad-pages"
   | "nothing-left"
+  /** It is as small as it gets. */
+  | "no-gain"
   /** Its storage, or the host, gave up. */
   | "busy"
   | "not-on-this-host";

@@ -1,12 +1,14 @@
 // The fragment's server part, the package's `./server` entry: has a Worker of its own work on the
-// PDFs of one call, which the host's Worker Loader loads (`bindings: { loader: true }`). The
+// files of one call, which the host's Worker Loader loads (`bindings: { loader: true }`). The
 // library can't be interrupted, so a PDF made to keep it busy is stopped with its Worker, and the
 // host goes on.
 
 import { defineServer, type ServerContext, type ServerOf } from "@statewalker/core.sdk";
 import { converse, type LentFile, StorageFailed, within } from "@statewalker/fragment.ocr/ranges";
 
-import workerSource, { id } from "./generated/worker.js";
+import { decoder, encoder } from "./generated/codec.js";
+import drawerSource, { id as drawerId } from "./generated/drawer.js";
+import workerSource, { id as workerId } from "./generated/worker.js";
 
 import type { Head, Job, Refusal } from "./job.js";
 import { NOT_WRITTEN, type PdfWorkApi, TAKE } from "./tokens.js";
@@ -20,22 +22,34 @@ type Loaded = ReturnType<NonNullable<ServerContext["loader"]>["get"]> & {
 
 const refused = (reason: Refusal["reason"]): { refused: Refusal } => ({ refused: { reason } });
 
+const wasm = (base64: string) => ({
+  wasm: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+});
+
 const methods = {
-  async run({ loader, ask }: ServerContext, file: LentFile, job: Job) {
+  async run({ loader, shipped, ask }: ServerContext, file: LentFile, job: Job) {
     const { limits } = job;
     if (!loader) return refused("not-on-this-host");
+    const draws = job.task.do === "draw";
+    const pdfium = draws ? await shipped?.read("pdfium.wasm") : undefined;
+    if (draws && !pdfium) return refused("not-on-this-host");
     if (file.size > limits.size) return refused("too-large");
     const time = Math.min(limits.longest, limits.time + (limits.perMB * file.size) / 1024 ** 2);
     const turn = 2 * limits.longest;
     const answer = await inTurn(turn, async () => {
       // one at a time, so under one name: workerd ends none, and keeps each name in memory
       const worker = loader.get(
-        id,
+        draws ? drawerId : workerId,
         () =>
           ({
             compatibilityDate: "2026-02-24",
             mainModule: "worker.js",
-            modules: { "worker.js": workerSource },
+            modules: {
+              "worker.js": draws ? drawerSource : workerSource,
+              "jpeg-decoder.wasm": wasm(decoder),
+              "jpeg-encoder.wasm": wasm(encoder),
+              ...(pdfium ? { "pdfium.wasm": { wasm: pdfium } } : {}),
+            },
             globalOutbound: null,
             limits: { cpuMs: time },
           }) as never,

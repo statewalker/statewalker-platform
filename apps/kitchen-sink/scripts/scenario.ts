@@ -73,7 +73,9 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
     (await run("org.statewalker.doc-versions/versions", { uri: OFFER })).versions.length;
   same("the offer changed in place has two versions", await versions(), 2);
 
-  console.log("\nPDF tools: two PDFs joined, pages taken out, the sources as they were");
+  console.log(
+    "\nPDF tools: two PDFs joined, pages taken out, drawn and made smaller, the sources as they were",
+  );
   const manual = `${NOTES}/documents/stove-manual.pdf`;
   const size = async () => (await run("system.files/stat", { uri: manual })).size;
   const before = await size();
@@ -88,6 +90,11 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   if (!markdown.toLowerCase().includes("stove")) throw new Error(`It is read as: ${markdown}`);
   const parts = await run("org.statewalker.pdf-tools/split", { file: half.uri });
   same("split by page", parts.files.length, half.pages);
+  const drawn = await run("org.statewalker.pdf-tools/to-pictures", { file: half.uri });
+  same("a picture of each page", drawn.files.length, half.pages);
+  const album = await run("org.statewalker.pdf-tools/from-pictures", { files: drawn.files });
+  const less = await run("org.statewalker.pdf-tools/compress", { file: album.uri, level: "small" });
+  same("the pictures are a PDF, made smaller", less.after < less.before, true);
   same("the manual is as it was", await size(), before);
 
   console.log("\nA project: tested, built, committed");

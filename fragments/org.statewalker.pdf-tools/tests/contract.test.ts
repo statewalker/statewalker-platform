@@ -14,7 +14,9 @@ test("its commands are under its id, in a contract that stands alone", () => {
   expect(api.ID).toBe("org.statewalker.pdf-tools");
   expect(runtimeHalf.id).toBe(api.ID);
   expect(tokens.map(({ id }) => id).sort()).toEqual(
-    ["arrange", "merge", "split"].map((local) => `${api.ID}/${local}`),
+    ["arrange", "compress", "from-pictures", "merge", "split", "to-pictures"].map(
+      (local) => `${api.ID}/${local}`,
+    ),
   );
   expect(contractProblems(api)).toEqual([]);
 });

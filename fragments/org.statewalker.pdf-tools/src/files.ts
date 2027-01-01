@@ -48,7 +48,7 @@ function cut(text: string, bytes: number): string {
   return its.trim();
 }
 
-/** The PDFs at `uris`, which the caller may read. */
+/** The PDFs, or pictures, at `uris`, which the caller may read. */
 export async function pdfsAt(ctx: Ctx, uris: readonly string[]): Promise<Pdf[]> {
   const found: Pdf[] = [];
   for (const uri of uris) {
@@ -59,7 +59,7 @@ export async function pdfsAt(ctx: Ctx, uris: readonly string[]): Promise<Pdf[]> 
     const stats = await content.files.stats(content.path);
     const size = stats?.kind === "file" ? stats.size : 0;
     const name = nameOf(uri);
-    const stem = name.replace(/\.pdf$/i, "");
+    const stem = name.replace(/\.(pdf|png|jpe?g)$/i, "");
     found.push({ uri, size, name, stem, short: cut(stem, 160), content });
   }
   return found;
@@ -143,7 +143,7 @@ export async function run(
   ctx: Ctx,
   pdfs: readonly Pdf[],
   task: Task,
-  place?: (piece: Piece, write: (uri: string) => Promise<void>) => Promise<unknown>,
+  place?: (piece: Piece, write: (uri: string) => Promise<void>, size: number) => Promise<unknown>,
   limits: Limits = LIMITS,
 ): Promise<number> {
   const size = pdfs.reduce((sum, pdf) => sum + pdf.size, 0);
@@ -157,11 +157,15 @@ export async function run(
     const whole = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
     parts = [];
     try {
-      await place(piece, async (uri) => {
-        const content = ctx.workspace.resource(uri).require(FileContent);
-        made.push(content);
-        await content.write(whole);
-      });
+      await place(
+        piece,
+        async (uri) => {
+          const content = ctx.workspace.resource(uri).require(FileContent);
+          made.push(content);
+          await content.write(whole);
+        },
+        whole.length,
+      );
     } catch (e) {
       throw new Error(`${NOT_WRITTEN}: ${String((e as Error)?.message ?? e)}`);
     }
@@ -188,7 +192,7 @@ const tooLarge = ({ size, pages, parts }: Limits) =>
 
 function refusing({ reason, file, data }: Refusal, pdfs: readonly Pdf[], limits: Limits) {
   if (reason === "too-large") return tooLarge(limits);
-  if (reason === "protected" || reason === "damaged")
+  if (reason === "protected" || reason === "damaged" || reason === "bad-picture")
     return new Refusing(reason, { file: pdfs[file ?? 0]?.name ?? "" });
   return new Refusing(reason, data ?? {});
 }

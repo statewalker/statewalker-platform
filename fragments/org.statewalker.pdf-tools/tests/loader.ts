@@ -6,7 +6,10 @@ import { Worker } from "node:worker_threads";
 // calls the entrypoint's method; the functions it is given are called back on the server's side
 const RUN = `
 const { parentPort, workerData } = require("node:worker_threads");
-const module = import("data:text/javascript;base64," + Buffer.from(workerData).toString("base64"));
+globalThis.__wasm = workerData.wasm;
+// a Worker compiles no WebAssembly from bytes
+WebAssembly.compile = async () => { throw new Error("no compiling from bytes"); };
+const module = import("data:text/javascript;base64," + Buffer.from(workerData.source).toString("base64"));
 const calls = new Map();
 const back = (name) => (...args) => new Promise((resolve, reject) => {
   const id = calls.size;
@@ -23,7 +26,7 @@ parentPort.on("message", async ({ work, answer }) => {
   parentPort.postMessage({ worked: true });
 });`;
 
-type Code = { mainModule: string; modules: Record<string, string> };
+type Code = { mainModule: string; modules: Record<string, string | { wasm: Uint8Array }> };
 type Back = Record<string, (...args: unknown[]) => Promise<unknown>>;
 interface Message {
   call: { id: number; name: string; args: unknown[] };
@@ -36,11 +39,20 @@ export function threads() {
   const loader = {
     get(_id: string, code: () => Code) {
       const { mainModule, modules } = code();
-      const source = modules[mainModule]?.replace(
-        /import\s*{\s*WorkerEntrypoint as (\w+)\s*}\s*from\s*"cloudflare:workers"/,
-        "const $1 = class {}",
+      const source = String(modules[mainModule])
+        .replace(
+          /import\s*{\s*WorkerEntrypoint as (\w+)\s*}\s*from\s*"cloudflare:workers"/,
+          "const $1 = class {}",
+        )
+        .replace(/import (\w+) from\s*"\.\/([\w-]+\.wasm)"/g, 'const $1 = globalThis.__wasm["$2"]');
+      const wasm = Object.fromEntries(
+        Object.entries(modules).flatMap(([name, its]) =>
+          typeof its === "string"
+            ? []
+            : [[name, new WebAssembly.Module(its.wasm as Uint8Array<ArrayBuffer>)]],
+        ),
       );
-      const its = new Worker(RUN, { eval: true, workerData: source });
+      const its = new Worker(RUN, { eval: true, workerData: { source, wasm } });
       running.add(its);
       its.once("exit", () => running.delete(its));
       const work = (ask: unknown, size: number, get: Back[string], told: Back[string]) =>

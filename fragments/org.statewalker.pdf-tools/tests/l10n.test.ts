@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { ArrangePages, MergePdfs, SplitPdf } from "../src/api.js";
+import * as api from "../src/api.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(SRC, "l10n");
@@ -15,8 +15,8 @@ const asked = readdirSync(SRC)
 const KEYS = [
   ...new Set([
     ...asked,
-    ...[ArrangePages, MergePdfs, SplitPdf].flatMap(({ errors }) =>
-      Object.keys(errors ?? {}).map((code) => `error.${code}`),
+    ...Object.values(api).flatMap((its) =>
+      typeof its === "object" ? Object.keys(its.errors ?? {}).map((code) => `error.${code}`) : [],
     ),
     "help.pdf-tools.title",
     "help.pdf-tools.text",

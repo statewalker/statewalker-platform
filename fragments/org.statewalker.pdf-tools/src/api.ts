@@ -41,6 +41,8 @@ const notWorked = {
   "not-on-this-host": error({}, "PDFs can't be worked on where this application runs"),
   unavailable: error({ title: s.string() }, 'unavailable: no page to ask "{title}"'),
 };
+/** As above, for pictures. */
+const { protected: _, damaged: __, "no-selection": ___, ...notRead } = notWorked;
 const notPages = {
   "bad-pages": error({ pages: s.string() }, 'Not pages: "{pages}". Write them as 1-3, 7, 10-'),
   "no-page": error(
@@ -160,4 +162,101 @@ export const ArrangePages = command("arrange", {
     "nothing-left": error({}, "No page is left"),
     "nothing-asked": error({}, "Say which pages to keep, to leave out or to turn"),
   },
+});
+
+export const CompressPdf = command("compress", {
+  title: "Compress a PDF…",
+  description:
+    "Makes a smaller copy of a PDF: its pictures get fewer pixels and are packed more; its text stays text. Says how large the file was and is. Answers no-gain, and makes nothing, when it is as small as it gets.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "shrink", "reduce", "smaller", "size", "email", "optimize"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    level: optional(
+      s.union([s.literal("small"), s.literal("medium"), s.literal("high")]),
+      "How good the pictures stay: small (110 dots an inch, for email), medium (150, for a screen), high (220, for print); medium when absent",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", compressed\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    before: s.optional(s.integer({ description: "The bytes of the file given" })),
+    after: s.optional(s.integer({ description: "The bytes of the new one" })),
+    cancelled: Cancelled,
+  }),
+  errors: { ...notWorked, "no-gain": error({}, "It can't be made smaller this way") },
+});
+
+export const PicturesToPdf = command("from-pictures", {
+  title: "Pictures to PDF…",
+  description:
+    "Makes a PDF of PNG and JPEG pictures, one a page, in the order given. Photos stand as the camera held them, and lose nothing.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "image", "photo", "scan", "jpg", "png", "convert"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    files: optional(
+      s.array(s.string(), { minItems: 1, maxItems: MAX_FILES }),
+      "The pictures' resource URIs, in their order; those selected when absent",
+    ),
+    paper: optional(
+      s.union([s.literal("a4"), s.literal("letter"), s.literal("picture")]),
+      "The size of each page, upright or on its side as the picture is; picture: that of the picture, at 150 dots an inch. a4 when absent",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the first picture's when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notRead,
+    "no-pictures": error({}, "Select PNG or JPEG pictures first"),
+    "bad-picture": error({ file: s.string() }, "{file} is damaged, or is no PNG or JPEG picture"),
+  },
+});
+
+export const PagesToPictures = command("to-pictures", {
+  title: "Pages to Pictures…",
+  description:
+    "Draws the pages of a PDF as PNG or JPEG pictures, one a page, in a new folder beside it.",
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "image", "png", "jpg", "export", "screenshot", "convert", "render"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    pages: optional(s.string(Pages), 'The pages to draw, as "1-3, 7, 10-"; all when absent'),
+    format: optional(
+      s.union([s.literal("png"), s.literal("jpeg")]),
+      "png keeps text sharp, jpeg makes smaller files of photos; png when absent",
+    ),
+    dots: optional(
+      s.integer({ minimum: 36, maximum: 600 }),
+      "Dots an inch; 150 when absent. A very large page gets fewer",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    folder: s.optional(s.string({ description: "The new folder" })),
+    files: s.optional(s.array(s.string({ description: "A picture's resource URI" }))),
+    cancelled: Cancelled,
+  }),
+  errors: { ...notWorked, ...notPages },
 });
