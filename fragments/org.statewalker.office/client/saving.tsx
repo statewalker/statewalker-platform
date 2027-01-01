@@ -178,15 +178,20 @@ export function useSaving(
   // text being typed joins the model a while later
   const [typed, setTyped] = useState(false);
   const busy = useRef(false);
-  const fileNow = useRef(file);
-  fileNow.current = file;
+  /** The file as it is now: as it came, or as a tab of this page saved it since. */
+  const known = useRef<Uint8Array>(bytesOf(file.bytes));
 
   // one document in several tabs: only one of them has edits
-  const moves = useRef({ leave: () => {}, take: () => false as boolean });
+  const moves = useRef<Pick<Copy, "leave" | "take" | "saved">>({
+    leave() {},
+    take: () => false,
+    saved() {},
+  });
   const [copy] = useState<Copy>(() => ({
     busy: () => busy.current,
     leave: () => moves.current.leave(),
     take: () => moves.current.take(),
+    saved: (bytes, before) => moves.current.saved(bytes, before),
   }));
   const held = useSyncExternalStore(
     copies.subscribe,
@@ -245,7 +250,7 @@ export function useSaving(
   /** The file as somebody else changed it since it was read or written here. What this page just
    * saved may not have come back yet: that is no change. */
   const changed = useCallback(() => {
-    const bytes = bytesOf(fileNow.current.bytes);
+    const bytes = known.current;
     const { disk, before } = baseline.current;
     return equal(bytes, disk) || (before && equal(bytes, before)) ? undefined : bytes;
   }, []);
@@ -284,7 +289,7 @@ export function useSaving(
           // they could not be kept: the copy that had them has them still, or is closed
           if (move.current !== coming) return;
           setMove(undefined);
-          if (!now.current.opened) openOnly(bytesOf(fileNow.current.bytes));
+          if (!now.current.opened) openOnly(known.current);
         },
       );
     },
@@ -350,6 +355,12 @@ export function useSaving(
       } else goOn(left);
       return true;
     },
+    saved(bytes, before) {
+      known.current = bytes;
+      if (now.current.unsaved || move.current) return;
+      openOnly(bytes);
+      baseline.current.before = before;
+    },
   };
   useEffect(() => {
     if (readOnly) return;
@@ -377,6 +388,7 @@ export function useSaving(
   useEffect(() => {
     let live = true;
     const bytes = bytesOf(file.bytes);
+    known.current = bytes;
     const elsewhere = () => !readOnly && copies.heldFrom(uri, copy);
     // edits left unsaved are for the editor, and for one tab of it
     const goneOn = () => {
@@ -533,14 +545,17 @@ export function useSaving(
         }
         if (checked.version === "failed" && !options.accepted?.includes("version"))
           return asked({ ask: "version", go: again("version") });
+        const before = options.over ?? base.disk;
         // known before the file's change comes back, which is then no news
-        baseline.current = { ...base, disk: bytes, before: options.over ?? base.disk, told: lost };
+        baseline.current = { ...base, disk: bytes, before, told: lost };
         try {
           await page.content.write(uri, bytes);
         } catch (e) {
           baseline.current = base;
           throw e;
         }
+        known.current = bytes;
+        copies.saved(uri, copy, bytes, before);
         setClean(saved);
         setQuestion(undefined);
         done = true;
@@ -555,7 +570,7 @@ export function useSaving(
       }
       return done;
     },
-    [uri],
+    [uri, copy],
   );
 
   // whoever works on the file (a version of it, a restore) can save them first

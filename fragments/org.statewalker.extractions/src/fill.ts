@@ -1,0 +1,706 @@
+// The files of a definition and what is known of each: which ones its `files` choose, what the model
+// was asked on their texts already, and the steps of the job that asks the rest and writes the tables
+// (workflow.ts). Each step works with the rights of the one who started the job, as they are then.
+
+import {
+  Access,
+  childUri,
+  plainUri,
+  type StepScope,
+  type Workspace,
+  within,
+} from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
+import {
+  CONTENT,
+  type ContentRow,
+  PIECES,
+  type PiecesRow,
+  Products,
+  SPLIT,
+  type StoredSection,
+} from "@statewalker/fragment.build/api";
+import { SUFFIX as COLLECTION } from "@statewalker/fragment.collections/api";
+import { hashOf, holds } from "@statewalker/fragment.sites/checked";
+import { parsed, pathOf, written } from "@statewalker/fragment.sql-tables/sources";
+import { Model, type ModelApi } from "@statewalker/system.agents/api";
+import { FileContent, ReadFile as ReadText } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
+import {
+  type Definition,
+  type Evidence,
+  type Extracted,
+  type FileState,
+  ID,
+  type Kept,
+  type Placed,
+  type RunParams,
+  Store,
+  SUFFIX,
+  type Table,
+  type Tables,
+} from "./api.js";
+import { type Asked, extractRows, readDefinition } from "./extract.js";
+import { evidenceOf, filesOf, isOurs, type ReadFile, tableOf } from "./parquet.js";
+import { sayIn } from "./texts.js";
+import type { Worked } from "./workflow.js";
+
+/** How many files a step reads, side by side. How often a file is tried that the model fails on while
+ * it answers others. The most letters of a file that are read. How long the files of a job are not looked
+ * for anew (ms): a large project is not listed at each step. */
+export const LIMITS = { atOnce: 4, tries: 3, letters: 2_000_000, listedMs: 30_000 };
+/** About how many tokens a piece of a text is: its most letters, four a token. */
+const PIECE_TOKENS = 500;
+/** Texts whose answers are read at once. */
+const BATCH = 200;
+/** Texts whose words are read at once. */
+const AT_ONCE = 50;
+/** What of a file's problems is told in `_files`. */
+const TOLD = 5;
+
+export type Scope = Pick<StepScope, "workspace" | "runtime" | "caller">;
+
+/** What the one a step or a command works for may do. Their work runs as the runtime, so every
+ * address is looked up here first. */
+export function rightsOf({ workspace: ws, caller }: Scope) {
+  const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+  const may = caller && access ? access.of({ caller }) : undefined;
+  return {
+    reads: (uri: string) => may?.(uri) !== "hidden",
+    /** Whether all who may read `folder` may read `uri` too: its words go there. */
+    shown: (uri: string, folder: string) => access?.covers?.(uri, folder) ?? true,
+    /** Throws what a command of theirs would. */
+    assert(uri: string, need: "read" | "write") {
+      if (caller) access?.assert(uri, need, { caller });
+    },
+  };
+}
+
+// ---- the definition --------------------------------------------------------------------------------
+
+/** The folder of the tables: beside the definition, with its name. */
+export const folderOf = (uri: string) => uri.slice(0, -SUFFIX.length);
+const nameOf = (uri: string) => plainUri(uri.slice(uri.lastIndexOf("/") + 1));
+
+/** The definition at `uri`, as the one asking may read it. */
+export async function definitionAt(
+  scope: Scope,
+  uri: string,
+): Promise<ReturnType<typeof readDefinition> | undefined> {
+  rightsOf(scope).assert(uri, "read");
+  if (!uri.endsWith(SUFFIX)) return undefined;
+  const content = scope.workspace.resource(uri).require(FileContent);
+  if (!(await content.exists())) return undefined;
+  const { text = "" } = await scope.runtime.run(ReadText, { uri });
+  const read = readDefinition(text);
+  if (read.problems) return read;
+  // "invoices.extraction.json" beside the folder "invoices" it reads: that is where its tables go, and
+  // nothing in there is read
+  const folder = pathOf(folderOf(uri));
+  const problems = read.definition.files.flatMap((path, i) =>
+    path === folder || path.startsWith(`${folder}/`)
+      ? [
+          {
+            at: `/files/${i}`,
+            message: `is where the tables of ${nameOf(uri)} go: give the definition another name`,
+          },
+        ]
+      : [],
+  );
+  return problems.length ? { problems } : read;
+}
+
+// ---- what is asked -----------------------------------------------------------------------------------
+
+/** What is asked and kept by itself: a field of a table of one row, or a whole table with `each`, whose
+ * rows could not be told apart field by field. */
+export interface Unit {
+  /** The fingerprint of what is asked. The title, the order of the fields and the model are no part
+   * of it. */
+  key: string;
+  table: string;
+  /** What of the table is asked. */
+  asked: Table;
+}
+
+const sorted = (value: object) =>
+  Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+export function unitsOf({ tables, about = "" }: Pick<Definition, "tables" | "about">): Unit[] {
+  const key = (...what: unknown[]) => hashOf(JSON.stringify([about, ...what]));
+  return Object.entries(tables).flatMap(([table, { each, fields }]): Unit[] => {
+    const own = fields.map(sorted);
+    if (each === undefined)
+      return fields.map((field, i) => ({
+        key: key(table, own[i]),
+        table,
+        asked: { fields: [field] },
+      }));
+    const all = own.map((f) => JSON.stringify(f)).sort();
+    return [{ key: key(table, each, all), table, asked: { each, fields } }];
+  });
+}
+
+/** Units as the tables of one request. */
+function tablesFor(units: readonly Unit[]): Tables {
+  const tables: Tables = {};
+  for (const { table, asked } of units) {
+    const own = tables[table];
+    tables[table] = own ? { ...own, fields: [...own.fields, ...asked.fields] } : asked;
+  }
+  return tables;
+}
+
+/** What one request gave, by unit. */
+export function keptOf(
+  units: readonly Unit[],
+  { tables, evidence, problems, used }: Extracted,
+  about: { at: number; model: string; place(quote: string): Partial<Placed> },
+): [unit: string, value: Kept][] {
+  const total = [used.reader, used.larger].reduce((n, u) => n + u.input + u.output, 0);
+  return units.map(({ key, table, asked }) => {
+    const names = new Set(asked.fields.map((f) => f.name));
+    const ofUnit = (e: { table: string; field?: string }) =>
+      e.table === table && (e.field === undefined || names.has(e.field));
+    const own = problems.filter(ofUnit);
+    const unread = own.some((p) => p.kind === "unread");
+    const rows = (tables[table] ?? []).map((row) =>
+      Object.fromEntries(Object.entries(row).filter(([name]) => names.has(name))),
+    );
+    // nothing at all was read: that is no row of empty fields
+    const none = unread && rows.every((row) => Object.values(row).every((v) => v === null));
+    return [
+      key,
+      {
+        rows: none ? [] : rows,
+        evidence: evidence.filter(ofUnit).map((e: Evidence) => ({ ...e, ...about.place(e.quote) })),
+        problems: own,
+        at: about.at,
+        model: about.model,
+        tokens: total / units.length,
+        ...(unread ? { failed: true as const } : {}),
+      },
+    ];
+  });
+}
+
+// ---- the files ---------------------------------------------------------------------------------------
+
+export interface Document {
+  uri: string;
+  /** `<project>/<path>` */
+  path: string;
+  /** Its text, when it has any: its fingerprint, and how long it is. */
+  text?: { key: string; pieces: number };
+  /** Why it has none. */
+  why?: string;
+}
+export interface Plan {
+  definition: Definition;
+  units: Unit[];
+  documents: Document[];
+  /** Files that some who may read the results may not read. */
+  leftOut: string[];
+  /** A project has more files than were listed. */
+  more: boolean;
+}
+
+/** The project, or else the mount, whose chain reads `uri`, and its path in it. */
+function placeOf(ws: Workspace, uri: string): { project: string; path: string } {
+  const { mount } = ws.resource(uri);
+  const project = plainUri(ws.projectOf(uri)?.root ?? mount.root).replace(/\/+$/, "");
+  return { project, path: plainUri(uri).slice(project.length + 1) };
+}
+
+/** The files a definition chooses, as the one asking may read them, with the text each holds now. */
+export async function planOf(scope: Scope, uri: string, definition: Definition): Promise<Plan> {
+  const { workspace: ws } = scope;
+  const rights = rightsOf(scope);
+  const folder = folderOf(uri);
+  const products = ws.requireFor(Products, undefined);
+  const documents: Document[] = [];
+  const leftOut: string[] = [];
+  const projects = await projectPaths({ workspace: ws });
+  const texts = new Map<
+    string,
+    Promise<{ hashes: Map<string, PiecesRow>; why: Map<string, string> }>
+  >();
+  const textsOf = (project: string) => {
+    let all = texts.get(project);
+    if (!all) {
+      all = (async () => {
+        await products.ready(project, [SPLIT]);
+        const [pieces, content] = await Promise.all([
+          products.rows<PiecesRow>(project, PIECES),
+          products.rows<ContentRow>(project, CONTENT),
+        ]);
+        return {
+          hashes: new Map(pieces.map((r) => [r.path, r.value])),
+          why: new Map(
+            content.flatMap((r) => ("unread" in r.value ? [[r.path, r.value.unread]] : [])),
+          ),
+        };
+      })();
+      texts.set(project, all);
+    }
+    return all;
+  };
+  for (const { uri: root, paths } of projects) {
+    const at = pathOf(root).replace(/\/+$/, "");
+    for (const path of paths) {
+      const full = `${at}/${path}`;
+      if (!chosen(definition.files, full)) continue;
+      if (path.endsWith(SUFFIX) || path.endsWith(COLLECTION)) continue;
+      const file = childUri(root, path);
+      // what is made from it is never read for it: that would have no end
+      if (within(plainUri(file), plainUri(folder))) continue;
+      if (!rights.reads(file)) continue;
+      if (!rights.shown(file, folder)) {
+        leftOut.push(full);
+        continue;
+      }
+      const place = placeOf(ws, file);
+      const { hashes, why } = await textsOf(place.project);
+      const row = hashes.get(place.path);
+      documents.push({
+        uri: file,
+        path: full,
+        ...(row?.pieces
+          ? { text: { key: row.hash, pieces: row.pieces } }
+          : { why: why.get(place.path) ?? (row ? "no-text" : "it could not be read") }),
+      });
+    }
+  }
+  await keyByWords(scope, documents);
+  documents.sort((a, b) => (a.path < b.path ? -1 : 1));
+  return {
+    definition,
+    units: unitsOf(definition),
+    documents,
+    leftOut: leftOut.sort(),
+    more: projects.some(({ uri: root, truncated }) => {
+      const at = pathOf(root).replace(/\/+$/, "");
+      return truncated && definition.files.some((f) => f === at || f.startsWith(`${at}/`));
+    }),
+  };
+}
+
+/** Gives each text the fingerprint of its words: the chain's own holds the name of a file that has no
+ * heading, and a new name must not ask the model again. The words of a text are read once. */
+async function keyByWords(scope: Scope, documents: readonly Document[]): Promise<void> {
+  const byStored = new Map<string, Document[]>();
+  for (const d of documents)
+    if (d.text) byStored.set(d.text.key, [...(byStored.get(d.text.key) ?? []), d]);
+  const stored = [...byStored.keys()];
+  const known = await store(scope).words(stored);
+  const products = scope.workspace.requireFor(Products, undefined);
+  for (let i = 0; i < stored.length; i += AT_ONCE) {
+    const fresh: [string, string][] = [];
+    await Promise.all(
+      stored.slice(i, i + AT_ONCE).map(async (key, n) => {
+        const all = byStored.get(key) as [Document, ...Document[]];
+        let words = known[i + n];
+        if (!words) {
+          const { project, path } = placeOf(scope.workspace, all[0].uri);
+          const sections = (await products.sections(project, path)) ?? [];
+          const text = JSON.stringify(
+            sections.map(({ markdown, place }) => [markdown, place.page ?? place.slide]),
+          );
+          words = `${hashOf(text)}-${text.length}`;
+          fresh.push([key, words]);
+        }
+        for (const d of all) if (d.text) d.text.key = words;
+      }),
+    );
+    if (fresh.length) await store(scope).keepWords(fresh);
+  }
+}
+
+const store = (scope: Scope) => scope.workspace.requireFor(Store, undefined);
+
+/** The texts of a plan, each once. */
+const textsIn = (plan: Plan) => [...new Set(plan.documents.flatMap((d) => d.text?.key ?? []))];
+const keysOf = (units: readonly Unit[]) => units.map((u) => u.key);
+
+/** The documents whose text was not asked about all that is asked, one a text, with what is missing. */
+export async function missingOf(
+  scope: Scope,
+  plan: Plan,
+): Promise<{ document: Document; units: Unit[] }[]> {
+  const texts = textsIn(plan);
+  const left = await store(scope).missing(texts, keysOf(plan.units));
+  const byText = new Map(plan.documents.flatMap((d) => (d.text ? [[d.text.key, d]] : [])));
+  return texts.flatMap((text, i) => {
+    const units = (left[i] ?? []).map((n) => plan.units[n] as Unit);
+    return units.length ? [{ document: byText.get(text) as Document, units }] : [];
+  });
+}
+
+/** What reading the missing ones asks of the model: at most, as the last piece of a text is short. */
+export const costOf = (missing: readonly { document: Document }[]) => ({
+  files: missing.length,
+  tokens: missing.reduce((n, { document }) => n + (document.text?.pieces ?? 0) * PIECE_TOKENS, 0),
+});
+
+/** Each file with what is kept on it. */
+export async function readFiles(scope: Scope, plan: Plan): Promise<ReadFile[]> {
+  const keys = keysOf(plan.units);
+  const texts = textsIn(plan);
+  const kept = new Map<string, (Kept | null)[]>();
+  for (let i = 0; i < texts.length; i += BATCH) {
+    const some = texts.slice(i, i + BATCH);
+    const got = await store(scope).get(some, keys);
+    some.forEach((text, n) => {
+      kept.set(text, got[n] ?? []);
+    });
+  }
+  return plan.documents.map(({ path, text, why }): ReadFile => {
+    const tables = new Map<string, Kept[]>();
+    if (!text) return { path, state: "no text", ...(why ? { problem: why } : {}), kept: tables };
+    const own = kept.get(text.key) ?? [];
+    plan.units.forEach(({ table }, i) => {
+      const one = own[i];
+      if (one) tables.set(table, [...(tables.get(table) ?? []), one]);
+    });
+    return { path, ...standing(own), kept: tables };
+  });
+}
+
+function standing(own: readonly (Kept | null)[]): { state: FileState; problem?: string } {
+  const there = own.filter((k) => k !== null);
+  if (there.length < own.length) return { state: "waiting" };
+  const problems = [
+    ...new Set(
+      there.flatMap((k) =>
+        k.problems.map((p) => `${[p.table, p.field].filter(Boolean).join(".")}: ${p.message}`),
+      ),
+    ),
+  ];
+  if (!problems.length) return { state: "done" };
+  const more = problems.length - TOLD;
+  const problem = [...problems.slice(0, TOLD), ...(more > 0 ? [`… ${more}`] : [])].join("\n");
+  return { state: there.every((k) => k.failed && !k.rows.length) ? "failed" : "partly", problem };
+}
+
+// ---- reading -------------------------------------------------------------------------------------------
+
+/** The owner's model, when one answers. */
+export async function modelOf(ws: Workspace): Promise<ModelApi | undefined> {
+  const model = ws.registry.has(Model.id) ? ws.requireFor(Model, undefined) : undefined;
+  return model && (await model.ready()) ? model : undefined;
+}
+
+/** Reads one file as `units` ask: its rows, and the models that gave them. */
+export async function readOne(
+  scope: Scope,
+  model: ModelApi,
+  definition: Definition,
+  document: Document,
+  units: readonly Unit[],
+  user: string,
+): Promise<{ got: Extracted; model: string; sections: StoredSection[]; cut: boolean }> {
+  const { project, path } = placeOf(scope.workspace, document.uri);
+  const sections =
+    (await scope.workspace.requireFor(Products, undefined).sections(project, path)) ?? [];
+  const whole = sections.map((s) => s.markdown).join("\n\n");
+  const names = new Set<string>();
+  // who answered is kept with the answer
+  const named: Asked = {
+    async step(step, options) {
+      const answer = await model.step(step, options);
+      if (answer.model) names.add(answer.model);
+      return answer;
+    },
+  };
+  const got = await extractRows(
+    named,
+    {
+      text: whole.slice(0, LIMITS.letters),
+      tables: tablesFor(units),
+      ...(definition.about === undefined ? {} : { about: definition.about }),
+    },
+    { caller: user, for: ID, ...(definition.larger ? { larger: named } : {}) },
+  );
+  return { got, model: [...names].join(", "), sections, cut: whole.length > LIMITS.letters };
+}
+
+/** Where words stand in a file: its section, and its page when it has pages. */
+const placeIn = (sections: readonly StoredSection[], path: string) => (quote: string) => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  // a part with no heading is titled with the file's name: no section, and wrong in a copy
+  const section = sections.find((s) => holds(s.markdown, quote));
+  if (!section) return {};
+  const { page, slide } = section.place;
+  return {
+    ...(section.title && section.title !== name ? { section: section.title } : {}),
+    ...(page || slide ? { page: page ?? (slide as number) } : {}),
+  };
+};
+
+// ---- the steps of the job ------------------------------------------------------------------------------
+
+/** What a runtime remembers of a job while it works: nothing that can't be found again. */
+interface Going {
+  plan: Plan;
+  at: number;
+  /** How often the model failed on each text. */
+  failures: Map<string, number>;
+}
+const going = new WeakMap<Workspace, Map<string, Going>>();
+const jobsIn = (ws: Workspace) => {
+  const own = going.get(ws) ?? new Map<string, Going>();
+  going.set(ws, own);
+  return own;
+};
+
+/** The plan of a job, looked up again after a while: the files and the definition may change. */
+async function planFor(scope: StepScope, uri: string, anew = false): Promise<Going> {
+  const jobs = jobsIn(scope.workspace);
+  const known = jobs.get(scope.job.id);
+  if (known && !anew && Date.now() - known.at < LIMITS.listedMs) return known;
+  const read = await definitionAt(scope, uri);
+  if (!read) throw new Error(`There is no ${nameOf(uri)}`);
+  if (read.problems)
+    throw new Error(
+      `${nameOf(uri)} can't be used: ${read.problems.map((p) => `${p.at} ${p.message}`).join("; ")}`,
+    );
+  rightsOf(scope).assert(folderOf(uri), "write");
+  const plan = await planOf(scope, uri, read.definition);
+  await store(scope).use(uri, textsIn(plan), keysOf(plan.units));
+  const now = { plan, at: Date.now(), failures: known?.failures ?? new Map() };
+  jobs.set(scope.job.id, now);
+  return now;
+}
+
+const progressOf = (plan: Plan, missing: number): Worked => {
+  const total = textsIn(plan).length;
+  return { done: missing === 0, made: total - missing, total };
+};
+
+export const steps = {
+  /** What there is to read. What failed the last time is asked again. */
+  async begin(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+    const { plan } = await planFor(scope, uri, true);
+    await store(scope).forgetFailed(textsIn(plan), keysOf(plan.units));
+    const missing = await missingOf(scope, plan);
+    const say = await sayIn(scope.workspace);
+    return {
+      ...progressOf(plan, missing.length),
+      ...(plan.leftOut.length
+        ? {
+            said: `${say("job.left-out", { count: plan.leftOut.length })}\n${plan.leftOut.slice(0, 50).join("\n")}`,
+          }
+        : {}),
+    };
+  },
+
+  /** A few of the files, each asked once for all that is missing of it. */
+  async read(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+    const { plan, failures } = await planFor(scope, uri);
+    const missing = await missingOf(scope, plan);
+    if (!missing.length) return progressOf(plan, 0);
+    const model = await modelOf(scope.workspace);
+    if (!model) throw new Error("No model is chosen, or its key can't be had now");
+    const failed = (d: Document) => failures.get(d.text?.key ?? "") ?? 0;
+    // what failed comes after the others
+    const now = missing.sort((a, b) => failed(a.document) - failed(b.document));
+    const some = now.slice(0, LIMITS.atOnce);
+    const rights = rightsOf(scope);
+    const done = await Promise.allSettled(
+      some.map(async ({ document, units }) => {
+        // the rules may have changed since the files were listed
+        if (!rights.reads(document.uri) || !rights.shown(document.uri, folderOf(uri)))
+          throw new Error(`${document.path} may not be read for these tables any more`);
+        const {
+          got,
+          model: names,
+          sections,
+          cut,
+        } = await readOne(scope, model, plan.definition, document, units, scope.job.starter);
+        if (cut)
+          for (const { table } of units)
+            if (!got.problems.some((p) => p.table === table && p.message === CUT))
+              got.problems.push({ kind: "wrong", table, message: CUT });
+        await store(scope).put(
+          document.text?.key as string,
+          keptOf(units, got, {
+            at: Date.now(),
+            model: names,
+            place: placeIn(sections, document.path),
+          }),
+        );
+      }),
+    );
+    const refused = done.flatMap((d, i) =>
+      d.status === "rejected"
+        ? [{ ...(some[i] as (typeof some)[number]), why: d.reason as Error }]
+        : [],
+    );
+    for (const { document } of refused)
+      failures.set(document.text?.key as string, failed(document) + 1);
+    let left = missing.length - some.length + refused.length;
+    // the model answers others: this text is at fault, and holds up nothing else
+    if (refused.length < some.length || (await answers(model)))
+      for (const { document, units, why } of refused) {
+        if (failed(document) < LIMITS.tries) continue;
+        left--;
+        await store(scope).put(
+          document.text?.key as string,
+          units.map(({ key, table }) => [
+            key,
+            {
+              rows: [],
+              evidence: [],
+              problems: [{ kind: "unread", table, message: String(why?.message ?? why) }],
+              at: Date.now(),
+              model: "",
+              tokens: 0,
+              failed: true,
+            },
+          ]),
+        );
+      }
+    else if (refused[0]) throw refused[0].why;
+    return progressOf(plan, left);
+  },
+
+  /** The tables of what is known now, and what nobody uses any more dropped. */
+  async write(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+    const { plan } = await planFor(scope, uri, true);
+    await writeTables(scope, uri, plan, await readFiles(scope, plan));
+    await tidy(scope);
+    jobsIn(scope.workspace).delete(scope.job.id);
+    return progressOf(plan, 0);
+  },
+};
+
+/** Why a very long file is not read to its end. */
+const CUT = `only its first ${LIMITS.letters} letters were read`;
+
+/** Whether the model answers at all. */
+async function answers(model: ModelApi): Promise<boolean> {
+  try {
+    await model.step(
+      { messages: [{ role: "user", text: "Answer with the word yes." }] },
+      { for: ID, use: "fast", maxTokens: 20 },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Drops the answers that only definitions used that are gone. One in a storage that is out of reach
+ * just now stays. */
+async function tidy(scope: Scope): Promise<void> {
+  const gone: string[] = [];
+  for (const uri of await store(scope).used())
+    try {
+      const content = scope.workspace.resource(uri).require(FileContent);
+      if (!(await content.exists())) gone.push(uri);
+    } catch {
+      // its storage is not there now
+    }
+  await store(scope).drop(gone);
+}
+
+// ---- the tables' files -----------------------------------------------------------------------------------
+
+/** The files the tables are written to, by table. */
+const targets = (uri: string, { tables }: Pick<Definition, "tables">) =>
+  new Map(
+    [...Object.keys(tables), "_evidence", "_files"].map((name) => [
+      name,
+      childUri(folderOf(uri), `${name}.parquet`),
+    ]),
+  );
+
+const contentAt = ({ workspace }: Scope, uri: string) =>
+  workspace.resource(uri).require(FileContent);
+
+/** The first file in the place of a table that was not made here: it is never written over. */
+export async function inTheWay(
+  scope: Scope,
+  uri: string,
+  definition: Definition,
+): Promise<string | undefined> {
+  for (const file of targets(uri, definition).values()) {
+    const bytes = await contentAt(scope, file).bytes();
+    if (bytes && !isOurs(bytes)) return file;
+  }
+  return undefined;
+}
+
+const same = (a: Uint8Array, b: Uint8Array) =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+async function writeTables(
+  scope: Scope,
+  uri: string,
+  plan: Plan,
+  files: readonly ReadFile[],
+): Promise<void> {
+  const { tables } = plan.definition;
+  const rights = rightsOf(scope);
+  const folder = folderOf(uri);
+  rights.assert(folder, "write");
+  const taken = await inTheWay(scope, uri, plan.definition);
+  if (taken) throw new Error(`${nameOf(taken)} is in the place of a table, and was not made here`);
+  const all = targets(uri, plan.definition);
+  for (const [name, file] of all) {
+    rights.assert(file, "write");
+    const table = tables[name];
+    const bytes = table
+      ? tableOf(name, table, files)
+      : name === "_files"
+        ? filesOf(files)
+        : evidenceOf(files);
+    const content = contentAt(scope, file);
+    const before = await content.bytes();
+    // written only when it says something else: whoever follows the file is not woken for nothing
+    if (!before || !same(before, bytes)) await content.write(bytes);
+  }
+  // tables that the definition names no more
+  const { files: at, path } = contentAt(scope, folder);
+  const kept = new Set([...all.values()].map(nameOf));
+  const old: string[] = [];
+  for await (const { kind, name } of at.list(path))
+    if (kind === "file" && name.endsWith(".parquet") && !kept.has(name)) old.push(name);
+  const gone = new Set<string>();
+  for (const name of old) {
+    const file = childUri(folder, name);
+    const content = contentAt(scope, file);
+    const bytes = await content.bytes();
+    if (!bytes || !isOurs(bytes)) continue;
+    rights.assert(file, "write");
+    await content.remove();
+    gone.add(pathOf(file));
+  }
+  await writeDatabase(scope, uri, all, gone);
+}
+
+/** The database that names the tables: what a person changed in it (other names, other files) stays. */
+async function writeDatabase(
+  scope: Scope,
+  uri: string,
+  all: ReadonlyMap<string, string>,
+  gone: ReadonlySet<string>,
+): Promise<void> {
+  const folder = folderOf(uri);
+  const file = childUri(folder, `${nameOf(folder)}.database.json`);
+  rightsOf(scope).assert(file, "write");
+  const content = contentAt(scope, file);
+  const before = (await content.exists()) ? await content.text() : undefined;
+  const entries = before === undefined ? {} : parsed(before);
+  // one that a person broke is theirs to mend
+  if (typeof entries === "string") return;
+  const files = new Map([...all].map(([name, at]) => [pathOf(at), name]));
+  const next = Object.fromEntries(
+    Object.entries(entries).filter(([, { file }]) => !gone.has(file)),
+  );
+  const named = new Set(Object.values(next).map((e) => e.file));
+  for (const [path, name] of files)
+    if (!named.has(path) && !(name in next)) next[name] = { file: path };
+  const text = written(next);
+  if (text !== before) await content.write(text);
+}
