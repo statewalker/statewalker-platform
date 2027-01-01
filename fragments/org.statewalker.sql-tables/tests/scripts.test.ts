@@ -356,3 +356,28 @@ inWorkerd("a script asks tables that scripts make, its own too, as they were mad
   });
   expect(rows).toEqual([[4, 1]]);
 });
+
+inWorkerd("a file that a script was not let write is news when a person writes it", async () => {
+  const { app, write, make } = await lab();
+  await write("in/n.txt", "1");
+  await write(
+    "data/a.json.ts",
+    `export default async (_, { files }) => {
+  await files.write("in/n.txt", "0").catch(() => {});
+  return [{ n: Number(await (await files.read("in/n.txt")).text()) }];
+};
+`,
+  );
+  await make();
+  const { uri: database } = await app.run(MakeDatabase, { files: [uri("lab/data/a.json.ts")] });
+  const { surfaceId } = await app.run(OpenSql, { file: database });
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  await tab.until(() => tab.model(surfaceId)?.uri);
+  const query = { files: [database], sql: "select n from a" };
+  expect((await app.run(QuerySql, query)).rows).toEqual([[1]]);
+  await new Promise((done) => setTimeout(done, 1500));
+  const { rev } = tab.model(surfaceId);
+  await write("in/n.txt", "2");
+  await tab.until(() => tab.model(surfaceId).rev !== rev);
+  expect((await app.run(QuerySql, query)).rows).toEqual([[2]]);
+});

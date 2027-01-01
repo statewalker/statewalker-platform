@@ -278,16 +278,33 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const [reading, setReading] = useState(-1);
   const { asked, ask, moves } = useAsked<number>();
 
+  /** The place just gone to, until its scroll is told (before the next frame is drawn). */
+  const going = useRef<Place>(undefined);
+  /** The place to go to again, once a zoom is drawn. */
+  const again = useRef<Place>(undefined);
   const go = useCallback(
-    ({ page: pageNumber, y }: Place) => {
+    (to: Place) => {
+      const { page: pageNumber, y } = to;
       ask(undefined);
+      going.current = to;
       scroll?.scrollToPage({
         pageNumber,
         ...(y ? { pageCoordinates: { x: 0, y } } : {}),
         behavior: "instant",
       });
+      requestAnimationFrame(() => {
+        if (going.current === to) going.current = undefined;
+      });
     },
     [scroll, ask],
+  );
+  // a zoom scrolls to keep what it last knew in sight: it does not know yet where the reader just went
+  useEffect(
+    () =>
+      zoom?.onZoomChange(() => {
+        again.current = going.current;
+      }),
+    [zoom],
   );
 
   // turned pages are laid out anew: the reader stays on the page
@@ -326,7 +343,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     if (from.current) return;
     at.current = { ...at.current, zoom: zoomLevel, rotation };
     state.changed();
-  }, [zoomLevel, rotation, at, state]);
+    const to = again.current;
+    again.current = undefined;
+    if (to) go(to);
+  }, [zoomLevel, rotation, at, state, go]);
   useEffect(
     () =>
       scrolling?.onScroll(({ metrics }) => {

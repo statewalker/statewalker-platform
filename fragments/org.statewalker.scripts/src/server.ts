@@ -538,19 +538,27 @@ const MAX_READS = 1000;
 /** How long a script's write is known for one until it is told of (following.ts), which a busy host does
  * seconds later, and how long after that, as it may be told twice (ms). */
 const WRITTEN = 60_000;
-const TOLD = 1_000;
+const TOLD = 5_000;
 /** The files that scripts wrote lately, by the instance: until when it is no news. A page whose script writes a file at
  * each request would load for ever if that file's change had it load again. */
 const written = new Map<string, Map<string, number>>();
 
-/** Notes what a run is about to write, as `noted` does. */
-function wrote(ctx: Ctx, [what, path]: PlatformAsk, news: boolean): void {
+/** Notes what a run is about to write, as `noted` does; answers what takes that back, for a write that
+ * is refused: the next change of the file is someone else's. */
+function wrote(ctx: Ctx, [what, path]: PlatformAsk, news: boolean): (() => void) | undefined {
   if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
-    return;
+    return undefined;
   try {
-    noted(ctx, [namesOf(path).join("/")], news);
+    const at = namesOf(path).join("/");
+    const before = written.get(nameOf(ctx, ""))?.get(at);
+    noted(ctx, [at], news);
+    return () => {
+      const files = written.get(nameOf(ctx, ""));
+      if (before === undefined) files?.delete(at);
+      else files?.set(at, before);
+    };
   } catch {
-    // refused
+    return undefined; // refused
   }
 }
 
@@ -656,9 +664,8 @@ function platform(
     const deed = deedOf(ask);
     if (deed && ++acts > MAX_ACTS)
       return { refused: `A run writes files and runs commands ${MAX_ACTS} times at most` };
-    reads?.asked(ask);
     // what an action writes is news to who shows it: a person ran it, no page by itself
-    wrote(ctx, ask, isAct);
+    const undo = wrote(ctx, ask, isAct);
     let answer: Answered;
     try {
       const { appRuntime, state } = ctx;
@@ -668,6 +675,9 @@ function platform(
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
     }
+    // a file that it was not let write is not its own
+    if (undo && "refused" in answer) undo();
+    else reads?.asked(ask);
     if (answer.wrote) {
       reads?.wrote(answer.wrote);
       noted(ctx, answer.wrote, isAct);
