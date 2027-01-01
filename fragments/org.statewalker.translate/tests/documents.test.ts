@@ -132,7 +132,7 @@ of two lines -->
 
 test("Markdown: a piece knows its heading, and which marks only change the look", () => {
   const { pieces } = takenApart("a.md", "# Roof\n\nA **bold** [link](x).\n");
-  expect(pieces).toEqual([
+  expect(pieces).toMatchObject([
     { text: "Roof" },
     { text: "A <1>bold</1> <2>link</2>.", soft: [1], under: "Roof" },
   ]);

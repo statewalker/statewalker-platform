@@ -62,6 +62,7 @@
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/fragment.compare": "workspace:^",
+    "@statewalker/fragment.doc-versions": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf-tools": "workspace:^",
     "@statewalker/system.agents": "workspace:^",

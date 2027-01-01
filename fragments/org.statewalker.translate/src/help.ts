@@ -20,6 +20,10 @@ The model that the workspace's owner chose translates it, so the words go where 
 
 It works in the background. You can go on, and you are told when the new file is there. A part that the model could not translate stays as it was, and you are told how many there are. What was translated is kept: after a change of the document, only the changed parts are asked for again.
 
+**Update Translation**, in the same menu, brings a translation up to date after its original changed. Only what changed is translated anew. What you corrected in the translation stays, unless the original changed in that place: then it is translated anew and you are told where. If you changed more than words, such as the order or a picture, the new one is a file beside yours. Keep a translation at its address: after a move it is no longer known.
+
+A project can say how its own words are translated. Put a table named \`translation-terms.csv\` or \`translation-terms.md\` beside the documents or in a folder above them. Its first row names the languages by their codes, such as \`en,de,fr\`, and each row after it has one word in these languages. A word that is alone in its row, such as a product's name, stays as it is.
+
 A machine makes mistakes. Read what matters before you send it to somebody.`,
       keywords: [
         "translation",

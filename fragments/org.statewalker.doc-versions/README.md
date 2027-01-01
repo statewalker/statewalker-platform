@@ -143,5 +143,5 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.office`](../org.statewalker.office), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.office`](../org.statewalker.office), [`org.statewalker.translate`](../org.statewalker.translate), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

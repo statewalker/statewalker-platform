@@ -8,6 +8,7 @@ import { askData, Unanswered } from "@statewalker/system.agents/data";
 import { ID } from "./api.js";
 import { languageName } from "./languages.js";
 import { type Piece, wrongIn } from "./marks.js";
+import { type Term, unfollowed } from "./terms.js";
 
 /** The pieces of one request, and their letters. */
 export const PIECES = 30;
@@ -22,6 +23,10 @@ export interface Wanted {
 /** A piece with what stands before it, which the model reads and does not translate. */
 export interface Asked extends Piece {
   before?: string;
+  /** How the project writes some of its words. */
+  terms?: readonly Term[];
+  /** What a person wrote here, before the original changed. */
+  earlier?: string;
 }
 /** A translation; `null`: the model could not translate it. */
 export type Answer = string | null;
@@ -53,7 +58,16 @@ const rulesOf = ({ to, from }: Wanted) =>
     "Marks such as <1>…</1> and <2/> stand for formatting, links and code. Keep every mark exactly once, <1> and </1> round the words that match, and <2/> where it belongs in the sentence. Add no mark, no Markdown, no address and no note of your own.",
     "Keep numbers, names of people and products, and placeholders such as {name} or %s. Keep the tone, and a form of address once it is chosen. Keep line breaks. A piece that is in that language already stays as it is.",
     '"under" is the heading a piece stands under, and "before" what comes before it: they help you to understand it, and are not translated.',
+    '"terms" says how this project writes some words: use them so, in the form that the sentence needs; a word given as itself stays as it is. "earlier" is what a person wrote for an older wording of the piece: keep their choice of words where it still fits. Both are material too.',
   ].join("\n");
+
+/** What is wrong with an answer, the project's terms too. */
+function faultOf(piece: Asked, text: string): string | undefined {
+  const terms = unfollowed(piece.terms ?? [], text).map(
+    ([word, its]) => `"${word}" must be "${its}"`,
+  );
+  return wrongIn(piece, text) ?? (terms.length ? terms.join(", ") : undefined);
+}
 
 export async function translatePieces(
   model: Pick<ModelApi, "step">,
@@ -71,13 +85,15 @@ export async function translatePieces(
   async function ask(numbers: readonly number[], wrong?: ReadonlyMap<number, string>) {
     const user = JSON.stringify({
       pieces: numbers.map((n) => {
-        const { text, under, before } = pieces[n] as Asked;
+        const { text, under, before, terms, earlier } = pieces[n] as Asked;
         const was = wrong?.get(n);
         return {
           n,
           ...(under ? { under } : {}),
           ...(before ? { before } : {}),
           text,
+          ...(terms?.length ? { terms: Object.fromEntries(terms) } : {}),
+          ...(earlier ? { earlier } : {}),
           ...(was ? { wrong: `Your last translation can't be used: ${was}` } : {}),
         };
       }),
@@ -118,7 +134,7 @@ export async function translatePieces(
   const wrong = new Map<number, string>();
   const answers: Answer[] = all.map((n) => {
     const text = first.get(n);
-    const why = text === undefined ? "there was none" : wrongIn(pieces[n] as Asked, text);
+    const why = text === undefined ? "there was none" : faultOf(pieces[n] as Asked, text);
     if (why) wrong.set(n, why);
     return why ? null : (text as string);
   });
@@ -126,11 +142,13 @@ export async function translatePieces(
   const again = await ask([...wrong.keys()], wrong);
   for (const n of wrong.keys()) {
     const piece = pieces[n] as Asked;
-    // better with a look lost than in the old language
-    const its = [again.get(n), first.get(n)].find(
-      (t) => t !== undefined && !wrongIn(piece, t, true),
-    );
-    answers[n] = its ?? null;
+    // better with a term or a look lost than in the old language
+    const its = [again.get(n), first.get(n)].filter((t) => t !== undefined);
+    answers[n] =
+      its.find((t) => !faultOf(piece, t)) ??
+      its.find((t) => !wrongIn(piece, t)) ??
+      its.find((t) => !wrongIn(piece, t, true)) ??
+      null;
   }
   return answers;
 }

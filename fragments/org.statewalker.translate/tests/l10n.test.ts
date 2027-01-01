@@ -15,7 +15,9 @@ const asked = readdirSync(SRC)
 const KEYS = [
   ...new Set([
     ...asked,
-    ...Object.keys(api.Translate.errors ?? {}).map((code) => `error.${code}`),
+    ...[api.Translate, api.UpdateTranslation].flatMap(({ errors }) =>
+      Object.keys(errors ?? {}).map((code) => `error.${code}`),
+    ),
     // asked by what org.statewalker.pdf-tools lends
     "cancel",
     "open",

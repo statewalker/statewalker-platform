@@ -17,6 +17,8 @@ export interface Piece {
   text: string;
   /** The marks that may be lost. */
   soft?: readonly number[];
+  /** What each mark stands for. It is never sent: it tells the marks of two documents apart. */
+  is?: readonly string[];
   /** The heading it stands under. */
   under?: string;
 }
@@ -124,7 +126,12 @@ export class Marked {
 
   get piece(): Piece {
     const soft = this.marks.flatMap((m, i) => ("soft" in m && m.soft ? [i + 1] : []));
-    return { text: this.#text, ...(soft.length ? { soft } : {}) };
+    const is = this.marks.map((m) => ("alone" in m ? m.alone : `${m.open}\u0000${m.close}`));
+    return {
+      text: this.#text,
+      ...(soft.length ? { soft } : {}),
+      ...(is.length ? { is } : {}),
+    };
   }
 
   /** `text` with the marks' own source again; `written`: how words are written there. */

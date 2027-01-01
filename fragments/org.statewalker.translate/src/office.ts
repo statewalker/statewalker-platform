@@ -248,11 +248,11 @@ export function officePieces(
             i++;
           }
           marks.push({ alone: () => staying(stays) });
-          marked.alone("");
+          marked.alone(stays.map(({ el }) => bare(source(xml, el))).join(""));
         } else if ("inner" in atom) {
           const mark: (typeof marks)[number] = { look: "", open: atom.open, close: atom.close };
           marks.push(mark);
-          marked.pair({ open: "", close: "" }, () => {
+          marked.pair({ open: bare(atom.open()), close: "" }, () => {
             mark.look = say(atom.inner);
           });
         } else {
@@ -270,7 +270,7 @@ export function officePieces(
               /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? [];
             if (before) marked.say(before);
             marks.push({ look });
-            marked.pair({ open: "", close: "", soft: !LINK.test(look) }, () => marked.say(words));
+            marked.pair({ open: look, close: "", soft: !LINK.test(look) }, () => marked.say(words));
             if (after) marked.say(after);
           }
         }
@@ -361,6 +361,13 @@ function localeOf(to: string): string {
     return "";
   }
 }
+
+/** An element without the words in it, and without what Word says of who wrote it. */
+const bare = (xml: string) =>
+  xml
+    .replace(/<w:txbxContent>[\s\S]*?<\/w:txbxContent>/g, "")
+    .replace(/>[^<]+</g, "><")
+    .replace(/\s(?:w:rsid\w*|w14:\w+|lang|dirty|err)="[^"]*"/g, "");
 
 const hasText = (atoms: readonly Atom[]): boolean =>
   atoms.some((a) => ("text" in a ? /\S/.test(a.text) : "inner" in a && hasText(a.inner)));

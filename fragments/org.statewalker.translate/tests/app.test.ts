@@ -5,6 +5,9 @@ import "@statewalker/core.host.node/backends";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication, testHost } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
+import versionsRuntime from "@statewalker/fragment.doc-versions";
+import { ListVersions } from "@statewalker/fragment.doc-versions/api";
+import { server as versionsServer } from "@statewalker/fragment.doc-versions/server";
 import filesRuntime from "@statewalker/system.files";
 import { FileActionsFor, ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -18,7 +21,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import translate from "../src/index.js";
-import { WAITS } from "../src/job.js";
+import { type Translated, WAITS } from "../src/job.js";
 import texts from "../src/l10n/index.js";
 import { server } from "../src/server.js";
 import modelFragment, { loud, model, reset } from "./model.js";
@@ -31,13 +34,17 @@ beforeEach(() => {
   WAITS.seconds = [0.01, 0.01];
 });
 
-async function start(files: Record<string, string | Uint8Array>, { locale = "" } = {}) {
+async function start(
+  files: Record<string, string | Uint8Array>,
+  { locale = "", versions = false } = {},
+) {
   const app = await testApplication(
     [
       l10n,
       workbench,
       jobs,
       modelFragment,
+      ...(versions ? [withServer(versionsRuntime, versionsServer)] : []),
       withServer(filesRuntime, filesServer),
       withServer(translate, server),
       texts,
@@ -68,9 +75,18 @@ async function start(files: Record<string, string | Uint8Array>, { locale = "" }
       { timeout: 20_000, interval: 30 },
     );
   const run = commandsOf(app, api);
-  const into = async (name: string, to: string, more: object = {}) =>
-    ended((await run.translate({ file: `${AT}/${name}`, to, ...more })).job);
-  return { app, run, write, read, names, ended, into };
+  /** The job of one document, with what became of it. */
+  const into = async (name: string, to: string, more: object = {}) => {
+    const its = await ended(
+      (await run.translate({ files: [`${AT}/${name}`], to: [to], ...more })).job,
+    );
+    return { status: its.status, output: (its.output as Translated).files[0] };
+  };
+  const update = async (...names: string[]) => {
+    const files = names.map((name) => `${AT}/${name}`);
+    return ((await ended((await run.updateTranslation({ files })).job)).output as Translated).files;
+  };
+  return { app, run, write, read, names, ended, into, update };
 }
 const sent = () => model.asked.flatMap(({ pieces }) => pieces.map((p) => p.text));
 
@@ -146,7 +162,7 @@ test("a wrong answer is asked for again; what stays wrong stays as it was, and i
     return "VIER";
   };
   const its = await into("a.md", "de");
-  expect(its.output).toEqual({ uri: `${AT}/a.de.md`, left: 1 });
+  expect(its.output).toMatchObject({ uri: `${AT}/a.de.md`, left: 1 });
   expect(await read("a.de.md")).toBe("EINS FETT\n\nTwo `x` here.\n\nDREI\n\nVIER\n");
   expect(model.asked).toHaveLength(2);
   expect(model.asked[1]?.pieces.map((p) => p.wrong)).toEqual([
@@ -217,25 +233,33 @@ test("words of a document are material: sent as data, and written as words", asy
 test("what can't be translated is said, before any job", async () => {
   const { app, run } = await start({ "a.md": "Words.\n", "b.md": "```\ncode\n```\n" });
   const no = (code: string) => expect.objectContaining({ code });
-  await expect(run.translate({ file: `${AT}/a.md` })).rejects.toEqual(no("no-language"));
-  await expect(run.translate({ file: `${AT}/a.md`, to: "xx" })).rejects.toEqual(
+  await expect(run.translate({ files: [`${AT}/a.md`] })).rejects.toEqual(no("no-language"));
+  await expect(run.translate({ files: [`${AT}/a.md`], to: ["xx"] })).rejects.toEqual(
     no("no-such-language"),
   );
-  await expect(run.translate({ file: `${AT}/b.md`, to: "de" })).rejects.toEqual(no("no-words"));
-  await expect(run.translate({ file: `${AT}/c.md`, to: "de" })).rejects.toEqual(no("not-found"));
+  await expect(run.translate({ files: [`${AT}/b.md`], to: ["de"] })).rejects.toEqual(
+    no("no-words"),
+  );
+  await expect(run.translate({ files: [`${AT}/c.md`], to: ["de"] })).rejects.toEqual(
+    no("not-found"),
+  );
   await app.run(WriteFile, { uri: `${AT}/d.txt`, base64: "//79" });
-  await expect(run.translate({ file: `${AT}/d.txt`, to: "de" })).rejects.toEqual(
+  await expect(run.translate({ files: [`${AT}/d.txt`], to: ["de"] })).rejects.toEqual(
     no("not-readable"),
   );
   const offers = () => app.run(FileActionsFor, { uris: [`${AT}/a.md`] });
   expect(JSON.stringify(await offers())).toContain("Translate…");
   model.ready = false;
-  await expect(run.translate({ file: `${AT}/a.md`, to: "de" })).rejects.toEqual(no("no-model"));
+  await expect(run.translate({ files: [`${AT}/a.md`], to: ["de"] })).rejects.toEqual(
+    no("no-model"),
+  );
   expect(JSON.stringify(await offers())).not.toContain("Translate…");
   // who only reads writes nothing
   model.ready = true;
   await app.call("share", "bob", "viewer");
-  await expect(app.runAs("bob", api.Translate, { file: `${AT}/a.md`, to: "de" })).rejects.toThrow();
+  await expect(
+    app.runAs("bob", api.Translate, { files: [`${AT}/a.md`], to: ["de"] }),
+  ).rejects.toThrow();
   expect(model.asked).toEqual([]);
 });
 
@@ -245,7 +269,7 @@ test("a person chooses the language in a dialog, in their own language", async (
   const view = dialogsView("alice");
   // biome-ignore lint/suspicious/noExplicitAny: the dialog as its page reads it
   const dialog = (): any => tab.model(view)?.dialog;
-  const asked = app.runAs("alice", api.Translate, { file: `${AT}/a.md`, choose: true });
+  const asked = app.runAs("alice", api.Translate, { files: [`${AT}/a.md`], choose: true });
   await tab.until(() => dialog()?.title === "Übersetzen");
   const [to, use] = dialog().inputs;
   expect(to.value).toBe("de");
@@ -268,16 +292,19 @@ test("a document that changed meanwhile ends the job, and is told", async () => 
   model.gate = new Promise((its) => {
     go = its;
   });
-  const { job } = await run.translate({ file: `${AT}/a.md`, to: "de" });
+  const { job } = await run.translate({ files: [`${AT}/a.md`], to: ["de"] });
   await write("a.md", "Two.\n");
   go();
-  expect((await ended(job)).output).toEqual({ changed: true });
+  expect((await ended(job)).output).toEqual({
+    files: [{ of: `${AT}/a.md`, to: "de", changed: true }],
+  });
   expect(await names()).toEqual(["a.md"]);
 }, 60_000);
 
 const office = (parts: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
-const words = (inner: string) => `<w:document><w:body><w:p>${inner}</w:p></w:body></w:document>`;
+const words = (...inner: string[]) =>
+  `<w:document><w:body>${inner.map((its) => `<w:p>${its}</w:p>`).join("")}</w:body></w:document>`;
 
 test("a Word file becomes a new Word file, and what it keeps of the old words is told", async () => {
   const gone = "<w:del><w:r><w:delText>may</w:delText></w:r></w:del>";
@@ -306,10 +333,174 @@ test("a Word file becomes a new Word file, and what it keeps of the old words is
   await tab.until(() =>
     JSON.stringify(tab.surfaces().map((id) => tab.model(id))).includes("It has tracked changes"),
   );
-  await expect(it.run.translate({ file: `${AT}/signed.docx`, to: "fr" })).rejects.toMatchObject({
+  await expect(
+    it.run.translate({ files: [`${AT}/signed.docx`], to: ["fr"] }),
+  ).rejects.toMatchObject({
     code: "signed",
   });
-  await expect(it.run.translate({ file: `${AT}/broken.pptx`, to: "fr" })).rejects.toMatchObject({
+  await expect(
+    it.run.translate({ files: [`${AT}/broken.pptx`], to: ["fr"] }),
+  ).rejects.toMatchObject({
     code: "not-readable",
   });
+});
+
+test("a translation is brought up to date: a person's words stay, and only what changed is asked", async () => {
+  const it = await start({ "a.md": "# One\n\nTwo [link](x.md).\n\nThree.\n\nFour.\n" });
+  await it.into("a.md", "de");
+  const first = await it.read("a.de.md");
+  expect(await it.update("a.de.md")).toEqual([
+    { of: `${AT}/a.md`, to: "de", uri: `${AT}/a.de.md`, current: true },
+  ]);
+  // a person corrects two pieces, and the original changes in one of them and gets a new one
+  await it.write("a.de.md", first.replace("TWO [LINK]", "Zwo, [Verweis]").replace("FOUR", "Vier"));
+  await it.write("a.md", "# One\n\nNew.\n\nTwo [link](x.md).\n\nThree.\n\nFour, or more.\n");
+  const asked = model.asked.length;
+  const [its] = await it.update("a.md");
+  // nobody keeps versions here: what the person wrote is not overwritten
+  expect(its).toEqual({
+    ...{ of: `${AT}/a.md`, to: "de", uri: `${AT}/a.de 2.md` },
+    ...{ beside: true, replaced: ["Vier."] },
+  });
+  expect(await it.read("a.de 2.md")).toBe(
+    "# ONE\n\nNEW.\n\nZwo, [Verweis](x.md).\n\nTHREE.\n\nFOUR, OR MORE.\n",
+  );
+  const pieces = model.asked.slice(asked).flatMap((request) => request.pieces);
+  expect(pieces.map(({ text, earlier }) => [text, earlier])).toEqual([
+    ["New.", undefined],
+    ["Four, or more.", "Vier."],
+  ]);
+  // the person's words are still theirs the next time, and then the file itself is changed
+  await it.write("a.md", "# One\n\nNewer.\n\nTwo [link](x.md).\n\nThree.\n\nFour, or more.\n");
+  expect(await it.update("a.de 2.md")).toEqual([
+    { of: `${AT}/a.md`, to: "de", uri: `${AT}/a.de 2.md` },
+  ]);
+  expect(await it.read("a.de 2.md")).toBe(
+    "# ONE\n\nNEWER.\n\nZwo, [Verweis](x.md).\n\nTHREE.\n\nFOUR, OR MORE.\n",
+  );
+});
+
+test("a translation that a person changed in more than its words is left as it is", async () => {
+  const it = await start({ "a.md": "One.\n\nTwo.\n" });
+  await it.into("a.md", "de");
+  const theirs = "Eins.\n\nTWO.\n\nMine.\n\n![](map.png)\n";
+  await it.write("a.de.md", theirs);
+  const [its] = await it.update("a.de.md");
+  expect(its).toMatchObject({ uri: `${AT}/a.de 2.md`, beside: true });
+  expect(await it.read("a.de.md")).toBe(theirs);
+  await expect(it.run.updateTranslation({ files: [`${AT}/a.de 3.md`] })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await it.write("b.md", "Words.\n");
+  await expect(it.run.updateTranslation({ files: [`${AT}/b.md`] })).rejects.toMatchObject({
+    code: "no-translation",
+  });
+  // the menu has it where there is a translation
+  const offers = async (name: string) =>
+    JSON.stringify(await it.app.run(FileActionsFor, { uris: [`${AT}/${name}`] }));
+  expect(await offers("a.md")).toContain("Update Translation");
+  expect(await offers("a.de.md")).toContain("Update Translation");
+  expect(await offers("b.md")).not.toContain("Update Translation");
+});
+
+test("the project's terms are told to the model, and its answer is checked for them", async () => {
+  const it = await start({
+    "sub/a.md": "The roofs of ACME.\n\nWords.\n\nA roof.\n",
+    "translation-terms.csv": "en,de,note\nroof,Dach,not Bedachung\nACME,,\n",
+  });
+  const said: Record<string, string> = { "The roofs of ACME.": "Die Hauben von Acme." };
+  model.says = ({ text, wrong }) =>
+    wrong && text.startsWith("The") ? "Die Dächer von ACME." : (said[text] ?? loud(text));
+  const its = await it.into("sub/a.md", "de");
+  expect(its.output).toMatchObject({ unfollowed: 1 });
+  expect(await it.read("sub/a.de.md")).toBe("Die Dächer von ACME.\n\nWORDS.\n\nA ROOF.\n");
+  expect(model.asked[0]?.pieces.map(({ terms }) => terms)).toEqual([
+    { roof: "Dach", ACME: "ACME" },
+    undefined,
+    { roof: "Dach" },
+  ]);
+  expect(model.asked[1]?.pieces[0]?.wrong).toContain('"roof" must be "Dach"');
+  // another table, and what is none
+  await it.write("other.md", "| en | fr |\n| --- | --- |\n| roof | toiture |\n");
+  await it.into("sub/a.md", "fr", { terms: `${AT}/other.md` });
+  expect(model.asked.at(-1)?.pieces.at(-1)?.terms).toEqual({ roof: "toiture" });
+  await it.write("sub/translation-terms.csv", "word,meaning\nroof,top\n");
+  await expect(it.run.translate({ files: [`${AT}/sub/a.md`], to: ["de"] })).rejects.toMatchObject({
+    code: "no-terms",
+  });
+});
+
+test("several files into several languages by one call", async () => {
+  const it = await start({ "a.md": "One.\n", "b.txt": "One.\n" });
+  const files = [`${AT}/a.md`, `${AT}/b.txt`];
+  const { job } = await it.run.translate({ files, to: ["de", "fr", "de"] });
+  const { files: made } = (await it.ended(job)).output as Translated;
+  expect(made.map((its) => "uri" in its && its.uri)).toEqual(
+    ["a.de.md", "a.fr.md", "b.de.txt", "b.fr.txt"].map((name) => `${AT}/${name}`),
+  );
+  // the same words are asked once for each language
+  expect(sent()).toEqual(["One.", "One."]);
+  await it.write("a.md", "Two.\n");
+  expect(await it.update("a.md")).toHaveLength(2);
+  expect(await it.read("a.fr.md")).toBe("TWO.\n");
+  const to = ["de", "fr", "es"];
+  const many = Array.from({ length: 50 }, () => files[0] as string);
+  await expect(it.run.translate({ files: many, to })).rejects.toMatchObject({ code: "too-many" });
+});
+
+test("a Word translation is brought up to date in its file, with a person's words in it", async () => {
+  const run = (text: string, look = "") => `<w:r>${look}<w:t>${text}</w:t></w:r>`;
+  const bold = "<w:rPr><w:b/></w:rPr>";
+  const offer = (...more: string[]) =>
+    office({
+      "word/document.xml": words(run("We ") + run("start", bold) + run(" in April"), ...more),
+      "word/styles.xml": '<w:styles><w:lang w:val="en-US"/></w:styles>',
+    });
+  const it = await start({ "offer.docx": offer(run("Old")) });
+  await it.into("offer.docx", "de");
+  const read = async () => {
+    const { base64 } = (await it.app.run(ReadFile, {
+      uri: `${AT}/offer.de.docx`,
+      encoding: "base64",
+    })) as { base64: string };
+    return unzipSync(new Uint8Array(Buffer.from(base64, "base64")));
+  };
+  expect((await it.update("offer.de.docx"))[0]).toMatchObject({ current: true });
+  const parts = await read();
+  const theirs = strFromU8(parts["word/document.xml"] as Uint8Array)
+    .replace("WE ", "Wir ")
+    .replace("START", "beginnen")
+    .replace(" IN APRIL", " im April");
+  await it.write("offer.de.docx", zipSync({ ...parts, "word/document.xml": strToU8(theirs) }));
+  await it.write("offer.docx", offer(run("New"), run("More")));
+  const [its] = await it.update("offer.docx");
+  expect(its).toEqual({ of: `${AT}/offer.docx`, to: "de", uri: `${AT}/offer.de.docx` });
+  expect(strFromU8((await read())["word/document.xml"] as Uint8Array)).toBe(
+    theirs
+      .replace("OLD", "NEW")
+      .replace("</w:body>", '<w:p><w:r><w:t xml:space="preserve">MORE</w:t></w:r></w:p></w:body>'),
+  );
+});
+
+test("what a person wrote and the original no longer has is in a version, and is told", async () => {
+  const offer = (text: string) =>
+    office({
+      "[Content_Types].xml": "<Types/>",
+      "word/document.xml": words(`<w:r><w:t>${text}</w:t></w:r>`),
+    });
+  const it = await start({ "offer.docx": offer("Old") }, { versions: true });
+  await it.into("offer.docx", "de");
+  await it.write("offer.de.docx", offer("Alt"));
+  await it.write("offer.docx", offer("New"));
+  const before = JSON.stringify(await it.app.run(ListVersions, { uri: `${AT}/offer.de.docx` }));
+  const tab = new Subscriber("alice", await it.app.connect("alice"));
+  await it.app.run(ShowWorkbench);
+  expect(await it.update("offer.de.docx")).toEqual([
+    { of: `${AT}/offer.docx`, to: "de", uri: `${AT}/offer.de.docx`, replaced: ["Alt"] },
+  ]);
+  const after = JSON.stringify(await it.app.run(ListVersions, { uri: `${AT}/offer.de.docx` }));
+  expect(after).not.toBe(before);
+  await tab.until(() =>
+    JSON.stringify(tab.surfaces().map((id) => tab.model(id))).includes("“Alt”"),
+  );
 });

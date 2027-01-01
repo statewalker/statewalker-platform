@@ -8,12 +8,15 @@ import runtimeHalf from "../src/index.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("its command is under its id, in a contract that stands alone, and agents and MCP reach it", () => {
+test("its commands are under its id, in a contract that stands alone, and agents and MCP reach it", () => {
   expect(api.ID).toBe("org.statewalker.translate");
   expect(runtimeHalf.id).toBe(api.ID);
   expect(api.Translate.id).toBe(`${api.ID}/translate`);
-  expect(api.Translate.expose).toEqual(["agent", "mcp"]);
-  expect(api.Translate.access ?? "write").toBe("write");
+  expect(api.UpdateTranslation.id).toBe(`${api.ID}/update-translation`);
+  for (const token of [api.Translate, api.UpdateTranslation]) {
+    expect(token.expose).toEqual(["agent", "mcp"]);
+    expect(token.access ?? "write").toBe("write");
+  }
   expect(contractProblems(api)).toEqual([]);
 });
 
@@ -26,5 +29,5 @@ test("the runtime half stands alone: no version, no server part, its contributio
 test('its work is a job: the Workflow "translate" and its steps, once its halves are paired', () => {
   // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["translate"]);
-  expect(Object.keys(runtimeHalf.steps ?? {})).toEqual(["translate", "write"]);
+  expect(Object.keys(runtimeHalf.steps ?? {})).toEqual(["translate", "write", "tell"]);
 });

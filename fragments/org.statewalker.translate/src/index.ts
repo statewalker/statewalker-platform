@@ -26,7 +26,13 @@ export default defineFragment({
     // the runtime's own: whoever asks gives the words that a translation is found by
     adapter<KeptApi, typeof server>(Kept, (f) => {
       const { server } = f.asRuntime();
-      return { get: (keys) => server.get(keys), put: (kept) => server.put(kept) };
+      return {
+        get: (keys) => server.get(keys),
+        put: (kept) => server.put(kept),
+        keep: (made) => server.keep(made),
+        made: (uri) => server.made(uri),
+        about: (uri) => server.about(uri),
+      };
     }),
     // a job is its caller's
     adapter<TranslationsApi, typeof server>(Translations, (f) => ({

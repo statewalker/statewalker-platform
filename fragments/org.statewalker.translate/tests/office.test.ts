@@ -3,6 +3,7 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, test } from "vitest";
+import type { Piece } from "../src/marks.js";
 import { officePieces } from "../src/office.js";
 import { loud } from "./model.js";
 
@@ -35,6 +36,8 @@ const pptx = (parts: Record<string, string>) =>
 
 const texts = (name: string, bytes: Uint8Array) =>
   officePieces(name, bytes).pieces.map((p) => p.text);
+/** What the model is given. */
+const given = (pieces: readonly Piece[]) => pieces.map(({ is: _, ...its }) => its);
 const partsOf = (bytes: Uint8Array) =>
   Object.fromEntries(Object.entries(unzipSync(bytes)).map(([k, v]) => [k, strFromU8(v)]));
 /** The body of a Word document whose pieces are answered by `says`. */
@@ -53,7 +56,7 @@ test("the words of a paragraph keep their look, and what is no words stays in it
     `${r("The price ", '<w:lang w:val="en-GB"/>')}<w:proofErr w:type="spellStart"/>${r("is ")}${r("firm ", BOLD)}${r("until", BOLD)}${r(" March.")}${run("<w:tab/>")}${LINK}${r("Our terms", "<w:u/>")}</w:hyperlink>${r(" hold")}${PICTURE}`,
     '<w:jc w:val="both"/>',
   );
-  expect(officePieces("a.docx", docx(its)).pieces).toEqual([
+  expect(given(officePieces("a.docx", docx(its)).pieces)).toEqual([
     {
       text: "The price is <1>firm until</1> March.<2/><3>Our terms</3> hold",
       soft: [1],
@@ -99,7 +102,7 @@ test("headers, notes, tables and text boxes are translated, under their heading"
     }),
   );
   const under = "Scope";
-  expect(taken.pieces.slice(0, 5)).toEqual([
+  expect(given(taken.pieces).slice(0, 5)).toEqual([
     { text: "Scope" },
     { text: "Slates", under },
     { text: "In a box", under },
@@ -194,7 +197,7 @@ test("slides, their notes and tables, in the order of the slides", () => {
     "ppt/slideMasters/slideMaster1.xml": slide(shape("title", `<a:p>${a("Click here")}</a:p>`)),
   });
   const taken = officePieces("a.pptx", bytes, "pt-BR");
-  expect(taken.pieces).toEqual([
+  expect(given(taken.pieces)).toEqual([
     { text: "Works" },
     { text: "The street stays <1>open</1><2/><3>see our long page</3>", soft: [1], under: "Works" },
     { text: "Slates", under: "Works" },

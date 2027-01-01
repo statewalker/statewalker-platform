@@ -10,6 +10,8 @@ interface Sent {
   under?: string;
   before?: string;
   wrong?: string;
+  terms?: Record<string, string>;
+  earlier?: string;
 }
 export const loud = (text: string) =>
   text.replace(/<\/?\d+\/?>|&lt;|[^<&]+|[<&]/g, (its) =>

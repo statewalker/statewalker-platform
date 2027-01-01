@@ -6430,6 +6430,9 @@ importers:
       '@statewalker/fragment.compare':
         specifier: workspace:^
         version: link:../org.statewalker.compare
+      '@statewalker/fragment.doc-versions':
+        specifier: workspace:^
+        version: link:../org.statewalker.doc-versions
       '@statewalker/fragment.office':
         specifier: workspace:^
         version: link:../org.statewalker.office
