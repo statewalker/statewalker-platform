@@ -322,6 +322,8 @@ test("how a document begins and the headings above some words are theirs", () =>
   const [long = ""] = headsOf([piece("s", "a 1234".repeat(99).replaceAll("a", " a"))], "s");
   expect(long.length).toBeLessThanOrEqual(400);
   expect(long).toMatch(/ 1234$|a$/);
+  const [chinese = ""] = headsOf([piece("s", "屋顶合同".repeat(200))], "s");
+  expect(chinese).toHaveLength(400);
   // a title alone tells little: the opening goes on below the next heading, not into another sheet
   const contract = [
     piece("a", "# Contract"),

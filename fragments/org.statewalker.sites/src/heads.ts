@@ -19,14 +19,13 @@ const wordsOf = (line: string) =>
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(\S.*)$/;
 
-/** At most `length` letters, and no half of a word or a number. */
-const cut = (text: string, length: number) =>
-  text.length > length
-    ? text
-        .slice(0, length)
-        .replace(/[^\s]*$/, "")
-        .trim()
-    : text;
+/** At most `length` letters, and no half of a word or a number. Words without spaces between them
+ * (Chinese, Japanese) are cut anywhere but in a number. */
+function cut(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const start = text.slice(0, length);
+  return start.replace(/\S*$/, "").trim() || start.replace(/[\d.,]*$/, "");
+}
 
 /** The names of a data file's columns. */
 const COLUMNS = /^`{3,}[ct]sv\n(.*)/;
