@@ -4,6 +4,7 @@
 // where they clash; files dropped where nothing takes them. The drags are real ones: the mouse for
 // the page's own entries, the browser's own drag events (CDP) with files on the disk for the rest.
 
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +35,16 @@ export async function dragChecks(page: Page, open: (query: string) => Promise<un
       (await run("download", { uri: `resource://${escaped(path)}` })).base64,
       "base64",
     ).toString();
+  /** What a large file holds, as its SHA-256: a download answers only where its bytes are. */
+  const hashed = (path: string): Promise<string> =>
+    page.evaluate(
+      async (uri) => {
+        const bytes = await (window as Json).pm.content.read(uri);
+        const hash = await crypto.subtle.digest("SHA-256", bytes ?? new Uint8Array());
+        return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+      },
+      `resource://${escaped(path)}`,
+    );
   const names = async (path: string): Promise<string[]> =>
     (await run("list", { uri: `resource://${path}` })).entries.map((e: Json) => e.name).sort();
   const answer = async (choice: string) => {
@@ -104,10 +115,7 @@ export async function dragChecks(page: Page, open: (query: string) => Promise<un
       // the last upload may still be writing
       const whole = async () =>
         (await names(at)).includes("big.bin") &&
-        Buffer.from(
-          (await run("download", { uri: `resource://${at}/big.bin` })).base64,
-          "base64",
-        ).equals(big);
+        (await hashed(`${at}/big.bin`)) === createHash("sha256").update(big).digest("hex");
       for (let i = 0; !(await whole()); i++) {
         check(i < 40, `big.bin in ${at}`);
         await page.waitForTimeout(250);
