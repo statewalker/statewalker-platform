@@ -60,6 +60,13 @@ test("a harness that does not answer ends the watch: the next message counts the
 });
 
 test("the tokens put in the provider's cache are read too", () => {
-  const usage = { requests: 1, input_tokens: 3, cached_tokens: 4, output_tokens: 5, cost: 2000 };
+  const usage = {
+    requests: 1,
+    input_tokens: 3,
+    cached_tokens: 4,
+    cache_write_tokens: 2000,
+    output_tokens: 5,
+    cost: 0,
+  };
   expect(useOf({ usage })).toEqual({ requests: 1, input: 2007, cached: 4, output: 5 });
 });
