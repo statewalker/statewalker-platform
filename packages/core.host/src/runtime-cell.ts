@@ -174,6 +174,7 @@ import {
   type PathRule,
   pathAccess,
   type Role,
+  reachOf,
   redact,
   resourceOf,
   roleOf,
@@ -1718,7 +1719,7 @@ export class RuntimeCell {
         Object.assign(envelope, {
           principal: s.user,
           teams: s.teams,
-          role: roleOf(s.level),
+          role: roleOf(reachOf(s)),
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
@@ -3307,7 +3308,9 @@ export class RuntimeCell {
    * taken for the owner (a view action whose connection id holds different tokens is refused
    * before it runs: runtime-views.ts, `callerOf`). */
   principal(caller?: string): Principal {
-    const { user, teams, level, agent } = this.#callerSubject(caller);
+    const subject = this.#callerSubject(caller);
+    const { user, teams, agent } = subject;
+    const level = reachOf(subject);
     return { user, teams: [...(teams ?? [])], level, ...(agent !== undefined ? { agent } : {}) };
   }
 
@@ -3481,7 +3484,7 @@ export class RuntimeCell {
     let compiled = this.#compiled.get(key);
     if (!compiled) {
       if (this.#compiled.size > 200) this.#compiled.clear();
-      compiled = () => subject.level;
+      compiled = () => reachOf(subject);
       this.#compiled.set(key, compiled);
     }
     return compiled;
@@ -3523,7 +3526,7 @@ export class RuntimeCell {
       envelope.agent,
     );
     const access = this.#accessOf(subject);
-    return Object.fromEntries(uris.map((u) => [u, access ? access(u) : subject.level]));
+    return Object.fromEntries(uris.map((u) => [u, access ? access(u) : reachOf(subject)]));
   }
 
   /** Replaces the runtime's path rules (a project's own are on its declaration). */

@@ -181,6 +181,7 @@ import { Moved, MovedAway, Taken, TakenAway } from "./place-settings.js";
 import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
+import { onShowView } from "./show-view.js";
 import { type Column, foldedIn, pageSides, SIDES, type Side } from "./sides.js";
 import { SignIn } from "./sign-in.js";
 import { titleRows } from "./slots.js";
@@ -594,11 +595,13 @@ function inFront(panelId: string, worked: boolean) {
   pageTools.inFront(panelId, worked);
 }
 
-/** Brings a view to the front with `show` when the Outline view goes to an entry of it. */
+/** Brings a view to the front with `show` when the Outline view goes to an entry of it, or a client half
+ * asks for it. */
 function useReveal(show: (id: string) => void) {
   const latest = useRef(show);
   latest.current = show;
   useEffect(() => pageOutlines.onReveal((id) => latest.current(id)), []);
+  useEffect(() => onShowView((id) => latest.current(id)), []);
 }
 
 type Point = { x: number; y: number };

@@ -13,8 +13,11 @@ import {
 import {
   asAgent,
   attenuate,
+  authorize,
+  authorizeProfileWrite,
   hex,
   issueToken,
+  onlyReading,
   verifyToken,
   withinFiles,
 } from "../../src/access/tokens.js";
@@ -135,5 +138,51 @@ describe("an agent held to files", () => {
   test("too many are refused, in words that help", () => {
     expect(() => withinFiles(alice, Array(201).fill("notes/a.md"))).toThrow(/name the folders/);
     expect(() => withinFiles(alice, ["x".repeat(30_000)])).toThrow(/name the folders/);
+  });
+});
+
+describe("an agent that only reads", () => {
+  const facts = (access: "read" | "write") => ({
+    runtime: "alice/app",
+    owner: "alice",
+    operation: "run",
+    needs: access,
+    command: { id: "org.example/x", access, expose: ["agent"] },
+    rights: {},
+  });
+
+  test("runs what reads, and nothing that writes, though its user is the owner", () => {
+    for (const token of [
+      onlyReading(asAgent(alice, "assistant")),
+      asAgent(onlyReading(alice), "a"),
+    ]) {
+      expect(authorize(token, PUBLIC, facts("read"))).toBe("alice");
+      expect(() => authorize(token, PUBLIC, facts("write"))).toThrow("may not run org.example/x");
+      expect(() => authorizeProfileWrite(token, PUBLIC, "alice")).toThrow("may not write");
+      expect(agentOf(verifyToken(token, PUBLIC).agent ?? "").reads).toBe(true);
+    }
+    expect(authorize(asAgent(alice, "assistant"), PUBLIC, facts("write"))).toBe("alice");
+  });
+
+  test("writes no file, also those it is held to, and what is added later gives nothing back", () => {
+    const rules: PathRule[] = [{ path: "resource://notes/secret", mode: "hidden" }];
+    const at = reach(onlyReading(withinFiles(alice, ["notes"])), rules);
+    expect([at("notes/a.md"), at("notes/secret/a.md"), at("work/a.md")]).toEqual([
+      "read",
+      "hidden",
+      "hidden",
+    ]);
+    const later = attenuate(onlyReading(alice), "reads(false); agent({name});", { name: "b" });
+    expect(reach(later)("notes/a.md")).toBe("read");
+    expect(() => authorize(later, PUBLIC, facts("write"))).toThrow();
+  });
+
+  test("its name says so wherever it goes", () => {
+    const { agent = "" } = verifyToken(
+      onlyReading(withinFiles(asAgent(alice, "x"), ["a"])),
+      PUBLIC,
+    );
+    expect(agentOf(agent)).toEqual({ name: "x", within: [["a"]], reads: true });
+    expect(agentOf("x")).toEqual({ name: "x", within: [] });
   });
 });

@@ -8,8 +8,9 @@
 // its new style sheets in place, and its console and errors show under it, each at its line of the
 // project's sources (`client/places.ts`).
 
+import { childUri } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
+import { openFile, runOn, showView, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -25,6 +26,12 @@ import {
   SelectValue,
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
+import {
+  type ChosenElement,
+  elementName,
+  OpenSession,
+  PointAt,
+} from "@statewalker/fragment.chat/api";
 import {
   APP_SERVICE_KEY,
   openSession,
@@ -44,13 +51,18 @@ import {
   useState,
 } from "react";
 import {
+  MAX_CHANGED,
   MAX_PAGE_LINE,
   MAX_PAGE_LINES,
   type PageLine,
   type PreviewPage as PageOf,
+  type PageStep,
+  type PageUsed,
   PREVIEW_PANEL,
   PREVIEW_VIEW_PREFIX,
 } from "../src/api.js";
+import { STEP_TEXTS, stepLine } from "../src/steps.js";
+import { type ToldElement, withDrawn } from "./choose.js";
 import {
   type FrameMessage,
   type FrameRequest,
@@ -103,8 +115,12 @@ interface Model {
   /** The project it stays on instead. */
   pinned?: string;
   error?: string;
-  /** An agent of the member's asks what the page shows (`ReadPage`). */
+  /** An agent of the member's asks what the page shows (`ReadPage`), or to use it (`UsePage`). */
   asked?: Asked | null;
+  /** The member stopped agents from using the page. */
+  barred?: boolean;
+  /** Whether a chat takes the elements chosen in the page. */
+  points?: boolean;
 }
 
 /** What `ReadPage` asks for: a project, and a page of it (none: the one shown). */
@@ -112,6 +128,45 @@ interface Asked {
   id: string;
   project: string;
   path?: string;
+  /** Whether it asks for what can be used on the page too. */
+  controls?: boolean;
+  /** What to do on it, and which page of the member's does it (`BY`). */
+  steps?: PageStep[];
+  by?: string;
+}
+
+/** This page of the member's, among those they have open. */
+const BY = Math.random().toString(36).slice(2);
+/** How long a page may take to answer after a step, in ms: it says itself after 5 s that it is busy. */
+const ANSWERS = 9000;
+
+type PageMessage = Extract<FrameMessage, { kind: "page" }>;
+
+/** The lines of `a` that `b` has not, each as often as it has more of them. */
+function linesLeft(a: string, b: string): string[] {
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .map((x) => x.trim())
+      .filter(Boolean);
+  const has = new Map<string, number>();
+  for (const x of lines(b)) has.set(x, (has.get(x) ?? 0) + 1);
+  return lines(a)
+    .filter((x) => {
+      const n = has.get(x) ?? 0;
+      has.set(x, n - 1);
+      return n <= 0;
+    })
+    .slice(0, MAX_CHANGED)
+    .map((x) => x.slice(0, 500));
+}
+
+/** Whether a person who looks at the page sees `element`: its column may be closed, with no size, or
+ * another view lie over it. */
+function inSight(element: Element | null): boolean {
+  const { x, y, width, height } = element?.getBoundingClientRect() ?? new DOMRect();
+  const middle = document.elementFromPoint?.(x + width / 2, y + height / 2);
+  return width > 40 && height > 40 && middle === element;
 }
 
 /** Whether two addresses are of one page: "/", "/index" and "/index.html" are. */
@@ -173,6 +228,26 @@ const readText = async (uri: string) => {
   return bytes && new TextDecoder().decode(bytes);
 };
 
+/** An element that the page told of, as the chat takes it: written in files of the project that this
+ * member reads, whatever the page says. */
+async function pointedAt(
+  { places, ...element }: ToldElement,
+  project: string,
+  path: string,
+): Promise<ChosenElement> {
+  const found = await Promise.all(
+    places.map(async ({ file, line }) => {
+      const parts = file.replace(/^\.\//, "").split("/");
+      if (parts.some((part) => !part || part === "." || part === "..") || file.includes(":"))
+        return [];
+      const uri = childUri(project, parts.join("/"));
+      const there = await read(uri).catch(() => undefined);
+      return there ? [{ uri, ...(line ? { line } : {}) }] : [];
+    }),
+  );
+  return { ...element, page: path.slice(0, 500), places: found.flat() };
+}
+
 interface Shown {
   project: string;
   output: string;
@@ -229,8 +304,8 @@ function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
     const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
     const live = {
       script: frameScript(location.origin),
-      module: (path: string, code: string) =>
-        withBreakpoints(code, readText, { ...at, path }, breakpoints()),
+      module: async (path: string, code: string) =>
+        withDrawn(await withBreakpoints(code, readText, { ...at, path }, breakpoints())),
     };
     const answer = async (r: Request) => {
       const { project, page: own, output, built } = at;
@@ -340,7 +415,26 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   /** Moves on as the frame's page starts. */
   const [starts, setStarts] = useState(0);
   /** What the page showed, for `ReadPage`: told once its console's places are known. */
-  const [pageRead, setPageRead] = useState<Extract<FrameMessage, { kind: "page" }>>();
+  const [pageRead, setPageRead] = useState<PageMessage>();
+  /** The step an agent takes on the page now. */
+  const [stepNow, setStepNow] = useState<PageStep>();
+  /** What the steps wait for: what the page shows, or that a step is done. */
+  const expects = useRef<{ id: string; kind: "page" | "acted"; done(m?: FrameMessage): void }>(
+    undefined,
+  );
+  /** The lines that a page left behind which an agent uses: a page that starts clears them. */
+  const leftLines = useRef<readonly Line[]>(undefined);
+
+  /** Whether elements of the page are being chosen, and what was last at or chosen. */
+  const [choosing, setChoosing] = useState(false);
+  const [lastOf, setLastOf] = useState<{
+    name: string;
+    /** The chat that has what was chosen. */
+    chat?: string;
+    /** It is in the chat; else the keys are at it. */
+    chosen?: boolean;
+    failed?: string;
+  }>();
 
   const opened = useRef<{ session: Session; only: string }>(undefined);
   const { project = "", output = "", session: name, only = "" } = m;
@@ -411,6 +505,46 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     if (!asked) setShown(({ n }) => ({ n: n + 1, path: at }));
   };
 
+  /** Starts or ends choosing; ended with something chosen, the chat comes to the front. */
+  const choose = useCallback(
+    (on: boolean, chat?: string) => {
+      setChoosing(on);
+      setLastOf(undefined);
+      ask({ do: "choose", on });
+      if (on) frame.current?.focus();
+      else if (chat) void Promise.resolve(page?.run(OpenSession.id, { id: chat })).catch(() => {});
+    },
+    [ask],
+  );
+  // each page that starts is told again
+  useEffect(() => {
+    if (choosing) ask({ do: "choose", on: true });
+  }, [starts, choosing, ask]);
+  const chat = lastOf?.chat;
+  /** Hears of the elements, from the page's script. */
+  const pointed = useRef<(message: FrameMessage) => void>(undefined);
+  pointed.current = (message) => {
+    if (!choosing) return;
+    if (message.kind === "unchoosing") choose(false, chat);
+    if (message.kind === "at")
+      setLastOf((was) => ({
+        name: elementName(message.element),
+        ...(was?.chat ? { chat: was.chat } : {}),
+      }));
+    if (message.kind !== "chosen") return;
+    const name = elementName(message.element);
+    void pointedAt(message.element, project, pathNow.current)
+      .then((element) => page?.run(PointAt.id, { elements: [element] }))
+      .then((given) =>
+        setLastOf({ name, chosen: true, chat: (given as { id: string } | undefined)?.id }),
+      )
+      .catch((e: unknown) =>
+        setLastOf((was) => ({ ...was, name, failed: String((e as Error)?.message ?? e) })),
+      );
+  };
+
+  const linesNow = useRef(lines);
+  linesNow.current = lines;
   // what the page tells; heard from the moment its frame is there, or its start could be missed
   const count = useRef(0);
   useLayoutEffect(() => {
@@ -435,14 +569,27 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       if (!message) return;
       if (message.kind === "start") {
         setStarts((n) => n + 1);
+        if (leftLines.current) leftLines.current = [...leftLines.current, ...linesNow.current];
         setLines([]);
         // it may be another build's
         sourceOf = sourcePlaces(readText, project, output);
       }
+      // (a place in the same page: it is there without starting again)
+      const moved = message.kind === "path" && !answers.current;
       if (message.kind === "start" || message.kind === "path") {
         answers.current = true;
         setPath(message.path);
       }
+      pointed.current?.(message);
+      const waits = expects.current;
+      if (message.kind === "start") {
+        // the step led here; or what was to tell what it shows is gone, and this one is to
+        if (waits?.kind === "acted") waits.done();
+      }
+      if ((message.kind === "start" || moved) && waits?.kind === "page")
+        ask({ do: "read", id: waits.id });
+      if ((message.kind === "page" || message.kind === "acted") && message.id === waits?.id)
+        waits.done(message);
       if (message.kind === "page" && answers.current) setPageRead(message);
       if (message.kind === "reached") {
         const at = /^(.+):(\d+)$/.exec(message.at);
@@ -462,7 +609,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     };
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);
-  }, [session, project, output]);
+  }, [session, project, output, ask]);
 
   // a build wrote the output: once it is quiet, the page loads again, or takes its styles
   const { version = 0, styles = 0 } = m;
@@ -483,13 +630,90 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     return () => clearTimeout(timer);
   }, [version, styles, own, session, ask, reload]);
 
+  const versionNow = useRef(version);
+  versionNow.current = version;
+  const askedNow = useRef(m.asked);
+  askedNow.current = m.asked;
+  /** Waits for what the page answers to `request`; none in time: undefined. */
+  const answerTo = (kind: "page" | "acted", request: FrameRequest & { id: string }) =>
+    new Promise<FrameMessage | undefined>((resolve) => {
+      const done = (message?: FrameMessage) => {
+        clearTimeout(timer);
+        if (expects.current?.done === done) expects.current = undefined;
+        resolve(message);
+      };
+      const timer = setTimeout(done, ANSWERS);
+      expects.current = { id: request.id, kind, done };
+      // one that loads is asked as it starts
+      ask(request);
+    });
+  /** Carries out the steps an agent asked for, one after another as the person sees them, and tells
+   * what changed. It ends where the person stops it: nobody waits for the answer then. */
+  const useNow = async (id: string, steps: PageStep[]) => {
+    const mine = () => askedNow.current?.id === id;
+    let n = 0;
+    const look = async () => {
+      const page = await answerTo("page", { do: "read", id: `${id}-${++n}` });
+      return page?.kind === "page" ? page : undefined;
+    };
+    if (choosing) choose(false);
+    // the person is to see it
+    if (!inSight(frame.current)) showView(surfaceId);
+    leftLines.current = [];
+    const since = count.current;
+    try {
+      const before = await look();
+      let now = before;
+      let done = 0;
+      let problem = before ? undefined : "The page does not answer";
+      for (const step of steps) {
+        if (problem || !mine()) break;
+        setStepNow(step);
+        if (step.do === "phone-width" || step.do === "full-width")
+          setPhone(step.do === "phone-width");
+        else if (step.do === "go") {
+          if (step.path) go(step.path);
+          else problem = "It needs the path to go to";
+        } else {
+          const acted = await answerTo("acted", { do: "act", id: `${id}-${++n}`, step });
+          if (acted?.kind === "acted") problem = acted.problem;
+        }
+        if (problem || !mine()) break;
+        done++;
+        now = await look();
+        if (!now) problem = "After this step the page tells nothing: what it led to may be no page";
+      }
+      if (!mine()) return;
+      // the places of the lines are read meanwhile
+      await new Promise((r) => setTimeout(r, QUIET));
+      const all = [...leftLines.current, ...linesNow.current].filter((x) => x.id > since);
+      const used: PageUsed = {
+        done,
+        ...(problem ? { problem } : {}),
+        path: pathNow.current,
+        title: now?.title ?? "",
+        added: now ? linesLeft(now.text, before?.text ?? "") : [],
+        removed: now ? linesLeft(before?.text ?? "", now.text) : [],
+        ...(now?.busy ? { busy: true as const } : {}),
+        errors: all.filter((x) => x.level === "error").length,
+        console: linesTold(all),
+        controls: now?.controls ?? [],
+      };
+      act("told", { id, ...used });
+    } finally {
+      leftLines.current = undefined;
+      setStepNow(undefined);
+    }
+  };
+
   // an agent of the member's asks what the page shows: the project it asks for, then the page of it,
   // each once; then what the page of the last build says, asked again as another starts
   const { asked } = m;
-  const went = useRef({ id: "", project: false, page: false });
+  const went = useRef({ id: "", project: false, page: false, take: false, steps: false });
   useEffect(() => {
     if (!asked) return;
-    if (went.current.id !== asked.id) went.current = { id: asked.id, project: false, page: false };
+    if (went.current.id !== asked.id)
+      went.current = { id: asked.id, project: false, page: false, take: false, steps: false };
     const done = went.current;
     if (project !== asked.project) {
       if (!done.project) act("project", { project: asked.project });
@@ -505,16 +729,24 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       go(asked.path);
       return;
     }
+    if (asked.steps) {
+      if (done.steps) return;
+      if (asked.by) {
+        done.steps = true;
+        if (asked.by === BY) void useNow(asked.id, asked.steps);
+      } else if (!done.take) {
+        done.take = true;
+        // the page that the member looks at is the first to say so
+        setTimeout(() => act("take", { id: asked.id, by: BY }), document.hidden ? 500 : 0);
+      }
+      return;
+    }
     ask({ do: "read", id: asked.id });
-  }, [asked?.id, project, session, sessionFor, version, own, starts, ask]);
-  // the lines' places are read from the source maps meanwhile
-  const linesNow = useRef(lines);
-  linesNow.current = lines;
-  const versionNow = useRef(version);
-  versionNow.current = version;
+  }, [asked?.id, asked?.by, project, session, sessionFor, version, own, starts, ask]);
+  // (the lines' places are read from the source maps meanwhile)
   useEffect(() => {
     if (!pageRead || pageRead.id !== asked?.id) return;
-    const { kind: _, ...shows } = pageRead;
+    const { kind: _, controls, ...shows } = pageRead;
     const timer = setTimeout(() => {
       // it loads again: the page that starts then tells
       if (!answers.current || last.current.version !== versionNow.current) return;
@@ -525,6 +757,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         version: versionNow.current,
         errors: all.filter((x) => x.level === "error").length,
         console: linesTold(all),
+        ...(asked.controls ? { controls } : {}),
       });
     }, QUIET);
     return () => clearTimeout(timer);
@@ -680,6 +913,17 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         >
           <Icon name="smartphone" plain />
         </Toggle>
+        {m.points && session ? (
+          <Toggle
+            size="sm"
+            aria-label={t("view.choose", "Choose elements for the chat")}
+            title={t("view.choose", "Choose elements for the chat")}
+            pressed={choosing}
+            onPressedChange={(on) => choose(on, chat)}
+          >
+            <Icon name="mouse-pointer-click" plain />
+          </Toggle>
+        ) : null}
         {session && opensAlone(session.url(path)) ? (
           <Button size="icon-sm" variant="ghost" asChild>
             <a
@@ -705,6 +949,38 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           <Badge variant="secondary">{t("view.isolated", "Cross-origin isolated")}</Badge>
         ) : null}
       </div>
+      {m.barred || stepNow ? (
+        <div
+          role="status"
+          className="flex min-h-10 items-center gap-2 border-b bg-primary/10 px-3 py-1 text-xs"
+        >
+          <span className="min-w-0 flex-1 break-words">
+            {m.barred ? (
+              t("view.barred", "You stopped the assistant: it no longer uses this page.")
+            ) : (
+              <>
+                <strong className="font-medium">
+                  {t("view.using", "The assistant uses this page")}
+                </strong>
+                {": "}
+                {stepNow &&
+                  stepLine(stepNow, (key, values) =>
+                    // (all at once: what is put in may look like another place)
+                    t(key, STEP_TEXTS[key]).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? ""),
+                  )}
+              </>
+            )}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7"
+            onClick={() => act("stop", { on: !m.barred })}
+          >
+            {m.barred ? t("view.allow", "Allow again") : t("view.stop", "Stop")}
+          </Button>
+        </div>
+      ) : null}
       {m.error || failure ? (
         <Alert variant="destructive" className="rounded-none border-x-0">
           <AlertDescription>
@@ -736,6 +1012,25 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           ) : m.failed === "failed" ? null : (
             <span className="font-mono">{m.failed}</span>
           )}
+        </div>
+      ) : null}
+      {choosing ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-primary/10 px-3 py-1.5 text-xs">
+          <span role="status" className={cn("flex-1", lastOf?.failed && "text-destructive")}>
+            {lastOf?.failed ??
+              (lastOf?.chosen
+                ? t("view.chosen", "In the chat: {name}").replace("{name}", lastOf.name)
+                : (lastOf?.name ??
+                  t(
+                    "view.choosing",
+                    "Click an element, or go to it with the arrow keys and press Enter. Escape ends.",
+                  )))}
+          </span>
+          {chat ? (
+            <Button size="sm" variant="outline" className="h-7" onClick={() => choose(false, chat)}>
+              {t("view.done", "Go to the chat")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {unanswered ? (

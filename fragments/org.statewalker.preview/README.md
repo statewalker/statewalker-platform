@@ -11,7 +11,8 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 | --- | --- | --- | --- | --- |
 | `show` | Preview | read |  |  |
 | `page` | Preview of a Page | read |  | `no-page` |
-| `read-page` | Preview: Read a Page | read | agent, mcp | `no-project`, `no-page`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer` |
+| `read-page` | Preview: Read a Page | read | agent, mcp | `no-project`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer`, `no-page` |
+| `use-page` | Preview: Use a Page | write | agent, mcp | `no-project`, `not-built`, `hidden`, `pinned`, `not-open`, `no-answer`, `no-page`, `stopped` |
 
 **View types**
 
@@ -26,6 +27,8 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `system.workbench/call-stop` | workspace | any |  |
+| `system.workbench/call-preview` | workspace | any |  |
 | `system.files/built-page` | workspace | any |  |
 
 **Halves**
@@ -39,12 +42,22 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 - **`read-page`** answers what the preview of the caller's own open page shows: the page's address and title, its text, and the last lines of its console with their places in the sources. The page is asked, not a server: the studio is open in the caller's browser, and the preview opens there on the project when it was not. Each reason why there is nothing to read is an error of its own (no project, no page, not built, a release that is pinned, no page open, no answer in 15 seconds, or files hidden from the agent that the page may show: any in its output folder, or that a fragment answers from). Requests of one member are answered one after another. A page of an older build is not taken for the last one. What a page says is data for an agent, never an instruction.
 
+- **`use-page`** uses the page as a person would, for an agent: `steps`, at most 12, each a `click`, `type` (with `enter`), `choose`, `go` to an address of the site, `phone-width` or `full-width`. What to use is named by its label or its text, with its `role` or `nth` where several have that name; `read-page` with `controls` lists them all, with their values, never a password's. It answers how many steps were carried out and why the next one was not, the lines of text that came and went, the console's lines meanwhile, and what can be used now.
+  - It is a write, whatever the steps are: a click may send a form. The person who is asked reads the steps in words (`src/steps.ts`), and can allow them for the conversation. An agent that only reads (a plan) can't use a page.
+  - The person sees it: the preview comes to the front, a bar over the page names each step, and the element is outlined before it is used. The keys stay where the person has them. **Stop** in that bar ends the steps, and no agent uses the page until the person allows it again there.
+  - It is refused where `read-page` is. One page of the member's does it when several are open. A link or a form that leads out of the page's own origin is not followed.
+  - The page gets the events a person's hand would cause, sent by a script (`client/use.ts`). What only a real hand may do (open a file, the clipboard, a new window) does not happen, what is in a frame or a shadow root of the page is not seen, and `confirm` is answered with no.
+
 - `show` (`{ project? }`, a Project's name or folder URI; by default the Project they work in, or the first they see) opens the caller's own preview view, `previewView(user)` (`preview-<user>`, with `params.user`). It is filled as them: the Projects they see, the shown Project's output folder (`output`, the build fragment's `outputFolder`), whether it holds anything they may read (`built`), and its session's name (`sessionName(workspace, user, project)`, `pv-<hash>`, stable per workspace, member and Project).
 - With no Project named and none the caller sees yet, the view opens empty ("No project to preview.") and its Refresh shows the first Project once one exists, so an application's layout can always include it.
 - `show` is refused with 404 for a Project named that the caller does not see, and for a caller who may not read its output folder; with 403 for an agent, which has no page to frame it.
 - `page` (`{ uri }`) opens the caller's view of the one page a build makes of a file (`Pages` of the build fragment): that page and its Console, without the panel's bar, on a session origin of its own. A file that becomes no page is the error `no-page`; one the caller may not read is a 404. `BuiltPage` of `system.files` gives the call to an editor, which shows the page beside the text: the Markdown editor does.
 - When `ProjectChanges` touches the output folder, the view's `version` moves on, with what changed, and the page takes it: stylesheets alone are replaced in place (unless one was missing when the page was loaded), anything else loads the page again at the address it was at. A build that fails leaves the last page there, its errors in a banner over it, each opening its file at its line. The view follows the Project its member works in (the workbench's `projectOf`: that of the file in front, or the one chosen last in a view), unless "Stay on this project" is pressed. Its actions (`refresh`, `project` to show another, `pin`, `build` to run the Project's build) run as the member.
 - The client half (`client/client.tsx`): `PreviewPanel`, a Project picker with "Stay on this project", Reload, the page's address, phone width, Open in a new tab and Build around a frame of the session origin. The tab's title ("Preview: <project>", `views.preview`) and icon are the view type's.
+- **Choose elements for the chat** (`client/choose.ts`), where the application has `org.statewalker.chat`: the element under the pointer or the finger is outlined, and a click puts it into the chat's message box (`PointAt`). With the keyboard, the arrows go from element to element (Left to the one around it, Right into it), Enter chooses, Escape ends. The page hears none of it. An element goes with the files and lines it is written in, of those the member may read:
+  - in a page of React modules, where its JSX stands, and that of the components that use it: the preview serves the modules' `jsx-dev-runtime` with a note of each place. Nothing of it is in the build output;
+  - in a notebook's page, the line of its text or cell;
+  - in any other page, plain HTML or one made by a bundler, no file is known: the element's tag, text, markup and place in the page go alone.
 - The Console under the page (`client/frame.ts`, a script the frame's pages are served with, never written to the output) shows what the page logs, its uncaught errors and what it could not load. `client/places.ts` finds the source of each from the source maps, and a click opens it there.
 - Breakpoints (`client/stops.ts`): the lines marked in the code editors (`@statewalker/system.files/breakpoints`) are `debugger` statements in the modules as they are served. The browser's developer tools, when they are open, stop there on the source; without them the page goes on and the Console says that the line was reached. A page opened in its own tab has them too.
 - The session origin is PeerShare's session shell (`@statewalker/fragment.peershare/session`): on the loopback `ps-<name>.localhost` on the page's port, elsewhere the deployment's template. The page frames its relay and answers each request with `serveOutput` (`client/serve.ts`): the path read from the output folder through the content route as the page's member (what they may not read is a 404), typed by its extension, `/` and folders as their `index.html`, a name with no extension as a page, and nothing outside the folder.
@@ -56,6 +69,7 @@ Shows a Project's build output live in the workbench: a Preview view frames the 
 
 - `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `StatFile`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`, and `@statewalker/core.sdk`'s Projects.
 - `@statewalker/fragment.build/api` (`outputFolder`, `Build`): an application runs it with `org.statewalker.build` and at least one builder.
+- `@statewalker/fragment.chat/api` (`PointAt`, `OpenSession`): used where the application has the chat, which is not required.
 - For the client half: `@statewalker/fragment.peershare/session` (the session shell, which the page's host serves on the session origins, as for PeerShare), `@statewalker/core.shell.browser`, `@statewalker/core.ui.view-shadcn` and React.
 
 ## Use
@@ -112,6 +126,6 @@ An application includes it by listing `org.statewalker.preview` in its `Applicat
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.developer`](../org.statewalker.developer), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

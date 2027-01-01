@@ -69,6 +69,8 @@ Working in it:
 - **Code.** Go to Definition (F12), Find References (Shift+F12), Rename Symbol (F2), Format Document (Shift+Alt+F), Go to Next Problem (F8). A row of the Problems view opens its file at its line.
 - **Debug.** The preview's Console shows what the page logs and what fails in it, each with its place in the sources. A breakpoint (F9, or a click beside the line's number) stops the page in the browser's developer tools, when they are open, on the TypeScript source: stepping and looking at variables happen there. Without them the page goes on, and the Console says that the line was reached.
 
+`node scripts/run.ts use-page [folder]` has an agent, a stand-in for a model, use the page of a new app on the browser host: it fills in the form, sees an error put in on purpose, corrects the source and tries again, and the person stops it at the end. It needs the network, since the app's React comes from its CDN; its pictures go to the folder.
+
 `node scripts/run.ts screenshots` takes its views at deviceScaleFactor 2 on the browser host:
 
 - [at start](tests/screenshots/1-start.png): the explorer, the preview with no project yet and the Problems view;

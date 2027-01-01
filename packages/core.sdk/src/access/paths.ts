@@ -216,6 +216,12 @@ export function hidesWithin(
   );
 }
 
+/** What a subject may do at most where no rule applies: its user's level, or reading for an agent that
+ * only reads (`onlyReading`). The rules for a role are still its user's (`Subject.level`): what is
+ * hidden from an editor is hidden from an editor's agent that reads. */
+export const reachOf = ({ level, agent }: Subject): Level =>
+  agentOf(agent ?? "").reads ? "read" : level;
+
 /**
  * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
  *
@@ -237,7 +243,8 @@ export function hidesWithin(
  * to another person, a rule that hides something from it must not stop hiding.
  *
  * And an agent held to chosen files (`withinFiles`, ./scope) reaches no other, whatever the rules
- * give: the folders on the way to them it may only list.
+ * give: the folders on the way to them it may only list. One that only reads (`onlyReading`) writes
+ * nowhere.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -245,6 +252,7 @@ export function pathAccess(
   defaults: readonly PathRule[] = [],
 ): (uri: string) => Access {
   const role = roleOf(subject.level);
+  const level = reachOf(subject);
   const principals = principalsOf(subject);
   const applies = (r: PathRule) =>
     (r.role === undefined || r.role === role) && (!r.agent || !!subject.agent);
@@ -267,7 +275,7 @@ export function pathAccess(
     const reach = held?.(resource) ?? "all";
     if (reach === "none") return "hidden";
     const u = first(user, resource);
-    let access: Access = u ? lower(subject.level, u.mode) : subject.level;
+    let access: Access = u ? lower(level, u.mode) : level;
     if (agent) {
       const a = first(agent, resource);
       if (a) access = lower(access, a.mode);

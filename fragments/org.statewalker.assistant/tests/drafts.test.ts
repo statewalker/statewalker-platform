@@ -11,7 +11,7 @@ import {
   withCaller,
   withServer,
 } from "@statewalker/core.sdk";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, onlyReading } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import compare from "@statewalker/fragment.compare";
 import { ReadSide } from "@statewalker/fragment.compare/api";
@@ -205,25 +205,29 @@ async function setUp() {
       command(AsAgent, (ctx, args: Json) =>
         withCaller(ctx, asAgent(ctx.caller as string, "assistant")).runtime.run(ReadSide, args),
       ),
-      command(Turn, async (ctx, { write = {}, remove = [], read = [], thread = "a" }: Json) => {
-        const host = turnHost(ctx as never, "", thread);
-        const base = new CompositeFilesApi(new MemFilesApi());
-        const caller = asAgent(ctx.caller as string, "assistant");
-        for (const m of ctx.workspace.mounts())
-          base.mount(`/${m.name}`, m.require(ProjectFiles).as(caller));
-        const told = await host.instructions?.();
-        const has = (await host.files?.(base)) as FilesApi;
-        for (const [path, text] of Object.entries(write))
-          await writeText(has, `/notes/${path}`, String(text));
-        for (const path of remove) await has.remove(`/notes/${path}`);
-        const seen: Json = {};
-        for (const path of read)
-          seen[path] = (await has.exists(`/notes/${path}`))
-            ? await readText(has, `/notes/${path}`)
-            : null;
-        await host.ended([]);
-        return { told, seen, mode: await host.modeNow() };
-      }),
+      command(
+        Turn,
+        async (ctx, { write = {}, remove = [], read = [], thread = "a", plan }: Json) => {
+          const scope = plan ? withCaller(ctx, onlyReading(ctx.caller as string)) : ctx;
+          const host = turnHost(scope as never, "", thread);
+          const base = new CompositeFilesApi(new MemFilesApi());
+          const caller = asAgent(scope.caller as string, "assistant");
+          for (const m of ctx.workspace.mounts())
+            base.mount(`/${m.name}`, m.require(ProjectFiles).as(caller));
+          const told = await host.instructions?.();
+          const has = (await host.files?.(base)) as FilesApi;
+          for (const [path, text] of Object.entries(write))
+            await writeText(has, `/notes/${path}`, String(text));
+          for (const path of remove) await has.remove(`/notes/${path}`);
+          const seen: Json = {};
+          for (const path of read)
+            seen[path] = (await has.exists(`/notes/${path}`))
+              ? await readText(has, `/notes/${path}`)
+              : null;
+          await host.ended([]);
+          return { told, seen, mode: await host.modeNow() };
+        },
+      ),
     ],
   });
   const app = await testApplication(
@@ -273,6 +277,12 @@ test("files wait in their conversation's draft; accepted by file they are writte
     "dir/b.md": null,
   });
   expect((await run(Turn, { read: paths, thread: "b" })).seen["a.md"]).toBe("one");
+  // a plan of it reads the draft too, and adds nothing to it
+  const plan = await run(Turn, { read: paths, plan: true });
+  expect(plan.seen["a.md"]).toBe("ONE");
+  expect(plan.told).toContain("waits in a draft of this conversation");
+  await expect(run(Turn, { write: { "a.md": "plan" }, plan: true })).rejects.toThrow();
+  await expect(run(Turn, { remove: ["a.md"], plan: true })).rejects.toThrow();
   expect([await text("a.md"), await text("c d.md"), await text("dir/b.md")]).toEqual([
     "one",
     null,

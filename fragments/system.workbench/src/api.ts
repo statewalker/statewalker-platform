@@ -222,6 +222,17 @@ export interface CallPreviewApi {
 }
 export const CallPreview = adapter<CallPreviewApi>("call-preview");
 
+/** Ends a call of one command that an agent made, when its person stops the agent's turn. A fragment
+ * provides one at the workspace level for a command that goes on for a while and does something the
+ * person sees; without one, the call goes on to its end. */
+export interface CallStopApi {
+  /** The command's id. */
+  command: string;
+  /** Ends the calls of `user`'s agent with these arguments; none may run any more. */
+  stop(args: Record<string, unknown>, by: { user: string }): void;
+}
+export const CallStop = adapter<CallStopApi>("call-stop");
+
 /** A setting known only once the runtime runs, declared as `setting()` declares one. */
 export interface ComputedSetting {
   /** Its key among the fragment's own (the full key is "<fragment-id>/<key>"; no "/" in it). */
