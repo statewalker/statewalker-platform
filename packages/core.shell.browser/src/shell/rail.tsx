@@ -135,20 +135,24 @@ export const Rail = ({
   <nav
     aria-label={label}
     className={cn(
-      "sw-bar flex shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-e py-1 [scrollbar-width:none]",
+      "sw-bar flex shrink-0 flex-col items-center gap-0.5 border-e py-1",
       places ? "w-17" : "w-11",
     )}
   >
-    {places ? (
-      <>
-        <Places label={places.label} places={places.buttons} />
-        {views.length ? <hr className="mx-2 my-1 w-8 shrink-0 self-center border-border" /> : null}
-      </>
-    ) : null}
-    {views.map((button) => (
-      <Button key={button.id} button={button} />
-    ))}
-    <span className="flex-1" />
+    {/* on a low screen these scroll; the foot stays in sight */}
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:none]">
+      {places ? (
+        <>
+          <Places label={places.label} places={places.buttons} />
+          {views.length ? (
+            <hr className="mx-2 my-1 w-8 shrink-0 self-center border-border" />
+          ) : null}
+        </>
+      ) : null}
+      {views.map((button) => (
+        <Button key={button.id} button={button} />
+      ))}
+    </div>
     {foot.map((button) => (
       <Button key={button.id} button={button} />
     ))}
