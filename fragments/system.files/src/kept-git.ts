@@ -15,12 +15,28 @@ import {
   mergeInPathOrder,
   normalizePath,
   type ReadOptions,
+  readText,
   removeMovedSource,
 } from "@statewalker/webrun-files";
 
 const GIT = ".git";
 /** Where a kept `.git` goes whose folder was replaced by another one: never lost by a rename. */
 const REPLACED = "/.replaced-git";
+
+/** Where a folder's move is noted until its end is known. */
+const MOVING = "/.moving-git";
+/** How long a folder that still stands at its old place may yet move (ms). */
+const GIVEN_UP = 60 * 60_000;
+
+/** How often that is looked at while files are read (ms). */
+const LOOK_EVERY = 1000;
+
+/** A folder on its way; `replaces`: something was at its new place. */
+interface Moving {
+  from: string;
+  to: string;
+  replaces: boolean;
+}
 
 type Bytes = Iterable<Uint8Array> | AsyncIterable<Uint8Array>;
 /** The storages this is laid over: clients of a FilesRpc, which append. */
@@ -31,11 +47,18 @@ type Appending = FilesApi & { append(path: string, content: Bytes): Promise<void
 export const isPicked = (spec: { backend: string; handle?: string }) =>
   (spec.backend === "page-local" || spec.backend === "local") && !!spec.handle;
 
+const ROOT = "git-";
 /** The storage of the `.git`s kept for the picked folder `handle`, whatever mounts show it. */
 export const keptGitOf = (spec: { handle?: string }) => ({
   backend: "sqlite",
-  root: `git-${spec.handle}`,
+  root: `${ROOT}${spec.handle}`,
 });
+
+/** The picked folder whose `.git`s the storage `spec` keeps. */
+export const pickedOf = (spec: { backend: string; root?: string }) =>
+  spec.backend === "sqlite" && spec.root?.startsWith(ROOT)
+    ? spec.root.slice(ROOT.length)
+    : undefined;
 
 /** The outermost `.git` that `path` is or is in. */
 function gitAt(path: string): string | undefined {
@@ -50,6 +73,12 @@ export class WithKeptGit implements FilesApi {
   readonly #kept: Appending;
   /** The `.git`s known to be kept: asked once, until something moves or goes. */
   readonly #known = new Set<string>();
+  #notes: Promise<Map<string, Moving>> | undefined;
+  #settling: Promise<void> | undefined;
+  /** When the moves not ended were last looked at (ms). */
+  #looked = 0;
+  /** The notes of the moves being made here. */
+  readonly #live = new Set<string>();
 
   constructor(folder: Appending, kept: Appending) {
     this.#folder = folder;
@@ -67,12 +96,14 @@ export class WithKeptGit implements FilesApi {
   async #holding(path: string): Promise<Appending | undefined> {
     const git = gitAt(path);
     if (!git) return this.#folder;
+    await this.#settled();
     if (await this.#isKept(git)) return this.#kept;
     return (await this.#folder.exists(git)) ? this.#folder : undefined;
   }
 
   /** The storage to write `path` in: a new `.git` is kept, its folder made as any write makes it. */
   async #writing(path: string): Promise<Appending> {
+    await this.#settled();
     const holding = await this.#holding(path);
     if (holding) return holding;
     await this.#folder.mkdir(parentOf(gitAt(path) as string));
@@ -116,6 +147,7 @@ export class WithKeptGit implements FilesApi {
       if (holding) yield* holding.list(at, options);
       return;
     }
+    await this.#settled();
     yield* mergeInPathOrder([this.#keptIn(at, options), this.#ownIn(at, options)]);
   }
 
@@ -147,6 +179,7 @@ export class WithKeptGit implements FilesApi {
 
   async remove(path: string): Promise<boolean> {
     const at = normalizePath(path);
+    await this.#settled(true);
     const holding = await this.#holding(at);
     if (!holding) return false;
     const removed = await holding.remove(at);
@@ -158,6 +191,7 @@ export class WithKeptGit implements FilesApi {
   async move(source: string, target: string): Promise<boolean> {
     const [from, to] = [normalizePath(source), normalizePath(target)];
     if (from === to) return this.#folder.move(from, to);
+    await this.#settled(true);
     if (gitAt(from) || gitAt(to)) {
       const [held, into] = [await this.#holding(from), await this.#writing(to)];
       if (!held) return false;
@@ -167,36 +201,116 @@ export class WithKeptGit implements FilesApi {
       await removeMovedSource(this, from, to);
       return true;
     }
-    const moved = await this.#folder.move(from, to);
-    this.#known.clear();
-    if (moved) await this.#follow(from, to, "move");
-    return moved;
+    const replaces = await this.#folder.exists(to);
+    const carries = await this.#kept.exists(from);
+    // noted first: the folder may still move after its page's answer is given up
+    const note = carries ? await this.#note({ from, to, replaces }) : "";
+    try {
+      const moved = await this.#folder.move(from, to);
+      if (moved) await this.#follow({ from, to, replaces });
+      if (note) await this.#forget(note);
+      return moved;
+    } finally {
+      this.#live.delete(note);
+      this.#known.clear();
+    }
   }
 
   async copy(source: string, target: string): Promise<boolean> {
     const [from, to] = [normalizePath(source), normalizePath(target)];
+    await this.#settled(true);
     if (gitAt(from) || gitAt(to)) {
       const [held, into] = [await this.#holding(from), await this.#writing(to)];
       if (!held) return false;
       return held === into ? held.copy(from, to) : this.#carry(from, to);
     }
+    if (!(await this.#folder.exists(to))) await this.#setAside(to);
     const copied = await this.#folder.copy(from, to);
     this.#known.clear();
-    if (copied) await this.#follow(from, to, "copy");
+    if (copied && (await this.#kept.exists(from))) {
+      await this.#kept.mkdir(parentOf(to));
+      await this.#kept.copy(from, to);
+    }
     return copied;
   }
 
-  /** The `.git`s kept in the folder `from` go to `to` with it. One kept there, whose folder was
-   * replaced or is long gone, is set aside: it is not the history of what is there now. */
-  async #follow(from: string, to: string, how: "move" | "copy"): Promise<void> {
-    if (await this.#kept.exists(to)) {
-      const aside = `${REPLACED}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
-      await this.#kept.mkdir(aside);
-      await this.#kept.move(to, `${aside}/${to.split("/").pop()}`);
-    }
-    if (!(await this.#kept.exists(from))) return;
+  /** The `.git`s kept in the folder that moved go with it. What is kept at its new place is of a
+   * folder long gone, or of the one it replaced: not the history of what is there now. */
+  async #follow({ from, to, replaces }: Moving): Promise<void> {
+    const carries = await this.#kept.exists(from);
+    if (carries || !replaces) await this.#setAside(to);
+    if (!carries) return;
     await this.#kept.mkdir(parentOf(to));
-    await this.#kept[how](from, to);
+    await this.#kept.move(from, to);
+  }
+
+  /** What is kept at `path` is out of the way, and not lost. */
+  async #setAside(path: string): Promise<void> {
+    if (!(await this.#kept.exists(path))) return;
+    const aside = `${REPLACED}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+    await this.#kept.mkdir(aside);
+    await this.#kept.move(path, `${aside}/${path.split("/").pop()}`);
+    this.#known.clear();
+  }
+
+  // ---- moves whose end is not known ------------------------------------------------------------
+
+  async #note(moving: Moving): Promise<string> {
+    const note = `${MOVING}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+    this.#live.add(note);
+    await this.#kept.write(note, [new TextEncoder().encode(JSON.stringify(moving))]);
+    (await this.#noted()).set(note, moving);
+    return note;
+  }
+
+  async #forget(note: string): Promise<void> {
+    (await this.#noted()).delete(note);
+    await this.#kept.remove(note);
+  }
+
+  /** The moves noted and not ended, also those of a runtime that stopped meanwhile. */
+  #noted(): Promise<Map<string, Moving>> {
+    if (this.#notes) return this.#notes;
+    const read = async () => {
+      const notes = new Map<string, Moving>();
+      if (!(await this.#kept.exists(MOVING))) return notes;
+      for await (const { path } of this.#kept.list(MOVING))
+        notes.set(path, JSON.parse(await readText(this.#kept, path)) as Moving);
+      return notes;
+    };
+    const notes = read();
+    this.#notes = notes;
+    notes.catch(() => {
+      this.#notes = undefined;
+    });
+    return notes;
+  }
+
+  /** Has the histories follow the folders that moved after all, before anything else is done. */
+  async #settled(now = false): Promise<void> {
+    const notes = await this.#noted();
+    if ([...notes.keys()].every((note) => this.#live.has(note))) return;
+    if (!now && !this.#settling && Date.now() - this.#looked < LOOK_EVERY) return;
+    this.#settling ??= this.#settle(notes).finally(() => {
+      this.#settling = undefined;
+    });
+    await this.#settling;
+  }
+
+  async #settle(notes: Map<string, Moving>): Promise<void> {
+    this.#looked = Date.now();
+    for (const [note, moving] of [...notes]) {
+      if (this.#live.has(note)) continue;
+      const [before, after] = [
+        await this.#folder.exists(moving.from),
+        await this.#folder.exists(moving.to),
+      ];
+      // both there: still being copied, or it stopped half way; neither: gone since
+      if (!before && after && (await this.#kept.exists(moving.from))) await this.#follow(moving);
+      const asked = Number(note.slice(MOVING.length + 1).split("-")[0]);
+      if (!before || Date.now() - asked > GIVEN_UP) await this.#forget(note);
+      this.#known.clear();
+    }
   }
 
   /** Copies between the two storages. */

@@ -104,3 +104,39 @@ test("a folder gone outside is not listed by its history, which no other folder 
   // set aside, not lost
   expect((await all(kept)).filter((e) => e.endsWith("/a/.git/HEAD"))).toHaveLength(1);
 });
+
+test("a move whose answer came too late is followed once it is done", async () => {
+  const { files, folder, kept } = storages();
+  await files.write("/notes/a.md", bytes("a"));
+  await files.write("/notes/.git/HEAD", bytes("notes"));
+  const move = folder.move.bind(folder);
+  // done, and not told
+  folder.move = async (from, to) => {
+    await move(from, to);
+    throw new Error("The page did not answer");
+  };
+  await expect(files.move("/notes", "/papers")).rejects.toThrow("did not answer");
+  folder.move = move;
+  expect(await textOf(files, "/papers/.git/HEAD")).toBe("notes");
+  // given up before it is done, by a runtime that stopped since; another one undoes it
+  folder.move = async () => {
+    throw new Error("The page did not answer");
+  };
+  await expect(files.move("/papers", "/notes")).rejects.toThrow("did not answer");
+  folder.move = move;
+  expect(await textOf(files, "/papers/.git/HEAD")).toBe("notes");
+  await move("/papers", "/notes");
+  const later = new WithKeptGit(through(folder), through(kept));
+  expect(await later.move("/notes", "/papers")).toBe(true);
+  expect(await textOf(later, "/papers/.git/HEAD")).toBe("notes");
+  expect((await all(kept)).filter((e) => e.includes("moving-git/"))).toEqual([]);
+});
+
+test("a folder copied onto a repository leaves it one", async () => {
+  const { files } = storages();
+  await files.write("/notes/.git/HEAD", bytes("notes"));
+  await files.write("/template/b.md", bytes("b"));
+  await files.copy("/template", "/notes");
+  expect(await textOf(files, "/notes/.git/HEAD")).toBe("notes");
+  expect(await textOf(files, "/notes/b.md")).toBe("b");
+});

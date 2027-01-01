@@ -21,7 +21,7 @@ import {
 } from "@statewalker/webrun-files-rpc";
 import type { StorageApi } from "./adapters.js";
 import type { FilesSpec } from "./api.js";
-import { isPicked, keptGitOf } from "./kept-git.js";
+import { keptGitOf, pickedOf } from "./kept-git.js";
 import { scanner } from "./scan.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
@@ -52,8 +52,6 @@ function unwatch(instance: object, spec: FilesSpec): void {
 const ownStorage = (project: string | MountDeclaration): FilesSpec | undefined => {
   const p = typeof project === "string" ? { name: project } : project;
   const spec = (p.files as FilesSpec | undefined) ?? { backend: "sqlite", root: p.name };
-  // (of a folder of the person's computer, its histories: kept-git.ts)
-  if (isPicked(spec)) return keptGitOf(spec);
   return spec.backend === "sqlite" ? spec : undefined;
 };
 const nameOf = (project: string | MountDeclaration) =>
@@ -63,12 +61,22 @@ const nameOf = (project: string | MountDeclaration) =>
 export type FilesExport = Record<string, Record<string, string>>;
 
 /** When the alarm comes for the trash (ms); 0 for never. */
-const state = { trash: s.number({ default: 0 }) };
+const state = {
+  trash: s.number({ default: 0 }),
+  /** The folders of people's computers whose `.git`s are kept here (kept-git.ts), by their handles:
+   * an export carries them, whoever mounted the folder. */
+  picked: s.array(s.string(), { default: [] }),
+};
+/** A picked folder's `.git`s in an export, where a mount's files go by its name. */
+const PICKED = "git:";
 /** The trash is looked at again so long after nobody answered (ms). */
 const AGAIN = 60 * 60_000;
 
 const methods = {
-  rpc: async ({ files }, spec: FilesSpec, method: keyof FilesRpc, args: unknown[]) => {
+  rpc: async ({ files, state }, spec: FilesSpec, method: keyof FilesRpc, args: unknown[]) => {
+    const folder = method === "openWrite" && pickedOf(spec);
+    if (folder && !state.get("picked").includes(folder))
+      state.put("picked", [...state.get("picked"), folder]);
     const fs = await files(spec);
     let rpc = servers.get(fs);
     if (!rpc) {
@@ -130,27 +138,42 @@ const methods = {
     state.put("trash", at);
     alarm.set(at);
   },
-  export: async ({ files }, o: { mounts: (string | MountDeclaration)[] }) => {
+  export: async ({ files, state }, o: { mounts: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};
-    for (const project of o.mounts) {
-      const spec = ownStorage(project);
-      if (!spec) continue;
+    const take = async (name: string, spec: FilesSpec) => {
       const fs = await files(spec);
       const entries: Record<string, string> = {};
       for await (const info of fs.list("/", { recursive: true }))
         if (info.kind === "file") entries[info.path] = toBase64(await readFile(fs, info.path));
-      out[nameOf(project)] = entries;
-    }
-    return out;
-  },
-  import: async ({ files }, data: FilesExport, o: { mounts: (string | MountDeclaration)[] }) => {
+      out[name] = entries;
+    };
     for (const project of o.mounts) {
       const spec = ownStorage(project);
-      const entries = data?.[nameOf(project)];
-      if (!spec || !entries) continue;
+      if (spec) await take(nameOf(project), spec);
+    }
+    for (const handle of state.get("picked")) await take(PICKED + handle, keptGitOf({ handle }));
+    return out;
+  },
+  import: async (
+    { files, state },
+    data: FilesExport,
+    o: { mounts: (string | MountDeclaration)[] },
+  ) => {
+    const put = async (spec: FilesSpec, entries: Record<string, string>) => {
       const fs = await files(spec);
       for (const [path, bytes] of Object.entries(entries))
         await fs.write(path, [fromBase64(bytes)]);
+    };
+    for (const project of o.mounts) {
+      const spec = ownStorage(project);
+      const entries = data?.[nameOf(project)];
+      if (spec && entries) await put(spec, entries);
+    }
+    for (const [name, entries] of Object.entries(data ?? {})) {
+      if (!name.startsWith(PICKED)) continue;
+      const handle = name.slice(PICKED.length);
+      await put(keptGitOf({ handle }), entries);
+      state.put("picked", [...new Set([...state.get("picked"), handle])]);
     }
   },
 } satisfies ServerOf<StorageApi, typeof state>; // the gateway's methods, each with its context

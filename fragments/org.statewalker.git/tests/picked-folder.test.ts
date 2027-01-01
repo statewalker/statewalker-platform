@@ -174,6 +174,24 @@ test("a bundle takes the kept history out, and brings one into a picked folder",
   expect(await textOf("/copy/a.md")).toBe("one");
 }, 60_000);
 
+test("an export of the runtime carries the history, and an import brings it back", async () => {
+  const { ok: value, alice, folder, h } = await picked();
+  await value(alice, Init, { project: NOTES });
+  await value(alice, Commit, { project: NOTES, message: "first" });
+  const bundle = await h.api("runtime", RT, "exportRuntime", { data: true });
+  const copy = "alice/copy";
+  await h.api("runtime", copy, "importRuntime", { id: copy, owner: "alice", bundle });
+  servePageFiles(h.connect(copy, "storage") as never, async () => folder);
+  const reply = await h.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${alice}` },
+      body: JSON.stringify({ name: copy, args: [Log.id, { project: NOTES }] }),
+    }),
+  );
+  expect(await reply.json()).toMatchObject({ value: { commits: [{ message: "first\n" }] } });
+}, 60_000);
+
 test("a repository made on the computer is read there, and a write in it says why not", async () => {
   const dir = made();
   put(dir, "a.md", "one");
