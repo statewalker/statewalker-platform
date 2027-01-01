@@ -9,13 +9,15 @@
   "error.not-found": "Pas de collection {collection}, ou elle ne peut pas être lue",
   "error.nothing": "Aucun document de la collection ne contient de texte à lire",
   "help.reports.keywords": "rapport, résumé, quiz, chronologie, tableau, carte mentale, guide d'étude",
-  "help.reports.text": "Affichage › Rapports fait une page à partir des documents d'une collection : un résumé, des questions et réponses, une chronologie, un tableau comparatif, un quiz ou une carte mentale. Choisissez la collection, dites de quoi il doit parler si vous n'en voulez qu'une partie, et choisissez ce qu'il faut créer. Cela prend quelques minutes ; vous pouvez l'arrêter et continuer à travailler.\n\nChaque chose que dit un rapport a un numéro : le document et les mots exacts sur lesquels elle repose. Ce que les documents ne disent pas clairement est laissé de côté, et la fin de la page dit combien il y en avait, et combien de documents n'ont pas pu être lus.\n\nUn rapport est une page Markdown du dossier `reports` du projet de la collection ; un tableau est aussi un fichier CSV. Modifiez-le comme toute page. Quand ses documents changent, la vue le dit, et **Refaire** l'écrit de nouveau ; une page que vous avez modifiée est gardée, et la nouvelle est écrite à côté.\n\nLe bouton à côté d’un rapport l’enregistre aussi en document Word, en présentation ou, pour un tableau, en classeur Excel, à côté de sa page. Un tel fichier ne change plus avec le rapport.\n\nPour créer autre chose, écrivez une recette : un fichier dont le nom finit par `.recipe.md`, dans n'importe quel projet.\n\n```\n---\ntitle: Questions ouvertes\nshape: questions\n---\nLes questions que ces documents laissent ouvertes, et qui pourrait y répondre.\n```\n\n`shape` vaut `text`, `questions`, `timeline`, `table`, `quiz` ou `map`.",
+  "help.reports.text": "Affichage › Rapports fait une page à partir des documents d'une collection : un résumé, des questions et réponses, une chronologie, un tableau comparatif, un quiz ou une carte mentale. Choisissez la collection, dites de quoi il doit parler si vous n'en voulez qu'une partie, et choisissez ce qu'il faut créer. Cela prend quelques minutes ; vous pouvez l'arrêter et continuer à travailler.\n\nChaque chose que dit un rapport a un numéro : le document et les mots exacts sur lesquels elle repose. Ce que les documents ne disent pas clairement est laissé de côté, et la fin de la page l'indique avec la raison, et dit quels documents n'ont pas pu être lus.\n\nUn rapport est une page Markdown du dossier `reports` du projet de la collection ; un tableau est aussi un fichier CSV. Modifiez-le comme toute page. Quand ses documents changent, la vue le dit, et **Refaire** l'écrit de nouveau ; une page que vous avez modifiée est gardée, et la nouvelle est écrite à côté.\n\nLe bouton à côté d’un rapport l’enregistre aussi en document Word, en présentation ou, pour un tableau, en classeur Excel, à côté de sa page. Un tel fichier ne change plus avec le rapport.\n\nPour créer autre chose, écrivez une recette : un fichier dont le nom finit par `.recipe.md`, dans n'importe quel projet.\n\n```\n---\ntitle: Questions ouvertes\nshape: questions\n---\nLes questions que ces documents laissent ouvertes, et qui pourrait y répondre.\n```\n\n`shape` vaut `text`, `questions`, `timeline`, `table`, `quiz` ou `map`.",
   "help.reports.title": "Des rapports à partir de documents",
   "job.make": "{recipe} : {collection}",
   "menus.view.org.statewalker.reports/show": "Rapports",
   "page.answers": "Réponses",
   "page.cut": "Documents lus en partie seulement, car il y a trop de texte : {count}.",
+  "page.cell": "laissé de côté",
   "page.leftOut": "Laissé de côté, car les documents ne le disent pas clairement : {count}.",
+  "page.leftOutMore": "et {count} de plus",
   "page.more": "La collection a d'autres documents : seuls les {count} premiers ont été lus.",
   "page.notForAll": "Documents laissés de côté, car tous ceux qui peuvent lire cette page n'ont pas le droit de les lire : {count}.",
   "page.sources": "Sources",
@@ -58,5 +60,7 @@
   "views.reports": "Rapports",
   "view.delete": "Supprimer",
   "removed": "Rapport supprimé : {title}",
-  "error.exists": "Il y a déjà un fichier {report}"
+  "error.exists": "Il y a déjà un fichier {report}",
+  "remove.title": "Supprimer le rapport « {title} » ?",
+  "remove.yes": "Supprimer le rapport"
 }

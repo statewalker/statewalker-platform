@@ -18,7 +18,6 @@ import {
   column,
   Editor,
   editorConflict,
-  editorRef,
   slot,
   text,
   watchesOwn,
@@ -31,6 +30,7 @@ import {
   MARKDOWN_EDITOR_SETTING,
   ProjectFiles,
 } from "@statewalker/system.files/api";
+import { textEditorRef } from "@statewalker/system.files/editor-text";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
   LINKS_FROM_TOP,
@@ -59,7 +59,7 @@ export const views = () => [
     title: "Rich Text",
     view: Editor,
     priority: 5,
-    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
+    create: (resource) => ({ open: () => textEditorRef(EDITOR, resource) }),
   }),
   viewType({
     type: EDITOR,

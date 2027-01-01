@@ -50,7 +50,7 @@
   "view.byWords": "Wörter",
   "view.checked": "geprüft {when}",
   "view.done": "Die Dateien wurden neu gelesen.",
-  "view.empty": "Geben Sie Wörter ein, um sie in den Dateien der Projekte zu finden.",
+  "view.empty": "Geben Sie Wörter ein, um sie in den Dateien zu finden.",
   "view.failed": "konnte nicht in einen Index aufgenommen werden",
   "view.kind": "enthält keinen Text",
   "view.line": "Zeile {line}",
@@ -69,7 +69,7 @@
   "view.patternHint": "Findet jede Zeile, die so aussieht, wie ein regulärer Ausdruck es sagt: [0-9] ist eine Ziffer, .* irgendetwas, | heißt oder. Höchstens ein + oder * und keine Klammern.",
   "view.patternQuery": "Wie die Zeilen aussehen: [0-9]+. März",
   "view.protected": "durch ein Passwort geschützt",
-  "view.query": "Die Projekte durchsuchen",
+  "view.query": "Die Dateien durchsuchen",
   "view.read": "Gelesene Dateien: {count}",
   "view.reading": "Was die Suche liest",
   "view.readingHint": "Alle Dateien, deren Text diese Anwendung lesen kann. Eine geänderte Datei wird automatisch neu gelesen.",
@@ -96,5 +96,11 @@
   "view.ready.amount": "Ein Geldbetrag",
   "view.ready.email": "Eine E-Mail-Adresse",
   "view.things": "Chats, Aufgaben und mehr",
-  "view.inFiles": "In den Dateien"
+  "view.inFiles": "In den Dateien",
+  "index.removed": "Index entfernt: {project}",
+  "index.remove.title": "Index von {project} entfernen?",
+  "index.remove.message": "Suchen finden dort nichts mehr. Die Dateien bleiben.",
+  "index.remove.kinds": "Nur ein Teil davon geht. Die Dateien bleiben.",
+  "index.remove.yes": "Index entfernen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

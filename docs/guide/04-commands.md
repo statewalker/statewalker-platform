@@ -165,7 +165,7 @@ differs from the token's, and its menu items, in one declaration. From
     }),
     // …
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
-      menu: { menu: "view", group: "development", order: 4, icon: "info" },
+      menu: { menu: "view", order: 4, icon: "info" },
     }),
 ```
 
@@ -202,6 +202,11 @@ A group is declared once, `menuGroup({ menu, id, title, submenu, order })`: thos
 `development`, `activity` and `appearance`; Help has `help`. A title is written over the group; a `submenu` opens
 from one entry, or shows its only item. An id is a dotted path: `open.storage` is inside `open`. A
 fragment whose items fit none declares its own.
+
+A command that opens a view names no group: its `tags` say what the view is for, and both the group of
+the View menu that takes the tag (`menuGroup({ …, takes })`) and the page's place for it follow. One of
+the tags is `files`, `notes`, `assistant`, `development`, `sharing` or `activity`
+([One application](12-one-application.md#an-application-groups-its-views-in-places)).
 
 A menu item for another fragment's command is declared apart, as the explorer does in
 `fragments/system.explorer/src/menus.ts`:
@@ -455,16 +460,20 @@ Nothing in the command's code depends on the choice: under Review its handler ru
 accepts, under the rights the agent has at that moment.
 
 **Labels.** An application can have hundreds of commands, so a token may say what it is for, all
-optional: `description` (what it does and when to use it, a sentence or two), `categories` (broad
-names people read: `"Files"`), `tags` (groups in a dot hierarchy: `files.organize` is under
-`files`) and `keywords` (other words people use for it). `org.statewalker.search/find-commands`
+optional to the runtime: `description` (what it does and when to use it, a sentence or two),
+`categories` (one broad name people read: `"Files"`), `tags` (groups in a dot hierarchy:
+`git.write.branches` is under `git`) and `keywords` (other words people use for it).
+[Categories and tags of commands](../reference/command-tags.md) has the words: a command gets one
+category and one capability, `<subject>.<read|write|run|share|manage>`, and one that only opens a
+view its subject alone. Every command of our fragments has them, and a test holds them to it. `org.statewalker.search/find-commands`
 finds the commands exposed to agents by all of them, by words, parts of words, meaning, a regular
 expression, a category or a tag; the index follows the fragments as they come and go. The assistant
 gets that command, a helper that chooses commands for a whole request
 (`org.statewalker.assistant/choose-commands`) and a tool that runs what was found, instead of every
 command as a tool, once there are more than about twenty. Labels give no rights: `access` and
 `expose` alone decide who may call. It is planned that an external agent's OAuth scopes select
-commands by id, tag or tag prefix; admin commands only by exact id.
+commands by id, or by a tag or tag prefix among the capabilities alone (`isCapability`); admin
+commands only by exact id.
 
 A long command starts a job of the caller's and answers at once, as hello's `GreetLater` does.
 
@@ -572,4 +581,4 @@ to see the count move again. On every other host the template's scenario runs th
 | MCP server | `POST <prefix>/mcp`: `tools/list`, `tools/call` | `packages/core.host/src/edge/mcp.ts` | today |
 | JSON API, HTTP commands, OpenAPI | `POST <prefix>/api/run`, `POST <prefix>/commands/<id>`, `<prefix>/http/<fragment>/<path>`, `GET <prefix>/.well-known/openapi.json` | `packages/core.host/src/edge/edge.ts` | today |
 | failure body and typed responses | `{ error: { code, message, data } }`, MCP `outputSchema` and `structuredContent` for failures, OpenAPI `400`/`422`/`500` | `packages/core.host/src/edge/` | today |
-| `tags` | dot-hierarchy tags on a token; scopes as selectors | not built | planned |
+| `tags` as scopes | a token that allows the commands of a tag | not built | planned |

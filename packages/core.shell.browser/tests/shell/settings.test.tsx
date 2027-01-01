@@ -162,3 +162,19 @@ it("options are a person's own at first, a feature's settings everyone's, and ea
   expect(chosen()).toBe("For everyone here");
   screen.getByText("For all who work in this workspace.");
 });
+
+it("finds a page of its own by its words, and opens it", () => {
+  MODEL.pages.push({
+    command: "fragments/show",
+    title: "Fragments",
+    keywords: ["feature"],
+  } as never);
+  const { act } = dialog();
+  const search = screen.getByRole("textbox", { name: "Search settings" });
+  fireEvent.change(search, { target: { value: "Feature" } });
+  expect(screen.queryByText("No settings found")).toBeNull();
+  expect(screen.getByText("1 found")).toBeTruthy();
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(JSON.stringify(act.mock.calls)).toContain("fragments/show");
+  MODEL.pages.pop();
+});

@@ -65,10 +65,12 @@ import {
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Area, AreaToolApi } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
 import { Links } from "./links.js";
+import { Marks, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
 import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
 
@@ -118,8 +120,9 @@ const plugins = () => [
 
 export default function PdfViewer(props: ComponentProps) {
   const { reading } = useFile(props);
-  const { labels } = useModel(props.client, props.surfaceId) as {
+  const { labels, areas } = useModel(props.client, props.surfaceId) as {
     labels?: Partial<Record<LabelKey, string>>;
+    areas?: AreaLabels;
   };
   const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
   const state = useInstanceState(props.surfaceId);
@@ -136,14 +139,28 @@ export default function PdfViewer(props: ComponentProps) {
   if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
   if (!file) return <Loading t={frameText(t)} />;
   if (file.bytes.byteLength > MAX_SIZE) return <Failed>{t("viewer.tooLarge")}</Failed>;
-  return <Opened key={opened.current.n} surfaceId={props.surfaceId} file={file} t={t} at={at} />;
+  return (
+    <Opened
+      key={opened.current.n}
+      surfaceId={props.surfaceId}
+      file={file}
+      t={t}
+      at={at}
+      areas={areas}
+      onAreas={(areas) => props.client.run(props.surfaceId, { name: "areas", context: { areas } })}
+    />
+  );
 }
 
+/** What another fragment does with areas marked on the pages, when there is one. */
+type AreaLabels = Awaited<ReturnType<AreaToolApi["labels"]>>;
 interface FileProps {
   surfaceId: string;
   file: OfficeFile;
   t: T;
   at: RefObject<Reading>;
+  areas?: AreaLabels;
+  onAreas(areas: Area[]): Promise<unknown>;
 }
 
 function Opened(p: FileProps) {
@@ -266,9 +283,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const [strip, setStrip] = useViewState(surfaceId, "strip", false);
   const [finding, setFinding] = useState(false);
   const [selected, setSelected] = useState(false);
+  const marks = useMarks(useCallback((page: number) => pdf.pages[page - 1]?.rotation ?? 0, [pdf]));
   const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>([]);
-  const marks = useRef(bookmarks);
-  marks.current = bookmarks;
+  const places = useRef(bookmarks);
+  places.current = bookmarks;
   const page = scrolled.currentPage;
   /** The bookmark read: the last one before what is at the top. */
   const [reading, setReading] = useState(-1);
@@ -355,7 +373,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         const { scaled, viewportY } = first;
         const y = (scaled.pageY - viewportY - GAP) / scaled.scale;
         at.current = { ...at.current, page: first.pageNumber, y };
-        setReading(bookmarkAt(marks.current, { page: first.pageNumber, y }));
+        setReading(bookmarkAt(places.current, { page: first.pageNumber, y }));
         state.changed();
       }),
     [scrolling, at, state],
@@ -446,9 +464,25 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     turning.current = page;
     rotate?.rotateForward();
   };
+  const marking = useRef(marks);
+  marking.current = marks;
+  const mark = p.areas?.mark;
   const tools = useMemo<EditorTool[]>(
     () => [
       ...own,
+      ...(mark
+        ? [
+            {
+              id: "mark-areas",
+              label: mark,
+              icon: "square-dashed",
+              group: "areas",
+              menu: "edit",
+              pressed: marks.on,
+              run: () => marking.current.toggle(),
+            },
+          ]
+        : []),
       ...viewing,
       {
         id: "rotate",
@@ -459,7 +493,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         run: () => turn.current(),
       },
     ],
-    [own, viewing, t],
+    [own, viewing, t, mark, marks.on],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
@@ -494,10 +528,11 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
           />
           <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
           <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
+          <Marks marks={marks} documentId={DOCUMENT} page={pageIndex + 1} />
         </PagePointerProvider>
       </Rotate>
     ),
-    [engine, pdf, go],
+    [engine, pdf, go, marks],
   );
 
   return (
@@ -506,9 +541,25 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       t={frameText(t)}
       uri={file.uri}
       bar={
-        finding ? (
-          <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
-        ) : null
+        <>
+          {p.areas && marks.on ? (
+            marks.areas.length ? (
+              <>
+                <Button size="sm" onClick={() => void p.onAreas(marks.areas)}>
+                  {p.areas.run} ({marks.areas.length})
+                </Button>
+                <Button variant="ghost" size="sm" onClick={marks.clear}>
+                  {t("viewer.clearAreas")}
+                </Button>
+              </>
+            ) : (
+              <span className="text-muted-foreground text-xs">{t("viewer.areasHint")}</span>
+            )
+          ) : null}
+          {finding ? (
+            <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
+          ) : null}
+        </>
       }
     >
       {strip ? (

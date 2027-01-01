@@ -123,10 +123,10 @@ test("what it finds is told as problems, not as a build that failed", async () =
   finds = true;
   await build();
   await tab.until(() => said().length > 0);
-  expect(said()).toEqual(["Judge: 1 problem"]);
+  expect(said()).toEqual(["site (Judge): 1 problem"]);
   finds = false;
   await write("a.txt", "two");
-  await tab.until(() => said()[0] === "Judge: no problems");
+  await tab.until(() => said()[0] === "site (Judge): no problems");
   // in the place of the first
   expect(said()).toHaveLength(1);
 });

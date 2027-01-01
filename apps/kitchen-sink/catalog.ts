@@ -61,6 +61,7 @@ import deployPackage from "@statewalker/fragment.deploy/package.json" with { typ
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
 import developer from "@statewalker/fragment.developer";
 import developerTexts from "@statewalker/fragment.developer/l10n";
+import development from "@statewalker/fragment.development";
 import docVersionsRuntime from "@statewalker/fragment.doc-versions";
 import docVersionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json" with {
@@ -87,6 +88,7 @@ import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
 import { server as gitServer } from "@statewalker/fragment.git/server";
+import household from "@statewalker/fragment.household";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -122,6 +124,10 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import pdfToolsRuntime from "@statewalker/fragment.pdf-tools";
+import pdfToolsTexts from "@statewalker/fragment.pdf-tools/l10n";
+import pdfToolsPackage from "@statewalker/fragment.pdf-tools/package.json" with { type: "json" };
+import { server as pdfToolsServer } from "@statewalker/fragment.pdf-tools/server";
 import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
@@ -133,6 +139,7 @@ import reportsRuntime from "@statewalker/fragment.reports";
 import reportsTexts from "@statewalker/fragment.reports/l10n";
 import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
 import { server as reportsServer } from "@statewalker/fragment.reports/server";
+import research from "@statewalker/fragment.research";
 import scriptsRuntime from "@statewalker/fragment.scripts";
 import scriptsTexts from "@statewalker/fragment.scripts/l10n";
 import scriptsPackage from "@statewalker/fragment.scripts/package.json" with { type: "json" };
@@ -217,6 +224,7 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const pdfTools = withServer(pdfToolsRuntime, pdfToolsServer, { version: pdfToolsPackage.version });
 const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const docVersions = withServer(docVersionsRuntime, docVersionsServer, {
@@ -296,6 +304,7 @@ export const catalog = newCatalog(
     image,
     office,
     pdf,
+    pdfTools,
     ocr,
     charts,
     webPages,
@@ -334,6 +343,9 @@ export const catalog = newCatalog(
     todos,
     fsmProcess,
     matrix,
+    household,
+    research,
+    development,
     filesTexts,
     l10nTexts,
     workbenchTexts,
@@ -348,6 +360,7 @@ export const catalog = newCatalog(
     imageTexts,
     officeTexts,
     pdfTexts,
+    pdfToolsTexts,
     ocrTexts,
     chartsTexts,
     webPagesTexts,

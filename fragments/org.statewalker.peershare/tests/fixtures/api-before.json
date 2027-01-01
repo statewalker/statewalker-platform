@@ -3,6 +3,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/add-service",
     "title": "Add a Shared Service",
+    "categories": ["Sharing"],
+    "tags": ["peershare.share"],
     "input": {
       "type": "object",
       "properties": {
@@ -72,6 +74,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/edit-service",
     "title": "Edit a Shared Service",
+    "categories": ["Sharing"],
+    "tags": ["peershare.share"],
     "input": {
       "type": "object",
       "properties": {
@@ -163,6 +167,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/sharer",
     "title": "PeerShare",
+    "categories": ["Sharing"],
+    "tags": ["peershare.read"],
     "access": "read",
     "output": {
       "type": "object",
@@ -225,12 +231,18 @@
     "kind": "command",
     "id": "org.statewalker.peershare/remove-service",
     "title": "Remove a Shared Service",
+    "categories": ["Sharing"],
+    "tags": ["peershare.share"],
     "input": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
           "description": "The Service's id"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"],
@@ -312,6 +324,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/set-default",
     "title": "Make a Service the Default",
+    "categories": ["Sharing"],
+    "tags": ["peershare.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -396,6 +410,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/set-name",
     "title": "Set the Sharer's Name",
+    "categories": ["Sharing"],
+    "tags": ["peershare.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -461,6 +477,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/guest",
     "title": "PeerShare Invite",
+    "categories": ["Sharing"],
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",
@@ -477,6 +495,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/show",
     "title": "PeerShare",
+    "categories": ["Sharing"],
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",
@@ -493,6 +513,8 @@
     "kind": "command",
     "id": "org.statewalker.peershare/toggle-service",
     "title": "Pause or Resume a Shared Service",
+    "categories": ["Sharing"],
+    "tags": ["peershare.share"],
     "input": {
       "type": "object",
       "properties": {

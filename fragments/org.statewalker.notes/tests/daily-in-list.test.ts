@@ -48,7 +48,7 @@ test("the notes of the days are listed with the quick ones, removed and put back
     text: "# 2024-02-29\n\nSnow.",
     at: Date.parse("2024-02-29T00:00:00Z"),
   });
-  await run(RemoveNote, { id: day });
+  await run(RemoveNote, { id: day, confirm: false });
   expect(await ids()).toEqual([quick]);
   await run(RestoreNote, listed);
   expect(await ids()).toEqual([day, quick]);

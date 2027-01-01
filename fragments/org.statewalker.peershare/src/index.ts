@@ -43,7 +43,10 @@ export default defineFragment({
   ],
   contributes: [
     // each member's Sharer, as the caller
-    adapter(Sharers, forward("sharer", "setName", "add", "edit", "remove", "toggle", "setDefault")),
+    adapter(
+      Sharers,
+      forward("sharer", "setName", "add", "edit", "remove", "restore", "toggle", "setDefault"),
+    ),
     ...views,
     ...commands,
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => peershareHelp }) }),

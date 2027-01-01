@@ -117,6 +117,19 @@ export function remove(sharer: Sharer, id: string): Sharer {
   };
 }
 
+/** Puts a removed Service back, under its id where that is free: paused when it was, and the Default
+ * when it was. */
+export function restore(sharer: Sharer, removed: SharedService): Sharer {
+  const { sharer: with_, id } = add(sharer, { ...removed, isDefault: removed.isDefault });
+  const own = with_.services.some((s) => s.id === removed.id) ? id : removed.id;
+  return {
+    ...with_,
+    services: with_.services.map((s) =>
+      s.id === id ? { ...s, id: own, enabled: removed.enabled } : s,
+    ),
+  };
+}
+
 export function toggle(sharer: Sharer, id: string, enabled: boolean): Sharer {
   found(sharer, id);
   return {

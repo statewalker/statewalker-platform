@@ -52,7 +52,7 @@ test("its menu item is the Show command's own: Git, in the view menu", () => {
   );
   expect(show).toMatchObject({
     title: "Git",
-    menus: [{ menu: "view", group: "development", icon: "git-branch", title: "Git" }],
+    menus: [{ menu: "view", icon: "git-branch", title: "Git" }],
   });
 });
 

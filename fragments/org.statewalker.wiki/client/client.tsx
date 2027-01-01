@@ -43,20 +43,22 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
+import { createRenderer } from "@statewalker/fragment.markdown/render";
 import { Unread, type UnreadFiles } from "@statewalker/fragment.search/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   createContext,
   type FormEvent,
-  Fragment,
   type MouseEvent,
   type RefObject,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   type Answer,
   type Citation,
@@ -105,33 +107,81 @@ const openAt = (c: Citation) => (e: MouseEvent) =>
   });
 
 const ALL = "*";
-const CITE = /(\[\[\/[^\]]+\]\])/g;
+const CITE = /\[\[\/[^\]]+\]\]/g;
+/** Where a citation's chip goes while its text is made HTML: characters no text uses. */
+const PLACE = /\uE000(\d+)\uE001/;
+/** The address of a picture elsewhere could tell what the model read: none is loaded by itself. */
+const html = createRenderer(undefined, { remote: false });
 
-/** An answer's text, each citation a numbered chip that shows its section. */
+/** The places of the chips in the words drawn in `root`, each an element of its own. */
+function chipsIn(root: HTMLElement): { at: HTMLElement; n: number }[] {
+  const chips: { at: HTMLElement; n: number }[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const found = PLACE.exec(node.data);
+    if (!found) continue;
+    const at = document.createElement("span");
+    const rest = node.splitText(found.index);
+    rest.data = rest.data.slice(found[0].length);
+    rest.before(at);
+    chips.push({ at, n: Number(found[1]) });
+  }
+  return chips;
+}
+
+/** An answer's text, written in Markdown, each citation a numbered chip that shows its section. */
 function AnswerText({ answer, run }: { answer: Answer; run: Run }) {
-  const index = new Map(answer.citations.map((c, i) => [c.cite, i + 1]));
+  const { text, citations } = answer;
+  const element = useRef<HTMLDivElement>(null);
+  const [chips, setChips] = useState<ReturnType<typeof chipsIn>>([]);
+  const marked = useMemo(() => {
+    const numbers = new Map(citations.map((c, i) => [c.cite, i + 1]));
+    return text.replace(/[\uE000\uE001]/g, "").replace(CITE, (cite) => {
+      const n = numbers.get(cite);
+      return n ? `\uE000${n}\uE001` : cite;
+    });
+  }, [text, citations]);
+  useLayoutEffect(() => {
+    if (!element.current) return;
+    element.current.innerHTML = html(marked);
+    setChips(chipsIn(element.current));
+  }, [marked]);
   return (
-    <p className="whitespace-pre-wrap text-sm leading-relaxed">
-      {answer.text.split(CITE).map((part, i) => {
-        const n = index.get(part);
-        const c = n ? answer.citations[n - 1] : undefined;
-        if (!c) return <Fragment key={`${i}-${part}`}>{part}</Fragment>;
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: its links hear the keys */}
+      <div
+        ref={element}
+        className="sw-markdown min-w-0 break-words"
+        onClick={(e) => {
+          const { fileUri: uri, fileSection: section } =
+            (e.target as HTMLElement).closest("a")?.dataset ?? {};
+          if (!uri) return;
+          e.preventDefault();
+          void openFile(uri, section ? { place: { section } } : {});
+        }}
+      />
+      {chips.map(({ at, n }, i) => {
+        const c = citations[n - 1];
         return (
-          <button
-            key={`${i}-${part}`}
-            type="button"
-            aria-label={`[${n}] ${c.title}`}
-            title={`${c.path} · ${c.title}`}
-            className="mx-0.5 align-super"
-            onClick={() => run("cite", { cite: c.cite })}
-          >
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-              {n}
-            </Badge>
-          </button>
+          c &&
+          createPortal(
+            <button
+              type="button"
+              aria-label={`[${n}] ${c.title}`}
+              title={`${c.path} · ${c.title}`}
+              className="mx-0.5 align-super"
+              onClick={() => run("cite", { cite: c.cite })}
+            >
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                {n}
+              </Badge>
+            </button>,
+            at,
+            `${i}-${n}`,
+          )
         );
       })}
-    </p>
+    </>
   );
 }
 

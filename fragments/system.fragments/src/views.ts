@@ -229,7 +229,7 @@ export const fragmentsType = viewType({
     // the consent: every release, then one answer for all of them
     list("plan", "consent", "/plan"),
     column("consent", ["question", "warning", "development", "releases", "answers"]),
-    text("question", bind("question"), "h4"),
+    { ...text("question", bind("question"), "h4"), focus: true },
     text("warning", bind("warning")),
     text("development", bind("development")),
     list("releases", "release", "releases"),

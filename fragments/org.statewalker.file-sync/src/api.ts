@@ -147,6 +147,8 @@ const unknownProject = projectError('No project "{project}"');
  * agent, or a folder that is not wholly the owner's to send, is refused (403), not a failure. */
 export const ShareProject = command("share", {
   title: "File sync: Share",
+  categories: ["Sharing"],
+  tags: ["sync.share"],
   access: "admin",
   input: {
     project: Project,
@@ -165,8 +167,13 @@ export const ShareProject = command("share", {
 /** Ends a share: its grant answers nothing from now on. */
 export const Unshare = command("unshare", {
   title: "File sync: Unshare",
+  categories: ["Sharing"],
+  tags: ["sync.share"],
   access: "admin",
-  input: { id: s.string({ description: "The share's id" }) },
+  input: {
+    id: s.string({ description: "The share's id" }),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({ shares: s.array(ShareSchema) }),
   errors: {
     "not-found": s.object({ id: s.string() }, { description: 'No share "{id}"' }),
@@ -177,8 +184,8 @@ export const Unshare = command("unshare", {
 export const ListSync = command("list", {
   title: "File sync: List",
   description: "Lists the folders shared with other computers, and the shared ones joined here.",
-  categories: ["Sync"],
-  tags: ["sync.inspect"],
+  categories: ["Sharing"],
+  tags: ["sync.read"],
   keywords: ["share", "peers", "computers", "synchronize"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -193,6 +200,8 @@ export const ListSync = command("list", {
 /** Joins a share into a folder of this runtime (a new or empty one), and pulls it. */
 export const Join = command("join", {
   title: "File sync: Join",
+  categories: ["Sharing"],
+  tags: ["sync.manage"],
   input: {
     link: s.string({ pattern: SHARE_LINK, description: "The share's link (httpeers://…#grant)" }),
     project: Project,
@@ -210,7 +219,12 @@ export const Join = command("join", {
 /** Stops syncing a joined project (its files and history stay). */
 export const Leave = command("leave", {
   title: "File sync: Leave",
-  input: { project: Project },
+  categories: ["Sharing"],
+  tags: ["sync.manage"],
+  input: {
+    project: Project,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({ joined: s.array(JoinedSchema) }),
   errors: { "not-joined": projectError("{project} is not joined") },
 });
@@ -219,6 +233,8 @@ export const Leave = command("leave", {
  * sharer's side it commits the project's changes. */
 export const Sync = command("sync", {
   title: "File sync: Sync",
+  categories: ["Sharing"],
+  tags: ["sync.share"],
   input: { project: Project },
   output: SyncResultSchema,
   errors: {
@@ -251,6 +267,8 @@ const Served = s.object({
  * grant, or a request a share does not answer, is refused (404, 403), not a failure. */
 export const ServeRead = command("serve-read", {
   title: "File sync: Serve a pull",
+  categories: ["Sharing"],
+  tags: ["sync.share"],
   access: "read",
   input: Serve,
   output: Served,
@@ -258,6 +276,8 @@ export const ServeRead = command("serve-read", {
 /** receive-pack (and its refs) for a share's peer: what a push writes. */
 export const ServeWrite = command("serve-write", {
   title: "File sync: Serve a push",
+  categories: ["Sharing"],
+  tags: ["sync.share"],
   input: Serve,
   output: Served,
 });
@@ -265,6 +285,8 @@ export const ServeWrite = command("serve-write", {
 /** Opens the caller's Sync view. */
 export const ShowSync = command("show", {
   title: "File sync",
+  categories: ["Sharing"],
+  tags: ["sync", "sharing"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The Sync view's id" }) }),

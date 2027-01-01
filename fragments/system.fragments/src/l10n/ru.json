@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Фрагменты",
+  "keywords.system.fragments/show": "функция, установить, расширение, плагин, дополнение",
   "offer.here": "здесь {version}",
   "offer.none": "Ничего не найдено.",
   "offer.passed": "Пропущены: {passed}",
@@ -56,5 +57,9 @@
   "add.no-folder": "В этом рабочем пространстве ещё нет папок.",
   "add.folder.title": "Добавить репозиторий фрагментов",
   "add.folder.label": "Папка",
-  "add.folder.help": "Репозиторий git или папка, в которой лежат репозитории git или их архивы (bundle)."
+  "add.folder.help": "Репозиторий git или папка, в которой лежат репозитории git или их архивы (bundle).",
+  "repository.removed": "Репозиторий удалён: {uri}",
+  "repository.remove.title": "Убрать репозиторий {uri}?",
+  "repository.remove.message": "Установленное из него останется, но новых версий оттуда не получит.",
+  "repository.remove.yes": "Убрать репозиторий"
 }

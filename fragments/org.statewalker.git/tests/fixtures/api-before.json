@@ -4,8 +4,8 @@
     "id": "org.statewalker.git/remote-add",
     "title": "Git: Add Remote",
     "description": "Adds a remote repository to a project.",
-    "categories": ["Git"],
-    "tags": ["git.remotes"],
+    "categories": ["Development"],
+    "tags": ["git.write.remotes"],
     "keywords": ["github", "server", "origin"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -82,8 +82,8 @@
     "id": "org.statewalker.git/commit",
     "title": "Git: Commit",
     "description": "Records the changes of a project, all or some files, with a message.",
-    "categories": ["Git"],
-    "tags": ["git.commit", "agents.ask-first"],
+    "categories": ["Development"],
+    "tags": ["git.write.commits", "agents.ask-first"],
     "keywords": ["save", "changes", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -176,8 +176,8 @@
     "id": "org.statewalker.git/branch-create",
     "title": "Git: New Branch",
     "description": "Makes a new branch.",
-    "categories": ["Git"],
-    "tags": ["git.branches"],
+    "categories": ["Development"],
+    "tags": ["git.write.branches"],
     "keywords": ["version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -251,8 +251,8 @@
     "id": "org.statewalker.git/branch-delete",
     "title": "Git: Delete Branch",
     "description": "Deletes a branch.",
-    "categories": ["Git"],
-    "tags": ["git.branches"],
+    "categories": ["Development"],
+    "tags": ["git.write.branches"],
     "keywords": ["remove", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -272,9 +272,9 @@
           "type": "boolean",
           "description": "Delete it even if it is not merged"
         },
-        "ask": {
+        "confirm": {
           "type": "boolean",
-          "description": "Ask the person first, on their page: what is lost cannot be brought back"
+          "description": "false: does not ask once more, for an agent whose call was approved already; what is lost cannot be brought back"
         }
       },
       "required": ["project", "name"],
@@ -326,6 +326,12 @@
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
       },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed"
+      },
       "unmerged": {
         "type": "object",
         "properties": {
@@ -343,8 +349,8 @@
     "id": "org.statewalker.git/diff",
     "title": "Git: Diff",
     "description": "Shows the lines changed since the last commit, in the project or in one file.",
-    "categories": ["Git"],
-    "tags": ["git.inspect"],
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "keywords": ["changes", "compare", "patch", "version control"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -419,8 +425,8 @@
     "id": "org.statewalker.git/status",
     "title": "Git: Status",
     "description": "Lists the files changed since the last commit, and the current branch.",
-    "categories": ["Git"],
-    "tags": ["git.inspect"],
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "keywords": ["changes", "modified", "version control"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -557,8 +563,8 @@
     "id": "org.statewalker.git/init",
     "title": "Git: Init",
     "description": "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
-    "categories": ["Git"],
-    "tags": ["git.commit"],
+    "categories": ["Development"],
+    "tags": ["git.write.commits"],
     "keywords": ["repository", "create", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -605,8 +611,8 @@
     "id": "org.statewalker.git/branches",
     "title": "Git: Branches",
     "description": "Lists the branches of a project.",
-    "categories": ["Git"],
-    "tags": ["git.inspect"],
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "keywords": ["version control"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -698,6 +704,8 @@
     "kind": "command",
     "id": "org.statewalker.git/checkpoints",
     "title": "Git: Checkpoints",
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -759,8 +767,8 @@
     "id": "org.statewalker.git/remotes",
     "title": "Git: Remotes",
     "description": "Lists the remote repositories of a project.",
-    "categories": ["Git"],
-    "tags": ["git.inspect"],
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "keywords": ["github", "server", "origin"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -838,8 +846,8 @@
     "id": "org.statewalker.git/log",
     "title": "Git: Log",
     "description": "Lists the latest commits of a project.",
-    "categories": ["Git"],
-    "tags": ["git.inspect"],
+    "categories": ["Development"],
+    "tags": ["git.read"],
     "keywords": ["history", "changes", "version control"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -947,8 +955,8 @@
     "id": "org.statewalker.git/pull",
     "title": "Git: Pull",
     "description": "Gets the commits of the remote repository and merges them.",
-    "categories": ["Git"],
-    "tags": ["git.remotes"],
+    "categories": ["Development"],
+    "tags": ["git.write.remotes"],
     "keywords": ["fetch", "update", "download", "github"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1070,8 +1078,8 @@
     "id": "org.statewalker.git/push",
     "title": "Git: Push",
     "description": "Sends the commits of a branch to the remote repository.",
-    "categories": ["Git"],
-    "tags": ["git.remotes"],
+    "categories": ["Development"],
+    "tags": ["git.share"],
     "keywords": ["publish", "upload", "github"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1206,8 +1214,8 @@
     "id": "org.statewalker.git/remote-remove",
     "title": "Git: Remove Remote",
     "description": "Takes a remote repository away from a project.",
-    "categories": ["Git"],
-    "tags": ["git.remotes"],
+    "categories": ["Development"],
+    "tags": ["git.write.remotes"],
     "keywords": ["github", "server", "origin"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1277,8 +1285,8 @@
     "id": "org.statewalker.git/restore",
     "title": "Git: Restore",
     "description": "Puts files back as they were in the last commit, or in another one.",
-    "categories": ["Git"],
-    "tags": ["git.commit"],
+    "categories": ["Development"],
+    "tags": ["git.write.commits"],
     "keywords": ["undo", "revert", "discard", "checkout", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1362,6 +1370,8 @@
     "kind": "command",
     "id": "org.statewalker.git/checkpoint-restore",
     "title": "Git: Restore a Checkpoint",
+    "categories": ["Development"],
+    "tags": ["git.write.checkpoints"],
     "input": {
       "type": "object",
       "properties": {
@@ -1424,6 +1434,8 @@
     "kind": "command",
     "id": "org.statewalker.git/show",
     "title": "Git",
+    "categories": ["Development"],
+    "tags": ["git", "development"],
     "access": "read",
     "input": {
       "type": "object",
@@ -1478,8 +1490,8 @@
     "id": "org.statewalker.git/switch",
     "title": "Git: Switch Branch",
     "description": "Switches a project to another branch, made first when asked.",
-    "categories": ["Git"],
-    "tags": ["git.branches"],
+    "categories": ["Development"],
+    "tags": ["git.write.branches"],
     "keywords": ["checkout", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1552,6 +1564,8 @@
     "kind": "command",
     "id": "org.statewalker.git/checkpoint",
     "title": "Git: Take a Checkpoint",
+    "categories": ["Development"],
+    "tags": ["git.write.checkpoints"],
     "input": {
       "type": "object",
       "properties": {

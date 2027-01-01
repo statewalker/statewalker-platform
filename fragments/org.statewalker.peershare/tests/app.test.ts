@@ -9,7 +9,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AddService,
@@ -33,6 +33,15 @@ type Json = any;
 async function peershareRuntime() {
   const app = await testApplication([l10n, workbench, peershare]);
   return { app, run: app.run as (command: { id: string }, args?: object) => Promise<Json> };
+}
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
 }
 
 test("a Sharer's name and Services are kept, and survive a sleep", async () => {
@@ -62,7 +71,7 @@ test("a Sharer's name and Services are kept, and survive a sleep", async () => {
     target: "https://handbook.example.org",
   });
   expect(edited).toMatchObject({ id: "docs", name: "Handbook", isDefault: true });
-  const after = await run(RemoveService, { id: "docs" });
+  const after = await run(RemoveService, { id: "docs", confirm: false });
   expect(after.services).toEqual([
     expect.objectContaining({ id: "dev-server", isDefault: true, enabled: false }),
   ]);
@@ -79,7 +88,7 @@ test("a target a kind cannot share is refused, and says why", async () => {
   await expect(
     run(AddService, { name: " ", kind: "bridged", target: "http://localhost:3000" }),
   ).rejects.toThrow("A Service needs a name");
-  await expect(run(RemoveService, { id: "nope" })).rejects.toMatchObject({
+  await expect(run(RemoveService, { id: "nope", confirm: false })).rejects.toMatchObject({
     code: "refused",
     message: "No such Service",
     data: { reason: "unknown-service", message: "No such Service" },
@@ -125,7 +134,14 @@ test("the Sharer view gives the page the Services, the relay and the Invite page
   expect(tab.model(surfaceId).status).toBe("");
   await tab.act(surfaceId, "toggle", { id: "app", enabled: false });
   await tab.until(() => tab.model(surfaceId).services[0].enabled === false);
-  await tab.act(surfaceId, "remove", { id: "app" });
+  await run(ShowWorkbench);
+  const kept = tab.act(surfaceId, "remove", { id: "app" });
+  await answer(tab, "test", "Remove the service App?", "cancel");
+  await kept;
+  expect((await run(GetSharer)).services).toHaveLength(1);
+  const gone = tab.act(surfaceId, "remove", { id: "app" });
+  await answer(tab, "test", "Remove the service App?");
+  await gone;
   await tab.until(() => tab.model(surfaceId).services.length === 0);
   app.sleep();
 });
@@ -150,6 +166,40 @@ test("each member has their own Sharer", async () => {
   await call(alice, "share", "bob", "editor");
   await run(alice, AddService, { name: "Mine", kind: "bridged", target: "http://localhost:1" });
   expect((await run(bob, GetSharer)).services).toEqual([]);
-  await expect(run(bob, RemoveService, { id: "mine" })).rejects.toThrow("No such Service");
+  await expect(run(bob, RemoveService, { id: "mine", confirm: false })).rejects.toThrow(
+    "No such Service",
+  );
   expect((await run(alice, GetSharer)).services).toHaveLength(1);
+});
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+test("a Service removed comes back by Undo as it was: paused, and the Default", async () => {
+  const { app, run } = await peershareRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowWorkbench);
+  const add = (name: string) =>
+    run(AddService, { name, kind: "direct", target: `https://${name}.example.org` });
+  await add("one");
+  await add("two");
+  await run(ToggleService, { id: "one", enabled: false });
+  await run(RemoveService, { id: "one", confirm: false });
+  await undo(tab, "test", "Service removed: one");
+  await expect
+    .poll(async () =>
+      (await run(GetSharer)).services.map((s: Json) => [s.id, s.isDefault, s.enabled]),
+    )
+    .toEqual([
+      ["two", false, true],
+      ["one", true, false],
+    ]);
 });

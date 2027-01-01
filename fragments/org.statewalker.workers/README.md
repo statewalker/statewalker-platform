@@ -14,6 +14,7 @@ log and its errors point at the lines of the source.
 | `state` | Worker: State | read | agent, mcp | `not-found` |
 | `log` | Worker: Read the Log | read | agent, mcp | `not-found` |
 | `clear-log` | Worker: Clear the Log | write |  | `not-found` |
+| `restore-log` | Worker: Bring the Cleared Log Back | write |  | `not-found` |
 | `erase-data` | Worker: Erase the Data of Its Durable Objects… | write |  | `not-found` |
 | `set-variable` | Worker: Set a Variable or Secret… | write |  | `not-found`, `bad-name`, `still-locked` |
 | `remove-variable` | Worker: Remove a Variable | write |  | `not-found` |
@@ -41,7 +42,7 @@ log and its errors point at the lines of the source.
 
 **Halves**
 
-- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`, `at`, `used`.
+- Server part (its fragment instance): `fetch`, `answer`, `visit`, `alarm`, `objects`, `log`, `failing`, `clear`, `unclear`, `erase`, `variables`, `setVariable`, `removeVariable`, `use`, `forget`, `host`, `keyOf`, `moved`, `at`, `used`.
 - Host bindings (its server part's context): `ctx.loader`.
 
 **Requires**

@@ -66,7 +66,14 @@ export const LABELS = {
     "This file changed elsewhere while you were editing it. Keep your version, or take theirs?",
   "edit.keepMine": "Keep mine",
   "edit.takeTheirs": "Take theirs",
+  "edit.restored": "Your changes from last time are here again. They are not saved yet.",
+  "edit.keepRestored": "Keep them",
+  "edit.discard": "Discard them",
+  "edit.restoredSince":
+    "Your changes from last time are here again, with what you changed since. Nothing of it is saved yet.",
+  "edit.discardAll": "Discard all changes",
   "edit.lost": "Saving would remove from this document: {what}.",
+  "edit.fixedParagraph": "This paragraph can’t be typed in here. You can change it in Word.",
   "edit.noVersion": "No version of the document could be kept before this change.",
   "edit.saveAnyway": "Save anyway",
   "edit.lostComment": "comments",
@@ -84,6 +91,9 @@ export const LABELS = {
   "edit.lostObject": "embedded objects",
   "edit.lostBinding": "the link of a form field to the document’s data",
   "edit.lostOther": "other content",
+  "edit.elsewhere":
+    "You are changing this document in another tab. Here it is as it was last saved.",
+  "edit.here": "Go On Here",
   "edit.draft": "{name} has changes you have not saved. Open it again to save them.",
 } as const;
 

@@ -65,7 +65,7 @@
   "with.do": "Synchroniser",
   "with.folder": "Dossier dans celui-ci",
   "with.folder.help": "Il est créé s’il n’existe pas. Vide : tout le stockage.",
-  "with.message": "Les fichiers des deux dossiers restent désormais identiques, dans les deux sens. Rien n’est écrasé maintenant : entre des fichiers différents, vous choisissez.",
+  "with.message": "Les fichiers des deux dossiers restent désormais identiques, dans les deux sens. Rien n’est écrasé maintenant : entre des fichiers différents, vous choisissez. Les versions d’un document restent avec le document pour lequel elles ont été enregistrées : sa copie commence les siennes.",
   "with.storage": "Stockage",
   "with.title": "Synchroniser « {folder} »",
   "view.compare": "Comparer",
@@ -73,5 +73,9 @@
   "view.version.newer": "{folder} : {date}, {size}, le plus récent",
   "action.compare": "Comparer les deux versions",
   "notice.same": "{a} et {b} sont maintenant identiques et le restent. Fichiers : {count}",
-  "notice.stopped": "{a} et {b} ne sont plus synchronisés. Chacun garde ses fichiers."
+  "notice.stopped": "{a} et {b} ne sont plus synchronisés. Chacun garde ses fichiers.",
+  "stop.title": "Arrêter de synchroniser {a} et {b} ?",
+  "stop.message": "Les deux gardent leurs fichiers. Un changement dans l’un n’arrive plus dans l’autre.",
+  "stop.yes": "Arrêter la synchronisation",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }

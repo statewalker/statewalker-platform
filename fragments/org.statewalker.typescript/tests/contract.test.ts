@@ -41,6 +41,10 @@ test("every command is under the fragment's id and reads, but a rename; completi
     expect(c.expose ?? [], c.id).toEqual([]);
 });
 
+test("the Problems view asks it about the files open in editors (code.problems)", () => {
+  expect(api.Diagnostics.tags).toEqual(["code.read", "code.problems"]);
+});
+
 test("its client half draws the TypeScript editor and ships in the package", () => {
   expect(fragment.client?.components).toEqual([api.TYPESCRIPT_EDITOR]);
   const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"));

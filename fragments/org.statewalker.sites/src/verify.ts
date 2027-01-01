@@ -4,12 +4,16 @@
 import type { Fact, Statement } from "./page.js";
 import { numberOf, numbersIn, unknownNames, unknownNumbers } from "./words.js";
 
+/** What stands above a fact's words, when nothing else knows it. */
+const ownHeads = (fact: Fact): readonly string[] => fact.heads ?? [];
+
 /** Why a statement fails, in words for the model that writes it again. */
 export function codeCheck(
   statement: Statement,
   facts: ReadonlyMap<string, Fact>,
   /** Whether a fact's file still holds its words. */
   stands: (fact: Fact) => boolean,
+  headsOf = ownHeads,
 ): string | undefined {
   const own = statement.facts.flatMap((id) => facts.get(id) ?? []);
   if (!own.length) return "It names no source.";
@@ -33,6 +37,8 @@ export function codeCheck(
       return `${computed.result} is not what its numbers make${right === undefined ? "" : ` (${right})`}.`;
     for (const n of numbersIn(computed.result)) known.add(n);
   }
+  // a date or a name may stand in the heading alone
+  for (const n of numbersIn(own.flatMap(headsOf).join("\n"))) known.add(n);
   const unknown = unknownNumbers(statement.text, known);
   if (unknown.length) return `${unknown.join(", ")} does not stand in its sources.`;
   return undefined;
@@ -42,21 +48,38 @@ export function codeCheck(
 const same = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) < 1e-6;
 
 /** A statement with the words it rests on, as it is given to whoever judges it. */
-export function claimOf(statement: Statement, facts: ReadonlyMap<string, Fact>) {
-  const note = noteOf(statement, facts);
+export function claimOf(
+  statement: Statement,
+  facts: ReadonlyMap<string, Fact>,
+  headsOf = ownHeads,
+) {
+  const note = noteOf(statement, facts, headsOf);
   return {
     text: statement.text,
     quotes: statement.facts.flatMap((id) => {
       const fact = facts.get(id);
-      return fact ? [{ path: fact.path, text: fact.quote }] : [];
+      return fact ? [quotedOf(fact, headsOf(fact))] : [];
     }),
     ...(note ? { note } : {}),
   };
 }
 
+/** Words of a file as `support` takes them. */
+export const quotedOf = (
+  { path, quote }: Pick<Fact, "path" | "quote">,
+  heads: readonly string[],
+) => ({ path, text: quote, ...(heads.length && { heads: [...heads] }) });
+
 /** What the model that judges a statement is told to look at. */
-export function noteOf(statement: Statement, facts: ReadonlyMap<string, Fact>): string | undefined {
-  const source = statement.facts.map((id) => facts.get(id)?.quote ?? "").join("\n");
+export function noteOf(
+  statement: Statement,
+  facts: ReadonlyMap<string, Fact>,
+  headsOf = ownHeads,
+): string | undefined {
+  const source = statement.facts
+    .flatMap((id) => facts.get(id) ?? [])
+    .flatMap((fact) => [fact.quote, ...headsOf(fact)])
+    .join("\n");
   const names = unknownNames(statement.text, source);
   const notes = [
     ...(names.length

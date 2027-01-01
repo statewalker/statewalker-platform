@@ -65,7 +65,7 @@
   "with.do": "Synchronisieren",
   "with.folder": "Ordner darin",
   "with.folder.help": "Er wird angelegt, wenn er fehlt. Leer: der ganze Speicher.",
-  "with.message": "Die Dateien beider Ordner bleiben von nun an in beide Richtungen gleich. Jetzt wird nichts überschrieben: Unterscheiden sich Dateien, wählen Sie eine Version.",
+  "with.message": "Die Dateien beider Ordner bleiben von nun an in beide Richtungen gleich. Jetzt wird nichts überschrieben: Unterscheiden sich Dateien, wählen Sie eine Version. Die Versionen eines Dokuments bleiben bei dem Dokument, für das sie gespeichert wurden: Die Kopie beginnt ihre eigenen.",
   "with.storage": "Speicher",
   "with.title": "„{folder}“ synchronisieren",
   "view.compare": "Vergleichen",
@@ -73,5 +73,9 @@
   "view.version.newer": "{folder}: {date}, {size}, die neuere",
   "action.compare": "Beide Versionen vergleichen",
   "notice.same": "{a} und {b} sind jetzt gleich und bleiben es. Dateien: {count}",
-  "notice.stopped": "{a} und {b} werden nicht mehr synchronisiert. Beide behalten ihre Dateien."
+  "notice.stopped": "{a} und {b} werden nicht mehr synchronisiert. Beide behalten ihre Dateien.",
+  "stop.title": "Synchronisierung von {a} und {b} beenden?",
+  "stop.message": "Beide behalten ihre Dateien. Spätere Änderungen in einem kommen nicht mehr im anderen an.",
+  "stop.yes": "Synchronisierung beenden",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

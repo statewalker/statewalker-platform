@@ -36,7 +36,7 @@ export const TEXTS = {
   // the dialog
   "with.title": "Synchronize “{folder}”",
   "with.message":
-    "The files of both folders are kept the same from now on, both ways. Nothing is overwritten now: files that differ are yours to choose from.",
+    "The files of both folders are kept the same from now on, both ways. Nothing is overwritten now: files that differ are yours to choose from. The versions of a document stay with the document they were saved for: its copy starts its own.",
   "with.storage": "Storage",
   "with.folder": "Folder in it",
   "with.folder.help": "It is made if it is missing. Empty: the whole storage.",
@@ -69,6 +69,9 @@ export const TEXTS = {
   "notice.error": "{a} and {b} are not synchronized: {error}",
   "notice.conflicts": "{a} and {b}: files that differ, to choose a version of: {count}",
   "notice.same": "{a} and {b} are the same now, and are kept so. Files: {count}",
+  "stop.title": "Stop synchronizing {a} and {b}?",
+  "stop.message": "Both keep their files. A later change in one no longer reaches the other.",
+  "stop.yes": "Stop Synchronizing",
   "notice.stopped": "{a} and {b} are no longer synchronized. Both keep their files.",
   "notice.deleted": "{a} and {b}: files deleted together, waiting for your choice: {count}",
   "notice.failed": "{a} and {b}: files that could not be copied: {count}",

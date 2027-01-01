@@ -19,7 +19,9 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { useCallback, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { start } from "../client/client.js";
+import { copies } from "../client/copies.js";
 import DocumentViewer from "../client/document.js";
+import { type StoredDraft, setDraftDatabase } from "../client/draft-store.js";
 import { Asked, useEditing, useEditingTools } from "../client/editing.js";
 import { CanEdit, PrepareSave } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -70,11 +72,16 @@ vi.mock("@extend-ai/react-docx", () => ({
   useDocxPageThumbnails: () => ({ thumbnails: [] }),
   // its text field keeps its keys and its input to itself
   DocxEditorViewer: () => (
-    <textarea
-      aria-label="text"
-      onKeyDown={(e) => e.stopPropagation()}
-      onInput={(e) => e.stopPropagation()}
-    />
+    <div data-testid="pages">
+      <textarea
+        aria-label="text"
+        onKeyDown={(e) => e.stopPropagation()}
+        onInput={(e) => e.stopPropagation()}
+      />
+      <p data-docx-paragraph-host="true" contentEditable={false}>
+        Around a picture
+      </p>
+    </div>
   ),
 }));
 
@@ -105,7 +112,14 @@ let documents = 0;
 /** An open document of the file `original`; `prepared` answers the check before a save. */
 async function open(
   original: Uint8Array,
-  o: { editable?: boolean; uri?: string; refuses?: boolean; readOnly?: boolean } = {},
+  o: {
+    editable?: boolean;
+    uri?: string;
+    refuses?: boolean;
+    readOnly?: boolean;
+    shown?: boolean;
+    held?: boolean;
+  } = {},
 ) {
   const uri = o.uri ?? `resource://notes/${++documents}.docx`;
   let disk = original;
@@ -130,9 +144,10 @@ async function open(
   const props = (bytes: Uint8Array) => ({
     editor: editor(),
     file: { uri, name: "report.docx", bytes: buffer(bytes), readOnly: o.readOnly } as never,
+    shown: o.shown,
   });
   const files = { now: props(original) };
-  const hook = renderHook((p: typeof files.now) => useEditing(p.editor, p.file, t), {
+  const hook = renderHook((p: typeof files.now) => useEditing(p.editor, p.file, t, p.shown), {
     initialProps: files.now,
   });
   const draw = () => {
@@ -151,7 +166,7 @@ async function open(
     draw();
   };
   await load();
-  if (o.editable !== false && !o.readOnly)
+  if (o.editable !== false && !o.readOnly && !o.held)
     await waitFor(() => expect(hook.result.current.editable).toBe(true));
   return {
     uri,
@@ -171,6 +186,11 @@ async function open(
     file(bytes: Uint8Array) {
       disk = bytes;
       files.now = { ...files.now, file: props(bytes).file };
+      hook.rerender(files.now);
+    },
+    /** Its tab comes to the front, or goes behind another. */
+    show(shown: boolean) {
+      files.now = { ...files.now, shown };
       hook.rerender(files.now);
     },
     save: () => act(() => hook.result.current.save()),
@@ -326,6 +346,110 @@ test("edits left unsaved in a closed document are there when it is opened again"
   expect(xmlOf(again.write.mock.calls[0]?.[1] as Uint8Array)).toContain("footnoteReference");
 });
 
+test("edits the page did not come to save are there again after it ended (platform#1085)", async () => {
+  const kept = new Map<string, StoredDraft & { at: number }>([
+    ["\n\nresource://notes/x.docx", { at: 0 } as never],
+  ]);
+  setDraftDatabase({
+    get: async (key) => kept.get(key),
+    put: async (key, entry) => void kept.set(key, entry),
+    delete: async (key) => void kept.delete(key),
+    tidy: async (stale) => {
+      for (const [key, { at }] of kept) if (stale(key, at)) kept.delete(key);
+    },
+  });
+  try {
+    const original = word("Hello", NOTE);
+    const first = await open(original);
+    // what nobody came back to in a month is gone
+    await waitFor(() => expect(kept.size).toBe(0));
+    first.edit("Hello there");
+    await waitFor(() => expect(kept.size).toBe(1), { timeout: 4000 });
+    copies.clear();
+    // another page, which was told nothing by the first: who may only read now sees the file
+    const reader = await open(original, { uri: first.uri, editable: false });
+    expect(textOf(new Uint8Array(reader.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+    expect(kept.size).toBe(1);
+    const again = await open(original, { uri: first.uri });
+    expect(textOf(new Uint8Array(again.now.opened?.bytes as ArrayBuffer))).toBe("Hello there");
+    expect(again.now.unsaved).toBe(true);
+    expect(again.now.question?.ask).toBe("restored");
+    await again.save();
+    expect(again.now.question).toBeUndefined();
+    const saved = again.write.mock.calls[0]?.[1] as Uint8Array;
+    expect(textOf(saved)).toBe("Hello there");
+    expect(xmlOf(saved)).toContain("footnoteReference");
+    await waitFor(() => expect(kept.size).toBe(0));
+    // closed at once after typing, they are kept too
+    again.edit("Hello once more");
+    again.hook.unmount();
+    await waitFor(() => expect(kept.size).toBe(1));
+    // and may be given up, as Undo does not go back behind them
+    const other = await open(original);
+    other.edit("Junk");
+    await waitFor(() => expect(kept.size).toBe(2), { timeout: 4000 });
+    copies.clear(); // that page ended
+    const after = await open(original, { uri: other.uri });
+    expect(after.now.question).not.toHaveProperty("since");
+    // the question says so when more would go
+    act(() => after.now.onTyped());
+    expect(after.now.question).toMatchObject({ ask: "restored", since: true });
+    await act(async () => after.now.discard());
+    expect(textOf(new Uint8Array(after.now.opened?.bytes as ArrayBuffer))).toBe("Hello");
+    expect(after.now.question).toBeUndefined();
+    await waitFor(() => expect(kept.size).toBe(1));
+  } finally {
+    setDraftDatabase(undefined);
+  }
+});
+
+test("one document in two tabs has one text: what is typed goes along to the tab in front (platform#1105)", async () => {
+  const original = word("Hello", NOTE);
+  const text = (d: Awaited<ReturnType<typeof open>>) =>
+    textOf(new Uint8Array(d.now.opened?.bytes as ArrayBuffer));
+  const a = await open(original, { shown: true });
+  const b = await open(original, { uri: a.uri, shown: false });
+  a.edit("Hello there");
+  // only one of them has edits
+  await waitFor(() => expect(b.now.editable).toBe(false));
+  expect(a.now.editable).toBe(true);
+  // b comes in front of a
+  a.show(false);
+  b.show(true);
+  await waitFor(() => expect(text(b)).toBe("Hello there"));
+  await b.load();
+  await waitFor(() => expect(b.now.unsaved).toBe(true));
+  expect(b.now.editable).toBe(true);
+  expect(b.now.question).toBeUndefined();
+  await waitFor(() => expect(text(a)).toBe("Hello"));
+  await a.load();
+  expect(a.now).toMatchObject({ unsaved: false, editable: false });
+  // both in sight: the other says where the edits are, and they go there when asked
+  a.show(true);
+  expect(b.now.unsaved).toBe(true);
+  render(<Asked editing={a.now} t={t} />);
+  expect(screen.getByText(LABELS["edit.elsewhere"])).toBeTruthy();
+  b.edit("Hello there, both");
+  fireEvent.click(screen.getByRole("button", { name: LABELS["edit.here"] }));
+  await waitFor(() => expect(text(a)).toBe("Hello there, both"));
+  await a.load();
+  await waitFor(() => expect(a.now.unsaved).toBe(true));
+  // saved there, either may be typed in, and nobody is asked whose text to keep
+  await a.save();
+  const saved = b.write.mock.calls[0]?.[1] as Uint8Array; // the page is the last one started
+  expect(textOf(saved)).toBe("Hello there, both");
+  expect(xmlOf(saved)).toContain("footnoteReference");
+  b.file(saved);
+  await b.load();
+  await waitFor(() => expect(b.now.editable).toBe(true));
+  expect([a.now.question, b.now.question]).toEqual([undefined, undefined]);
+  // the tab with the edits is closed: they go on in the other
+  a.edit("Once more");
+  await waitFor(() => expect(b.now.editable).toBe(false));
+  await act(async () => a.hook.unmount());
+  await waitFor(() => expect(text(b)).toBe("Once more"));
+});
+
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {
   const said = (d: Awaited<ReturnType<typeof open>>) =>
     d.run.mock.calls.filter(([id]) => id === "system.workbench/notify").length;
@@ -372,36 +496,68 @@ test("whoever may only read has no tools", async () => {
   expect(d.now.unsaved).toBe(false);
 });
 
-test("Ctrl+S pressed in the engine's text field, right after typing, saves", async () => {
-  const uri = "resource://notes/typed.docx";
+/** The viewer of an editable document, drawn; answers the page's `run`. */
+async function shownDocument(
+  uri: string,
+  getDocxBytes: () => Promise<ArrayBuffer>,
+  write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {}),
+) {
   shown.editor = {
     model: { nodes: [], text: "Hello" },
     isImporting: false,
     status: "",
     availableParagraphStyles: [],
     setDocumentTheme() {},
-    getDocxBytes: async () => buffer(word("Hello you")),
+    getDocxBytes,
   };
-  const run = vi.fn(async (id: string) =>
+  const run = vi.fn(async (id: string, _args?: object) =>
     id === CanEdit.id ? { editable: true } : { state: "ready", version: "kept", actions: [] },
   );
-  const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
   start({ run, content: { read: async () => word("Hello"), write } } as never);
   const client = new ClientStub("test");
-  const model = { uri, title: "typed.docx", rev: "1" };
+  const model = { uri, title: "shown.docx", rev: "1" };
   vi.spyOn(client, "model").mockImplementation((() => model) as never);
   render(
     <DocumentViewer
-      {...({ client, surfaceId: "typed", props: {}, node: {} } as unknown as ComponentProps)}
+      {...({ client, surfaceId: uri, props: {}, node: {} } as unknown as ComponentProps)}
     />,
   );
-  const field = await screen.findByRole("textbox", { name: "text" });
+  await screen.findByRole("textbox", { name: "text" });
   await waitFor(() => expect(run).toHaveBeenCalledWith(CanEdit.id, { uri }));
   await act(async () => {});
+  return run;
+}
+
+test("Ctrl+S pressed in the engine's text field, right after typing, saves", async () => {
+  const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
+  await shownDocument("resource://notes/typed.docx", async () => buffer(word("Hello you")), write);
+  const field = screen.getByRole("textbox", { name: "text" });
   fireEvent.input(field, { target: { value: "x" } });
   fireEvent.keyDown(field, { key: "s", ctrlKey: true });
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   expect(textOf(write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello you");
+});
+
+test("typing in a paragraph the engine does not let change says so, once a click (#1103)", async () => {
+  const uri = "resource://notes/fixed.docx";
+  const run = await shownDocument(uri, async () => buffer(word("Hello")));
+  const pages = screen.getByTestId("pages");
+  const said = () => run.mock.calls.filter(([id]) => id === "system.workbench/notify");
+  fireEvent.keyDown(pages, { key: "a" });
+  expect(said()).toHaveLength(0); // no paragraph was clicked
+  fireEvent.click(screen.getByText("Around a picture"));
+  fireEvent.keyDown(pages, { key: "c", ctrlKey: true });
+  fireEvent.keyDown(pages, { key: "ArrowDown" });
+  expect(said()).toHaveLength(0);
+  fireEvent.keyDown(pages, { key: "a" });
+  fireEvent.keyDown(pages, { key: "b" });
+  expect(said()).toEqual([
+    ["system.workbench/notify", { level: "info", message: LABELS["edit.fixedParagraph"] }],
+  ]);
+  fireEvent.click(screen.getByText("Around a picture"));
+  fireEvent.click(screen.getByLabelText("text"));
+  fireEvent.keyDown(screen.getByLabelText("text"), { key: "a" });
+  expect(said()).toHaveLength(1);
 });
 
 test("the outline marks the entry gone to, until the reader goes elsewhere by any way", async () => {

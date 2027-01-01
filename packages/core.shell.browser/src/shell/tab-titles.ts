@@ -41,6 +41,22 @@ export function fileTitle(
   return [own.name, ...more].join(" · ");
 }
 
+/** What tells a view of the file `uri` from views of the same title about the files `others`: its
+ * folder, its project; empty when nothing has to. */
+export function apartFrom(uri: string, others: readonly string[]): string {
+  const own = partsOf(`editor:${uri}`);
+  const alike = others
+    .filter((other) => other !== uri)
+    .flatMap((o) => partsOf(`editor:${o}`) ?? []);
+  if (!own || !alike.length) return "";
+  return [
+    alike.some((other) => other.path !== own.path) && own.folder,
+    alike.some((other) => other.path === own.path) && own.project,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The file's whole path, with its project unless it is `home`; undefined for a view that is no
  * file's. */
 export function filePath(surfaceId: string, home?: string): string | undefined {

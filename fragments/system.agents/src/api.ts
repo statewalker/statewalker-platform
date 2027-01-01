@@ -214,12 +214,12 @@ export const Agents = adapter<AgentsApi>("agents");
 /** The longest model provider key the owner keeps, in characters. */
 export const MAX_KEY = 4096;
 
-const Ok = s.object({ ok: s.literal(true) });
-
 /** Where the agents stand here: available (the host runs the harness), configured (the owner's
  * model). Read by anyone; no secret is in it. */
 export const GetAgentsStatus = command("status", {
   title: "Agents Status",
+  categories: ["Assistant"],
+  tags: ["models.read"],
   access: "read",
   input: {},
   output: s.object({
@@ -252,6 +252,8 @@ export type MissingModel = Infer<typeof MissingSchema>;
 
 export const GetMissingModel = command("missing", {
   title: "What the Model Lacks",
+  categories: ["Assistant"],
+  tags: ["models.read"],
   access: "read",
   input: {
     user: s.optional(
@@ -268,6 +270,8 @@ export const NoModel = s.object(MISSING, { description: "{why}" });
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {
   title: "Set the Model's Key…",
+  categories: ["Assistant"],
+  tags: ["models.manage"],
   access: "admin",
   input: {
     key: s.optional(
@@ -287,9 +291,11 @@ export const SetProviderKey = command("set-key", {
 /** Forgets the key: the agent cannot answer until another is set. */
 export const ClearProviderKey = command("clear-key", {
   title: "Forget the Model's Key",
+  categories: ["Assistant"],
+  tags: ["models.manage"],
   access: "admin",
-  input: {},
-  output: Ok,
+  input: { confirm: s.optional(s.boolean({ description: "false: without asking the person" })) },
+  output: s.object({ ok: s.boolean({ description: "false when the person kept it" }) }),
 });
 
 /** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the
@@ -386,6 +392,8 @@ const tokens = (description: string) => s.integer({ minimum: 0, description });
 /** What the owner's model used in a month, by day, member, fragment and model. */
 export const GetModelUsage = command("usage", {
   title: "Get the Model Usage",
+  categories: ["Assistant"],
+  tags: ["models.read"],
   access: "admin",
   input: {
     month: s.optional(
@@ -419,6 +427,8 @@ export const GetModelUsage = command("usage", {
 /** Opens the caller's view of the model's usage. */
 export const ShowModelUsage = command("show-usage", {
   title: "Model Usage",
+  categories: ["Assistant"],
+  tags: ["models"],
   access: "admin",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

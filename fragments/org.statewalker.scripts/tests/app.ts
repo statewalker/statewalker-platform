@@ -2,8 +2,10 @@
 // "Scripts" in the mount "w". esbuild runs as a WASM module where the tests run inside workerd.
 
 import { servePageFiles } from "@statewalker/core.host/page";
+import type { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication, testHost } from "@statewalker/core.host.node/testing";
 import { command, commandsOf, defineFragment, withServer } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import build from "@statewalker/fragment.build";
@@ -14,11 +16,12 @@ import git from "@statewalker/fragment.git";
 import { server as gitServer } from "@statewalker/fragment.git/server";
 import preview from "@statewalker/fragment.preview";
 import files from "@statewalker/system.files";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ProjectFiles, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { dialogsView, Workbench } from "@statewalker/system.workbench/api";
+import { expect } from "vitest";
 import * as api from "../src/api.js";
 import { Building } from "../src/scripts.js";
 
@@ -54,6 +57,11 @@ export const ReadMade = declare(TESTS).command("read-made", {
     none: s.optional(s.boolean()),
   }),
 });
+/** Writes a file of the project as the harness does for an agent of the caller's `write` tool. */
+export const AgentWrites = declare(TESTS).command("agent-writes", {
+  title: "Agent Writes",
+  input: { path: s.string(), text: s.string() },
+});
 /** What the project's page answers a visitor with no account who comes from `from`. */
 export const Visit = declare(TESTS).command("visit", {
   title: "Visit",
@@ -80,6 +88,10 @@ const probe = defineFragment({
       if ("refused" in its) return its;
       const { bytes, ...told } = its;
       return { ...told, text: new TextDecoder().decode(bytes) };
+    }),
+    command(AgentWrites, async ({ workspace, caller = "" }, { path, text }) => {
+      const files = workspace.mount("w").require(ProjectFiles).as(asAgent(caller, "assistant"));
+      await files.write(`/tools/${path}`, [new TextEncoder().encode(text)]);
     }),
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
@@ -185,4 +197,24 @@ export async function vaultPage(app: Awaited<ReturnType<typeof start>>["app"], d
       there = false;
     },
   };
+}
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+export async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+export async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
 }

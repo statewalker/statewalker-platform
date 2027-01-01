@@ -50,5 +50,8 @@
   "views.collections": "Подборки",
   "view.ask": "Спросить об этих документах",
   "view.delete": "Удалить",
-  "removed": "Коллекция удалена: {title}"
+  "removed": "Коллекция удалена: {title}",
+  "remove.title": "Удалить подборку «{title}»?",
+  "remove.message": "Её документы остаются на своих местах.",
+  "remove.yes": "Удалить подборку"
 }
