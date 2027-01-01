@@ -59,8 +59,8 @@ const Shown = s.object({ surfaceId: s.string({ description: "The view's id" }) }
 export const ListJobs = command("list", {
   title: "Jobs",
   description: "Lists the background jobs, running and finished, the newest first.",
-  categories: ["Jobs"],
-  tags: ["jobs.inspect"],
+  categories: ["Activity"],
+  tags: ["jobs.read"],
   keywords: ["tasks", "background", "progress", "running"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -73,8 +73,8 @@ export const ListJobs = command("list", {
 export const GetJob = command("get", {
   title: "Job",
   description: "Tells where a background job stands: its progress, its log and its result.",
-  categories: ["Jobs"],
-  tags: ["jobs.inspect"],
+  categories: ["Activity"],
+  tags: ["jobs.read"],
   keywords: ["task", "background", "progress", "status", "log"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -92,8 +92,8 @@ export const GetJob = command("get", {
 export const CancelJob = command("cancel", {
   title: "Cancel job",
   description: "Cancels a background job.",
-  categories: ["Jobs"],
-  tags: ["jobs.control"],
+  categories: ["Activity"],
+  tags: ["jobs.run"],
   keywords: ["task", "stop", "abort", "background"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -104,6 +104,8 @@ export const CancelJob = command("cancel", {
 /** Opens the caller's Jobs list. */
 export const ShowJobs = command("show", {
   title: "Jobs",
+  categories: ["Activity"],
+  tags: ["jobs"],
   access: "read",
   input: {},
   output: Shown,
@@ -112,6 +114,8 @@ export const ShowJobs = command("show", {
 /** Opens a job's view for the caller: its progress, log, result and Cancel. */
 export const OpenJob = command("open", {
   title: "Job",
+  categories: ["Activity"],
+  tags: ["jobs"],
   access: "read",
   input: { job: Job },
   output: Shown,

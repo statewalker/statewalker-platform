@@ -49,6 +49,8 @@ const Unknown = s.object(
 /** Who may use this workspace: its owner, then the others by name. */
 export const ListMembers = command("list", {
   title: "Team",
+  categories: ["Sharing"],
+  tags: ["members.read"],
   access: "read",
   input: {},
   output: ListSchema,
@@ -57,6 +59,8 @@ export const ListMembers = command("list", {
 /** Lets someone in with a role, or changes their role. */
 export const SetRole = command("set-role", {
   title: "Give a role",
+  categories: ["Sharing"],
+  tags: ["members.manage"],
   access: "admin",
   input: { name: Name, role: RoleSchema },
   output: ListSchema,
@@ -67,6 +71,8 @@ export const SetRole = command("set-role", {
  * page, unless `confirm` is false. */
 export const RemoveMember = command("remove", {
   title: "Remove from the team",
+  categories: ["Sharing"],
+  tags: ["members.manage"],
   access: "admin",
   input: {
     name: Name,
@@ -84,6 +90,8 @@ export const RemoveMember = command("remove", {
  * `confirm` is false. */
 export const LeaveTeam = command("leave", {
   title: "Leave this workspace",
+  categories: ["Sharing"],
+  tags: ["members.manage"],
   access: "read",
   input: {
     confirm: s.optional(s.boolean({ description: "Ask on the page first (the default)" })),
@@ -95,6 +103,8 @@ export const LeaveTeam = command("leave", {
 /** Opens the caller's Team view. */
 export const ShowTeam = command("show", {
   title: "Team",
+  categories: ["Sharing"],
+  tags: ["members"],
   keywords: [
     "invite",
     "invite someone",
@@ -128,6 +138,8 @@ export type Invitation = Infer<typeof InvitationSchema>;
  * on the host, by an owner's page: no command makes one or tells its link. */
 export const ListInvitations = command("invitations", {
   title: "Invitations",
+  categories: ["Sharing"],
+  tags: ["members.read"],
   access: "admin",
   input: {},
   output: InvitationsSchema,
@@ -136,6 +148,8 @@ export const ListInvitations = command("invitations", {
 /** Ends an invite nobody answered yet: its link opens nothing any more. */
 export const CancelInvitation = command("cancel-invitation", {
   title: "Cancel an invite",
+  categories: ["Sharing"],
+  tags: ["members.manage"],
   access: "admin",
   input: { id: s.string({ description: "The invite's id" }) },
   output: InvitationsSchema,
@@ -144,6 +158,8 @@ export const CancelInvitation = command("cancel-invitation", {
 /** Opens the caller's Invitations view. */
 export const ShowInvitations = command("show-invitations", {
   title: "Invitations",
+  categories: ["Sharing"],
+  tags: ["members"],
   keywords: ["invite", "people", "links"],
   access: "admin",
   input: {},

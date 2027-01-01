@@ -9,7 +9,7 @@
     "title": "Changes",
     "description": "Lists the latest changes of files: which were added, changed or removed.",
     "categories": ["Files"],
-    "tags": ["files.inspect"],
+    "tags": ["files.read.info"],
     "keywords": ["history", "recent", "modified", "watch"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -62,6 +62,8 @@
     "kind": "command",
     "id": "system.files/configure-default-editor",
     "title": "Configure Default Editor…",
+    "categories": ["Files"],
+    "tags": ["files.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -148,6 +150,8 @@
     "kind": "command",
     "id": "system.files/copy",
     "title": "Copy",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "access": "read",
     "input": {
       "type": "object",
@@ -192,6 +196,8 @@
     "kind": "command",
     "id": "system.files/copy-path",
     "title": "Copy Path",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "input": {
       "type": "object",
@@ -228,7 +234,7 @@
     "title": "Copy to a folder",
     "description": "Copies files and folders into a folder, across projects too.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["duplicate", "many"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -384,6 +390,8 @@
     "kind": "command",
     "id": "system.files/cut",
     "title": "Cut",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "input": {
       "type": "object",
       "properties": {
@@ -429,7 +437,7 @@
     "title": "Delete",
     "description": "Deletes files or folders, after asking the person.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["remove", "erase", "trash"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -549,6 +557,8 @@
     "kind": "command",
     "id": "system.files/download",
     "title": "Download",
+    "categories": ["Files"],
+    "tags": ["files.read.content"],
     "access": "read",
     "input": {
       "type": "object",
@@ -618,7 +628,7 @@
     "title": "Duplicate",
     "description": "Makes a copy of a file or a folder beside it, under a free name.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["copy", "clone"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -760,6 +770,8 @@
     "kind": "command",
     "id": "system.files/edit-mount",
     "title": "Edit Mount",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -834,6 +846,8 @@
     "kind": "command",
     "id": "system.files/editors-for",
     "title": "Editors for a file",
+    "categories": ["Files"],
+    "tags": ["files.read.info"],
     "access": "read",
     "input": {
       "type": "object",
@@ -904,7 +918,7 @@
     "title": "List a folder",
     "description": "Lists the files and folders in a folder, or the projects when no folder is given.",
     "categories": ["Files"],
-    "tags": ["files.inspect"],
+    "tags": ["files.read.info"],
     "keywords": ["browse", "directory", "ls", "folder"],
     "access": "read",
     "embed": "at-once",
@@ -982,6 +996,8 @@
     "kind": "command",
     "id": "system.files/find-files",
     "title": "Files of the projects",
+    "categories": ["Files"],
+    "tags": ["files.read.info"],
     "access": "read",
     "input": {
       "type": "object",
@@ -1032,7 +1048,7 @@
     "title": "MIME type",
     "description": "Says the media type of a file, from its name.",
     "categories": ["Files"],
-    "tags": ["files.inspect"],
+    "tags": ["files.read.info"],
     "keywords": ["type", "format", "extension"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -1073,6 +1089,8 @@
     "kind": "command",
     "id": "system.files/mount",
     "title": "Mount a project",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -1159,7 +1177,7 @@
     "title": "Move",
     "description": "Moves one file or folder to another address, or into a folder. Open editors follow it.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["relocate", "reorganize", "rename"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1311,7 +1329,7 @@
     "title": "Move to a folder",
     "description": "Moves several files and folders into a folder, across projects too.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["relocate", "reorganize", "many"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1472,8 +1490,8 @@
     "id": "system.files/natures",
     "title": "Natures",
     "description": "Lists the kinds of project known here, and those a folder looks like.",
-    "categories": ["Projects"],
-    "tags": ["projects.inspect"],
+    "categories": ["Files"],
+    "tags": ["projects.read"],
     "keywords": ["kind", "type", "detect"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -1547,7 +1565,7 @@
     "title": "New File…",
     "description": "Makes a new empty file in a folder and opens it. The name is asked for when it is not given.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["create", "add"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1678,7 +1696,7 @@
     "title": "New Folder…",
     "description": "Makes a new folder. The name is asked for when it is not given.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["create", "add", "directory"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1782,8 +1800,8 @@
     "id": "system.files/open-as-project",
     "title": "Open as Project…",
     "description": "Makes a folder a project: gives it a name and says what kind of project it is.",
-    "categories": ["Projects"],
-    "tags": ["projects.organize"],
+    "categories": ["Files"],
+    "tags": ["projects.write"],
     "keywords": ["create", "workspace", "manifest"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -1971,6 +1989,8 @@
     "kind": "command",
     "id": "system.files/open-file",
     "title": "Open File…",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "input": {
       "type": "object",
@@ -2094,6 +2114,8 @@
     "kind": "command",
     "id": "system.files/open",
     "title": "Open",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "input": {
       "type": "object",
@@ -2253,6 +2275,8 @@
     "kind": "command",
     "id": "system.files/open-with",
     "title": "Open With…",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "input": {
       "type": "object",
@@ -2380,6 +2404,8 @@
     "kind": "command",
     "id": "system.files/paste",
     "title": "Paste",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "input": {
       "type": "object",
       "properties": {
@@ -2551,8 +2577,8 @@
     "id": "system.files/project-of",
     "title": "Project of a resource",
     "description": "Finds the project that a file or a folder belongs to.",
-    "categories": ["Projects"],
-    "tags": ["projects.inspect"],
+    "categories": ["Files"],
+    "tags": ["projects.read"],
     "keywords": ["workspace", "owner"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -2636,8 +2662,8 @@
     "id": "system.files/projects",
     "title": "Projects",
     "description": "Lists the projects, with their names and folders.",
-    "categories": ["Projects"],
-    "tags": ["projects.inspect"],
+    "categories": ["Files"],
+    "tags": ["projects.read"],
     "keywords": ["workspace", "folders"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -2713,7 +2739,7 @@
     "title": "Read a file",
     "description": "Reads a file of a project as text, or its bytes. Use it for text files and code; read-document reads PDF, Word, Excel and other documents.",
     "categories": ["Files"],
-    "tags": ["files.read"],
+    "tags": ["files.read.content"],
     "keywords": ["open", "content", "text", "show", "cat"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -2794,7 +2820,7 @@
     "title": "Rename…",
     "description": "Gives a file or a folder another name in the same folder. The name is asked for when it is not given.",
     "categories": ["Files"],
-    "tags": ["files.organize"],
+    "tags": ["files.write.organize"],
     "keywords": ["name", "change", "title"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -2920,6 +2946,8 @@
     "kind": "command",
     "id": "system.files/save",
     "title": "Save",
+    "categories": ["Files"],
+    "tags": ["files.write.content"],
     "input": {
       "type": "object",
       "properties": {
@@ -2968,7 +2996,7 @@
     "title": "What is at a URI",
     "description": "Says whether a file or a folder is at an address, with its size, type and date.",
     "categories": ["Files"],
-    "tags": ["files.inspect"],
+    "tags": ["files.read.info"],
     "keywords": ["exists", "size", "date", "metadata"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -3059,6 +3087,8 @@
     "kind": "command",
     "id": "system.files/unmount",
     "title": "Unmount…",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -3127,6 +3157,8 @@
     "kind": "command",
     "id": "system.files/upload",
     "title": "Upload Files…",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "input": {
       "type": "object",
       "properties": {
@@ -3243,7 +3275,7 @@
     "title": "Views of a file",
     "description": "Lists the forms a file can be read in besides its own, such as a page made from Markdown, each with its address.",
     "categories": ["Files"],
-    "tags": ["files.read"],
+    "tags": ["files.read.info"],
     "keywords": ["convert", "format", "open as"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -3287,6 +3319,8 @@
     "kind": "command",
     "id": "system.files/watch",
     "title": "Watch files",
+    "categories": ["Files"],
+    "tags": ["files.read.info"],
     "access": "read",
     "input": {
       "type": "object",
@@ -3342,7 +3376,7 @@
     "title": "Write a file",
     "description": "Writes a file with the given text or bytes, creating its folders. It replaces what the file holds.",
     "categories": ["Files"],
-    "tags": ["files.write"],
+    "tags": ["files.write.content"],
     "keywords": ["save", "create", "edit", "change", "content"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -3418,6 +3452,8 @@
     "kind": "command",
     "id": "system.files/actions-for",
     "title": "Actions on files",
+    "categories": ["Files"],
+    "tags": ["files.read.info"],
     "access": "read",
     "input": {
       "type": "object",
@@ -3511,7 +3547,7 @@
     "title": "What is known about files",
     "description": "Tells what is known about files: their state, their progress, their properties and what they are about.",
     "categories": ["Files"],
-    "tags": ["files.inspect"],
+    "tags": ["files.read.info"],
     "keywords": ["metadata", "properties", "status", "details"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -3763,7 +3799,7 @@
     "title": "Read a document",
     "description": "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, e-books, Markdown) as Markdown, whole or one section of it.",
     "categories": ["Files"],
-    "tags": ["files.read"],
+    "tags": ["files.read.content"],
     "keywords": ["pdf", "word", "excel", "powerpoint", "epub", "open", "content", "convert"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -3926,6 +3962,8 @@
     "kind": "command",
     "id": "system.files/show-file",
     "title": "Show a file",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "embed": "at-once",
     "input": {
@@ -4000,8 +4038,8 @@
     "id": "system.files/set-natures",
     "title": "Set the Kinds of a Project",
     "description": "Says what kind of project a project is, over what its files show. The kinds decide which builders and tools it gets.",
-    "categories": ["Projects"],
-    "tags": ["projects.organize"],
+    "categories": ["Files"],
+    "tags": ["projects.write"],
     "keywords": ["nature", "type", "enable", "disable", "configure"],
     "access": "write",
     "expose": ["agent", "mcp"],
@@ -4134,6 +4172,8 @@
     "id": "system.files/storage-types",
     "title": "Storage Types",
     "description": "Lists the kinds of storage that can be mounted here, with their parameters.",
+    "categories": ["Files"],
+    "tags": ["storages.read"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {
@@ -4230,6 +4270,8 @@
     "kind": "command",
     "id": "system.files/mount-storage",
     "title": "Mount Storage…",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -4444,6 +4486,8 @@
     "kind": "command",
     "id": "system.files/configure-mount",
     "title": "Configure Storage…",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -4667,6 +4711,8 @@
     "id": "system.files/reconnect",
     "title": "Reconnect",
     "description": "Opens a mounted storage anew, after it was out of reach or changed elsewhere.",
+    "categories": ["Files"],
+    "tags": ["storages.run"],
     "expose": ["agent", "mcp"],
     "input": {
       "type": "object",
@@ -4756,6 +4802,8 @@
     "kind": "command",
     "id": "system.files/place-files",
     "title": "Names for an upload",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "input": {
       "type": "object",
       "properties": {
@@ -4875,6 +4923,8 @@
     "kind": "command",
     "id": "system.files/baseline",
     "title": "A file's base version",
+    "categories": ["Files"],
+    "tags": ["files.read.content"],
     "access": "read",
     "input": {
       "type": "object",

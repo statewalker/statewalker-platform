@@ -84,8 +84,8 @@ export const ListRecipes = command("recipes", {
   title: "Report Recipes",
   description:
     "Lists what can be made from a collection of documents: a summary, questions and answers, a timeline, a table, a quiz, a mind map, and the recipes of the projects.",
-  categories: ["Reports"],
-  tags: ["reports.inspect"],
+  categories: ["Assistant"],
+  tags: ["reports.read"],
   keywords: ["study guide", "faq", "summary", "quiz", "mind map", "timeline"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -98,8 +98,8 @@ export const MakeReport = command("make", {
   title: "Make a Report",
   description:
     "Makes a page from the documents of a collection by a recipe, as a job: every statement cites exact words of a document, checked by code. It asks the model several times.",
-  categories: ["Reports"],
-  tags: ["reports.manage"],
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   keywords: ["study guide", "faq", "summary", "quiz", "mind map", "timeline", "table"],
   expose: ["agent", "mcp"],
   input: {
@@ -124,8 +124,8 @@ export const RemakeReport = command("again", {
   title: "Make a Report Again",
   description:
     "Makes a report again from its documents as they are now, as a job. A page a person has changed is kept, and the new one written beside it.",
-  categories: ["Reports"],
-  tags: ["reports.manage"],
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   keywords: ["update", "refresh", "outdated"],
   expose: ["agent", "mcp"],
   input: { report: s.string({ description: "The report: its page's URI" }) },
@@ -145,8 +145,8 @@ export const SaveReportAs = command("save-as", {
   title: "Save a Report as an Office File",
   description:
     "Saves a report as a Word document (docx), an Excel workbook (xlsx: its tables) or a PowerPoint presentation (pptx: a slide for each heading) beside its page. It overwrites no file.",
-  categories: ["Reports"],
-  tags: ["reports.manage"],
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   keywords: ["export", "word", "excel", "powerpoint", "slides", "docx", "xlsx", "pptx"],
   expose: ["agent", "mcp"],
   input: {
@@ -171,6 +171,8 @@ const NotReport = s.object({ report: s.string() }, { description: "{report} is n
 /** Removes a report: its page. Its notice offers Undo. */
 export const RemoveReport = command("remove", {
   title: "Delete Report",
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   input: { report: s.string({ description: "The report: its page's URI" }) },
   output: s.object({ report: s.string() }),
   errors: { "not-a-report": NotReport },
@@ -178,6 +180,8 @@ export const RemoveReport = command("remove", {
 /** Brings a removed report back as it was (the Undo of its notice). */
 export const RestoreReport = command("restore", {
   title: "Bring a Deleted Report Back",
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   input: {
     report: s.string({ description: "Its page's URI" }),
     text: s.string({ description: "The page's text" }),
@@ -194,8 +198,8 @@ export const ListReports = command("list", {
   title: "Reports",
   description:
     "Lists the reports made from collections, and whether the documents of each have changed since.",
-  categories: ["Reports"],
-  tags: ["reports.inspect"],
+  categories: ["Assistant"],
+  tags: ["reports.read"],
   keywords: ["outdated", "summary", "quiz", "mind map"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -212,6 +216,8 @@ export const ListReports = command("list", {
 /** Makes a report that failed again, as it was asked for. */
 export const RetryReport = command("retry", {
   title: "Try a Failed Report Again",
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   input: { job: FailedJob },
   output: Started,
   errors: { "not-failed": NotFailed, ...notStarted },
@@ -219,6 +225,8 @@ export const RetryReport = command("retry", {
 /** Takes a report that failed off the list. */
 export const ForgetReport = command("forget", {
   title: "Remove a Failed Report",
+  categories: ["Assistant"],
+  tags: ["reports.write"],
   input: { job: FailedJob },
   output: s.object({ job: s.string() }),
   errors: { "not-failed": NotFailed },
@@ -227,6 +235,8 @@ export const ForgetReport = command("forget", {
 /** Opens the Reports view. */
 export const ShowReports = command("show", {
   title: "Reports",
+  categories: ["Assistant"],
+  tags: ["reports"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

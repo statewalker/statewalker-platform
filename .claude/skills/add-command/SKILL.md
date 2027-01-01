@@ -14,6 +14,8 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
    ```ts
    export const RemoveBookmark = command("remove", {
      title: "Remove bookmark",
+     categories: ["Files"],
+     tags: ["bookmarks.write"],
      expose: ["agent", "mcp"],
      input: { url: s.string({ description: "The bookmark's address" }) },
      output: ListSchema,
@@ -26,6 +28,7 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
    - The first argument is the local key (`[a-z0-9-]`); the id is `<ID>/remove`. `title` is part of the contract (agents' tool titles).
    - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner). It is the caller's level in the runtime, not ownership of the data. Keep `write` unless viewers should.
    - `expose`: `["agent", "mcp"]` when agents and MCP may call it; leave it out for what only a person does (a Show command). An agent's token runs nothing else.
+   - `categories`, `tags`: one category and one capability, `<subject>.<read|write|run|share|manage>`; a Show command has its subject alone. The words, and how to choose: `docs/reference/command-tags.md`. Done when `tests/command-words.test.ts` passes.
    - `input`: a record of schemas is a strict object (`{}` takes no property at all). Limits go in the schema (`maxLength`, `pattern`, `minimum`), each property with a `description`: a refused input's message names it by that description. `output`: the result's schema; an object that may grow is `s.object({...})`. `errors`: one schema per code, its `description` the message (`{field}` filled from the data).
    - Schemas are core.sdk's `s.*`. A library schema (Valibot, zod 4) is allowed through `./schema` (`declare(ID, { toJsonSchema })`, `s.from(schema, toJsonSchema)`); no refinements or transforms.
    - Types for callers are read back: `ArgsOf<typeof RemoveBookmark>`, `ResultOf<…>`, `ErrorsOf<…>`.

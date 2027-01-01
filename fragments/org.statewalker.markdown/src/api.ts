@@ -81,6 +81,8 @@ const HeadingSchema = s.object(HeadingShape);
 /** A note's headings, for clients: what the client half's `Outline` runs (client.ts). */
 export const OutlineOf = command("outline", {
   title: "Outline",
+  categories: ["Notes"],
+  tags: ["notes.read"],
   access: "read",
   input: { uri: Uri },
   output: s.array(HeadingSchema),
@@ -92,7 +94,7 @@ export const RecentOf = command("recent", {
   title: "Recent notes",
   description: "Lists the notes opened last.",
   categories: ["Notes"],
-  tags: ["notes.inspect"],
+  tags: ["notes.read"],
   keywords: ["recent", "history", "documents"],
   access: "read",
   expose: ["agent"],
@@ -103,6 +105,8 @@ export const RecentOf = command("recent", {
 /** For agents and the JSON API; the editor saves through its own view object. */
 export const SaveMarkdown = command("save", {
   title: "Save",
+  categories: ["Notes"],
+  tags: ["notes.write"],
   input: {
     uri: Uri,
     text: s.string({ description: "The note's new Markdown text" }),

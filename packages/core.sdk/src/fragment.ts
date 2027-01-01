@@ -1961,7 +1961,7 @@ export function checkKeys(fragment: AnyFragment, contributions: readonly Contrib
     const odd = c.kind === "command" && c.tags?.find((tag) => !isTag(tag));
     if (odd)
       throw new Error(
-        `${where}: command "${key}": "${odd}" is not a tag ("files.organize"; fragment.… and level.… are reserved)`,
+        `${where}: command "${key}": "${odd}" is not a tag ("git.write"; fragment.… and level.… are reserved)`,
       );
     if (
       c.kind === "command" &&

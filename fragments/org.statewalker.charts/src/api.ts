@@ -30,7 +30,7 @@ export const DrawChart = command("chart", {
   description:
     "Draws a CSV, TSV or JSON file, or the rows given, as bars, lines, areas or dots, with their table.",
   categories: ["Files"],
-  tags: ["charts.show"],
+  tags: ["charts.read"],
   keywords: ["graph", "plot", "diagram", "bar", "line", "csv", "visualize"],
   access: "read",
   embed: "at-once",
@@ -121,7 +121,7 @@ export const MakeChart = command("make", {
   description:
     "Makes a chart of a CSV, TSV or JSON file by choosing its columns, to put into a page.",
   categories: ["Files"],
-  tags: ["charts.show"],
+  tags: ["charts"],
   keywords: ["graph", "plot", "diagram", "insert chart", "show as chart", "csv", "visualize"],
   access: "read",
   input: s.strict({

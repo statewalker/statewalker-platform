@@ -512,18 +512,24 @@ const OpenRequestSchema = s.object({
 /** Opens the caller's Processes view (the library). */
 export const ShowProcesses = command("show-processes", {
   title: "Processes",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "read",
   output: Shown,
 });
 /** Opens the caller's Runs view. */
 export const ShowRuns = command("show-runs", {
   title: "Runs",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "read",
   output: Shown,
 });
 /** Opens one run's view, for the caller. */
 export const OpenRun = command("open-run", {
   title: "Open Run",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "read",
   input: { run: Run },
   output: Shown,
@@ -535,8 +541,8 @@ export const ListProcesses = command("processes", {
   title: "List Processes",
   description:
     "Lists the processes (workflows) that can be started, with the parameters each needs.",
-  categories: ["Processes"],
-  tags: ["processes.inspect"],
+  categories: ["Activity"],
+  tags: ["processes.read"],
   keywords: ["workflow", "automation"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -562,8 +568,8 @@ export const ListRuns = command("runs", {
   title: "List Runs",
   description:
     "Lists the runs of processes, with their state and the requests that wait for an answer: what each asks, and the schema of its answer.",
-  categories: ["Processes"],
-  tags: ["processes.inspect"],
+  categories: ["Activity"],
+  tags: ["processes.read"],
   keywords: ["workflow", "instances", "pending"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -576,7 +582,7 @@ export const ListRuns = command("runs", {
 export const StartRun = command("start", {
   title: "Start Run",
   description: "Starts a process (a workflow) with its parameters.",
-  categories: ["Processes"],
+  categories: ["Activity"],
   tags: ["processes.run"],
   keywords: ["workflow", "run", "launch", "automation"],
   access: "write",
@@ -596,8 +602,8 @@ export const AnswerRequest = command("answer", {
   title: "Answer Request",
   description:
     "Answers a request that a running process waits for. Ask the person what to answer, unless they told you: a process asks what it needs them to decide.",
-  categories: ["Processes"],
-  tags: ["processes.requests"],
+  categories: ["Activity"],
+  tags: ["processes.write"],
   keywords: ["workflow", "approve", "reply", "form"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -616,8 +622,8 @@ export const AnswerRequest = command("answer", {
 export const DeclineRequest = command("decline", {
   title: "Decline Request",
   description: "Declines a request that a running process waits for.",
-  categories: ["Processes"],
-  tags: ["processes.requests"],
+  categories: ["Activity"],
+  tags: ["processes.write"],
   keywords: ["workflow", "reject", "refuse"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -628,7 +634,7 @@ export const DeclineRequest = command("decline", {
 export const CancelRun = command("cancel", {
   title: "Cancel Run",
   description: "Asks a running process to stop.",
-  categories: ["Processes"],
+  categories: ["Activity"],
   tags: ["processes.run"],
   keywords: ["workflow", "stop", "abort"],
   access: "write",
@@ -641,7 +647,7 @@ export const CancelRun = command("cancel", {
 export const TerminateRun = command("terminate", {
   title: "Terminate Run",
   description: "Ends a running process at once.",
-  categories: ["Processes"],
+  categories: ["Activity"],
   tags: ["processes.run"],
   keywords: ["workflow", "kill", "stop", "force"],
   access: "admin",
@@ -656,6 +662,8 @@ export const TerminateRun = command("terminate", {
  * where several instances ask the same key. */
 export const OpenRequestView = command("open-request", {
   title: "Open Request",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "read",
   input: {
     run: Run,
@@ -671,12 +679,16 @@ export const OpenRequestView = command("open-request", {
 /** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
 export const ShowDebugger = command("show-debugger", {
   title: "Debugger",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "admin",
   output: Shown,
 });
 /** Opens the debugger's panels of a run or a definition, for the caller (an owner's). */
 export const OpenDebugger = command("open-debugger", {
   title: "Open Debugger",
+  categories: ["Activity"],
+  tags: ["processes"],
   access: "admin",
   input: {
     run: s.optional(s.string({ description: "The run to debug" })),
@@ -693,8 +705,8 @@ export const OpenDebugger = command("open-debugger", {
 export const DownloadFiles = command("download-files", {
   title: "Download Files",
   description: "Gives the files of a run as one archive.",
-  categories: ["Processes"],
-  tags: ["processes.inspect"],
+  categories: ["Activity"],
+  tags: ["processes.read"],
   keywords: ["workflow", "zip", "export"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -718,6 +730,8 @@ export const DownloadFiles = command("download-files", {
  * registered run, for one. */
 export const ImportRun = command("import-run", {
   title: "Import Run",
+  categories: ["Activity"],
+  tags: ["processes.write"],
   access: "admin",
   input: s.object({
     run: s.string({ description: "The registered run's id" }),

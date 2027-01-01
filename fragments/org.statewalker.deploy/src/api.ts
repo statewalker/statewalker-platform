@@ -70,8 +70,8 @@ export const Deploy = command("deploy", {
   title: "Deploy Project",
   description:
     "Runs a project's pages, Worker and scripts apart from it, as a new release. Changing the project afterwards changes nothing there.",
-  categories: ["Deploy"],
-  tags: ["deploy.release", ASK_FIRST],
+  categories: ["Development"],
+  tags: ["deploy.share", ASK_FIRST],
   expose: ["agent", "mcp"],
   input: {
     project: s.optional(
@@ -127,8 +127,8 @@ export const Deploy = command("deploy", {
 export const ListDeployments = command("list", {
   title: "List Deployments",
   description: "Lists the deployed projects, with their releases and the one in use.",
-  categories: ["Deploy"],
-  tags: ["deploy.inspect"],
+  categories: ["Development"],
+  tags: ["deploy.read"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {},
@@ -139,8 +139,8 @@ export const ListDeployments = command("list", {
 export const UseRelease = command("use-release", {
   title: "Put a Release in Use",
   description: "Puts another release of a deployment in use; its data stays as it is.",
-  categories: ["Deploy"],
-  tags: ["deploy.release", ASK_FIRST],
+  categories: ["Development"],
+  tags: ["deploy.share", ASK_FIRST],
   expose: ["agent", "mcp"],
   input: { deployment, release: s.string({ minLength: 1, description: "The release's number" }) },
   output: DeploymentSchema,
@@ -168,7 +168,8 @@ export const RemoveDeployment = command("remove", {
   title: "Remove a Deployment",
   description:
     "Ends a deployment and erases its releases, its data, its variables and secrets, after asking.",
-  categories: ["Deploy"],
+  categories: ["Development"],
+  tags: ["deploy.manage"],
   access: "admin",
   input: {
     deployment,
@@ -187,7 +188,8 @@ export const SetVisitors = command("visitors", {
   title: "Open a Deployment to Visitors",
   description:
     "Says who may open a deployment at its public address without an account; asks when `visitors` is absent.",
-  categories: ["Deploy"],
+  categories: ["Development"],
+  tags: ["deploy.share"],
   access: "admin",
   input: {
     deployment,
@@ -226,6 +228,8 @@ export const SetVisitors = command("visitors", {
 
 export const OpenDeployment = command("open", {
   title: "Open a Deployment",
+  categories: ["Development"],
+  tags: ["deploy"],
   access: "read",
   input: { deployment },
   output: surface,
@@ -241,7 +245,8 @@ export const ExportDeployment = command("export", {
   title: "Export a Deployment",
   description:
     "Writes the release in use as a folder that wrangler and CellB start: a Worker, its Durable Objects and its pages.",
-  categories: ["Deploy"],
+  categories: ["Development"],
+  tags: ["deploy.write"],
   access: "admin",
   input: {
     deployment,
@@ -282,6 +287,8 @@ export const deploymentsView = (user: string) =>
   `${DEPLOYMENTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 export const ShowDeployments = command("show", {
   title: "Deployments",
+  categories: ["Development"],
+  tags: ["deploy"],
   access: "read",
   input: {},
   output: surface,

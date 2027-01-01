@@ -177,8 +177,8 @@ const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" }
 export const ListWikis = command("wikis", {
   title: "Wikis",
   description: "Lists the wikis: the folders of documents that can be asked and searched.",
-  categories: ["Wikis"],
-  tags: ["wikis.inspect"],
+  categories: ["Assistant"],
+  tags: ["wikis.read"],
   keywords: ["documents", "knowledge base"],
   access: "read",
   embed: "at-once",
@@ -191,8 +191,8 @@ export const SearchWiki = command("search", {
   title: "Search the Wikis",
   description:
     "Finds the sections of the wikis that match some words best, each with its citation.",
-  categories: ["Wikis"],
-  tags: ["wikis.ask"],
+  categories: ["Assistant"],
+  tags: ["wikis.read"],
   keywords: ["find", "documents", "knowledge", "cite", "source"],
   access: "read",
   embed: "at-once",
@@ -218,6 +218,8 @@ export const SearchWiki = command("search", {
 /** Brings a wiki's index (or every one's) up to date with its files; `force` reads every file. */
 export const Reindex = command("reindex", {
   title: "Index the Wikis",
+  categories: ["Assistant"],
+  tags: ["wikis.run"],
   access: "read",
   input: s.object({
     wiki: s.optional(WikiId),
@@ -233,8 +235,8 @@ export const Ask = command("ask", {
   title: "Ask the Wikis",
   description:
     "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
-  categories: ["Wikis"],
-  tags: ["wikis.ask"],
+  categories: ["Assistant"],
+  tags: ["wikis.read"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],
   access: "read",
   // a model answers: not each time a page is opened
@@ -265,6 +267,8 @@ export const Ask = command("ask", {
 /** Saves an answer as a snapshot. */
 export const SaveAnswer = command("save-answer", {
   title: "Save the Answer",
+  categories: ["Assistant"],
+  tags: ["wikis.write"],
   input: s.object({
     answer: s.object({}, { description: "An answer, as org.statewalker.wiki/ask gave it" }),
   }),
@@ -276,6 +280,8 @@ export const SaveAnswer = command("save-answer", {
 /** Asks each question and saves the answers as one report. */
 export const RunReport = command("run-report", {
   title: "Run a Report",
+  categories: ["Assistant"],
+  tags: ["wikis.write"],
   input: s.object({
     title: s.optional(s.string({ description: "The report's title" })),
     questions: s.array(s.string(), { description: "The questions it asks" }),
@@ -291,6 +297,8 @@ export const RunReport = command("run-report", {
 /** The saved answers and reports, the newest first. */
 export const ListSnapshots = command("snapshots", {
   title: "Answers and Reports",
+  categories: ["Assistant"],
+  tags: ["wikis.read"],
   access: "read",
   input: s.object({}),
   output: s.object({ snapshots: s.array(SnapshotInfoSchema) }),
@@ -298,6 +306,8 @@ export const ListSnapshots = command("snapshots", {
 /** A saved answer or report, without the answers that cite what the caller may no longer read. */
 export const GetSnapshot = command("snapshot", {
   title: "Answer or Report",
+  categories: ["Assistant"],
+  tags: ["wikis.read"],
   access: "read",
   embed: "at-once",
   input: s.object({ id: SnapshotId }),
@@ -307,6 +317,8 @@ export const GetSnapshot = command("snapshot", {
 /** Deletes a saved answer or report of the caller's. Its notice offers Undo; after a day it is gone. */
 export const DeleteSnapshot = command("delete-snapshot", {
   title: "Delete a Saved Answer",
+  categories: ["Assistant"],
+  tags: ["wikis.write"],
   input: s.object({ id: SnapshotId }),
   output: s.object({ ok: s.literal(true) }),
   errors: { "no-snapshot": NoSnapshot },
@@ -315,6 +327,8 @@ export const DeleteSnapshot = command("delete-snapshot", {
 /** Brings a deleted answer or report back (the Undo of its notice). */
 export const RestoreSnapshot = command("restore-snapshot", {
   title: "Bring a Deleted Answer Back",
+  categories: ["Assistant"],
+  tags: ["wikis.write"],
   input: s.object({ id: SnapshotId }),
   output: s.object({ ok: s.literal(true) }),
   errors: { "no-snapshot": NoSnapshot },
@@ -323,6 +337,8 @@ export const RestoreSnapshot = command("restore-snapshot", {
 /** Opens the wiki viewer, at a saved answer when one is named. */
 export const ShowWiki = command("show", {
   title: "Wiki",
+  categories: ["Assistant"],
+  tags: ["wikis"],
   access: "read",
   input: s.object({ snapshot: s.optional(SnapshotId) }),
   output: s.object({ surfaceId: s.string() }),

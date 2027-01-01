@@ -48,6 +48,8 @@ export type Item = Infer<typeof Item>;
 export const AddItem = command("add", {
   title: "Add to the List",
   description: "Adds a line to the list.",
+  categories: ["Development"],
+  tags: ["lists.write"],
   expose: ["agent"],
   input: { text: s.string({ minLength: 1, maxLength: 200, description: "What to add" }) },
   output: Item,
@@ -55,6 +57,8 @@ export const AddItem = command("add", {
 export const ListItems = command("list", {
   title: "Read the List",
   description: "Reads the lines of the list.",
+  categories: ["Development"],
+  tags: ["lists.read"],
   access: "read",
   expose: ["agent"],
   input: {},
@@ -62,11 +66,15 @@ export const ListItems = command("list", {
 });
 export const SetDone = command("set-done", {
   title: "Mark a Line as Done",
+  categories: ["Development"],
+  tags: ["lists.write"],
   input: { id: s.integer(), done: s.boolean() },
   output: s.object({}),
 });
 export const ShowList = command("show", {
   title: ${JSON.stringify(name)},
+  categories: ["Development"],
+  tags: ["lists", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),
