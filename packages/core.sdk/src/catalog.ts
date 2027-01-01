@@ -175,6 +175,13 @@ export interface Perspective {
   places: readonly ApplicationPlace[];
 }
 
+/** A perspective that a person made, as their own view tells their pages (`perspectives`). */
+export interface SavedPerspective extends Perspective {
+  /** Whether it is the member's own, to change, share and delete. */
+  mine: boolean;
+  shared: boolean;
+}
+
 /** Throws when two of an application's places have one id. */
 export function checkPlaces(application: string, places: readonly ApplicationPlace[] = []): void {
   const ids = places.map((p) => p.id);

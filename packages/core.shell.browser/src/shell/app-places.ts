@@ -12,9 +12,9 @@ import {
   type PlaceView,
   placeCommands,
   placeViews,
+  type SavedPerspective,
 } from "@statewalker/core.sdk";
 import type { ViewPlace } from "@statewalker/core.sdk/views";
-import type { SavedPerspective } from "@statewalker/system.workbench/api";
 import type { DeviceMode } from "./layouts.js";
 import type { MenuGroupModel } from "./menus.js";
 import { SIDES, type Side } from "./sides.js";

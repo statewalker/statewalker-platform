@@ -5,7 +5,7 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
-import type { CommandToken, Perspective } from "@statewalker/core.sdk";
+import type { CommandToken } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
@@ -635,13 +635,6 @@ export const ListPerspectives = command("list-perspectives", {
     views: s.array(s.object({ command: s.string(), title: s.string(), tags: s.array(s.string()) })),
   }),
 });
-
-/** A perspective that a person made, as their own view tells their pages (`perspectives`). */
-export interface SavedPerspective extends Perspective {
-  /** Whether it is the member's own, to change, share and delete. */
-  mine: boolean;
-  shared: boolean;
-}
 
 /** A notification for whoever runs it (their page, their agent), and for everyone when the
  * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as

@@ -7,11 +7,12 @@ import {
   OF_MEMBERS,
   type PlaceView,
   placesIn,
+  type SavedPerspective,
   Settings,
   viewCommands,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { ID, type SavedPerspective } from "./api.js";
+import { ID } from "./api.js";
 import { levelOf } from "./state.js";
 
 /** By member: no setting anyone is shown. */

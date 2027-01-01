@@ -3,7 +3,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { command, defineFragment, withCaller } from "@statewalker/core.sdk";
+import { command, defineFragment, type SavedPerspective, withCaller } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
@@ -14,7 +14,6 @@ import {
   ListPerspectives,
   PageTabs,
   PlaceViews,
-  type SavedPerspective,
   SavePerspective,
   SetSetting,
   SharePerspective,

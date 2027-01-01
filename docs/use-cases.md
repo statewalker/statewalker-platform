@@ -382,8 +382,8 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
-| [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |
-| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4 |
+| [`org.statewalker.git`](../fragments/org.statewalker.git) | S5, F4, M2 |
+| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4, S5 |
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
@@ -420,5 +420,5 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`system.members`](../fragments/system.members) | K2 |
 | [`system.peers`](../fragments/system.peers) | K4 |
 | [`system.s3`](../fragments/system.s3) | K1 |
-| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, K2, K3 |
+| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, S5, K2, K3 |
 <!-- coverage:end -->
