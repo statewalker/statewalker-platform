@@ -216,7 +216,7 @@ test("what comes back from the trash comes back to both folders, and the trash i
   await it.run(PairFolders, { a: A, b: B });
   await until(async () => (await pairOf(it)).files === 7 && settled(it));
 
-  const one = await it.run(Delete, { uri: `${A}/one.md` });
+  const one = await it.run(Delete, { uri: `${A}/one.md`, confirm: false });
   await until(async () => (await it.read(`${B}/one.md`)) === undefined);
   expect(await settled(it)).toMatchObject({ state: "synced", files: 6 });
   await it.run(RestoreFromTrash, { refs: one.trashed });
@@ -224,7 +224,7 @@ test("what comes back from the trash comes back to both folders, and the trash i
   expect(await settled(it)).toMatchObject({ state: "synced", files: 7, conflicts: [] });
 
   // many: the other folder still waits for a person's word, which it then needs no more
-  const many = await it.run(Delete, { uri: `${A}/d` });
+  const many = await it.run(Delete, { uri: `${A}/d`, confirm: false });
   await until(async () => (await pairOf(it)).deleted === 6);
   await it.run(RestoreFromTrash, { refs: many.trashed });
   await until(async () => !(await pairOf(it)).deleted && settled(it));

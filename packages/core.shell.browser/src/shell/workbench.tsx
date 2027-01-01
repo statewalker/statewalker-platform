@@ -789,6 +789,9 @@ export function useToasts(
   }, [source, notes, run, dismiss, withdrawn]);
 }
 
+/** Where the toasts are on a phone: above the bar at its foot. */
+const TOASTS_ABOVE = { bottom: "calc(4rem + env(safe-area-inset-bottom))", right: 16, left: 16 };
+
 /** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
  * everyone, and closing one dismisses it for everyone), at most four at a time, and the page's
  * one `Toaster`. */
@@ -802,6 +805,7 @@ export function Toasts({
   dismiss(id: string): void;
 }) {
   const t = useT();
+  const narrow = useNarrow();
   useToasts("workbench", notes, run, dismiss);
   useEffect(
     () =>
@@ -850,6 +854,7 @@ export function Toasts({
     <Toaster
       position="bottom-right"
       visibleToasts={4}
+      {...(narrow ? { offset: TOASTS_ABOVE, mobileOffset: TOASTS_ABOVE } : {})}
       closeButton
       containerAriaLabel={t("notifications", "Notifications")}
     />,
@@ -989,8 +994,14 @@ function commandPicker(
 }
 
 /** The View menu's commands that open something, to find by name; beside each, its place in the
- * application and in their order, else its group. */
-function viewPicker(menu: Json, run: (item: MenuItem) => void, locale: string) {
+ * application and in their order, else its group. Then the pages of the settings (`pages`). */
+function viewPicker(
+  menu: Json,
+  pages: MenuItem[],
+  settings: string,
+  run: (item: MenuItem) => void,
+  locale: string,
+) {
   const groups = (menu?.groups ?? []) as MenuGroupModel[];
   const rank = (item: MenuItem) => groups.findIndex((g) => g.id === item.group);
   // how the page looks is no view
@@ -1001,11 +1012,13 @@ function viewPicker(menu: Json, run: (item: MenuItem) => void, locale: string) {
   const order = places.flatMap((p) => appPlaces.commands(p));
   const at = (item: MenuItem) => order.indexOf(item.command) >>> 0;
   views.sort((a, b) => at(a) - at(b));
-  const items = views.map((item, i): PickerItem => {
+  const items = [...views, ...pages].map((item, i): PickerItem => {
     const named = places.filter((p) => appPlaces.commands(p).includes(item.command));
     const detail = named.length
       ? named.map((p) => inLocale(p.title, locale)).join(", ")
-      : groups.find((g) => g.id === item.group)?.title;
+      : pages.includes(item)
+        ? settings
+        : groups.find((g) => g.id === item.group)?.title;
     return {
       id: `${item.command}:${i}`,
       label: item.title,
@@ -1078,6 +1091,8 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       openPicker(
         viewPicker(
           bar.find((m) => m.id === "view"),
+          (menus.commands as MenuItem[]).filter((item) => item.menu === "settings"),
+          t("settings.title", "Settings"),
           run,
           locale,
         ),

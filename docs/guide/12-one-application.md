@@ -86,8 +86,10 @@ From `fragments/org.statewalker.mcp-servers/src/commands.ts`:
     )
 ```
 
-Files need none of this: `Delete` of `system.files` moves them to the trash of their storage, offers
-Undo, and keeps them for 30 days. The **Trash** view lists them with a Restore button each. They are
+Files need none of this: `Delete` of `system.files` asks first, with **Delete**, **Delete for Good**
+and **Cancel**. Delete moves them to the trash of their storage, offers Undo, and keeps them for 30
+days; they take up space there until then. A command of yours that offers its own Undo passes
+`confirm: false` and `notice: false`. The **Trash** view lists them with a Restore button each. They are
 kept in a hidden folder, `.statewalker-trash`, at the root of the storage. No search, index,
 synchronized folder, git status or checkpoint finds them there, and a restored file has the access
 rules of its place. So delete a person's files with that command. `FilesApi.remove` is for files your

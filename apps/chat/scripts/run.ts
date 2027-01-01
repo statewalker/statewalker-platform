@@ -83,8 +83,8 @@ else if (command === "browser") {
     await made.close();
     await runIn(page, "system.files/write", { uri: "resource://notes/guide/report.pdf", base64 });
     await runIn(page, "org.statewalker.search/show");
-    await page.getByPlaceholder("Search the projects").fill("kitchen deposit");
-    await page.getByPlaceholder("Search the projects").press("Enter");
+    await page.getByPlaceholder("Search the files").fill("kitchen deposit");
+    await page.getByPlaceholder("Search the files").press("Enter");
     await page.getByRole("button", { name: /^Open .*report\.pdf/ }).click();
     await page.waitForFunction(
       () => document.querySelector<HTMLInputElement>('input[aria-label="Page"]')?.value === "3",

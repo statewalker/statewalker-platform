@@ -104,7 +104,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 | Setting | Default | In the settings dialog |
 | --- | --- | --- |
-| `system.files/confirm-delete` | `false` | Confirm delete (boolean, group `files`) |
+| `system.files/confirm-delete` | `true` | Confirm delete (boolean, group `files`) |
 | `system.files/associations` | `""` | Editor associations (string, group `files.editors`) |
 | `system.files/markdown-editor` | `"org.statewalker.portable-text/editor"` | Markdown editor (choice, group `files.editors`) |
 | `system.files/scan-interval` | `2000` | no |

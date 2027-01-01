@@ -328,9 +328,10 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
   }
 }
 
-/** What deletes entries: for good, or to the trash, where Undo brings them back from. */
+/** What deletes entries: for good, or to the trash, where Undo brings them back from. The question
+ * before the trash offers "Delete for Good" too: what is in the trash takes up its storage. */
 const deletion =
-  (permanent: boolean) =>
+  (forGood: boolean) =>
   async (
     ctx: Ctx,
     {
@@ -353,11 +354,14 @@ const deletion =
       : ctx.get(Settings);
     // for good, an agent's word that its call was approved is not enough
     const agent = !!ctx.caller && !!ctx.runtime.principal({ caller: ctx.caller }).agent;
+    let permanent = forGood;
     const asked = permanent
       ? agent || confirm !== false
-      : (confirm ?? (await settings.get(CONFIRM_DELETE)) === true);
+      : (confirm ?? (await settings.get(CONFIRM_DELETE)) !== false);
     const elsewhere = await goesElsewhere(ctx, targets);
     if (asked) {
+      // a question answered in band is a yes or a no
+      const either = !permanent && !ctx.ask;
       const answer = await ask(ctx, {
         title:
           targets.length === 1
@@ -370,17 +374,36 @@ const deletion =
           ...elsewhere,
           permanent
             ? await ctx.t("delete.message", "This cannot be undone.")
-            : await ctx.t(
-                "delete.trash",
-                "It stays in the trash for 30 days, and can come back from there.",
-              ),
+            : either
+              ? await ctx.t(
+                  "delete.either",
+                  "Delete moves to the trash: for 30 days it can come back, and still takes up space in its storage. Delete for Good frees the space now, and cannot be undone.",
+                )
+              : await ctx.t(
+                  "delete.trash",
+                  "It stays in the trash for 30 days, and can come back from there.",
+                ),
         ].join("\n\n"),
         choices: [
-          { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
+          {
+            id: "delete",
+            label: await ctx.t("delete.ok", "Delete"),
+            variant: either ? "primary" : "destructive",
+          },
+          ...(either
+            ? [
+                {
+                  id: "for-good",
+                  label: await ctx.t("trash.erase.ok", "Delete for Good"),
+                  variant: "destructive" as const,
+                },
+              ]
+            : []),
           { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
         ],
       });
-      if (answer.choice !== "delete") return cancelled;
+      if (answer.choice === "for-good") permanent = true;
+      else if (answer.choice !== "delete") return cancelled;
     }
     const deleted: string[] = [];
     const trashed: string[] = [];

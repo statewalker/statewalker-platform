@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Фрагменты",
+  "keywords.system.fragments/show": "функция, установить, расширение, плагин, дополнение",
   "offer.here": "здесь {version}",
   "offer.none": "Ничего не найдено.",
   "offer.passed": "Пропущены: {passed}",

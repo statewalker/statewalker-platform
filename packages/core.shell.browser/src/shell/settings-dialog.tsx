@@ -58,7 +58,10 @@ const valueIn = (s: Json, scope: Scope) =>
   (scope === "workspace" ? (s.workspace ?? s.user) : s.user) ?? s.default;
 
 const matches = (s: Json, q: string) =>
-  !q || [s.title, s.description, s.key].some((t) => str(t).toLowerCase().includes(q));
+  !q ||
+  [s.title, s.description, s.key, ...(s.keywords ?? [])].some((t) =>
+    str(t).toLowerCase().includes(q),
+  );
 
 /** The parts of the list, in its order. */
 const SECTIONS = [
@@ -136,6 +139,9 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const found = settings.filter((s) => matches(s, q));
   // a group showing a view (the mounts) is found by its title
   const hits = groups.filter((g) => found.some((s) => s.group === g.id) || matches(g, q));
+  // the pages of their own, which the search finds too
+  const pages: Json[] = model.pages ?? [];
+  const pageHits = q ? pages.filter((p) => matches(p, q)) : [];
   // a group with no icon of its own is a part of its parent's page, not an entry of the list (what
   // agents may do with each fragment, under Agent policy)
   const pageOf = (g: Json): Json => {
@@ -168,6 +174,11 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const onPage = q ? found : settings.filter((s) => shown.some((g) => g.id === s.group));
   /** Whether what is shown differs between the user and the workspace. */
   const scoped = onPage.some((s) => s.scope !== "user");
+
+  const openPage = (page: Json) => {
+    runOn(client, surfaceId, "run", { command: page.command });
+    close();
+  };
 
   const entry =
     "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
@@ -203,7 +214,9 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && q && hits[0]) show(hits[0].id);
+                if (e.key !== "Enter" || !q) return;
+                if (hits[0]) show(hits[0].id);
+                else if (pageHits[0]) openPage(pageHits[0]);
               }}
             />
           </div>
@@ -213,8 +226,8 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
           >
             {SECTIONS.map((section) => {
               const own = listed.filter((g) => sectionOf(g) === section.id);
-              const pages: Json[] = section.id === "features" ? (model.pages ?? []) : [];
-              if (!own.length && !pages.length) return null;
+              const ending = section.id === "features" ? pages : [];
+              if (!own.length && !ending.length) return null;
               const title = `settings-${section.id}`;
               return (
                 <section key={section.id} aria-labelledby={title}>
@@ -241,15 +254,12 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
                       </button>
                     );
                   })}
-                  {pages.map((page) => (
+                  {ending.map((page) => (
                     <button
                       key={page.command}
                       type="button"
                       className={entry}
-                      onClick={() => {
-                        runOn(client, surfaceId, "run", { command: page.command });
-                        close();
-                      }}
+                      onClick={() => openPage(page)}
                     >
                       <Icon plain name={page.icon ?? "app-window"} className={icon} />
                       <span className="truncate">{page.title}</span>
@@ -278,7 +288,7 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
             </Button>
             {q ? (
               <p className="flex-1 text-sm text-muted-foreground max-md:ps-2" aria-live="polite">
-                {t("settings.found", "{count} found", { count: found.length })}
+                {t("settings.found", "{count} found", { count: found.length + pageHits.length })}
               </p>
             ) : (
               <h3 className="flex-1 truncate text-lg font-semibold max-md:basis-3/5">
@@ -319,11 +329,23 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
             aria-label={current && !q ? path(current) : t("settings.title", "Settings")}
             className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-md:px-4"
           >
-            {shown.length ? null : (
+            {shown.length || pageHits.length ? null : (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 {t("settings.none", "No settings found")}
               </p>
             )}
+            {pageHits.map((page) => (
+              <h3 key={page.command} className="-ms-2">
+                <button
+                  type="button"
+                  className={cn(entry, "w-auto font-semibold")}
+                  onClick={() => openPage(page)}
+                >
+                  <Icon plain name={page.icon ?? "app-window"} className={icon} />
+                  {page.title}
+                </button>
+              </h3>
+            ))}
             {shown.map((g) => (
               <section key={g.id} data-group={g.id} className={q ? "pb-4" : undefined}>
                 {q ? (

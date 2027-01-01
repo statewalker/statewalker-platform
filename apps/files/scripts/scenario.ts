@@ -164,7 +164,7 @@ export async function filesScenario(
   await run(Rename, { uri: `${S3_ROOT}/team/readme.md`, name: "welcome.md" }, F);
   await run(Duplicate, { uri: `${S3_ROOT}/team/welcome.md` }, F);
   // to the trash of the bucket, and back; then there for good
-  const gone = (await run(Delete, { uri: `${S3_ROOT}/team/docs` }, F)) as Json;
+  const gone = (await run(Delete, { uri: `${S3_ROOT}/team/docs`, confirm: false }, F)) as Json;
   assert.equal(await s3.object(`${s3.prefix}/team/docs/data.json`), undefined);
   await run(RestoreFromTrash, { refs: gone.trashed }, F);
   assert.equal(await s3.object(`${s3.prefix}/team/docs/data.json`), '{"a":1}');

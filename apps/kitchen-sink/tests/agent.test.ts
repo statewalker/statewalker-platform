@@ -116,7 +116,10 @@ test("S3: files are made, renamed, found and deleted, the deletion to the trash 
   );
   asked = [];
   const { trashed } = await call("system.files/delete", { uri: "resource://notes/trip" });
-  expect(asked).toEqual([expect.stringContaining("Delete")]);
+  expect(asked).toEqual([
+    expect.stringContaining('run "Delete"'),
+    expect.stringContaining("It stays in the trash for 30 days"),
+  ]);
   expect(trashed).toHaveLength(1);
   expect(await call("system.files/stat", { uri: "resource://notes/trip" })).toMatchObject({
     exists: false,

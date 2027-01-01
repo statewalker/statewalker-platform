@@ -106,7 +106,7 @@ test("what is in the trash is not found, and is again once it is back", async ()
     (await ok(alice, Status, {})).indexes.find((i: Json) => i.project === "resource://notes");
   expect(await found()).toContain("guide/setup.md");
   const { documents } = await index();
-  const { trashed } = await ok(alice, Delete, { uri: "resource://notes/guide" });
+  const { trashed } = await ok(alice, Delete, { uri: "resource://notes/guide", confirm: false });
   expect(await found()).not.toContain("guide/setup.md");
   // read whole again, the storage has nothing of the trash
   await ok(alice, Reindex, {});

@@ -43,7 +43,37 @@ async function seeded(o: Parameters<typeof testRuntime>[0] = {}) {
   return { ...its, write, text, exists, gone };
 }
 
-test("a file deleted without a question comes back by Undo; a folder with all that is in it", async () => {
+test("Delete asks: to the trash, for good, or not at all", async () => {
+  const { h, run, exists, gone } = await seeded();
+  const tab = new Subscriber("tab", h.connect(RT) as never);
+  await run(ShowWorkbench, {});
+  const choose = async (choice: string) => {
+    const done = run(Delete, { uri: A }) as Promise<Json>;
+    await tab.until(() => tab.model("workbench")?.dialog);
+    const { id, title, choices } = tab.model("workbench").dialog;
+    expect(title).toBe("Delete a.md?");
+    expect(choices.map((c: Json) => [c.label, c.variant])).toEqual([
+      ["Delete", "primary"],
+      ["Delete for Good", "destructive"],
+      ["Cancel", undefined],
+    ]);
+    await tab.act("workbench", "answer", { id, choice, values: {} });
+    const said = await done;
+    await tab.until(() => !tab.model("workbench")?.dialog);
+    return said;
+  };
+  expect(await choose("cancel")).toEqual({ cancelled: true });
+  expect(await exists(A)).toBe(true);
+  const { trashed } = await choose("delete");
+  expect(trashed).toHaveLength(1);
+  expect(await gone()).toHaveLength(1);
+  await run(RestoreFromTrash, { refs: trashed });
+  expect(await choose("for-good")).toEqual({ deleted: [A] });
+  expect(await exists(A)).toBe(false);
+  expect(await gone()).toEqual([]);
+});
+
+test("a deleted file comes back by Undo; a folder with all that is in it", async () => {
   const { h, run, text, exists, gone } = await seeded();
   const tab = new Subscriber("tab", h.connect(RT) as never);
   const alice = await h.login("alice");
@@ -56,7 +86,7 @@ test("a file deleted without a question comes back by Undo; a folder with all th
     expect(label).toBe("Undo");
     await tab.act(box, "run", { command, args });
   };
-  const done = (await run(Delete, { uri: A }, alice)) as Json;
+  const done = (await run(Delete, { uri: A, confirm: false }, alice)) as Json;
   expect(done).toEqual({ deleted: [A], trashed: [expect.stringMatching(/@notes$/)] });
   expect(await exists(A)).toBe(false);
   expect(await gone()).toMatchObject([
@@ -67,7 +97,7 @@ test("a file deleted without a question comes back by Undo; a folder with all th
   expect(await text(A)).toBe("one");
   expect(await gone()).toEqual([]);
 
-  await run(Delete, { uris: ["resource://notes/docs"] }, alice);
+  await run(Delete, { uris: ["resource://notes/docs"], confirm: false }, alice);
   expect(await gone()).toMatchObject([
     { uri: "resource://notes/docs", kind: "directory", size: 6 },
   ]);
@@ -78,7 +108,7 @@ test("a file deleted without a question comes back by Undo; a folder with all th
 
 test("a place taken meanwhile is left alone, and a folder that went is made again", async () => {
   const { run, write, text, gone } = await seeded();
-  await run(Delete, { uri: A });
+  await run(Delete, { uri: A, confirm: false });
   await write(A, "another");
   const [{ ref = "" } = {}] = await gone();
   expect(await run(RestoreFromTrash, { refs: [ref] })).toEqual({
@@ -88,7 +118,7 @@ test("a place taken meanwhile is left alone, and a folder that went is made agai
   await expect(run(RestoreFromTrash, { refs: [ref] })).rejects.toMatchObject({
     code: "not-in-trash",
   });
-  await run(Delete, { uri: "resource://notes/docs/deep/b #1.md" });
+  await run(Delete, { uri: "resource://notes/docs/deep/b #1.md", confirm: false });
   await run(DeleteForGood, { uri: "resource://notes/docs", confirm: false });
   const [last] = await gone();
   await run(RestoreFromTrash, { refs: [last?.ref ?? ""] });
@@ -98,7 +128,7 @@ test("a place taken meanwhile is left alone, and a folder that went is made agai
 test("nobody reaches the folder of the trash, and the files that are listed or found leave it out", async () => {
   const { h, run, request, gone } = await seeded();
   const alice = await h.login("alice");
-  await run(Delete, { uri: A });
+  await run(Delete, { uri: A, confirm: false });
   const [{ ref = "" } = {}] = await gone();
   const inside = `resource://notes/${TRASH}/${ref.split("@")[0]}/file/a.md`;
   expect((await request(ReadFile, { uri: inside }, alice)).status).toBe(404);
@@ -122,7 +152,7 @@ test("the rules of where it was hold in the trash: who sees it, who restores it,
   ]);
   const bob = await h.login("bob");
   for (const name of ["secret", "plans", "mixed", "docs"])
-    await run(Delete, { uri: `resource://notes/${name}` });
+    await run(Delete, { uri: `resource://notes/${name}`, confirm: false });
   const ref = Object.fromEntries((await gone()).map((e) => [e.uri.slice(17), e.ref]));
   const seen = (await request(ListTrash, {}, bob)).value as Json;
   expect(seen.entries.map((e: Json) => e.uri.slice(17)).sort()).toEqual(["docs", "mixed", "plans"]);
@@ -142,7 +172,7 @@ test("the rules of where it was hold in the trash: who sees it, who restores it,
   // a name that no rule hides would show it
   await api("setRules", [{ path: "resource://notes/plans/p.md", mode: "hidden", user: "bob" }]);
   await run(RestoreFromTrash, { refs: [ref.plans ?? ""] });
-  await run(Delete, { uri: "resource://notes/plans/p.md" });
+  await run(Delete, { uri: "resource://notes/plans/p.md", confirm: false });
   await write("resource://notes/plans/p.md", "new");
   const again = (await gone()).find((e) => e.uri.endsWith("p.md"));
   await expect(run(RestoreFromTrash, { refs: [again?.ref ?? ""] })).rejects.toMatchObject({
@@ -181,7 +211,7 @@ test("the view lists what can come back, and restores it", async () => {
     rows: [],
     all: [],
   });
-  await run(Delete, { uri: A });
+  await run(Delete, { uri: A, confirm: false });
   await tab.until(() => tab.model(surfaceId).rows.length === 1);
   const [row] = tab.model(surfaceId).rows;
   expect(row).toMatchObject({ name: "a.md", where: "From /notes/docs" });
@@ -195,7 +225,7 @@ test("after thirty days it is gone, in a folder of the disk too", async () => {
   const root = tempDir("trash-");
   const mounts = [{ name: "notes", files: { backend: "node", root } }];
   const { run, api, gone } = await seeded({ mounts: mounts as never });
-  await run(Delete, { uri: A });
+  await run(Delete, { uri: A, confirm: false });
   await run(NewFolder, { uri: "resource://notes", name: "kept" });
   const trash = join(root, TRASH);
   // git, another one too, leaves the folder out

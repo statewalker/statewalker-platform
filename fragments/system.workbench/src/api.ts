@@ -81,6 +81,8 @@ export interface DialogInput {
 export interface DialogChoice {
   id: string;
   label: string;
+  /** What it means, in a line under the label, where the choices are a list (more than three). */
+  help?: string;
   /** primary: the default (Enter); destructive: red. */
   variant?: "primary" | "default" | "destructive";
 }
