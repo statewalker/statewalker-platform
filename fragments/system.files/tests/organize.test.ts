@@ -219,6 +219,24 @@ test("a file nothing can show says so, and is never opened as text", async () =>
   expect(tab.model(plain).text).toBe("all: é\n");
 });
 
+test("a text too long for an editor says so, and is never an empty editor (#1086)", async () => {
+  const { run, tab } = await runtime();
+  const opened = async (name: string, text: string) => {
+    await run(WriteFile, { uri: `resource://notes/${name}`, text });
+    const { surfaceId } = await run(OpenResource, { uri: `resource://notes/${name}` });
+    await tab.until(() => tab.model(surfaceId)?.title);
+    return tab.model(surfaceId);
+  };
+  for (const text of ["a line\n".repeat(150_000), "\u0001".repeat(200_000)]) {
+    const long = await opened(`log-${text.length}.txt`, text);
+    expect(long.message).toBe("This file is too long to open here");
+    expect(long.text).toBeUndefined();
+    expect(long.labels).toEqual({ download: "Download" });
+  }
+  const text = "a line\n".repeat(100_000);
+  expect((await opened("fits.txt", text)).text).toBe(text);
+});
+
 test("moved with Replace, none of them replaces another one, and none is lost", async () => {
   const { run, answer, names, text } = await runtime();
   const at = (path: string) => `resource://notes/${path}`;

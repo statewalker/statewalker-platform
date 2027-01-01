@@ -2,7 +2,8 @@
 //
 // A save writes the engine's document merged into the file as it was (word-file.ts), after the
 // runtime checked that the file is still that one and kept a version of it. A document closed with
-// unsaved edits keeps them in this page, and has them again when it is opened again.
+// unsaved edits keeps them in this page, and has them again when it is opened again; the browser keeps
+// them too (draft-store.ts), for a page that ends before.
 
 import {
   buildDocModel,
@@ -31,6 +32,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CanEdit, PrepareSave } from "../src/api.js";
 import type { LabelKey } from "../src/labels.js";
 import { revisionOf } from "../src/revision.js";
+import { draftStore } from "./draft-store.js";
 import { currentPage, notify, type OfficeFile, type Translate, tell } from "./frame.js";
 import { type Kept, mergeWord, type Unedited } from "./word-file.js";
 
@@ -53,6 +55,8 @@ const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer
 
 /** How long a document closed with edits may take to be drawn again before its person is told. */
 const REDRAWN_MS = 2000;
+/** How long nothing is typed before the browser keeps the edits. */
+const PAUSE_MS = 1500;
 
 const leaving = (e: BeforeUnloadEvent) => e.preventDefault();
 /** Asks before the page is left while anything is unsaved: `by` holds something, or not. */
@@ -172,23 +176,31 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     };
   }, [uri, readOnly]);
 
+  const openOnly = useCallback((bytes: Uint8Array) => {
+    draft.current = false;
+    looked.current = true;
+    baseline.current = baselineOf(bytes);
+    setTyped(false);
+    setQuestion(undefined);
+    setOpened({
+      bytes: bytes.slice().buffer as ArrayBuffer,
+      after: now.current.editor.documentLoadNonce,
+    });
+  }, []);
   const open = useCallback(
     (bytes: Uint8Array) => {
-      draft.current = false;
       if (!readOnly) {
         drafts.delete(uri);
         hold(uri, false);
+        void draftStore.forget(uri);
       }
-      baseline.current = baselineOf(bytes);
-      setTyped(false);
-      setQuestion(undefined);
-      setOpened({
-        bytes: bytes.slice().buffer as ArrayBuffer,
-        after: now.current.editor.documentLoadNonce,
-      });
+      openOnly(bytes);
     },
-    [uri, readOnly],
+    [uri, readOnly, openOnly],
   );
+
+  /** Whether the edits the browser may have were asked for. */
+  const looked = useRef(false);
 
   // the file, first or changed: opened, unless it is what was just saved, or there are edits
   useEffect(() => {
@@ -196,21 +208,37 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     const bytes = bytesOf(file.bytes);
     // edits left unsaved are for the editor
     const left = readOnly ? undefined : drafts.get(uri);
-    if (left) {
-      void left.then((kept) => {
+    const again = (kept: { baseline: Baseline; edited: ArrayBuffer }) => {
+      looked.current = true;
+      draft.current = true;
+      baseline.current = kept.baseline;
+      setOpened({ bytes: kept.edited, after: now.current.editor.documentLoadNonce });
+      if (!equal(kept.baseline.disk, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
+    };
+    if (left) void left.then((kept) => live && again(kept));
+    else if (!looked.current && !readOnly) {
+      void (async () => {
+        const kept = await draftStore.get(uri);
+        // who may only read now sees the file, not what they once typed
+        const may =
+          kept &&
+          ((await currentPage()
+            ?.run(CanEdit.id, { uri })
+            .catch(() => undefined)) as { editable: boolean } | undefined);
         if (!live) return;
-        draft.current = true;
-        baseline.current = kept.baseline;
-        setOpened({ bytes: kept.edited, after: now.current.editor.documentLoadNonce });
-        if (!equal(kept.baseline.disk, bytes)) setQuestion({ ask: "conflict", theirs: bytes });
-      });
+        if (kept && may?.editable) {
+          const { own, disk, told, edited } = kept;
+          again({ baseline: { own, disk, told }, edited });
+        } else if (kept) openOnly(bytes);
+        else open(bytes);
+      })();
     } else if (equal(bytes, baseline.current.disk)) return;
     else if (now.current.unsaved) setQuestion({ ask: "conflict", theirs: bytes });
     else open(bytes);
     return () => {
       live = false;
     };
-  }, [file, uri, open, readOnly]);
+  }, [file, uri, open, openOnly, readOnly]);
 
   // the draft is kept until its edits are this document's: it may be closed before
   const taken = draft.current && unsaved;
@@ -219,6 +247,40 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     drafts.delete(uri);
     hold(uri, false);
   }, [taken, uri]);
+
+  // the browser keeps the edits once nothing is typed for a while, and when the page goes out of sight
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const keep = useCallback(() => {
+    clearTimeout(pause.current);
+    void draftStore.put(uri, async () => {
+      if (!now.current.unsaved) return undefined;
+      const { own, disk, told } = baseline.current;
+      return { own, disk, told, edited: await editedOf(now, bytesNow.current) };
+    });
+  }, [uri]);
+  const keepSoon = useCallback(() => {
+    clearTimeout(pause.current);
+    pause.current = setTimeout(keep, PAUSE_MS);
+  }, [keep]);
+  // each change of the model is kept
+  useEffect(() => {
+    if (!unsaved) return;
+    keepSoon();
+  }, [unsaved, model, keepSoon]);
+  useEffect(() => {
+    if (!unsaved) return;
+    const hidden = () => document.visibilityState === "hidden" && keep();
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      clearTimeout(pause.current);
+    };
+  }, [unsaved, keep]);
+  // saved, or taken back: there is nothing to keep
+  const clear = editable && loaded && clean.nonce === nonce && !unsaved && !draft.current;
+  useEffect(() => {
+    if (clear) void draftStore.forget(uri);
+  }, [clear, uri]);
 
   useEffect(() => {
     const me = {};
@@ -236,6 +298,12 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         uri,
         editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited })),
       );
+      void draftStore.put(uri, async () => {
+        const left = await drafts.get(uri);
+        if (!left) return undefined;
+        const { own, disk, told } = left.baseline;
+        return { own, disk, told, edited: left.edited };
+      });
       // not when it is only drawn anew (a tab moved): it takes its edits again at once
       setTimeout(() => {
         if (drafts.has(uri)) tell("info", t("edit.draft").replace("{name}", name));
@@ -328,7 +396,10 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
     saving,
     question,
     opened,
-    onTyped: () => setTyped(true),
+    onTyped: () => {
+      setTyped(true);
+      keepSoon();
+    },
     save: useCallback(async () => {
       if (now.current.unsaved) await write();
     }, [write]),
