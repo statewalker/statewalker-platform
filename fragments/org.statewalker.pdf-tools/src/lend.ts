@@ -119,13 +119,21 @@ export async function filesAt(
   return found;
 }
 
-/** The files of a kind in the folder of `file`, 200 at most. */
-export async function filesBeside(file: Chosen, kind: RegExp): Promise<string[]> {
+/** The files of a kind in the folder of `file`, 200 at most; none that the caller may not see. */
+export async function filesBeside(
+  ctx: Pick<Ctx, "get" | "caller">,
+  file: Chosen,
+  kind: RegExp,
+): Promise<string[]> {
+  const access = ctx.get(Access).of(ctx);
   const folder = parentUri(file.uri).replace(/\/+$/, "");
   const { files, path } = file.content;
   const found: string[] = [];
-  for await (const { name, kind: its } of files.list(path.replace(/[^/]*$/, "") || "/"))
-    if (its === "file" && kind.test(name) && found.length < 200) found.push(childUri(folder, name));
+  for await (const { name, kind: its } of files.list(path.replace(/[^/]*$/, "") || "/")) {
+    const uri = childUri(folder, name);
+    if (its === "file" && kind.test(name) && found.length < 200 && access(uri) !== "hidden")
+      found.push(uri);
+  }
   return found.sort();
 }
 

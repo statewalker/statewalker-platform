@@ -2,7 +2,11 @@
 // files may hold pictures of text (org.statewalker.pdf).
 
 import { declare } from "@statewalker/core.sdk";
+import { LIMITS } from "./limits.js";
 import type { PlacedLine } from "./places.js";
+
+/** The most pages of one file that are recognized. */
+export const RECOGNIZED_PAGES: number = LIMITS.pages;
 
 export type { PlacedLine } from "./places.js";
 

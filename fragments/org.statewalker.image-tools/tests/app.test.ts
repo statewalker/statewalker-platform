@@ -135,7 +135,7 @@ test("only who may write there makes a copy, and is offered it", async () => {
 }, 60_000);
 
 test("from the menu the person chooses, and is asked again when it can't be", async () => {
-  const { app, run, names } = await application({ locale: "de" });
+  const { app, run, names, write } = await application({ locale: "de" });
   const tab = new Subscriber("tab", await app.connect());
   const view = dialogsView("alice");
   const dialog = () => tab.model(view)?.dialog;
@@ -150,6 +150,9 @@ test("from the menu the person chooses, and is asked again when it can't be", as
   await answer({ ...values, width: "40" });
   expect(await made).toMatchObject({ files: [{ uri: `${AT}/a.webp`, width: 40, height: 20 }] });
 
+  // one that the person may not see is not named
+  await write("secret.webp", await png(fields(8, 8)));
+  await app.call("setRules", [{ path: `${AT}/secret.webp`, mode: "hidden", user: "alice" }]);
   const marked = run.watermarkPictures({ files: [file], choose: true });
   await tab.until(() => dialog()?.title === "Wasserzeichen hinzufügen");
   // the pictures beside it, and not itself

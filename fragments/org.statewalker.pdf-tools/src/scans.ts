@@ -10,7 +10,7 @@ import {
   type StepScope,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { type PictureFile, TextRecognition } from "@statewalker/fragment.ocr/api";
+import { type PictureFile, RECOGNIZED_PAGES, TextRecognition } from "@statewalker/fragment.ocr/api";
 import { type PdfText, PdfTexts } from "@statewalker/fragment.pdf/api";
 import { FileContent, OpenResource } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -81,6 +81,13 @@ const makeSearchable = command(
       });
     const pages = await scansIn(ctx, pdf);
     if (!pages.length) return fail(MakeSearchable, "no-scans", { file: pdf.name });
+    // the rest would stay without text
+    if (pages.length > RECOGNIZED_PAGES)
+      throw new Refusing("too-large", {
+        megabytes: LIMITS.size / 1024 ** 2,
+        pages: RECOGNIZED_PAGES,
+        files: 1,
+      });
     const at = await running(ctx, pdf.uri);
     if (at) return { job: at, pages: pages.length };
     const own = await ctx.t("searchable", "{name}, searchable", { name: pdf.short });

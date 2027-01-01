@@ -36,7 +36,7 @@ Makes new pictures of the ones in a project. It makes photos smaller and convert
 
 **The result**
 
-- `convert` (`{ files?, format?, quality?, width?, height?, folder?, choose? }`) writes pictures as `jpeg`, `png` or `webp`, their own format when absent. `quality` is 80 when absent; WebP with 100 loses nothing, and a PNG never does. `width` and `height` are the most it gets: its sides keep their proportion, and it is never made larger.
+- `convert` (`{ files?, format?, quality?, width?, height?, folder?, choose? }`) writes pictures as `jpeg`, `png` or `webp`, their own format when absent. `quality` is 80 when absent; WebP with 100 loses nothing, and a PNG never does, but for what 16 bits a colour have over 8. `width` and `height` are the most it gets: its sides keep their proportion, and it is never made larger.
 - `clean` (`{ files?, folder? }`) copies pictures without what cameras and programs wrote into them. Every pixel stays as it is.
 - `edit` (`{ file?, area?, shape?, turn?, mirror?, name?, folder?, choose? }`) keeps an `area` (`{ left, top, width, height }`, in pixels from the upper left corner of the picture as it is shown), or the largest part of a `shape` such as `16:9` from the middle; then turns it to the right, then mirrors it.
 - `hide` (`{ file?, areas, cover?, name?, folder?, choose? }`) puts `black` boxes (when absent) or coarse `squares` over areas.
@@ -52,7 +52,7 @@ Makes new pictures of the ones in a project. It makes photos smaller and convert
 - Its colour profile, so that its colours look the same. What is see-through stays so in PNG and WebP, and becomes white in JPEG.
 - The place, the time, the camera, names, comments, small pictures of itself and whatever stands after its end are in no new file, whichever tool made it.
 - What is under a black box is not in the file. Coarse squares are the mean colours of what was there: of a short word or number they can give away what it was, so take black boxes for these.
-- A JPEG that is only turned or mirrored keeps its pixels: the file says how it is to be shown, as a camera does. One that is cut, or has parts hidden or marked, is written anew in quality 92, so it loses a little. A PNG, and a WebP that had lost nothing, lose nothing.
+- A JPEG that is only turned or mirrored keeps its pixels: the file says how it is to be shown, as a camera does. One that is cut, or has parts hidden or marked, is written anew in quality 92, so it loses a little. A PNG, and a WebP that had lost nothing, lose nothing, but that a PNG of 16 bits a colour is written with 8 (`clean` keeps its 16).
 
 **What is refused**
 

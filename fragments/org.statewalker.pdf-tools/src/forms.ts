@@ -11,6 +11,7 @@ import {
   PDFDropdown,
   type PDFField,
   type PDFFont,
+  PDFHexString,
   PDFName,
   PDFNumber,
   type PDFObject,
@@ -90,7 +91,7 @@ function saidOf(source: Source, field: PDFField): Field | undefined {
     };
   if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
     const many = field.isMultiselect();
-    const chosen = field.getSelected();
+    const chosen = shownOf(field, field.getSelected());
     return {
       ...all,
       type: many ? "choices" : "choice",
@@ -101,6 +102,23 @@ function saidOf(source: Source, field: PDFField): Field | undefined {
   }
   return undefined;
 }
+
+type Choice = PDFDropdown | PDFOptionList;
+/** What a person reads for the values that a field of choices holds: an option may have both. */
+const shownOf = (field: Choice, values: string[]) => {
+  const options = field.acroField.getOptions();
+  return values.map(
+    (value) => options.find((o) => o.value.decodeText() === value)?.display?.decodeText() ?? value,
+  );
+};
+/** Puts values into a field of choices, as they are. */
+const hold = (field: Choice, values: string[]) => {
+  const texts = values.map((value) => PDFHexString.fromText(value));
+  const { dict } = field.acroField;
+  if (!texts.length) dict.delete(name("V"));
+  else
+    dict.set(name("V"), texts.length === 1 ? (texts[0] as PDFHexString) : dict.context.obj(texts));
+};
 
 /** Writes the answers, by the names of their fields. */
 export async function fill(
@@ -182,8 +200,17 @@ function set(field: PDFField, said: Field, answer: Answer, bad: () => Refused) {
     if (chosen[0]) field.select(chosen[0]);
     else field.clear();
   } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
-    if (chosen.length) field.select(chosen);
-    else field.clear();
+    if (!chosen.length) return field.clear();
+    const options = field.acroField.getOptions();
+    const at = chosen.map((text) => options.findIndex((o) => o.display.decodeText() === text));
+    field.select(chosen);
+    // who reads the form's data looks for the value of an option, not for its words
+    hold(
+      field,
+      chosen.map((text, i) => options[at[i] as number]?.value.decodeText() ?? text),
+    );
+    const { dict } = field.acroField;
+    if (at.length > 1) dict.set(name("I"), dict.context.obj(at.sort((a, b) => a - b)));
   }
 }
 
@@ -196,7 +223,12 @@ function look(field: PDFField, font: PDFFont) {
   ) {
     const size = field instanceof PDFTextField ? smaller(field, font) : undefined;
     if (size !== undefined) (field as PDFTextField).setFontSize(size);
+    if (field instanceof PDFTextField) return field.updateAppearances(font);
+    // its words are drawn, and its values stay
+    const values = field.getSelected();
+    hold(field, shownOf(field, values));
     field.updateAppearances(font);
+    hold(field, values);
   }
 }
 

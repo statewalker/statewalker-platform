@@ -306,6 +306,10 @@ function riffOf(all: readonly Riff[]): Uint8Array {
   return joined([head, body]);
 }
 
+/** Whether a WebP was written without loss. */
+export const lossless = (bytes: Uint8Array): boolean =>
+  riffs(bytes).some(({ kind }) => kind === "VP8L");
+
 /** The size that the pixels' own part says. */
 function sizeOf({
   kind,

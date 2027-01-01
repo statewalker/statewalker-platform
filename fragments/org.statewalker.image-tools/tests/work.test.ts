@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import type { Made, Task } from "../src/job.js";
 import { LIMITS } from "../src/limits.js";
-import { chunk, pngOf } from "../src/parts.js";
+import { chunk, pngOf, webpWith } from "../src/parts.js";
 import { work } from "../src/work.js";
 import {
   at,
@@ -78,6 +78,22 @@ test("a picture that gains nothing is refused; WebP of the best quality loses no
   expect(Buffer.from((await pixelsOf(made.bytes)).data).equals(Buffer.from(source.data))).toBe(
     true,
   );
+});
+
+test("a WebP that had lost nothing loses nothing, however long its profile is", async () => {
+  const source = fields(64, 64);
+  for (let i = 0; i < source.data.length; i++)
+    if (i % 4 < 3) source.data[i] = (i * 2654435761) >>> 24;
+  const plain = (await done({ do: "convert", format: "webp", quality: 100 }, await png(source)))
+    .bytes;
+  const made = await done(
+    { do: "hide", cover: "black", areas: [{ left: 0, top: 0, width: 64, height: 4 }] },
+    webpWith(plain, new Uint8Array(6000).fill(65)),
+  );
+  const [is, was] = [(await pixelsOf(made.bytes)).data, source.data].map((d) =>
+    d.slice(64 * 4 * 4),
+  );
+  expect(Buffer.from(is as Uint8Array).equals(Buffer.from(was as Uint8Array))).toBe(true);
 });
 
 test("without place and camera: no word of them is left, each pixel is, and it stands upright", async () => {

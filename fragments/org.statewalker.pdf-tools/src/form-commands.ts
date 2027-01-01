@@ -189,7 +189,7 @@ const sign = command(
         stemOf(name),
       );
 
-    const beside = strokes ? [] : await filesBeside(pdf, /\.(png|jpe?g)$/i);
+    const beside = strokes ? [] : await filesBeside(ctx, pdf, /\.(png|jpe?g)$/i);
     if (!strokes && !picture && !beside.length) throw new Refusing("no-picture");
     if (picture && !beside.includes(picture)) beside.unshift(picture);
     let held: { fields: Field[]; signed?: boolean; count: number } | undefined;
