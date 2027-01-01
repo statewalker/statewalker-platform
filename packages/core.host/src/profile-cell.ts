@@ -83,18 +83,19 @@ export class ProfileCell {
   }
 
   /** Changes one item of a setting that is a list of named things (the user's mounts), in one step:
-   * their runtimes, each an object of its own, may change it at the same time. `item`: what it is
-   * from now on, null to remove it; `added`: a new one, refused when its name is taken. Answers the
-   * whole list. */
-  setNamed<T extends { name: string }>(key: string, name: string, item: T | null, added = false) {
-    const items = (this.getSetting(key) ?? []) as T[];
+   * their runtimes, each an object of its own, may change it at the same time. `change`: with a
+   * `name`, a new item, refused when its name is taken; else the fields that change of the one there
+   * is; null removes it. */
+  setNamed(key: string, name: string, change: object | null) {
+    const items = (this.getSetting(key) ?? []) as { name: string }[];
     const at = items.findIndex((i) => i.name === name);
-    if (added && at >= 0) throw new Error(`There is a "${name}" already, in ${key}`);
-    if (!item) items.splice(at, at < 0 ? 0 : 1);
-    else if (at >= 0) items[at] = item;
-    else if (added) items.push(item);
+    if (change && "name" in change) {
+      if (at >= 0) throw new Error(`There is a "${name}" already, in ${key}`);
+      items.push({ ...change, name });
+    } else if (at < 0) return;
+    else if (change) items[at] = { ...(items[at] as { name: string }), ...change };
+    else items.splice(at, 1);
     this.setSetting(key, items.length ? items : null);
-    return items;
   }
 
   /** The runtimes this user (or team) may reach: theirs, and those shared with them

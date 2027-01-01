@@ -1250,15 +1250,14 @@ export class RuntimeCell {
   }
 
   /** Changes one of the user's mounts, in their profile's own step: their other runtimes may be
-   * changing theirs, which `#refreshMounts` brings here once this one is done. `mount`: what it is
-   * from now on; null: it is gone. */
-  async #writeMount(name: string, mount: MountDeclaration | null, added = false): Promise<void> {
-    await this.#profile().call("setNamed", [USER_MOUNTS, name, mount, added]);
+   * changing theirs, which `#refreshMounts` brings here once this one is done. `change`: a new
+   * mount, what changes of the one there is, or null when it goes. */
+  async #writeMount(name: string, change: MountDeclaration | MountPatch | null): Promise<void> {
+    await this.#profile().call("setNamed", [USER_MOUNTS, name, change]);
     const mounts = this.#mounts ?? [];
-    const known = mounts.some((m) => m.name === name);
-    if (!mount) this.#mounts = mounts.filter((m) => m.name !== name);
-    else if (known) this.#mounts = mounts.map((m) => (m.name === name ? mount : m));
-    else this.#mounts = [...mounts, mount];
+    if (!change) this.#mounts = mounts.filter((m) => m.name !== name);
+    else if ("name" in change) this.#mounts = [...mounts, change];
+    else this.#mounts = mounts.map((m) => (m.name === name ? { ...m, ...change } : m));
   }
 
   /** Reads the user's mounts once a wake (before anything uses the workspace). */
@@ -1305,9 +1304,11 @@ export class RuntimeCell {
    * or unmounts what changed; the open views reload. */
   async #refreshMounts(): Promise<void> {
     const mounts = await this.#readMounts();
-    const before = JSON.stringify(this.#mounts ?? []);
+    let changed = JSON.stringify(this.#mounts ?? []) !== JSON.stringify(mounts);
     this.#mounts = mounts;
-    if (!this.#active || before === JSON.stringify(mounts)) return; // assembled with them later
+    if (!this.#active) return; // assembled with them later
+    // against what is mounted, not what was read before: a change under way may have met an answer
+    // older than itself
     const ws = this.#active.workspace;
     const own = new Set(this.config.mounts.map(nameOf));
     const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
@@ -1315,6 +1316,7 @@ export class RuntimeCell {
       if (!own.has(p.name) && !wanted.has(p.name)) {
         this.#dropShown(p.name);
         ws.removeMount(p.name);
+        changed = true;
       }
     for (const m of wanted.values()) {
       const current = ws.mounts().find((p) => p.name === m.name);
@@ -1324,7 +1326,9 @@ export class RuntimeCell {
         ws.removeMount(m.name);
       }
       ws.addMount(m);
+      changed = true;
     }
+    if (!changed) return;
     ws.setDeclaredProjects(this.#declared());
     void this.#hub?.then(async (hub) => {
       for (const id of await hub.list()) void hub.reload(id);
@@ -2968,7 +2972,7 @@ export class RuntimeCell {
     if (ofUser) {
       this.#profileWrite(caller);
       // another of the owner's runtimes may have one of this name, which this one may not show
-      await this.#writeMount(name, declaration, true);
+      await this.#writeMount(name, declaration);
     } else {
       const config = this.config;
       if (!config.mounts.some((p) => nameOf(p) === name)) {
@@ -3028,7 +3032,7 @@ export class RuntimeCell {
       }
     }
     if (mine) {
-      await this.#writeMount(name, project.options);
+      await this.#writeMount(name, patch);
     } else {
       const config = this.config;
       config.mounts = config.mounts.map((p) => (nameOf(p) === name ? project.options : p));
