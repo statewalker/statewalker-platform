@@ -230,7 +230,7 @@ export default defineFragment({
     command(GetMissingModel, async () =>
       model.ready
         ? {}
-        : { missing: { why: "None is chosen", actions: [{ label: "Choose", command: "x/y" }] } },
+        : { missing: { why: "No model is chosen", actions: [{ label: "Choose", command: "x/y" }] } },
     ),
     provide(Model, {
       level: "workspace",

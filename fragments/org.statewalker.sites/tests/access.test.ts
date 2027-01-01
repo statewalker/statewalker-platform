@@ -183,5 +183,5 @@ test("the view says that no model answers, and so does New Website, each with it
   await tab.act(again.surfaceId, "new", {});
   const notes = () => (tab.model(dialogsView("alice")) as Json)?.notifications ?? [];
   await tab.until(() => notes().length);
-  expect(notes()[0]).toMatchObject({ message: "None is chosen", actions: [{ label: "Choose" }] });
+  expect(notes()[0]).toMatchObject({ message: "No model is chosen", actions: [{ label: "Choose" }] });
 }, 60_000);
