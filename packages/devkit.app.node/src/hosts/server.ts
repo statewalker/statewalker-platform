@@ -35,7 +35,9 @@ import { cellbHost, type HostApp, servePage } from "./run.js";
 const USAGE = `usage:
   init <folder> <address>            a new installation, for the address people open
   start <folder> [--listen <address>]   serves it, on 127.0.0.1 or that address, until SIGTERM
-  invite <folder> <name> [--recover | --reassign] [--days <n>]   a link that signs a person in
+  invite <folder> <name> [--recover | --reassign] [--keeper] [--days <n>]
+                                     a link that signs a person in; --keeper: who invites others,
+                                     for a name of today too
   backup <folder> <file.tar.gz>      copies a stopped installation
   restore <file.tar.gz> <folder>     brings a copy back into a folder that does not exist yet`;
 
@@ -45,6 +47,7 @@ const PASSED = [
   "AUTH_SECRET_KEY",
   "AUTH_HOST",
   "AUTH_INVITES",
+  "AUTH_SETUP",
   "AUTH_ARRIVALS",
   "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
@@ -102,6 +105,9 @@ ADDRESS=${url.origin}
 AUTH_HOST=${url.host}
 # The port on this machine, which the web server in front passes requests to
 PORT=8080
+# 1: while nobody has come yet, whoever opens the address first takes a name and keeps the server:
+# they invite the others in Settings > People. Once somebody has come, it does nothing
+AUTH_SETUP=1
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
 # Who may move an application that runs in their browser to this server, running: 1, everybody who
@@ -127,7 +133,8 @@ AUTH_SECRET_KEY=${hex(keys.secretKey)}
 `,
     { mode: 0o600 },
   );
-  console.log(`${folder} is ready for ${url.origin}`);
+  console.log(`${folder} is ready for ${url.origin}
+Start it, then open ${url.origin} at once: whoever opens it first becomes its keeper.`);
 }
 
 /** Serves the installation in `folder` until `close`, to this machine alone or on `listen`. */
@@ -244,6 +251,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       options: {
         recover: { type: "boolean" },
         reassign: { type: "boolean" },
+        keeper: { type: "boolean" },
         days: { type: "string", default: "7" },
         listen: { type: "string" },
       },
@@ -265,6 +273,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
         ttl: days * 86_400_000,
         recover: values.recover ?? false,
         reassign: values.reassign ?? false,
+        keeper: values.keeper ?? false,
       });
       console.log(inviteLink(`${settings.ADDRESS}/`, second, invite));
     } else throw new Error(USAGE);

@@ -58,7 +58,8 @@ else may read it. Restart the service after a change.
 | --- | --- |
 | `ADDRESS`, `AUTH_HOST` | The address people open, and its host name. Change both together |
 | `PORT` | The port on this machine that Caddy passes requests to |
-| `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server. `0`: only you do, as in step 5 |
+| `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server. `0`: only the server's keepers do, as in step 5 |
+| `AUTH_SETUP` | `1`: while nobody has come yet, whoever opens the address first becomes the server's keeper |
 | `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: the Chat may call this machine and its network, for a model that runs there. `0`: public addresses only |
 
@@ -75,15 +76,21 @@ systemctl reload-or-restart caddy
 
 `journalctl -u statewalker-chat` shows what the server says.
 
-**5. The first person.** This prints a link that works once, for seven days:
+**5. The first person.** Open the address as soon as the server answers: whoever does so first
+chooses a name, creates a passkey and becomes the keeper of the server. Nothing else checks who that
+is. To be sure of it on a public address, write `AUTH_SETUP=0` in `settings.env` before the first
+start, and make a link for yourself:
 
 ```sh
-statewalker-chat invite /var/lib/statewalker/chat ann
+statewalker-chat invite /var/lib/statewalker/chat ann --keeper
 ```
 
-Whoever opens it signs in as `ann`, with a key that stays in their browser. They choose the model and
-its key in Settings, and invite their team in View > Team. For somebody who lost the browser
-that held their key, this makes a link for a name already in use:
+It works once, for seven days. The same command names a keeper on a server that has people already:
+they open the link in the browser they use.
+
+The keeper invites the others in Settings > People. They choose the model and its key
+in Settings, and let their team in to a workspace in View > Team. A keeper gives a new link to
+somebody who lost the browser that held their key. So does this command, for a keeper too:
 
 ```sh
 statewalker-chat invite /var/lib/statewalker/chat ann --recover

@@ -17,7 +17,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apiPath } from "@statewalker/core.host";
-import { inviteIn, proofOf } from "@statewalker/core.sdk/access/sign-in";
+import {
+  deviceSubject,
+  inviteIn,
+  type ProofSubject,
+  proofOf,
+  setupSubject,
+} from "@statewalker/core.sdk/access/sign-in";
 import { freePort } from "@statewalker/devkit.app.node/hosts";
 import { Ask } from "@statewalker/fragment.wiki/api";
 import { generatePersonKey } from "@statewalker/httpeers-person";
@@ -97,7 +103,7 @@ test("installed, copied and restored: the same person asks the same question", {
   expect(() => server("init", home, `https://${HOST}`)).toThrow(/not empty/);
 
   const key = await generatePersonKey();
-  const proof = async (at: Running, purpose: "enroll" | "sign-in", subject: string) => {
+  const proof = async (at: Running, purpose: ProofSubject["purpose"], subject: string) => {
     const { challenge } = await at.post("/auth/challenge", {});
     const signature = await proofOf(key, { purpose, host: HOST, subject, challenge });
     return { person: key.id, challenge, signature };
@@ -110,13 +116,27 @@ test("installed, copied and restored: the same person asks the same question", {
   // its page is served, and nobody signs in by a name alone
   expect(await (await fetch(`http://127.0.0.1:${at.port}/`)).text()).toContain("<html");
   await expect(at.post("/auth/dev-login", { user: "ann" })).rejects.toThrow(/404/);
-  const link = server("invite", home, "ann");
-  expect(link.startsWith(`https://${HOST}/`)).toBe(true);
-  const invite = inviteIn(link)?.invite as string;
-  const { token } = await at.post("/auth/enroll", {
-    invite,
-    ...(await proof(at, "enroll", invite)),
+  // the first visitor keeps the server, and nobody does after her
+  const setUp = async () =>
+    at.post("/auth/setup", {
+      name: "ann",
+      ...(await proof(at, "enroll", setupSubject("ann"))),
+    });
+  const { token, keeper } = await setUp();
+  expect(keeper).toBe(true);
+  await expect(
+    at.post("/auth/setup", { name: "zoe", ...(await proof(at, "enroll", setupSubject("zoe"))) }),
+  ).rejects.toThrow(/4\d\d/);
+  const asked = { name: "ann", ask: "invite-person", about: "bob" };
+  const made = await at.post("/auth/people", {
+    ...asked,
+    ...(await proof(at, "device", deviceSubject("invite-person", "ann", "bob"))),
   });
+  // the command makes the same kind of link
+  const link = server("invite", home, "bob");
+  expect(link.startsWith(`https://${HOST}/`)).toBe(true);
+  for (const invite of [made.invite, inviteIn(link)?.invite])
+    expect(await at.post("/auth/invited", { invite })).toMatchObject({ name: "bob" });
   await at.post(
     apiPath("runtime", "create", RT),
     { name: RT, args: [{ id: RT, owner: "ann", application: chatApp.id }] },

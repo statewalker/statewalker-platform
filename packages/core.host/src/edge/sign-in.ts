@@ -10,13 +10,21 @@
 //   POST /auth/invite   { runtime, name, role, days? } with the owner's token -> { id, name, expires, invite }
 //   POST /auth/invited  { invite } -> { name, runtime?, by?, level?, state }: what a link gives
 //   POST /auth/decline  { invite } -> { state }
+// A new host (AUTH_SETUP) has nobody who could invite: its first visitor takes a name and keeps it.
+//   POST /auth/setup    { name, person, challenge, signature } -> { name, token, keeper }
+// What a keeper asks of the host's people is ./people. Signing in answers with `keeper: true` to one.
 // A person's devices, each with a key of its own, and their passkeys are ./devices.
 // The profile of a name holds its person's public key, and which challenges and invites were used
 // (profile-cell.ts). An unknown name, another key and a bad signature are refused alike, so an
 // answer never tells whether a name is taken.
 
 import { AuthError, levelOf, type Role } from "@statewalker/core.sdk/access";
-import { isUserName, type ProofSubject, provedBy } from "@statewalker/core.sdk/access/sign-in";
+import {
+  isUserName,
+  type ProofSubject,
+  provedBy,
+  setupSubject,
+} from "@statewalker/core.sdk/access/sign-in";
 import {
   authorizeInvite,
   bearer,
@@ -27,9 +35,10 @@ import {
   readChallenge,
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
-import type { EntryReply, Env } from "../index.js";
+import { type EntryReply, type Env, PEOPLE } from "../index.js";
 import { jsonOf, TooLong } from "./body.js";
-import { DEVICE_ROUTES, devices } from "./devices.js";
+import { BLOCKED, DEVICE_ROUTES, devices } from "./devices.js";
+import { PEOPLE_ROUTE, people } from "./people.js";
 import { isKeyOf, nameOfKey } from "./person-keys.js";
 
 /** A body that is no JSON is none; one that is too long is refused (`edge`). */
@@ -67,7 +76,10 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
   if (env.AUTH_INVITES !== "1")
     return { error: "Only the keeper of this host invites people", status: 403 };
   const token = bearer(request);
-  authorizeInvite(token, env.AUTH_PUBLIC_KEY);
+  const by = authorizeInvite(token, env.AUTH_PUBLIC_KEY);
+  // blocked within the hour their token lasts: they bring nobody in
+  if ((await env.PROFILE.getByName(PEOPLE).call("hostStanding", [by])) === "blocked")
+    return { error: BLOCKED, status: 403 };
   const body = (await jsonOf(request).catch(notLong)) as Record<string, unknown> | undefined;
   const { runtime, name, role, days = DAYS } = body ?? {};
   if (typeof runtime !== "string" || !runtime) return { error: "invite: runtime", status: 400 };
@@ -100,10 +112,14 @@ const recordOf = async (env: Env, { id, runtime }: Invite) =>
 
 /** The page then makes another key, and asks again. */
 const STALE = "This key belongs to somebody already: a new one is needed";
+const SET_UP = "This server has its keeper already: ask them for an invite";
 const REFUSED = "This key does not open that name here";
 
 const ROUTES = [
-  ...["challenge", "sign-in", "enroll", "invite", "invited", "decline"].map((r) => `/auth/${r}`),
+  ...["challenge", "sign-in", "setup", "enroll", "invite", "invited", "decline"].map(
+    (r) => `/auth/${r}`,
+  ),
+  PEOPLE_ROUTE,
   ...DEVICE_ROUTES,
 ];
 
@@ -130,12 +146,18 @@ export async function signIn(
     throw e;
   }
   const body = (await jsonOf(request).catch(notLong)) as Record<string, unknown> | undefined;
+  const hosts = env.PROFILE.getByName(PEOPLE);
   const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string) : "");
   try {
     if (route === "/auth/invited") {
       const invite = readInvite(text("invite"), publicKey);
+      if (!invite.runtime) {
+        if (!(await hosts.call("hostMayJoin", [invite.name, invite])))
+          return { error: ENDED, status: 410 };
+        const by = (await hosts.call("hostInviteOf", [invite.id]))?.by;
+        return { value: { name: invite.name, ...(by ? { by } : {}), state: "waiting" } };
+      }
       const kept = await recordOf(env, invite);
-      if (!invite.runtime) return { value: { name: invite.name, state: "waiting" } };
       if (!kept) return { error: ENDED, status: 410 };
       const { name, by, level, state } = kept;
       return { value: { name, runtime: invite.runtime, by, level, state } };
@@ -159,7 +181,28 @@ export async function signIn(
     if (!(await provedBy(person, signature, what))) throw new AuthError(401, REFUSED);
     return fresh;
   };
+  /** Signs `person` in under `name`, which their key opens: a token, unless a keeper blocked them. */
+  const signedIn = async (name: string, more: object = {}): Promise<Reply> => {
+    const profile = env.PROFILE.getByName(name);
+    // the person, not the device: what is shared with them names the first key of the name
+    const who = await profile.call("personOf", [person, { label: text("label") }]);
+    if (!who) throw new AuthError(401, REFUSED); // removed meanwhile
+    // another name's person: what was shared with them is not this one's
+    if (!(await isKeyOf(env, who, name))) throw new AuthError(401, REFUSED);
+    const seen = await hosts.call("hostSeen", [name]);
+    if (!seen) return { error: BLOCKED, status: 403 };
+    const token = issueToken(secret, name, { person: who });
+    return { value: { name, token, ...(seen.keeper ? { keeper: true } : {}), ...more } };
+  };
   try {
+    // where the list of people is whole, asking for another name makes nothing (../people)
+    if (route !== "/auth/setup" && isUserName(body?.name))
+      if ((await hosts.call("hostStanding", [body.name])) === "unknown")
+        return route === "/auth/link/state" || (route === "/auth/link/answer" && !person)
+          ? { error: "This link no longer works. Make a new one.", status: 410 }
+          : { error: REFUSED, status: 401 };
+    const kept = await people(route, body ?? {}, env, person, proven);
+    if (kept) return kept;
     const answer = await devices(route, body ?? {}, env, person, proven, host, (given) =>
       readChallenge(given, publicKey),
     );
@@ -171,6 +214,27 @@ export async function signIn(
   if (!person || !challenge || !signature)
     return { error: "sign-in: person, challenge and signature", status: 400 };
   try {
+    if (route === "/auth/setup") {
+      const name = body?.name;
+      if (!isUserName(name))
+        return { error: "A name has 1 to 64 lowercase letters, digits and hyphens", status: 400 };
+      if (env.AUTH_SETUP !== "1") return { error: SET_UP, status: 409 };
+      const { id, expires } = await proven("enroll", setupSubject(name));
+      const of = await nameOfKey(env, person);
+      if (of !== undefined && of !== name) return { error: STALE, status: 422 };
+      // a name that somebody has: the host had people before its list
+      const known = await env.PROFILE.getByName(name).call("person", []);
+      if (known !== undefined && known !== person) return { error: SET_UP, status: 409 };
+      if (!(await hosts.call("hostClaim", [name, person]))) return { error: SET_UP, status: 409 };
+      const given = { id, expires, recover: false };
+      const taken = await env.PROFILE.getByName(name).call("enroll", [
+        person,
+        given,
+        text("label"),
+      ]);
+      if (taken !== "enrolled") return { error: SET_UP, status: 409 };
+      return await signedIn(name);
+    }
     if (route === "/auth/enroll") {
       const invite = readInvite(text("invite"), publicKey);
       const { id, expires } = await proven("enroll", text("invite"));
@@ -178,6 +242,8 @@ export async function signIn(
         const state = (await recordOf(env, invite))?.state;
         if (state !== "waiting" && state !== "accepted") return { error: ENDED, status: 410 };
       }
+      if (!(await hosts.call("hostMayJoin", [invite.name, invite])))
+        return { error: ENDED, status: 410 };
       const profile = env.PROFILE.getByName(invite.name);
       if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
       const known = await profile.call("person", []);
@@ -204,15 +270,20 @@ export async function signIn(
       if (taken === "taken")
         return { error: `Somebody already uses the name "${invite.name}" here`, status: 409 };
       if (taken === "stale") return { error: STALE, status: 422 };
+      await hosts.call("hostJoined", [
+        invite.name,
+        {
+          id: invite.id,
+          expires: invite.expires,
+          keeper: invite.keeper,
+          anew: invite.reassign,
+        },
+      ]);
       const { runtime } = invite;
       // after the name is theirs: asked again (an answer was lost), the same person gets here
       if (runtime !== undefined)
         await env.RUNTIME.getByName(runtime).call("answerInvite", [invite.id, "accepted"]);
-      // the person, not the device: what is shared with them names the first key of the name
-      const who = await profile.call("personOf", [person]);
-      if (!who || !(await isKeyOf(env, who, invite.name))) throw new AuthError(401, REFUSED);
-      const token = issueToken(secret, invite.name, { person: who });
-      return { value: { name: invite.name, token, ...(runtime !== undefined ? { runtime } : {}) } };
+      return await signedIn(invite.name, runtime !== undefined ? { runtime } : {});
     }
     const name = body?.name;
     if (!isUserName(name)) return { error: "sign-in: name", status: 400 };
@@ -221,11 +292,7 @@ export async function signIn(
     // the key first: only its own person writes anything in a profile
     if (!(await profile.call("personOf", [person]))) throw new AuthError(401, REFUSED);
     if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
-    const who = await profile.call("personOf", [person, { label: text("label") }]);
-    if (!who) throw new AuthError(401, REFUSED); // removed meanwhile
-    // another name's person: what was shared with them is not this one's
-    if (!(await isKeyOf(env, who, name))) throw new AuthError(401, REFUSED);
-    return { value: { name, token: issueToken(secret, name, { person: who }) } };
+    return await signedIn(name);
   } catch (e) {
     if (e instanceof AuthError) return { error: e.message, status: e.status };
     throw e;

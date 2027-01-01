@@ -15,6 +15,7 @@ import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
+import { type Joining, type KeeperAct, People } from "./people.js";
 
 /** A browser that opens a name, by the public key it made and keeps. */
 export interface Device {
@@ -79,9 +80,11 @@ const labelOf = (label: unknown) =>
 
 export class ProfileCell {
   readonly kv: Kv;
+  readonly #host: People;
 
   constructor(storage: DoSqlStorage) {
     this.kv = sqlKv(storage.sql);
+    this.#host = new People(this.kv);
   }
 
   getSetting(key: string) {
@@ -355,6 +358,17 @@ export class ProfileCell {
     if (kept === undefined) this.kv.put("identity/key-of", name);
     return kept ?? name;
   }
+
+  // In the object named `PEOPLE`: the people of the host (people.ts).
+  hostIsEmpty = () => this.#host.isEmpty();
+  hostClaim = (name: string, person: string) => this.#host.claim(name, person);
+  hostStanding = (name: string) => this.#host.standing(name);
+  hostSeen = (name: string) => this.#host.seen(name);
+  hostMayJoin = (name: string, invite: Pick<Joining, "id" | "keeper">) =>
+    this.#host.mayJoin(name, invite);
+  hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
+  hostInviteOf = (id: string) => this.#host.inviteOf(id);
+  hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);
 
   /** Gives this name to whoever has `key`, once per `invite`. A name already taken stays with its
    * person, unless the invite recovers it: then `key` opens it in place of every device and passkey

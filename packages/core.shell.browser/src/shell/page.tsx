@@ -55,6 +55,7 @@ import {
   isEditor,
   KeepViewState,
   OpenViewStates,
+  PEOPLE_VIEW,
   PLACE_VIEW,
   ShowSettings,
   ShowWorkbench,
@@ -104,6 +105,7 @@ import {
   entryOf,
   HOST,
   type Invitation,
+  isNewHost,
   type LoadedHalf,
   loadClientHalf,
   moving,
@@ -243,7 +245,13 @@ const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** The views the groups of the settings dialog show (what this browser keeps, the model's key): they
  * stay open once the dialog is closed. */
-const inSettings = new Set<string>([APPEARANCE_VIEW, BROWSER_DATA_VIEW, PLACE_VIEW, YOU_VIEW]);
+const inSettings = new Set<string>([
+  APPEARANCE_VIEW,
+  BROWSER_DATA_VIEW,
+  PEOPLE_VIEW,
+  PLACE_VIEW,
+  YOU_VIEW,
+]);
 const isInSettings = (id: string) => {
   // told while the dialog is closed too: one left open is no tab
   const { settingsViews } = (pageClient?.model(WORKBENCH) ?? {}) as { settingsViews?: string[] };
@@ -2553,8 +2561,10 @@ async function signedIn(): Promise<void> {
     pending,
     current,
     refused,
+    why,
   } = await entryOf(person, invited, opened);
   if (already) return signedInAs(already);
+  const isNew = !invited && !linking && (await isNewHost());
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
@@ -2584,7 +2594,8 @@ async function signedIn(): Promise<void> {
         <SignIn
           invited={ended ? undefined : invited}
           invitation={invitation}
-          ended={ended}
+          ended={ended ?? why}
+          setUp={isNew ? (name) => person.setUp(name) : undefined}
           current={current}
           refused={refused}
           enroll={(invite) => person.enroll(invite)}

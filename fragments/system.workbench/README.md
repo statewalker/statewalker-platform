@@ -25,7 +25,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/appearance`, `system.workbench/browser-data`, `system.workbench/place`, `system.workbench/you`, `system.workbench/outline`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/appearance`, `system.workbench/browser-data`, `system.workbench/place`, `system.workbench/you`, `system.workbench/people`, `system.workbench/outline`
 
 **Menu items and keys**
 
