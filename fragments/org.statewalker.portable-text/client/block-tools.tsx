@@ -1,5 +1,5 @@
 // What stands around the blocks while a note is written: the handle in the margin beside each (a drag
-// moves it, a click opens its menu, the plus adds one after it), the bar over a selection, and the
+// moves it, a click opens its menu, with the marks of its words, the plus adds one after it), and the
 // line where a dragged block lands. The special blocks (note, warning…) are drawn here too: their
 // text is written in place, and their icon changes their kind.
 
@@ -9,7 +9,6 @@ import {
   type Editor,
   type PortableTextBlock,
   useEditor,
-  useEditorSelector,
 } from "@portabletext/editor";
 import { defineBehavior, effect, forward } from "@portabletext/editor/behaviors";
 import {
@@ -20,7 +19,7 @@ import {
   isSelectionExpanded,
 } from "@portabletext/editor/selectors";
 import type { EditorTool } from "@statewalker/core.sdk/client";
-import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { Icon } from "@statewalker/core.ui.view-shadcn";
 import { cellOf } from "@statewalker/system.files/cells";
 import {
   createContext,
@@ -29,7 +28,6 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
 } from "react";
 import {
@@ -164,13 +162,50 @@ export function BlockHandle({ path, reading }: { path: Path; reading: boolean })
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.click();
         }}
-        onClick={(e) => open({ paths: [path], rect: e.currentTarget.getBoundingClientRect() })}
+        onClick={(e) => open(menuOf(editor, path, e.currentTarget))}
       >
         <Icon name="grip-vertical" className="size-4" />
       </span>
     </span>
   );
 }
+
+const BLOCK = ".sw-pt-block, .sw-pt-li, .sw-pt-object, .sw-pt-callout";
+
+/** The menu of the block at `path`, clear of it: `at` is in the block's element. With the other
+ * blocks selected, when it is one of them. */
+export function menuOf(editor: Editor, path: Path, at: Element): MenuAt {
+  const own = at.getBoundingClientRect();
+  const block = at.closest(BLOCK)?.getBoundingClientRect() ?? own;
+  const selected = getSelectedBlocks(editor.getSnapshot()).map((b) => b.path as Path);
+  const same = JSON.stringify(path);
+  const others = selected.filter((p) => JSON.stringify(p) !== same);
+  return {
+    paths: others.length < selected.length ? [...others, path] : [path],
+    rect: new DOMRect(own.left, block.top, block.width, block.height),
+  };
+}
+
+/** The marks are for the words selected in the block, else for all of it. */
+function selectWords(editor: Editor, path: Path, block: PortableTextBlock) {
+  const snapshot = editor.getSnapshot();
+  const same = JSON.stringify(path);
+  const within = getSelectedBlocks(snapshot).some((b) => JSON.stringify(b.path) === same);
+  if (within && isSelectionExpanded(snapshot)) return;
+  const children = (block as { children?: { _key: string; text?: string }[] }).children ?? [];
+  const [first, last] = [children[0], children.at(-1)];
+  if (!first || !last) return;
+  const point = (child: { _key: string }, offset: number) => ({
+    path: [...path, "children", { _key: child._key }] as never,
+    offset,
+  });
+  editor.send({
+    type: "select",
+    at: { anchor: point(first, 0), focus: point(last, last.text?.length ?? 0) },
+  });
+}
+
+const MARKS = ["bold", "italic", "strikethrough", "code", "link"];
 
 interface Entry {
   id: string;
@@ -261,10 +296,13 @@ function entriesOf(
 /** The menu of a block: the arrows, Enter and Escape work in it. */
 export function BlockMenu({
   menu,
+  tools,
   root,
   close,
 }: {
   menu: MenuAt;
+  /** The page's own tools: the marks are among them. */
+  tools: readonly EditorTool[];
   root: RefObject<HTMLElement | null>;
   close(): void;
 }) {
@@ -280,6 +318,10 @@ export function BlockMenu({
     if (!block) close();
   }, [block, close]);
   if (!block) return null;
+  const marks =
+    block._type === "block" && !menu.kinds
+      ? MARKS.flatMap((id) => tools.find((tool) => tool.id === id) ?? [])
+      : [];
   const groups = entriesOf(editor, root.current ?? undefined, menu, block);
   const back = () => {
     close();
@@ -299,7 +341,11 @@ export function BlockMenu({
         onKeyDown={(e) => {
           const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")];
           const now = items.indexOf(document.activeElement as HTMLElement);
-          const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+          const step = /^Arrow(Down|Right)$/.test(e.key)
+            ? 1
+            : /^Arrow(Up|Left)$/.test(e.key)
+              ? -1
+              : 0;
           if (step) items[(now + step + items.length) % items.length]?.focus();
           else if (e.key === "Escape") back();
           else return;
@@ -307,6 +353,38 @@ export function BlockMenu({
           e.stopPropagation();
         }}
       >
+        {marks.length ? (
+          // biome-ignore lint/a11y/useSemanticElements: a group of a menu
+          <div
+            role="group"
+            aria-label={t("bar.label", {}, "Text")}
+            className="flex items-center gap-0.5 border-b pb-1"
+          >
+            {marks.map((tool) => {
+              const label =
+                typeof tool.label === "string" ? tool.label : t(tool.label[0], {}, tool.label[1]);
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={!!tool.pressed}
+                  aria-label={label}
+                  title={[label, tool.key].filter(Boolean).join(" · ")}
+                  data-entry={tool.id}
+                  className="flex size-7 items-center justify-center rounded-sm outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground aria-checked:bg-accent"
+                  onClick={() => {
+                    selectWords(editor, path as Path, block);
+                    back();
+                    tool.run?.();
+                  }}
+                >
+                  <Icon name={tool.icon ?? "file"} className="size-4" />
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {groups.map(({ label, entries }) => (
           // biome-ignore lint/a11y/useSemanticElements: a group of a menu
           <div
@@ -337,114 +415,6 @@ export function BlockMenu({
             ))}
           </div>
         ))}
-      </div>
-    </Beside>
-  );
-}
-
-const IN_BAR = ["bold", "italic", "strikethrough", "code", "link"];
-
-/** The bar over words selected in the text: their marks, a link, and what their blocks can be
- * turned into. Its buttons are the page's own tools. */
-export function SelectionBar({
-  tools,
-  root,
-}: {
-  tools: readonly EditorTool[];
-  root: RefObject<HTMLElement | null>;
-}) {
-  const editor = useEditor();
-  const open = useContext(BlockMenus);
-  const some = useEditorSelector(editor, isSelectionExpanded);
-  // moves with the selection
-  const selection = useEditorSelector(editor, (s) => s.context.selection);
-  const [rect, setRect] = useState<DOMRect>();
-  const [pressed, setPressed] = useState(false);
-  useEffect(() => {
-    const down = () => setPressed(true);
-    const up = () => setPressed(false);
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("pointerup", up, true);
-    document.addEventListener("pointercancel", up, true);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("pointerup", up, true);
-      document.removeEventListener("pointercancel", up, true);
-    };
-  }, []);
-  useEffect(() => {
-    const place = () => {
-      const now = window.getSelection();
-      const range = now?.rangeCount ? now.getRangeAt(0) : undefined;
-      const at = range?.getBoundingClientRect?.();
-      const own =
-        !!selection &&
-        some &&
-        !!at?.width &&
-        !!root.current?.contains(now?.anchorNode ?? null) &&
-        // words, not a whole code block or a picture
-        !!now?.toString().trim() &&
-        !(
-          now?.anchorNode instanceof Element ? now.anchorNode : now?.anchorNode?.parentElement
-        )?.closest(".cm-editor");
-      setRect(own ? at : undefined);
-    };
-    // once the page has drawn the selection
-    const frame = requestAnimationFrame(place);
-    const scrolled = () => setRect(undefined);
-    document.addEventListener("scroll", scrolled, true);
-    // code that closes above moves the words
-    const text = root.current?.querySelector(".sw-pt");
-    const moved = new ResizeObserver(place);
-    if (text) moved.observe(text);
-    return () => {
-      moved.disconnect();
-      cancelAnimationFrame(frame);
-      document.removeEventListener("scroll", scrolled, true);
-    };
-  }, [some, selection, root]);
-  if (!rect || pressed || !some) return null;
-  const shown = IN_BAR.flatMap((id) => tools.find((tool) => tool.id === id) ?? []);
-  const labelOf = ({ label }: EditorTool) =>
-    typeof label === "string" ? label : t(label[0], {}, label[1]);
-  const turn = (at: DOMRect) => {
-    const paths = getSelectedBlocks(editor.getSnapshot()).map((b) => b.path as Path);
-    open({ paths, rect: at, kinds: true });
-  };
-  return (
-    <Beside at={rect} width={236} above>
-      <div
-        role="toolbar"
-        aria-label={t("bar.label", {}, "Selected text")}
-        data-testid="pt-selection-bar"
-        className="flex items-center gap-0.5"
-      >
-        {shown.map((tool) => (
-          <Button
-            key={tool.id}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 aria-pressed:bg-accent"
-            aria-label={labelOf(tool)}
-            aria-pressed={!!tool.pressed}
-            title={[labelOf(tool), tool.key].filter(Boolean).join(" · ")}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void tool.run?.()}
-          >
-            <Icon name={tool.icon ?? "file"} className="size-4" />
-          </Button>
-        ))}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="ms-auto h-7 px-2"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => turn(e.currentTarget.getBoundingClientRect())}
-        >
-          {t("block.turn", {}, "Turn into")}
-        </Button>
       </div>
     </Beside>
   );

@@ -2,6 +2,7 @@
 // controls. There is none over a view without tools. Tools that find no room are in its "…" menu:
 // those of the View menu last, and a number or a text, which a menu can't show, never.
 
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
   cn,
   Icon,
@@ -12,6 +13,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { useCallback, useRef, useState } from "react";
 import { useFitting } from "./fitting.js";
+import { SelectionTools } from "./selection-tools.js";
 import { NumberValue } from "./tool-number.js";
 import { choicesOf, pageTools, titleOfTool, useToolsOf } from "./tools.js";
 import { useT } from "./workbench.js";
@@ -62,66 +64,9 @@ export function Toolbox({
   for (const i of kept) if (!i.value && around.has(i.group)) gone.add(i);
   const others = buttons.filter((i) => gone.has(i));
   const shown = buttons.filter((i) => !others.includes(i));
-  const button = (tool: (typeof buttons)[number], i: number, all: typeof buttons) => {
-    const title = titleOfTool(tool, t);
-    const apart = i > 0 && all[i - 1]?.group !== tool.group;
-    const { value } = tool;
-    if (value)
-      return (
-        <span
-          key={tool.id}
-          data-fit={tool.id}
-          className={cn("flex shrink-0 items-center", apart && "ms-2")}
-        >
-          {value.type === "choice" ? (
-            <NativeSelect
-              aria-label={title}
-              title={title}
-              className="h-7 w-auto max-w-36 py-0 text-sm"
-              value={value.is}
-              disabled={tool.enabled === false}
-              onChange={(e) => value.set(e.target.value)}
-            >
-              {value.choices.some((c) => c.id === value.is) ? null : <option value={value.is} />}
-              {value.choices.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </NativeSelect>
-          ) : value.type === "number" ? (
-            <NumberValue title={title} value={value} enabled={tool.enabled !== false} />
-          ) : (
-            // `title` is what it is about: what it says is read by itself
-            <span role="status" className="px-1 text-xs text-muted-foreground" title={title}>
-              {value.is}
-            </span>
-          )}
-        </span>
-      );
-    return (
-      <ToolbarButton
-        key={tool.id}
-        data-fit={tool.id}
-        size={tool.icon ? "icon" : "sm"}
-        className={cn(
-          "h-7",
-          tool.icon && "w-7 text-muted-foreground",
-          apart && "ms-2",
-          "aria-pressed:bg-selected aria-pressed:text-primary",
-        )}
-        title={tool.key ? `${title} (${tool.key})` : title}
-        aria-label={title}
-        aria-pressed={tool.pressed}
-        disabled={tool.enabled === false}
-        // the editor keeps the focus, and with it the selection the tool acts on
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => tool.run?.()}
-      >
-        {tool.icon ? <Icon name={tool.icon} /> : title}
-      </ToolbarButton>
-    );
-  };
+  const button = (tool: EditorTool, i: number, all: readonly EditorTool[]) => (
+    <ToolItem key={tool.id} tool={tool} apart={i > 0 && all[i - 1]?.group !== tool.group} />
+  );
   return (
     <div
       ref={row}
@@ -159,6 +104,7 @@ export function Toolbox({
       {/* no box of its own: the controls follow the tools on their row and go on from the next
           one's start, where a box beside the tools would stack them and leave a gap around these */}
       <div ref={slot} data-tool-controls className="contents *:shrink-0" />
+      <SelectionTools panelId={panelId} tools={tools} />
       {more ? (
         <PointMenu
           label={t("tools.more", "More Tools")}
@@ -179,5 +125,77 @@ export function Toolbox({
         />
       ) : null}
     </div>
+  );
+}
+
+/** A tool as it stands in a row: its button, or the field of its value. `done` hears that it was
+ * used. */
+export function ToolItem({
+  tool,
+  apart,
+  done,
+}: {
+  tool: EditorTool;
+  apart?: boolean;
+  done?(tool: EditorTool): void;
+}) {
+  const t = useT();
+  const title = titleOfTool(tool, t);
+  const { value } = tool;
+  if (value)
+    return (
+      <span data-fit={tool.id} className={cn("flex shrink-0 items-center", apart && "ms-2")}>
+        {value.type === "choice" ? (
+          <NativeSelect
+            aria-label={title}
+            title={title}
+            className="h-7 w-auto max-w-36 py-0 text-sm"
+            value={value.is}
+            disabled={tool.enabled === false}
+            onChange={(e) => {
+              value.set(e.target.value);
+              done?.(tool);
+            }}
+          >
+            {value.choices.some((c) => c.id === value.is) ? null : <option value={value.is} />}
+            {value.choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : value.type === "number" ? (
+          <NumberValue title={title} value={value} enabled={tool.enabled !== false} />
+        ) : (
+          // `title` is what it is about: what it says is read by itself
+          <span role="status" className="px-1 text-xs text-muted-foreground" title={title}>
+            {value.is}
+          </span>
+        )}
+      </span>
+    );
+  return (
+    <ToolbarButton
+      data-fit={tool.id}
+      size={tool.icon ? "icon" : "sm"}
+      className={cn(
+        "h-7",
+        tool.icon && "w-7 text-muted-foreground",
+        apart && "ms-2",
+        "aria-pressed:bg-selected aria-pressed:text-primary",
+      )}
+      title={tool.key ? `${title} (${tool.key})` : title}
+      aria-label={title}
+      aria-pressed={tool.pressed}
+      disabled={tool.enabled === false}
+      // the editor keeps the focus, and with it the selection the tool acts on
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        tool.run?.();
+        done?.(tool);
+      }}
+    >
+      {tool.icon ? <Icon name={tool.icon} /> : title}
+    </ToolbarButton>
   );
 }

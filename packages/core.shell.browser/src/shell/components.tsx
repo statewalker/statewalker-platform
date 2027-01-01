@@ -17,6 +17,7 @@ import type {
   EditorTool,
   GoToPlace,
   InstanceContext,
+  SelectionPlace,
   WriteAnswer,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, FragmentScope, Icon } from "@statewalker/core.ui.view-shadcn";
@@ -42,6 +43,7 @@ import { usePanelId, useTabId } from "./panel.js";
 import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
 import { ResultView } from "./result-view.js";
+import { pageSelections } from "./selections.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -200,6 +202,8 @@ function domComponent(
           pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
           pageTools.publish(panel.current, host, tools),
+        selection: (place: SelectionPlace | undefined) =>
+          pageSelections.publish(panel.current, host, place),
         places: (go: GoToPlace | undefined) =>
           pagePlaces.publish(
             { panelId: panel.current, surfaceId: latest.current.surfaceId },
@@ -222,6 +226,8 @@ function domComponent(
       if (live.current?.update && madeFor.current === reading) return live.current.update(values);
       live.current?.dispose?.();
       madeFor.current = reading;
+      // one that only reads may tell of no selection
+      pageSelections.retire(host);
       const made = render(values, { ...instance, reading });
       live.current = made instanceof HTMLElement ? { element: made } : made;
       host.current?.replaceChildren(live.current.element);
@@ -233,6 +239,7 @@ function domComponent(
         pageOutlines.retire(host);
         pageTools.retire(host);
         pagePlaces.retire(host);
+        pageSelections.retire(host);
       },
       [],
     );

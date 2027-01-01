@@ -4,7 +4,7 @@
 
 import { undo } from "@codemirror/commands";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import type { EditorTool, GoToPlace, SelectionPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
@@ -287,4 +287,29 @@ test("for one who only reads: nothing to save or change, the rest of its tools t
   editor.setText("one two");
   expect(editor.view.state.doc.toString()).toBe("one two");
   editor.dispose();
+});
+
+test("an editor of paragraphs tells where the one with the cursor is; not one that only reads", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const told: SelectionPlace[] = [];
+  const start = (readOnly: boolean) =>
+    createCodeEditor(
+      parent,
+      "# One\n\ntwo\nthree\n\nfour",
+      languageOf("a.md"),
+      { onChange: () => undefined },
+      { readOnly, selection: (place) => told.push(place) },
+    );
+  const editor = start(false);
+  expect(told.at(-1)).toMatchObject({ kind: "text", within: editor.view.scrollDOM });
+  const blocks = vi.spyOn(editor.view, "lineBlockAt");
+  editor.view.dispatch({ selection: { anchor: "# One\n\ntwo\nth".length } });
+  told.at(-1)?.rect();
+  // from the start of "two" to the end of "three"
+  expect(blocks.mock.calls.slice(-2).map(([at]) => at)).toEqual([7, 16]);
+  editor.dispose();
+  told.length = 0;
+  start(true).dispose();
+  expect(told).toEqual([]);
 });

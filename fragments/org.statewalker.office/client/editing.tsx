@@ -448,6 +448,7 @@ export function useEditingTools(
       icon,
       group,
       menu,
+      ...(menu === "format" || id === "link" ? { atSelection: true } : {}),
       run: () => run(live.current),
       ...more,
     });
@@ -479,6 +480,7 @@ export function useEditingTools(
               label: t("edit.style"),
               group: "style",
               menu: "format",
+              atSelection: true,
               value: {
                 type: "choice",
                 is: styled,

@@ -70,6 +70,8 @@
   "page.outline.more": "Nur die ersten {count} Einträge werden angezeigt.",
   "page.tools.label": "Werkzeuge",
   "page.tools.more": "Weitere Werkzeuge",
+  "page.tools.ofParagraph": "Absatzwerkzeuge",
+  "page.tools.ofSelection": "Auswahlwerkzeuge",
   "page.tools.undo": "Rückgängig",
   "page.tools.cut": "Ausschneiden",
   "page.tools.copy": "Kopieren",

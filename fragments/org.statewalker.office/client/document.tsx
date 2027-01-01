@@ -11,7 +11,12 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import {
+  type DocumentPlace,
+  type EditorTool,
+  headingEntries,
+  type SelectionPlace,
+} from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
@@ -233,10 +238,12 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     () => [...editingTools, ...viewing, ...beside, ...saved],
     [editingTools, viewing, beside, saved],
   );
+  const selection = useParagraphPlace(editable ? scroller : null, nodes);
   useDocument(surfaceId, {
     outline,
     tools,
     goTo: state === "shown" && scroller ? goTo : undefined,
+    selection,
   });
   const live = useRef(editor);
   live.current = editor;
@@ -319,6 +326,64 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       </div>
     </Frame>
   );
+}
+
+/** Where the text of the page `paragraph` is on starts, the numbers of its lists and its tables
+ * included: what is before it is the margin. */
+function textStart(paragraph: Element): number {
+  const page = paragraph.closest(PAGE) ?? paragraph;
+  const lefts = [
+    paragraph,
+    ...page.querySelectorAll(`[${NODE}], [data-docx-numbering-label], table`),
+  ]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width)
+    .map((r) => r.left);
+  return Math.min(...lefts);
+}
+
+/** Where the paragraph with the cursor is, for its tools. */
+function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown) {
+  const [at, setAt] = useState<{ paragraph: Element; field: HTMLElement | null }>();
+  useEffect(() => {
+    if (!scroller) return setAt(undefined);
+    const moved = () => {
+      const { anchorNode: node } = document.getSelection() ?? {};
+      if (!node || !scroller.contains(node)) return;
+      const element = node instanceof Element ? node : node.parentElement;
+      const paragraph = element?.closest(`[${NODE}], [data-docx-paragraph-host]`);
+      const field = document.activeElement as HTMLElement | null;
+      if (paragraph)
+        setAt((was) =>
+          was?.paragraph === paragraph && was.field === field ? was : { paragraph, field },
+        );
+    };
+    document.addEventListener("selectionchange", moved);
+    return () => document.removeEventListener("selectionchange", moved);
+  }, [scroller]);
+  // told again as the document changes: the paragraph may be taller, or drawn anew
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  return useMemo<SelectionPlace | undefined>(() => {
+    if (!scroller || !at) return undefined;
+    const node = at.paragraph.getAttribute(NODE);
+    return {
+      kind: "text",
+      within: scroller,
+      rect() {
+        // the engine draws a paragraph anew as it changes
+        const drawn = at.paragraph.isConnected
+          ? at.paragraph
+          : node === null
+            ? null
+            : scroller.querySelector(`[${NODE}="${node}"]`);
+        if (!drawn) return undefined;
+        const { top, right, bottom } = drawn.getBoundingClientRect();
+        const left = textStart(drawn);
+        return new DOMRect(left, top, right - left, bottom - top);
+      },
+      focus: () => at.field?.focus(),
+    };
+  }, [scroller, at, nodes]);
 }
 
 /** What is shown beside the pages, when the document has some, as switches. */

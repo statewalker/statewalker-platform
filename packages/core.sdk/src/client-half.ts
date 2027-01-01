@@ -87,6 +87,9 @@ export interface InstanceContext extends ClientContext {
    * instance's view is the one worked in: buttons in the toolbox under the menu bar, entries in
    * the menu bar's menus. Optional: a page without a toolbox has none. */
   tools?(tools: readonly EditorTool[] | undefined): void;
+  /** Tells the page where the paragraph with the cursor, or the shape selected, is: again as it
+   * changes, and undefined without one. Optional: a page without a toolbox has none. */
+  selection?(place: SelectionPlace | undefined): void;
   /** Gives the page how to go to a place of the document this instance shows (`openFile` with a
    * `place`), once it can: the page goes to a place asked for before that. Undefined when it no
    * longer can. Optional: a page that opens no file at a place has none. */
@@ -183,8 +186,26 @@ export interface EditorTool {
   /** A value in place of a button. A choice is a submenu in its menu; a number and a text are in the
    * toolbox alone, which always has room for them. */
   value?: ToolValue;
+  /** It acts on the paragraph or the shape selected: it is also beside that (`SelectionPlace`). */
+  atSelection?: boolean;
   /** What it does; nothing for a tool with a value, which has its `set`. */
   run?(): void;
+}
+
+/** Where the selection of a document is on the screen, for the tools that act on it
+ * (`EditorTool.atSelection`). */
+export interface SelectionPlace {
+  /** "text": a paragraph. Nothing appears over its words: a handle stands before it, in the margin,
+   * and a click on it opens the tools, clear of the paragraph. "shape": a thing on a canvas, whose
+   * tools stand beside it while it is selected. */
+  kind: "text" | "shape";
+  /** The view's scrolling area: the tools stay within it. */
+  within: HTMLElement;
+  /** The paragraph or the shape, now, as `getBoundingClientRect` says it; undefined while it is not
+   * drawn. The handle needs about 20 px before it. */
+  rect(): DOMRect | undefined;
+  /** Takes the focus back, the selection as it was. */
+  focus(): void;
 }
 
 /** An entry of an outline: a heading, a declaration, a key, an element. */
