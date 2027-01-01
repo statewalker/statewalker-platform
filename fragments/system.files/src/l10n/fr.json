@@ -163,6 +163,7 @@
   "views.trash": "Corbeille",
   "error.not-in-trash": "Ce n’est plus dans la corbeille",
   "error.not-yours": "Vous ne pouvez pas modifier {name}",
+  "error.covered": "Un autre stockage est monté à l’emplacement de « {name} » : démontez-le d’abord",
   "error.taken": "Un autre « {name} » s’y trouve maintenant : renommez-le d’abord",
   "error.not-restored": "{name} n’a pas été restauré",
   "delete.trash": "Cela reste 30 jours dans la corbeille et peut en revenir.",
