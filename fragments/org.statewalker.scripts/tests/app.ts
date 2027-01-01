@@ -31,6 +31,21 @@ export const KeptCommits = declare(TESTS).command("kept-commits", {
   input: {},
   output: s.object({ commits: s.array(s.string()) }),
 });
+/** The data that a script makes, as another fragment gets it. */
+export const ReadMade = declare(TESTS).command("read-made", {
+  title: "Read Made Data",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: s.string() },
+  output: s.object({
+    text: s.optional(s.string()),
+    at: s.optional(s.number()),
+    old: s.optional(s.boolean()),
+    failed: s.optional(s.string()),
+    refused: s.optional(s.string()),
+    none: s.optional(s.boolean()),
+  }),
+});
 /** What the project's page answers a visitor with no account who comes from `from`. */
 export const Visit = declare(TESTS).command("visit", {
   title: "Visit",
@@ -46,6 +61,13 @@ export const Visit = declare(TESTS).command("visit", {
 const probe = defineFragment({
   id: TESTS,
   contributes: [
+    command(ReadMade, async (ctx, { uri }) => {
+      const its = await ctx.get(api.MadeData).read(ctx, uri);
+      if (!its) return { none: true };
+      if ("refused" in its) return its;
+      const { bytes, ...told } = its;
+      return { ...told, text: new TextDecoder().decode(bytes) };
+    }),
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
       return { commits: versions.map((v) => v.commit ?? "") };

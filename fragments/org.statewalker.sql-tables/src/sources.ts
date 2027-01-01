@@ -4,9 +4,10 @@
 // tab and cells.
 
 import { Access, type Ctx, childUri, plainUri } from "@statewalker/core.sdk";
+import { MadeData } from "@statewalker/fragment.scripts/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { MAX_TABLES } from "./api.js";
-import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
+import { DATABASE, isDatabase, isDataFile, isQuery, madeName, nameIn } from "./engine/kinds.js";
 import type { Wanted } from "./engine/sheets.js";
 import { Refused } from "./refused.js";
 
@@ -54,10 +55,15 @@ export function parsed(text: string): Entries | string {
   return all;
 }
 
+export { Refused };
+
 /** A file whose tables are asked. */
 export interface Source {
   uri: string;
+  /** The data file's: of a script, the one it makes. */
   name: string;
+  /** For a script whose data it is: its project's folder, and its file there. */
+  made?: { project: string; file: string };
   /** The tables wanted of it; every one when absent. */
   tables?: Wanted[];
 }
@@ -91,7 +97,8 @@ export function mayRead(ctx: Ctx, user?: string): May {
   };
 }
 
-const grouped = (tables: Entries): Source[] => {
+/** The files of a database's tables, each with those that are of it. */
+export const grouped = (tables: Entries): Source[] => {
   const files = new Map<string, Source>();
   for (const [name, { file, tab, cells }] of Object.entries(tables)) {
     const uri = uriOf(file);
@@ -118,8 +125,33 @@ export async function entriesAt(ctx: Ctx, uri: string): Promise<Entries> {
   return tables;
 }
 
+/** `source`, of a script that makes data where it is one. */
+export async function sourceOf(ctx: Pick<Ctx, "workspace">, source: Source): Promise<Source> {
+  const name = madeName(source.name);
+  if (!name || !ctx.workspace.registry.has(MadeData.id)) return source;
+  const its = await ctx.workspace.requireFor(MadeData, undefined).script(source.uri);
+  return its ? { ...source, name, made: { project: its.project, file: its.file } } : source;
+}
+
+/** Whether the caller may have the data of `source`, a script's: an agent held to a part of its project
+ * may not. */
+export const mayHave = (ctx: Ctx, { made }: Source) =>
+  !!made && ctx.get(MadeData).open(ctx, made.project);
+
+/** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
+export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
+  const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
+  const name = nameIn(other);
+  return (
+    other.slice(0, other.lastIndexOf("/") + 1) === folder &&
+    !name.startsWith(".") &&
+    // data files count where there is no database
+    (isDatabase(name) || (!database && isDataFile(madeName(name) ?? name)))
+  );
+}
+
 /** The database that a query in the folder of `uri` asks: the first one there, by name, else the
- * folder's data files, JSON's aside, which are most often something else. */
+ * folder's data files (`isDataFile`). */
 async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
   const { files, path } = ctx.workspace.resource(uri).require(FileContent);
   const names: string[] = [];
@@ -132,10 +164,16 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     .filter((f) => may(f.uri));
   const database = its.find((f) => isDatabase(f.name));
   if (database) return sourcesOf(ctx, [database.uri], may);
-  const kinds = ["csv", "parquet", "xlsx", "arrow"];
-  const data = its.filter(
-    (f) => kinds.includes(kindOf(f.name) ?? "") || /\.(ndjson|jsonl)$/i.test(f.name),
-  );
+  // a script's data, unless the file is there
+  const made = its.filter((f) => {
+    const name = madeName(f.name);
+    return name && isDataFile(name) && !names.includes(name);
+  });
+  const scripts = await Promise.all(made.map((f) => sourceOf(ctx, f)));
+  const data = [
+    ...its.filter((f) => isDataFile(f.name)),
+    ...scripts.filter((s) => mayHave(ctx, s)),
+  ];
   return { sources: data.slice(0, MAX_TABLES) };
 }
 
@@ -158,6 +196,8 @@ export async function sourcesOf(ctx: Ctx, uris: readonly string[], may: May): Pr
       add(await besides(ctx, uri, may));
     } else add({ sources: [{ uri, name }] });
   }
+  // (those of a folder are known already)
+  all.sources = await Promise.all(all.sources.map((s) => (s.made ? s : sourceOf(ctx, s))));
   return all;
 }
 

@@ -3,8 +3,6 @@
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the notebooks' own expressions
 import { withServer } from "@statewalker/core.sdk";
-import notebooksRuntime from "@statewalker/fragment.build-notebooks";
-import { server as notebooksServer } from "@statewalker/fragment.build-notebooks/server";
 import { Delete, ListFiles } from "@statewalker/system.files/api";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { AddPage, BuildSite, ListSites } from "../src/api.js";
@@ -14,7 +12,14 @@ import { hashOf } from "../src/words.js";
 import { CONTENTS, ROOT, SITE, SOURCES, setup, until } from "./app.js";
 import { model, reset } from "./model.js";
 
-const notebooks = withServer(notebooksRuntime, notebooksServer);
+// By its path as the test runs: as a dependency it would close a circle (src/notebooks.ts), and the
+// build would write its types beside its sources.
+const ofNotebooks = (file: string) =>
+  import(new URL(`../../org.statewalker.build-notebooks/src/${file}`, import.meta.url).href);
+const notebooks: ReturnType<typeof withServer> = withServer(
+  (await ofNotebooks("index.ts")).default,
+  (await ofNotebooks("server.ts")).server,
+);
 const MANIFEST = "about/.project/manifest.json";
 // pages name their packages at the CDN: no build asks the network
 const AT_CDN = JSON.stringify({

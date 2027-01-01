@@ -105,6 +105,44 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   });
   same("months, and what was spent", rows, [[12, 13030]]);
 
+  console.log("\nA page made of queries, read with no page open: the budget of one work");
+  const { content } = await run("org.statewalker.sql-pages/read", {
+    file: `${NOTES}/documents/budget.sql`,
+    choices: { item: "Roof" },
+  });
+  same(
+    "its parts",
+    content.map((b: Json) => b.type),
+    ["title", "choice", "number", "number", "number", "chart", "table", "link"],
+  );
+  same(
+    "planned, spent and left",
+    content.flatMap((b: Json) => b.numbers?.map((n: Json) => n.value) ?? []),
+    [12600, 3780, 8820],
+  );
+
+  console.log("\nA site of notebooks that ask the same tables");
+  const figures = `${NOTES}/figures`;
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${figures}/${path}`, text });
+  // no packages in it: nothing is fetched here
+  const builders = [{ id: "org.statewalker.build-notebooks", packages: "cdn" }];
+  await write(".project/manifest.json", JSON.stringify({ name: "figures", builders }));
+  await write("days.csv", "day,sold\n1,20\n2,22\n");
+  await write(
+    "index.md",
+    "# Sold\n\n```sql save\nselect sum(sold) from days\n```\n\n```sql\nfrom days\n```\n",
+  );
+  const { builds: made } = await run("org.statewalker.build/build", { project: "figures" });
+  same("its build has no problem", [made[0]?.state, made[0]?.problems ?? 0], ["ok", 0]);
+  const out = `${figures}/build`;
+  const { text: cells } = await run("system.files/read", { uri: `${out}/index.html.js` });
+  const answer = /saved\("\.\/([^"]+)"/.exec(cells)?.[1];
+  const { text: saved } = await run("system.files/read", { uri: `${out}/${answer}` });
+  same("an answer saved in it", JSON.parse(saved).rows, [[42]]);
+  const engine = await run("system.files/stat", { uri: `${out}/_sql/duckdb.wasm.gzip` });
+  same("and the engine, for what a page asks", engine.exists, true);
+
   console.log("\nA folder kept the same on another storage");
   await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
   await run("org.statewalker.folder-sync/pair", {

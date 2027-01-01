@@ -78,7 +78,6 @@
     "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
-    "@statewalker/fragment.build-notebooks": "workspace:^",
     "@statewalker/fragment.charts": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",

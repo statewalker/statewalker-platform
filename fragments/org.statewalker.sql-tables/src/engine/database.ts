@@ -3,6 +3,7 @@
 // Object. A query runs in parts of a tenth of a second, and between two of them it can be stopped and
 // the host does its other work.
 
+import { statementsOf } from "../statements.js";
 import { arrowStream, type Room } from "./arrow.js";
 import { type Kind, kindOf } from "./kinds.js";
 import type { DuckDbParts } from "./parts.js";
@@ -80,6 +81,11 @@ export interface Limits {
   stopped?: () => boolean;
 }
 
+/** A value given to a query, which the engine binds: it is never a part of the SQL. */
+export type Param = string | number | boolean | null | Date;
+/** Values by the names a query uses: { room: "Kitchen" } for `$room`. */
+export type Params = Readonly<Record<string, Param>>;
+
 interface Bindings {
   instantiateWasm: unknown;
   instantiate(progress: () => void): Promise<unknown>;
@@ -90,6 +96,7 @@ interface Bindings {
   startPendingQuery(connection: number, sql: string, stream: boolean): Uint8Array | null;
   createPrepared(connection: number, sql: string): number;
   closePrepared(connection: number, statement: number): void;
+  runPrepared(connection: number, statement: number, values: unknown[]): Uint8Array;
   pollPendingQuery(connection: number): Uint8Array | null;
   insertArrowFromIPCStream(
     connection: number,
@@ -438,8 +445,57 @@ export class Database {
   }
 
   /** Runs one statement, which reads and changes no table, and answers its first rows. */
-  query(sql: string, limits: Limits): Promise<Answer> {
-    return this.#reading(sql, () => this.#run(sql, limits));
+  async query(sql: string, limits: Limits, params?: Params): Promise<Answer> {
+    if (!params) return this.#reading(sql, () => this.#run(sql, limits));
+    try {
+      return await this.#reading(sql, () => this.#bound(sql, limits, params));
+    } finally {
+      // there is none when the query was refused before
+      if (!this.#broken)
+        await this.#run("deallocate asked", { rows: 1, time: LOADING }).catch(() => {});
+    }
+  }
+
+  /** Runs `sql` with values for what it leaves open. Each is bound to a variable of DuckDB, and the
+   * statement is executed with those: what runs in parts takes its values no other way. */
+  async #bound(sql: string, limits: Limits, params: Params): Promise<Answer> {
+    const given = new Map(
+      Object.entries(params).map(([name, value]) => [name.toLowerCase(), value]),
+    );
+    const names = statementsOf(sql)[0]?.names ?? [];
+    const values = names.flatMap((name, i) => {
+      const value = given.get(name.toLowerCase());
+      if (value === undefined) return []; // DuckDB says that it has no value
+      this.#set(`asked_${i}`, value);
+      // quoted, as it may be a word of SQL: $from, $to
+      return [`${quoted(name)} := getvariable('asked_${i}')`];
+    });
+    await this.#run(`prepare asked as ${sql}`, limits);
+    return this.#run(`execute asked${values.length ? `(${values.join(", ")})` : ""}`, limits);
+  }
+
+  /** Gives a variable of DuckDB a value, which is bound. */
+  #set(variable: string, value: Param) {
+    const [bound, type] =
+      value instanceof Date
+        ? [value.toISOString().slice(0, -1), "timestamp"]
+        : // a whole number as one: 2026, not 2026.0, where it is made a text
+          Number.isSafeInteger(value)
+          ? [value, "bigint"]
+          : [value, undefined];
+    try {
+      const statement = this.#db.createPrepared(
+        this.#connection,
+        `set variable ${variable} = $1${type ? `::${type}` : ""}`,
+      );
+      try {
+        this.#db.runPrepared(this.#connection, statement, [bound]);
+      } finally {
+        this.#db.closePrepared(this.#connection, statement);
+      }
+    } catch (e) {
+      throw this.#problem(e);
+    }
   }
 
   /** All rows of one statement as a file, of at most `size` bytes. A larger one is refused, and the

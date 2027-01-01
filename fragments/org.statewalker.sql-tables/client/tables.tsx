@@ -11,7 +11,7 @@ import {
   Input,
 } from "@statewalker/core.ui.view-shadcn";
 import { useId, useRef, useState } from "react";
-import type { TableInfo } from "../src/api.js";
+import { NOT_MADE, type TableInfo } from "../src/api.js";
 import { nameIn } from "../src/engine/kinds.js";
 import type { Say } from "./say.js";
 
@@ -21,6 +21,8 @@ export const firstRows = (name: string) => `select * from ${quoted(name)} limit 
 
 function problemOf(t: TableInfo, say: Say): string | undefined {
   const file = t.file ? nameIn(t.file) : "";
+  if (t.problem?.startsWith(NOT_MADE))
+    return say("tables.made.none", { reason: t.problem.slice(NOT_MADE.length) });
   if (t.problem === "empty") return say("tables.empty");
   if (t.problem === "gone") return say("tables.gone");
   if (t.problem === "not-found") return say("tables.missing", { file });
@@ -34,6 +36,10 @@ interface Acts {
   onRange?: ((table: TableInfo, range: string) => void) | undefined;
   onRename?: ((name: string, to: string) => void) | undefined;
   onRemove?: ((name: string) => void) | undefined;
+  /** Runs the script that makes the data of the file at `uri`; absent for who may not. */
+  onMake?: ((uri: string) => void) | undefined;
+  /** The scripts that run for it. */
+  making: ReadonlySet<string>;
 }
 
 export function Tables(p: Acts & { tables: readonly TableInfo[]; say: Say; files: boolean }) {
@@ -162,7 +168,41 @@ function Name({ name, say, onDone }: { name: string; say: Say; onDone(to?: strin
   );
 }
 
-function Details({ t, say, files, onRange }: { t: TableInfo; say: Say; files: boolean } & Acts) {
+/** When a script made the table's data, or why it did not, and the button that has it made again. */
+function MadeBy({ t, say, onMake, making }: { t: TableInfo; say: Say } & Acts) {
+  const { file = "", made } = t;
+  if (!made && !t.problem?.startsWith(NOT_MADE)) return null;
+  const now = making.has(file);
+  return (
+    <>
+      {made ? (
+        <p className="ps-5 text-muted-foreground">
+          {say("tables.made", { time: new Date(made.at).toLocaleString() })}
+        </p>
+      ) : null}
+      {made?.failed ? (
+        <p className="whitespace-pre-wrap ps-5 text-destructive">
+          {say("tables.made.failed", { reason: made.failed })}
+        </p>
+      ) : null}
+      {onMake ? (
+        <Button
+          size="xs"
+          variant="outline"
+          className="my-1 ms-5"
+          disabled={now}
+          onClick={() => onMake(file)}
+        >
+          <Icon name="refresh-cw" plain />
+          {say(now ? "tables.made.making" : "tables.made.again")}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function Details(p: { t: TableInfo; say: Say; files: boolean } & Acts) {
+  const { t, say, files, onRange } = p;
   // one table is open at a time, so one field of cells
   const id = useId();
   const problem = problemOf(t, say);
@@ -173,7 +213,8 @@ function Details({ t, say, files, onRange }: { t: TableInfo; say: Say; files: bo
           {[nameIn(t.file), t.sheet !== t.name && t.sheet].filter(Boolean).join(" · ")}
         </p>
       ) : null}
-      {problem ? <p className="text-muted-foreground">{problem}</p> : null}
+      {problem ? <p className="whitespace-pre-wrap text-muted-foreground">{problem}</p> : null}
+      <MadeBy {...p} />
       {t.asText ? (
         <p className="text-muted-foreground">
           {say("tables.astext", { columns: t.asText.join(", ") })}

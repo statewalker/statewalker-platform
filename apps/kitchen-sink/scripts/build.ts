@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { appBuilder, type BuildOptions } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
+import { shipSite } from "../../../fragments/org.statewalker.sql-tables/scripts/site.ts";
 import { catalog } from "../catalog.ts";
 import pkg from "../package.json" with { type: "json" };
 import { catalog as applications } from "./applications.ts";
@@ -61,7 +62,15 @@ const build = {
 };
 const builder = appBuilder(build);
 
-export const { buildWeb, catalogFragments } = builder;
+export const { catalogFragments } = builder;
+
+let shipping: Promise<void> | undefined;
+/** What the sites of notebooks ask in SQL with, among the files the application ships
+ * (org.statewalker.sql-tables): shipped/org.statewalker.sql-tables/. */
+const ship = () => {
+  shipping ??= shipSite(root);
+  return shipping;
+};
 
 /** TypeScript's libraries as one module of the Worker, which has no folder to read them from
  * (src/hosts/entry-workerd.ts): workerd/typescript-libs.json. */
@@ -75,11 +84,17 @@ function writeTypeScriptLibs(root: string) {
   );
 }
 
-export const buildWorkerd = (options?: BuildOptions) => {
+export const buildWeb = async (...options: Parameters<typeof builder.buildWeb>) => {
+  await ship();
+  return builder.buildWeb(...options);
+};
+export const buildWorkerd = async (options?: BuildOptions) => {
+  await ship();
   writeTypeScriptLibs(root);
   return builder.buildWorkerd(options);
 };
-export const buildCloudflare = (prefix: string, options?: BuildOptions) => {
+export const buildCloudflare = async (prefix: string, options?: BuildOptions) => {
+  await ship();
   writeTypeScriptLibs(root);
   return builder.buildCloudflare(prefix, options);
 };
@@ -95,6 +110,7 @@ export const app: HostApp = {
   // the runtime in this process (the node host, `serve node`): S3, and TypeScript's libraries from
   // the package, and DuckDB; esbuild-wasm runs as it is on Node
   backends: async () => {
+    await ship();
     await import("../src/hosts/backends.ts");
     const { useTypeScriptLibs } = await import("@statewalker/fragment.typescript/libs");
     const { nodeLibs } = await import("@statewalker/fragment.typescript/node");

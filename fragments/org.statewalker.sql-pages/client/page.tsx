@@ -1,0 +1,218 @@
+// A `.sql` file as a page. Its files are open in the page's own engine, and its queries run there, as
+// its member may read them. What is chosen is the view's state; a choice runs the queries that use it
+// again, the others keep their answers.
+
+import { useModel, useViewState } from "@statewalker/core.shell.browser";
+import { Alert, AlertDescription, Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
+import { OpenSql } from "@statewalker/fragment.sql-tables/api";
+import {
+  EngineProblem,
+  OpenFiles,
+  PAGE_BYTES,
+  type PageEngine,
+  readFile,
+  run as runCommand,
+} from "@statewalker/fragment.sql-tables/page-engine";
+import type { Source } from "@statewalker/fragment.sql-tables/sources";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Block, MAX_ROWS } from "../src/api.js";
+import { type Ask, QueryFailed, remembered, runPage } from "../src/page.js";
+import { type Say, sayer, type TextKey } from "../src/texts.js";
+import { Blocks } from "./blocks.js";
+
+interface Model {
+  uri?: string;
+  sources?: Source[];
+  rev?: number;
+  problem?: string;
+  labels?: Partial<Record<TextKey, string>>;
+}
+
+export default function SqlPage(props: ComponentProps) {
+  const { client, surfaceId } = props;
+  const { uri = "", sources, rev, problem: wrong, labels } = useModel(client, surfaceId) as Model;
+  const say = sayer(labels);
+  const sayRef = useRef(say);
+  sayRef.current = say;
+  const [chosen, setChosen] = useViewState<Record<string, string>>(surfaceId, "chosen", {});
+  const chosenRef = useRef(chosen);
+  const [files] = useState(() => new OpenFiles());
+  const [blocks, setBlocks] = useState<readonly Block[]>();
+  const [busy, setBusy] = useState<"reading" | "running" | "">("reading");
+  const [failed, setFailed] = useState("");
+  const [tries, setTries] = useState(0);
+  /** The page as it is asked now: its text, and the engine with the answers it gave. */
+  const page = useRef<{ text: string; engine: PageEngine; ask: Ask } | undefined>(undefined);
+  const turns = useRef(0);
+  const running = useRef(false);
+
+  /** Runs the page's queries; what is there stays until all of them have answered. */
+  const run = useCallback(async (first: boolean) => {
+    const at = page.current;
+    if (!at) return;
+    const turn = ++turns.current;
+    const live = () => turn === turns.current;
+    running.current = true;
+    setBusy("running");
+    setFailed("");
+    try {
+      const shown = await runPage(at.text, {
+        say: sayRef.current,
+        chosen: chosenRef.current,
+        ask: (sql, values) => {
+          // asked for a page that is not wanted any more, it would end the queries of the next one
+          if (!live()) throw new EngineProblem("stopped", "");
+          return at.ask(sql, values);
+        },
+        ...(first && { shows: (some) => live() && setBlocks([...some]) }),
+      });
+      if (live()) setBlocks(shown);
+    } catch (e) {
+      if (live()) setFailed(why(e as Error, sayRef.current));
+    } finally {
+      if (live()) {
+        running.current = false;
+        setBusy("");
+      }
+    }
+  }, []);
+
+  // the page and its files, read again when one of them changes
+  const wanted = JSON.stringify(sources ?? null);
+  const reading = useRef(0);
+  // `rev` says that a file changed
+  useEffect(() => {
+    if (!uri || wanted === "null") return;
+    const turn = ++reading.current;
+    const live = () => turn === reading.current;
+    (async () => {
+      if (wrong) throw new Error(wrong);
+      const bytes = await readFile(uri).catch(() => undefined);
+      if (!live()) return;
+      if (!bytes) throw new EngineProblem("unread", "");
+      const text = new TextDecoder().decode(bytes);
+      const opened = await files.read(JSON.parse(wanted) as Source[], {
+        tries,
+        reads: () => setBusy("reading"),
+        // what the last engine was asked is asked of the new one, once it has the files
+        replaced: () => {
+          turns.current++;
+          running.current = false;
+          page.current = undefined;
+          setFailed("");
+        },
+      });
+      const engine = files.engine;
+      if (!live() || !opened || !engine) return;
+      // an engine opened for a change that another overtook has not been asked yet
+      const same = page.current?.engine === engine ? page.current : undefined;
+      if (same?.text === text) return setBusy(running.current ? "running" : "");
+      const ask: Ask = (sql, values) =>
+        engine.query(sql, MAX_ROWS, values).catch((e: EngineProblem) => {
+          // the engine's own end is the page's; what is wrong with a query is shown in its place
+          if (e.code === "sql") throw new QueryFailed(e.message);
+          throw e.code === "memory" ? new QueryFailed(sayRef.current("view.memory")) : e;
+        });
+      page.current = { text, engine, ask: same ? same.ask : remembered(ask) };
+      await run(true);
+    })().catch((e: Error) => {
+      if (!live()) return;
+      turns.current++;
+      running.current = false;
+      files.close();
+      page.current = undefined;
+      setBlocks(undefined);
+      setBusy("");
+      setFailed(why(e, sayRef.current));
+    });
+  }, [uri, rev, wanted, wrong, tries, files, run]);
+  useEffect(
+    () => () => {
+      reading.current++;
+      turns.current++;
+      files.close();
+    },
+    [files],
+  );
+
+  const choose = (name: string, value: string) => {
+    chosenRef.current = { ...chosenRef.current, [name]: value };
+    setChosen(chosenRef.current);
+    void run(false);
+  };
+
+  return (
+    <div className="sw-fill sw-flush @container flex min-w-0 flex-col overflow-hidden bg-background">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-2 text-xs">
+        <span role="status" className="min-w-0 flex-1 truncate text-muted-foreground">
+          {busy ? say(busy === "reading" ? "view.reading" : "view.running") : null}
+        </span>
+        {busy === "running" ? (
+          <Button size="xs" variant="outline" onClick={() => void files.engine?.stop()}>
+            <Icon name="square" plain />
+            {say("view.stop")}
+          </Button>
+        ) : null}
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => void runCommand(OpenSql, { file: uri }).catch(() => {})}
+        >
+          <Icon name="database" plain />
+          {say("view.edit")}
+        </Button>
+      </div>
+      {failed ? (
+        <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+          <AlertDescription className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">{failed}</span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => (page.current ? void run(true) : setTries(tries + 1))}
+            >
+              {say("view.again")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div
+          className={cn(
+            "mx-auto flex max-w-5xl flex-col gap-5 p-4 @3xl:p-8",
+            busy === "running" && blocks?.length && "opacity-70",
+          )}
+          aria-busy={!!busy}
+        >
+          {blocks?.length ? (
+            <Blocks {...props} uri={uri} blocks={blocks} say={say} choose={choose} />
+          ) : blocks && !busy && !failed ? (
+            <p className="text-sm text-muted-foreground">{say("view.empty")}</p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Why the page is not shown, in the member's words where they are ours. */
+function why(e: Error, say: Say): string {
+  if (!(e instanceof EngineProblem)) return e.message;
+  switch (e.code) {
+    case "no-files":
+      return say("view.nofiles");
+    case "too-large":
+      return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
+    case "unread":
+      return say("view.unread");
+    case "stopped":
+      return say("view.stopped");
+    case "memory": // the files themselves
+      return say("view.memory");
+    case "engine":
+      return say("view.noengine", { reason: e.message });
+    default:
+      return e.message;
+  }
+}
