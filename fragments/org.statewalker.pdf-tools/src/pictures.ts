@@ -75,13 +75,16 @@ export class Album {
 
 function pngSize(bytes: Uint8Array): { width: number; height: number } | undefined {
   const at = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 33 || at.getUint32(0) !== 0x89504e47 || at.getUint32(4) !== 0x0d0a1a0a)
-    return undefined;
+  // the mark of a PNG, then its first part, of 13 bytes: "IHDR"
+  const starts = [0x89504e47, 0x0d0a1a0a, 13, 0x49484452];
+  if (bytes.length < 33 || starts.some((each, i) => at.getUint32(i * 4) !== each)) return undefined;
   return { width: at.getUint32(16), height: at.getUint32(20) };
 }
 
 /** What a PNG's pixels are made of. Its other parts (texts, a colour profile) may be packed too. */
-const PARTS = ["IHDR", "PLTE", "tRNS", "IDAT", "IEND"];
+const PARTS = ["PLTE", "tRNS", "IDAT", "IEND"];
+/** So much more than its size says may be in one. */
+const SLACK = 65_536;
 /** How many colours a pixel has, for each kind of PNG. */
 const COLOURS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 /** The seven passes of one that is drawn finer and finer: where each starts, and its steps. */
@@ -99,9 +102,10 @@ const PASSES = [
  * library has no limit of its own, and a small file can hold a very large one. */
 async function plainPng(bytes: Uint8Array): Promise<Uint8Array> {
   const at = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const parts = [bytes.subarray(0, 8)];
+  // with its first part, its size: the library would go by a second one
+  const parts = [bytes.subarray(0, 33)];
   const data: Uint8Array[] = [];
-  for (let i = 8; i + 12 <= bytes.length; ) {
+  for (let i = 33; i + 12 <= bytes.length; ) {
     const length = at.getUint32(i);
     const kind = String.fromCharCode(...bytes.subarray(i + 4, i + 8));
     const end = i + 12 + length;
@@ -121,19 +125,35 @@ async function plainPng(bytes: Uint8Array): Promise<Uint8Array> {
         return all + row(Math.max(0, w)) * Math.max(0, h);
       }, 0)
     : row(width) * height;
-  const packed = new Blob(data as BlobPart[]).stream();
-  const reader = packed.pipeThrough(new DecompressionStream("deflate")).getReader();
+  // some programs write a little more
+  left += SLACK;
+  const reader = inPieces(data).pipeThrough(new DecompressionStream("deflate")).getReader();
   try {
     for (let next = await reader.read(); !next.done; next = await reader.read()) {
       left -= next.value.length;
       if (left < 0) break;
     }
   } catch {
-    throw new Refused("bad-picture");
+    // whether it can be read all the same is for the library to say: up to here it is not too much
   }
   if (left < 0) {
     await reader.cancel().catch(() => undefined);
     throw new Refused("bad-picture");
   }
   return new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
+}
+
+/** In pieces so small that what each unpacks to is small too: it is lost when the next is damaged. */
+function inPieces(data: readonly Uint8Array[]): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const all = (function* () {
+    for (const each of data)
+      for (let i = 0; i < each.length; i += 4096) yield each.slice(i, i + 4096);
+  })();
+  return new ReadableStream({
+    pull(to) {
+      const next = all.next();
+      if (next.done) to.close();
+      else to.enqueue(next.value);
+    },
+  });
 }

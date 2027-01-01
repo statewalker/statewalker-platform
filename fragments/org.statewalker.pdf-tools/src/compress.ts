@@ -88,7 +88,7 @@ const is = (context: PDFContext, dict: PDFDict, key: string, value: string) =>
 
 /** All that the document leads to. What a program keeps for itself, and small pictures of the pages,
  * are taken out on the way. */
-function reach({ context, catalog, pages }: Source) {
+export function reach({ context, catalog, pages }: Source) {
   const found = new Set<PDFRef>();
   const all: (PDFDict | PDFRawStream)[] = [];
   for (const { dict } of pages) dict.delete(name("Thumb"));

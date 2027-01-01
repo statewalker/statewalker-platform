@@ -1,11 +1,23 @@
 // The commands on pictures, with the Workers they load: a PDF made smaller, pictures made a PDF, pages
 // drawn (on Node, which reads what the application ships from a folder).
 
-import { PDFDocument, type PDFObject, PDFRawStream, PDFString, rgb } from "@cantoo/pdf-lib";
+import {
+  PDFDocument,
+  type PDFObject,
+  type PDFPage,
+  PDFRawStream,
+  type PDFRef,
+  PDFString,
+  rgb,
+} from "@cantoo/pdf-lib";
 import { decode, encode } from "fast-png";
 import { expect, test } from "vitest";
+import { reach } from "../src/compress.js";
 import { jpegInfo } from "../src/jpeg.js";
+import { LIMITS } from "../src/limits.js";
 import { scaled, unfiltered } from "../src/pixels.js";
+import { shown } from "../src/shown.js";
+import { Source } from "../src/source.js";
 import { AT, application, IN_WORKERD } from "./application.js";
 import { name, pdf, seen } from "./pdfs.js";
 
@@ -82,6 +94,54 @@ test("compressed: fewer pixels, the text, the links and what is not surely kept 
     "can't be made smaller",
   );
 }, 60_000);
+
+test("the size a picture is shown at: read across cuts, or not relied on", async () => {
+  const size = async (
+    contents: string[],
+    more: (d: PDFDocument, page: PDFPage, form: PDFRef) => void = () => undefined,
+  ) => {
+    const bytes = await pdf("Text", 1, (d, [page]) => {
+      const { context } = d;
+      const its = { Type: "XObject", Subtype: "Image", Width: 800, Height: 400 };
+      const X = context.register(context.stream("", its));
+      const form = context.register(
+        context.stream("800 0 0 400 0 0 cm /X Do", {
+          Type: "XObject",
+          Subtype: "Form",
+          BBox: [0, 0, 800, 400],
+          Resources: { XObject: { X } },
+        }),
+      );
+      if (!page) return;
+      page.node.set(
+        name("Resources"),
+        context.obj({
+          Font: {},
+          XObject: contents.join().includes("/F Do") ? { X, F: form } : { X },
+        }),
+      );
+      const parts = contents.map((each) => context.register(context.stream(each)));
+      page.node.set(name("Contents"), context.obj(parts));
+      more(d, page, form);
+    });
+    const source = await Source.open(bytes, LIMITS);
+    return [...shown(source, reach(source).all).values()][0];
+  };
+  const small = "q 50 0 0 25 0 0 cm /X Do Q ";
+  const large = " q 600 0 0 300 0 0 cm /X Do Q";
+  expect(await size([small])).toEqual({ width: 50, height: 25 });
+  expect(await size(["q 600 0 0 300 0 0", "cm /X Do Q"])).toEqual({ width: 600, height: 300 });
+  expect(await size([`${small}BI /F /AHx ID 00>EI${large}`])).toMatchObject({ width: 600 });
+  expect(await size([`${small}BI /W 1 ID \x01EI${large}`])).toBeUndefined();
+  expect(await size([`${small}(never ends${large}`])).toBeUndefined();
+  const tenth = "q 0.1 0 0 0.1 0 0 cm /F Do Q";
+  expect(await size([tenth])).toEqual({ width: 80, height: 40 });
+  // a note looks like what the page draws
+  const note = { Type: "Annot", Subtype: "Stamp", Rect: [0, 0, 600, 300] };
+  const noted = (d: PDFDocument, page: PDFPage, form: PDFRef) =>
+    page.node.set(name("Annots"), d.context.obj([{ ...note, AP: { N: form } }]));
+  expect(await size([tenth], noted)).toBeUndefined();
+});
 
 /** A JPEG, and the same with a turn in its EXIF block. */
 async function jpegs(turn: number, width = 200) {
@@ -160,6 +220,16 @@ test("a PNG that holds more than its size says is refused", async () => {
   const { run, write } = await application();
   const good = Buffer.from(photo(5, 5));
   const at = good.indexOf("IDAT") - 4;
+  // a second size, larger than the first, is not gone by; a little more than the size says is taken
+  const twice = Buffer.concat([good.subarray(0, 33), good.subarray(8)]);
+  twice.writeUInt32BE(20_000, 41);
+  await write("twice.png", twice);
+  expect(await run.picturesToPdf({ files: [`${AT}/twice.png`] })).toMatchObject({ pages: 1 });
+  const more = Buffer.from(good);
+  // its check sum is wrong
+  more.writeUInt32BE(1, at + 8 + good.readUInt32BE(at) - 4);
+  await write("more.png", more);
+  expect(await run.picturesToPdf({ files: [`${AT}/more.png`] })).toMatchObject({ pages: 1 });
   const packed = new Blob([new Uint8Array(30_000_000)]).stream();
   const zip = packed.pipeThrough(new CompressionStream("deflate"));
   const data = Buffer.from(await new Response(zip).arrayBuffer());

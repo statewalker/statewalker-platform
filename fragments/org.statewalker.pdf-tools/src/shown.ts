@@ -21,22 +21,27 @@ const STEPS = 2_000_000;
 const DEEP = 30;
 
 const TOKEN =
-  /%[^\r\n]*|\(|<<|>>|<[^>]*>|[[\]{}]|\/[^\0\t\n\f\r ()<>[\]{}/%]*|[^\0\t\n\f\r ()<>[\]{}/%]+/g;
+  /%[^\r\n]*|\(|<<|>>|<[^<>]*>|[[\]{}]|\/[^\0\t\n\f\r ()<>[\]{}/%]*|[^\0\t\n\f\r ()<>[\]{}/%]+/g;
 const TEXT = /\\[\s\S]|[()]/g;
-const END = /[\0\t\n\f\r ]EI(?=[\0\t\n\f\r ]|$)/g;
+const END = /[\s\S]EI(?=[\0\t\n\f\r ]|$)/g;
 
-/** The steps of a drawing that say where pictures go. */
-function stepsIn(text: string): Step[] {
+/** The steps of a drawing that say where pictures go; undefined when it can't be followed for sure. */
+function stepsIn(text: string): Step[] | undefined {
   const steps: Step[] = [];
   let operands: string[] = [];
   TOKEN.lastIndex = 0;
   for (let found = TOKEN.exec(text); found; found = TOKEN.exec(text)) {
     const [token] = found;
-    if (token === "(") TOKEN.lastIndex = after(text, TOKEN.lastIndex);
-    else if (token === "ID") {
+    if (token === "(") {
+      const end = after(text, TOKEN.lastIndex);
+      if (!end) return undefined;
+      TOKEN.lastIndex = end;
+    } else if (token === "ID") {
       // a small picture within the drawing
       END.lastIndex = TOKEN.lastIndex;
-      if (!END.exec(text)) break;
+      const end = END.exec(text);
+      // without a space before it, it may be a part of the picture
+      if (!end || !/[\0\t\n\f\r >]/.test(end[0].charAt(0))) return undefined;
       TOKEN.lastIndex = END.lastIndex;
       operands = [];
     } else if (/^[/+\-.\d]/.test(token)) {
@@ -54,15 +59,15 @@ function stepsIn(text: string): Step[] {
   }
   return steps;
 }
-/** Where a text that began before `at` ends. */
-function after(text: string, at: number): number {
+/** Where a text that began before `at` ends, if it does. */
+function after(text: string, at: number): number | undefined {
   TEXT.lastIndex = at;
   let depth = 1;
   for (let found = TEXT.exec(text); found; found = TEXT.exec(text)) {
     if (found[0] === "(") depth++;
     else if (found[0] === ")" && !--depth) return TEXT.lastIndex;
   }
-  return text.length;
+  return undefined;
 }
 
 const within = ([a, b, c, d]: Turned, [e, f, g, h]: Turned): Turned => [
@@ -134,22 +139,30 @@ export function shown(
     const contents = source.context.lookup(dict.get(name("Contents")));
     const resources = source.dict(inherited.get(name("Resources")));
     const parts = contents instanceof PDFArray ? source.list(contents) : [contents];
-    const steps = parts.flatMap((part) => {
+    // they are one drawing, which may be cut anywhere
+    const texts = parts.map((part) => {
       const its = source.context.lookup(part);
-      if (!(its instanceof PDFRawStream)) return [];
-      const found = stepsOf(its);
-      if (!found && resources) unread.add(resources);
-      return found ?? [];
+      return its instanceof PDFRawStream ? source.unpacked(its) : "";
     });
+    const steps = texts.includes(undefined) ? undefined : stepsIn(texts.join("\n"));
+    if (!steps && resources) unread.add(resources);
     followed.add(dict);
     const unit = Number(source.context.lookup(dict.get(name("UserUnit")))?.toString() ?? 1) || 1;
-    follow(steps, resources, [unit, 0, 0, unit], 0);
+    follow(steps ?? [], resources, [unit, 0, 0, unit], 0);
     if (left < 0) return new Map();
   }
 
   const others = [...unread];
   for (const each of all) {
     const dict = each instanceof PDFDict ? each : each.dict;
+    // how a note looks (in each of its states), and a mask: a page may draw the same
+    const looks = source.dict(dict.get(name("AP")))?.values() ?? [];
+    const mask = source.dict(dict.get(name("SMask")))?.get(name("G"));
+    for (const look of [...looks, ...looks.flatMap((l) => source.dict(l)?.values() ?? []), mask]) {
+      const its = look && source.context.lookup(look);
+      const own = its instanceof PDFRawStream && source.dict(its.dict.get(name("Resources")));
+      if (own) others.push(own);
+    }
     if (followed.has(dict) || dict.has(name("Kids"))) continue;
     const resources = source.dict(dict.get(name("Resources")));
     if (resources) others.push(resources);
