@@ -89,7 +89,7 @@ export interface MenuPath {
 
 interface Given {
   title: string;
-  items: readonly (Placed & { command: string; title: string })[];
+  items: readonly { command: string; title: string; group?: string; order?: number }[];
   groups?: readonly MenuGroupModel[];
 }
 

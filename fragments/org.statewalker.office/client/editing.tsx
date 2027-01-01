@@ -61,6 +61,14 @@ interface Baseline extends Partial<Unedited> {
 const baselineOf = (bytes: Uint8Array): Baseline => ({ own: bytes, disk: bytes, told: {} });
 /** Edits of a closed document, by its URI, for as long as the page is open. */
 const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
+/** What works on a file with such edits (its versions) knows that there are some. */
+const leftUnsaved = new Map<string, () => void>();
+function dropDraft(uri: string): void {
+  drafts.delete(uri);
+  hold(uri, false);
+  leftUnsaved.get(uri)?.();
+  leftUnsaved.delete(uri);
+}
 
 /** How long a document closed with edits may take to be drawn again before its person is told. */
 const REDRAWN_MS = 2000;
@@ -226,8 +234,7 @@ export function useEditing(
   const open = useCallback(
     (bytes: Uint8Array) => {
       if (!readOnly) {
-        drafts.delete(uri);
-        hold(uri, false);
+        dropDraft(uri);
         void draftStore.forget(uri);
       }
       openOnly(bytes);
@@ -258,6 +265,7 @@ export function useEditing(
     hold(uri, true);
     const left = editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited }));
     drafts.set(uri, left);
+    if (!leftUnsaved.has(uri)) leftUnsaved.set(uri, unsavedEdits.leave(uri));
     void draftStore.put(uri, async () => {
       // saved since, or given up
       if (!drafts.has(uri)) return undefined;
@@ -348,8 +356,7 @@ export function useEditing(
   const taken = draft.current && unsaved;
   useEffect(() => {
     if (!taken) return;
-    drafts.delete(uri);
-    hold(uri, false);
+    dropDraft(uri);
   }, [taken, uri]);
 
   // the browser keeps the edits once nothing is typed for a while, and when the page goes out of sight
