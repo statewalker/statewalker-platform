@@ -366,7 +366,7 @@ const watermark = command(
         strength,
       });
     const worked = new Set(pictures.map(({ uri }) => uri));
-    const beside = (await filesBeside(first, PICTURES)).filter((uri) => !worked.has(uri));
+    const beside = (await filesBeside(ctx, first, PICTURES)).filter((uri) => !worked.has(uri));
     if (picture && !beside.includes(picture)) beside.unshift(picture);
     const places: Record<Place, string> = {
       "bottom-right": await ctx.t("place.bottom-right", "Below, right"),

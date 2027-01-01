@@ -1,7 +1,7 @@
 // What becomes of a model's tokens: Whisper's rules for times, phrases, and the files written of them.
 
 import { expect, test } from "vitest";
-import { loops, nextToken, phrasesOf, pictured, TOKENS } from "../src/hearing.js";
+import { loops, nextToken, phrasesOf, pictured, TOKENS, wholeOf } from "../src/hearing.js";
 import { LANGUAGES } from "../src/languages.js";
 import { asMarkdown, asSrt, asVtt, paragraphsOf, sectionsOf } from "../src/written.js";
 
@@ -97,4 +97,13 @@ test("a recording as a document has a section for each minute or so, at its para
     [200, 1],
   ]);
   expect(sectionsOf([])).toEqual([]);
+});
+
+test("of a piece with more words than the model says at once, the rest is heard from the last whole phrase", () => {
+  const { time } = TOKENS;
+  // 0-4 s: two words; 4-9 s: one; then one that was cut off
+  const tokens = [time, 11, 12, time + 200, time + 200, 13, time + 450, time + 450, 14, 15];
+  expect(wholeOf(tokens)).toEqual({ tokens: tokens.slice(0, 7), from: 9 });
+  expect(wholeOf([time, 11, 12, 13])).toBeUndefined();
+  expect(wholeOf([11, 12])).toBeUndefined();
 });

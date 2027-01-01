@@ -6,6 +6,7 @@ import {
   type Bytes,
   type Codec,
   type Container,
+  MOST,
   type Packet,
   type Sample,
   SIZES,
@@ -15,7 +16,7 @@ import {
 } from "./track.js";
 
 /** The largest index read: that of a video of a day. */
-const INDEX = 64 * 1024 * 1024;
+const INDEX = MOST;
 /** Packets that stand so close are read at once, and so much of them at most. */
 const GAP = 16 * 1024;
 const RUN = 512 * 1024;
@@ -46,12 +47,18 @@ function* boxes(data: Uint8Array, from = 0, to = data.length): Generator<Box> {
 function inside(data: Uint8Array, path: string, from = 0, to = data.length): Box | undefined {
   let at: Box = { name: "", start: from, end: to };
   for (const name of path.split("/")) {
-    const its = [...boxes(data, at.start, at.end)].find((b) => b.name === name);
+    const its = first(boxes(data, at.start, at.end), (b) => b.name === name);
     if (!its) return undefined;
     at = its;
   }
   return at;
 }
+/** A box may hold millions of others: they are not listed first. */
+function first(all: Iterable<Box>, is: (box: Box) => boolean): Box | undefined {
+  for (const its of all) if (is(its)) return its;
+  return undefined;
+}
+const lying = () => new Unreadable("damaged", "MP4 with more sound than its file holds");
 
 /** The decoder's setup in an `esds` box: descriptors, each in the one before. */
 function esds(data: Uint8Array, from: number, to: number) {
@@ -146,8 +153,15 @@ interface Run {
   sizes: [number, number][];
 }
 
-/** The runs of a track's index, each of some hundred packets at most. */
-function* indexed(data: Uint8Array, stbl: Box, scale: number, frame: number): Generator<Run> {
+/** The runs of a track's index, each of some hundred packets at most. What it says is not believed: a
+ * few bytes can name thousands of millions of packets. `most`: the file's size. */
+function* indexed(
+  data: Uint8Array,
+  stbl: Box,
+  scale: number,
+  frame: number,
+  most: number,
+): Generator<Run> {
   const view = viewOf(data);
   const at = (name: string) => inside(data, name, stbl.start, stbl.end);
   const [stts, stsc, stsz, stco, co64] = ["stts", "stsc", "stsz", "stco", "co64"].map(at);
@@ -159,6 +173,7 @@ function* indexed(data: Uint8Array, stbl: Box, scale: number, frame: number): Ge
   const count = fixed
     ? view.getUint32(stsz.start + 8)
     : fits(stsz, 12, 4, view.getUint32(stsz.start + 8));
+  if (fixed * count > most) throw lying();
   const chunks = fits(offsets, 8, co64 === offsets ? 8 : 4, view.getUint32(offsets.start + 4));
   const firsts = fits(stsc, 8, 12, view.getUint32(stsc.start + 4));
   const times = fits(stts, 8, 8, view.getUint32(stts.start + 4));
@@ -190,6 +205,13 @@ function* indexed(data: Uint8Array, stbl: Box, scale: number, frame: number): Ge
     for (let i = 0; i < samples && n < count; i++, n++) {
       const size = fixed || view.getUint32(stsz.start + 12 + 4 * n);
       const long = took();
+      if (!size) {
+        // no packet, though its time passes
+        if (run.sizes.length) yield run;
+        time += long;
+        run = { at: from, time, sizes: [] };
+        continue;
+      }
       run.sizes.push([size, long]);
       from += size;
       time += long;
@@ -214,6 +236,7 @@ function* fragment(
   scale: number,
   usual: Defaults,
   clock: { time: number },
+  most: number,
 ): Generator<Run> {
   const view = viewOf(data);
   for (const traf of boxes(data)) {
@@ -250,8 +273,15 @@ function* fragment(
         p += 4;
       }
       if (has & 4) p += 4;
-      const run: Run = { at: from, time: clock.time, sizes: [] };
-      for (let i = 0; i < count && p <= trun.end; i++) {
+      const each = [0x100, 0x200, 0x400, 0x800].filter((flag) => has & flag).length * 4;
+      if (count * each > trun.end - p || (!(has & 0x200) && count * size > most)) throw lying();
+      let run: Run = { at: from, time: clock.time, sizes: [] };
+      if (!size && !(has & 0x200)) {
+        // no packets, though their time passes
+        if (!(has & 0x100)) clock.time += (count * duration) / scale;
+        continue;
+      }
+      for (let i = 0; i < count; i++) {
         let [long, its] = [duration, size];
         if (has & 0x100) {
           long = view.getUint32(p);
@@ -266,6 +296,10 @@ function* fragment(
         run.sizes.push([its, long / scale]);
         from += its;
         clock.time += long / scale;
+        if (run.sizes.length === 1024) {
+          yield run;
+          run = { at: from, time: clock.time, sizes: [] };
+        }
       }
       if (run.sizes.length) yield run;
     }
@@ -308,11 +342,18 @@ async function* read(
     ahead.push(its);
     part = undefined;
   };
+  let all = 0;
+  let n = 0;
   for await (const run of runs) {
+    // the file is read without waiting where it is in memory: who ends this Worker has its turn
+    if (++n % 200 === 0) await new Promise((next) => setTimeout(next, 0));
     const end = run.at + run.sizes.reduce((sum, [size]) => sum + size, 0);
     const long = run.sizes.reduce((sum, [, its]) => sum + its, 0);
+    // the same bytes may be named by two, and not by many
+    all += end - run.at;
+    if (all > 2 * bytes.size) throw lying();
     // those before the time it starts from
-    if (run.time + long <= skip) continue;
+    if (skip && run.time + long <= skip) continue;
     if (end - run.at > 32 * RUN) throw new Unreadable("damaged", "MP4 with packets too large");
     if (part && run.at >= part.to && run.at - part.to < GAP && end - part.from < RUN) {
       part.to = end;
@@ -329,7 +370,7 @@ async function* read(
 
 export async function mp4(bytes: Bytes): Promise<Container> {
   let moov: Uint8Array | undefined;
-  let first = 0;
+  let after = 0;
   for (let at = 0; at + 8 <= bytes.size; ) {
     const head = await bytes.read(at, 16);
     const view = viewOf(head);
@@ -342,7 +383,7 @@ export async function mp4(bytes: Bytes): Promise<Container> {
       if (size > INDEX) throw new Unreadable("damaged", "MP4 with too large an index");
       const from = at + (view.getUint32(0) === 1 ? 16 : 8);
       moov = (await bytes.read(from, at + size - from)).slice();
-      first = at + size;
+      after = at + size;
       break;
     }
     at += size;
@@ -357,7 +398,7 @@ export async function mp4(bytes: Bytes): Promise<Container> {
     if (!hdlr || ascii(data, hdlr.start + 8, 4) !== "soun") continue;
     const [mdhd, tkhd, stbl] = [at("mdia/mdhd"), at("tkhd"), at("mdia/minf/stbl")];
     const stsd = at("mdia/minf/stbl/stsd");
-    const entry = stsd && [...boxes(data, stsd.start + 8, stsd.end)][0];
+    const entry = stsd && first(boxes(data, stsd.start + 8, stsd.end), () => true);
     if (!mdhd || !tkhd || !stbl || !entry) continue;
     const scale = view.getUint32(mdhd.start + (data[mdhd.start] ? 20 : 12));
     const id = view.getUint32(tkhd.start + (data[tkhd.start] ? 20 : 12));
@@ -370,17 +411,18 @@ export async function mp4(bytes: Bytes): Promise<Container> {
     const mvex = inside(data, "mvex");
     const trex =
       mvex &&
-      [...boxes(data, mvex.start, mvex.end)].find(
+      first(
+        boxes(data, mvex.start, mvex.end),
         (b) => b.name === "trex" && view.getUint32(b.start + 4) === id,
       );
     async function* runs() {
-      yield* indexed(data, stbl as Box, scale, frame);
+      yield* indexed(data, stbl as Box, scale, frame, bytes.size);
       if (!mvex) return;
       const usual = trex
         ? { duration: view.getUint32(trex.start + 12), size: view.getUint32(trex.start + 16) }
         : { duration: 0, size: 0 };
       const clock = { time: 0 };
-      for (let at = first; at + 8 <= bytes.size; ) {
+      for (let at = after; at + 8 <= bytes.size; ) {
         const head = await bytes.read(at, 16);
         let size = viewOf(head).getUint32(0);
         if (size === 1 && head.length === 16) size = Number(viewOf(head).getBigUint64(8));
@@ -393,6 +435,7 @@ export async function mp4(bytes: Bytes): Promise<Container> {
             scale,
             usual,
             clock,
+            bytes.size,
           );
         at += size;
       }

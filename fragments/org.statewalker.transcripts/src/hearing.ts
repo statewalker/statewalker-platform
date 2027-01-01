@@ -155,6 +155,17 @@ export function loops(tokens: number[]): number | undefined {
   return undefined;
 }
 
+/** Of tokens that were cut off at their most: those whose phrases are whole, and the second from which
+ * the rest is heard again. Undefined when nothing of it can be told by a time. */
+export function wholeOf(tokens: number[]): { tokens: number[]; from: number } | undefined {
+  // a phrase is closed by a time that follows words
+  const last = tokens.findLastIndex(
+    (token, i) => token >= TOKENS.time && (tokens[i - 1] ?? TOKENS.time) < TOKENS.end,
+  );
+  const from = ((tokens[last] ?? TOKENS.time) - TOKENS.time) * STEP;
+  return last > 0 && from >= 1 ? { tokens: tokens.slice(0, last + 1), from } : undefined;
+}
+
 export interface Phrase {
   start: number;
   end: number;

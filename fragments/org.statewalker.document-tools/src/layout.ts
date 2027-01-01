@@ -161,9 +161,13 @@ class Chapter {
   /** The name of a heading, told from one of the same name before it. */
   #slug(words: string, used: Map<string, number>) {
     const slug = slugOf(words);
-    const before = used.get(slug) ?? 0;
+    let before = used.get(slug) ?? 0;
+    let its = before ? `${slug}-${before}` : slug;
+    // another heading may have that very name
+    while (used.has(its)) its = `${slug}-${++before}`;
     used.set(slug, before + 1);
-    return before ? `${slug}-${before}` : slug;
+    if (its !== slug) used.set(its, 1);
+    return its;
   }
 
   #newId = () => `h${this.number}-${this.#ids++}`;

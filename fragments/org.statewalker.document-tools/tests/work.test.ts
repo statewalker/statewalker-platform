@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { files, letters, monoLetters } from "../src/generated/fonts.js";
 import type { Task } from "../src/job.js";
 import { LIMITS } from "../src/limits.js";
+import { pictureOf } from "../src/pictures.js";
 import { type PdfMake, work } from "../src/work.js";
 import { picture, seenIn } from "./pdfs.js";
 
@@ -136,6 +137,27 @@ test("pictures are drawn; one that is missing or can't be read is named, and the
   expect((await made("![a](a.png)", { pictures: ["a.png"] }, [good], small)).left).toEqual([
     "the picture a.png (too large)",
   ]);
+});
+
+test("headings may have any names, also one that another gets", async () => {
+  const { seen } = await made(
+    "# Example 1\n\n# Example\n\n# Example\n\n# Example 1\n\n[to](#example-2)",
+  );
+  expect(seen.outline).toEqual(["Example 1", "Example", "Example", "Example 1"]);
+  expect(seen.links).toEqual([1]);
+});
+
+test("a photo that the camera held upright stands so", () => {
+  const photo = (turn: number) =>
+    Uint8Array.from([
+      ...[0xff, 0xd8, 0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0],
+      ...[0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0],
+      ...[0, 0, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 200, 1, 144, 1, 1, 17, 0, 0xff, 0xd9],
+    ]);
+  expect(pictureOf(photo(1), 1e6)).toMatchObject({ width: 400, height: 200 });
+  expect(pictureOf(photo(3), 1e6)).toMatchObject({ width: 400, height: 200 });
+  for (const turn of [5, 6, 7, 8])
+    expect(pictureOf(photo(turn), 1e6)).toMatchObject({ width: 200, height: 400 });
 });
 
 test("chapters begin on new pages, and the table of contents leads to them", async () => {

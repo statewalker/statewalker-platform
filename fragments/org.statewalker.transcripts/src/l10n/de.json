@@ -29,6 +29,8 @@
   "key.label": "Schlüssel",
   "key.message": "Der Dienst gibt ihn Ihnen auf seiner Website. Er liegt versiegelt in Ihrem Tresor: Er wird nur dem Dienst gesendet, und niemand bekommt ihn zu sehen, auch Sie nicht.",
   "key.missing": "Er hat keinen Schlüssel. Ein eigener Dienst braucht vielleicht keinen.",
+  "key.no-service": "Wählen Sie zuerst den Spracherkennungsdienst",
+  "key.other": "Der Schlüssel in Ihrem Tresor gehört zu {host} und wird diesem Dienst nicht gesendet: Geben Sie seinen eigenen ein.",
   "key.replace": "Schlüssel ersetzen…",
   "key.save": "Schlüssel speichern",
   "key.set": "Schlüssel eingeben…",

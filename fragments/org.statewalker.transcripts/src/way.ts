@@ -9,8 +9,10 @@ import { type Kind, type Service, ServiceRefused, serviceName } from "./service.
 
 const { key } = declare(ID);
 
-/** Where the owner keeps the service's key, in their vault. */
-export const SERVICE_KEY = key("service-key");
+/** The names of the keys of services in the owner's vault: each says of which service it is, so that
+ * a key is sent to no other when the address is changed. */
+const SERVICE_KEY = `${key("service-key")}@`;
+export const keyFor = ({ address }: Service) => SERVICE_KEY + new URL(address).origin;
 
 export const MODELS: Record<Kind, string> = {
   openai: "whisper-1",
@@ -56,18 +58,21 @@ export async function nameFor(ws: Workspace, who: "person" | "search") {
   return service && serviceName(service);
 }
 
-/** Whether the owner's vault holds a key (its value is not read). */
-export const hasKey = async (ws: Workspace) =>
-  (await ws.require(Vault).keys()).includes(SERVICE_KEY);
+/** The names of the keys of services that the owner's vault holds (none is read). */
+export const keysOf = async (ws: Workspace) =>
+  (await ws.require(Vault).keys()).filter((name) => name.startsWith(SERVICE_KEY));
+/** The host a key is for. */
+export const hostOf = (name: string) => new URL(name.slice(SERVICE_KEY.length)).host;
 
 /** The service with its key, if it has one. Throws `ServiceRefused` when no page opens the vault. */
 export async function keyed(ws: Workspace, service: Service): Promise<Service> {
-  if (!(await hasKey(ws))) return service;
+  const name = keyFor(service);
+  if (!(await keysOf(ws)).includes(name)) return service;
   const { host } = new URL(service.address);
   const its = await ws
     .require(Vault)
-    .fill(vaultRef(SERVICE_KEY))
+    .fill(vaultRef(name))
     .catch(() => undefined);
-  if (!its || its === vaultRef(SERVICE_KEY)) throw new ServiceRefused({ why: "locked", host });
+  if (!its || its === vaultRef(name)) throw new ServiceRefused({ why: "locked", host });
   return { ...service, key: its };
 }

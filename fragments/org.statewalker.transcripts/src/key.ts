@@ -13,7 +13,7 @@ import {
   ServiceKeyChanged,
   SetServiceKey,
 } from "./api.js";
-import { hasKey, own, SERVICE_KEY, searches, serviceOf } from "./way.js";
+import { hostOf, keyFor, keysOf, own, searches, serviceOf } from "./way.js";
 
 /** The key the person gives in a dialog; none when they cancel. */
 async function asked(ctx: Ctx): Promise<string | undefined> {
@@ -37,9 +37,22 @@ async function asked(ctx: Ctx): Promise<string | undefined> {
 }
 
 const setKey = command(SetServiceKey, async (ctx, { key: given }) => {
-  const key = given?.trim() || (await asked(ctx));
+  const { workspace: ws } = ctx;
+  const service = await serviceOf(ws);
+  if (!service) {
+    ctx
+      .get(Workbench)
+      .notify("warning", await ctx.t("key.no-service", "Choose the speech service first"));
+    return { ok: false };
+  }
+  // what is pasted may hold breaks of lines, and no key does
+  const key = (given?.trim() || (await asked(ctx)))?.replace(/\s+/g, "");
   if (!key) return { ok: false };
-  await ctx.get(Vault).put(SERVICE_KEY, key, { caller: ctx.caller });
+  const name = keyFor(service);
+  await ctx.get(Vault).put(name, key, { caller: ctx.caller });
+  // those of services before this one
+  for (const its of await keysOf(ws))
+    if (its !== name) await ctx.get(Vault).remove(its, { caller: ctx.caller });
   ctx.workspace.publish(ServiceKeyChanged, {});
   return { ok: true };
 });
@@ -56,7 +69,8 @@ const forgetKey = command(ForgetServiceKey, async (ctx, { confirm = true }) => {
       yes: await ctx.t("key.forget", "Forget Key"),
     }));
   if (!sure) return { ok: false };
-  await ctx.get(Vault).remove(SERVICE_KEY, { caller: ctx.caller });
+  for (const its of await keysOf(ctx.workspace))
+    await ctx.get(Vault).remove(its, { caller: ctx.caller });
   ctx.workspace.publish(ServiceKeyChanged, {});
   return { ok: true };
 });
@@ -68,7 +82,10 @@ const keyType = viewType({
   data: ["where", "state", "set", "forget", "kept"],
   async load({ data }, { workspace: ws, t }) {
     const service = await serviceOf(ws);
-    const kept = await hasKey(ws);
+    const keys = await keysOf(ws);
+    const [other] = keys;
+    const kept = !!other;
+    const fits = !service || keys.includes(keyFor(service));
     data.where = service
       ? (await searches(ws))
         ? await t(
@@ -86,7 +103,13 @@ const keyType = viewType({
           )
         : await t("service.none", "No recording leaves this application's host.");
     data.state = kept
-      ? await t("key.kept", "Its key is in your vault.")
+      ? fits
+        ? await t("key.kept", "Its key is in your vault.")
+        : await t(
+            "key.other",
+            "The key in your vault is for {host}, and is not sent to this service: set its own.",
+            { host: hostOf(other) },
+          )
       : await t("key.missing", "It has no key. A service of your own may need none.");
     data.set = kept ? await t("key.replace", "Replace Key…") : await t("key.set", "Set Key…");
     data.forget = await t("key.forget", "Forget Key");

@@ -177,6 +177,17 @@ test("the command starts a job that makes the copy, beside a file of that name",
     expect(gray(x, y)).toBeGreaterThan(190);
 }, 40_000);
 
+test("a scan of more pages than are recognized is refused", async () => {
+  const { run, write } = await application({ more: beside(LINES) });
+  const empty = await PDFDocument.create();
+  for (let i = 0; i <= 1000; i++) empty.addPage([100, 100]);
+  await write("long.pdf", await empty.save());
+  await expect(run.makeSearchable({ file: `${AT}/long.pdf` })).rejects.toMatchObject({
+    code: "too-large",
+    data: { pages: 1000 },
+  });
+}, 30_000);
+
 test("a PDF with text on each page, and an application without recognition, are told", async () => {
   const { run, write } = await application({ more: beside(LINES) });
   await expect(run.makeSearchable({ file: `${AT}/a.pdf` })).rejects.toMatchObject({

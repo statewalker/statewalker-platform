@@ -97,13 +97,26 @@ test("the phrases are a list with their times; the arrows go through it and one 
 });
 
 test("one that is not written down yet is on request", async () => {
-  const { acted } = player({ state: "unheard", share: 0, text: "", from: 0, phrases: [] });
+  const its = { state: "unheard", share: 0, text: "", from: 0, phrases: [] };
+  const { acted } = player(its);
+  await screen.findByRole("button", { name: "Write It Down Now" });
+  its.state = "hearing";
   fireEvent.click(await screen.findByRole("button", { name: "Write It Down Now" }));
   await waitFor(() =>
     expect(acted).toHaveBeenCalledWith(expect.any(String), { name: "hear", context: {} }),
   );
   expect(screen.queryByRole("button", { name: "Write It Down Now" })).toBeNull();
   expect(screen.getByText("What is said is being written down: 0 %")).toBeTruthy();
+});
+
+test("when nothing came of it, it can be asked for again", async () => {
+  const { acted } = player({ state: "unheard", share: 0.4, text: "t", from: 0, phrases: PHRASES });
+  const button = () => screen.findByRole("button", { name: "Write It Down Now" });
+  fireEvent.click(await button());
+  await waitFor(() => expect(acted).toHaveBeenCalledTimes(1));
+  // the next answer says that no job is at work
+  fireEvent.click(await button());
+  await waitFor(() => expect(acted).toHaveBeenCalledTimes(2));
 });
 
 test("it says where the sound goes when a service hears it", async () => {
