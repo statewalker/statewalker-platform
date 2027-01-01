@@ -556,11 +556,10 @@ export const commands = () => [
   }),
   command(DeleteSession, async (ctx, { id, confirm = true }) => {
     const session = await theirs(ctx, DeleteSession, id);
-    const forGood = await goesForGood(ctx, session);
+    let forGood = await goesForGood(ctx, session);
     const title = session.title || (await ctx.t("session.untitled", "New chat"));
-    if (
-      confirm &&
-      !(await confirmed(ctx, {
+    const agreed = async () =>
+      confirmed(ctx, {
         title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
         ...(forGood
           ? {
@@ -571,9 +570,15 @@ export const commands = () => [
             }
           : { undo: true }),
         yes: await ctx.t("session.delete.ok", "Delete Chat"),
-      }))
-    )
-      return { cancelled: true as const };
+      });
+    if (confirm) {
+      if (!(await agreed())) return { cancelled: true as const };
+      // its agent may have gone on while the question stood: that it can't come back is asked anew
+      if (!forGood && (await goesForGood(ctx, session))) {
+        forGood = true;
+        if (!(await agreed())) return { cancelled: true as const };
+      }
+    }
     await ctx.get(Chats).remove(whose(ctx), id, forGood);
     // its harness session waits for it, to go on with when it comes back; but the assistant's own,
     // which the next chat there would go on with, is forgotten (it stays in the harness)

@@ -121,8 +121,8 @@ export interface TodosApi {
   /** Marks `text` as done, or (`done` false) as still to do; the todos to do then. The declared
    * error when the list it leaves has no such todo. */
   finish(text: string, done: boolean): Promise<string[] | Failed<"no-such-todo", { text: string }>>;
-  /** Clears both lists, or (`finished`) the finished ones alone; the todos then. */
-  clear(finished: boolean): Promise<string[]>;
+  /** Clears both lists, or (`finished`) the finished ones alone: what it took. */
+  clear(finished: boolean): Promise<{ items: string[]; done: string[] }>;
   /** Puts `items` and `done` back before those there are; the todos then. */
   restore(items: string[], done: string[]): Promise<string[]>;
 }

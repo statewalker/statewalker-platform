@@ -226,5 +226,6 @@
   "schedule.remove.message": "Das Skript bleibt und läuft nur noch von Hand.",
   "schedule.remove.yes": "Zeitplan entfernen",
   "variable.remove.title": "Variable {name} entfernen?",
-  "variable.remove.yes": "Variable entfernen"
+  "variable.remove.yes": "Variable entfernen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }
