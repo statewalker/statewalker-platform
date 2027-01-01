@@ -1,12 +1,15 @@
-// The commands on a PDF's password, where the application ships PDFium (on Node): what the person
+// What a protected PDF gives away; and the commands on a PDF's password, where the application ships PDFium (on Node): what the person
 // is asked, what the new file lets others do, and that the password is kept and said nowhere.
 
+import { PDFDocument, PDFRawStream, PDFString } from "@cantoo/pdf-lib";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { getResolvedPDFJS } from "unpdf";
 import { expect, test, vi } from "vitest";
+import { LIMITS } from "../src/limits.js";
+import { work } from "../src/work.js";
 import { AT, application, IN_WORKERD } from "./application.js";
-import { pdf, seen, textsOf } from "./pdfs.js";
+import { hex, name, pdf, seen, textsOf } from "./pdfs.js";
 
 /** A part of it is looked for in what is stored, in whatever way that is written. */
 const MARK = "qvx7391";
@@ -168,6 +171,87 @@ test.skipIf(IN_WORKERD)(
   },
   60_000,
 );
+
+/** What a PDF may say beside its pages: each in a place of its own. */
+const SAID = ["TITLE", "XMP", "LANGUAGE", "NOTE", "SIGNER", "FILE"].map((word) => `SAID-${word}`);
+const talking = (claim = "") =>
+  pdf("SAID-TEXT", 1, (d, [page]) => {
+    const { context } = d;
+    d.setTitle(SAID[0] as string);
+    const xml = `<x:xmpmeta xmlns:x="adobe:ns:meta/">${SAID[1]}${claim}</x:xmpmeta>`;
+    const xmp = context.stream(xml, { Type: "Metadata", Subtype: "XML" });
+    d.catalog.set(name("Metadata"), context.register(xmp));
+    d.catalog.set(name("Lang"), PDFString.of(SAID[2] as string));
+    const note = { Type: "Annot", Subtype: "Text", Rect: [0, 0, 9, 9] };
+    page?.node.set(
+      name("Annots"),
+      context.obj([{ ...note, Contents: PDFString.of(SAID[3] as string) }]),
+    );
+    const signature = context.obj({ Type: "Sig", Name: PDFString.of(SAID[4] as string) });
+    d.catalog.set(name("Perms"), context.obj({ DocMDP: context.register(signature) }));
+    const file = context.stream("x", { Params: { CheckSum: PDFString.of(SAID[5] as string) } });
+    d.catalog.set(name("AF"), context.obj([context.register(file)]));
+  });
+const locked = async (bytes: Uint8Array) => {
+  let made: Uint8Array | undefined;
+  await work(
+    { do: "lock", password: "pw", owner: "", print: true, copy: true },
+    1,
+    async () => bytes,
+    LIMITS,
+    async ({ bytes }) => {
+      made = bytes;
+    },
+  );
+  return made as Uint8Array;
+};
+/** All of a PDF's objects, as pdf-lib reads them with the password. */
+const insideWith = async (bytes: Uint8Array) =>
+  (await PDFDocument.load(bytes, { password: "pw", updateMetadata: false })).context
+    .enumerateIndirectObjects()
+    .map(([, its]) => {
+      const data = its instanceof PDFRawStream ? Buffer.from(its.contents).toString("latin1") : "";
+      return `${its.toString()}${data}`;
+    })
+    .join();
+
+test("all that a protected PDF says is encrypted, and is there for who has the password", async () => {
+  // an old PDF/A has its objects written in another way
+  for (const claim of ["", '<pdfaid:part xmlns:pdfaid="x">1</pdfaid:part>']) {
+    const bytes = await locked(await talking(claim));
+    const raw = Buffer.from(bytes).toString("latin1");
+    expect(raw).toContain("/Encrypt");
+    expect(raw).not.toContain("SAID");
+    expect(raw.toUpperCase()).not.toContain(hex("SAID"));
+    const { getDocument } = await getResolvedPDFJS();
+    const document = await getDocument({ data: bytes.slice(), password: "pw", verbosity: 0 })
+      .promise;
+    const { info } = await document.getMetadata();
+    expect(info).toMatchObject({ Title: SAID[0], Language: SAID[2] });
+    const [note] = await (await document.getPage(1)).getAnnotations();
+    expect(note.contentsObj.str).toBe(SAID[3]);
+    const all = await insideWith(bytes);
+    for (const word of [SAID[1], SAID[4], SAID[5]] as string[])
+      expect(all.includes(word) || all.toUpperCase().includes(hex(word)), word).toBe(true);
+  }
+});
+
+test("the keys are no matter of the time, nor of the file", async () => {
+  const bytes = await talking();
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+  const keys = await Promise.all(
+    [1, 2].map(async () => {
+      const raw = Buffer.from(await locked(bytes)).toString("latin1");
+      return ["U", "O", "UE", "OE"].map((key) => raw.match(new RegExp(`/${key} ?(<\\w+>)`))?.[1]);
+    }),
+  );
+  now.mockRestore();
+  const [one = [], two = []] = keys;
+  one.forEach((key, i) => {
+    expect(key).toBeDefined();
+    expect(key).not.toBe(two[i]);
+  });
+});
 
 test("with no page to ask, nothing is made", async () => {
   const { run, names } = await application();

@@ -8,6 +8,7 @@ import { type Codec, type Jpeg, jpegOf } from "./jpeg.js";
 import type { Limits } from "./limits.js";
 import { pagesIn, rangesOf, written } from "./page-list.js";
 import { Album } from "./pictures.js";
+import { protect } from "./protect.js";
 import { Source } from "./source.js";
 
 /** A file made, whole. */
@@ -93,16 +94,17 @@ export async function work(
     await take({ part: 0, pages: files > 1 ? `1-${files}` : "1", count: files, bytes });
     return files;
   }
-  if (task.do === "draw" || task.do === "lock" || task.do === "unlock")
-    throw new Error("That is done by another Worker");
+  if (task.do === "draw" || task.do === "unlock") throw new Error("That is done by another Worker");
 
   const source = await open(0);
   const count = source.pages.length;
   if (task.do === "count") return count;
 
-  if (task.do === "compress") {
-    const bytes = await compress(source, task.level, jpeg);
-    if (bytes.length > before * WORTH) throw new Refused("no-gain");
+  if (task.do === "compress" || task.do === "lock") {
+    const bytes =
+      task.do === "lock" ? await protect(source, task) : await compress(source, task.level, jpeg);
+    if (task.do === "compress" && bytes.length > before * WORTH) throw new Refused("no-gain");
+    if (bytes.length > limits.made) throw new Refused("too-large");
     await take({
       part: 0,
       pages: written(Array.from({ length: count }, (_, i) => i + 1)),

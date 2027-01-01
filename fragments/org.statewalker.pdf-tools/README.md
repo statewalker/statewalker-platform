@@ -74,7 +74,8 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 - A PDF that may not be printed or copied has a second password, which lifts these limits. Keeping to them is up to the program that opens the PDF.
 - `unprotect` keeps to the limits of others: with the password that only opens the PDF it answers `limited`.
-- PDFium does both, and leaves everything else of the PDF as it is. A digital signature does not hold for the copy.
+- Everything a PDF says is encrypted, its title and author too; only how it is built (how many pages, their sizes) can be seen. Its keys are random numbers of the host.
+- Everything else of the PDF stays as it is, but a digital signature does not hold for the copy, and a PDF/A is none any more.
 
 **What is refused**
 
@@ -92,8 +93,8 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 - `@statewalker/system.files` (`FileContent`, the explorer's menu and selection), `@statewalker/system.workbench` (the dialogs, the notices, the help) and `@statewalker/system.l10n`.
 - `@statewalker/fragment.ocr/ranges`, which lends files to a Worker by ranges.
-- `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, and PDFium (`@embedpdf/pdfium`), which draws pages and knows passwords. They run in the Worker alone.
-- PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures`, `protect` and `unprotect` answer `not-on-this-host`, and the rest works.
+- `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, and PDFium (`@embedpdf/pdfium`), which draws pages and takes passwords off. They run in the Worker alone.
+- PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures` and `unprotect` answer `not-on-this-host`, and the rest works.
 - A host with a Worker Loader: workerd, CellB on Node, Bun and in the browser, or Cloudflare. Elsewhere the commands answer `not-on-this-host`.
 
 ## Use

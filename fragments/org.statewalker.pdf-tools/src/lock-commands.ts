@@ -5,6 +5,7 @@ import { command } from "@statewalker/core.sdk";
 import { ProtectPdf, UnprotectPdf } from "./api.js";
 import { folderFor, type Pdf, pdfsAt, Refusing } from "./files.js";
 import { answering, asking, cancelled, makeOne, selected, stemOf } from "./making.js";
+import { plain } from "./passwords.js";
 
 /** The most bytes of one that a PDF looks at. */
 const LONGEST = 127;
@@ -71,7 +72,7 @@ const protect = command(
         if (!(print && copy) && (!owner || owner === password))
           throw new Refusing("second-password");
         for (const each of [password, owner])
-          if (new TextEncoder().encode(each.normalize("NFKC")).length > LONGEST)
+          if (new TextEncoder().encode(plain(each)).length > LONGEST)
             throw new Refusing("long-password");
         const task = { do: "lock" as const, password, owner, print, copy };
         return makeOne(ctx, [pdf], task, into, stemOf(values.name) || own);

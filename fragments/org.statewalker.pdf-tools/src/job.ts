@@ -32,7 +32,7 @@ export type Task =
   | { do: "lock"; password: string; owner: string; print: boolean; copy: boolean }
   | { do: "unlock"; password: string };
 /** What PDFium does, in a Worker of its own. */
-export const BY_PDFIUM: readonly Task["do"][] = ["draw", "lock", "unlock"];
+export const BY_PDFIUM: readonly Task["do"][] = ["draw", "unlock"];
 
 export interface Job {
   sizes: number[];

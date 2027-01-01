@@ -1,7 +1,8 @@
-// PDFium (WebAssembly), with a PDF open in it: it draws pages (draw.ts) and knows passwords (lock.ts).
+// PDFium (WebAssembly), with a PDF open in it: it draws pages (draw.ts) and opens what has a password (unlock.ts).
 
 import { init } from "@embedpdf/pdfium";
 import { Refused } from "./job.js";
+import { plain } from "./passwords.js";
 
 /** What FPDF_GetLastError says of a PDF whose password it was not given. */
 const PASSWORD = 4;
@@ -50,6 +51,3 @@ export async function opened(
     room,
   };
 }
-
-/** A password in the one way to write its letters. */
-export const plain = (password: string) => password.normalize("NFKC");
