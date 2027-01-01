@@ -434,9 +434,8 @@ export async function scenario({
   );
   assert.equal(archive.entries.length, 3);
   await assert.rejects(run(MoveTo, { from: [DOCS], to: DOCS }), /inside itself/);
-  assert.deepEqual(await run(Delete, { uri: `${ROOT}/archive`, confirm: false }), {
-    deleted: [`${ROOT}/archive`],
-  });
+  const { deleted } = (await run(Delete, { uri: `${ROOT}/archive`, confirm: false })) as Json;
+  assert.deepEqual(deleted, [`${ROOT}/archive`]);
   await agent.until(
     () => !rowsOf(agent).some((u: string) => u.includes("/archive") || u.endsWith("/plan.md")),
   );

@@ -419,7 +419,7 @@ const sizeOf = (locale: string, bytes: number) => {
   return new Intl.NumberFormat(locale, {
     style: "unit",
     unit: units[unit] as string,
-    unitDisplay: "short",
+    unitDisplay: unit ? "short" : "long", // "479 bytes", "36.3 kB"
     maximumFractionDigits: 1,
   }).format(value);
 };

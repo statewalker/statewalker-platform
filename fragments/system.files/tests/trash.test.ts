@@ -185,7 +185,7 @@ test("the view lists what can come back, and restores it", async () => {
   await tab.until(() => tab.model(surfaceId).rows.length === 1);
   const [row] = tab.model(surfaceId).rows;
   expect(row).toMatchObject({ name: "a.md", where: "From /notes/docs" });
-  expect(row.when).toMatch(/3 byte, 30 days left$/);
+  expect(row.when).toMatch(/3 bytes, 30 days left$/);
   await tab.act(surfaceId, "go", { go: row.buttons[0].go, ref: row.buttons[0].ref });
   await tab.until(() => tab.model(surfaceId).rows.length === 0);
   expect(await exists(A)).toBe(true);

@@ -32,6 +32,7 @@ import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
+import { withoutTrash } from "./trash-paths.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -138,7 +139,7 @@ export const adapters = () => [
             });
           },
       });
-      const files = servedHere(project)?.() ?? newFilesRpcClient({ rpc });
+      const files = withoutTrash(servedHere(project)?.() ?? newFilesRpcClient({ rpc }));
       return {
         files,
         spec,
