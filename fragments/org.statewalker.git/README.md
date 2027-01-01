@@ -14,19 +14,19 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | `status` | Git: Status | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `diff` | Git: Diff | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `commit` | Git: Commit | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `stage` | Git: Stage Changes | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `stage` | Git: Stage Changes | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask` |
 | `unstage` | Git: Unstage Changes | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `discard` | Git: Discard Changes | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `resolve` | Git: Resolve Conflicts | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `discard` | Git: Discard Changes | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask` |
+| `resolve` | Git: Resolve Conflicts | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask` |
 | `merge` | Git: Merge Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `merge-abort` | Git: Abort Merge | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `merge-abort` | Git: Abort Merge | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask` |
 | `open-changes` | Git: Open Changes | read |  | `unknown-project`, `not-a-repository`, `refused` |
 | `commit-files` | Git: Files of a Commit | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `ignore` | Git: Add to .gitignore | write | agent, mcp | `unknown-project` |
 | `log` | Git: Log | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `branches` | Git: Branches | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `branch-create` | Git: New Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `branch-delete` | Git: Delete Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `unmerged` |
+| `branch-delete` | Git: Delete Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask`, `unmerged` |
 | `switch` | Git: Switch Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `restore` | Git: Restore | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `remotes` | Git: Remotes | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |

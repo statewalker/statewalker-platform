@@ -589,9 +589,31 @@ export const RemoveSchedule = command("remove-schedule", {
   tags: ["scripts.manage.schedules"],
   access: "write",
   ...tools,
-  input: { project, file },
-  output: s.object({}),
-  errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
+  input: {
+    project,
+    file,
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+    s.object({}),
+  ]),
+  errors: {
+    "not-found": notFound,
+    "no-schedule": noSchedule,
+    "bad-manifest": badManifest,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 
 /** Says in the project's manifest which script answers its requests: its page, which members open in
@@ -649,9 +671,7 @@ const name = s.string({
 });
 /** The vault keeps nothing and gives nothing while it is locked. */
 const stillLocked = s.object({ reason: s.string() }, { description: "{reason}" });
-const unasked = s.optional(
-  s.boolean({ description: "false: what can't come back goes without a question" }),
-);
+const unasked = s.optional(s.boolean({ description: "false: without asking the person" }));
 const noVariable = s.object({ name: s.string() }, { description: 'No variable "{name}"' });
 
 export const ListVariables = command("list-variables", {

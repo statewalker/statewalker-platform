@@ -139,7 +139,7 @@ test("only the share's peer, with its grant: not another member of the mesh, not
 test("an ended share answers nothing", async () => {
   const { alice, bob, link, share } = await shared();
   await bob.run(Join, { link, project: JOINED });
-  await alice.run(Unshare, { id: share.id });
+  await alice.run(Unshare, { id: share.id, confirm: false });
   await bob.write(`${JOINED}/b.md`, "late\n");
   await expect(sync(bob)).rejects.toThrow();
   await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
@@ -158,7 +158,7 @@ async function failure(call: Promise<unknown>) {
 
 test("what a caller can act on fails with a declared error: its code, data and message", async () => {
   const { alice, bob, link } = await shared();
-  expect(await failure(alice.run(Unshare, { id: "nope" }))).toEqual({
+  expect(await failure(alice.run(Unshare, { id: "nope", confirm: false }))).toEqual({
     code: "not-found",
     data: { id: "nope" },
     message: 'No share "nope"',
@@ -174,7 +174,9 @@ test("what a caller can act on fails with a declared error: its code, data and m
     code: "not-empty",
     data: { project: "resource://notes/full" },
   });
-  expect(await failure(bob.run(Leave, { project: "resource://notes/other" }))).toEqual({
+  expect(
+    await failure(bob.run(Leave, { project: "resource://notes/other", confirm: false })),
+  ).toEqual({
     code: "not-joined",
     data: { project: "resource://notes/other" },
     message: "/notes/other is not joined",

@@ -3,6 +3,9 @@
 // `org.statewalker.peershare.l10n` gives the other languages under the same keys.
 
 export const TEXTS = {
+  "service.remove.title": "Remove the service {name}?",
+  "service.remove.message": "Your guests no longer reach it.",
+  "service.remove.yes": "Remove Service",
   "service.removed": "Service removed: {name}",
   "sharer.title": "PeerShare",
   "guest.title": "PeerShare Invite",

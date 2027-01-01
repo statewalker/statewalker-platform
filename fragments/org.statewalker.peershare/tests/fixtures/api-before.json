@@ -239,6 +239,10 @@
         "id": {
           "type": "string",
           "description": "The Service's id"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"],

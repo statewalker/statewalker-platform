@@ -58,5 +58,7 @@
   "views.reports": "Отчёты",
   "view.delete": "Удалить",
   "removed": "Отчёт удалён: {title}",
-  "error.exists": "Файл {report} уже есть"
+  "error.exists": "Файл {report} уже есть",
+  "remove.title": "Удалить отчёт «{title}»?",
+  "remove.yes": "Удалить отчёт"
 }

@@ -97,5 +97,10 @@
   "view.ready.email": "Адрес электронной почты",
   "view.things": "Чаты, задачи и другое",
   "view.inFiles": "В файлах",
-  "index.removed": "Индекс удалён: {project}"
+  "index.removed": "Индекс удалён: {project}",
+  "index.remove.title": "Удалить индекс {project}?",
+  "index.remove.message": "Поиск там больше ничего не найдёт. Файлы останутся.",
+  "index.remove.kinds": "Исчезнет только его часть. Файлы останутся.",
+  "index.remove.yes": "Удалить индекс",
+  "error.nobody-to-ask": "Некого спросить: откройте страницу приложения или передайте confirm: false, когда человек согласился"
 }

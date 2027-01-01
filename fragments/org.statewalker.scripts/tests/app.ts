@@ -199,3 +199,12 @@ export async function undo(tab: Subscriber, user: string, said: string) {
   expect(label).toBe("Undo");
   await tab.act(box, "run", { command, args });
 }
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+export async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}

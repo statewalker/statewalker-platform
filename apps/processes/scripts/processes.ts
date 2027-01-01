@@ -730,8 +730,12 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     const runControl = page
       .getByRole("region", { name: "Run control", exact: true })
       .filter({ hasText: runId });
-    const cancelled = Date.now();
     await runControl.getByRole("button", { name: "Cancel", exact: true }).click();
+    // it asks first
+    const sure = page.getByRole("alertdialog").getByRole("button", { name: "Cancel Run" });
+    await sure.waitFor();
+    const cancelled = Date.now();
+    await sure.click();
     await waitOrExplain(
       runControl.filter({ hasText: "finished: read-only" }),
       2_400,

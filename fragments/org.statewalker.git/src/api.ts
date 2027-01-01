@@ -120,7 +120,9 @@ const paths = s.array(s.string({ minLength: 1 }), {
 });
 const branch = s.string({ minLength: 1, description: "A branch's short name (main)" });
 const flag = (text: string) => s.optional(s.boolean({ description: text }));
-const ask = flag("Ask the person first, on their page: what is lost cannot be brought back");
+const confirm = flag(
+  "false: does not ask once more, for an agent whose call was approved already; what is lost cannot be brought back",
+);
 const max = s.optional(
   s.integer({
     minimum: 1,
@@ -181,6 +183,17 @@ const errors = {
 const { "unknown-project": unknownProject, "not-a-repository": notARepository, refused } = errors;
 /** What every command on a project's repository may end with. */
 const onRepo = { "unknown-project": unknownProject, "not-a-repository": notARepository, refused };
+
+/** What a command that asks first may end with, besides. */
+const asking = {
+  "nobody-to-ask": s.object(
+    {},
+    {
+      description:
+        "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+    },
+  ),
+};
 
 const tools = { expose: ["agent", "mcp"] as const };
 
@@ -304,10 +317,10 @@ export const DeleteBranch = command("branch-delete", {
   tags: ["git.write.branches"],
   keywords: ["remove", "version control"],
   ...tools,
-  input: { project, name: branch, force: flag("Delete it even if it is not merged"), ask },
-  /** `kept`: it holds commits of its own, and the person asked chose to keep it. */
+  input: { project, name: branch, force: flag("Delete it even if it is not merged"), confirm },
+  /** `kept`: the person asked chose to keep it. */
   output: s.object({ name: s.string(), kept: s.optional(s.boolean()) }),
-  errors: { ...onRepo, unmerged: errors.unmerged },
+  errors: { ...onRepo, ...asking, unmerged: errors.unmerged },
 });
 /** Checks a branch out (`git switch`); `create` makes it first, from HEAD. */
 export const Switch = command("switch", {
@@ -355,7 +368,7 @@ export const Stage = command("stage", {
     ask: flag("Ask the person first, on their page, about files that still hold conflict marks"),
   },
   output: s.object({ paths: s.array(s.string()) }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 /** Takes changes out of the index (`git restore --staged`), leaving the files as they are. */
 export const Unstage = command("unstage", {
@@ -379,9 +392,9 @@ export const Discard = command("discard", {
   tags: ["git.write.commits"],
   keywords: ["undo", "revert", "clean", "checkout", "version control"],
   ...tools,
-  input: { project, paths, ask },
+  input: { project, paths, confirm },
   output: s.object({ paths: s.array(s.string()) }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 /** Resolves conflicting files with one side, whole: `ours` the branch's, `theirs` what is merged
  * into it. One edited by hand is resolved by staging it. */
@@ -398,10 +411,10 @@ export const Resolve = command("resolve", {
     side: s.enum(["ours", "theirs"], {
       description: "ours: the current branch's version; theirs: the merged branch's",
     }),
-    ask,
+    confirm,
   },
   output: s.object({ paths: s.array(s.string()) }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 /** Merges a branch into the current one. Conflicts are no failure: they are named, and wait in the
  * files (`Resolve`, `Stage`, then `Commit`; or `AbortMerge`). */
@@ -424,9 +437,9 @@ export const AbortMerge = command("merge-abort", {
   tags: ["git.write.branches"],
   keywords: ["cancel", "conflict", "undo", "version control"],
   ...tools,
-  input: { project, ask },
+  input: { project, confirm },
   output: s.object({ aborted: s.boolean() }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 /** Opens a file's changes side by side (org.statewalker.compare): the last commit and now, or
  * what `commit` did to it. */

@@ -14,7 +14,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | --- | --- | --- | --- | --- |
 | `pair` | Synchronize Two Folders | write | agent, mcp | `not-a-folder`, `read-only`, `paired`, `overlap`, `loop`, `readers` |
 | `pair-with` | Synchronize With… | write |  | `not-a-folder`, `read-only`, `paired`, `overlap`, `loop`, `readers` |
-| `unpair` | Stop Synchronizing | write | agent, mcp | `no-pair`, `read-only` |
+| `unpair` | Stop Synchronizing | write | agent, mcp | `no-pair`, `read-only`, `nobody-to-ask` |
 | `list` | List Synchronized Folders | read | agent, mcp |  |
 | `sync` | Synchronize Now | write | agent, mcp | `no-pair`, `read-only` |
 | `resolve` | Choose a Version | write | agent, mcp | `no-conflict`, `read-only`, `nobody-to-ask` |
