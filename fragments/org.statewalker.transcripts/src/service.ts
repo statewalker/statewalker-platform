@@ -143,9 +143,18 @@ export function serviceEar(service: Service, time: number) {
   const told = (its: unknown) => {
     const text = typeof its === "string" ? its.slice(0, 20_000) : "";
     if (!key) return line(text, 200);
-    const without = text
-      .replaceAll(key, "…")
-      .replace(/[^\s"'`:,;()<>[\]{}]{8,}/g, (part) => (key.includes(part) ? "…" : part));
+    const least = Math.min(8, key.length);
+    let without = "";
+    for (let i = 0; i < text.length; ) {
+      let end = i + least;
+      if (end > text.length || !key.includes(text.slice(i, end))) {
+        without += text[i++];
+        continue;
+      }
+      while (end < text.length && key.includes(text.slice(i, end + 1))) end++;
+      without += "…";
+      i = end;
+    }
     return line(without, 200);
   };
 

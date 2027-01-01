@@ -198,6 +198,11 @@ test.each([
 test.each([
   // as a service repeats the start of it, and as it is told when it is no header
   [`sk-proj-${"a1B2c3D4".repeat(32)}`, (key: string) => `Incorrect key: ${key.slice(0, 180)}`],
+  [
+    `sk-${"a1B2c3D4".repeat(9)}`,
+    (key: string) => `bad key=${key.slice(0, 60)}... (x${key.slice(9)})`,
+  ],
+  ["short", (key: string) => `no ${key}`],
   ["sk-live-first second-half-1234", (key: string) => `"Bearer ${key}" is an invalid header value`],
   ["sk-live-first1234", (key: string) => `${" ".repeat(150)}${"no ".repeat(60)}${key}`],
 ])("no part of a key is told, however it is repeated", async (key, message) => {

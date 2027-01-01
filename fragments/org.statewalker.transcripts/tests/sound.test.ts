@@ -126,6 +126,28 @@ test("a gap in a recording's times is silence, wherever it goes on", async () =>
   for (const [i, next] of nexts.entries()) expect(await all(next)).toEqual(found.slice(i + 1));
 });
 
+test("a recording that begins late keeps its times, and is not heard twice", async () => {
+  const late = {
+    track: { codec: "pcm" as const, sampleRate: RATE, channels: 1, sample: "f32" as const },
+    async *packets(from?: { at: number }) {
+      for (let i = from?.at ?? 0; i < 80; i++) {
+        const loud = Float32Array.from({ length: RATE }, () => 0.1 + i / 1000);
+        yield { at: i, time: 300 + i, data: new Uint8Array(loud.buffer) };
+      }
+    },
+  };
+  const all: Piece[] = [];
+  for await (const its of pieces(late)) all.push(its);
+  expect(all[0]?.start).toBeCloseTo(300);
+  expect(all.at(-1)?.end).toBeCloseTo(380);
+  const rest: Piece[] = [];
+  for await (const its of pieces(late, all[0]?.next)) rest.push(its);
+  expect(rest.map(({ start, end }) => [start, end])).toEqual(
+    all.slice(1).map(({ start, end }) => [start, end]),
+  );
+  expect(rest[0]?.samples[100]).toBeCloseTo(all[1]?.samples[100] as number);
+});
+
 test("silence is not heard, and its time counts", async () => {
   const quiet = new Float32Array(70 * RATE);
   quiet.set(talk([3], 0), 62 * RATE);
@@ -177,7 +199,8 @@ function box(name: string, ...parts: (number[] | Uint8Array)[]): Uint8Array {
 const u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const zeros = (n: number) => new Uint8Array(n);
 /** An MP4 of one track of MP3, its index as it is given. */
-const film = (stbl: Uint8Array[], ...after: Uint8Array[]) =>
+const film = (stbl: Uint8Array[], ...after: Uint8Array[]) => filmOf(".mp3", stbl, ...after);
+const filmOf = (codec: string, stbl: Uint8Array[], ...after: Uint8Array[]) =>
   Buffer.concat([
     box("ftyp", zeros(4)),
     box(
@@ -196,7 +219,7 @@ const film = (stbl: Uint8Array[], ...after: Uint8Array[]) =>
               box(
                 "stsd",
                 zeros(8),
-                box(".mp3", zeros(16), [0, 1, 0, 16], zeros(4), u32(0x1f400000)),
+                box(codec, zeros(16), [0, 1, 0, 16], zeros(4), u32(0x1f400000)),
               ),
               ...stbl,
             ),
@@ -263,6 +286,35 @@ test("a file of some hundred bytes that names millions of packets is refused at 
       for await (const _ of pieces(await open(inMemory(film([], fragment(0, 0))))));
     })(),
   ).rejects.toMatchObject({ reason: "no-sound" });
+  const each = 1_000_000;
+  const empty = [
+    film(
+      [],
+      box(
+        "moof",
+        box(
+          "traf",
+          box("tfhd", u32(0), u32(1)),
+          box("trun", u32(0x200), u32(each), zeros(4 * each)),
+        ),
+      ),
+    ),
+    filmOf("sowt", [
+      box("stts", zeros(4), u32(1), u32(5), u32(1)),
+      box("stsc", zeros(4), u32(1), u32(1), u32(0), u32(1)),
+      box("stsz", zeros(4), u32(2), u32(5)),
+      box("stco", zeros(4), u32(each), zeros(4 * each)),
+    ]),
+  ];
+  for (const bytes of empty) {
+    const from = Date.now();
+    await expect(
+      (async () => {
+        for await (const _ of pieces(await open(inMemory(bytes))));
+      })(),
+    ).rejects.toMatchObject({ reason: "no-sound" });
+    expect(Date.now() - from).toBeLessThan(2000);
+  }
 });
 
 test("damaged files end, and never in a long or endless work", async () => {
