@@ -16,7 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
 import { DrawingChanged, type NotMade, type Query, type Step, TILES } from "./api.js";
-import type { Drop, Lifted, Press, Taken } from "./hand.js";
+import type { Drop, Lifted, Made, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
@@ -172,6 +172,15 @@ const methods = {
   },
   lifted: (ctx, name: string) => handed.get(ctx.state)?.get(name),
   reach: (ctx, grab: Grab, keys: Keys) => storeOf(ctx).reach(grab, keys),
+  svg: (ctx) => storeOf(ctx).svg(),
+  /** Makes what a page drew by itself; as `drop`. */
+  make(ctx, file: string, what: Made) {
+    const store = storeOf(ctx);
+    const step = store.made(what);
+    if (!step) return failed("bad-step", { step: 1, reason: "nothing can be made of it" });
+    const made = edited(ctx, file, [step]);
+    return isFailed(made) ? made : { ...made, rev: store.rev };
+  },
   /** What the hand made is one change; `ids` are those it is about now. */
   drop(ctx, file: string, drop: Drop) {
     const store = storeOf(ctx);

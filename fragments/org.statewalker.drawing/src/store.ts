@@ -9,6 +9,8 @@ import {
   type Drop,
   dropped,
   type Look,
+  type Made,
+  madeBy,
   type Press,
   partsIn,
   press,
@@ -24,6 +26,7 @@ import { type Box, joined } from "./model/matrix.js";
 import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
+import { svgOf } from "./model/svg.js";
 import { cut, nameOfTile, type Tile, tilesOver } from "./model/tiles.js";
 
 /** Its stored values, beside its tables. */
@@ -377,6 +380,10 @@ export class Store {
       return bytes;
     }
   }
+
+  svg = () => svgOf(this.#scene);
+  /** What makes something that a page drew by itself (src/hand.ts). */
+  made = (what: Made): Step | undefined => madeBy(this.#scene, what);
 
   press = (on: Press) => press(this.#scene, this.#dealt, on);
   reach = (grab: Grab, keys: Keys) => reachOf(this.#scene, this.#dealt, grab, keys);

@@ -10,9 +10,10 @@ import type {
 import type { Step } from "../src/api.js";
 import type { Part, Selected } from "../src/hand.js";
 import type { Label } from "../src/labels.js";
-import type { Style } from "../src/model/scene.js";
+import { newId, type Style } from "../src/model/scene.js";
 import type { HandModel } from "../src/views.js";
-import type { Tool } from "./canvas.js";
+import { MAKERS, type Tool } from "./canvas.js";
+import type { TextProps } from "./typing.js";
 
 export type Translate = (key: Label, params?: Record<string, string | number>) => string;
 
@@ -25,6 +26,11 @@ export interface Offered {
   zoom: number;
   run(action: string, context?: object): void;
   take(tool: Tool): void;
+  /** How the next thing made looks, and another look for it. */
+  next: Style;
+  look(style: Style): void;
+  /** Takes away what is selected, or the point of it that is picked. */
+  remove(): void;
   zoomTo(zoom: number): void;
   fit(): void;
   /** Selects one, and shows it. */
@@ -53,20 +59,24 @@ const own = ({ hand, reading }: Offered): Selected | undefined => {
 const edit = (o: Offered, step: Step, take = false) =>
   o.run("edit", { steps: [step], ...(take && { take }) });
 
+/** Something is made with the tool in the hand. */
+const makes = ({ tool }: Offered) => (MAKERS as readonly string[]).includes(tool);
+
 function colour(o: Offered, name: "fill" | "stroke"): EditorTool {
-  const selected = own(o);
+  const selected = makes(o) ? undefined : own(o);
   return {
     id: name,
     label: o.t(name),
     group: "paint",
     atSelection: true,
-    enabled: !!selected,
+    enabled: !!selected || makes(o),
     value: {
       type: "color",
       line: name === "stroke",
-      is: selected?.style[name] ?? "none",
-      set: (value) =>
-        selected &&
+      is: (makes(o) ? o.next : selected?.style)?.[name] ?? "none",
+      set: (value) => {
+        if (makes(o)) o.look({ [name]: value });
+        if (!selected) return;
         edit(o, {
           do: "style",
           ids: selected.ids,
@@ -75,7 +85,8 @@ function colour(o: Offered, name: "fill" | "stroke"): EditorTool {
             [name]: value,
             ...(name === "stroke" && !selected.style.width && { width: 2 }),
           } as Style,
-        }),
+        });
+      },
     },
   };
 }
@@ -149,6 +160,11 @@ export function toolsOf(o: Offered): EditorTool[] {
     },
     inHand("select", "mouse-pointer", "V"),
     inHand("hand", "hand", "H"),
+    inHand("rectangle", "square", "R"),
+    inHand("ellipse", "circle", "E"),
+    inHand("arrow", "move-up-right", "A"),
+    inHand("path", "pen-tool", "P"),
+    inHand("text", "type", "T"),
     ...(selected?.one?.holds ? [] : [colour(o, "fill"), colour(o, "stroke")]),
     of("duplicate", "copy", () => edit(o, { do: "duplicate", ids }, true), { key: "Ctrl+D" }),
     of("raise", "arrow-up", () => edit(o, { do: "order", ids, to: "up" }), { key: "Ctrl+]" }),
@@ -162,7 +178,37 @@ export function toolsOf(o: Offered): EditorTool[] {
       : ids.length > 1
         ? [of("grouped", "group", () => edit(o, { do: "group", ids }, true), { key: "Ctrl+G" })]
         : []),
-    of("remove", "trash-2", () => edit(o, { do: "remove", ids }), { key: "Delete" }),
+    of("remove", "trash-2", o.remove, { key: "Delete" }),
+    {
+      id: "newLayer",
+      label: t("newLayer"),
+      icon: "layers",
+      menu: "edit",
+      menuOnly: true,
+      run() {
+        const id = newId();
+        // what is selected goes into it, in its order
+        const flat = (parts: readonly Part[] = []): string[] =>
+          parts.flatMap((p) => [p.id, ...flat(p.parts)]);
+        const order = flat(o.hand?.list?.parts);
+        const sorted = [...ids].sort((a, b) => order.indexOf(b) - order.indexOf(a));
+        const into = sorted.map(
+          (one, i): Step => ({
+            ...{ do: "into", id: one, parent: id },
+            ...(i > 0 && { above: sorted[i - 1] as string }),
+          }),
+        );
+        o.run("edit", { steps: [{ do: "create", id, kind: "layer" }, ...into], take: true });
+      },
+    },
+    {
+      id: "saveSvg",
+      label: t("saveSvg"),
+      icon: "file-image",
+      menu: "file",
+      menuOnly: true,
+      run: () => o.run("saveSvg"),
+    },
     zoom,
   ];
 }
@@ -222,6 +268,8 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
       },
     },
   });
+  const props = (one?.props ?? {}) as Partial<TextProps> & { r?: number };
+  const set = (props: Record<string, unknown>): Step => ({ do: "set", ids, props });
   const styled = (style: Style): Step => ({ do: "style", ids, style });
   const angle = frame && (Math.atan2(frame.m[1], frame.m[0]) * 180) / Math.PI;
   return {
@@ -260,6 +308,34 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
                 : undefined,
             ),
           )
+        : []),
+      ...(one?.kind === "rectangle"
+        ? [field("round", "place", shown(props.r ?? 0), (r) => (r >= 0 ? set({ r }) : undefined))]
+        : []),
+      ...(one?.kind === "text"
+        ? [
+            field("size", "text", shown(props.size ?? 16), (size) =>
+              size >= 1 ? set({ size }) : undefined,
+            ),
+            {
+              id: "bold",
+              label: t("bold"),
+              group: "text",
+              pressed: (props.weight ?? 400) >= 500,
+              run: () => edit(o, set({ weight: (props.weight ?? 400) >= 500 ? 400 : 600 })),
+            } satisfies EditorTool,
+            {
+              id: "lines",
+              label: t("lines"),
+              group: "text",
+              value: {
+                type: "choice",
+                is: props.align ?? "left",
+                choices: (["left", "center", "right"] as const).map((id) => ({ id, label: t(id) })),
+                set: (align) => edit(o, set({ align })),
+              },
+            } satisfies EditorTool,
+          ]
         : []),
       ...(one
         ? []

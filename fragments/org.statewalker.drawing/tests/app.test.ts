@@ -282,3 +282,24 @@ test(
   },
   LONG,
 );
+
+test(
+  "a drawing is saved as a picture beside it, over no file, by whoever may write there",
+  async () => {
+    const { run, read, as, write } = await application();
+    await run.newDrawing({ file: PLAN, steps: [box("a", 0, 0)] });
+    const saved = "resource://notes/plan.svg";
+    expect(await run.saveSvg({ file: PLAN })).toEqual({ file: saved });
+    expect(await read(saved)).toMatch(/^<svg [^>]*viewBox="-0.5 -0.5 101 61"/);
+    expect(await run.saveSvg({ file: PLAN })).toEqual({ file: "resource://notes/plan-2.svg" });
+    await write("mine", "resource://notes/mine.svg");
+    await expect(
+      run.saveSvg({ file: PLAN, to: "resource://notes/mine.svg" }),
+    ).rejects.toMatchObject({ code: "exists" });
+    await expect(run.saveSvg({ file: PLAN, to: "resource://notes/a.png" })).rejects.toMatchObject({
+      code: "not-svg",
+    });
+    await expect(as("mallory").saveSvg({ file: PLAN })).rejects.toThrow();
+  },
+  LONG,
+);

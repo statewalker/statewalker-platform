@@ -27,11 +27,12 @@ import {
   type NotMade,
   type NotOpened,
   type Opened,
+  PICTURE,
   type Step,
   type TakenBack,
   TILES,
 } from "./api.js";
-import type { Drop, Lifted, Look, Press, Taken } from "./hand.js";
+import type { Drop, Lifted, Look, Made, Press, Taken } from "./hand.js";
 import { HEAD } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
@@ -72,6 +73,8 @@ export interface HandsApi {
   reach(file: string, grab: Grab, keys: Keys): Promise<{ reach?: Reach } | NotOpened>;
   /** `rev`: the change it is, which the tiles have to show before the page forgets what it drew. */
   drop(file: string, drop: Drop): Promise<Dropped | NotOpened | NotMade>;
+  /** Makes what a page drew by itself: a text, a path. */
+  make(file: string, what: Made): Promise<Dropped | NotOpened | NotMade>;
   /** What is selected of `ids`, and the list of all when it is another than at `rev`. */
   look(file: string, ids: readonly string[], rev?: number): Promise<Look | NotOpened>;
   within(file: string, box: Box, inGroup?: string): Promise<{ ids: string[] } | NotOpened>;
@@ -79,6 +82,8 @@ export interface HandsApi {
   enter(file: string, id: string, at: Point, zoom: number): Promise<{ id?: string } | NotOpened>;
 }
 export const Hands = declare(ID).adapter<HandsApi>("hands");
+
+type Drawing = ReturnType<AdapterLink<typeof server>["instance"]>["server"];
 
 /** The drawings by their files, for whoever calls. */
 function filed(f: AdapterLink<typeof server>) {
@@ -142,6 +147,13 @@ function filed(f: AdapterLink<typeof server>) {
 
 export function hands(f: AdapterLink<typeof server>): HandsApi {
   const { readable, writable } = filed(f);
+  const changing = (file: string, work: (drawing: Drawing) => Promise<unknown>) =>
+    writable<Dropped, NotMade>(file, async (drawing) => {
+      const answer = await work(drawing);
+      return isFailed(answer)
+        ? (answer as NotMade)
+        : { file, ...(answer as Omit<Dropped, "file">) };
+    });
   return {
     press: (file, on) => readable(file, ({ drawing }) => drawing.press(on)),
     reach: (file, grab, keys) =>
@@ -149,13 +161,8 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
         const reach = await drawing.reach(grab, keys);
         return reach ? { reach } : {};
       }),
-    drop: (file, drop) =>
-      writable<Dropped, NotMade>(file, async (drawing) => {
-        const answer = await drawing.drop(file, drop);
-        return isFailed(answer)
-          ? (answer as NotMade)
-          : { file, ...(answer as Omit<Dropped, "file">) };
-      }),
+    drop: (file, drop) => changing(file, (drawing) => drawing.drop(file, drop)),
+    make: (file, what) => changing(file, (drawing) => drawing.make(file, what)),
     look: (file, ids, rev) => readable(file, ({ drawing }) => drawing.look(ids, rev)),
     within: (file, box, inGroup) =>
       readable(file, async ({ drawing }) => ({ ids: await drawing.within(box, inGroup) })),
@@ -193,6 +200,25 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
     edit,
     undo: (file) => back(file, false),
     redo: (file) => back(file, true),
+    async saveSvg(file, to) {
+      if (to !== undefined && !to.toLowerCase().endsWith(PICTURE))
+        return failed("not-svg", { file: nameOf(to) });
+      const svg = await readable(file, ({ drawing }) => drawing.svg());
+      if (isFailed(svg)) return svg as NotOpened;
+      const stem = file.slice(0, -EXTENSION.length);
+      for (let i = 1; ; i++) {
+        const own = to ?? `${stem}${i > 1 ? `-${i}` : ""}${PICTURE}`;
+        may(own, "write");
+        const wrote = await inTurn(workspace, own, async () => {
+          const content = contentOf(own);
+          if (await content.exists()) return false;
+          await content.write(svg as string);
+          return true;
+        });
+        if (wrote) return { file: own };
+        if (to !== undefined) return failed("exists", { file: nameOf(to) });
+      }
+    },
     async create(file, steps) {
       may(file, "write");
       if (!isDrawing(file)) return failed("not-a-drawing", { file: nameOf(file) });

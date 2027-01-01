@@ -1,17 +1,42 @@
 // The hand on the drawing: what a pointer, the wheel and the keys do. What is taken and where it can
 // go is asked of the runtime (src/views.ts); what is seen meanwhile is drawn here, so nothing waits
-// for an answer while the hand moves.
+// for an answer while the hand moves. A path and a text are made here alone, and told when they are
+// done.
 
 import type { Keys } from "../src/model/gestures.js";
-import type { Box, Point } from "../src/model/matrix.js";
-import type { Node } from "../src/model/scene.js";
+import {
+  at,
+  type Box,
+  inverse,
+  type Matrix,
+  moved,
+  type Point,
+  SAME,
+} from "../src/model/matrix.js";
+import type { Piece } from "../src/model/outline.js";
+import { gripMoved, pointed, rounded, type Spot, without } from "../src/model/points.js";
+import { type Node, Scene, type Style } from "../src/model/scene.js";
 import type { Camera, EditorModel, HandModel } from "../src/views.js";
 import type { Board } from "./board.js";
-import { drawOver } from "./overlay.js";
+import { drawOver, gripsOf, type Shown } from "./overlay.js";
+import { Pen, straightened } from "./pen.js";
 import { Preview } from "./preview.js";
+import { type TextProps, Typing } from "./typing.js";
 
-/** What the pointer does: it takes and moves objects, or it moves the view. */
-export type Tool = "select" | "hand";
+/** What is made with the pointer, and how it looks then. */
+export const MAKERS = ["rectangle", "ellipse", "arrow", "path", "text"] as const;
+export type Maker = (typeof MAKERS)[number];
+/** What the pointer does: it takes and moves objects, it moves the view, or it makes something. */
+export type Tool = "select" | "hand" | Maker;
+const isMaker = (tool: Tool): tool is Maker => (MAKERS as readonly string[]).includes(tool);
+/** What is new looks like this until somebody chooses otherwise. */
+const NEXT: Style = { fill: "#dbe9ff", stroke: "#1f2933", width: 2 };
+/** A new text's letters, in pixels where it is made. */
+const LETTERS = 20;
+/** What a click alone makes, in pixels. */
+const CLICKED = { x: 120, y: 80 };
+/** How near to a point of the path the pen is on it, in pixels. */
+const NEAR = 8;
 
 /** How far a pointer goes before it drags, in pixels. */
 const DRAG = 3;
@@ -32,6 +57,8 @@ export interface CanvasOptions {
   read(address: string): Promise<Node[]>;
   /** The person goes elsewhere, step by step, and is there. */
   going(camera: Camera): void;
+  /** What a text field is called. */
+  label(): string;
   /** Something the page's tools tell of changed: the tool, the zoom, a drag begun or over. */
   changed(): void;
 }
@@ -48,11 +75,15 @@ interface Drag {
   /** What the press took is known. */
   asked: Promise<void>;
   preview?: Preview;
-  /** It took nothing: a box to select with. */
+  /** It took nothing: a box to select with, or to write in. */
   empty?: boolean;
+  /** What is being made. */
+  makes?: Maker;
   over?: boolean;
 }
 
+/** The pointer of a hand that the keys move. */
+const KEYS = -1;
 const keysOf = (e: MouseEvent | KeyboardEvent): Keys => ({
   shift: e.shiftKey,
   alt: e.altKey,
@@ -64,6 +95,18 @@ const coarse = () => !!globalThis.matchMedia?.("(pointer: coarse)").matches;
 export class Canvas {
   camera: Camera = { x: 0, y: 0, zoom: 1 };
   tool: Tool = "select";
+  /** How the next thing made looks. */
+  next: Style = NEXT;
+  /** The path whose points are shown, and the one of them that is picked. */
+  #open: { id: string; spot?: Spot | undefined } | undefined;
+  #pen: Pen | undefined;
+  /** A press ended the path: with the one before it, it is no double click on anything. */
+  #ended = false;
+  /** The pointer that pulls the pen's last point. */
+  #pulls: number | undefined;
+  #typing: Typing | undefined;
+  /** Where the keys would make something. */
+  #cross: Point | undefined;
   #n = 0;
   #drag: Drag | undefined;
   /** What was dropped, seen until the tiles show it. */
@@ -95,6 +138,7 @@ export class Canvas {
 
   dispose(): void {
     this.#stop.abort();
+    this.#typing?.remove();
     cancelAnimationFrame(this.#frame);
   }
 
@@ -193,11 +237,19 @@ export class Canvas {
     const { x, y, zoom } = this.camera;
     const preview = (drag?.at && drag.preview) || this.#dropped;
     const selected = this.options.hand()?.selected;
+    const m: Matrix = [zoom, 0, 0, zoom, width / 2 - x * zoom, height / 2 - y * zoom];
+    this.#typing?.place(m);
+    const makes = isMaker(this.tool) || !!drag?.makes || !!this.#typing;
+    const grips = this.#grips(preview);
+    const ends = preview ? preview.ends : selected?.ends;
     drawOver(svg, {
-      m: [zoom, 0, 0, zoom, width / 2 - x * zoom, height / 2 - y * zoom],
+      m,
       width,
       height,
-      frame: preview?.frame ?? selected?.frame,
+      ...(!makes && { frame: preview?.frame ?? selected?.frame, ends }),
+      ...(preview && { held: preview.held }),
+      ...(grips && { grips }),
+      ...(this.#cross && { cross: this.#onScreen(this.#cross) }),
       handles: !!selected?.ids.length && !selected.locked && this.tool === "select",
       reach: coarse() ? 28 : 13,
       ...(drag?.at && preview && { lines: preview.lines, says: preview.says }),
@@ -213,6 +265,27 @@ export class Canvas {
     };
   }
 
+  /** The points of the pen's path, or of the one that is open. */
+  #grips(preview: Preview | undefined): Shown[] | undefined {
+    if (this.#pen) {
+      const { points } = this.#pen;
+      return gripsOf([{ points }], SAME, [0, points.length - 1]);
+    }
+    const open = this.#open;
+    if (!open || this.tool !== "select") return undefined;
+    const one = preview?.one;
+    if (one?.id === open.id)
+      return gripsOf(one.props.pieces ?? [], preview?.scene.world(one) as Matrix, open.spot);
+    const its = this.#opened;
+    return its && gripsOf(its.pieces, its.m, open.spot);
+  }
+  /** The path whose points are shown, as the surface says it is. */
+  get #opened(): { pieces: readonly Piece[]; m: Matrix } | undefined {
+    const { ids, one, frame } = this.options.hand()?.selected ?? {};
+    const pieces = one?.props?.pieces as Piece[] | undefined;
+    return ids?.[0] === this.#open?.id && pieces && frame ? { pieces, m: frame.m } : undefined;
+  }
+
   /** Whether the hand moves something: what stands beside it goes meanwhile. */
   get dragging(): boolean {
     return !!this.#drag?.at || !!this.#dropped;
@@ -221,13 +294,19 @@ export class Canvas {
   // ── the pointer ─────────────────────────────────────────────────────────────────────────────
 
   take(tool: Tool): void {
+    if (this.tool !== tool) {
+      this.#penUp();
+      this.#cross = undefined;
+      this.#open = undefined;
+    }
     this.tool = tool;
     this.#cursor();
     this.draw();
     this.options.changed();
   }
   #cursor(): void {
-    this.options.svg.style.cursor = this.tool === "hand" || this.#space ? "grab" : "";
+    this.options.svg.style.cursor =
+      this.tool === "hand" || this.#space ? "grab" : isMaker(this.tool) ? "crosshair" : "";
   }
   #spaced(on: boolean): void {
     if (this.#space === on) return;
@@ -248,34 +327,67 @@ export class Canvas {
       this.#pan = true;
       return;
     }
-    const takes = e.button === 0 && this.tool === "select" && !this.#space && !!this.options.hand();
+    const takes = e.button === 0 && this.tool !== "hand" && !this.#space && !!this.options.hand();
     this.#pan = !takes;
     if (!takes) return;
+    this.#cross = undefined;
+    this.#ended = false;
     const from = this.#at(e);
+    if (this.tool === "path") {
+      this.#pulls = e.pointerId;
+      this.#penDown(from, e.shiftKey);
+      return;
+    }
     const handle = (e.target as Element).getAttribute("data-handle") ?? undefined;
-    const keys = keysOf(e);
+    this.#begin(e.pointerId, from, keysOf(e), { handle, touch: e.pointerType === "touch" });
+  }
+
+  /** The hand comes down at `from`. */
+  #begin(
+    pointer: number,
+    from: Point,
+    keys: Keys,
+    { handle, touch }: { handle?: string | undefined; touch?: boolean } = {},
+  ): void {
+    const makes = isMaker(this.tool) ? this.tool : undefined;
+    const spot = /^(?:point|in|out):(\d+):(\d+)$/.exec(handle ?? "");
+    if (this.#open) this.#open.spot = spot ? [Number(spot[1]), Number(spot[2])] : undefined;
     const n = ++this.#n;
-    const { left, top } = this.#size;
-    const on = { at: from, zoom: this.camera.zoom, seen: this.seen, handle, keys };
-    const touch = e.pointerType === "touch";
+    const start = this.#onScreen(from);
+    const on = {
+      ...{ at: from, zoom: this.camera.zoom, seen: this.seen, keys },
+      ...(makes ? { make: { kind: makes, style: this.#styleOf(makes) } } : { handle }),
+    };
     const drag: Drag = {
-      n,
-      pointer: e.pointerId,
-      from,
-      start: { x: e.clientX - left, y: e.clientY - top },
-      keys,
-      asked: this.options.run("press", { n, on }).then(async (taken) => {
-        if (taken) await this.#lifted(drag);
-        if (drag.preview || this.#drag !== drag) return;
-        // a finger on nothing moves the view
-        if (touch) {
-          this.#drag = undefined;
-          this.#pan = true;
-        } else drag.empty = true;
-        this.draw();
-      }),
+      ...{ n, pointer, from, start, keys },
+      ...(makes && { makes }),
+      // a text's column is a box drawn here
+      ...(makes === "text" && { empty: true }),
+      asked:
+        makes === "text"
+          ? Promise.resolve()
+          : this.options.run("press", { n, on }).then(async (taken) => {
+              if (taken) await this.#lifted(drag);
+              if (drag.preview || this.#drag !== drag) return;
+              // a finger on nothing moves the view
+              if (makes) this.#drag = undefined;
+              else if (touch) {
+                this.#drag = undefined;
+                this.#pan = true;
+              } else drag.empty = true;
+              this.draw();
+            }),
     };
     this.#drag = drag;
+    this.draw();
+  }
+  #styleOf(kind: Maker, closed = false): Style {
+    const { fill, stroke = "#1f2933", width = 2 } = this.next;
+    // letters have the colour of lines
+    if (kind === "text") return { fill: stroke === "none" ? "#1f2933" : stroke };
+    const line = { stroke: stroke === "none" ? "#1f2933" : stroke, width: width || 2 };
+    if (kind === "arrow" || (kind === "path" && !closed)) return line;
+    return { ...(fill && { fill }), stroke, width };
   }
 
   /** What the press took, once its surface says it. */
@@ -284,7 +396,7 @@ export class Canvas {
     if (lifted?.n !== drag.n || drag.preview) return;
     const { nodes } = lifted;
     const its = "address" in nodes ? await this.options.read(nodes.address) : nodes;
-    if (drag.over && !drag.at) return;
+    if (drag.over && !drag.at && !drag.makes) return;
     drag.preview = new Preview(lifted, its, this.options.shared().slots);
     this.draw();
   }
@@ -292,7 +404,8 @@ export class Canvas {
   /** The connection's surface says something new. */
   update(): void {
     const drag = this.#drag;
-    const lifted = this.options.hand()?.lifted;
+    const { lifted, selected } = this.options.hand() ?? {};
+    if (this.#open && selected?.ids[0] !== this.#open.id) this.#open = undefined;
     if (drag?.preview && lifted?.n === drag.n && sameKeys(lifted.keys, drag.keys))
       drag.preview.reach(lifted.reach);
     this.draw();
@@ -300,6 +413,17 @@ export class Canvas {
 
   #move(e: PointerEvent): void {
     const was = this.#down.get(e.pointerId);
+    if (this.#pen && !this.#pan) {
+      const last = this.#pen.points.at(-1);
+      const p = this.#at(e);
+      const at = last && e.shiftKey ? straightened(last, p) : p;
+      if (this.#pulls === undefined) this.#pen.next = at;
+      // a click is no pull
+      else if (last && Math.hypot(at.x - last.x, at.y - last.y) * this.camera.zoom > DRAG)
+        this.#pen.pull(at);
+      this.#drawPen();
+      return;
+    }
     if (!was) return;
     const now = { x: e.clientX, y: e.clientY };
     if (this.#pan) {
@@ -321,7 +445,7 @@ export class Canvas {
   /** Other keys may reach other places. */
   #keyed(keys: Keys): void {
     const drag = this.#drag;
-    if (!drag || sameKeys(drag.keys, keys)) return;
+    if (!drag || drag.pointer === KEYS || sameKeys(drag.keys, keys)) return;
     drag.keys = keys;
     if (!drag.empty) void this.options.run("keys", { n: drag.n, keys });
     this.draw();
@@ -353,6 +477,7 @@ export class Canvas {
 
   #up(e: PointerEvent): void {
     this.#down.delete(e.pointerId);
+    if (this.#pulls === e.pointerId) this.#pulls = undefined;
     if (this.#pan) {
       if (!this.#down.size) this.#pan = false;
       return;
@@ -372,7 +497,27 @@ export class Canvas {
     if (drag.preview && drag.at) this.#paint();
     drag.over = true;
     await drag.asked;
-    const { n, at, keys, preview } = drag;
+    const { n, keys, preview, makes, from } = drag;
+    let { at } = drag;
+    if (makes) {
+      if (this.tool === makes) this.take("select");
+      // a click makes one of a usual size; an arrow has none
+      if (!at && preview && makes !== "arrow") {
+        const { zoom } = this.camera;
+        at = { x: from.x + CLICKED.x / zoom, y: from.y + CLICKED.y / zoom };
+      }
+    }
+    if (makes === "text") {
+      if (this.#drag === drag) this.#drag = undefined;
+      const wide = at ? Math.abs(at.x - from.x) : 0;
+      const size = this.#short(LETTERS / this.camera.zoom);
+      // a click is at the middle of the first line
+      const top = at ? Math.min(from.y, at.y) : from.y - size * 0.65;
+      const m = moved(this.#short(at ? Math.min(from.x, at.x) : from.x), this.#short(top));
+      const props = { text: "", size, ...(wide && { w: this.#short(wide) }) };
+      this.#write(props, m, this.#styleOf("text"));
+      return;
+    }
     if (drag.empty || !preview) {
       if (this.#drag === drag) this.#drag = undefined;
       const box = drag.empty &&
@@ -417,6 +562,157 @@ export class Canvas {
     this.draw();
   }
 
+  /** As many digits as are seen. */
+  #short(v: number): number {
+    return Number(v.toFixed(Math.max(0, Math.ceil(1 + Math.log10(this.camera.zoom)))));
+  }
+
+  // ── a path, point by point ──────────────────────────────────────────────────────────────────
+
+  #penDown(p: Point, straight: boolean): void {
+    this.#pen ??= new Pen();
+    const last = this.#pen.points.at(-1);
+    const at = last && straight ? straightened(last, p) : p;
+    if (this.#pen.down(at, NEAR / this.camera.zoom)) {
+      this.#ended = true;
+      void this.#penDone();
+    } else this.#drawPen();
+  }
+  #drawPen(): void {
+    if (!this.#pen) return;
+    const style = this.#styleOf("path", this.#pen.closed);
+    const props = { pieces: this.#pen.pieces };
+    this.#drawn({ kind: "path", m: SAME, style, props });
+    this.draw();
+  }
+  /** Draws what is being made over all else. */
+  #drawn(what: Pick<Node, "kind" | "m" | "props"> & { style: Style }): void {
+    const node: Node = { ...what, id: "made", parent: null, order: "a0" };
+    const slot = Math.max(0, this.options.shared().slots - 1);
+    this.options.board.draw([{ id: node.id, slot }], new Scene([node]), false);
+  }
+  /** The path is as it should be. */
+  async #penDone(): Promise<void> {
+    const pen = this.#pen;
+    if (!pen) return;
+    pen.next = undefined;
+    this.#drawPen();
+    const { made } = pen;
+    this.#pen = undefined;
+    this.take("select");
+    if (!made) {
+      await this.options.board.settle();
+      return;
+    }
+    const style = this.#styleOf("path", pen.closed);
+    await this.#made("make", { kind: "path", style, ...made });
+  }
+  /** Nothing is made of it. */
+  #penUp(): void {
+    if (!this.#pen) return;
+    this.#pen = undefined;
+    void this.options.board.settle();
+  }
+  /** Runs what changes the drawing; what the page drew of it stays until the tiles have it. */
+  async #made(action: string, context: object): Promise<void> {
+    const taken = await this.options.run(action, context);
+    if (!this.#drag?.preview && !this.#pen)
+      await this.options.board.settle(taken ? this.options.hand()?.rev : undefined);
+  }
+
+  // ── a text in its place ─────────────────────────────────────────────────────────────────────
+
+  /** A new one at `m`, or the one that is there. */
+  #write(props: TextProps, m: Matrix, style?: Style, id?: string): void {
+    const { svg, board, label } = this.options;
+    const within = svg.parentElement;
+    if (!within) return;
+    this.#typing?.end();
+    const typing = new Typing(within, {
+      ...{ props, m, style, label: label() },
+      typed: (props) => this.#drawn({ kind: "text", m, props, style: style ?? {} }),
+      done: (text) => void written(text),
+    });
+    const written = async (text: string) => {
+      const blank = !text.trim();
+      if (id !== undefined && text !== props.text)
+        await this.#made("edit", {
+          steps: [blank ? { do: "remove", ids: [id] } : { do: "set", ids: [id], props: { text } }],
+        });
+      else if (id === undefined && !blank)
+        await this.#made("make", { kind: "text", style, m, props: { ...props, text } });
+      else await board.settle();
+      typing.remove();
+      if (this.#typing === typing) {
+        this.#typing = undefined;
+        board.without();
+        if (document.activeElement === document.body) svg.focus({ preventScroll: true });
+      }
+      this.options.changed();
+      this.draw();
+    };
+    this.#typing = typing;
+    board.without(id);
+    this.#paint();
+    typing.focus();
+    this.options.changed();
+  }
+  /** Goes into what is selected alone: the words of a text, the points of a path. */
+  #into(): boolean {
+    const { ids, one, frame, locked, style } = this.options.hand()?.selected ?? {};
+    const id = ids?.[0];
+    if (!id || !one?.props || !frame || locked) return false;
+    if (one.kind === "text") this.#write(one.props as unknown as TextProps, frame.m, style, id);
+    else if (one.kind === "path") this.#open = { id };
+    else return false;
+    this.draw();
+    return true;
+  }
+
+  // ── the points of a path that is there ──────────────────────────────────────────────────────
+
+  #reshape(pieces: readonly Piece[]): void {
+    const open = this.#open;
+    if (!open) return;
+    const step = pieces.length
+      ? { do: "set", ids: [open.id], props: { pieces } }
+      : { do: "remove", ids: [open.id] };
+    void this.options.run("edit", { steps: [step] });
+  }
+  /** On a point it becomes a curve or a corner; on the line there is a point more. */
+  #reshaped(p: Point): boolean {
+    const open = this.#open;
+    const its = this.#opened;
+    if (!open || !its) return false;
+    const near = NEAR / this.camera.zoom;
+    const on = gripsOf(its.pieces, its.m).find(
+      ({ at }) => Math.hypot(at.x - p.x, at.y - p.y) <= near,
+    );
+    if (on) {
+      const [, piece, point] = on.id.split(":").map(Number) as [number, number, number];
+      open.spot = [piece, point];
+      this.#reshape(rounded(its.pieces, open.spot));
+      return true;
+    }
+    const own = at(inverse(its.m), p.x, p.y);
+    const scale = Math.hypot(its.m[0], its.m[1]) || 1;
+    const made = pointed(its.pieces, own, near / scale);
+    if (!made) return false;
+    open.spot = made.spot;
+    this.#reshape(made.pieces);
+    return true;
+  }
+  /** Takes the point away that is picked, or else what is selected. */
+  remove(): void {
+    const selected = this.options.hand()?.selected;
+    const its = this.#opened;
+    if (this.#open?.spot && its) {
+      this.#reshape(without(its.pieces, this.#open.spot));
+      this.#open.spot = undefined;
+    } else if (selected?.ids.length && !selected.locked)
+      void this.options.run("edit", { steps: [{ do: "remove", ids: selected.ids }] });
+  }
+
   /** Nothing of the drag is made. */
   #cancel(): void {
     const drag = this.#drag;
@@ -429,12 +725,17 @@ export class Canvas {
     this.draw();
   }
 
-  /** Goes into the group under the pointer, if it is one: what the first click took may not be
-   * known here yet. */
-  #deeper(e: MouseEvent): void {
+  /** Goes into what is under the pointer: a group, and then what is in it, the words of a text, the
+   * points of a path. What the first click took may not be known here yet. */
+  async #deeper(e: MouseEvent): Promise<void> {
     const { hand, run } = this.options;
-    if (this.tool !== "select" || !hand()) return;
-    void run("enter", { at: this.#at(e), zoom: this.camera.zoom });
+    if (this.tool !== "select" || !hand() || this.#ended) return;
+    const p = this.#at(e);
+    if (this.#open && this.#reshaped(p)) return;
+    await this.#drag?.asked;
+    const was = hand()?.selected?.ids[0];
+    await run("enter", { at: p, zoom: this.camera.zoom });
+    if (was !== undefined && hand()?.selected?.ids[0] === was) this.#into();
   }
 
   // ── the wheel and the keys ──────────────────────────────────────────────────────────────────
@@ -466,27 +767,88 @@ export class Canvas {
       ArrowDown: [0, by],
     }[e.key];
     const ctrl = e.ctrlKey || e.metaKey;
+    const makes = isMaker(this.tool) && !!own && !ctrl;
     if (e.key === " ") this.#spaced(true);
-    else if (ctrl && e.key.toLowerCase() === "a" && own)
+    else if (makes && (step || e.key === "Enter")) this.#byKey(step, keysOf(e));
+    else if (e.key === "Backspace" && this.#pen) {
+      if (this.#pen.back()) this.#drawPen();
+      else this.#penUp();
+      this.draw();
+    } else if (ctrl && e.key.toLowerCase() === "a" && own)
       void run("select", { ids: (own.list?.parts ?? []).map((p) => p.id) });
     else if (ctrl || e.altKey) return;
     else if (e.key === "Escape") {
       if (this.#drag) this.#cancel();
-      else if (this.tool !== "select") this.take("select");
+      else if (this.#pen) {
+        this.#penUp();
+        this.draw();
+      } else if (this.#open) {
+        this.#open = undefined;
+        this.draw();
+      } else if (this.tool !== "select") this.take("select");
       else if (own?.inGroup) void run("select", { ids: [own.inGroup], out: true });
       else if (selected?.ids.length) void run("select", { ids: [] });
       else return;
+    } else if (e.key === "Enter") {
+      if (!this.#into()) return;
+    } else if (e.key === "Tab" && this.#open && this.#opened) {
+      this.#pick(e.shiftKey ? -1 : 1);
+    } else if (step && this.#open?.spot && this.#opened) {
+      const { pieces, m } = this.#opened;
+      const back = inverse(m);
+      const [dx = 0, dy = 0] = step;
+      const by = [back[0] * dx + back[2] * dy, back[1] * dx + back[3] * dy] as const;
+      this.#reshape(gripMoved(pieces, "point", this.#open.spot, by));
     } else if (step && selected?.ids.length && !selected.locked)
       void run("edit", { steps: [{ do: "transform", ids: selected.ids, move: step }] });
     else if (step) {
       const { x, y, zoom } = this.camera;
       const [dx = 0, dy = 0] = step;
       this.#go({ x: x + (dx * 40) / zoom, y: y + (dy * 40) / zoom, zoom });
-    } else if (e.key === "Backspace" && selected?.ids.length && !selected.locked)
-      void run("edit", { steps: [{ do: "remove", ids: selected.ids }] });
+    } else if (e.key === "Backspace" && selected?.ids.length) this.remove();
     else return;
     e.preventDefault();
     e.stopPropagation();
+  }
+  /** The next point of the path that is open, or the one before. */
+  #pick(by: number): void {
+    const open = this.#open;
+    const all = (this.#opened?.pieces ?? []).flatMap(({ points }, i) =>
+      points.map((_, j): Spot => [i, j]),
+    );
+    if (!open || !all.length) return;
+    const now = all.findIndex(([i, j]) => i === open.spot?.[0] && j === open.spot[1]);
+    open.spot = all.at(now < 0 ? (by > 0 ? 0 : -1) : (now + by) % all.length);
+    this.draw();
+  }
+  /** What the pointer does with a tool that makes something, by keys: the arrows move a cross, and
+   * Enter presses there and lets go. */
+  #byKey(step: number[] | undefined, keys: Keys): void {
+    const { x, y, zoom } = this.camera;
+    const drag = this.#drag;
+    if (!this.#cross) this.#cross = { x, y };
+    else if (step) {
+      const [dx = 0, dy = 0] = step;
+      this.#cross = {
+        x: this.#cross.x + (dx * 10) / zoom,
+        y: this.#cross.y + (dy * 10) / zoom,
+      };
+    }
+    const cross = this.#cross;
+    if (step) {
+      if (drag) drag.at = cross;
+      if (this.#pen) {
+        this.#pen.next = cross;
+        this.#drawPen();
+      }
+      this.draw();
+    } else if (this.tool === "path") this.#penDown(cross, false);
+    else if (!drag) {
+      // Shift moves the cross farther, and says nothing of the shape
+      this.#begin(KEYS, cross, { ...keys, shift: false });
+      if (this.tool === "text" && this.#drag) void this.#drop(this.#drag);
+    } else void this.#drop(drag);
+    this.draw();
   }
   #keyUp(e: KeyboardEvent): void {
     if (e.key === " ") this.#spaced(false);

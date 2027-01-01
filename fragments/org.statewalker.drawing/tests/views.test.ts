@@ -195,3 +195,31 @@ test(
   },
   LONG,
 );
+
+test(
+  "what the page made by itself goes into the drawing, and the drawing beside it as a picture",
+  async () => {
+    const its = await application();
+    await its.run.newDrawing({ file: PLAN, steps: [box("a", 0, 0)] });
+    const { act, hand, shared, tab } = await page(its);
+    await act("make", { kind: "text", props: { text: "Hi" }, m: [1, 0, 0, 1, 5, 6] });
+    expect(hand().selected?.one).toMatchObject({ kind: "text", props: { text: "Hi" } });
+    // it is known which tiles show it
+    expect(hand().rev).toBe(2);
+    await tab.until(() => shared().changed.rev === 2);
+    await act("press", {
+      n: 9,
+      on: {
+        ...{ at: { x: 300, y: 300 }, zoom: 1, seen: SEEN, keys: {} },
+        make: { kind: "ellipse", style: { fill: "#00ff00" } },
+      },
+    });
+    await act("drop", { n: 9, keys: {}, at: { x: 340, y: 320 } });
+    expect(hand().selected?.one).toMatchObject({ kind: "ellipse", props: { w: 40, h: 20 } });
+    expect(await tab.act(tab.surfaces()[0] as string, "make", {})).not.toEqual({ ok: true });
+
+    await act("saveSvg");
+    expect(await its.read("resource://notes/plan.svg")).toContain(">Hi</tspan>");
+  },
+  LONG,
+);

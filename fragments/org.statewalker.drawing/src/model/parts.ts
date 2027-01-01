@@ -35,7 +35,7 @@ export type Part =
 
 export { FAMILY };
 
-const BLACK = "#111214";
+export const BLACK = "#111214";
 const painted = (colour: string | undefined): colour is string => !!colour && colour !== "none";
 
 /** Whether `m` leaves squares square, and does not mirror. */

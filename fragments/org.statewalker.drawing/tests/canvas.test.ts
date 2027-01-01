@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Board, Live } from "../client/board.js";
 import { Canvas } from "../client/canvas.js";
 import type { Step } from "../src/api.js";
-import { dropped, type Press, press, reachOf, selectedOf } from "../src/hand.js";
+import { dropped, type Made, madeBy, type Press, press, reachOf, selectedOf } from "../src/hand.js";
 import { runStep } from "../src/model/edits.js";
 import type { Keys } from "../src/model/gestures.js";
 import { boundsOf } from "../src/model/kinds.js";
@@ -69,9 +69,22 @@ function open({ reading = false, slow = 0 } = {}) {
       hand.dropped = { n, rev: ++rev };
     },
   };
+  Object.assign(answers, {
+    make(what: Made) {
+      const step = madeBy(scene, { ...what, ids: [] }) as Step;
+      hand.ids = runStep(scene, step);
+      hand.rev = ++rev;
+    },
+    edit({ steps }: { steps: Step[] }) {
+      for (const step of steps) runStep(scene, step);
+      hand.rev = ++rev;
+    },
+  });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.getBoundingClientRect = () => new DOMRect(0, 0, SIZE.width, SIZE.height);
-  document.body.replaceChildren(svg);
+  const place = document.createElement("div");
+  place.append(svg);
+  document.body.replaceChildren(place);
   const drawn: { live: readonly Live[]; at: unknown; instead: boolean }[] = [];
   const settled: (number | undefined)[] = [];
   const board: Board = {
@@ -87,6 +100,7 @@ function open({ reading = false, slow = 0 } = {}) {
           return at && [at.x, at.y, at.w, at.h].map(Math.round);
         }),
       }),
+    without: vi.fn(),
     settle: async (rev) => void settled.push(rev),
     resize: vi.fn(),
     dispose: vi.fn(),
@@ -105,6 +119,7 @@ function open({ reading = false, slow = 0 } = {}) {
       return true;
     },
     read: async () => [],
+    label: () => "Text",
     going: (camera) => void went.push(camera),
     changed: () => {},
   });
@@ -266,4 +281,179 @@ test("the keys move, remove and leave; whoever only reads moves the view", async
   reader.point("pointermove", 60, 30);
   expect(reader.went.at(-1)).toMatchObject({ x: -10 });
   expect(reader.asked).toEqual([]);
+});
+
+test("a shape is drawn once: a click makes one of a usual size, and then the hand selects again", async () => {
+  const { point, rest, scene, canvas, hand, drawn } = open();
+  canvas.take("rectangle");
+  point("pointerdown", -200, -200);
+  await rest();
+  point("pointermove", -150, -160);
+  await rest();
+  // beside what the tiles have
+  expect(drawn.at(-1)).toMatchObject({ instead: false, at: [[-200, -200, 50, 40]] });
+  point("pointerup", -150, -160);
+  await rest();
+  expect(scene.nodes.size).toBe(3);
+  expect(scene.get(hand.ids[0])).toMatchObject({ kind: "rectangle", props: { w: 50, h: 40 } });
+  expect(canvas.tool).toBe("select");
+  canvas.next = { fill: "#123456", stroke: "none" };
+  canvas.take("ellipse");
+  point("pointerdown", -200, 100);
+  point("pointerup", -200, 100);
+  await rest();
+  expect(scene.get(hand.ids[0])).toMatchObject({
+    style: { fill: "#123456" },
+    props: { w: 120, h: 80 },
+  });
+});
+
+test("an arrow shows what it holds on to, and a click alone makes none", async () => {
+  const { point, rest, scene, canvas, hand, svg } = open();
+  canvas.take("arrow");
+  point("pointerdown", 50, 30);
+  await rest();
+  point("pointermove", 350, 40);
+  await rest();
+  expect(svg.querySelectorAll("[data-held]")).toHaveLength(2);
+  point("pointerup", 350, 40);
+  await rest();
+  expect(scene.get(hand.ids[0])?.props).toEqual({ from: { node: "a" }, to: { node: "b" } });
+  expect(svg.querySelectorAll("[data-handle]")).toHaveLength(3);
+  point("pointerdown", 200, 20, { handle: "bow" });
+  await rest();
+  point("pointermove", 200, 120);
+  point("pointerup", 200, 120);
+  await rest();
+  expect(scene.get(hand.ids[0])?.props.bow).not.toBe(0);
+  canvas.take("arrow");
+  point("pointerdown", 0, 200);
+  point("pointerup", 0, 200);
+  await rest();
+  expect(scene.nodes.size).toBe(3);
+});
+
+test("the pen: points, a pull that bends, closed on the first; Escape gives up", async () => {
+  const { point, rest, scene, canvas, hand, svg, asked } = open();
+  const key = (key: string) => svg.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  const click = (x: number, y: number) => {
+    point("pointerdown", x, y);
+    point("pointerup", x, y);
+  };
+  canvas.take("path");
+  click(-300, -200);
+  click(-200, -200);
+  point("pointerdown", -200, -100);
+  point("pointermove", -240, -100);
+  point("pointerup", -240, -100);
+  click(-100, -100);
+  key("Backspace");
+  click(-298, -199);
+  await rest();
+  expect(scene.get(hand.ids[0])).toMatchObject({
+    m: [1, 0, 0, 1, -300, -200],
+    props: {
+      pieces: [
+        {
+          closed: true,
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+            { x: 100, y: 100, in: [40, 0], out: [-40, 0] },
+          ],
+        },
+      ],
+    },
+  });
+  canvas.take("path");
+  click(-300, 200);
+  click(-200, 200);
+  key("Escape");
+  await rest();
+  expect(asked.filter(([action]) => action === "make")).toHaveLength(1);
+  // one that ends where its last point is stays open
+  click(-300, 200);
+  click(-200, 200);
+  click(-200, 200);
+  await rest();
+  expect(scene.get(hand.ids[0])?.props.pieces[0]).toEqual({
+    points: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ],
+  });
+});
+
+test("a text is written in its place; one without words is none, and one emptied goes", async () => {
+  const { point, rest, scene, canvas, hand, svg } = open();
+  const field = () => document.querySelector("textarea") as HTMLTextAreaElement;
+  const write = async (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new Event("input"));
+    field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await rest();
+  };
+  canvas.take("text");
+  point("pointerdown", -300, 200);
+  point("pointermove", -100, 240);
+  point("pointerup", -100, 240);
+  await rest();
+  expect(document.activeElement).toBe(field());
+  expect(field().style.width).toBe("200px");
+  await write("Ten words that are longer than the column they are in");
+  expect(field()).toBeNull();
+  expect(scene.get(hand.ids[0])).toMatchObject({ kind: "text", props: { w: 200, size: 20 } });
+
+  svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(field().value).toMatch(/^Ten words/);
+  await write("Two");
+  expect(scene.get(hand.ids[0])?.props.text).toBe("Two");
+  svg.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  await write(" ");
+  expect(scene.nodes.size).toBe(2);
+
+  canvas.take("text");
+  point("pointerdown", -300, 200);
+  point("pointerup", -300, 200);
+  await rest();
+  await write("");
+  expect(scene.nodes.size).toBe(2);
+});
+
+test("by the keys: a cross, Enter, and Enter again; the points of a path one after another", async () => {
+  const { rest, scene, canvas, hand, svg } = open();
+  const key = async (key: string, init: KeyboardEventInit = {}) => {
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key, ...init }));
+    await rest();
+  };
+  canvas.take("rectangle");
+  await key("ArrowUp");
+  expect(svg.querySelector("[data-cross]")).not.toBeNull();
+  await key("ArrowUp", { shiftKey: true });
+  await key("Enter");
+  await key("ArrowRight", { shiftKey: true });
+  await key("ArrowDown", { shiftKey: true });
+  await key("Enter");
+  expect(scene.get(hand.ids[0])).toMatchObject({
+    m: [1, 0, 0, 1, 0, -100],
+    props: { w: 100, h: 100 },
+  });
+  canvas.take("path");
+  await key("Enter");
+  await key("ArrowRight");
+  await key("Enter");
+  await key("Enter");
+  const points = () => scene.get(hand.ids[0])?.props.pieces?.[0].points;
+  expect(points()).toEqual([
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+  ]);
+  await key("Enter");
+  await key("Tab");
+  await key("Tab");
+  await key("ArrowDown");
+  expect(points()?.[1]).toEqual({ x: 10, y: 1 });
+  canvas.remove();
+  await rest();
+  expect(scene.nodes.size).toBe(3);
 });

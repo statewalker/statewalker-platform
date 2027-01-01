@@ -13,6 +13,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 | `read` | Read a Drawing | read | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
 | `edit` | Change a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `no-object`, `bad-step` |
 | `undo` | Undo in a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
+| `save-svg` | Save a Drawing as SVG | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `exists`, `not-svg` |
 | `redo` | Redo in a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
 
 **View types**
@@ -31,7 +32,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `edit`, `undo`, `press`, `lifted`, `reach`, `drop`, `look`, `within`, `enter`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `enter`, `tile`.
 - Client half (`../client/client.tsx`): the components `VectorMap`.
 
 **Requires**
@@ -41,16 +42,20 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 - **`new`** makes a drawing, empty or with what `steps` make. **`edit`** changes one in steps, all of them or none: `create`, `remove`, `transform` (move, turn, scale, skew), `fit`, `style`, `set`, `group`, `ungroup`, `duplicate`, `order`, `into` and `align`. A step may name what one before it made. The change is in the file before it is answered.
 - **`read`** lists the objects from the bottom to the top, with their boxes: all of them, those in a part of the drawing, or some by their ids.
+- **`save-svg`** writes the drawing as an SVG picture, beside it or where `to` says, and over no file. Its texts are texts: a browser without the font shows them in another, each line as long as it was.
 - **`undo`** and **`redo`** work on the caller's own changes, up to 200 of them. An object that somebody else changed since keeps what they changed. An agent's changes are kept apart from those of its person.
 - **The editor** (`org.statewalker.drawing/editor`) is what opens a `.drawing` file. It has two surfaces:
   - one that all share: where the tiles are, how MapLibre draws them, which of them changed, and the drawing's box;
   - one for each connection (`…/editor-hand`): where it looks (`camera`, a `continuous` field that others may set too), what is selected, the layers, and what the hand moves. It opens for whoever may read; every change is the `edit` command, as its caller.
 - **The hand.** When a pointer comes down, the server answers what it takes and where that can go: freely, along a line, onto the edges and centers of its neighbors. The page draws the motion by itself and asks nothing until the hand lets go; then the server makes one change. The tiles around it stay as they are, and take over once they have it.
 - The client half defines `VectorMap`. It gives the page ([guide 6](../../docs/guide/06-client-components.md)):
-  - tools **in the hand**: Select (`V`) and Move the View (`H`, or the space bar);
+  - tools **in the hand**: Select (`V`), Move the View (`H`, or the space bar), Rectangle (`R`), Ellipse (`E`), Arrow (`A`), Path (`P`), Text (`T`). Each works with the keys too: the arrow keys move a cross, Enter presses there and lets go;
   - tools **at the selection**: colors, Duplicate (`Ctrl+D`), Group (`Ctrl+G`), Ungroup (`Ctrl+Shift+G`), Bring Forward, Send Backward, Delete Shape;
+  - in the menus: New Layer, and Save as SVG;
   - the **layers**, in the Outline panel, and the **properties**: colors, line width, opacity, place, size, turn, and aligning several shapes.
-- **The kinds of objects**: `rectangle`, `ellipse`, `path` (lines and curves), `text` (its lines broken to its width), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
+- **An arrow's end holds on to the shape it is put on**, unless Ctrl is held or the shape is around the other end too. It lets go where the end is pulled away.
+- **A path and a text are made in the page** and told when they are done. While a text is written, the drawing draws it, so that its lines break where they will be broken; the field over it has the caret. Escape ends writing and keeps the words. A double click opens the words of a text and the points of a path; of one longer than 60,000 characters it doesn't.
+- **The kinds of objects**: `rectangle`, `ellipse`, `path` (lines and curves), `text` (its lines broken to its width, if it has one), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
 - **Tiles**: `GET <runtime>/fragments/org.statewalker.drawing/tiles/<key>/<z>/<x>/<y>` answers a vector tile (MVT) to whoever may read the file. `Drawings.open(file)` tells the key and how many slots there are.
   - The drawing lies in the middle of a flat square, 1,048,576 units wide. At zoom 11 a unit is a pixel, in tiles of 512 pixels; zoom 18 is the last with tiles of its own. What lies outside of the square is not drawn.
   - The layers of slot 0 are `f0` (areas), `l0` (lines), `g0` (areas over lines) and `t0` (words), then come those of slot 1. Drawn in this order, they keep the order of the objects.
@@ -100,7 +105,8 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 - `tests/model.test.ts`: lines of text, outlines that cross themselves, slots, and arrows that follow each other.
 - `tests/gestures.test.ts`: where a hand can go, and the change it makes there.
 - `tests/views.test.ts` (Node and workerd): the two surfaces, and each of their actions, by two people at once.
-- `tests/canvas.test.ts` (jsdom): the pointer, fingers, the wheel and the keys, and what is drawn while a shape moves.
+- `tests/making.test.ts`: shapes drawn by hand, what arrows hold on to, the points of paths, and the SVG.
+- `tests/canvas.test.ts` (jsdom): each tool, the pointer, fingers, the wheel and the keys, and what is drawn while a shape moves.
 - `tests/tools.test.ts`: the tools, layers and values given to the page, and the steps they make.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract, and the texts in German, French and Russian.
 

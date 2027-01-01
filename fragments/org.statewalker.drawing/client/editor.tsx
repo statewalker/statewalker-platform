@@ -8,7 +8,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ID } from "../src/api.js";
 import { LABELS } from "../src/labels.js";
-import type { Node } from "../src/model/scene.js";
+import type { Node, Style } from "../src/model/scene.js";
 import type { Camera, EditorModel, HandModel } from "../src/views.js";
 import { type Board, boardOn, RIM } from "./board.js";
 import { Canvas } from "./canvas.js";
@@ -66,12 +66,16 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
       run,
       read: async (address) =>
         JSON.parse(new TextDecoder().decode(await routed(ID, address))) as Node[],
+      label: () => shared().labels?.text ?? LABELS.text,
       going: (camera) => going.current?.(camera),
       changed: tell,
     });
     const kept = state.get("camera");
     canvas.look(isCamera(kept) ? kept : canvas.fit(shared().box));
     const unkeep = state.keep("camera", () => canvas.camera);
+    const next = state.get("next");
+    if (next && typeof next === "object") canvas.next = next as Style;
+    const forget = state.keep("next", () => canvas.next);
     const resize = new ResizeObserver(() => {
       board.resize();
       canvas.draw();
@@ -81,6 +85,7 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
     setBoard(board);
     return () => {
       unkeep();
+      forget();
       resize.disconnect();
       canvas.dispose();
       board.dispose();
@@ -150,13 +155,20 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
         take: (tool) => canvas.take(tool),
         zoomTo: (zoom) => canvas.zoomTo(zoom),
         fit: () => canvas.fitAll(),
+        next: canvas.next,
+        look: (style) => {
+          canvas.next = { ...canvas.next, ...style };
+          state.changed();
+          tell();
+        },
+        remove: () => canvas.remove(),
         go: (id) => {
           wanted.current = id;
           void run("select", { ids: [id], out: true });
           svg.current?.focus({ preventScroll: true });
         },
       },
-    [canvas, t, own, selected, list, ids, shared.locked, tool, zoom, run],
+    [canvas, t, own, selected, list, ids, shared.locked, tool, zoom, run, canvas?.next],
   );
   const tools = useMemo(() => offered && toolsOf(offered), [offered]);
   const outline = useMemo(() => offered && outlineOf(offered), [offered]);

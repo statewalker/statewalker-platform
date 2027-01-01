@@ -11,7 +11,7 @@ import {
   RectangleProps,
   TextProps,
 } from "../api.js";
-import { linesOf, type Weight, weightOf } from "./letters.js";
+import { linesOf, type Weight, weightOf, widthOf } from "./letters.js";
 import {
   at,
   type Box,
@@ -74,10 +74,13 @@ const broken = new WeakMap<object, Lines>();
 function textOf({ props }: Node): Lines {
   let its = broken.get(props);
   if (!its) {
-    const { text = "", size = 16, w = 200, align = "left", lead = 1.3 } = props;
+    const { text = "", size = 16, w, align = "left", lead = 1.3 } = props;
     const weight = weightOf(props.weight);
-    const lines = linesOf(String(text), size, weight, w);
-    its = { lines, size, weight, height: size * lead, align, width: w };
+    const lines =
+      w === undefined ? String(text).split("\n") : linesOf(String(text), size, weight, w);
+    // as wide as its longest line, and never of no size: it could not be taken then
+    const width = w ?? Math.max(size / 2, ...lines.map((line) => widthOf(line, size, weight)));
+    its = { lines, size, weight, height: size * lead, align, width };
     broken.set(props, its);
   }
   return its;
@@ -104,6 +107,8 @@ function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angl
   if (first) working.delete(n.id);
   const look = {
     bow: n.props.bow ?? 0.15,
+    // two beside each other have a straight arrow until somebody bends it
+    straights: n.props.bow === undefined,
     stretch: 0.08,
     stretchMax: 300,
     padStart: 6,
@@ -130,8 +135,12 @@ function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angl
     angle: Math.atan2(ahead.y - to.y, ahead.x - to.x),
   };
 }
-/** Where an arrow starts and ends, in its own coordinates. */
-export const endsOf = (n: Node, scene: Scene): { from: Point; to: Point } => wayOf(n, scene);
+/** Where an arrow starts and ends, in its own coordinates, and the middle of its way. */
+export function endsOf(n: Node, scene: Scene): { from: Point; to: Point; bow: Point } {
+  const { from, by, to } = wayOf(n, scene);
+  const middle = (a: number, b: number, c: number) => a / 4 + b / 2 + c / 4;
+  return { from, to, bow: { x: middle(from.x, by.x, to.x), y: middle(from.y, by.y, to.y) } };
+}
 
 export const KINDS: Readonly<Record<string, Kind>> = {
   layer: { title: "Layer", props: HolderProps, holds: true, draw: nothing },

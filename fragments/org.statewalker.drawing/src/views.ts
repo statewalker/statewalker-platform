@@ -24,7 +24,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import { connectionViewId, type ViewRef } from "@statewalker/core.sdk/views";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import {
   DrawingChanged,
   Drawings,
@@ -33,12 +33,13 @@ import {
   ID,
   type NotOpened,
   RedoDrawing,
+  SaveSvg,
   type Step,
   UndoDrawing,
   VECTOR_MAP,
 } from "./api.js";
 import { Hands } from "./drawings.js";
-import type { Lifted, Look, Press } from "./hand.js";
+import type { Lifted, Look, Made, Press } from "./hand.js";
 import { LABELS, type Label } from "./labels.js";
 import { LAYERS, type SlotLayer } from "./layers.js";
 import type { Keys } from "./model/gestures.js";
@@ -83,6 +84,8 @@ export interface HandModel {
   inGroup?: string;
   selected?: Look["selected"];
   list?: Look["list"];
+  /** The change that `selected` and `list` show. */
+  rev?: number;
   /** What the page moves now, until it is dropped. */
   lifted?: (Lifted & { n: number }) | null;
   /** The last drop: `rev` shows it, when it changed anything. */
@@ -236,6 +239,23 @@ export const views = () => [
         if (!changed) return;
         data.ids = [...new Set(ids.flat())];
         data.dropped = { n: input.n, rev };
+      },
+      /** Makes what the page drew by itself: a text, a path. */
+      async make({ object, input, ctx }) {
+        const { data, params } = object;
+        const { kind, style, props, m } = input as Pick<Made, "kind" | "style" | "props" | "m">;
+        const what = {
+          ...{ kind, props, m, ids: data.ids ?? [] },
+          ...(style && { style }),
+          ...(data.inGroup && { inGroup: data.inGroup }),
+        };
+        const { ids } = made(await ctx.get(Hands).make(params.uri, what));
+        data.ids = ids.flat();
+      },
+      /** The drawing as a picture beside it, which is opened. */
+      async saveSvg({ object, ctx }) {
+        const { file } = await ctx.command(SaveSvg)({ file: object.params.uri });
+        await ctx.command(OpenResource)({ uri: file });
       },
       /** Selects `ids`, or what lies in `box`; with `more`, beside what is selected; with `out`, out
        * of the group gone into. */

@@ -2,19 +2,31 @@
 // at the end the change. All of it is worked out here, on the whole drawing; the page is handed the
 // objects that move and the places they can go (src/model/gestures.ts), and draws them meanwhile.
 
-import type { Step } from "./api.js";
-import { type Gesture, type Grab, gestureOf, type Handle, type Keys } from "./model/gestures.js";
-import { boundsOf, kindOf } from "./model/kinds.js";
-import type { Box, Point } from "./model/matrix.js";
+import { validate } from "@statewalker/core.sdk/schema";
+import { type Step, StepSchema, StyleSchema } from "./api.js";
+import {
+  canHold,
+  type Gesture,
+  type Grab,
+  gestureOf,
+  type Handle,
+  type Keys,
+  MAKES,
+  type Make,
+} from "./model/gestures.js";
+import { boundsOf, endsOf, kindOf } from "./model/kinds.js";
+import { at, type Box, inverse, type Matrix, type Point, times } from "./model/matrix.js";
 import { type Frame, frameOf, outermost, pick, taken } from "./model/pick.js";
 import { follow, type Reach } from "./model/reach.js";
-import type { Node, Scene, Style } from "./model/scene.js";
+import { type Node, newId, type Scene, type Style } from "./model/scene.js";
 import type { Dealt } from "./model/slots.js";
 
 /** A hand comes down on the drawing. */
-export interface Press extends Omit<Grab, "handle"> {
+export interface Press extends Omit<Grab, "handle" | "make"> {
   /** What of the frame around the selection it is on, if any. */
   handle?: Exclude<Handle, "body">;
+  /** Something is made instead. */
+  make?: Pick<Make, "kind" | "style">;
   /** The group gone into. */
   inGroup?: string;
   keys: Keys;
@@ -27,6 +39,8 @@ export interface Lifted {
   moving: { id: string; slot: number }[];
   /** They, and all that says where they are and how they look. */
   nodes: readonly Node[] | { address: string };
+  /** Those among them that an arrow's end can hold on to, from the bottom to the top. */
+  holds?: string[];
   reach: Reach;
 }
 export interface Taken {
@@ -46,6 +60,12 @@ export interface Drop {
   /** The choice it was in last (`Found.way`). */
   way?: string;
 }
+
+/** An arrow's end finds no more than these to hold on to. */
+const HOLDS = 300;
+/** The ends of arrows, and what makes one, hold on to others. */
+const holding = ({ handle, make }: Grab) =>
+  make ? make.kind === "arrow" : handle === "from" || handle === "to";
 
 export const finder = (dealt: Dealt) => (box: Box) => dealt.find(box).map((p) => p.node);
 
@@ -79,17 +99,71 @@ function lift(scene: Scene, dealt: Dealt, grab: Grab, keys: Keys): Taken["lifted
       for (const n of scene.under(id)) nodes.set(n.id, n);
     }
   }
+  hang(scene.get(grab.make?.parent));
+  const holds = holding(grab)
+    ? finder(dealt)(grab.seen)
+        .filter((n) => canHold(scene, n))
+        .slice(-HOLDS)
+    : [];
+  for (const node of holds) hang(node);
   return {
     grab,
     keys,
+    ...(holds.length && { holds: holds.map((n) => n.id) }),
     moving: Array.from(moving, (id) => ({ id, slot: dealt.all.get(id)?.slot ?? 0 })),
     nodes: [...nodes.values()],
     reach,
   };
 }
 
-export function press(scene: Scene, dealt: Dealt, { keys, inGroup, handle, ...on }: Press): Taken {
+/** What something new goes into: the group gone into, or the layer selected. */
+export function holderFor(scene: Scene, ids: readonly string[], inGroup?: string): string | null {
+  const [one] = ids.map((id) => scene.get(id));
+  const holder =
+    scene.get(inGroup) ?? (ids.length === 1 && one?.kind === "layer" ? one : undefined);
+  return holder && kindOf(holder).holds && !scene.is("locked", holder) ? holder.id : null;
+}
+
+/** A step that makes `what`, which the page drew itself, in the coordinates of the drawing. */
+export interface Made {
+  kind: string;
+  style?: Style;
+  props: object;
+  /** Its place in the drawing. */
+  m: Matrix;
+  /** What is selected, and the group gone into. */
+  ids: readonly string[];
+  inGroup?: string;
+}
+export function madeBy(scene: Scene, { ids, inGroup, ...what }: Made): Step | undefined {
+  const parent = holderFor(scene, ids, inGroup);
+  const m = times(inverse(scene.world(scene.get(parent))), what.m);
+  const { kind, style, props } = what;
+  const step = { do: "create", kind, parent, m, ...(style && { style }), props };
+  return validate(StepSchema, step).length ? undefined : (step as Step);
+}
+
+export function press(
+  scene: Scene,
+  dealt: Dealt,
+  { keys, inGroup, handle, make, ...on }: Press,
+): Taken {
   const ids = on.ids.filter((id) => scene.get(id));
+  if (make) {
+    const { kind, style } = make;
+    if (!MAKES.includes(kind) || validate(StyleSchema, style).length) return { ids };
+    const its = { id: newId(), kind, style, parent: holderFor(scene, ids, inGroup) };
+    const grab: Grab = {
+      ids: [],
+      handle: "make",
+      at: on.at,
+      zoom: on.zoom,
+      seen: on.seen,
+      make: its,
+    };
+    const lifted = lift(scene, dealt, grab, keys);
+    return { ids, ...(lifted && { lifted }) };
+  }
   const lifted = (its: string[]) => {
     const grab = { ids: its, handle: handle ?? "body", at: on.at, zoom: on.zoom, seen: on.seen };
     const up = lift(scene, dealt, grab as Grab, keys);
@@ -128,9 +202,22 @@ export interface Selected {
   locked: boolean;
   /** When it is one alone. */
   one?: { kind: string; name?: string; props?: Record<string, unknown>; holds: boolean };
+  /** An arrow's ends and the middle of its way, in the drawing. */
+  ends?: Ends;
 }
-/** The props of one that are longer are not sent along. */
-const LONG = 4000;
+export type Ends = Record<"from" | "to" | "bow", Point>;
+/** The props of one that are longer are not sent along: the points of such a path, and the words of
+ * such a text, can't be changed in the page. */
+const LONG = 60_000;
+
+/** The ends of an arrow, when it is what is selected. */
+export function arrowEnds(scene: Scene, ids: readonly string[]): Ends | undefined {
+  const [one] = ids.map((id) => scene.get(id));
+  if (ids.length !== 1 || one?.kind !== "arrow") return undefined;
+  const m = scene.world(one);
+  const { from, to, bow } = endsOf(one, scene);
+  return { from: at(m, from.x, from.y), to: at(m, to.x, to.y), bow: at(m, bow.x, bow.y) };
+}
 
 export function selectedOf(scene: Scene, ids: readonly string[]): Selected {
   const nodes = outermost(scene, ids);
@@ -143,7 +230,12 @@ export function selectedOf(scene: Scene, ids: readonly string[]): Selected {
     if (all.size === 1 && value !== undefined) style[key] = value;
   }
   const [one] = nodes;
+  const ends = arrowEnds(
+    scene,
+    nodes.map((n) => n.id),
+  );
   return {
+    ...(ends && { ends }),
     ids: nodes.map((n) => n.id),
     ...(frame && { frame }),
     ...(boxes && { box: boxes }),

@@ -56,7 +56,9 @@ export const PathProps = s.strict({
 });
 export const TextProps = s.strict({
   text: s.string({ maxLength: 100_000 }),
-  w: Size("How wide its column is: longer lines are broken"),
+  w: s.optional(
+    Size("How wide its column is: longer lines are broken. Absent: as wide as its longest line"),
+  ),
   size: s.optional(s.number({ minimum: 1, maximum: 10_000, description: "Of its letters; 16" })),
   weight: s.optional(s.integer({ description: "400, or 600 for bold" })),
   align: s.optional(s.enum(["left", "center", "right"])),
@@ -86,7 +88,7 @@ const Six = s.json<readonly [number, number, number, number, number, number]>({
     "Its place in what it is in, as in SVG's matrix(a b c d e f): move, size, turn, mirror, skew",
 });
 const Colour = (description: string) => s.string({ maxLength: 100, description });
-const Style = s.strict({
+export const StyleSchema = s.strict({
   fill: s.optional(Colour('The colour of its area, or of its letters: "#ff4f00", "none"')),
   stroke: s.optional(Colour('The colour of its line, "none" for none')),
   width: s.optional(s.number({ minimum: 0, maximum: 100_000, description: "Of its line" })),
@@ -113,7 +115,7 @@ const ObjectSchema = s.object({
   name: s.optional(s.string()),
   hidden: s.optional(s.boolean()),
   locked: s.optional(s.boolean()),
-  style: s.optional(Style),
+  style: s.optional(StyleSchema),
   props: Props,
 });
 /** An object of a drawing, as its line in the file says it. */
@@ -140,14 +142,14 @@ export const StepSchema = s.union([
       id: s.optional(Id),
       kind: s.string({
         description:
-          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; group {} and layer {}, which hold others",
+          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w?, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; group {} and layer {}, which hold others",
       }),
       x: s.optional(s.number({ description: "Where its own corner goes; y grows downwards" })),
       y: s.optional(s.number()),
       m: s.optional(Six),
       parent: s.optional(Parent),
       name: s.optional(Name),
-      style: s.optional(Style),
+      style: s.optional(StyleSchema),
       props: s.optional(Props),
     },
     { description: "Makes an object, above all others in its parent" },
@@ -176,7 +178,7 @@ export const StepSchema = s.union([
       description: "Gives one object another box, in its own coordinates; its line stays as thick",
     },
   ),
-  step("style", { ids: Ids, style: Style }),
+  step("style", { ids: Ids, style: StyleSchema }),
   s.strict(
     {
       do: s.literal("set"),
@@ -341,6 +343,37 @@ export const EditDrawing = command("edit", {
   errors: { ...opening, ...stepping },
 });
 
+/** The name of the picture that is saved of a drawing ends with this. */
+export const PICTURE = ".svg";
+
+export const SaveSvg = command("save-svg", {
+  title: "Save a Drawing as SVG",
+  description:
+    "Writes a drawing as an SVG picture that any browser opens, beside the drawing or where `to` says. It overwrites no file.",
+  categories: ["Files"],
+  tags: ["drawings.write"],
+  keywords: ["export", "picture", "image", "vector", "convert"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: File,
+    to: s.optional(
+      s.string({
+        description:
+          "The picture's URI, ending with .svg; beside the drawing, with its name, if absent",
+      }),
+    ),
+  }),
+  output: s.object({ file: s.string({ description: "The picture's URI" }) }),
+  errors: {
+    ...opening,
+    exists: s.object({ file: s.string() }, { description: '"{file}" exists' }),
+    "not-svg": s.object(
+      { file: s.string() },
+      { description: '"{file}" is no name for a picture: it has to end with .svg' },
+    ),
+  },
+});
+
 const Back = s.object({
   file: s.string(),
   changed: s.integer({ minimum: 0, description: "How many objects changed; 0: nothing was left" }),
@@ -416,6 +449,16 @@ export interface DrawingsApi {
   edit(file: string, steps: readonly Step[]): Promise<Edited | NotOpened | NotMade>;
   undo(file: string): Promise<TakenBack | NotOpened>;
   redo(file: string): Promise<TakenBack | NotOpened>;
+  /** Writes its picture: to `to`, or beside it under a name that is free. */
+  saveSvg(
+    file: string,
+    to?: string,
+  ): Promise<
+    | { file: string }
+    | NotOpened
+    | Failed<"exists", { file: string }>
+    | Failed<"not-svg", { file: string }>
+  >;
   /** Files were renamed or moved, their drawings with them: told by the runtime itself. */
   moved(moves: readonly { from: string; to: string }[]): Promise<void>;
 }

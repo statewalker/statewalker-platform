@@ -44,6 +44,9 @@ function editor(ids: string[], more: Partial<Offered> = {}) {
     zoomTo: vi.fn(),
     fit: vi.fn(),
     go: vi.fn(),
+    next: { fill: "#dbe9ff" },
+    look: vi.fn(),
+    remove: vi.fn(),
     ...more,
   });
   const set = (tool: EditorTool | undefined, to: string) => {

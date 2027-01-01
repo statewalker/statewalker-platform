@@ -11,6 +11,7 @@ import {
   NewDrawing,
   ReadDrawing,
   RedoDrawing,
+  SaveSvg,
   UndoDrawing,
   VECTOR_MAP,
 } from "./api.js";
@@ -35,6 +36,7 @@ export default defineFragment({
     command(ReadDrawing, via(Drawings, "read"), { args: ({ file, ...query }) => [file, query] }),
     command(EditDrawing, via(Drawings, "edit"), { args: ({ file, steps }) => [file, steps] }),
     command(UndoDrawing, via(Drawings, "undo"), { args: ({ file }) => [file] }),
+    command(SaveSvg, via(Drawings, "saveSvg"), { args: ({ file, to }) => [file, to] }),
     command(RedoDrawing, via(Drawings, "redo"), { args: ({ file }) => [file] }),
   ],
 });

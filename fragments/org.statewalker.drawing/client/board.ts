@@ -67,6 +67,8 @@ export interface Board {
   show(shown: Shown): void;
   /** Draws `live` of `scene` itself; `instead`: their tiles don't meanwhile. */
   draw(live: readonly Live[], scene: Scene, instead: boolean): void;
+  /** The tiles don't draw this one until they are told of another or of none: it is being written. */
+  without(id?: string): void;
   /** The tiles draw all again: at once, or when they show the change `rev`. */
   settle(rev?: number): Promise<void>;
   resize(): void;
@@ -82,6 +84,7 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
   let slots = 0;
   const lively = new Set<number>();
   const hidden = new Map<string, number>();
+  let absent: string | undefined;
   /** Counts what the page draws, so that what waits knows it is over. */
   let turn = 0;
   const waiting = new Set<() => void>();
@@ -132,6 +135,7 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
       look: () => {},
       show: () => {},
       draw: () => {},
+      without: () => {},
       settle: async () => {},
       resize: () => {},
       dispose: () => {},
@@ -257,6 +261,16 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
         for (const [id, slot] of out) if (!hidden.has(id)) hide(id, slot, true);
         hidden.clear();
         for (const [id, slot] of out) hidden.set(id, slot);
+      });
+    },
+    without(id) {
+      styled(() => {
+        const was = absent;
+        absent = id;
+        for (let slot = 0; slot < slots; slot++) {
+          if (was !== undefined && !hidden.has(was)) hide(was, slot, false);
+          if (id !== undefined) hide(id, slot, true);
+        }
       });
     },
     async settle(rev) {

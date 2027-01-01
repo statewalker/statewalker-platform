@@ -150,7 +150,7 @@ Fragments: `org.statewalker.notes`, `org.statewalker.notes-export`, `org.statewa
 
 She wants to show Bob where the stove goes.
 
-1. Ask the assistant for a drawing of the room: the walls, the door, the stove and an arrow to it with a word.
+1. Draw the room: the walls, the door, the stove and an arrow to it with a word, by hand or by asking the assistant.
 2. Have the stove moved and turned, then take that back.
 3. Bob colours the door meanwhile. Take back your own last change once more.
 
