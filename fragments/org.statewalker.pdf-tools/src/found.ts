@@ -12,7 +12,13 @@ export interface Found {
 
 /** Nothing that is seen: soft hyphens, what PDFium has for one, marks of no width. */
 const UNSEEN = /(?!\s)[\p{Cc}\u00ad\u200b-\u200d\u2060\ufeff\ufffe]/u;
-const HYPHEN = /[-\u2010\u2011]/u;
+const HYPHEN = /[-\u2010-\u2013\u2212]/u;
+/** Signs that are written in several ways: a keyboard has the plain one, a printed text the other. */
+const SIGNS: Record<string, string> = {
+  ...{ "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u02bc": "'", "\u2032": "'" },
+  ...{ "\u00b4": "'", "`": "'", "\uff07": "'" },
+  ...{ "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"' },
+};
 const LINE = /[\r\n]/u;
 const SPACE = /\s/u;
 
@@ -46,7 +52,8 @@ function folded(letters: readonly string[]) {
       let last = i;
       while (MARK.test(letters[last + 1] ?? "")) last++;
       const whole = letters.slice(i, last + 1).join("");
-      add(whole.normalize("NFKC").toLowerCase().normalize("NFKC"), i, last);
+      const said = SIGNS[whole] ?? whole;
+      add(said.normalize("NFKC").toLowerCase().normalize("NFKC"), i, last);
       i = last;
     }
   }
