@@ -154,7 +154,7 @@ test("the key is in the owner's vault and nowhere else", async () => {
   expect(server.asked).toHaveLength(sent);
   page();
   expect((await app.run(READ, { page: "a" })).text).toBe("your key is [key]");
-  await m.removeServer({ id: added.server?.id ?? "" });
+  await m.removeServer({ id: added.server?.id ?? "", confirm: false });
   await expect(app.run(READ, { page: "a" })).rejects.toThrow(/No command/);
 }, 60_000);
 
@@ -303,4 +303,45 @@ test("the view: its member's servers; Add asks in a form, again when it can't", 
   expect(shown.where).toContain("For you alone");
   await tab.act(surfaceId, "remove", { id: shown.id });
   await tab.until(() => tab.model(surfaceId).servers.length === 0);
+}, 60_000);
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+test("a server removed comes back by Undo with its tools; one that has a key is asked about", async () => {
+  const server = await wiki();
+  const { app, m } = await serversApp();
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const { id, tools } = (await m.addServer({ name: "Wiki", address: server.address })).server;
+  expect((await m.removeServer({ id })).servers).toEqual([]);
+  // it is nobody else's to bring back
+  await expect(app.runAs("bob", api.RestoreServer, { id })).rejects.toMatchObject({
+    code: "owner-only",
+  });
+  await undo(tab, "alice", "MCP server removed: Wiki");
+  await expect
+    .poll(async () => (await m.listServers({})).servers)
+    .toMatchObject([{ id, name: "Wiki", tools }]);
+  await expect(m.restoreServer({ id })).rejects.toMatchObject({ code: "not-found" });
+
+  await openVault(app);
+  const keyed = (await m.addServer({ name: "Keyed", address: server.address, key: KEY })).server;
+  const dialog = () => tab.model(dialogsView("alice"))?.dialog;
+  const removing = m.removeServer({ id: keyed.id });
+  await tab.until(() => dialog());
+  expect(dialog()).toMatchObject({ title: "Remove the server Keyed?" });
+  await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice: "cancel", values: {} });
+  expect((await removing).servers.map((s) => s.name)).toEqual(["Keyed", "Wiki"]);
+  const left = (await m.removeServer({ id: keyed.id, confirm: false })).servers;
+  expect(left.map((s) => s.name)).toEqual(["Wiki"]);
+  await expect(m.restoreServer({ id: keyed.id })).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);

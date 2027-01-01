@@ -44,18 +44,5 @@
     "org.statewalker.mcp-servers/show: MCP servers"
   ],
   "an icon that a menu names is drawn": [],
-  "what a command removes can come back, or it asks first": [
-    "org.statewalker.assistant/clear",
-    "org.statewalker.mcp-servers/remove",
-    "org.statewalker.peershare/remove-service",
-    "org.statewalker.scripts/remove-schedule",
-    "org.statewalker.scripts/remove-source",
-    "org.statewalker.scripts/remove-variable",
-    "org.statewalker.search/remove-index",
-    "org.statewalker.workers/clear-log",
-    "org.statewalker.workers/remove-variable",
-    "system.agents/clear-key",
-    "system.fragments/remove-repository",
-    "system.peers/unexpose"
-  ]
+  "what a command removes can come back, or it asks first": []
 }

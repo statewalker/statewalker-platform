@@ -1,7 +1,7 @@
 // Project settings (statewalker-root#857, ADR projects-natures-builders-and-history 7): the
 // manifest's `settings` are the narrowest scope, over the workspace's and everything wider, for
 // every resource in the project; a declaration's win over the manifest's. The files commands read
-// them: Delete asks for no confirmation in a project whose manifest turns it off.
+// them: Delete asks first in a project whose manifest turns it on.
 
 import { expect, test } from "vitest";
 import { Delete, StatFile, WriteFile } from "../src/api.js";
@@ -39,12 +39,17 @@ test("the manifest's settings are the project scope, narrowest of all", async ()
   });
 });
 
-test("Delete follows the project's confirm-delete: no dialog in a project that turns it off", async () => {
+test("Delete follows the project's confirm-delete: a question in a project that turns it on alone", async () => {
   const { run } = await testRuntime();
-  await run(WriteFile, manifest("resource://notes/quick", { settings: { [KEY]: false } }));
-  await run(WriteFile, { uri: "resource://notes/quick/tmp.txt", text: "x" });
-  expect(await run(Delete, { uri: "resource://notes/quick/tmp.txt" })).toEqual({
-    deleted: ["resource://notes/quick/tmp.txt"],
+  await run(WriteFile, manifest("resource://notes/careful", { settings: { [KEY]: true } }));
+  for (const name of ["careful/a.txt", "b.txt"])
+    await run(WriteFile, { uri: `resource://notes/${name}`, text: "x" });
+  expect(await run(Delete, { uri: "resource://notes/b.txt" })).toMatchObject({
+    deleted: ["resource://notes/b.txt"],
   });
-  expect((await run(StatFile, { uri: "resource://notes/quick/tmp.txt" })).exists).toBe(false);
+  // no page is open to ask
+  await expect(run(Delete, { uri: "resource://notes/careful/a.txt" })).rejects.toThrow(
+    "Delete a.txt?",
+  );
+  expect((await run(StatFile, { uri: "resource://notes/careful/a.txt" })).exists).toBe(true);
 });
