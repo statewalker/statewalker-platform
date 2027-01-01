@@ -231,9 +231,15 @@ function placeOf(ws: Workspace, uri: string): { project: string; path: string } 
 }
 
 /** The files a definition chooses, as the one asking may read them, with the text each holds now. */
-export async function planOf(scope: Scope, uri: string, definition: Definition): Promise<Plan> {
+export async function planOf(
+  scope: Scope,
+  uri: string,
+  definition: Definition,
+  /** Whether what is read of a file may be told where the rows go. */
+  taken?: (file: string) => boolean,
+): Promise<Plan> {
   for (let n = 1; n <= LIMITS.looks; n++) {
-    const plan = await listed(scope, uri, definition);
+    const plan = await listed(scope, uri, definition, taken);
     if (plan) return plan;
   }
   throw new Error("The files change while they are looked at: try again when they are at rest");
@@ -244,6 +250,7 @@ async function listed(
   scope: Scope,
   uri: string,
   definition: Definition,
+  taken?: (file: string) => boolean,
 ): Promise<Plan | undefined> {
   const { workspace: ws } = scope;
   const rights = rightsOf(scope);
@@ -286,7 +293,7 @@ async function listed(
       // what is made from it is never read for it: that would have no end
       if (within(plainUri(file), plainUri(folder))) continue;
       if (!rights.reads(file)) continue;
-      if (!rights.shown(file, folder)) {
+      if (!(taken ? taken(file) : rights.shown(file, folder))) {
         leftOut.push(full);
         continue;
       }
@@ -366,8 +373,10 @@ async function keyByWords(scope: Scope, documents: readonly Document[]): Promise
 const store = (scope: Scope) => scope.workspace.requireFor(Store, undefined);
 
 /** The texts of a plan, each once. */
-const textsIn = (plan: Plan) => [...new Set(plan.documents.flatMap((d) => d.text?.key ?? []))];
-const keysOf = (units: readonly Unit[]) => units.map((u) => u.key);
+export const textsIn = (plan: Plan) => [
+  ...new Set(plan.documents.flatMap((d) => d.text?.key ?? [])),
+];
+export const keysOf = (units: readonly Unit[]) => units.map((u) => u.key);
 
 /** The documents whose text was not asked about all that is asked, one a text, with what is missing. */
 export async function missingOf(
@@ -383,7 +392,7 @@ export async function missingOf(
   });
 }
 
-const tokensIn = (document: Document) => (document.text?.pieces ?? 0) * PIECE_TOKENS;
+export const tokensIn = (document: Document) => (document.text?.pieces ?? 0) * PIECE_TOKENS;
 
 /** What reading the missing ones asks of the model: at most, as the last piece of a text is short. */
 export const costOf = (missing: readonly { document: Document }[]) => ({
@@ -439,8 +448,16 @@ export async function modelOf(ws: Workspace): Promise<ModelApi | undefined> {
   return model && (await model.ready()) ? model : undefined;
 }
 
+/** The text of a file, as the chain read it. */
+export async function textOf(scope: Scope, { uri }: Document): Promise<string> {
+  const { project, path } = placeOf(scope.workspace, uri);
+  const sections =
+    (await scope.workspace.requireFor(Products, undefined).sections(project, path)) ?? [];
+  return sections.map((s) => s.markdown).join("\n\n");
+}
+
 /** A file's text is not the one that was to be read. */
-class Moved extends Error {}
+export class Moved extends Error {}
 
 /** Reads one file as `units` ask: its rows, and the models that gave them. */
 export async function readOne(
@@ -492,6 +509,52 @@ const placeIn = (sections: readonly StoredSection[], path: string) => (quote: st
     ...(page || slide ? { page: page ?? (slide as number) } : {}),
   };
 };
+
+/** Reads one file as `units` ask, and keeps its answers. */
+export async function keepOne(
+  scope: Scope,
+  model: ModelApi,
+  definition: Definition,
+  document: Document,
+  units: readonly Unit[],
+  user: string,
+  spent?: (tokens: number) => void,
+): Promise<void> {
+  const as = document.text?.key as string;
+  const its = await readOne(scope, model, definition, document, units, user, { as, spent });
+  const { got, model: names, sections, cut } = its;
+  if (cut)
+    for (const { table } of units)
+      if (!got.problems.some((p) => p.table === table && p.message === CUT))
+        got.problems.push({ kind: "wrong", table, message: CUT });
+  const place = placeIn(sections, document.path);
+  await store(scope).put(as, keptOf(units, got, { at: Date.now(), model: names, place }));
+}
+
+/** Keeps that the model gave nothing on a file, so that it holds up no other. */
+export const keepFailed = (
+  scope: Scope,
+  document: Document,
+  units: readonly Unit[],
+  why: unknown,
+) =>
+  store(scope).put(
+    document.text?.key as string,
+    units.map(({ key, table }) => [
+      key,
+      {
+        rows: [],
+        evidence: [],
+        problems: [
+          { kind: "unread", table, message: String((why as Error | undefined)?.message ?? why) },
+        ],
+        at: Date.now(),
+        model: "",
+        tokens: 0,
+        failed: true,
+      },
+    ]),
+  );
 
 // ---- the steps of the job ------------------------------------------------------------------------------
 
@@ -601,29 +664,9 @@ export const steps = {
         // the rules may have changed since the files were listed
         if (!rights.reads(document.uri) || !rights.shown(document.uri, folderOf(uri)))
           throw new Error("A file may not be read for these tables any more");
-        const {
-          got,
-          model: names,
-          sections,
-          cut,
-        } = await readOne(scope, model, plan.definition, document, units, scope.job.starter, {
-          as: document.text?.key,
-          spent: (tokens) => {
-            used += tokens;
-          },
+        await keepOne(scope, model, plan.definition, document, units, scope.job.starter, (n) => {
+          used += n;
         });
-        if (cut)
-          for (const { table } of units)
-            if (!got.problems.some((p) => p.table === table && p.message === CUT))
-              got.problems.push({ kind: "wrong", table, message: CUT });
-        await store(scope).put(
-          document.text?.key as string,
-          keptOf(units, got, {
-            at: Date.now(),
-            model: names,
-            place: placeIn(sections, document.path),
-          }),
-        );
       }),
     );
     const moved = done.filter((d) => d.status === "rejected" && d.reason instanceof Moved).length;
@@ -643,21 +686,7 @@ export const steps = {
       for (const { document, units, why } of refused) {
         if (failed(document) < LIMITS.tries) continue;
         left--;
-        await store(scope).put(
-          document.text?.key as string,
-          units.map(({ key, table }) => [
-            key,
-            {
-              rows: [],
-              evidence: [],
-              problems: [{ kind: "unread", table, message: String(why?.message ?? why) }],
-              at: Date.now(),
-              model: "",
-              tokens: 0,
-              failed: true,
-            },
-          ]),
-        );
+        await keepFailed(scope, document, units, why);
       }
     else if (refused[0]) throw refused[0].why;
     tell(scope, uri);
@@ -795,7 +824,7 @@ async function restedOf(
 const CUT = `only its first ${LIMITS.letters} letters were read`;
 
 /** Whether the model answers at all. */
-async function answers(model: ModelApi): Promise<boolean> {
+export async function answers(model: ModelApi): Promise<boolean> {
   try {
     await model.step(
       { messages: [{ role: "user", text: "Answer with the word yes." }] },
@@ -813,7 +842,9 @@ async function tidy(scope: Scope): Promise<void> {
   const gone: string[] = [];
   for (const uri of await store(scope).used())
     try {
-      const content = scope.workspace.resource(uri).require(FileContent);
+      // what a script asked for stands under its project (rows.ts)
+      const [at = uri] = uri.split("#");
+      const content = scope.workspace.resource(at).require(FileContent);
       if (!(await content.exists())) gone.push(uri);
     } catch {
       // its storage is not there now

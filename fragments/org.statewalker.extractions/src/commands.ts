@@ -1,7 +1,18 @@
 // The commands of the extractions, and "Fill Tables…" in the menu of a definition. Each reads and
 // writes as its caller; filling the tables is a job of theirs.
 
-import { Access, type Ctx, command, fail, Jobs, plainUri, provide } from "@statewalker/core.sdk";
+import {
+  Access,
+  type Ctx,
+  command,
+  fail,
+  Jobs,
+  plainUri,
+  provide,
+  uriPath,
+} from "@statewalker/core.sdk";
+import { agentOf, heldToPart } from "@statewalker/core.sdk/access";
+import { Unanswered } from "@statewalker/system.agents/data";
 import { noModel } from "@statewalker/system.agents/no-model";
 import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -21,6 +32,7 @@ import {
   Status,
   Store,
   SUFFIX,
+  Suggest,
   Try,
 } from "./api.js";
 import {
@@ -36,8 +48,10 @@ import {
   readOne,
   rightsOf,
   tell,
+  textOf,
 } from "./fill.js";
 import { autoOf, jobOf } from "./follow.js";
+import { suggest } from "./suggest.js";
 import { sayIn } from "./texts.js";
 
 const whose = (ctx: Ctx) => (ctx.caller ? (ctx.runtime.principal().user ?? "") : "");
@@ -55,6 +69,21 @@ async function read(
   return found.definition;
 }
 
+/** The first place a definition reads, or the folder of its tables, that an agent held to chosen files
+ * reaches only in part. */
+function beyond(ctx: Ctx, uri: string, { files }: Definition): string | undefined {
+  const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
+  if (agent === undefined || !agentOf(agent).within.length) return undefined;
+  for (const file of files) {
+    if (file.startsWith("!")) continue;
+    const names = file.split("/").filter(Boolean);
+    const mask = names.findIndex((name) => /[*?]/.test(name));
+    const place = (mask < 0 ? names : names.slice(0, mask)).join("/");
+    if (heldToPart(agent, `resource://${uriPath(place)}`)) return file;
+  }
+  return heldToPart(agent, folderOf(uri)) ? plainUri(folderOf(uri)) : undefined;
+}
+
 /** Ends an update that nobody asked for, if `job` is one: it may wait for files to rest. */
 async function ends(ctx: Ctx, uri: string, job: string): Promise<boolean> {
   if ((await ctx.get(Store).followed())[uri]?.job !== job) return false;
@@ -65,6 +94,9 @@ async function ends(ctx: Ctx, uri: string, job: string): Promise<boolean> {
 export const commands = () => [
   command(Run, async (ctx, { definition: uri }) => {
     const definition = await read(ctx, Run, uri);
+    // the tables are written whole: made by one who sees a part, they would lose the others' rows
+    const held = beyond(ctx, uri, definition);
+    if (held) return fail(Run, "held", { file: held });
     const folder = folderOf(uri);
     const rights = rightsOf(ctx);
     rights.assert(folder, "write");
@@ -144,6 +176,45 @@ export const commands = () => [
       }),
     );
     return { files: read_, tokens };
+  }),
+
+  command(Suggest, async (ctx, { files, wish }) => {
+    // told to the caller alone: what they may read is enough
+    const asked = { files, tables: {} };
+    const plan = await planOf(ctx, `resource://-/-${SUFFIX}`, asked, () => true);
+    const all = plan.documents.filter((d) => d.text);
+    if (!all.length) return fail(Suggest, "nothing", { leftOut: 0 });
+    const model = await modelOf(ctx.workspace);
+    if (!model) return fail(Suggest, "no-model", await noModel(ctx));
+    // the first, one of the middle and the last: neighbours are often alike
+    const some = [...new Set([0, all.length >> 1, all.length - 1])].map(
+      (i) => all[i] as (typeof all)[number],
+    );
+    const samples = await Promise.all(
+      some.map(async (d) => ({ path: d.path, text: await textOf(ctx, d) })),
+    );
+    let tokens = 0;
+    const counted: Pick<typeof model, "step"> = {
+      async step(step, options) {
+        const answer = await model.step(step, options);
+        tokens += (answer.used?.input ?? 0) + (answer.used?.output ?? 0);
+        return answer;
+      },
+    };
+    const user = whose(ctx);
+    const got = await suggest(
+      counted,
+      { files, samples, ...(wish === undefined ? {} : { wish }) },
+      { for: ID, ...(user && { caller: user }) },
+    ).catch((e) => {
+      if (e instanceof Unanswered) return { problems: [{ at: "", message: e.message }] };
+      throw e;
+    });
+    if ("problems" in got)
+      return fail(Suggest, "no-answer", {
+        reason: got.problems.map((p) => `${p.at} ${p.message}`.trim()).join("; "),
+      });
+    return { definition: got.definition, read: some.map((d) => d.uri), tokens };
   }),
 
   command(Ask, async (ctx, { definition: uri }) => {

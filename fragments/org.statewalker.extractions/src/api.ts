@@ -146,6 +146,13 @@ const OutOfReach = s.object(
   { projects: s.string() },
   { description: "{projects} can't be read now, and the tables need its files: try again later" },
 );
+const Held = s.object(
+  { file: s.string() },
+  {
+    description:
+      "You may read only a part of what {file} names: its tables would lack the rest. Narrow `files` to your part",
+  },
+);
 
 const Cost = {
   files: s.integer({ minimum: 0, description: "The files with text that the model has to read" }),
@@ -163,6 +170,7 @@ export const Run = command("run", {
     "Reads the files that an .extraction.json names with the owner's fast model and fills its tables, as a job: Parquet files in a folder beside it, with a database that names them. Nothing is asked twice for the same text and field.",
   categories: ["Files"],
   tags: ["extractions.run"],
+  expose: ["agent", "mcp"],
   keywords: ["extract", "extraction", "table", "fields", "structured data", "parquet"],
   input: { definition: Uri },
   output: s.object({
@@ -178,6 +186,7 @@ export const Run = command("run", {
     busy: Busy,
     "in-the-way": InTheWay,
     "out-of-reach": OutOfReach,
+    held: Held,
     "no-model": NoModel,
   },
 });
@@ -208,12 +217,48 @@ const ProblemSchema = s.object({
 /** The most files that are tried at once. */
 export const MAX_TRIED = 5;
 
+/** Proposes a definition from a few sample files; nothing is written. */
+export const Suggest = command("suggest", {
+  title: "Suggest Fields for Tables from Files",
+  description:
+    "Reads a few sample files and proposes an extraction definition: tables and typed, described fields. It writes nothing.",
+  categories: ["Files"],
+  tags: ["extractions.run"],
+  expose: ["agent", "mcp"],
+  keywords: ["extract", "schema", "fields", "columns", "propose"],
+  input: {
+    files: s.array(s.string({ minLength: 1, maxLength: 500 }), {
+      minItems: 1,
+      maxItems: 100,
+      description:
+        "The files the tables are for: <project>/<path>, with * and **; ! first leaves out",
+    }),
+    wish: s.optional(
+      s.string({ minLength: 1, maxLength: 2000, description: "What is wanted of them, in words" }),
+    ),
+  },
+  output: s.object({
+    definition: s.json<Definition>({ type: "object" }),
+    read: s.array(s.string(), { description: "The files it read" }),
+    tokens: s.integer({ description: "The tokens that were used" }),
+  }),
+  errors: {
+    nothing: Nothing,
+    "no-model": NoModel,
+    "no-answer": s.object(
+      { reason: s.string() },
+      { description: "The model proposed nothing usable: {reason}" },
+    ),
+  },
+});
+
 /** Reads a few files as a definition asks, and keeps nothing. */
 export const Try = command("try", {
   title: "Try a Definition on a Few Files",
   description: `Reads a few of the files that an .extraction.json names (the first 3 when none are given, ${MAX_TRIED} at most) and answers their rows with the words behind each value. It asks the model each time, and keeps nothing.`,
   categories: ["Files"],
   tags: ["extractions.run"],
+  expose: ["agent", "mcp"],
   keywords: ["extract", "extraction", "test", "sample"],
   input: {
     definition: Uri,
@@ -356,6 +401,7 @@ export const Status = command("status", {
     "Tells how the files of an .extraction.json stand, and how much the model would read if its tables were filled now. It asks no model.",
   categories: ["Files"],
   tags: ["extractions.read"],
+  expose: ["agent", "mcp"],
   access: "read",
   input: { definition: Uri },
   output: StandingSchema,

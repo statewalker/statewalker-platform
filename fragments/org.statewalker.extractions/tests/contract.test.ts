@@ -10,9 +10,11 @@ import fragment from "../src/index.js";
 test("the fragment is org.statewalker.extractions, with its commands and its server part", async () => {
   expect(fragment.id).toBe(api.ID);
   expect(
-    [api.Run, api.Ask, api.Try, api.Status, api.Allow, api.AskAllow, api.Forbid].map((c) => c.id),
+    [api.Run, api.Ask, api.Try, api.Status, api.Suggest, api.Allow, api.AskAllow, api.Forbid].map(
+      (c) => c.id,
+    ),
   ).toEqual(
-    ["run", "ask", "try", "status", "allow", "ask-allow", "forbid"].map(
+    ["run", "ask", "try", "status", "suggest", "allow", "ask-allow", "forbid"].map(
       (name) => `${api.ID}/${name}`,
     ),
   );

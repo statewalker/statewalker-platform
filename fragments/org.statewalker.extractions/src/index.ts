@@ -4,7 +4,9 @@
 // part keeps the answers, and the tables are written as Parquet files beside the definition.
 
 import { adapter, defineFragment, provide, Views } from "@statewalker/core.sdk";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { ProblemSource, Products } from "@statewalker/fragment.build/api";
+import { RowsFromFiles } from "@statewalker/fragment.scripts/api";
 import { Model } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
@@ -12,7 +14,9 @@ import { ID, Store, type StoreApi } from "./api.js";
 import { commands } from "./commands.js";
 import { steps } from "./fill.js";
 import { follow, problemsOf } from "./follow.js";
+import { SKILL } from "./guide.js";
 import { extractionsHelp } from "./help.js";
+import { rowsFromFiles } from "./rows.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -45,6 +49,14 @@ export default defineFragment({
     }),
     ...commands(),
     ...views(),
+    provide(RowsFromFiles, {
+      level: "workspace",
+      create: (workspace) => rowsFromFiles({ workspace }),
+    }),
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "extract", skills: [SKILL] }),
+    }),
     provide(ProblemSource, {
       level: "workspace",
       create: (workspace) => ({ problems: (uri) => problemsOf({ workspace }, uri) }),

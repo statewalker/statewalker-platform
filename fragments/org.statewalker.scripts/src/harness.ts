@@ -77,7 +77,7 @@ export type PlatformAsk =
 export type ActAsk = Exclude<PlatformAsk, ["ai", AiAsk]>;
 
 /** What a script asks of the owner's model (ai.ts), as it wrote it. */
-export type AiAsk = ["text" | "data" | "ask", ...unknown[]];
+export type AiAsk = ["text" | "data" | "ask" | "extract", ...unknown[]];
 
 /** The project's variables as a run gets them. */
 export interface Given {
@@ -202,6 +202,13 @@ const contextOf = (calls, { values, withheld }) => {
     text: async (prompt, options) => await think("text", prompt, options ?? {}),
     data: async (prompt, schema, options) => await think("data", prompt, schema, options ?? {}),
     ask: async (about, question) => await think("ask", about, question),
+    extract: async (files, fields, options) => {
+      for (let going = false; ; going = true) {
+        // a few documents at a time: each request is counted before the next
+        const got = await think("extract", files, fields, options ?? {}, going);
+        if (!got.more) return got;
+      }
+    },
   };
   const vars = { ...values };
   for (const name of withheld)

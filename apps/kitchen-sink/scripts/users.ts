@@ -140,9 +140,11 @@ async function standInModel() {
     // long enough that the users' turns overlap
     await new Promise((r) => setTimeout(r, 300));
     const head = { id: "x", created: 1, model: "stand-in" };
-    // asked for the table of suppliers, it takes the line that names one
+    // asked for a table of suppliers, it takes the line that names one
     const [line, name] = said.match(/supplier: (mk\.[\w.-]+)/) ?? [];
-    const answer = tools.find((t: Json) => t.function?.name === "tables") && {
+    const tables = tools.find((t: Json) => t.function?.name === "tables")?.function;
+    const found = { supplier: { quote: line, value: name } };
+    const answer = tables && {
       role: "assistant",
       content: null,
       tool_calls: [
@@ -152,7 +154,11 @@ async function standInModel() {
           type: "function",
           function: {
             name: "tables",
-            arguments: JSON.stringify({ bills: { supplier: { quote: line, value: name } } }),
+            arguments: JSON.stringify(
+              Object.fromEntries(
+                Object.keys(tables.parameters.properties).map((table) => [table, found]),
+              ),
+            ),
           },
         },
       ],
@@ -345,7 +351,7 @@ async function files(s: Session, done: () => boolean) {
   }
 }
 
-/** A table filled from files by the user's model, asked in SQL: with the rest done, as one process
+/** A table filled from files by the user's model, asked in SQL, and a script's rows: with the rest done, as one process
  * that serves everybody is at its limit before. */
 async function fillTable(s: Session) {
   await s.write(`${NOTES}/bills/one.md`, `# Bill\n\nsupplier: ${s.mark("supplier")}\n`);
@@ -360,6 +366,19 @@ async function fillTable(s: Session) {
   const sql = "select supplier, _file from bills";
   const { rows } = await s.run("org.statewalker.sql-tables/query", { files, sql });
   assert.deepEqual(rows, [[s.mark("supplier"), "notes/bills/one.md"]]);
+  // a script gets such rows too
+  const manifest = { natures: [SCRIPTS], scripts: { ai: true } };
+  await s.write(`${NOTES}/rows/.project/manifest.json`, JSON.stringify(manifest));
+  await s.write(`${NOTES}/rows/in/one.md`, `# Bill\n\nsupplier: ${s.mark("row")}\n`);
+  const script = `export default (_, { ai }) => ai.extract("in", ${JSON.stringify(fields)});\n`;
+  await s.write(`${NOTES}/rows/rows.ts`, script);
+  await s.run("org.statewalker.scripts/set-grant", { project: "rows", ai: { tokens: 100_000 } });
+  const ran = await s.run("org.statewalker.scripts/run", { project: "rows", file: "rows.ts" });
+  assert.deepEqual(JSON.parse(ran.answer ?? "null"), {
+    rows: [{ supplier: s.mark("row"), _file: "in/one.md" }],
+    problems: [],
+    leftOut: 0,
+  });
 }
 
 /** What is done in every application that has the fragments it `needs`: the names are everybody's,
@@ -747,7 +766,7 @@ export async function usersScenario(run: HostRun, data: string, places: Place[])
   for (const { what, needs } of WORK)
     console.log(`   ${what}: ${sessions.filter((s) => s.has(...needs)).length}`);
   console.log(`   ${Math.round(performance.now() - started)} ms, all of them at work`);
-  const withTables = sessions.filter((s) => s.has(EXTRACTIONS, SQL));
+  const withTables = sessions.filter((s) => s.has(EXTRACTIONS, SQL, SCRIPTS));
   await Promise.all(withTables.map(fillTable));
   console.log(`   then a table filled from files by the model: ${withTables.length}`);
   noLeaks("the work");

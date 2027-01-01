@@ -9,9 +9,10 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Fill Tables from Files | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `out-of-reach`, `no-model` |
-| `status` | Tables from Files: Status | read |  | `not-found`, `not-a-definition` |
-| `try` | Try a Definition on a Few Files | write |  | `not-found`, `not-a-definition`, `nothing`, `no-model` |
+| `run` | Fill Tables from Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `held`, `no-model` |
+| `status` | Tables from Files: Status | read | agent, mcp | `not-found`, `not-a-definition` |
+| `try` | Try a Definition on a Few Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `no-model` |
+| `suggest` | Suggest Fields for Tables from Files | write | agent, mcp | `nothing`, `no-model`, `no-answer` |
 | `ask` | Fill Tables… | write |  |  |
 | `allow` | Allow Automatic Updates of Tables | admin |  | `not-found`, `not-a-definition` |
 | `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-a-number` |
@@ -28,6 +29,8 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 | `org.statewalker.extractions/store` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
 | `org.statewalker.extractions/editor` | resource | ..extraction.json | `editor` |
+| `org.statewalker.scripts/rows-from-files` | workspace | any |  |
+| `org.statewalker.assistant/plugin` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
@@ -47,6 +50,8 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 - **Tables that follow their files**, with `"update": "auto"`: an administrator allows it for a definition, with the most tokens of a month (`allow`; `ask-allow` asks for them in a dialog), and takes it back (`forbid`). See [below](#tables-that-follow-their-files).
 - **The view of a definition**, which its file opens in: how many files are read, what the rest costs, whether the tables follow their files and what is missing for it. **Edit the definition** opens its text.
 - The problems of the definitions of a project, in the Problems view: one that can't be used, files that failed, updates that stopped. A definition is listed there once its tables were filled or its updates allowed.
+- **For agents**: `run`, `try`, `suggest` and `status` are open to agents and MCP, and the skill `extract` explains them. **`suggest`** reads up to 3 sample files and proposes a definition for what is wanted, with the owner's strong model; it writes nothing. An agent held to some files reads no others, and fills no tables whose definition names more than these, as the others' rows would be lost. It can't give the permission for automatic updates.
+- **For scripts**: `ai.extract` ([below](#from-a-script)).
 - `./extract`: functions that keep nothing.
   - `extractRows(model, { text, tables, about }, { larger })` reads one text and gives the rows of each table, the words behind each value, what is missing and why, and the tokens used.
   - `readDefinition(text)` reads a definition's file, or tells what is wrong with it and where (a JSON Pointer).
@@ -112,6 +117,29 @@ got.tables.invoices; // [{ supplier: "Acme Ltd", total: "1234.50", paid: true }]
 got.evidence; // [{ table: "invoices", row: 0, field: "supplier", quote: "of Acme Ltd", by: "reader" }, …]
 got.problems; // what is empty for another reason than that the document does not say it
 ```
+
+### From a script
+
+A script of a project gets typed rows with no definition, and what it returns is a data file (`data/totals.json.ts` makes `data/totals.json`):
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (_: unknown, { ai }: ScriptContext) => {
+  const { rows, problems, leftOut } = await ai.extract<{ supplier: string; total: string }>(
+    ["invoices/**/*.pdf", "!invoices/drafts"],
+    [
+      { name: "supplier", type: "text", description: "Who issued it" },
+      { name: "total", type: "decimal", description: "Total to pay, tax included" },
+    ],
+    { about: "Amounts are in euros." },
+  );
+  if (problems.length || leftOut) console.log(`${problems.length} problems, ${leftOut} left out`);
+  return rows; // [{ supplier: "Acme Ltd", total: "1234.50", _file: "invoices/a.pdf" }, …]
+};
+```
+
+It keeps to the grant of the project's scripts ([the model](../org.statewalker.scripts)), and each few files are counted before the next are read. The answers are kept as those of a definition, so a run that reached its time or the limit goes on with the next one. A file that some members of the project may not read is left out.
 
 ### A definition
 
@@ -179,6 +207,7 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 
 - `tests/app.test.ts`, on a test application with the platform's own DuckDB and a model that follows rules: the types of the tables, also when empty; what a second run asks after each kind of change; rights; a sleep of the runtime, a stopped job, a model that fails.
 - `tests/follow.test.ts`: what needs the permission, the month's limit, the rest of a file, what is asked after a change, open queries, a sleep.
+- `tests/agents.test.ts`: agents, one held to some files, a proposed definition, a script's rows. The script's own side is in `org.statewalker.scripts` (`tests/ai.test.ts`).
 - `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
 - `tests/l10n.test.ts`: every text in German, French and Russian.
 - `tests/definition.test.ts`: a definition and the place of each error in it, the columns, a JSON Schema taken as fields.
@@ -200,6 +229,6 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 pnpm exec tsx --conditions=source \
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

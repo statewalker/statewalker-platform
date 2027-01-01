@@ -200,7 +200,7 @@ export async function problemsOf(scope: Scope, project: string): Promise<Problem
   const all = new Set([...(await store(ws).used()), ...Object.keys(await store(ws).followed())]);
   const problems: Problem[] = [];
   for (const uri of all) {
-    if (!within(plainUri(uri), at)) continue;
+    if (uri.includes("#") || !within(plainUri(uri), at)) continue;
     if (plainUri(ws.projectOf(uri)?.root ?? ws.resource(uri).mount.root).replace(/\/+$/, "") !== at)
       continue;
     const add = (severity: Problem["severity"], message: string) =>
