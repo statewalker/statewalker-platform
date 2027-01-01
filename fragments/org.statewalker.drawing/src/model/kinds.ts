@@ -1,0 +1,221 @@
+// The kinds of objects. Each says its outline as a path; who draws it, finds it or writes it as
+// another format needs nothing else.
+
+import type { Schema } from "@statewalker/core.sdk/schema";
+import { getArrow, getBoxToBoxArrow } from "perfect-arrows";
+import {
+  ArrowProps,
+  EllipseProps,
+  HolderProps,
+  PathProps,
+  RectangleProps,
+  TextProps,
+} from "../api.js";
+import { linesOf, type Weight, weightOf } from "./letters.js";
+import {
+  at,
+  type Box,
+  boxOf,
+  corners,
+  inverse,
+  isBox,
+  type Matrix,
+  moved,
+  type Point,
+  times,
+} from "./matrix.js";
+import { ellipse, flat, type Op, pieces, polygon, rectangle } from "./outline.js";
+import type { Node, Scene } from "./scene.js";
+
+/** What of an object is drawn: a path, filled and lined as its style says; `head` is filled with the
+ * colour of the line. */
+export interface Drawn {
+  ops: Op[];
+  head?: Op[];
+}
+export interface Lines {
+  lines: string[];
+  size: number;
+  weight: Weight;
+  /** From one line to the next. */
+  height: number;
+  align: "left" | "center" | "right";
+  width: number;
+}
+export interface Kind {
+  title: string;
+  /** What its `props` are. */
+  props: Schema;
+  draw(node: Node, scene: Scene): Drawn;
+  text?(node: Node): Lines;
+  /** Its own box; the one of its outline when absent. */
+  box?(node: Node): Box;
+  /** A new box as values of its own, so that its line keeps its width; else it is scaled. */
+  fit?(node: Node, to: Box): Partial<Node>;
+  /** The line alone is drawn. */
+  open?: boolean;
+  /** Its outline is one that never crosses itself. */
+  simple?: boolean;
+  /** The objects it follows, by what of its `props` names them. */
+  follows?(node: Node): string[];
+  /** Others are in it. */
+  holds?: boolean;
+}
+
+const nothing = (): Drawn => ({ ops: [] });
+const sized = (n: Node, b: Box): Partial<Node> => ({
+  m: times(n.m, moved(b.x, b.y)),
+  props: { ...n.props, w: b.w, h: b.h },
+});
+const wide = ({ props: { w, h } }: Node): Box => ({ x: 0, y: 0, w, h });
+
+/** Lines are broken once for each text: an object that changes is another object. */
+const broken = new WeakMap<object, Lines>();
+function textOf({ props }: Node): Lines {
+  let its = broken.get(props);
+  if (!its) {
+    const { text = "", size = 16, w = 200, align = "left", lead = 1.3 } = props;
+    const weight = weightOf(props.weight);
+    const lines = linesOf(String(text), size, weight, w);
+    its = { lines, size, weight, height: size * lead, align, width: w };
+    broken.set(props, its);
+  }
+  return its;
+}
+
+interface End {
+  node?: string;
+  x?: number;
+  y?: number;
+}
+/** The arrows being worked out: one may follow another that follows it, or the group it is in. */
+const working = new Set<string>();
+/** An arrow's way in its own coordinates: from, by, to, and its angle at the end. */
+function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angle: number } {
+  const back = inverse(scene.world(scene.get(n.parent)));
+  const end = ({ node, x = 0, y = 0 }: End = {}): Box => {
+    const followed = scene.get(node);
+    const box = followed && boundsOf(followed, scene);
+    return box ? boxOf(corners(back, box)) : { ...at(n.m, x, y), w: 0, h: 0 };
+  };
+  const first = !working.has(n.id);
+  working.add(n.id);
+  const [a, b] = [end(n.props.from), end(n.props.to)];
+  if (first) working.delete(n.id);
+  const look = {
+    bow: n.props.bow ?? 0.15,
+    stretch: 0.08,
+    stretchMax: 300,
+    padStart: 6,
+    padEnd: 14,
+  };
+  const [sx, sy, cx, cy, ex, ey, angle] = (a.w || b.w
+    ? getBoxToBoxArrow(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h, look)
+    : getArrow(a.x, a.y, b.x, b.y, look)) as number[] as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const own = inverse(n.m);
+  const to = at(own, ex, ey);
+  const ahead = at(own, ex + Math.cos(angle), ey + Math.sin(angle));
+  return {
+    from: at(own, sx, sy),
+    by: at(own, cx, cy),
+    to,
+    angle: Math.atan2(ahead.y - to.y, ahead.x - to.x),
+  };
+}
+/** Where an arrow starts and ends, in its own coordinates. */
+export const endsOf = (n: Node, scene: Scene): { from: Point; to: Point } => wayOf(n, scene);
+
+export const KINDS: Readonly<Record<string, Kind>> = {
+  layer: { title: "Layer", props: HolderProps, holds: true, draw: nothing },
+  group: { title: "Group", props: HolderProps, holds: true, draw: nothing },
+  rectangle: {
+    title: "Rectangle",
+    props: RectangleProps,
+    draw: ({ props: { w, h, r } }) => ({ ops: rectangle(w, h, r) }),
+    box: wide,
+    fit: sized,
+    simple: true,
+  },
+  ellipse: {
+    title: "Ellipse",
+    props: EllipseProps,
+    draw: ({ props: { w, h } }) => ({ ops: ellipse(w, h) }),
+    box: wide,
+    fit: sized,
+    simple: true,
+  },
+  path: {
+    title: "Path",
+    props: PathProps,
+    draw: (n) => ({ ops: pieces(n.props.pieces ?? []) }),
+  },
+  text: {
+    title: "Text",
+    props: TextProps,
+    draw: nothing,
+    text: textOf,
+    box: (n) => {
+      const { lines, height, width } = textOf(n);
+      return { x: 0, y: 0, w: width, h: lines.length * height };
+    },
+    fit: (n, b) => ({
+      m: times(n.m, moved(b.x, b.y)),
+      props: { ...n.props, w: Math.max(1, b.w) },
+    }),
+  },
+  arrow: {
+    title: "Arrow",
+    props: ArrowProps,
+    open: true,
+    follows: (n) => [n.props.from?.node, n.props.to?.node].filter(Boolean),
+    draw(n, scene) {
+      const { from, by, to, angle } = wayOf(n, scene);
+      const long = 5 + (n.style?.width ?? 2) * 2.2;
+      const tip = (turn: number, far: number): Point => ({
+        x: to.x + Math.cos(angle + turn) * far,
+        y: to.y + Math.sin(angle + turn) * far,
+      });
+      return {
+        ops: [
+          ["M", from.x, from.y],
+          ["Q", by.x, by.y, to.x, to.y],
+        ],
+        head: polygon([tip(0, long * 0.7), tip(2.5, long), tip(-2.5, long)]),
+      };
+    },
+  },
+};
+/** A kind that nothing here knows: its objects stay in the file, and nothing of them is drawn. */
+const UNKNOWN: Kind = { title: "Object", props: HolderProps, draw: nothing };
+export const kindOf = (node: Node): Kind =>
+  Object.hasOwn(KINDS, node.kind) ? (KINDS[node.kind] as Kind) : UNKNOWN;
+
+/** The box of a node in its own coordinates; of a group, all that is in it. */
+export function ownBox(n: Node, scene: Scene): Box | undefined {
+  const kind = kindOf(n);
+  if (kind.holds) {
+    const all = scene.children(n.id).flatMap((child) => {
+      const box = ownBox(child, scene);
+      return box ? corners(child.m, box) : [];
+    });
+    return all.length ? boxOf(all) : undefined;
+  }
+  if (working.has(n.id)) return undefined;
+  // one of no numbers would spoil every index it is in
+  const box = kind.box?.(n) ?? boxOf(flat(kind.draw(n, scene).ops, 8).flat());
+  return isBox(box) ? box : undefined;
+}
+/** The same in the coordinates of the drawing, or in those of `m`. */
+export function boundsOf(n: Node, scene: Scene, m: Matrix = scene.world(n)): Box | undefined {
+  const box = ownBox(n, scene);
+  const its = box && boxOf(corners(m, box));
+  return isBox(its) ? its : undefined;
+}

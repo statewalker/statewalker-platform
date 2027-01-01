@@ -20,6 +20,8 @@ const FREE = [
   /^0BSD$/,
   /^ISC$/,
   /^MPL[ -]2\.0$/,
+  // Boost's, as free as MIT; not the Business Source License, which is BUSL
+  /^BSL-1\.0$/,
   /^BlueOak-1\.0\.0$/,
   /^CC0-1\.0$/,
   /^Unlicense$/,

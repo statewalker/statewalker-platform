@@ -28,6 +28,20 @@ catalog:
   "@cantoo/pdf-lib": 2.11.1
   # Its JPEG codec: MozJPEG as WebAssembly.
   "@jsquash/jpeg": 2.1.0
+  # Drawings (fragments/org.statewalker.drawing): outlines (clipper2-ts, simplify-js, lineclip), what lies
+  # where (rbush), lines of text without a screen (pretext), arrows, the order of objects, and vector
+  # tiles. All of it runs in a Durable Object.
+  "@chenglou/pretext": ^1.0.0
+  clipper2-ts: ^3.0.1
+  fractional-indexing: ^4.0.0
+  lineclip: ^2.0.0
+  "@mapbox/vector-tile": ^3.0.0
+  "@maplibre/vt-pbf": ^4.3.5
+  pbf: ^5.2.1
+  perfect-arrows: ^0.3.7
+  rbush: ^4.0.1
+  "@types/rbush": ^4.0.0
+  simplify-js: ^1.2.4
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0

@@ -1,0 +1,9 @@
+{
+  "error.bad-step": "Schritt {step}: {reason}",
+  "error.exists": "„{file}“ gibt es schon",
+  "error.no-object": "Schritt {step}: kein Objekt „{id}“",
+  "error.not-a-drawing": "„{file}“ ist keine Zeichnung: Der Name muss auf .drawing enden",
+  "error.not-found": "Die Zeichnung „{file}“ gibt es nicht",
+  "error.too-large": "„{file}“ hat {size} MB. Eine Zeichnung darf {max} MB haben",
+  "error.unreadable": "„{file}“ ist nicht lesbar, Zeile {line}: {reason}"
+}

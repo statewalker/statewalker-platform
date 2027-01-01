@@ -1,0 +1,93 @@
+# @statewalker/fragment.drawing
+
+Drawings of shapes, texts and arrows that people and agents change together. A drawing is a file, `<name>.drawing`, with one object a line, so two people's changes of two objects are changes of two lines. Everyone takes back their own changes, and what others did stays. What is drawn comes as vector tiles, cut on the server, so a page loads only what it shows.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.drawing/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `new` | New Drawing | write | agent, mcp | `exists`, `not-a-drawing`, `no-object`, `bad-step` |
+| `read` | Read a Drawing | read | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
+| `edit` | Change a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `no-object`, `bad-step` |
+| `undo` | Undo in a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
+| `redo` | Redo in a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large` |
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.drawing/drawings` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
+
+**Halves**
+
+- Server part (its fragment instance): `keyOf`, `moved`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `edit`, `undo`, `tile`.
+
+**Requires**
+
+`system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- **`new`** makes a drawing, empty or with what `steps` make. **`edit`** changes one in steps, all of them or none: `create`, `remove`, `transform` (move, turn, scale, skew), `fit`, `style`, `set`, `group`, `ungroup`, `duplicate`, `order`, `into` and `align`. A step may name what one before it made. The change is in the file before it is answered.
+- **`read`** lists the objects from the bottom to the top, with their boxes: all of them, those in a part of the drawing, or some by their ids.
+- **`undo`** and **`redo`** work on the caller's own changes, up to 200 of them. An object that somebody else changed since keeps what they changed. An agent's changes are kept apart from those of its person.
+- **The kinds of objects**: `rectangle`, `ellipse`, `path` (lines and curves), `text` (its lines broken to its width), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
+- **Tiles**: `GET <runtime>/fragments/org.statewalker.drawing/tiles/<key>/<z>/<x>/<y>` answers a vector tile (MVT) to whoever may read the file. `Drawings.open(file)` tells the key and how many slots there are.
+  - The drawing lies in the middle of a flat square, 1,048,576 units wide. At zoom 11 a unit is a pixel, in tiles of 512 pixels; zoom 18 is the last with tiles of its own. What lies outside of the square is not drawn.
+  - The layers of slot 0 are `f0` (areas), `l0` (lines), `g0` (areas over lines) and `t0` (words), then come those of slot 1. Drawn in this order, they keep the order of the objects.
+  - A feature has `id` (its object), `c` (colour) and `o` (opacity). A line has `w`, its width. A word has `t`, `z` (size), `r` (turn in degrees), `b` (1 for bold) and `e` (what goes between two letters, in sizes).
+- **`changed`** is told after each change, with the tiles that are not as they were, of those that anybody asked for.
+- Limits: a file of 30 MB, 1,000 steps in a call, an object of 1,000,000 characters.
+
+### The file
+
+```json
+{"drawing":1}
+{"id":"sun","kind":"ellipse","parent":null,"order":"a0","m":[1,0,0,1,40,20],"style":{"fill":"#ff4f00"},"props":{"w":80,"h":80}}
+```
+
+`order` sorts the objects of one parent from the bottom to the top, as text. `m` is the object's place in its parent, as in SVG's `matrix(a b c d e f)`. Only `id` and `kind` have to be there. Lines that nobody changes stay as they were written, also those of a person or of a program.
+
+Somebody else may write into the file, by hand or with git: the next call takes that over, object by object, beside what was changed here.
+
+## Requires
+
+- `FileContent` and `Access` (`system.files`), to read and write the files as their caller may, and `FileMoves`: a drawing keeps its undo when its file is renamed or moved.
+- `L10n` for its texts.
+- pretext breaks the lines of texts. It measures letters with widths that `scripts/record-letters.ts` recorded in a browser, for Latin and Cyrillic letters of Geist in two weights. Other letters count as wide as an average one, and Chinese, Japanese and Korean ones as wide as they are high.
+
+## Use
+
+```ts
+const file = "resource://notes/plan.drawing";
+await app.run(NewDrawing, {
+  file,
+  steps: [
+    { do: "create", id: "a", kind: "rectangle", style: { fill: "#ff4f00" }, props: { w: 120, h: 60, r: 8 } },
+    { do: "create", id: "b", kind: "ellipse", x: 300, style: { fill: "#111214" }, props: { w: 80, h: 80 } },
+    { do: "create", kind: "arrow", style: { stroke: "#111214", width: 2 }, props: { from: { node: "a" }, to: { node: "b" } } },
+  ],
+});
+// the arrow follows
+await app.run(EditDrawing, { file, steps: [{ do: "transform", ids: ["b"], move: [0, 100], turn: 30 }] });
+await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
+```
+
+## Test
+
+- `tests/app.test.ts` (Node and workerd): which lines of the file a change touches, files written by others, each step, arrows, undo beside others' changes and across a sleep, moved files, and who may do what.
+- `tests/tiles.test.ts` (Node and workerd): what a tile holds and in which order, which tiles are cut again after a change, who gets them, and that 10,000 objects open in under a second.
+- `tests/model.test.ts`: lines of text, outlines that cross themselves, slots, and arrows that follow each other.
+- `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract, and the texts in German, French and Russian.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
+<!-- layer:end -->
