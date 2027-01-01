@@ -22,6 +22,7 @@ import {
   type PageTexts,
   renderPage,
   type Statement,
+  sameHeading,
   says,
   type Written,
 } from "./page.js";
@@ -36,7 +37,7 @@ import {
   statementsOf,
   takeBack,
 } from "./state.js";
-import { claimOf, codeCheck } from "./verify.js";
+import { claimOf, codeCheck, quotedOf } from "./verify.js";
 import { alike, Finder, hashOf, plain, termsOf } from "./words.js";
 
 /** Passages judged in one request, and how many times more is searched for a topic. */
@@ -65,6 +66,8 @@ const NAMED = 3;
 /** A person's paragraphs judged in one request. */
 const OWN = 4;
 
+/** Why a sentence that stands is written again. */
+const LEANS = "It can't be understood since another sentence was taken out.";
 const repeats = (first: string) => `It says again what another sentence says: “${first}”`;
 
 export interface RunOptions {
@@ -429,7 +432,7 @@ export class Writer {
             model,
             caller,
             good.map(({ step, statement }) => ({
-              ...claimOf(statement, facts),
+              ...claimOf(statement, facts, corpus.heads),
               text: `${step.from} → ${step.to}: ${step.does}`,
               note: `It is one arrow of a diagram, made from this sentence: “${statement.text}”`,
             })),
@@ -548,7 +551,7 @@ export class Writer {
 
     if (!draft || run.phase === "write") {
       const kept = this.#kept(record, await this.#o.read(page.file)).filter(
-        (k) => says(k) && !k.at && k.heading === (topic.depth ? topic.title : ""),
+        (k) => says(k) && !k.at && sameHeading(k.heading, topic.depth ? topic.title : ""),
       );
       const written: Written = [];
       const before = page.topics
@@ -580,7 +583,12 @@ export class Writer {
       for (const at of asked) {
         const statement = said[at];
         if (!statement) continue;
-        const reason = codeCheck(statement, new Map(facts.map((f) => [f.id, f])), corpus.stands);
+        const reason = codeCheck(
+          statement,
+          new Map(facts.map((f) => [f.id, f])),
+          corpus.stands,
+          corpus.heads,
+        );
         if (reason) failed.push({ at, reason });
         else judged.push(at);
       }
@@ -589,7 +597,9 @@ export class Writer {
         const verdicts = await prompts.support(
           model,
           caller,
-          some.map((at) => claimOf(said[at] as Statement, new Map(Object.entries(record.facts)))),
+          some.map((at) =>
+            claimOf(said[at] as Statement, new Map(Object.entries(record.facts)), corpus.heads),
+          ),
         );
         some.forEach((at, n) => {
           const verdict = verdicts[n];
@@ -611,7 +621,8 @@ export class Writer {
           failed.push({ at, reason: repeats(twin.text) });
         }
         this.#drop(draft, topic);
-        finish();
+        if (this.#leans(draft)) run.phase = "leaning";
+        else finish();
       } else {
         draft.checked = said.length;
         run.phase = "coherence";
@@ -665,6 +676,21 @@ export class Writer {
       return "more";
     }
 
+    // what stays may speak of a sentence that went ("It moved because…")
+    if (run.phase === "leaning") {
+      run.phase = "rewrite";
+      draft.leaning = {};
+      const gone = draft.changes.flatMap((c) => (c.to === undefined ? [c.from] : []));
+      const texts = said.map((s) => s.text);
+      for (const { sentence, reason } of await prompts.leaning(model, caller, about, texts, gone)) {
+        const statement = said[sentence];
+        if (!statement || draft.leaning[sentence]) continue;
+        draft.leaning[sentence] = statement;
+        draft.failed.push({ at: sentence, reason: `${LEANS} ${reason}`.trim() });
+      }
+      return "more";
+    }
+
     // written again, once
     if (!draft.failed.length) return finish();
     const failed = [...draft.failed].sort((a, b) => a.at - b.at);
@@ -681,7 +707,7 @@ export class Writer {
       if (statement) {
         draft.was[at] = { from, reason };
         this.#replace(draft, at, statement);
-      } else {
+      } else if (!draft.leaning?.[at]) {
         draft.changes.push({ from, reason });
         this.#replace(draft, at, undefined);
       }
@@ -690,9 +716,19 @@ export class Writer {
     if (Object.keys(draft.was).length) run.phase = "support";
     else {
       this.#drop(draft, topic);
-      finish();
+      if (this.#leans(draft)) run.phase = "leaning";
+      else finish();
     }
     return "more";
+  }
+
+  /** Whether what stays is to be looked at once for what leaned on a sentence that went. */
+  #leans(draft: Draft): boolean {
+    return (
+      !draft.leaning &&
+      draft.changes.some((c) => c.to === undefined) &&
+      statementsOf(draft.written).length > 0
+    );
   }
 
   /** Puts another statement in the place of number `at`; none leaves it empty until `#drop`. */
@@ -711,6 +747,8 @@ export class Writer {
       const at = Number(n);
       const again = failed.get(at);
       if (again === undefined) draft.changes.push({ from, to: all[at]?.text ?? "", reason });
+      // it was confirmed as it stood, and only read badly
+      else if (draft.leaning?.[at]) this.#replace(draft, at, draft.leaning[at]);
       else {
         draft.changes.push({ from: all[at]?.text || from, reason: again });
         this.#replace(draft, at, undefined);
@@ -884,7 +922,9 @@ export class Writer {
         text: k.text,
         quotes: corpus.finder
           .find(k.text, OWN)
-          .map(({ item }) => ({ path: item.path, text: item.piece.text })),
+          .map(({ item: { path, piece } }) =>
+            quotedOf({ path, quote: piece.text }, corpus.heads({ path, section: piece.section })),
+          ),
       })),
     );
     some.forEach((k, i) => {
