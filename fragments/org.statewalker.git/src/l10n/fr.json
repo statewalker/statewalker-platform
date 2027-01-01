@@ -168,7 +168,7 @@
   "marks.titleAll": "Marquer {count} fichiers comme résolus ? Ils contiennent encore des marques de conflit",
   "marks.message": "Les deux versions sont encore dans le texte, entre <<<<<<< et >>>>>>>. Ouvrez le fichier, gardez ce qui est juste et supprimez les marques.",
   "marks.ok": "Marquer quand même comme résolu",
-  "branch.title": "Supprimer la branche {name} ?",
+  "branch.title": "Supprimer {name} avec ses propres commits ?",
   "branch.message": "Elle a des commits qu'aucune autre branche n'a : ils sont perdus avec elle.",
   "branch.ok": "Supprimer la branche",
   "abort.title": "Abandonner la fusion ?",
@@ -232,5 +232,9 @@
   "settings.files-colors.title": "Couleurs des noms de fichiers",
   "settings.files-colors.description": "Les fichiers modifiés, nouveaux, en conflit et ignorés ont chacun leur couleur",
   "settings.files-branch.title": "Branche dans les panneaux de fichiers",
-  "settings.files-branch.description": "La branche du dossier d'un dépôt, et où elle en est par rapport au dépôt distant"
+  "settings.files-branch.description": "La branche du dossier d'un dépôt, et où elle en est par rapport au dépôt distant",
+  "delete.title": "Supprimer la branche {name} ?",
+  "delete.message": "Les commits que d’autres branches ont aussi restent.",
+  "delete.ok": "Supprimer la branche",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }

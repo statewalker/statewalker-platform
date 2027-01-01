@@ -12,7 +12,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 | `list` | List Notes | read | agent, mcp |  |
 | `add` | Add Note | write | agent, mcp |  |
 | `new-note` | New Note… | write |  | `empty`, `unavailable` |
-| `remove` | Remove Note | write | agent, mcp | `not-found` |
+| `remove` | Remove Note | write | agent, mcp | `not-found`, `nobody-to-ask` |
 | `restore` | Restore Note | write |  |  |
 | `copy` | Copy Note | read |  | `not-found` |
 | `show` | Notes | read |  |  |

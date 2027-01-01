@@ -30,6 +30,8 @@ export const LABELS = {
   "viewer.wrongPassword": "This is not its password.",
   "viewer.password": "Password",
   "viewer.open": "Open",
+  "viewer.clearAreas": "Clear",
+  "viewer.areasHint": "Draw boxes on the pages. Click one to remove it.",
 } as const;
 
 export type LabelKey = keyof typeof LABELS;

@@ -221,6 +221,15 @@ test("where people sign in with keys, the team shows names and keeps keys", asyn
   expect((await m.listMembers({})).members.map((r) => r.name)).toEqual(["alice"]);
 }, 60_000);
 
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
 test("an owner follows the invites and cancels one; nobody else reads them", async () => {
   const { app, m, page } = await team();
   await m.setRole({ name: "bob", role: "editor" });
@@ -247,7 +256,14 @@ test("an owner follows the invites and cancels one; nobody else reads them", asy
   expect(await tab.act(id, "invitations", { page: "p1" })).toEqual({ ok: true });
   const log = () => tab.model(api.invitationsView("alice")) as Json;
   await tab.until(() => log()?.invitations?.length === 2);
-  await tab.act(api.invitationsView("alice"), "cancel", { id: "i1" });
+  await app.run(ShowWorkbench);
+  const kept = tab.act(api.invitationsView("alice"), "cancel", { id: "i1" });
+  await answer(tab, "alice", "Cancel the invite for cleo?", "cancel");
+  await kept;
+  expect(model().waiting).toBe(2);
+  const ended = tab.act(api.invitationsView("alice"), "cancel", { id: "i1" });
+  await answer(tab, "alice", "Cancel the invite for cleo?");
+  await ended;
   await tab.until(() => model().waiting === 1);
   await tab.until(() => log().invitations.some((i: Json) => i.state === "cancelled"));
   expect(log().invitations.find((i: Json) => i.id === "i1")).toMatchObject({

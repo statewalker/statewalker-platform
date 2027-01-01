@@ -72,11 +72,16 @@ vi.mock("@extend-ai/react-docx", () => ({
   useDocxPageThumbnails: () => ({ thumbnails: [] }),
   // its text field keeps its keys and its input to itself
   DocxEditorViewer: () => (
-    <textarea
-      aria-label="text"
-      onKeyDown={(e) => e.stopPropagation()}
-      onInput={(e) => e.stopPropagation()}
-    />
+    <div data-testid="pages">
+      <textarea
+        aria-label="text"
+        onKeyDown={(e) => e.stopPropagation()}
+        onInput={(e) => e.stopPropagation()}
+      />
+      <p data-docx-paragraph-host="true" contentEditable={false}>
+        Around a picture
+      </p>
+    </div>
   ),
 }));
 
@@ -492,36 +497,68 @@ test("whoever may only read has no tools", async () => {
   expect(d.now.unsaved).toBe(false);
 });
 
-test("Ctrl+S pressed in the engine's text field, right after typing, saves", async () => {
-  const uri = "resource://notes/typed.docx";
+/** The viewer of an editable document, drawn; answers the page's `run`. */
+async function shownDocument(
+  uri: string,
+  getDocxBytes: () => Promise<ArrayBuffer>,
+  write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {}),
+) {
   shown.editor = {
     model: { nodes: [], text: "Hello" },
     isImporting: false,
     status: "",
     availableParagraphStyles: [],
     setDocumentTheme() {},
-    getDocxBytes: async () => buffer(word("Hello you")),
+    getDocxBytes,
   };
-  const run = vi.fn(async (id: string) =>
+  const run = vi.fn(async (id: string, _args?: object) =>
     id === CanEdit.id ? { editable: true } : { state: "ready", version: "kept", actions: [] },
   );
-  const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
   start({ run, content: { read: async () => word("Hello"), write } } as never);
   const client = new ClientStub("test");
-  const model = { uri, title: "typed.docx", rev: "1" };
+  const model = { uri, title: "shown.docx", rev: "1" };
   vi.spyOn(client, "model").mockImplementation((() => model) as never);
   render(
     <DocumentViewer
-      {...({ client, surfaceId: "typed", props: {}, node: {} } as unknown as ComponentProps)}
+      {...({ client, surfaceId: uri, props: {}, node: {} } as unknown as ComponentProps)}
     />,
   );
-  const field = await screen.findByRole("textbox", { name: "text" });
+  await screen.findByRole("textbox", { name: "text" });
   await waitFor(() => expect(run).toHaveBeenCalledWith(CanEdit.id, { uri }));
   await act(async () => {});
+  return run;
+}
+
+test("Ctrl+S pressed in the engine's text field, right after typing, saves", async () => {
+  const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
+  await shownDocument("resource://notes/typed.docx", async () => buffer(word("Hello you")), write);
+  const field = screen.getByRole("textbox", { name: "text" });
   fireEvent.input(field, { target: { value: "x" } });
   fireEvent.keyDown(field, { key: "s", ctrlKey: true });
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   expect(textOf(write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello you");
+});
+
+test("typing in a paragraph the engine does not let change says so, once a click (#1103)", async () => {
+  const uri = "resource://notes/fixed.docx";
+  const run = await shownDocument(uri, async () => buffer(word("Hello")));
+  const pages = screen.getByTestId("pages");
+  const said = () => run.mock.calls.filter(([id]) => id === "system.workbench/notify");
+  fireEvent.keyDown(pages, { key: "a" });
+  expect(said()).toHaveLength(0); // no paragraph was clicked
+  fireEvent.click(screen.getByText("Around a picture"));
+  fireEvent.keyDown(pages, { key: "c", ctrlKey: true });
+  fireEvent.keyDown(pages, { key: "ArrowDown" });
+  expect(said()).toHaveLength(0);
+  fireEvent.keyDown(pages, { key: "a" });
+  fireEvent.keyDown(pages, { key: "b" });
+  expect(said()).toEqual([
+    ["system.workbench/notify", { level: "info", message: LABELS["edit.fixedParagraph"] }],
+  ]);
+  fireEvent.click(screen.getByText("Around a picture"));
+  fireEvent.click(screen.getByLabelText("text"));
+  fireEvent.keyDown(screen.getByLabelText("text"), { key: "a" });
+  expect(said()).toHaveLength(1);
 });
 
 test("the outline marks the entry gone to, until the reader goes elsewhere by any way", async () => {

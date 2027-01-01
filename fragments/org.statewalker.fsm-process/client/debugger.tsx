@@ -9,6 +9,14 @@ import { runOn, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   Icon,
@@ -68,14 +76,31 @@ export function stateOf(model: Json): string {
 
 const pathOf = (i: Json) => (i?.path ?? []).join(" / ");
 
-/** Run control: Continue, Pause, the steps, Back, Restart from here, Cancel, Terminate; Start
- * (paused or not) for a definition; in the kit's Toolbar (one tab stop, the arrow keys). */
+/** What is asked before a run ends. */
+const ENDS = {
+  cancel: {
+    label: "Cancel",
+    title: "Cancel the run?",
+    message: "It is asked to stop, and does not go on from there.",
+    yes: "Cancel Run",
+  },
+  terminate: {
+    label: "Terminate",
+    title: "Terminate the run?",
+    message: "It ends at once, wherever it is.",
+    yes: "Terminate Run",
+  },
+};
+
+/** Run control: Continue, Pause, the steps, Back, Restart from here, Cancel, Terminate (both ask
+ * first); Start (paused or not) for a definition; in the kit's Toolbar (one tab stop, the arrow keys). */
 export function RunToolbar(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId) as Json;
   const act = actOn(props);
   const c = model.context ?? {};
   const definition = c.mode === "definition";
   const live = Boolean(c.live);
+  const [asked, setAsked] = useState<keyof typeof ENDS>();
   const button = (label: string, name: string, input: object = {}, enabled = true) => (
     <ToolbarButton
       key={label}
@@ -111,11 +136,34 @@ export function RunToolbar(props: ComponentProps) {
             {button("Step out", "step", { kind: "out" })}
             {button("Back", "back")}
             {button("Restart from here", "restart")}
-            {button("Cancel", "cancel", {}, live)}
-            {button("Terminate", "terminate", {}, live)}
+            {(["cancel", "terminate"] as const).map((end) => (
+              <ToolbarButton
+                key={end}
+                size="sm"
+                variant="outline"
+                disabled={!live}
+                onClick={() => setAsked(end)}
+              >
+                {ENDS[end].label}
+              </ToolbarButton>
+            ))}
           </>
         )}
       </Toolbar>
+      <AlertDialog open={!!asked} onOpenChange={(open) => !open && setAsked(undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asked && ENDS[asked].title}</AlertDialogTitle>
+            <AlertDialogDescription>{asked && ENDS[asked].message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Running</AlertDialogCancel>
+            <AlertDialogAction onClick={() => asked && act(asked)}>
+              {asked && ENDS[asked].yes}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   );
 }

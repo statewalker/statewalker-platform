@@ -99,5 +99,10 @@
   "view.ready.email": "Eine E-Mail-Adresse",
   "view.things": "Chats, Aufgaben und mehr",
   "view.inFiles": "In den Dateien",
-  "index.removed": "Index entfernt: {project}"
+  "index.removed": "Index entfernt: {project}",
+  "index.remove.title": "Index von {project} entfernen?",
+  "index.remove.message": "Suchen finden dort nichts mehr. Die Dateien bleiben.",
+  "index.remove.kinds": "Nur ein Teil davon geht. Die Dateien bleiben.",
+  "index.remove.yes": "Index entfernen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

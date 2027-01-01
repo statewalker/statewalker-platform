@@ -114,7 +114,7 @@ test("a member's own server is theirs alone", async () => {
   await expect(app.runAs("carol", api.AddServer, { address })).rejects.toMatchObject({
     status: 403,
   });
-  await app.runAs("bob", api.RemoveServer, { id: own.id });
+  await app.runAs("bob", api.RemoveServer, { id: own.id, confirm: false });
   expect(await found(app, "bob")).toEqual([`read ${READ}`, `write ${WRITE}`]);
 }, 60_000);
 
@@ -301,7 +301,10 @@ test("the view: its member's servers; Add asks in a form, again when it can't", 
     writes: "Writes: write_page",
   });
   expect(shown.where).toContain("For you alone");
-  await tab.act(surfaceId, "remove", { id: shown.id });
+  const removed = tab.act(surfaceId, "remove", { id: shown.id });
+  await tab.until(() => dialog()?.title === "Remove the server Wiki?");
+  await tab.act(bench, "answer", { id: dialog().id, choice: "yes", values: {} });
+  await removed;
   await tab.until(() => tab.model(surfaceId).servers.length === 0);
 }, 60_000);
 
@@ -323,7 +326,7 @@ test("a server removed comes back by Undo with its tools; one that has a key is 
   await app.run(ShowWorkbench);
   const { id, tools } = (await m.addServer({ name: "Wiki", address: server.address })).server ?? {};
   if (!id) throw new Error("not added");
-  expect((await m.removeServer({ id })).servers).toEqual([]);
+  expect((await m.removeServer({ id, confirm: false })).servers).toEqual([]);
   // it is nobody else's to bring back
   await expect(app.runAs("bob", api.RestoreServer, { id })).rejects.toMatchObject({
     code: "owner-only",
