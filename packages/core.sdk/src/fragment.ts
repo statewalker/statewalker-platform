@@ -26,7 +26,7 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
 import { type Call, type Calls, callOf, commandsOf } from "./calls.js";
-import type { LayoutView } from "./catalog.js";
+import { type ApplicationPlace, checkPlaces, type LayoutView } from "./catalog.js";
 import { type Failed, fail, fillParams, isChangeEvent, isFailed } from "./errors.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
@@ -810,7 +810,8 @@ export interface MenuItem {
   command: string;
   title: string;
   /** The id of its group in this menu (`menuGroup`): "sharing". Items of one group sit together,
-   * apart from the others. A group no one declares comes after the declared ones. */
+   * apart from the others. A group no one declares comes after the declared ones. Without one, it
+   * is in the first group that takes a tag of its command (`MenuGroup.takes`). */
   group?: string;
   /** Lower first within its group (0 by default); then in contribution order. */
   order?: number;
@@ -856,6 +857,9 @@ export interface MenuGroup {
   icon?: string;
   /** Lower first; then in contribution order. */
   order?: number;
+  /** Tags: an item that names no group is in this one when its command has one of them, or one
+   * under it ("files" takes "files.organize"). */
+  takes?: readonly string[];
 }
 
 export interface MenuGroupContribution extends MenuGroup {
@@ -1449,6 +1453,11 @@ export interface Fragment<
   application?: {
     layout?: readonly LayoutView[];
     settings?: Readonly<Record<string, unknown>>;
+    /** Its places: with them it is a perspective of the workspace (`Perspective`), which each person
+     * may choose, under its `title` (else the fragment's) and `icon`. */
+    places?: readonly ApplicationPlace[];
+    title?: string | Readonly<Record<string, string>>;
+    icon?: string;
   };
 }
 
@@ -1937,6 +1946,7 @@ export function checkKeys(fragment: AnyFragment, contributions: readonly Contrib
       throw new Error(
         `${where}: view "${c.view}" is neither well-known (${WELL_KNOWN_VIEWS.join(", ")}) nor "${fragment.id}.<name>"`,
       );
+  checkPlaces(fragment.id, fragment.application?.places);
   const routes = new Set<string>();
   for (const c of contributions) {
     if (c.kind !== "command" || !c.http) continue;

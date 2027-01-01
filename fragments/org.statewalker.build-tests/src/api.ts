@@ -116,6 +116,7 @@ export const ListTests = command("list", {
 /** Opens the caller's Tests view. */
 export const ShowTests = command("show", {
   title: "Tests",
+  tags: ["tests", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

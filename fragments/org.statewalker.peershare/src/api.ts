@@ -120,6 +120,7 @@ const Surface = s.object({ surfaceId: s.string({ description: "The view's surfac
 /** Opens the caller's Sharer view, where sharing runs while it is open. */
 export const ShowSharer = command("show", {
   title: "PeerShare",
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });
@@ -127,6 +128,7 @@ export const ShowSharer = command("show", {
  * reaches the runtime: the page keeps it. */
 export const ShowGuest = command("guest", {
   title: "PeerShare Invite",
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });

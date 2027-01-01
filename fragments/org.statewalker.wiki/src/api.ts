@@ -323,6 +323,7 @@ export const RestoreSnapshot = command("restore-snapshot", {
 /** Opens the wiki viewer, at a saved answer when one is named. */
 export const ShowWiki = command("show", {
   title: "Wiki",
+  tags: ["wikis", "assistant"],
   access: "read",
   input: s.object({ snapshot: s.optional(SnapshotId) }),
   output: s.object({ surfaceId: s.string() }),

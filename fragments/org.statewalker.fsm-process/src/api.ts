@@ -512,12 +512,14 @@ const OpenRequestSchema = s.object({
 /** Opens the caller's Processes view (the library). */
 export const ShowProcesses = command("show-processes", {
   title: "Processes",
+  tags: ["processes", "activity"],
   access: "read",
   output: Shown,
 });
 /** Opens the caller's Runs view. */
 export const ShowRuns = command("show-runs", {
   title: "Runs",
+  tags: ["processes", "activity"],
   access: "read",
   output: Shown,
 });
@@ -671,6 +673,7 @@ export const OpenRequestView = command("open-request", {
 /** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
 export const ShowDebugger = command("show-debugger", {
   title: "Debugger",
+  tags: ["processes", "activity"],
   access: "admin",
   output: Shown,
 });

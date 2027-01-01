@@ -282,6 +282,7 @@ export const deploymentsView = (user: string) =>
   `${DEPLOYMENTS_VIEW_PREFIX}${user ? encodeURIComponent(user) : "-"}`;
 export const ShowDeployments = command("show", {
   title: "Deployments",
+  tags: ["deploy", "development"],
   access: "read",
   input: {},
   output: surface,

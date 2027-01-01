@@ -142,7 +142,7 @@ export default defineFragment({
       return {};
     }),
     command(ShowList, async (ctx) => ({ surfaceId: await ctx.get(Views).open(ListView) }), {
-      menu: { menu: "view", group: "development", order: 50, icon: "list-todo" },
+      menu: { menu: "view", order: 50, icon: "list-todo" },
     }),
     viewType({
       type: ListView.type,

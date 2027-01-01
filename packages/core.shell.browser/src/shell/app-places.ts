@@ -1,9 +1,17 @@
 // The places an application groups its views into (`Application.places`): one is in front. The
 // documents stay from one to the next; the views are those of the place. A view is in the places that
-// name the command that opened it (`/surface/by`), else in the one that was in front when it came. Kept in this browser, per runtime: the place in front, where the views
-// no place names belong, and how each place was left.
+// name the command that opened it (`/surface/by`), else in the one that was in front when it came. A
+// workspace with several perspectives (`Perspective`) has the places of the one chosen; the views
+// that were open before and that it has no place for are open still, and not shown. Kept in this
+// browser, per runtime and perspective: the place in front, where the views no place names belong,
+// and how each place was left.
 
-import { type ApplicationPlace, type PlaceView, placeCommands } from "@statewalker/core.sdk";
+import {
+  type ApplicationPlace,
+  type Perspective,
+  type PlaceView,
+  placeCommands,
+} from "@statewalker/core.sdk";
 import type { ViewPlace } from "@statewalker/core.sdk/views";
 import type { DeviceMode } from "./layouts.js";
 import type { MenuGroupModel } from "./menus.js";
@@ -24,7 +32,7 @@ export interface LeftPlace {
 
 interface Kept {
   front?: string;
-  /** The place of each view that no place names. */
+  /** The place of each view that no place names; "": none, it came before this perspective did. */
   homes: Record<string, string>;
   left: Record<string, LeftPlace>;
 }
@@ -56,40 +64,129 @@ function leftIn(value: unknown): LeftPlace | undefined {
 
 const entriesOf = (value: unknown) => Object.entries(isObject(value) ? value : {});
 
+/** What `describe()` says of the places. */
+export interface DescribedPlaces {
+  places?: readonly ApplicationPlace[] | undefined;
+  /** With two or more, each person chooses one. */
+  perspectives?: readonly Perspective[] | undefined;
+}
+
 export class AppPlaces {
+  #perspectives: readonly Perspective[] = [];
+  #chosen = "";
   #list: readonly ApplicationPlace[] = [];
-  #key = "";
+  #runtime = "";
   #kept: Kept = { homes: {}, left: {} };
+  /** The views that were open when this perspective came; unknown until the first are told. */
+  #before: Set<string> | undefined;
+  /** Whether the person chose here, which what they chose elsewhere before doesn't undo. */
+  #own = false;
   /** Changes with what `of` answers. */
   #version = 0;
   readonly #listeners = new Set<() => void>();
   /** Told before the place in front changes: how it is left. */
   leaving: (() => void) | undefined;
 
-  /** The application's places, as `describe()` gave them; none: the page has no places. */
-  start(list: readonly ApplicationPlace[] = [], runtime = ""): void {
-    this.#list = list;
-    this.#key = `statewalker.app-places:${runtime}`;
-    this.#kept = { homes: {}, left: {} };
-    if (!list.length) return;
+  /** The application's places and the perspectives, as `describe()` gave them; none: the page has no
+   * places. */
+  start({ places = [], perspectives = [] }: DescribedPlaces = {}, runtime = ""): void {
+    this.#perspectives = perspectives.length > 1 ? perspectives : [];
+    this.#runtime = runtime;
+    this.#own = false;
+    this.#before = undefined;
+    const kept = this.#perspectives.length ? this.#read(this.#choiceKey) : undefined;
+    this.#chosen =
+      (this.#perspectives.find((p) => p.id === kept) ?? this.#perspectives[0])?.id ?? "";
+    this.#load(this.perspective()?.places ?? places);
+  }
+
+  /** What `describe()` says now, after an install or a removal. */
+  update(described: DescribedPlaces): void {
+    const { places = [], perspectives = [] } = described;
+    const now = JSON.stringify([this.#perspectives, this.#perspectives.length ? [] : this.#list]);
+    const many = perspectives.length > 1;
+    if (now === JSON.stringify([many ? perspectives : [], many ? [] : places])) return;
+    const [was, own] = [this.#chosen, this.#own];
+    const open = this.#before;
+    this.leaving?.();
+    this.start(described, this.#runtime);
+    this.#own = own;
+    // the same one still: what is open stays where it is
+    if (was === this.#chosen || !was || !this.#chosen) this.#before = open && new Set();
+    this.#changed();
+  }
+
+  get #choiceKey() {
+    return `statewalker.perspective:${this.#runtime}`;
+  }
+  /** That of the workspace's own application is the one there was before there were several. */
+  get #key() {
+    const other = this.#chosen && this.#chosen !== this.#perspectives[0]?.id;
+    return `statewalker.app-places:${this.#runtime}${other ? `:${this.#chosen}` : ""}`;
+  }
+
+  #read(key: string): unknown {
     try {
-      const kept = JSON.parse(localStorage.getItem(this.#key) ?? "{}");
-      const known = (id: unknown): id is string => list.some((p) => p.id === id);
-      this.#kept = {
-        ...(known(kept?.front) ? { front: kept.front } : {}),
-        homes: Object.fromEntries(
-          entriesOf(kept?.homes).filter((e): e is [string, string] => known(e[1])),
-        ),
-        left: Object.fromEntries(
-          entriesOf(kept?.left).flatMap(([key, value]) => {
-            const left = leftIn(value);
-            return left ? [[key, left]] : [];
-          }),
-        ),
-      };
+      return JSON.parse(localStorage.getItem(key) ?? "null");
     } catch {
       // storage refused, or not what was kept: each place is as at first
+      return undefined;
     }
+  }
+
+  #load(list: readonly ApplicationPlace[]): void {
+    this.#list = list;
+    this.#kept = { homes: {}, left: {} };
+    const kept = list.length ? this.#read(this.#key) : undefined;
+    if (!isObject(kept)) return;
+    const known = (id: unknown): id is string => list.some((p) => p.id === id);
+    this.#kept = {
+      ...(known(kept.front) ? { front: kept.front } : {}),
+      homes: Object.fromEntries(
+        entriesOf(kept.homes).filter((e): e is [string, string] => e[1] === "" || known(e[1])),
+      ),
+      left: Object.fromEntries(
+        entriesOf(kept.left).flatMap(([key, value]) => {
+          const left = leftIn(value);
+          return left ? [[key, left]] : [];
+        }),
+      ),
+    };
+  }
+
+  /** The perspectives to choose from: none when there is one only. */
+  perspectives = (): readonly Perspective[] => this.#perspectives;
+
+  /** The one whose places the page shows. */
+  perspective(): Perspective | undefined {
+    return this.#perspectives.find((p) => p.id === this.#chosen);
+  }
+
+  /** Shows the places of another perspective, as they were left. `open`: the views open now. */
+  choose(id: string, open: readonly string[]): boolean {
+    const next = this.#perspectives.find((p) => p.id === id);
+    if (!next) return false;
+    this.#own = true;
+    if (id === this.#chosen) return false;
+    this.leaving?.();
+    this.#chosen = id;
+    this.#write(this.#choiceKey, id);
+    this.#before = new Set(open);
+    this.#load(next.places);
+    this.#changed();
+    return true;
+  }
+
+  /** What the person chose on another page, before this one; what they choose here stays. */
+  follow(id: string, open: readonly string[]): boolean {
+    return !this.#own && this.choose(id, open);
+  }
+
+  /** The perspective as its application made it, its first place in front. */
+  reset(): void {
+    this.#kept = { homes: {}, left: {} };
+    this.#save();
+    this.#changed();
   }
 
   get on(): boolean {
@@ -121,8 +218,28 @@ export class AppPlaces {
   of(surfaceId: string, by: string | undefined): string[] {
     const named = by ? this.#list.filter((p) => this.commands(p).includes(by)) : [];
     if (named.length) return named.map((p) => p.id);
-    const home = this.#kept.homes[surfaceId] ?? this.front()?.id;
+    const home = this.#homeOf(surfaceId, by);
     return home ? [home] : [];
+  }
+
+  /** The place of a view that none of these names. One of another perspective that was open before
+   * this one came has none. */
+  #homeOf(surfaceId: string, by: string | undefined): string {
+    const kept = this.#kept.homes[surfaceId];
+    if (kept !== undefined) return kept;
+    const before = by && (this.#before?.has(surfaceId) ?? true);
+    return before ? "" : (this.front()?.id ?? "");
+  }
+
+  /** Shows a view that has no place in the one in front: somebody asked for it. */
+  take(surfaceId: string): void {
+    const at = this.front();
+    if (!at) return;
+    this.leaving?.();
+    this.#before?.delete(surfaceId);
+    this.#kept = { ...this.#kept, homes: { ...this.#kept.homes, [surfaceId]: at.id } };
+    this.#save();
+    this.#changed();
   }
 
   /** Whether a view is in the place in front; always without places. */
@@ -131,18 +248,26 @@ export class AppPlaces {
   }
 
   /** The views open now: one that no place names is from now on in the place in front, until it
-   * closes. */
-  settle(views: readonly { id: string; by: string | undefined }[]): void {
+   * closes. `open`: with those whose data is on its way. */
+  settle(
+    views: readonly { id: string; by: string | undefined }[],
+    open: readonly string[] = views.map(({ id }) => id),
+  ): void {
     if (!this.on) return;
-    const homes = Object.fromEntries(
-      views
-        .filter(({ by }) => !by)
-        .map(({ id }) => [id, this.#kept.homes[id] ?? this.front()?.id ?? ""]),
-    );
+    this.#before = new Set(open.filter((id) => this.#before?.has(id) ?? true));
+    const told = new Set(views.map(({ id }) => id));
+    const homes = Object.fromEntries([
+      ...entriesOf(this.#kept.homes).filter(([id]) => open.includes(id) && !told.has(id)),
+      ...views
+        .filter(({ by }) => !by || !this.#names(by))
+        .map(({ id, by }) => [id, this.#homeOf(id, by)]),
+    ]) as Record<string, string>;
     if (JSON.stringify(homes) === JSON.stringify(this.#kept.homes)) return;
     this.#kept = { ...this.#kept, homes };
     this.#save();
   }
+
+  #names = (by: string) => this.#list.some((p) => this.commands(p).includes(by));
 
   /** Brings a place to the front. */
   enter(id: string): void {
@@ -150,6 +275,10 @@ export class AppPlaces {
     this.leaving?.();
     this.#kept = { ...this.#kept, front: id };
     this.#save();
+    this.#changed();
+  }
+
+  #changed(): void {
     this.#version++;
     for (const l of this.#listeners) l();
   }
@@ -168,8 +297,12 @@ export class AppPlaces {
   }
 
   #save(): void {
+    this.#write(this.#key, this.#kept);
+  }
+
+  #write(key: string, value: unknown): void {
     try {
-      localStorage.setItem(this.#key, JSON.stringify(this.#kept));
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {
       // storage refused or full: kept while the page is open
     }

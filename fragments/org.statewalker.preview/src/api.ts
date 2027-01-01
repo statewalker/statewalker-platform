@@ -50,6 +50,7 @@ export const ShowPage = command("page", {
  * (404); an agent's call too (403): neither is a failure of the command. */
 export const ShowPreview = command("show", {
   title: "Preview",
+  tags: ["preview", "development"],
   access: "read",
   input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
   output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),

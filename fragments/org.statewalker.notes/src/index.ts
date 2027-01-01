@@ -195,7 +195,7 @@ export default defineFragment({
     }),
     command(ShowNotes, showNotes, {
       menu: [
-        { menu: "view", group: "notes", icon: "notebook-pen" },
+        { menu: "view", icon: "notebook-pen" },
         { menu: ACTIVITYBAR, icon: "notebook-pen" },
       ],
     }),
@@ -213,7 +213,7 @@ export default defineFragment({
       indexed(ctx.workspace) ? mentionsOf(ctx, uri) : fail(ListMentions, "no-index", {}),
     ),
     command(ShowLinks, showLinks, {
-      menu: { menu: "view", group: "files", order: 3, icon: "link" },
+      menu: { menu: "view", order: 3, icon: "link" },
     }),
     linksView,
     command(ShowLinksOf, async (ctx, { uri }) =>
@@ -246,7 +246,7 @@ export default defineFragment({
       indexed(ctx.workspace) ? taggedWith(ctx, uri, tag) : fail(ListTagged, "no-index", {}),
     ),
     command(ShowTags, showTags, {
-      menu: { menu: "view", group: "files", order: 4, icon: "tag" },
+      menu: { menu: "view", order: 4, icon: "tag" },
     }),
     tagsView,
 
@@ -254,7 +254,7 @@ export default defineFragment({
       indexed(ctx.workspace) ? mapOf(ctx, uri) : fail(MapLinks, "no-index", {}),
     ),
     command(ShowMap, showMap, {
-      menu: { menu: "view", group: "files", order: 5, icon: "waypoints" },
+      menu: { menu: "view", order: 5, icon: "waypoints" },
     }),
     mapView,
 

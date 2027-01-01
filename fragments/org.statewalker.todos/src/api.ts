@@ -98,6 +98,7 @@ export const RestoreTodos = command("restore", {
 /** Opens the Todos view. */
 export const ShowTodos = command("show", {
   title: "Todos",
+  tags: ["todos", "notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });

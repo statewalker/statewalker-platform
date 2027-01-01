@@ -834,6 +834,7 @@ export const HISTORY_VIEW_PREFIX = "git-";
  * work in, the first until they work in one. */
 export const ShowHistory = command("show", {
   title: "Git",
+  tags: ["git", "development"],
   access: "read",
   input: {
     project: s.optional(project),

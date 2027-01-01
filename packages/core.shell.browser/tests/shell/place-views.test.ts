@@ -16,7 +16,7 @@ const PLACES = [
 ];
 beforeEach(() => {
   localStorage.clear();
-  appPlaces.start(PLACES, "alice/a");
+  appPlaces.start({ places: PLACES }, "alice/a");
 });
 
 it("a place shows its own views, and what the centre holds that no place names", () => {

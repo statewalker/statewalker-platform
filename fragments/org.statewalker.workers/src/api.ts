@@ -183,6 +183,7 @@ export const RemoveVariable = command("remove-variable", {
 /** Opens the caller's view of the Worker of the project they work in. */
 export const ShowWorker = command("show", {
   title: "Worker",
+  tags: ["workers", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

@@ -474,6 +474,7 @@ export const problemsView = (user: string) =>
 /** Opens the caller's Problems view. */
 export const ShowProblems = command("show", {
   title: "Problems",
+  tags: ["build", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

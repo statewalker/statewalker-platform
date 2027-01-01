@@ -95,6 +95,7 @@ export const LeaveTeam = command("leave", {
 /** Opens the caller's Team view. */
 export const ShowTeam = command("show", {
   title: "Team",
+  tags: ["members", "sharing"],
   keywords: [
     "invite",
     "invite someone",

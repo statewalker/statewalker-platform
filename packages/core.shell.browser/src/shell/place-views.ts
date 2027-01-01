@@ -7,6 +7,7 @@ import type { ClientStub } from "@statewalker/webrun-views";
 import type { DockviewApi } from "dockview-react";
 import { appPlaces, inLocale, type LeftPlace } from "./app-places.js";
 import { workedIn } from "./dock.js";
+import { newViews } from "./new-views.js";
 import { pageTabs } from "./page-tabs.js";
 import { type PhoneView, phonePlace } from "./phone.js";
 import { placeOfGroup, type RailButton } from "./rail.js";
@@ -154,7 +155,7 @@ export function placeButtons(
       const buttons = of(commands);
       if (typeof view === "string" || !("tabs" in view)) {
         const entry = buttons.length ? undefined : entryOf(commands[0] ?? "");
-        return entry ? [entry] : buttons;
+        return entry ? [{ ...entry, fresh: commands.some(newViews.has) }] : buttons;
       }
       const last = [...buttons].sort((a, b) => rank(a) - rank(b))[0];
       const shown = buttons.find((b) => b.pressed);
@@ -164,6 +165,7 @@ export function placeButtons(
           id: commands[0] ?? "",
           title: inLocale(view.title, locale) ?? "",
           icon: view.icon,
+          fresh: commands.some(newViews.has),
           pressed: !!shown,
           onClick: one ? one.onClick : () => openAll(commands),
         },

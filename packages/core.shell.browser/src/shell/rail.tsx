@@ -50,12 +50,25 @@ export interface RailButton {
   title: string;
   icon: string;
   pressed?: boolean;
+  /** It came with an install and was not opened yet, or leads to one. */
+  fresh?: boolean;
+  /** Its name for a screen reader, where that says more than its title. */
+  says?: string;
   /** A line above it. */
   apart?: boolean;
   onClick(): void;
   /** Its menu, at a point of the page. */
   onMenu?(at: { x: number; y: number }): void;
 }
+
+/** The mark of what is new, on a button that places it. */
+export const FreshMark = () => (
+  <span
+    data-fresh
+    aria-hidden
+    className="absolute end-1.5 top-1 size-2 rounded-full bg-primary ring-2 ring-background"
+  />
+);
 
 const Button = ({ button }: { button: RailButton }) => (
   <>
@@ -64,10 +77,10 @@ const Button = ({ button }: { button: RailButton }) => (
       type="button"
       data-rail={button.id}
       title={button.title}
-      aria-label={button.title}
+      aria-label={button.says ?? button.title}
       aria-pressed={button.pressed}
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-row text-muted-foreground outline-none",
+        "relative flex size-9 shrink-0 items-center justify-center rounded-row text-muted-foreground outline-none",
         "hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         button.pressed && "bg-selected text-primary hover:bg-selected hover:text-primary",
       )}
@@ -83,6 +96,7 @@ const Button = ({ button }: { button: RailButton }) => (
       }}
     >
       <Icon name={button.icon} plain className="size-[18px]" />
+      {button.fresh ? <FreshMark /> : null}
     </button>
   </>
 );
@@ -93,15 +107,41 @@ const Place = ({ button }: { button: RailButton }) => (
     type="button"
     data-app-place={button.id}
     title={button.title}
+    aria-label={button.says}
     aria-current={button.pressed || undefined}
     className={cn(
-      "flex w-full flex-col items-center gap-0.5 rounded-row px-0.5 py-1.5 text-muted-foreground outline-none",
+      "relative flex w-full flex-col items-center gap-0.5 rounded-row px-0.5 py-1.5 text-muted-foreground outline-none",
       "hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
       button.pressed && "bg-selected text-primary hover:bg-selected hover:text-primary",
     )}
     onClick={button.onClick}
   >
     <Icon name={button.icon} plain className="size-[18px]" />
+    <span className="w-full truncate text-center text-[11px] leading-3.5" dir="auto">
+      {button.title}
+    </span>
+    {button.fresh ? <FreshMark /> : null}
+  </button>
+);
+
+/** The perspective whose places these are: its icon over its name, and a way to the others. */
+const Chosen = ({ button }: { button: RailButton }) => (
+  <button
+    type="button"
+    data-perspective={button.id}
+    title={button.says}
+    aria-label={button.says}
+    aria-haspopup="dialog"
+    className={cn(
+      "mx-1 flex w-15 shrink-0 flex-col items-center gap-0.5 rounded-row border px-0.5 py-1.5 outline-none",
+      "hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+    )}
+    onClick={button.onClick}
+  >
+    <span className="flex items-center ps-2.5">
+      <Icon name={button.icon} plain className="size-[18px]" />
+      <Icon name="chevron-down" plain className="size-2.5 text-muted-foreground" />
+    </span>
     <span className="w-full truncate text-center text-[11px] leading-3.5" dir="auto">
       {button.title}
     </span>
@@ -123,11 +163,14 @@ const Places = ({ label, places }: { label: string; places: readonly RailButton[
  * `foot` at its end. */
 export const Rail = ({
   label,
+  perspective,
   places,
   views,
   foot,
 }: {
   label: string;
+  /** The perspective the places are of, where there are several. */
+  perspective?: RailButton | undefined;
   places?: { label: string; buttons: readonly RailButton[] } | undefined;
   views: readonly RailButton[];
   foot: readonly RailButton[];
@@ -143,6 +186,7 @@ export const Rail = ({
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:none]">
       {places ? (
         <>
+          {perspective ? <Chosen button={perspective} /> : null}
           <Places label={places.label} places={places.buttons} />
           {views.length ? (
             <hr className="mx-2 my-1 w-8 shrink-0 self-center border-border" />

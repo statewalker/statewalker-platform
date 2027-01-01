@@ -227,6 +227,7 @@ export const ForgetReport = command("forget", {
 /** Opens the Reports view. */
 export const ShowReports = command("show", {
   title: "Reports",
+  tags: ["reports", "assistant"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

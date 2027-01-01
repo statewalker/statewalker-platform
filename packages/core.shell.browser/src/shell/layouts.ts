@@ -60,6 +60,17 @@ export const layouts = {
         // storage refused or full: the layout is not remembered
       }
   },
+  /** Forgets how this mode's views stand, and where the person moved those of a type. */
+  forget(runtime: string, mode: DeviceMode, dir: TextDirection = "ltr"): void {
+    const key = keyOf(runtime, mode, dir);
+    for (const storage of ["sessionStorage", "localStorage"] as const)
+      for (const kept of [key, ofPlaces(key), choicesKey(runtime, mode)])
+        try {
+          globalThis[storage].removeItem(kept);
+        } catch {
+          // storage refused: there was nothing kept
+        }
+  },
 };
 
 const choicesKey = (runtime: string, mode: DeviceMode) => `statewalker.places:${runtime}:${mode}`;
