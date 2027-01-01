@@ -6,7 +6,7 @@ import { ReadFile } from "@statewalker/system.files/api";
 import { projectPaths } from "@statewalker/system.files/project-paths";
 import { ListDatabases, MAX_DATABASES, MAX_LISTED } from "./api.js";
 import { isDatabase, isDataFile, madeName, nameIn } from "./engine/kinds.js";
-import { parsed, pathOf, sourceOf, uriOf } from "./sources.js";
+import { mayHave, parsed, pathOf, sourceOf, uriOf } from "./sources.js";
 
 export const listDatabases = command(ListDatabases, async (ctx, { under }) => {
   const projects = await projectPaths(ctx);
@@ -23,7 +23,7 @@ export const listDatabases = command(ListDatabases, async (ctx, { under }) => {
   });
   const known = await Promise.all(
     found.map(async ({ uri, made }) => {
-      if (made && !(await sourceOf(ctx, { uri, name: nameIn(uri) })).made) return [];
+      if (made && !mayHave(ctx, await sourceOf(ctx, { uri, name: nameIn(uri) }))) return [];
       return [uri];
     }),
   );

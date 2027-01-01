@@ -2,6 +2,7 @@
 // (statewalker/statewalker-root#1228): read as whoever asks, and made anew for a person alone.
 
 import { Access, type Ctx, Projects, pathIn, type Workspace } from "@statewalker/core.sdk";
+import { heldToPart } from "@statewalker/core.sdk/access";
 import { type MadeFile, Scripts } from "./api.js";
 import { hasScripts } from "./commands.js";
 import { limitsNow } from "./following.js";
@@ -11,6 +12,9 @@ export interface MadeDataApi {
   /** The script at `uri`, when its name says that it makes a data file, and that file's path in its
    * project. Whether the caller sees it is not asked. */
   script(uri: string): Promise<{ project: string; file: string; makes: string } | undefined>;
+  /** Whether the caller of `ctx` may read what scripts of `project` make, as far as an agent of theirs
+   * is held: one held to a part of the project may not, for a script reads all of it. */
+  open(ctx: Ctx, project: string): boolean;
   /** The data that the script at `uri` makes, as the caller of `ctx` may read it; undefined for
    * another file, and for a caller who may not read the script and its project. For a person it is made
    * anew when it is old. An agent, and the runtime's own work, get what is there: no agent runs a
@@ -31,11 +35,15 @@ export const madeData = (workspace: Workspace): MadeDataApi => {
     const makes = file && madeBy(file);
     return project && file && makes ? { project: project.uri, file, makes } : undefined;
   };
+  const open: MadeDataApi["open"] = ({ caller, runtime }, project) =>
+    !caller || !heldToPart(runtime.principal({ caller }).agent, project);
   return {
     script,
+    open,
     async read(ctx, uri) {
       const its = await script(uri);
       if (!its) return undefined;
+      if (!open(ctx, its.project)) return undefined;
       if (ctx.caller) {
         const access = ctx.get(Access).of({ caller: ctx.caller });
         if ([its.project, uri].some((at) => access(at) === "hidden")) return undefined;
