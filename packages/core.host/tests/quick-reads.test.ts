@@ -39,7 +39,7 @@ test("a small file, an empty one and a missing one take one call", async () => {
   }
 });
 
-test("a long file is read whole, in order, with either end as it was", async () => {
+test("files are read whole, in order, with either end as it was", async () => {
   const long = bytes(100_000);
   // (comparing so many bytes one by one is slow)
   const same = (got: Uint8Array) => Buffer.compare(got, long) === 0;
@@ -50,8 +50,10 @@ test("a long file is read whole, in order, with either end as it was", async () 
   }
   const { fs } = setup();
   await fs.write("/long", [long]);
+  await fs.write("/small", [bytes(40)]);
   const old = newFilesRpcClient({ rpc: readsAhead(newFilesRpcServer({ fs, chunkSize: 1000 })) });
   expect(same(await readFile(old, "/long"))).toBe(true);
+  expect(await readFile(old, "/small")).toEqual(bytes(40));
 });
 
 test("a reader that stops early closes its stream", async () => {

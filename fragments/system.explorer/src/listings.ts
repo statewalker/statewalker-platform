@@ -8,9 +8,11 @@ import { type FilesSpec, ProjectFiles } from "@statewalker/system.files/api";
 import type { FileInfo } from "@statewalker/webrun-files";
 import { type Located, within } from "./paths.js";
 
-/** The folders kept, and the entries of them all, at most (the ones listed first go first). */
+/** The folders kept, and the entries of them all, at most (the ones listed first go first), but for
+ * those asked for in the last `USED` ms: an open folder left out would be listed again at once. */
 const MAX_FOLDERS = 500;
 const MAX_ENTRIES = 200_000;
+const USED = 600_000;
 
 /** How long a view waits for a folder (ms): one that takes longer shows what it held before, or that
  * it loads, and is told when it is there. Nobody's click waits for a storage. */
@@ -23,6 +25,8 @@ interface Kept {
   /** What it held when it was last listed; `current` until something in it changes. */
   entries?: FileInfo[];
   current: boolean;
+  /** When somebody asked for it last. */
+  used: number;
   /** The listing on its way, and its number. */
   asked?: Promise<FileInfo[]>;
   n: number;
@@ -69,9 +73,10 @@ export class Listings {
     let kept = this.#kept.get(at.uri);
     // another mount at the same place is another storage
     if (!kept || kept.mount !== mount) {
-      kept = { mount, current: false, n: 0, of: 0 };
+      kept = { mount, current: false, used: 0, n: 0, of: 0 };
       this.#kept.set(at.uri, kept);
     }
+    kept.used = Date.now();
     if (kept.current && kept.entries) return { entries: kept.entries };
     const { failed } = kept;
     if (failed && Date.now() - failed.at < FAILURE_KEPT) throw failed.error;
@@ -113,6 +118,8 @@ export class Listings {
       } else return;
       if (!awaited) return;
       kept.awaited = !last;
+      // the views read all their folders again now: that alone asks no storage that failed
+      for (const { failed } of this.#kept.values()) if (failed) failed.at = Date.now();
       this.#arrived();
     };
     asked.then(
@@ -127,7 +134,7 @@ export class Listings {
     for (const kept of this.#kept.values()) entries += kept.entries?.length ?? 0;
     for (const [uri, kept] of this.#kept) {
       if (this.#kept.size <= MAX_FOLDERS && entries <= MAX_ENTRIES) return;
-      if (kept.asked) continue;
+      if (kept.asked || Date.now() - kept.used < USED) continue;
       this.#kept.delete(uri);
       entries -= kept.entries?.length ?? 0;
     }

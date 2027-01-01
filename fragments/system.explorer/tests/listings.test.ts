@@ -11,9 +11,10 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import type { FilesApi, ListOptions } from "@statewalker/webrun-files";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Refresh, Reveal, ShowExplorer } from "../src/api.js";
 import explorer from "../src/index.js";
+import { Listings } from "../src/listings.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -149,3 +150,63 @@ test("a folder is listed again only when something in it changed", async () => {
   await tab.until(() => row("outside.txt"));
   expect(new Set(since())).toEqual(new Set(["/", "/sub"]));
 }, 30_000);
+
+/** A view of `folders`, read again whenever one arrives, as the explorer does; what it showed. */
+function view(folders: Record<string, () => Promise<unknown[]>>) {
+  const mount = {};
+  const shown: string[] = [];
+  let asks = 0;
+  const show = async (only = Object.keys(folders)) => {
+    const states = only.map(async (uri) => {
+      const files = {
+        async *list() {
+          asks++;
+          yield* (await folders[uri]?.()) ?? [];
+        },
+      };
+      const at = { uri, path: "/", files, resource: { mount } } as never;
+      return listings.of(at).then(
+        ({ entries, loading }) => (loading ? "loading" : entries.length),
+        () => "failed",
+      );
+    });
+    shown.push((await Promise.all(states)).join(" "));
+  };
+  const listings = new Listings({} as never, () => void show());
+  return { show, shown, asks: () => asks };
+}
+const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+test("folders too large to keep are shown, and listed once", async () => {
+  vi.useFakeTimers();
+  try {
+    const big = (ms: number) => () => after(ms).then(() => new Array(150_000).fill({}));
+    const { show, shown, asks } = view({ a: big(400), b: big(900) });
+    void show();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(shown).toEqual(["loading loading", "150000 loading", "150000 150000"]);
+    expect(asks()).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("storages that fail late are not asked again by each other's failure", async () => {
+  vi.useFakeTimers();
+  try {
+    const dead = () => after(10_000).then(() => Promise.reject(new Error("away")));
+    const { show, shown, asks } = view({ a: dead, b: dead });
+    void show(["a"]);
+    await vi.advanceTimersByTimeAsync(5_500);
+    void show();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(shown.at(-1)).toBe("failed failed");
+    expect(asks()).toBe(2);
+    // a look at it later does ask
+    void show();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(asks()).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
