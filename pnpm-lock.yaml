@@ -598,6 +598,7 @@ overrides:
   '@statewalker/fsm.process': file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
   '@statewalker/fsm.process>@statewalker/webrun-views': ^0.4.0
   '@statewalker/indexer-model2vec': file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
+  just-bash>node-liblzma: '-'
 
 patchedDependencies:
   '@extend-ai/react-docx@0.16.1':
@@ -13857,15 +13858,6 @@ packages:
     resolution: {integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  node-gyp-build@4.8.4:
-    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
-    hasBin: true
-
-  node-liblzma@2.2.0:
-    resolution: {integrity: sha512-s0KzNOWwOJJgPG6wxg6cKohnAl9Wk/oW1KrQaVzJBjQwVcUGPQCzpR46Ximygjqj/3KhOrtJXnYMp/xYAXp75g==}
-    engines: {node: '>=16.0.0'}
-    hasBin: true
-
   npm-package-arg@14.0.0:
     resolution: {integrity: sha512-69XQh3k+dtGa1p+7RaR57IuG3rCko96xr/nUfN4yDYBXbTYICiWcOpsFKLN2GtGE9cyIljE+f1exnaYt9MvM+Q==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
@@ -21973,7 +21965,6 @@ snapshots:
       yaml: 2.9.1
     optionalDependencies:
       '@mongodb-js/zstd': 7.0.1
-      node-liblzma: 2.2.0
     transitivePeerDependencies:
       - supports-color
 
@@ -22371,15 +22362,6 @@ snapshots:
       data-uri-to-buffer: 4.0.1
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
-
-  node-gyp-build@4.8.4:
-    optional: true
-
-  node-liblzma@2.2.0:
-    dependencies:
-      node-addon-api: 8.9.2
-      node-gyp-build: 4.8.4
-    optional: true
 
   npm-package-arg@14.0.0:
     dependencies:
