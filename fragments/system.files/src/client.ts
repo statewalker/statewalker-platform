@@ -32,8 +32,15 @@ function downloadButton({ text, uri }: { text?: string; uri: string }, page: Cli
     button.disabled = true;
     failed.textContent = "";
     try {
-      const file = (await page.run(Download.id, { uri })) as { name: string; base64: string };
-      const href = URL.createObjectURL(new Blob([fromBase64(file.base64)]));
+      const file = (await page.run(Download.id, { uri })) as {
+        name: string;
+        base64?: string;
+        uri?: string;
+      };
+      // a large one has its bytes at its address
+      const bytes = file.uri ? await page.content.read(file.uri) : fromBase64(file.base64 ?? "");
+      if (!bytes) throw new Error(`${file.name} is no longer there`);
+      const href = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
       Object.assign(document.createElement("a"), { href, download: file.name }).click();
       URL.revokeObjectURL(href);
     } catch (e) {
