@@ -4,15 +4,42 @@
 
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
+import { generateNKeysBetween } from "fractional-indexing";
+import {
+  type Completed,
+  type FormatObject,
+  type FormatRead,
+  MAX_UNDO,
+  type Query,
+  ROWS,
+  type Step,
+} from "./api.js";
+import {
+  type Drop,
+  dropped,
+  type Look,
+  type Made,
+  madeBy,
+  type Press,
+  partsIn,
+  press,
+  reachOf,
+  rubbed,
+  selectedOf,
+} from "./hand.js";
+import { batches, Kept, type Sql, type Wronged } from "./kept.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
-import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
-import { boundsOf } from "./model/kinds.js";
-import { type Box, joined } from "./model/matrix.js";
+import { FRAME, type Frame, lineOf, nodeOf, type Read, written } from "./model/file.js";
+import type { Grab, Keys } from "./model/gestures.js";
+import { boundsOf, KINDS } from "./model/kinds.js";
+import { type Box, joined, type Point } from "./model/matrix.js";
+import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
-import { cut, nameOfTile, type Tile, tilesOver } from "./model/tiles.js";
+import { svgOf } from "./model/svg.js";
+import { cut, type Tile } from "./model/tiles.js";
+import type { Meta } from "./shapes/store.js";
 
 /** Its stored values, beside its tables. */
 export const state = {
@@ -22,12 +49,18 @@ export const state = {
   /** In a drawing's: how its file was when it was read or written last. */
   stamp: s.nullable(s.string(), { default: null }),
   frame: s.json<Frame>({ type: "object" }, { default: FRAME }),
+  /** Of a file of another fragment's format: what that one knows of it, and its page. */
+  known: s.string({ default: "" }),
+  /** The text that this is of (`digestOf`, formats.ts). */
+  digest: s.string({ default: "" }),
+  page: s.nullable(s.json<Box>({ type: "object" }), { default: null }),
   rev: s.integer({ default: 0 }),
+  /** It is a file of very many shapes, and what is known of them (src/shapes/store.ts). */
+  many: s.boolean({ default: false }),
+  shapes: s.optional(s.json<Meta>({ type: "object" })),
 };
 export type Ctx = ServerContext<typeof state>;
 
-/** The most of a stored value's text in one statement: a Durable Object takes 2 MB. */
-const BATCH = 500_000;
 /** An object whose props are longer is listed without them. */
 const LONG = 4000;
 
@@ -36,7 +69,22 @@ export interface Answer {
   rev: number;
   slots: number;
   tiles: string[];
+  /** Objects of other fragments' kinds that changed or are gone: those fragments are to be asked
+   * what became of them (`complete`). */
+  others?: Touched[];
 }
+export interface Touched {
+  id: string;
+  kind: string;
+}
+const touched = ({ id, kind }: Node): Touched => ({ id, kind });
+const isOther = (node: Node | undefined): node is Node =>
+  !!node && !Object.hasOwn(KINDS, node.kind);
+const othersIn = (changes: readonly Change[]): Touched[] =>
+  changes.flatMap(({ id, before, after }) => {
+    const other = [after, before].find(isOther);
+    return other ? [{ id, kind: other.kind }] : [];
+  });
 
 interface Row extends Record<string, unknown> {
   id: string;
@@ -48,65 +96,76 @@ interface Row extends Record<string, unknown> {
   filed: string | null;
 }
 
-/** `rows` in groups whose texts are short enough for one statement. */
-function* batches<T>(rows: readonly T[]): Generator<string> {
-  let [now, size] = [[] as string[], 0];
-  for (const row of rows) {
-    const text = JSON.stringify(row);
-    if (size && size + text.length > BATCH) {
-      yield `[${now.join(",")}]`;
-      [now, size] = [[], 0];
-    }
-    now.push(text);
-    size += text.length;
-  }
-  if (size) yield `[${now.join(",")}]`;
-}
-
-const packed = async (bytes: Uint8Array, by: CompressionStream | DecompressionStream) =>
-  new Uint8Array(
-    await new Response(
-      new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by),
-    ).arrayBuffer(),
-  );
-
 export class Store {
   #scene: Scene;
   #dealt: Dealt;
-  /** The tiles that are kept, by zoom: "x/y". */
-  #kept = new Map<number, Set<string>>();
-  readonly #sql: (query: string, ...values: unknown[]) => Record<string, unknown>[];
+  readonly #kept: Kept;
+  readonly #sql: Sql;
+  #kinds: ReadonlySet<string> = new Set();
+  /** Those of other fragments that the file brought, until they are worked out. */
+  unasked: Touched[] = [];
 
   constructor(readonly ctx: Pick<Ctx, "storage" | "state">) {
     this.#sql = (query, ...values) => ctx.storage.sql.exec(query, ...values).toArray();
     for (const table of [
       "objects (id TEXT PRIMARY KEY, line INTEGER, text TEXT, filed TEXT, rev INTEGER)",
-      "tiles (z INTEGER, x INTEGER, y INTEGER, data BLOB, PRIMARY KEY (z, x, y))",
       "steps (n INTEGER PRIMARY KEY, who TEXT, undone INTEGER)",
       "changes (step INTEGER, id TEXT, line INTEGER, before TEXT, after TEXT, PRIMARY KEY (step, id))",
     ])
       this.#sql(`CREATE TABLE IF NOT EXISTS ${table}`);
     this.#scene = this.#load();
+    this.unasked = [...this.#scene.nodes.values()].filter(isOther).map(touched);
     this.#dealt = deal(this.#scene);
-    for (const { z, x, y } of this.#sql("SELECT z, x, y FROM tiles"))
-      this.#keep({ z, x, y } as never);
+    this.#kept = new Kept(this.#sql);
   }
 
   #load(): Scene {
     const rows = this.#sql("SELECT text FROM objects WHERE text IS NOT NULL");
     return new Scene(rows.map(({ text }) => nodeOf(text as string)));
   }
-  #keep({ z, x, y }: Tile): void {
-    const its = this.#kept.get(z) ?? new Set();
-    this.#kept.set(z, its);
-    its.add(`${x}/${y}`);
+  /** The kinds that other fragments add here. */
+  set kinds(kinds: readonly string[]) {
+    this.#kinds = new Set(kinds);
+    this.#scene.others = this.#kinds;
   }
-
+  /** All objects of those kinds. */
+  get others(): Node[] {
+    return this.#kinds.size
+      ? [...this.#scene.nodes.values()].filter((n) => this.#kinds.has(n.kind))
+      : [];
+  }
+  /** What other fragments say that their objects are now. Of `who`'s last change it is a part. */
+  complete(done: readonly Completed[], who?: string): Answer {
+    this.unasked = [];
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const changes = this.#scene.change(() => {
+      for (const { id, ...now } of done) {
+        const node = this.#scene.get(id);
+        if (!isOther(node)) continue;
+        const next = { ...node, ...now };
+        if (!same(next, node)) this.#scene.put(next);
+      }
+    });
+    if (!changes.length) return this.#answer(0, []);
+    const lines = this.#record(changes);
+    const [step] =
+      who === undefined
+        ? []
+        : this.#sql(
+            "SELECT n FROM steps WHERE who = ? AND undone = 0 ORDER BY n DESC LIMIT 1",
+            who,
+          );
+    if (step) this.#add(step.n as number, changes, lines);
+    return this.#now(changes.length);
+  }
   get rev(): number {
     return this.ctx.state.get("rev");
   }
   get slots(): number {
     return this.#dealt.count;
+  }
+  get recent(): readonly Wronged[] {
+    return this.#kept.recent;
   }
   get box(): Box | undefined {
     const boxes = this.#scene
@@ -155,7 +214,66 @@ export class Store {
     state.put("frame", frame);
     state.put("stamp", stamp);
     if (!changed) return this.#answer(0, []);
-    return this.#now(changed, new Scene(scene.values()));
+    const next = new Scene(scene.values());
+    next.others = this.#kinds;
+    this.unasked = [...scene.values()].filter(isOther).map(touched);
+    return this.#now(changed, next);
+  }
+
+  /** The same of a file of another format. An object that was here keeps its place, where its
+   * neighbors leave it that. */
+  bring({ objects, known, page }: FormatRead, stamp: string, digest: string): Answer {
+    const lines = new Map<string, string>();
+    const inside = new Map<string | null, FormatObject[]>();
+    for (const object of objects) {
+      const its = inside.get(object.parent) ?? [];
+      inside.set(object.parent, its);
+      its.push(object);
+    }
+    const orders = new Map<string, string>();
+    for (const [parent, its] of inside)
+      for (const [id, order] of this.#ordered(parent, its)) orders.set(id, order);
+    for (const object of objects)
+      lines.set(object.id, lineOf({ ...object, order: orders.get(object.id) } as Node));
+    const { state } = this.ctx;
+    state.put("known", known);
+    state.put("digest", digest);
+    state.put("page", page ?? null);
+    return this.take({ frame: FRAME, lines }, stamp);
+  }
+  #ordered(parent: string | null, its: readonly FormatObject[]): [id: string, order: string][] {
+    const own = its.map(({ id }) => {
+      const was = this.#scene.get(id);
+      return was?.parent === parent ? was.order : undefined;
+    });
+    let last: string | null = null;
+    const out: [string, string][] = [];
+    for (let i = 0; i < its.length; ) {
+      const order = own[i];
+      if (order && (last === null || order > last)) {
+        out.push([(its[i] as FormatObject).id, order]);
+        last = order;
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (end < its.length && !((own[end] ?? "") > (last ?? ""))) end++;
+      const keys = generateNKeysBetween(last, own[end] ?? null, end - i);
+      for (const [k, key] of keys.entries()) out.push([(its[i + k] as FormatObject).id, key]);
+      last = keys.at(-1) ?? last;
+      i = end;
+    }
+    return out;
+  }
+  /** What is to be written into a file of another format: each after what it is in, and after what it
+   * is above. */
+  objects(): { objects: FormatObject[]; known: string; rev: number } {
+    const objects = Array.from(this.#scene.under(null), ({ order: _, ...object }) => object);
+    return {
+      objects: objects as FormatObject[],
+      known: this.ctx.state.get("known"),
+      rev: this.rev,
+    };
   }
 
   /** The file's text with all that changed here, and until which change that is. */
@@ -169,6 +287,25 @@ export class Store {
     this.#sql("DELETE FROM objects WHERE text IS NULL AND rev <= ?", rev);
     this.#sql("UPDATE objects SET filed = text WHERE rev <= ? AND filed IS NOT text", rev);
     this.ctx.state.put("stamp", stamp);
+  }
+
+  /** The same of a file of another format, and how it says each object, which may be another way
+   * than ours: when it is read again, who changed what is told by it. */
+  patched(rev: number, stamp: string, its: FormatRead, digest: string): void {
+    this.filed(rev, stamp);
+    this.ctx.state.put("known", its.known);
+    this.ctx.state.put("digest", digest);
+    const lines = its.objects.flatMap((object) => {
+      const order = this.#scene.get(object.id)?.order;
+      return order === undefined ? [] : [[object.id, lineOf({ ...object, order } as Node)]];
+    });
+    for (const batch of batches(lines))
+      this.#sql(
+        `UPDATE objects SET filed = its.line FROM
+         (SELECT value->>0 AS id, value->>1 AS line FROM json_each(?)) AS its
+         WHERE objects.id = its.id AND objects.filed IS NOT its.line`,
+        batch,
+      );
   }
 
   #write(rows: readonly Row[], rev: number): void {
@@ -196,7 +333,8 @@ export class Store {
     });
     const lines = this.#record(changes);
     if (changes.length) this.#remember(who, changes, lines);
-    return { ids, answer: changes.length ? this.#now(changes.length) : this.#answer(0, []) };
+    if (!changes.length) return { ids, answer: this.#answer(0, []) };
+    return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
   }
 
   /** Takes back the last change of `who` that is still there, or makes the last one again. */
@@ -223,7 +361,7 @@ export class Store {
       if (!changes.length) continue;
       this.#record(changes, new Map(rows.map((r) => [r.id as string, r.line as number])));
       const ids = changes.filter((c) => c.after).map((c) => c.id);
-      return { ids, answer: this.#now(changes.length) };
+      return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
     }
   }
 
@@ -248,7 +386,7 @@ export class Store {
       const line = was?.line ?? places.get(id) ?? ++last;
       lines.set(id, line);
       const filed = was?.filed ?? null;
-      if (after) rows.push({ id, line, text: JSON.stringify(after), filed });
+      if (after) rows.push({ id, line, text: lineOf(after), filed });
       else if (filed !== null) rows.push({ id, line, text: null, filed });
       else gone.push(id);
     }
@@ -270,18 +408,7 @@ export class Store {
     forget("who = ? AND undone = 1", who);
     const [{ n } = { n: 1 }] = this.#sql("SELECT coalesce(max(n), 0) + 1 AS n FROM steps");
     this.#sql("INSERT INTO steps VALUES (?, ?, 0)", n, who);
-    const rows = changes.map(({ id, before, after }) => [
-      id,
-      lines.get(id),
-      before ? JSON.stringify(before) : null,
-      after ? JSON.stringify(after) : null,
-    ]);
-    for (const batch of batches(rows))
-      this.#sql(
-        `INSERT INTO changes SELECT ?, value->>0, value->>1, value->>2, value->>3 FROM json_each(?)`,
-        n,
-        batch,
-      );
+    this.#add(n as number, changes, lines);
     forget(
       "who = ? AND n <= (SELECT n FROM steps WHERE who = ? ORDER BY n DESC LIMIT 1 OFFSET ?)",
       who,
@@ -290,34 +417,32 @@ export class Store {
     );
   }
 
+  /** Step `n` is about `changes` too: what it found before it stays. */
+  #add(n: number, changes: readonly Change[], lines: ReadonlyMap<string, number>): void {
+    const rows = changes.map(({ id, before, after }) => [
+      id,
+      lines.get(id),
+      before ? JSON.stringify(before) : null,
+      after ? JSON.stringify(after) : null,
+    ]);
+    for (const batch of batches(rows))
+      this.#sql(
+        `INSERT INTO changes SELECT ?, value->>0, value->>1, value->>2, value->>3 FROM json_each(?)
+         WHERE true ON CONFLICT (step, id) DO UPDATE SET after = excluded.after`,
+        n,
+        batch,
+      );
+  }
+
   /** The scene changed: deals it anew, and forgets the tiles that showed what differs. */
   #now(changed: number, scene = this.#scene): Answer {
     const before = this.#dealt;
     this.#scene = scene;
     this.#dealt = deal(scene);
     this.ctx.state.put("rev", this.rev + 1);
-    const tiles: Tile[] = [];
-    for (const box of differing(before, this.#dealt))
-      for (const [z, kept] of this.#kept) {
-        const { left, right, top, bottom } = tilesOver(box, z);
-        const drop = (x: number, y: number) => {
-          if (kept.delete(`${x}/${y}`)) tiles.push({ z, x, y });
-        };
-        if ((right - left + 1) * (bottom - top + 1) <= kept.size) {
-          for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) drop(x, y);
-        } else
-          for (const name of [...kept]) {
-            const [x, y] = name.split("/").map(Number) as [number, number];
-            if (x >= left && x <= right && y >= top && y <= bottom) drop(x, y);
-          }
-      }
-    for (const batch of batches(tiles.map(({ z, x, y }) => [z, x, y])))
-      this.#sql(
-        `DELETE FROM tiles WHERE (z, x, y) IN
-         (SELECT value->>0, value->>1, value->>2 FROM json_each(?))`,
-        batch,
-      );
-    return this.#answer(changed, tiles.map(nameOfTile));
+    const names = this.#kept.drop(differing(before, this.#dealt));
+    this.#kept.tell(this.rev, names);
+    return this.#answer(changed, names);
   }
   #answer(changed: number, tiles: string[]): Answer {
     return { changed, rev: this.rev, slots: this.slots, tiles };
@@ -327,19 +452,37 @@ export class Store {
 
   /** A tile, kept until something in it changes. */
   async tile(tile: Tile): Promise<Uint8Array> {
-    const { z, x, y } = tile;
-    const [had] = this.#sql("SELECT data FROM tiles WHERE z = ? AND x = ? AND y = ?", z, x, y);
-    if (had)
-      return packed(new Uint8Array(had.data as ArrayBuffer), new DecompressionStream("gzip"));
-    const { rev } = this;
-    const bytes = cut(this.#scene, this.#dealt, tile);
-    const data = await packed(bytes, new CompressionStream("gzip"));
-    // a change may have come meanwhile
-    if (rev === this.rev) {
-      this.#sql("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", z, x, y, data);
-      this.#keep(tile);
+    const had = await this.#kept.get(tile);
+    if (had) return had;
+    for (;;) {
+      const { rev } = this;
+      const bytes = cut(this.#scene, this.#dealt, tile);
+      if (await this.#kept.put(tile, bytes, () => rev === this.rev)) return bytes;
     }
-    return bytes;
+  }
+
+  svg = () => svgOf(this.#scene);
+  /** What makes something that a page drew by itself (src/hand.ts). */
+  made = (what: Made): Step | undefined => madeBy(this.#scene, what);
+
+  press = (on: Press) => press(this.#scene, this.#dealt, on);
+  reach = (grab: Grab, keys: Keys) => reachOf(this.#scene, this.#dealt, grab, keys);
+  /** The steps of a hand that lets go. */
+  dropped = (drop: Drop) => dropped(this.#scene, this.#dealt, drop);
+  look = (ids: readonly string[], rev?: number): Look => ({
+    rev: this.rev,
+    selected: selectedOf(this.#scene, ids),
+    ...(rev !== this.rev && { list: partsIn(this.#scene) }),
+  });
+  within = (box: Box, inGroup?: string) => within(this.#scene, this.#dealt, box, inGroup);
+  rubbed = (way: readonly Point[], by: number) => rubbed(this.#scene, this.#dealt, way, by);
+  /** Goes into the group `id` at a place: what is taken there then. */
+  enter(id: string, at: { x: number; y: number }, zoom: number): string | undefined {
+    const hit = pick(this.#scene, this.#dealt, at, 4 / zoom);
+    if (!hit) return undefined;
+    for (const n of this.#scene.chain(this.#scene.get(hit.parent)))
+      if (n.id === id) return taken(this.#scene, hit, id).id;
+    return undefined;
   }
 
   list({ ids, box, from = 0, rows = ROWS }: Query) {

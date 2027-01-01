@@ -1,17 +1,20 @@
 // The kinds of objects. Each says its outline as a path; who draws it, finds it or writes it as
 // another format needs nothing else.
 
-import type { Schema } from "@statewalker/core.sdk/schema";
+import { type Schema, validate } from "@statewalker/core.sdk/schema";
 import { getArrow, getBoxToBoxArrow } from "perfect-arrows";
 import {
   ArrowProps,
   EllipseProps,
   HolderProps,
+  InkProps,
   PathProps,
   RectangleProps,
+  StyleSchema,
   TextProps,
 } from "../api.js";
-import { linesOf, type Weight, weightOf } from "./letters.js";
+import { type Ink, inkPath } from "./ink.js";
+import { linesOf, type Weight, weightOf, widthOf } from "./letters.js";
 import {
   at,
   type Box,
@@ -22,6 +25,7 @@ import {
   type Matrix,
   moved,
   type Point,
+  SAME,
   times,
 } from "./matrix.js";
 import { ellipse, flat, type Op, pieces, polygon, rectangle } from "./outline.js";
@@ -54,6 +58,8 @@ export interface Kind {
   fit?(node: Node, to: Box): Partial<Node>;
   /** The line alone is drawn. */
   open?: boolean;
+  /** Its outline is filled, with the colour of its line, where it goes around at all. */
+  ink?: boolean;
   /** Its outline is one that never crosses itself. */
   simple?: boolean;
   /** The objects it follows, by what of its `props` names them. */
@@ -74,11 +80,25 @@ const broken = new WeakMap<object, Lines>();
 function textOf({ props }: Node): Lines {
   let its = broken.get(props);
   if (!its) {
-    const { text = "", size = 16, w = 200, align = "left", lead = 1.3 } = props;
+    const { text = "", size = 16, w, align = "left", lead = 1.3 } = props;
     const weight = weightOf(props.weight);
-    const lines = linesOf(String(text), size, weight, w);
-    its = { lines, size, weight, height: size * lead, align, width: w };
+    const lines =
+      w === undefined ? String(text).split("\n") : linesOf(String(text), size, weight, w);
+    // as wide as its longest line, and never of no size: it could not be taken then
+    const width = w ?? Math.max(size / 2, ...lines.map((line) => widthOf(line, size, weight)));
+    its = { lines, size, weight, height: size * lead, align, width };
     broken.set(props, its);
+  }
+  return its;
+}
+
+/** The outline of ink is worked out once too. */
+const inked = new WeakMap<object, Op[]>();
+function inkOps({ props }: Node): Op[] {
+  let its = inked.get(props);
+  if (!its) {
+    its = inkPath(props as Ink);
+    inked.set(props, its);
   }
   return its;
 }
@@ -104,6 +124,8 @@ function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angl
   if (first) working.delete(n.id);
   const look = {
     bow: n.props.bow ?? 0.15,
+    // two beside each other have a straight arrow until somebody bends it
+    straights: n.props.bow === undefined,
     stretch: 0.08,
     stretchMax: 300,
     padStart: 6,
@@ -130,8 +152,12 @@ function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angl
     angle: Math.atan2(ahead.y - to.y, ahead.x - to.x),
   };
 }
-/** Where an arrow starts and ends, in its own coordinates. */
-export const endsOf = (n: Node, scene: Scene): { from: Point; to: Point } => wayOf(n, scene);
+/** Where an arrow starts and ends, in its own coordinates, and the middle of its way. */
+export function endsOf(n: Node, scene: Scene): { from: Point; to: Point; bow: Point } {
+  const { from, by, to } = wayOf(n, scene);
+  const middle = (a: number, b: number, c: number) => a / 4 + b / 2 + c / 4;
+  return { from, to, bow: { x: middle(from.x, by.x, to.x), y: middle(from.y, by.y, to.y) } };
+}
 
 export const KINDS: Readonly<Record<string, Kind>> = {
   layer: { title: "Layer", props: HolderProps, holds: true, draw: nothing },
@@ -171,6 +197,12 @@ export const KINDS: Readonly<Record<string, Kind>> = {
       props: { ...n.props, w: Math.max(1, b.w) },
     }),
   },
+  ink: {
+    title: "Ink",
+    props: InkProps,
+    ink: true,
+    draw: (n) => ({ ops: inkOps(n) }),
+  },
   arrow: {
     title: "Arrow",
     props: ArrowProps,
@@ -193,10 +225,39 @@ export const KINDS: Readonly<Record<string, Kind>> = {
     },
   },
 };
-/** A kind that nothing here knows: its objects stay in the file, and nothing of them is drawn. */
+/** What a kind of another fragment may be drawn with. */
+const PARTS = ["rectangle", "ellipse", "path", "text"];
+const looks = new WeakMap<object, readonly Node[]>();
+/** What an object of another fragment's kind looks like, as objects that lie in it; undefined for
+ * one of ours. What a file says of it that can't be drawn is left out. */
+export function lookOf(node: Node): readonly Node[] | undefined {
+  if (!Array.isArray(node.drawn) || Object.hasOwn(KINDS, node.kind)) return undefined;
+  let its = looks.get(node);
+  if (!its) {
+    its = node.drawn.flatMap((part): Node[] => {
+      const { kind, m = SAME, style, props } = part ?? {};
+      const sound =
+        Array.isArray(m) &&
+        PARTS.includes(kind) &&
+        !validate((KINDS[kind] as Kind).props, props).length &&
+        (!style || !validate(StyleSchema, style).length) &&
+        m.length === 6 &&
+        m.every(Number.isFinite);
+      if (!sound) return [];
+      return [{ id: node.id, kind, parent: node.id, order: "", m, ...(style && { style }), props }];
+    });
+    looks.set(node, its);
+  }
+  return its;
+}
+/** A kind that nothing here knows: its objects stay in the file, and what of them is drawn is what
+ * their line says (`lookOf`). */
 const UNKNOWN: Kind = { title: "Object", props: HolderProps, draw: nothing };
 export const kindOf = (node: Node): Kind =>
   Object.hasOwn(KINDS, node.kind) ? (KINDS[node.kind] as Kind) : UNKNOWN;
+
+/** Whether others are drawn to it and hold on to it: not to a line, nor to what was written. */
+export const isShape = (node: Node): boolean => !kindOf(node).follows && !kindOf(node).ink;
 
 /** The box of a node in its own coordinates; of a group, all that is in it. */
 export function ownBox(n: Node, scene: Scene): Box | undefined {
@@ -205,6 +266,14 @@ export function ownBox(n: Node, scene: Scene): Box | undefined {
     const all = scene.children(n.id).flatMap((child) => {
       const box = ownBox(child, scene);
       return box ? corners(child.m, box) : [];
+    });
+    return all.length ? boxOf(all) : undefined;
+  }
+  const parts = lookOf(n);
+  if (parts) {
+    const all = parts.flatMap((part) => {
+      const box = ownBox(part, scene);
+      return box ? corners(part.m, box) : [];
     });
     return all.length ? boxOf(all) : undefined;
   }

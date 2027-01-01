@@ -1,6 +1,7 @@
 // The model: a flat table of objects. It knows no renderer, no page and no kind of object.
 
 import { generateKeyBetween } from "fractional-indexing";
+import type { DrawnPart } from "../api.js";
 import { type Matrix, SAME, times } from "./matrix.js";
 
 export interface Style {
@@ -28,6 +29,8 @@ export interface Node {
   style?: Style;
   // biome-ignore lint/suspicious/noExplicitAny: what it holds is its kind's own matter
   props: any;
+  /** What one of another fragment's kind looks like, as that fragment said (`ObjectKinds`). */
+  drawn?: DrawnPart[];
 }
 
 export interface Change {
@@ -50,6 +53,8 @@ export class Scene {
   /** Those in each parent, and in their order once somebody asked. */
   #in = new Map<string | null, Set<string>>();
   #sorted = new Map<string | null, Node[]>();
+  /** The kinds that other fragments add, which an object may be made of here. */
+  others: ReadonlySet<string> = new Set();
   /** What changes now, by id. */
   #open: Map<string, Change> | undefined;
 
@@ -112,6 +117,10 @@ export class Scene {
     return between(all[i - 1]?.order, all[i]?.order);
   }
 
+  /** It was there all the time, and is known only now: that is no change. */
+  bring(node: Node): void {
+    if (!this.nodes.has(node.id)) this.#set(node);
+  }
   put(node: Node): void {
     this.#record(node.id, node);
     this.#set(node);

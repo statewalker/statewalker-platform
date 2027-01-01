@@ -2,9 +2,17 @@
 // loaded from elsewhere: an SVG file may hold both. Over it lies what the hand touches: the frame
 // gets no pointer and no key.
 
-import { type Matrix, type Point, readTransform, through, undone } from "./matrix.js";
-import { around, type Box, cornersOf, isLayer, isLocked, type Page, pageOf } from "./shapes.js";
-import { attribute, type Part, readParts } from "./source.js";
+import { type Matrix, type Point, readTransform, through, undone } from "../src/matrix.js";
+import {
+  around,
+  type Box,
+  cornersOf,
+  isLayer,
+  isLocked,
+  type Page,
+  pageOf,
+} from "../src/shapes.js";
+import { attribute, type Part, readParts } from "../src/source.js";
 
 const FRAME = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"><style>html,body{margin:0;overflow:hidden;background:#fff}svg{display:block}</style></head><body></body></html>`;
 

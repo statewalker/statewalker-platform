@@ -55,6 +55,7 @@
   },
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/fragment.drawing": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
@@ -62,6 +63,7 @@
   "devDependencies": {
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
     "@types/node": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",

@@ -142,8 +142,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `deploy.read` | `org.statewalker.deploy/list` |  |
 | `deploy.share` | `org.statewalker.deploy/deploy`<br>`org.statewalker.deploy/use-release` | `org.statewalker.deploy/visitors` (admin) |
 | `deploy.write` |  | `org.statewalker.deploy/export` (admin) |
-| `drawings.read` | `org.statewalker.drawing/read` |  |
-| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/undo` |  |
+| `drawings.read` | `org.statewalker.drawing/read`<br>`org.statewalker.floor-plan/show` |  |
+| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` |  |
 | `extractions.read` |  | `org.statewalker.extractions/status` |
 | `extractions.run` |  | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/run`<br>`org.statewalker.extractions/try` |
 | `files.manage` |  | `system.files/configure-default-editor` |

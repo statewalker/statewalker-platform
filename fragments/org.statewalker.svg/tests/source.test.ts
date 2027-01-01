@@ -11,7 +11,7 @@ import {
   withChild,
   without,
   withWords,
-} from "../client/source.js";
+} from "../src/source.js";
 
 const FILE = `<?xml version="1.0"?>
 <!DOCTYPE svg [ <!ENTITY ns "http://www.w3.org/2000/svg"> ]>

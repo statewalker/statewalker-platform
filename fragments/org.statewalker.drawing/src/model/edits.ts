@@ -3,6 +3,7 @@
 import { type Schema, validate } from "@statewalker/core.sdk/schema";
 import { MAX_OBJECT, type Step } from "../api.js";
 import { boundsOf, endsOf, KINDS, kindOf, ownBox } from "./kinds.js";
+import { isArea, knifeOf, leftOf } from "./knife.js";
 import {
   around,
   type Box,
@@ -21,8 +22,8 @@ import { type Node, newId, type Scene, type Style } from "./scene.js";
 /** A step that can't be made, as the command's own error says it. */
 export class Wrong extends Error {
   constructor(
-    readonly code: "no-object" | "bad-step",
-    readonly data: { id: string } | { reason: string },
+    readonly code: "no-object" | "bad-step" | "too-many",
+    readonly data: { id: string } | { reason: string } | { max: number },
   ) {
     super(code);
   }
@@ -80,10 +81,12 @@ const boundsOfAll = (scene: Scene, nodes: readonly Node[]): Box | undefined => {
 };
 
 /** `props` as its kind takes them. */
-function checked(kind: string, props: unknown): void {
+function checked(scene: Scene, kind: string, props: unknown): void {
   const its = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
-  if (!its) throw wrong(`no kind "${kind}": ${Object.keys(KINDS).join(", ")}`);
-  const [problem] = validate(its.props as Schema, props);
+  if (!its && !scene.others.has(kind))
+    throw wrong(`no kind "${kind}": ${[...Object.keys(KINDS), ...scene.others].join(", ")}`);
+  // the runtime half has checked those of another fragment (src/others.ts)
+  const [problem] = its ? validate(its.props as Schema, props) : [];
   if (problem) throw wrong(`${kind} props: ${problem.message}`);
   if (JSON.stringify(props).length > MAX_OBJECT) throw wrong("the object is too long");
 }
@@ -114,11 +117,21 @@ function withEnds(scene: Scene, node: Node, end: (its: Ends["from"], at: "from" 
   scene.patch(node.id, { props: { ...node.props, from: end(from, "from"), to: end(to, "to") } });
 }
 
+/** Where a text is put when it changes: one that is as wide as its words keeps its middle, or its
+ * right side, when it is aligned to that. */
+function anchored(was: Node, now: Node): Matrix {
+  const by = ({ center: 0.5, right: 1 } as Record<string, number>)[now.props.align];
+  const free = (node: Node) => node.kind === "text" && node.props.w === undefined;
+  if (!by || !free(was) || !free(now) || was.props.align !== now.props.align) return now.m;
+  const wide = (node: Node) => KINDS.text?.box?.(node).w ?? 0;
+  return times(now.m, moved((wide(was) - wide(now)) * by, 0));
+}
+
 type Run<D extends Step["do"]> = (scene: Scene, step: Extract<Step, { do: D }>) => string[];
 const RUNS: { [D in Step["do"]]: Run<D> } = {
   create(scene, { id = newId(), kind, x = 0, y = 0, m, parent = null, name, style, props = {} }) {
     if (scene.get(id)) throw wrong(`"${id}" is there already`);
-    checked(kind, props);
+    checked(scene, kind, props);
     holder(scene, parent);
     for (const followed of kindOf({ kind, props } as Node).follows?.({ props } as Node) ?? [])
       nodeOf(scene, followed);
@@ -208,7 +221,8 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
       const next = { ...node, ...(props && { props: { ...node.props, ...props } }) };
       if (props) {
         if (scene.is("locked", scene.get(id))) throw wrong(`"${id}" is locked`);
-        checked(node.kind, next.props);
+        checked(scene, node.kind, next.props);
+        next.m = anchored(node as Node, next as Node);
       }
       const [called, hide, lock] = [
         name === undefined ? was : name,
@@ -320,6 +334,26 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
     });
     return [id];
   },
+  cut(scene, { by, ids, keep }) {
+    const [tool] = chosen(scene, [by]) as [Node];
+    const knife = knifeOf(scene, tool);
+    if (!knife) throw wrong(`"${by}" has no area to cut with`);
+    const under = ids
+      ? chosen(scene, ids)
+      : [...scene.under(null)].filter((node) => open(scene, node));
+    const out: string[] = [];
+    for (const node of under) {
+      if (node.id === by || !isArea(node)) continue;
+      const left = leftOf(scene, node, knife);
+      if (left === "same") continue;
+      if (left) {
+        scene.put(left);
+        out.push(node.id);
+      } else RUNS.remove(scene, { do: "remove", ids: [node.id] });
+    }
+    if (!keep) RUNS.remove(scene, { do: "remove", ids: [by] });
+    return out;
+  },
   align(scene, { ids, to }) {
     const nodes = chosen(scene, ids);
     const all = boundsOfAll(scene, nodes);
@@ -341,6 +375,9 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
     return ids as string[];
   },
 };
+
+/** What is cut when nothing is named: all that is seen and may be changed. */
+const open = (scene: Scene, node: Node) => !scene.is("hidden", node) && !scene.is("locked", node);
 
 /** Runs a step; answers what it made or changed. */
 export const runStep = (scene: Scene, step: Step): string[] =>

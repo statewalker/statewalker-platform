@@ -3,6 +3,8 @@
 //   new URL("engine.wasm", import.meta.url)                  a WebAssembly module: copied, as is a
 //                                                            font or a stylesheet, which may be
 //                                                            named by its package ("x/styles.css")
+//   new URL("x/dist/x-worker.mjs", import.meta.url)          a worker that its package built whole,
+//                                                            and makes itself: copied
 // Each is written to chunks/ and named, relative to the chunk that asks for it, by its hashed file.
 // Bundled as they are, those URLs would point beside the chunk, where nothing is. A page loads such
 // a file only when the code that names it runs.
@@ -12,8 +14,9 @@ import { basename, dirname, resolve } from "node:path";
 import type { Plugin } from "rolldown";
 
 const WORKER =
-  /new Worker\(\s*(?:\/\*[^*]*\*\/\s*)?new URL\(\s*(["'])([^"']+\.m?js)\1\s*,\s*import\.meta\.url\s*\)/g;
-const FILE = /new URL\(\s*(["'])([^"']+\.(?:wasm|ttf|otf|css))\1\s*,\s*import\.meta\.url\s*\)/g;
+  /new Worker\(\s*(?:\/\*[^*]*\*\/\s*)?new URL\(\s*(["'])([^"']+\.m?js)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+const FILE =
+  /new URL\(\s*(["'])([^"']+(?:\.(?:wasm|ttf|otf|woff2|css)|-worker\.mjs))\1\s*,\s*import\.meta\.url\s*,?\s*\)/g;
 const PLACEHOLDER = /"__sw_file_([A-Za-z0-9_$-]+)__"/g;
 
 /** The workers, WebAssembly modules, fonts and stylesheets that packages name by `import.meta.url`,
@@ -22,7 +25,10 @@ export function urlsBeside(): Plugin {
   return {
     name: "urls-beside",
     async transform(code, id) {
-      if (!code.includes("import.meta.url") || !/new Worker\(|\.(wasm|[to]tf|css)\b/.test(code))
+      if (
+        !code.includes("import.meta.url") ||
+        !/new Worker\(|\.(wasm|[to]tf|woff2|css)\b|-worker\.mjs\b/.test(code)
+      )
         return null;
       const dir = dirname(id.split("?")[0] as string);
       const place = (ref: string) => `new URL("__sw_file_${ref}__", import.meta.url)`;

@@ -18,7 +18,7 @@ export const drawingHelp: HelpContribution = {
 - **Layers**, in the View menu (**Outline**), lists the shapes, those on top first. There you hide, lock or reorder them.
 - \`Ctrl\` and the wheel, or the **Zoom** tool, bring the drawing closer.
 
-What the editor doesn't know of a file from another program stays in it as it was. To see its text, choose **Open With…** in the explorer.`,
+What the editor doesn't know of a file from another program stays in it as it was. Where there are shared drawings (**.drawing**), a file that their editor can show whole opens in it, and one with gradients, filters or pictures opens here. To see its text, choose **Open With…** in the explorer.`,
       keywords: ["svg", "vector", "image", "draw", "shape", "layers", "picture", "diagram"],
       views: [EDITOR],
     },

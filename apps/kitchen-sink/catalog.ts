@@ -82,6 +82,8 @@ import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import floorPlan from "@statewalker/fragment.floor-plan";
+import floorPlanTexts from "@statewalker/fragment.floor-plan/l10n";
 import folderSyncRuntime from "@statewalker/fragment.folder-sync";
 import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
 import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
@@ -357,6 +359,7 @@ export const catalog = newCatalog(
     summaries,
     extractions,
     drawing,
+    floorPlan,
     notes,
     notesExport,
     todos,
@@ -416,6 +419,7 @@ export const catalog = newCatalog(
     summariesTexts,
     extractionsTexts,
     drawingTexts,
+    floorPlanTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,

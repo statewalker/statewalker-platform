@@ -1,12 +1,3 @@
-import { defineConfig } from "vitest/config";
+import { fragmentConfig } from "@statewalker/devkit.app.node/vitest";
 
-export default defineConfig({
-  test: {
-    environment: "node",
-    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
-    exclude: ["node_modules", "dist", "coverage"],
-  },
-  resolve: {
-    conditions: ["source", "import", "module", "default"],
-  },
-});
+export default fragmentConfig(import.meta.url, { workerd: ["tests/canvas.test.ts"] });

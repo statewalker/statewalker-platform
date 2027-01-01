@@ -30,6 +30,8 @@ export interface PageUrls extends Cdn {
   runtime: string;
   /** The one stylesheet pages link, in place of notebook-kit's. */
   styles?: string;
+  /** How the names of files end that the site has as pictures too, each in `picturePath`. */
+  pictured?: readonly string[];
 }
 
 /** What a page or a module needs of the CDN: files by their addresses, and names of notebook-kit's

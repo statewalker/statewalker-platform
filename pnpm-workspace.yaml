@@ -39,9 +39,15 @@ catalog:
   "@maplibre/vt-pbf": ^4.3.5
   pbf: ^5.2.1
   perfect-arrows: ^0.3.7
+  perfect-freehand: ^1.2.3
   rbush: ^4.0.1
   "@types/rbush": ^4.0.0
   simplify-js: ^1.2.4
+  # the page's half: MapLibre draws the tiles. Pinned: its flat projection (`identity`) is experimental.
+  maplibre-gl: 6.23.1
+  # A floor plan in three dimensions (fragments/org.statewalker.floor-plan).
+  three: ^0.188.0
+  "@types/three": ^0.188.0
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0
@@ -241,8 +247,8 @@ catalog:
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view
   # types, and their React renderer.
-  "@statewalker/webrun-views": ^0.4.0
-  "@statewalker/webrun-views-react": ^0.6.0
+  "@statewalker/webrun-views": ^0.5.0
+  "@statewalker/webrun-views-react": ^0.7.0
   # The FSM process engine (statewalker/statewalker-root#785): not on npm before its first release
   # (statewalker/statewalker-root#669), so the root package.json's `pnpm.overrides` takes it from
   # vendor/statewalker-fsm/, packed at a commit of statewalker-fsm's main (its README). Once 0.1.0

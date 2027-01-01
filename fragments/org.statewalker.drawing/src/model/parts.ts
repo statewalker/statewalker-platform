@@ -4,9 +4,9 @@
 
 import { EndType, FillRule, inflatePaths, JoinType, union } from "clipper2-ts";
 import simplify from "simplify-js";
-import { boundsOf, kindOf, type Lines } from "./kinds.js";
+import { boundsOf, kindOf, type Lines, lookOf } from "./kinds.js";
 import { FAMILY, widthOf } from "./letters.js";
-import { at, type Box, type Matrix, type Point } from "./matrix.js";
+import { at, type Box, joined, type Matrix, type Point } from "./matrix.js";
 import { flat, inside, type Op } from "./outline.js";
 import type { Node, Scene } from "./scene.js";
 
@@ -35,7 +35,7 @@ export type Part =
 
 export { FAMILY };
 
-const BLACK = "#111214";
+export const BLACK = "#111214";
 const painted = (colour: string | undefined): colour is string => !!colour && colour !== "none";
 
 /** Whether `m` leaves squares square, and does not mirror. */
@@ -49,7 +49,13 @@ const filled = (n: Node) => painted(n.style?.fill) && !kindOf(n).open;
 
 /** The first and the last turn that a node is drawn in, without working out its outline. */
 export function turnsOf(n: Node, scene: Scene): [first: number, last: number] {
+  const parts = lookOf(n);
+  if (parts) {
+    const turns = parts.map((part) => turnsOf(part, scene));
+    return [Math.min(3, ...turns.map(([a]) => a)), Math.max(0, ...turns.map(([, b]) => b))];
+  }
   if (kindOf(n).text) return [TURN.t, TURN.t];
+  if (kindOf(n).ink) return [TURN.f, TURN.f];
   const line = lined(n) ? TURN[straight(scene.world(n)) ? "l" : "g"] : 0;
   return [filled(n) || kindOf(n).open ? 0 : line, line];
 }
@@ -65,7 +71,11 @@ const signed = (ring: readonly Point[]) => {
 
 /** Areas that don't cross themselves, each with its holes. `fine`: parts of a unit that are told
  * apart. */
-function cleaned(rings: readonly Point[][], rule: FillRule, fine: number): Point[][][] {
+export function cleaned(
+  rings: readonly Point[][],
+  fine: number,
+  rule: FillRule = FillRule.EvenOdd,
+): Point[][][] {
   const whole = rings.map((r) =>
     r.map((p) => ({ x: Math.round(p.x * fine), y: Math.round(p.y * fine) })),
   );
@@ -145,6 +155,8 @@ export function opacityOf(n: Node, scene: Scene): number {
 
 /** The parts of `n` for a screen where a unit is `k` pixels. */
 export function partsOf(n: Node, scene: Scene, k: number): Part[] {
+  const its = lookOf(n);
+  if (its) return its.flatMap((part) => partsOf(part, scene, k));
   const kind = kindOf(n);
   const m = scene.world(n);
   const o = opacityOf(n, scene);
@@ -180,11 +192,15 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
       true,
     ) as Point[];
   const fine = 64 * Math.max(1, Math.min(32, k));
+  if (kind.ink) {
+    const areas = cleaned(rings.map(world), fine, FillRule.NonZero);
+    return [{ pass: "f", areas, paint: { c: style.stroke ?? BLACK, o } }];
+  }
   if (filled(n)) {
     const closed = rings.filter((r) => r.length > 2).map(world);
     const areas = kind.simple
       ? closed.map((r) => [signed(r) < 0 ? r.reverse() : r])
-      : cleaned(closed, FillRule.EvenOdd, fine);
+      : cleaned(closed, fine);
     out.push({ pass: "f", areas, paint: { c: style.fill as string, o } });
   }
   const c = style.stroke ?? BLACK;
@@ -214,17 +230,22 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
     [],
     FillRule.NonZero,
   ).map((r) => world(r.map((p) => ({ x: p.x / F, y: p.y / F }))));
-  out.push({ pass: "g", areas: cleaned(fat, FillRule.EvenOdd, fine), paint: { c, o } });
+  out.push({ pass: "g", areas: cleaned(fat, fine), paint: { c, o } });
   return out;
 }
 
 /** The box of all that is drawn of `n`: its line and its head too. */
 export function drawnBox(n: Node, scene: Scene): Box | undefined {
+  const parts = lookOf(n);
+  if (parts) {
+    const boxes = parts.map((part) => drawnBox(part, scene)).filter((b) => b !== undefined);
+    return boxes.length ? joined(boxes) : undefined;
+  }
   const m = scene.world(n);
   const box = boundsOf(n, scene, m);
   if (!box) return undefined;
   const kind = kindOf(n);
-  const line = lined(n) ? (n.style?.width ?? 1) / 2 : 0;
+  const line = lined(n) && !kind.ink ? (n.style?.width ?? 1) / 2 : 0;
   // letters reach over their own box a little; an arrow's head stands beside its line
   const more = kind.text ? 4 : kind.open ? 6 + line * 4 : 0;
   const by = (line + more) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) + 0.5;

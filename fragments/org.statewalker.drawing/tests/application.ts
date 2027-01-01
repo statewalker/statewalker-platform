@@ -7,7 +7,7 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, defineFragment, command as runs, withServer } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import filesRuntime from "@statewalker/system.files";
-import { Move, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { Move, Picture, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -36,6 +36,12 @@ const Address = command("address", {
   input: { file: s.string() },
   output: s.string(),
 });
+const Pictured = command("pictured", {
+  title: "The file as a site shows it",
+  access: "read",
+  input: { uri: s.string() },
+  output: s.string(),
+});
 const Told = command("told", {
   title: "The tiles told of since it was asked last",
   access: "read",
@@ -43,7 +49,8 @@ const Told = command("told", {
   output: s.array(s.string()),
 });
 
-export async function application(data = "") {
+/** `more`: fragments beside ours. */
+export async function application(data = "", more: ReturnType<typeof defineFragment>[] = []) {
   let told: string[] = [];
   const probe = defineFragment({
     id: PROBE,
@@ -59,6 +66,10 @@ export async function application(data = "") {
         if (!("tiles" in opened)) throw new Error(JSON.stringify(opened));
         return opened.tiles;
       }),
+      runs(
+        Pictured,
+        async ({ workspace }, { uri }) => (await workspace.resource(uri).view(Picture).open()).body,
+      ),
       runs(Told, async () => {
         const all = told;
         told = [];
@@ -74,6 +85,7 @@ export async function application(data = "") {
       withServer(drawing, server),
       texts,
       probe,
+      ...more,
     ],
     { owner: "alice", ...(data ? { data } : {}) },
   );
@@ -97,6 +109,8 @@ export async function application(data = "") {
     move: (from: string, to: string) => app.run(Move, { from, to }),
     /** Opens the drawing: where its tiles are. */
     tiles: async (file = PLAN) => String(await app.run(Address, { file })),
+    /** The picture a site built of notes shows. */
+    picture: async (uri = PLAN) => String(await app.run(Pictured, { uri })),
     /** The tiles that `work` made wrong, of those asked for. */
     changes: async (work: () => Promise<unknown>) => {
       await app.run(Told, {});

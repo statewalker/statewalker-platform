@@ -1,7 +1,7 @@
 // The model alone: letters as a browser measures them, areas that cross themselves, and the order
 // in which MapLibre's layers keep the drawing's.
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { linesOf, widthOf } from "../src/model/letters.js";
 import { partsOf } from "../src/model/parts.js";
 import { type Node, Scene } from "../src/model/scene.js";
@@ -82,4 +82,23 @@ test("two arrows that follow each other, and one that follows its own group, hav
     arrow("c", "g", "g"),
   ]);
   expect(deal(scene).all.size).toBe(3);
+});
+
+test("lines break in a page where they break on the server, whatever its canvas measures", async () => {
+  const text = "A longer text that breaks into several lines, as words come and go.";
+  const lines = linesOf(text, 20, 400, 180);
+  class Other {
+    getContext = () => ({ font: "", measureText: (t: string) => ({ width: t.length * 30 }) });
+  }
+  vi.resetModules();
+  vi.stubGlobal("OffscreenCanvas", Other);
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/150.0" });
+  try {
+    const page = await import("../src/model/letters.js");
+    expect(page.linesOf(text, 20, 400, 180)).toEqual(lines);
+    expect(globalThis.OffscreenCanvas).toBe(Other);
+    expect(navigator.userAgent).toContain("Firefox");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

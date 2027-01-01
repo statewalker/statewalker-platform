@@ -171,6 +171,234 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a page with a search and a form, which shows the row that it added");
 }
 
+/** The plan of the cabin: its walls, its rooms and its stove. */
+const PLAN = `${NOTES}/cabin/plan.drawing`;
+async function planned(run: ReturnType<typeof runIn>): Promise<void> {
+  const ink = "#1f2933";
+  const room = (id: string, x: number, y: number, w: number, h: number, fill: string) => ({
+    do: "create",
+    id,
+    kind: "rectangle",
+    x,
+    y,
+    style: { fill, stroke: ink, width: 6 },
+    props: { w, h },
+  });
+  const word = (text: string, x: number, y: number, size = 22, w = 200) => ({
+    do: "create",
+    kind: "text",
+    x,
+    y,
+    style: { fill: ink },
+    props: { text, size, w },
+  });
+  await run("org.statewalker.drawing/new", {
+    file: PLAN,
+    steps: [
+      room("living", 0, 0, 480, 380, "#fff3df"),
+      room("bedroom", 480, 0, 300, 220, "#e3eefc"),
+      room("bath", 480, 220, 300, 160, "#e0f5ec"),
+      word("Living room", 28, 26),
+      word("Bedroom", 508, 26),
+      word("Bath", 508, 246),
+      room("table", 90, 200, 150, 90, "#e8c9a0"),
+      {
+        ...room("stove", 350, 60, 84, 84, "#ff8a5c"),
+        style: { fill: "#ff8a5c", stroke: ink, width: 3 },
+      },
+      word("The stove", 190, 92, 18, 90),
+      {
+        do: "create",
+        kind: "arrow",
+        style: { stroke: ink, width: 2.5 },
+        props: { from: { x: 282, y: 104 }, to: { node: "stove" } },
+      },
+    ],
+  });
+}
+
+/** The plan in its editor, the stove selected by a click. */
+async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  await planned(run);
+  await run("system.files/open", { uri: PLAN });
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  // the drawing is fitted in, its middle in the middle
+  const zoom = Math.min((at.width - 80) / 786, (at.height - 80) / 386, 1);
+  await page.mouse.click(
+    at.x + at.width / 2 + (392 - 390) * zoom,
+    at.y + at.height / 2 + (102 - 190) * zoom,
+  );
+  await page.locator("[data-selected]").waitFor();
+}
+
+/** A village on a river: some thousand plots and trees, as a file of a map has them. */
+async function mapOfVillage(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  let seed = 7;
+  const any = () => {
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed / 2_147_483_647;
+  };
+  const at = (x: number, y: number) => [6.86 + x / 77_000, 45.92 - y / 111_320];
+  const feature = (type: string, coordinates: unknown, properties: object) =>
+    JSON.stringify({ type: "Feature", properties, geometry: { type, coordinates } });
+  const area = (points: number[][], properties: object) => {
+    const ring = points.map(([x = 0, y = 0]) => at(x, y));
+    return feature("Polygon", [[...ring, ring[0]]], properties);
+  };
+  const river = (x: number) => 620 + 130 * Math.sin(x / 260) + x / 8;
+  const along = Array.from({ length: 81 }, (_, i) => i * 20);
+  const features = [
+    area(
+      [
+        ...along.map((x) => [x, river(x) - 34]),
+        ...[...along].reverse().map((x) => [x, river(x) + 34]),
+      ],
+      { name: "The river", fill: "#a9d3ee", stroke: "#6fa9cf" },
+    ),
+  ];
+  const roofs = ["#e9c6a5", "#dba98c", "#f0dcc0", "#cfc3b4"];
+  for (let x = 20; x < 1580; x += 26)
+    for (let y = 20; y < 1180; y += 22) {
+      const street = x % 208 < 30 || y % 154 < 24;
+      const wet = Math.abs(y - river(x)) < 62;
+      if (street || wet) continue;
+      if (any() < 0.12) {
+        features.push(feature("Point", at(x + 9, y + 8), { "marker-color": "#6f9f5e" }));
+        continue;
+      }
+      const [w, h] = [12 + any() * 10, 9 + any() * 9];
+      const fill = roofs[Math.floor(any() * roofs.length)];
+      const corners = [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ];
+      features.push(area(corners, { fill, stroke: "#8d7560" }));
+    }
+  const uri = `${NOTES}/cabin/village.geojson`;
+  const text = `{"type":"FeatureCollection","features":[\n${features.join(",\n")}\n]}\n`;
+  await run("system.files/write", { uri, text });
+  // a round square is cut out of the houses there
+  await run("org.statewalker.drawing/edit", {
+    file: uri,
+    steps: [
+      { do: "create", id: "square", kind: "ellipse", x: 690, y: 250, props: { w: 190, h: 190 } },
+      { do: "cut", by: "square" },
+    ],
+  });
+  await run("system.files/open", { uri });
+  const map = page.getByRole("application");
+  await map.waitFor();
+  await page.waitForTimeout(2500); // its tiles
+  const place = await map.boundingBox();
+  if (!place) throw new Error("the map has no place");
+  // what is in the middle: the river
+  type Box = { x: number; y: number; w: number; h: number };
+  const { box } = (await run("org.statewalker.drawing/read", { file: uri, rows: 1 })) as {
+    box: Box;
+  };
+  const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
+  const { objects } = (await run("org.statewalker.drawing/read", {
+    file: uri,
+    box: { x, y: y - 40, w: 60, h: 30 },
+  })) as { objects: { object: { kind: string }; box: Box }[] };
+  const middle = objects.find(({ object }) => object.kind === "path")?.box;
+  if (!middle) throw new Error("nothing in the middle");
+  const zoom = Math.min((place.width - 80) / box.w, (place.height - 80) / box.h, 1);
+  await page.mouse.click(
+    place.x + place.width / 2 + (middle.x + middle.w / 2 - x) * zoom,
+    place.y + place.height / 2 + (middle.y + middle.h / 2 - y) * zoom,
+  );
+  await page.locator("[data-selected]").waitFor();
+}
+
+/** The cabin with walls and doors, drawn and as a model. */
+async function houseIn3d(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  const file = `${NOTES}/cabin/house.drawing`;
+  const wall = (x: number, y: number, dx: number, dy: number) => ({
+    ...{ do: "create", kind: "wall", x, y },
+    props: { from: { x: 0, y: 0 }, to: { x: dx, y: dy } },
+  });
+  const door = (x: number, y: number) => ({ do: "create", kind: "door", x, y });
+  await run("org.statewalker.drawing/new", {
+    file,
+    steps: [
+      wall(0, 0, 780, 0),
+      wall(780, 0, 0, 460),
+      wall(780, 460, -780, 0),
+      wall(0, 460, 0, -460),
+      wall(470, 0, 0, 460),
+      wall(470, 250, 310, 0),
+      door(200, 460),
+      door(470, 130),
+      door(470, 350),
+    ],
+  });
+  await run("org.statewalker.floor-plan/show", { file });
+  await page.locator("canvas").first().waitFor();
+}
+
+const SIGN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <!-- for the gate -->
+  <rect x="20" y="20" width="360" height="200" rx="16" fill="#fff3df" stroke="#8b5a2b" stroke-width="2"/>
+  <g id="house" transform="translate(60 60)">
+    <polygon points="0,50 60,0 120,50" fill="#b0413e"/>
+    <rect x="12" y="50" width="96" height="70" fill="#e8c9a0"/>
+    <path d="M50 120V85a10 10 0 0 1 20 0v35z" fill="#5b3a1e"/>
+  </g>
+  <circle cx="320" cy="70" r="24" fill="#f5c542"/>
+  <text x="290" y="160" font-size="28" font-family="Arial" text-anchor="middle" fill="#5b3a1e">The Cabin</text>
+  <text x="290" y="190" font-size="14" font-family="Arial" text-anchor="middle">open all year</text>
+</svg>
+`;
+/** An SVG picture in the same editor, its house selected. */
+async function signInSvg(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  const uri = `${NOTES}/cabin/sign.svg`;
+  await run("system.files/write", { uri, text: SIGN });
+  await run("system.files/open", { uri });
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  await page.mouse.click(at.x + at.width / 2 - 90, at.y + at.height / 2 + 40);
+  await page.locator("[data-selected]").waitFor();
+}
+
+/** The plan in a note, a ring written around its stove with the pen. */
+async function planInNote(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  await planned(run);
+  const uri = `${NOTES}/cabin/stove.md`;
+  const text =
+    "# Where the stove goes\n\nNear the wall to the bedroom, which it warms too:\n\n" +
+    "![The plan of the cabin](plan.drawing)\n\nThe chimney goes straight up from there.\n";
+  await run("system.files/write", { uri, text });
+  await run("system.files/open", { uri });
+  await page.locator("[data-drawing] svg").waitFor();
+  await page.locator("[data-drawing]").click();
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  const zoom = Math.min((at.width - 80) / 786, (at.height - 80) / 386, 1);
+  await page.keyboard.press("n");
+  const ring = (turn: number) =>
+    page.mouse.move(
+      at.x + at.width / 2 + (392 - 390 + 76 * Math.cos(turn)) * zoom,
+      at.y + at.height / 2 + (102 - 190 + 66 * Math.sin(turn)) * zoom,
+    );
+  await ring(0);
+  await page.mouse.down();
+  for (let turn = 0.2; turn < 6.7; turn += 0.2) await ring(turn);
+  await page.mouse.up();
+}
+
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
   name,
   viewport: { width: 1440, height: 900 },
@@ -226,6 +454,15 @@ export const SHOTS: PageShot[] = [
   shot("8-sql-form", pageWithForms),
   // a box drawn on a PDF, before it is blacked out
   shot("9-black-out", blackOut),
+  // the plan of the cabin as a drawing, its stove selected
+  shot("10-drawing", drawPlan),
+  // the same plan worked in inside a note
+  shot("11-drawing-in-a-note", planInNote),
+  shot("12-map-of-a-village", mapOfVillage),
+  // walls and doors, which another fragment adds to drawings, as a model
+  shot("13-house-in-3d", houseIn3d),
+  // an SVG picture in the editor of drawings
+  shot("14-svg", signInSvg),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

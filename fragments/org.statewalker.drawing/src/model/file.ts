@@ -48,6 +48,11 @@ function complete({ id, kind, parent, order, m, style, props, ...more }: Record<
   } as Node;
 }
 
+/** The line of an object, always in one order. */
+export function lineOf({ id, kind, parent, order, m, props, drawn, ...more }: Node): string {
+  return JSON.stringify({ id, kind, parent, order, m, ...more, props, drawn });
+}
+
 export interface Read {
   frame: Frame;
   /** Each object's line, in the order of the file. */

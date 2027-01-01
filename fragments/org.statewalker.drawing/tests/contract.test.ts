@@ -14,7 +14,7 @@ test("its commands are under its id, in a contract that stands alone", () => {
   expect(api.ID).toBe("org.statewalker.drawing");
   expect(runtimeHalf.id).toBe(api.ID);
   expect(tokens.map(({ id }) => id).sort()).toEqual(
-    ["edit", "new", "read", "redo", "undo"].map((local) => `${api.ID}/${local}`),
+    ["edit", "new", "read", "redo", "save-svg", "undo"].map((local) => `${api.ID}/${local}`),
   );
   expect(contractProblems(api)).toEqual([]);
 });

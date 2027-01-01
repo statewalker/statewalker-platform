@@ -1,7 +1,7 @@
 // The widths of letters without a screen: recorded once in a browser (scripts/record-letters.ts),
 // kept in the package, and the same on every server. pretext breaks the lines with them.
 
-import { layoutWithLines, prepareWithSegments } from "@chenglou/pretext";
+import { layoutWithLines, prepareWithSegments, setLocale } from "@chenglou/pretext";
 import recorded from "./letters.json" with { type: "json" };
 
 /** Of one weight of the font, in thousandths of its size: each letter's width, and what two next to
@@ -64,22 +64,34 @@ class Canvas {
   }
 }
 
-/** Runs `work` with our widths where nothing measures texts. It is taken away again at once: other
- * code in the same Worker must not think that it can draw. */
+/** What pretext looks at, as it is to find it everywhere: our widths, and no browser. */
+const PLACE: Record<string, unknown> = { OffscreenCanvas: Canvas, navigator: undefined };
+
+/** Runs `work` with our widths, in a server as in a page: a page has a canvas of its own, without our
+ * font and with a browser's own ways to break lines. All is as it was at once: other code must not
+ * think that it can draw. */
 function measuring<T>(work: () => T): T {
-  const all = globalThis as { OffscreenCanvas?: unknown };
-  if ("OffscreenCanvas" in all) return work();
-  all.OffscreenCanvas = Canvas;
+  const was = Object.keys(PLACE).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  for (const [name, value] of Object.entries(PLACE))
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   try {
     return work();
   } finally {
-    delete all.OffscreenCanvas;
+    for (const [name, its] of was)
+      if (its) Object.defineProperty(globalThis, name, its);
+      else delete (globalThis as Record<string, unknown>)[name];
   }
 }
 
+let placed = false;
 /** The lines of `text` in a column `width` wide. */
 export function linesOf(text: string, size: number, weight: Weight, width: number): string[] {
   return measuring(() => {
+    // nor in the language of a page
+    if (!placed) setLocale("");
+    placed = true;
     const font = `${weight} ${size}px ${FAMILY}`;
     const prepared = prepareWithSegments(text || " ", font, { whiteSpace: "pre-wrap" });
     return layoutWithLines(prepared, width, size).lines.map((line) => line.text);

@@ -528,7 +528,10 @@ its name alone: what is run is what the runtime reads in the view's own text.
 
 `system.files/show-file` shows a file to read. A fragment gives its files a view for it with
 `provide(…, { view: Inline })`; without one, a viewer with nothing to type in is taken (`fields` is
-empty), else the file's name. Declare `embed` only for a command that changes nothing at all, for anyone may have written the text:
+empty), else the file's name. A view that is worked in there, as a drawing is once it is clicked, puts
+its component in the shell's `PlacedDocument`: its tools stand over it, and the keys, the menus and the
+Outline follow it while the focus is in it. Where no page of ours is, in a site built of notes, the
+file's view `Picture` (`system.files`) is shown, an SVG. Declare `embed` only for a command that changes nothing at all, for anyone may have written the text:
 one that answers an approval, stops a job or leaves a workspace has none, whatever its `access`.
 A command about the page
 it stands in declares `embedIn`, the argument that takes the file's address where the text leaves it
