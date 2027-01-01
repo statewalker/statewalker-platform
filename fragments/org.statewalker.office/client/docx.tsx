@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { DOCUMENT_EDITOR_ID } from "../src/api.js";
+import { ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
 import { FindBar, PageSetupDialog } from "./docx-panels.js";
 import { act, afterSelection, DocxMenu, useDocxTools } from "./docx-tools.js";
@@ -386,7 +386,7 @@ function Hidden({ t, uri }: { t: Translate; uri: string }) {
           size="sm"
           onClick={() =>
             void currentPage()
-              ?.run("system.files/open-with", { uri, editor: DOCUMENT_EDITOR_ID })
+              ?.run("system.files/open-with", { uri, editor: `${ID}/document-viewer` })
               .catch(notify)
           }
         >

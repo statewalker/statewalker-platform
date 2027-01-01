@@ -455,6 +455,10 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
+  "fragments/org.statewalker.office/client/docx-panels.tsx": {
+    why: "the margins of a Word document's page, which are left and right in every language",
+    expect: ["marginLeft:", "marginRight:"],
+  },
   "packages/core.shell.browser/src/shell/chart-plot.ts": {
     why: "Observable Plot's options for a drawing that runs from the left in every language",
     expect: ["marginLeft:", "marginRight:"],

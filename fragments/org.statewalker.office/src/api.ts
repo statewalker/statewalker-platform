@@ -5,9 +5,6 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 export const ID = "org.statewalker.office";
 const { command } = declare(ID);
 
-/** The editor that opens a Word document when nothing else is asked for, as "Open with" names it. */
-export const DOCUMENT_EDITOR_ID = `${ID}/document-viewer`;
-
 /** The viewers' components, drawn by the client half (client/client.tsx). Each shows the file named
  * by the view's `uri`, its bytes read through the runtime's content route. */
 export const DOCUMENT_VIEWER = "OfficeDocumentViewer";
