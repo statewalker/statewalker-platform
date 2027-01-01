@@ -3,9 +3,11 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { defineFragment, provide } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { type ProjectDatabase, ProjectDatabases } from "@statewalker/fragment.scripts/api";
 import { Delete, ReadFile, StatFile } from "@statewalker/system.files/api";
 import { beforeAll, beforeEach, expect, test } from "vitest";
+import { Run } from "../src/api.js";
 import { LIMITS } from "../src/fill.js";
 import { BILLS, D, model, N, reset, start, withEngine } from "./app.js";
 
@@ -116,6 +118,26 @@ test("a text of somebody else is neither written over nor removed", async () => 
   expect(await there(its, "lines.csv")).toBe(false);
   expect(await there(its, "mine.csv")).toBe(true);
 });
+
+test("an agent's run into a database asks a person first, and is refused when nobody is there", async () => {
+  const { app, define, ended } = await begin({ ...BILLS, to: "shop" });
+  const token = asAgent(await app.host.login("alice"), "assistant");
+  const run = async () => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: app.runtime, args: [Run.id, { definition: D }] }),
+      }),
+    );
+    return res.json() as Promise<{ value?: { job: string }; error?: { code: string } }>;
+  };
+  expect((await run()).error?.code).toBe("nobody-to-ask");
+  expect(shop.sent).toEqual([]);
+  // the files beside the definition are made here, again at any time
+  await define(BILLS);
+  expect((await ended((await run()).value?.job as string)).error).toBeUndefined();
+}, 60_000);
 
 test("a database gets the rows, one transaction for each changed file", async () => {
   const its = await begin({ ...BILLS, to: "shop" });

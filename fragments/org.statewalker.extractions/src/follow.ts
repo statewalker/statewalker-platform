@@ -59,7 +59,8 @@ async function look(scope: Scope, uri: string): Promise<void> {
   const missing = await missingOf(scope, plan);
   const may = fitsIn(missing, allowanceOf(own)) && (await modelOf(ws));
   // with nothing to read, a file that went still changes the tables
-  if (!may && (!own.written || printOf(plan) === own.written)) return tell(scope, uri, "problems");
+  if (!may && !plan.found?.untested && (!own.written || printOf(plan) === own.written))
+    return tell(scope, uri, "problems");
   const say = await sayIn(ws);
   const name = definition.title ?? plainUri(folderOf(uri)).split("/").pop() ?? "";
   const job = await store(ws).start(say("job.fill", { name }), { definition: uri, auto: true });
@@ -86,8 +87,8 @@ async function concerns(scope: Scope, uri: string, changed: readonly string[]): 
 export function follow(scope: Scope): () => void {
   const { workspace: ws } = scope;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  // one look at a time: two of them would each start a job, and the model would be asked twice
-  const looking = new Set<string>();
+  /** One look at a time for each: two at once would each start a job. */
+  const looks = new Map<string, Promise<void>>();
   let over = false;
   const failed = (e: unknown) => {
     if (!over) console.error(`${ID}: a change was not followed:`, e);
@@ -96,11 +97,12 @@ export function follow(scope: Scope): () => void {
     clearTimeout(timers.get(uri));
     if (over) return;
     const timer = setTimeout(async () => {
-      if (looking.has(uri)) return lookIn(uri, FOLLOWS.lookMs);
       lookIn(uri, FOLLOWS.againMs);
-      looking.add(uri);
-      await look(scope, uri).catch(failed);
-      looking.delete(uri);
+      const next = (looks.get(uri) ?? Promise.resolve()).then(() =>
+        over ? undefined : look(scope, uri).catch(failed),
+      );
+      looks.set(uri, next);
+      await next;
     }, ms);
     // it keeps no process awake
     (timer as { unref?: () => void }).unref?.();

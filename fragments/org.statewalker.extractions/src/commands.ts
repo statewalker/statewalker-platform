@@ -12,11 +12,13 @@ import {
   uriPath,
 } from "@statewalker/core.sdk";
 import { agentOf, heldToPart } from "@statewalker/core.sdk/access";
+import { pathOf } from "@statewalker/fragment.sql-tables/sources";
 import { Unanswered } from "@statewalker/system.agents/data";
 import { noModel } from "@statewalker/system.agents/no-model";
 import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { agentMay } from "@statewalker/system.workbench/undo";
 import {
   Allow,
   Ask,
@@ -40,6 +42,7 @@ import {
   databaseOf,
   definitionAt,
   folderOf,
+  foundOf,
   inform,
   inTheWay,
   missingOf,
@@ -118,10 +121,22 @@ export const commands = () => [
     if (plan.unreachable.length)
       return fail(Run, "out-of-reach", { projects: plan.unreachable.join(", ") });
     const leftOut = plan.leftOut.length;
+    if (plan.found?.noMeaning) return fail(Run, "no-meaning", {});
     if (!plan.documents.some((d) => d.text)) return fail(Run, "nothing", { leftOut });
     const cost = costOf(await missingOf(ctx, plan));
-    if (cost.files && !(await modelOf(ctx.workspace)))
+    if ((cost.files || plan.found?.untested) && !(await modelOf(ctx.workspace)))
       return fail(Run, "no-model", await noModel(ctx));
+    // what the folder gets is made here again at any time; a database is read by others meanwhile
+    if (to !== undefined)
+      await agentMay(ctx, async () => ({
+        title: await ctx.t("agent.title", "Change the Database “{name}”?", { name: to }),
+        message: await ctx.t(
+          "agent.message",
+          "An agent asks to write the rows of {file} there: the tables the database has from this definition are changed, and no others.",
+          { file: pathOf(uri) },
+        ),
+        yes: await ctx.t("agent.ok", "Change"),
+      }));
     const busy = await jobOf(ctx.workspace, uri);
     if (busy && !(await ends(ctx, uri, busy))) return fail(Run, "busy", { job: busy });
     const say = await sayIn(ctx.workspace);
@@ -151,10 +166,11 @@ export const commands = () => [
       ...(job ? { job } : {}),
       ...(auto ? { auto } : {}),
       ...(definition.to === undefined ? {} : { to: definition.to, ...(unsent ? { unsent } : {}) }),
+      ...(plan.found ? { find: foundOf(plan, files) } : {}),
       incomplete: files
         .flatMap(({ state, problem }, i) => {
           const uri = plan.documents[i]?.uri;
-          return state === "done" || !uri
+          return ["done", "not opened", "other kind"].includes(state) || !uri
             ? []
             : [{ uri, state: state as FileState, ...(problem ? { problem } : {}) }];
         })
@@ -169,7 +185,11 @@ export const commands = () => [
     const definition = await read(ctx, Try, uri);
     const plan = await planOf(ctx, uri, definition);
     const wanted = files && new Set(files.map(plainUri));
+    const hit = ({ text }: (typeof plan.documents)[number]) =>
+      Number(!!text && !!plan.found?.hits.has(text.key));
     const some = plan.documents
+      // those that its searches match tell more
+      .toSorted((a, b) => hit(b) - hit(a))
       .filter((d) => d.text && (!wanted || wanted.has(plainUri(d.uri))))
       .slice(0, wanted ? MAX_TRIED : 3);
     if (!some.length) return fail(Try, "nothing", { leftOut: plan.leftOut.length });

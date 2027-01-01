@@ -9,11 +9,11 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Fill Tables from Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `held`, `no-database`, `no-model` |
+| `run` | Fill Tables from Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `out-of-reach`, `held`, `no-meaning`, `nobody-to-ask`, `declined`, `no-database`, `no-model` |
 | `status` | Tables from Files: Status | read | agent, mcp | `not-found`, `not-a-definition` |
 | `try` | Try a Definition on a Few Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `no-model` |
 | `suggest` | Suggest Fields for Tables from Files | write | agent, mcp | `nothing`, `no-model`, `no-answer` |
-| `ask` | Fill Tables… | write |  |  |
+| `ask` | Fill Tables… | write |  | `out-of-reach` |
 | `allow` | Allow Automatic Updates of Tables | admin |  | `not-found`, `not-a-definition` |
 | `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-a-number` |
 | `forbid` | Stop Automatic Updates of Tables | admin |  |  |
@@ -36,7 +36,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 **Halves**
 
-- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `use`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
+- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `scores`, `score`, `use`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
@@ -64,6 +64,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 - `Model` (`system.agents`): the owner's fast model reads, and their strong one helps where a definition says `"larger": true`.
 - `Products` and `ProblemSource` (`org.statewalker.build`): the text of each file, and the place for its problems. The text is from the same chain that the search uses, so PDF, Word, Excel, e-books and recognized scans are read where the application has the fragments that read them.
 - `L10n`; jobs (`system.jobs`), to fill tables; `FileContent` and `Access`, to write the files as their caller may.
+- `Meaning` (`org.statewalker.search`), where `find` has phrases; without it only patterns are taken.
 - `ProjectDatabases` (`org.statewalker.scripts`), where a definition names a database; an application without it can't write to one.
 - `org.statewalker.sql-tables`, for the form of the `.database.json`; an application that lists it can query the tables. `org.statewalker.collections`, for the rules of `files`.
 - `hyparquet-writer` writes Parquet in plain JavaScript, so that no host needs DuckDB to fill tables.
@@ -149,6 +150,7 @@ It keeps to the grant of the project's scripts ([the model](../org.statewalker.s
 - **`about`** is told once, for all fields. **`files`** names the documents, as in a collection: `<project>/<path>`, a folder or a mask, and `!` leaves out.
 - **`larger`**, `true`, asks the strong model too: it confirms each yes, and is asked where an answer fails the checks. Without it the fast model reads alone.
 - **`update`**, `"auto"`: the tables are to follow their files.
+- **`find`** and **`only`**: [which files are read at all](#search-first-for-rare-things-in-many-files).
 - **`save`** and **`to`**: [what the tables are saved as, and a database](#other-formats-and-databases).
 - Names are letters without accents, digits and `_`, and begin with a letter. A definition has 100 fields at most.
 
@@ -172,7 +174,7 @@ They are in a folder with the definition's name, beside it:
 | --- | --- |
 | `<table>.parquet` | The fields, then `_file` (`<project>/<path>`) and `_row`, the row's number in the file |
 | `_evidence.parquet` | `table`, `_file`, `_row`, `field`, `quote`, `section`, `page`, and `checked`: `quote` when the file holds the words, `larger` when the strong model gave or confirmed the value |
-| `_files.parquet` | `_file`, `state`, `problem`, `model`, `read_at`, `tokens`. The states are `waiting`, `done`, `partly`, `failed` and `no text` |
+| `_files.parquet` | `_file`, `state`, `problem`, `model`, `read_at`, `tokens`. The states are `waiting`, `done`, `partly`, `failed`, `no text`, `not opened` and `other kind` |
 | `<name>.database.json` | The names of the tables, for SQL. Another name that you give stays |
 
 - **Only what changed is read.** An answer is kept by the words of the file and what was asked. A copy, a new name, another order of the fields or another title asks nothing. A new or reworded field is asked alone; a table with `each` is asked whole; a new `about` asks everything.
@@ -183,6 +185,37 @@ They are in a folder with the definition's name, beside it:
 - When a project that may hold some of the files can't be read now (another browser's folder, a storage that does not answer), `run` refuses, and the tables and answers stay as they are; `status` names it in `unreachable`.
 - When the model answers nothing any more, as at the token limit, the job ends with the reason, and the tables hold what was read until then.
 
+## Search first, for rare things in many files
+
+By default the model reads every file that `files` names. For what stands in few of them, `find` has code choose the files first:
+
+```json
+"find": {
+  "fields": ["escrow_agent", "release_conditions"],
+  "patterns": ["escrow", "deposit of source code"],
+  "like": ["the supplier leaves its source code with a third party"],
+  "sample": 60
+}
+```
+
+- **A file is read when one search matches it.** `patterns` are regular expressions, capitals or not, tried on each paragraph with its line breaks taken out; as in the search, they have no groups and one repetition at most. `like` is what a passage would say: it matches when a part of the file is at least `near` (0.4) to it in meaning, by the [model](../org.statewalker.search#search-by-meaning) that the application ships for the search. No language model takes part.
+- **`fields`** names what the searches are for: a table, a field, or `<table>.<field>`. The other fields are asked of every file. A table with `each` is named as a whole.
+- **A file that matches nothing is `not opened`** in `_files`, and has no row, or one without these fields. So "the document does not say it" and "nobody looked" stay apart.
+- **A sample tells what is missed.** Of the files that match nothing, `sample` (60) are drawn by chance and read all the same. `status` and the view tell in how many of them something was found, and at most how many of the others have something, with 95% confidence: fewer than 5% when 60 had nothing. Corrected searches draw another sample.
+- **Each text is tested once for each search.** A changed file is tested alone. A new search is tried on every file, and only those that newly match are read. What was read before stays in the tables.
+- **`only`** says what a file has to be, such as `"a supply contract, not an offer"`. The fast model reads its first page, and nothing more is asked of a file that is something else: its state is `other kind`. When the first page does not tell, the file is read.
+
+Searches always miss something, so leave `find` out where the model can read everything. This is what they chose of 510 contracts ([CUAD](https://huggingface.co/datasets/theatticusproject/cuad)), on average over 14 clauses that lawyers marked:
+
+| Searches | Contracts with the clause that are read | Contracts read, of all | Text read, of all |
+| --- | --- | --- | --- |
+| Patterns that Claude Opus guessed | 78% | 33% | 46% |
+| The same, corrected once after a sample was read | 88% | 39% | 55% |
+| One phrase by meaning, `near` 0.4 | 79% | 56% | 70% |
+| The guessed patterns, or the phrase at 0.5 | 85% | 49% | 65% |
+
+A rare thing with a name of its own gains most: for an escrow of source code, 5% of the contracts hold 85% of the cases. In 560 samples of 60 files, the share told as the most that may be missed was right in 99%. Testing all 27 million letters took 5 seconds for the patterns and 19 for the phrases.
+
 ## Other formats and databases
 
 - **`"save": "csv"` or `"jsonl"`** saves each table as a text that reads well in git. Rows stand in the order of the files, so a changed document changes only its own lines. Another format asks no model; the files of the old one are removed, and a name that you gave a table in the `.database.json` stays. A text has no types: SQL guesses them from the values, so an amount may come as a `DOUBLE`, and a JSON lines file with no row has no columns. Parquet, the default, keeps them.
@@ -192,7 +225,7 @@ They are in a folder with the definition's name, beside it:
   - **A database that can't be reached** loses nothing: the files of the tables are written, the job ends with the reason, and the next one sends what is missing with no model asked. Tables with automatic updates try again within the hour.
   - **Only its own tables** are changed (`_extraction_tables` names them). A table of yours with the same name, or one of another definition, is never touched: the job says so. When a field is added, removed or gets another type, the table is made again; a table that the definition names no more is dropped. So add nothing by hand to these tables. Without `to`, they stay as they are.
   - The statements were run on a PostgreSQL 16 and a SQLite, and the requests against stand-ins for the three services, not against a live account.
-  - All members of the project can read its database with a script, so a file that some of them may not read is left out. An agent that is held to a part of the project can't fill such tables.
+  - All members of the project can read its database with a script, so a file that some of them may not read is left out. An agent that is held to a part of the project can't fill such tables. An agent that may still asks a person first, and is refused when nobody is there to ask.
 
 ## Tables that follow their files
 
@@ -221,6 +254,7 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 - `tests/app.test.ts`, on a test application with the platform's own DuckDB and a model that follows rules: the types of the tables, also when empty; what a second run asks after each kind of change; rights; a sleep of the runtime, a stopped job, a model that fails.
 - `tests/follow.test.ts`: what needs the permission, the month's limit, the rest of a file, what is asked after a change, open queries, a sleep.
 - `tests/agents.test.ts`: agents, one held to some files, a proposed definition, a script's rows. The script's own side is in `org.statewalker.scripts` (`tests/ai.test.ts`).
+- `tests/find.test.ts`: what the searches choose, the sample and what it tells, what is tested again after a change, the kind of a file.
 - `tests/targets.test.ts`: CSV and JSON lines, and a database: what is written after each change, one that is out of reach, tables of somebody else.
 - `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
 - `tests/l10n.test.ts`: every text in German, French and Russian.
@@ -243,6 +277,6 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 pnpm exec tsx --conditions=source \
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

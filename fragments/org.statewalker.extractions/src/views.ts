@@ -56,6 +56,12 @@ async function statesOf(ctx: Ctx, { states, files, tokens, job, leftOut, auto }:
     count("no text")
       ? await ctx.t("view.no-text", "without text: {count}", { count: count("no text") })
       : "",
+    count("not opened")
+      ? await ctx.t("view.not-opened", "not opened: {count}", { count: count("not opened") })
+      : "",
+    count("other kind")
+      ? await ctx.t("view.other-kind", "of another kind: {count}", { count: count("other kind") })
+      : "",
     leftOut.length
       ? await ctx.t("view.left-out", "left out: {count}", { count: leftOut.length })
       : "",
@@ -75,6 +81,35 @@ async function statesOf(ctx: Ctx, { states, files, tokens, job, leftOut, auto }:
           })
         : "",
   ];
+}
+
+/** What the searches of a definition chose, and what they may miss. */
+async function foundLine(ctx: Ctx, find: Standing["find"]): Promise<string> {
+  if (!find) return "";
+  const { opened, others, untested, sample, found } = find;
+  return [
+    await ctx.t("view.find", "The searches match {opened} files and leave out {others}.", {
+      opened,
+      others,
+    }),
+    untested
+      ? await ctx.t("view.untested", "{count} are not tested yet.", { count: untested })
+      : "",
+    !others || untested
+      ? ""
+      : sample
+        ? await ctx.t(
+            "view.sample",
+            "{sample} of those left out were read as a sample, and {found} had something: at most {share}% of those left out do.",
+            { sample, found, share: Math.ceil((find.atMost ?? 1) * 100) },
+          )
+        : await ctx.t(
+            "view.no-sample",
+            "None of those left out was read yet, so it is not known what is missed.",
+          ),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 async function autoLines(ctx: Ctx, auto: Standing["auto"]): Promise<[string, string]> {
@@ -144,7 +179,19 @@ export const views = () => [
     title: "Tables from files",
     icon: "table",
     on: [ExtractionsChanged, ...modelMoves()],
-    data: ["title", "name", "files", "cost", "to", "auto", "used", "labels", "may", "status"],
+    data: [
+      "title",
+      "name",
+      "files",
+      "find",
+      "cost",
+      "to",
+      "auto",
+      "used",
+      "labels",
+      "may",
+      "status",
+    ],
     async load({ data, params }, ctx) {
       const uri = String(params.uri);
       data.title = ctx.workspace.resource(uri).path;
@@ -164,13 +211,14 @@ export const views = () => [
       if (broken) {
         data.name = await ctx.t("view.broken", "This definition can't be used yet");
         data.files = broken.join("\n");
-        Object.assign(data, { cost: "", to: "", auto: "", used: "", may: {} });
+        Object.assign(data, { find: "", cost: "", to: "", auto: "", used: "", may: {} });
         return;
       }
       const now = await ctx.command(Status)({ definition: uri });
       data.name = (found && !found.problems && found.definition.title) || "";
       [data.files, data.cost] = await statesOf(ctx, now);
       [data.auto, data.used] = await autoLines(ctx, now.auto);
+      data.find = await foundLine(ctx, now.find);
       const { to: name, unsent: why } = now;
       data.to = !name
         ? ""
@@ -190,6 +238,7 @@ export const views = () => [
           "head",
           "name",
           "files",
+          ...(data.find ? ["find"] : []),
           "cost",
           ...(data.to ? ["to"] : []),
           "auto",
@@ -200,6 +249,7 @@ export const views = () => [
         ...editorHead(bind("/title")),
         text("name", bind("/name"), "h4"),
         text("files", bind("/files")),
+        ...(data.find ? [text("find", bind("/find"))] : []),
         text("cost", bind("/cost"), "caption"),
         ...(data.to ? [text("to", bind("/to"))] : []),
         text("auto", bind("/auto")),

@@ -37,6 +37,8 @@ export default defineFragment({
         put: (text, kept) => server.put(text, kept),
         words: (stored) => server.words(stored),
         keepWords: (known) => server.keepWords(known),
+        scores: (texts, searches) => server.scores(texts, searches),
+        score: (tested) => server.score(tested),
         use: (definition, texts, units) => server.use(definition, texts, units),
         used: () => server.used(),
         drop: (definitions) => server.drop(definitions),

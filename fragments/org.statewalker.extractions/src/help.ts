@@ -17,6 +17,8 @@ They are Parquet files, which keep the types. With "save": "csv" or "jsonl" they
 
 The fast model reads each text once. Fill the tables again after a change: only files with another text are read, and only for the fields that were added or reworded. With "larger": true the strong model also confirms each yes and helps where an answer fails the checks.
 
+For rare things in many files, searches under "find" choose the files that the model reads. Some of the others are read all the same as a sample, and the view says how much is missed at most. The assistant writes and corrects these searches for you.
+
 Double-click the file to see how its tables stand. With "update": "auto" they follow their files, once an administrator allows it there and says how many tokens a month may take: a changed file is read when nobody has written in it for two minutes.
 
 A value the file does not say stays empty. A right quote can still come with a wrong value, so look at a few rows before you rely on them.`,

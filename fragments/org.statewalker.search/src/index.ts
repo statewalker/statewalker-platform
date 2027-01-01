@@ -13,7 +13,14 @@ import { Products, Step, type StepSpec } from "@statewalker/fragment.build/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { CommandIndex, commandIndex, indexStore, SearchIndex, searchIndex } from "./adapter.js";
+import {
+  CommandIndex,
+  commandIndex,
+  indexStore,
+  meaning,
+  SearchIndex,
+  searchIndex,
+} from "./adapter.js";
 import {
   ID,
   INDEXES_PANEL,
@@ -45,6 +52,7 @@ export default defineFragment({
     indexStore(),
     searchIndex(),
     commandIndex(),
+    meaning(),
     // parts of words before the vectors: a search waits for them
     ...[WORDS_STEP, PARTS_STEP, MEANING_STEP].map((id) =>
       provide(Step, {

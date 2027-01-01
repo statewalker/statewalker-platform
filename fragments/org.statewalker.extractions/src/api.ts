@@ -3,6 +3,7 @@
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { type ModelUse, NoModel } from "@statewalker/system.agents/api";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 
 export const ID = "org.statewalker.extractions";
 const { adapter, change, command, key } = declare(ID);
@@ -44,6 +45,20 @@ export interface Field {
   list?: boolean;
 }
 
+/** Searches that choose the files to read, by code: a file that one of them matches is read. */
+export interface Find {
+  /** What they are for: tables, `<table>.<field>`, fields. The others are asked of every file. */
+  fields?: string[];
+  /** Regular expressions, as the search takes them: no group, one repetition. */
+  patterns?: string[];
+  /** What a passage would say, compared by meaning. */
+  like?: string[];
+  /** How close it has to be. */
+  near?: number;
+  /** How many of the files left out are read all the same. */
+  sample?: number;
+}
+
 /** How the files of the tables are saved. */
 export const SAVES = ["parquet", "csv", "jsonl"] as const;
 export type Save = (typeof SAVES)[number];
@@ -70,6 +85,9 @@ export interface Definition {
   save?: Save;
   /** A SQL database of the project, by the name of its data source: it gets the rows too. */
   to?: string;
+  /** What a file has to be. Its first page tells; of another one nothing is asked. */
+  only?: string;
+  find?: Find;
   tables: Tables;
 }
 
@@ -125,8 +143,18 @@ export interface Extracted {
  * - `partly`: read, but something is missing (`problem`);
  * - `no text`: it holds none that can be read;
  * - `failed`: the model gave no usable answer on it. The next run asks again;
+ * - `not opened`: no search of `find` matches it, so what these are for was not looked for;
+ * - `other kind`: its first page is not what `only` says;
  * - `waiting`: not read yet. */
-export const STATES = ["done", "partly", "no text", "failed", "waiting"] as const;
+export const STATES = [
+  "done",
+  "partly",
+  "no text",
+  "failed",
+  "not opened",
+  "other kind",
+  "waiting",
+] as const;
 export type FileState = (typeof STATES)[number];
 
 const Uri = s.string({
@@ -162,6 +190,13 @@ const Held = s.object(
   },
 );
 
+const NoMeaning = s.object(
+  {},
+  {
+    description:
+      "This application can't compare by meaning (`find.like`): it has no model for that. Use `patterns`",
+  },
+);
 const NoDatabase = s.object(
   { name: s.string(), reason: s.string() },
   { description: "The rows can't go to the database {name}: {reason}" },
@@ -200,6 +235,8 @@ export const Run = command("run", {
     "in-the-way": InTheWay,
     "out-of-reach": OutOfReach,
     held: Held,
+    "no-meaning": NoMeaning,
+    ...AGENT_ASKED,
     "no-database": NoDatabase,
     "no-model": NoModel,
   },
@@ -386,6 +423,31 @@ const FileSchema = s.object({
 /** The most files that `status` tells by name. */
 export const MAX_TOLD = 200;
 
+const FoundSchema = s.object(
+  {
+    opened: s.integer({ description: "The files that a search matches" }),
+    others: s.integer({ description: "Those that none matches" }),
+    untested: s.integer({
+      description: "Those that were not looked at yet: a run goes on with them",
+    }),
+    searches: s.array(s.object({ search: s.string(), files: s.integer() }), {
+      description: "How many files each search matches",
+    }),
+    sample: s.integer({ description: "How many of the others were read as a sample, by chance" }),
+    found: s.integer({ description: "In how many of the sample something was found" }),
+    atMost: s.optional(
+      s.number({
+        description:
+          "The share of the others that have something, at most, with 95% confidence (0 to 1)",
+      }),
+    ),
+    foundIn: s.array(s.string(), {
+      description: "Files of the sample with something in them: what the searches miss",
+    }),
+  },
+  { description: "Of a definition with `find`: what its searches choose, and what they may miss" },
+);
+
 const StandingSchema = s.object({
   folder: s.string({ description: "Where the tables are" }),
   states: s.record(s.integer(), { description: "How many files are in each state" }),
@@ -394,7 +456,10 @@ const StandingSchema = s.object({
   auto: s.optional(AutoSchema),
   to: s.optional(s.string({ description: "The SQL database that gets the rows too" })),
   unsent: s.optional(s.string({ description: "Why rows wait to be written to it" })),
-  incomplete: s.array(FileSchema, { description: "The files that are not done" }),
+  find: s.optional(FoundSchema),
+  incomplete: s.array(FileSchema, {
+    description: "The files that are not done; not those left unopened, or of another kind",
+  }),
   leftOut: s.array(s.string(), {
     description: "Files left out, as some who may read the results may not read them",
   }),
@@ -454,6 +519,9 @@ export interface StoreApi {
    * fingerprint of a file with no heading holds its name too. */
   words(stored: string[]): Promise<(string | null)[]>;
   keepWords(known: [stored: string, words: string][]): Promise<null>;
+  /** How well each search matches each text, as known: 0 to 1, null for one that was not tested. */
+  scores(texts: string[], searches: string[]): Promise<(number | null)[][]>;
+  score(tested: { text: string; search: string; score: number }[]): Promise<null>;
   /** A definition uses these; what it used before, and nobody else does, is dropped at `ended`. */
   use(definition: string, texts: string[], units: string[]): Promise<null>;
   /** The definitions that are in use. */

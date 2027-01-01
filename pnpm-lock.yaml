@@ -3862,6 +3862,9 @@ importers:
       '@statewalker/fragment.scripts':
         specifier: workspace:^
         version: link:../org.statewalker.scripts
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../org.statewalker.search
       '@statewalker/fragment.sites':
         specifier: workspace:^
         version: link:../org.statewalker.sites

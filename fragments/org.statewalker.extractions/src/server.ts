@@ -17,6 +17,8 @@ function tables(storage: SqlStorage) {
     for (const name of ["text", "unit"])
       sql(`CREATE TABLE IF NOT EXISTS used_${name} (definition TEXT NOT NULL, ${name} TEXT NOT NULL,
         PRIMARY KEY (definition, ${name}))`);
+    sql(`CREATE TABLE IF NOT EXISTS tested (text TEXT NOT NULL, search TEXT NOT NULL,
+      score REAL NOT NULL, PRIMARY KEY (text, search))`);
     sql("CREATE TABLE IF NOT EXISTS words (stored TEXT PRIMARY KEY, text TEXT NOT NULL)");
     sql("CREATE TABLE IF NOT EXISTS followed (definition TEXT PRIMARY KEY, value TEXT NOT NULL)");
     sql("CREATE INDEX IF NOT EXISTS used_by_text ON used_text (text)");
@@ -92,6 +94,24 @@ const methods = {
       sql("INSERT OR REPLACE INTO words (stored, text) VALUES (?, ?)", stored, text);
     return null;
   },
+  scores: ({ storage }, texts: string[], searches: string[]): (number | null)[][] => {
+    const found = new Map(
+      tables(storage)(
+        `SELECT text, search, score FROM tested WHERE text ${IN} AND search ${IN}`,
+        list(texts),
+        list(searches),
+      ).map((r) => [`${r.text} ${r.search}`, Number(r.score)]),
+    );
+    return texts.map((text) => searches.map((search) => found.get(`${text} ${search}`) ?? null));
+  },
+  score: ({ storage }, tested: { text: string; search: string; score: number }[]): null => {
+    tables(storage)(
+      `INSERT OR REPLACE INTO tested (text, search, score)
+        SELECT value ->> 'text', value ->> 'search', value ->> 'score' FROM json_each(?)`,
+      JSON.stringify(tested),
+    );
+    return null;
+  },
   use: ({ storage }, definition: string, texts: string[], units: string[]): null => {
     const sql = tables(storage);
     for (const [name, values] of [
@@ -116,7 +136,8 @@ const methods = {
     sql(`DELETE FROM followed WHERE definition ${IN}`, list(definitions));
     sql(`DELETE FROM kept WHERE NOT EXISTS (SELECT 1 FROM used_text t JOIN used_unit u
       ON t.definition = u.definition WHERE t.text = kept.text AND u.unit = kept.unit)`);
-    sql("DELETE FROM words WHERE text NOT IN (SELECT text FROM used_text)");
+    for (const name of ["words", "tested"])
+      sql(`DELETE FROM ${name} WHERE text NOT IN (SELECT text FROM used_text)`);
     return null;
   },
   forgetFailed: ({ storage }, texts: string[], units: string[]): null => {

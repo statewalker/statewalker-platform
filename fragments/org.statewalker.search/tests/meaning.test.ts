@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { ID, MEANING, Reindex, Search, Status } from "../src/api.js";
-import { embedText, modelOf } from "../src/meaning.js";
+import { closestIn, embedText, modelOf } from "../src/meaning.js";
 import { type Json, RT, start } from "./app.js";
 import { modelFiles, shipModel } from "./model.js";
 
@@ -187,3 +187,20 @@ test("a long text is embedded a piece at a time, all of it", async () => {
   const end = await embedText(model, `${"zzz ".repeat(1500)}car`);
   expect(end).toEqual(await model.embed("car"));
 }, 60_000);
+
+test("how close the closest part of a text is to each phrase, however long the text", async () => {
+  const shipped = await modelFiles();
+  const model = await modelOf({
+    read: async (path: string, range?: { offset: number; length: number }) =>
+      shipped
+        .get(path.replace("model/", ""))
+        ?.slice(range?.offset ?? 0, range ? range.offset + range.length : undefined),
+  });
+  if (!model) throw new Error("no model");
+  const rest = "garden flowers ".repeat(200);
+  const near = await closestIn(model, ["car", "doctor", "nothing"], `${rest} automobile auto car `);
+  expect(near[0]).toBeGreaterThan(0.05);
+  expect(near.slice(1)).toEqual([0, 0]);
+  const [alone] = await closestIn(model, ["car"], "automobile");
+  expect(alone).toBeCloseTo(1, 1);
+});

@@ -71,6 +71,7 @@
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.collections": "workspace:^",
     "@statewalker/fragment.scripts": "workspace:^",
+    "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
     "@statewalker/fragment.sql-tables": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
