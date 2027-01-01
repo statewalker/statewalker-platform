@@ -129,6 +129,8 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
               "[role=menu], [role=dialog], [role=listbox]",
             );
             if (e.key !== "Escape" || menu || !after.current) return;
+            // one that is drawn elsewhere on the page tells its keys here too
+            if (!e.currentTarget.contains(e.target as Node)) return;
             e.preventDefault();
             e.stopPropagation();
             // a press outside the cells is what tells the engine that the keys are no longer its

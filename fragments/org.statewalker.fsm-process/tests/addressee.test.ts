@@ -5,6 +5,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import jobs from "@statewalker/system.jobs";
+import { GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -26,7 +28,7 @@ const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 type Json = any;
 
 async function team() {
-  const app = await testApplication([l10n, workbench, fsmProcess], {
+  const app = await testApplication([l10n, workbench, jobs, fsmProcess], {
     owner: "alice",
     settings: { [`${ID}/library`]: "examples" },
   });
@@ -147,6 +149,32 @@ test("a claim's approver is asked, and an owner who answers in their place is na
     to: "bob",
     answer: { by: "bob", inPlaceBy: "alice", value: { decision: "reject" } },
   });
+}, 60_000);
+
+test("who started a run is told who answered it in fact, and no one name for what several were asked", async () => {
+  const { runAs, tab, requestIn } = await team();
+  const carol = await tab("carol");
+  const outcome = async (run: string) =>
+    (await runAs("carol", GetJob, { job: `${ID}:${run}` })).outcome;
+  const { run: claim } = await runAs("carol", StartRun, { process: "Expense" });
+  await runAs("carol", AnswerRequest, {
+    run: claim,
+    key: "details",
+    value: { title: "Insulation", amount: 850, approver: "bob" },
+  });
+  await runAs("alice", AnswerRequest, { run: claim, key: "ok", value: false });
+  expect(await outcome(claim)).toBe('Approve "Insulation", 850? Rejected. (alice)');
+
+  const { run: poll } = await runAs("carol", StartRun, { process: "TeamPoll" });
+  const setup = await requestIn(carol, poll);
+  await carol.act(setup, "answer", {
+    value: { question: "Extra insulation?", voters: "alice, bob" },
+  });
+  for (const user of ["alice", "bob"]) {
+    const t = await tab(user);
+    await t.act(await requestIn(t, poll), "answer", { value: { choice: "yes" } });
+  }
+  await expect.poll(() => outcome(poll)).toBe("More yes than no.");
 }, 60_000);
 
 test("whoever is asked reads what they answered, and that a request went when its run was cancelled", async () => {
