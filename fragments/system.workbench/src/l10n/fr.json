@@ -80,6 +80,7 @@
   "page.outline.empty": "Ce document n'a encore ni titre ni autre partie à lister.",
   "page.outline.none": "Aucun plan à afficher. Ouvrez un document avec des titres, du code ou d'autres parties.",
   "page.outline.more": "Seules les {count} premières entrées sont affichées.",
+  "page.outline.contents": "Sommaire",
   "page.tools.label": "Outils",
   "page.tools.more": "Autres outils",
   "page.tools.ofParagraph": "Outils du paragraphe",

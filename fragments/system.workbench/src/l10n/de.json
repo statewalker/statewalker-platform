@@ -80,6 +80,7 @@
   "page.outline.empty": "Dieses Dokument hat noch keine Überschriften oder anderen Teile.",
   "page.outline.none": "Keine Gliederung vorhanden. Öffnen Sie ein Dokument mit Überschriften, Code oder anderen Teilen.",
   "page.outline.more": "Nur die ersten {count} Einträge werden angezeigt.",
+  "page.outline.contents": "Inhalt",
   "page.tools.label": "Werkzeuge",
   "page.tools.more": "Weitere Werkzeuge",
   "page.tools.ofParagraph": "Absatzwerkzeuge",

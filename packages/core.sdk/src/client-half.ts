@@ -229,7 +229,30 @@ export interface DocumentOutline {
   more?: boolean;
   /** Goes to an entry: moves the cursor there, shows it, takes the focus. */
   go(id: string): void;
+  /** The document's pages or slides, when it has some: listed by their thumbnails. */
+  pages?: DocumentPages;
 }
+
+/** The pages of a document, as the Outline view lists them: by thumbnails that the document's own
+ * viewer draws, only those in sight. */
+export interface DocumentPages {
+  /** What they are, translated: "Pages", "Slides". */
+  title: string;
+  /** What one is, translated: "Page", "Slide". */
+  item: string;
+  /** The size of each one's thumbnail in CSS pixels, within `PAGE_THUMBNAIL`, in their order. */
+  sizes: readonly { width: number; height: number }[];
+  /** The one being read, from 1. */
+  active?: number;
+  /** Draws the thumbnail of a page (from 1) in an element of its size, which came in sight, until
+   * the returned function is called. One seen before is best kept: it comes in sight again. */
+  draw(page: number, into: HTMLElement): () => void;
+  /** Shows a page (from 1), as `GoToPlace` does. */
+  go(page: number): void;
+}
+
+/** The most a page's thumbnail takes, in CSS pixels. */
+export const PAGE_THUMBNAIL = { width: 112, height: 150 };
 
 /** A component's instance: its element, and, when it can, an update in place (an editor keeps its
  * cursor and history while its text echoes back). Without `update`, a change of a property builds

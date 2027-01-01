@@ -56,6 +56,7 @@ import {
   KeepViewState,
   OpenViewStates,
   PLACE_VIEW,
+  ShowOutline,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -178,6 +179,7 @@ import { NewDevice } from "./link-device.js";
 import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
+import { outlineComes } from "./outline-comes.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
@@ -209,17 +211,19 @@ import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
 import { apartFrom, filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
-import { pageTools } from "./tools.js";
+import { pageTools, panelAt } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import type { ChosenZone } from "./view-place.js";
 import { useKeptScroll } from "./view-scroll.js";
 import { viewStates } from "./view-states.js";
 import {
   argsOf,
+  askedHere,
   commandList,
   focusRequest,
   type MenuItem,
   OnlyReadNote,
+  openBehind,
   PAGE,
   PageItems,
   PageTexts,
@@ -605,7 +609,10 @@ function useFocus(
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
     if (!isEditor(id)) return show(id, takesKeys(model));
-    onFile(pageTabs.show(id), takesKeys(model));
+    const tab = pageTabs.show(id);
+    // one an agent opens, or another page, was not asked for here
+    if (askedHere(model)) pageTabs.opened(tab);
+    onFile(tab, takesKeys(model));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -958,6 +965,7 @@ function Dock({
   const restored = useRef(false);
   const dock = useRef<HTMLDivElement>(null);
   const bring = (id: string, keys = false) => {
+    outlineComes.shown(id);
     if (pageSurfaces.inColumn(id)) column.set(true);
     const panel = api?.getPanel(id);
     if (appPlaces.on && !panel) {
@@ -980,6 +988,37 @@ function Dock({
   });
   useReveal(bring);
   useEffect(followWriting, []);
+  useEffect(
+    () =>
+      api &&
+      outlineComes.connect({
+        api,
+        outlines: pageOutlines,
+        sides: pageSides,
+        runtime: RUNTIME,
+        mayOpen: () =>
+          mode === "desktop" &&
+          pageFrame() === "workbench" &&
+          (!appPlaces.on || appPlaces.commands().includes(ShowOutline.id)),
+        open: () => openBehind(client, ShowOutline.id),
+      }),
+    [api, client, mode],
+  );
+  useEffect(() => pageTabs.onOpened((tab, changes) => outlineComes.opened(tab, changes)), []);
+  // the views the person uses: one they use at its side stays in front
+  useEffect(() => {
+    const element = dock.current;
+    const used = (e: Event) => {
+      const at = e.target as Element;
+      const tab = at.closest(".dv-tab")?.querySelector<HTMLElement>("[data-tab]");
+      outlineComes.use(tab?.dataset.panelId ?? panelAt(at));
+    };
+    const events = ["pointerdown", "keydown"];
+    for (const type of events) element?.addEventListener(type, used, true);
+    return () => {
+      for (const type of events) element?.removeEventListener(type, used, true);
+    };
+  }, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -1275,13 +1314,14 @@ function Dock({
       const folds = was ? undefined : foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot, assistant);
+      const quiet = outlineComes.expects(surfaceId);
       const added = addBeside(
         api,
         () =>
           api.addPanel({
             id,
             ...(half ? { initialWidth: half } : {}),
-            ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
+            ...(quiet || opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
             component: "surface",
             title: titleOf(surfaceId, t, client),
             tabComponent: "surface",
@@ -1297,6 +1337,7 @@ function Dock({
         spot,
         dir,
       );
+      if (quiet) outlineComes.arrived(added);
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
@@ -1398,6 +1439,7 @@ function Dock({
     const off = api?.onDidRemovePanel((panel) => {
       if (panel.id === CENTRE || closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home)
         return;
+      outlineComes.closed(panel);
       if (pageTabs.get(panel.id)) pageTabs.close(panel.id);
       else if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
     });
@@ -1651,7 +1693,15 @@ function DockRail({
       icon: icon(id),
       pressed,
       apart: i > 0 && side !== shown[i - 1]?.side,
-      onClick: () => (pressed ? pageSides.fold(side) : bring(id)),
+      onClick: () => {
+        if (pressed) {
+          outlineComes.folds(side);
+          pageSides.fold(side);
+        } else {
+          bring(id);
+          outlineComes.use(id);
+        }
+      },
       onMenu: (at) => openMenu(id, at),
     }),
   );

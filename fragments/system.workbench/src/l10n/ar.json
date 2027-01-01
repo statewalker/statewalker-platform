@@ -81,6 +81,7 @@
   "page.outline.empty": "لا يحتوي هذا المستند بعد على عناوين أو أجزاء أخرى.",
   "page.outline.none": "لا يوجد مخطط لعرضه. افتح مستندًا يحتوي على عناوين أو شيفرة أو أجزاء أخرى.",
   "page.outline.more": "تظهر أول {count} من العناصر فقط.",
+  "page.outline.contents": "المحتويات",
   "page.tools.label": "أدوات",
   "page.tools.more": "أدوات أخرى",
   "page.tools.ofParagraph": "أدوات الفقرة",

@@ -179,6 +179,10 @@ export function takesKeys(model: unknown): boolean {
   return takes;
 }
 
+/** Whether the view that comes to the front now was asked for on this page, by a click in a view or a
+ * command: what comes from elsewhere (an agent, another page) names no page, or another. */
+export const askedHere = (model: unknown): boolean => (model as Json)?.focus?.page === PAGE;
+
 /** Runs an action of a view object; answers whether the runtime took it. */
 export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
   const answer = name === "answer" && context.choice !== "cancel";
@@ -198,6 +202,13 @@ export function runCommand(client: ClientStub, surfaceId: string, context: Json)
   const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
   return askOn(client, view && level === "read" ? view : surfaceId, "run", asked);
+}
+
+/** Runs a command that opens a view, which comes to the front nowhere. */
+export function openBehind(client: ClientStub, command: string): void {
+  const { view, level } = memberOf(client);
+  const context = { command, args: {}, page: "" };
+  void client.run(view && level === "read" ? view : "workbench", { name: "run", context });
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */
