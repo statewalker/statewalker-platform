@@ -102,7 +102,7 @@ An access list and a path rule hold a person's public key, written `key:<public 
 - **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
 - **After a recovery** (`--recover`), nothing changes: the name stands for the same person, with another key. A session of the lost browser lasts until its token ends, one hour at most.
 - **After a name was given to somebody else** (`--reassign`), they have the runtimes under that name. What others shared with it ends: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
-- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person.
+- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person. For a name made in an earlier version, this holds from its next sign-in. So when such a person has lost their browser, recover their name before you invite anybody new.
 - **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
 
 On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
