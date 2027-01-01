@@ -97,7 +97,7 @@ export const MAX_SENTENCE = 20_000;
 
 /** Asks a person what they want to make (`make`). */
 export const ShowStart = command("start", {
-  title: "Start From a Sentence…",
+  title: "Start From a Sentence",
   access: "read",
   input: {
     empty: s.optional(

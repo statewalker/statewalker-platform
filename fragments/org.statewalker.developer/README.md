@@ -12,7 +12,7 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 | `check` | Check a Project | write | agent, mcp | `not-found` |
 | `fix` | Fix With the Assistant | write |  | `not-found` |
 | `make` | Make a Project From a Sentence | write | mcp | `no-agent`, `no-template`, `no-storage`, `not-a-name` |
-| `start` | Start From a Sentence… | read |  |  |
+| `start` | Start From a Sentence | read |  |  |
 
 **View types**
 
@@ -21,7 +21,7 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 **Menu items and keys**
 
 - `run`: Fix With the Assistant (`fix`)
-- File: Start From a Sentence… (`start`)
+- File: Start From a Sentence (`start`)
 
 **Adapters and resource views**
 
