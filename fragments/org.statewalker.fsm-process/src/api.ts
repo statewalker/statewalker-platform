@@ -513,7 +513,7 @@ const OpenRequestSchema = s.object({
 export const ShowProcesses = command("show-processes", {
   title: "Processes",
   categories: ["Activity"],
-  tags: ["processes"],
+  tags: ["processes", "activity"],
   access: "read",
   output: Shown,
 });
@@ -521,7 +521,7 @@ export const ShowProcesses = command("show-processes", {
 export const ShowRuns = command("show-runs", {
   title: "Runs",
   categories: ["Activity"],
-  tags: ["processes"],
+  tags: ["processes", "activity"],
   access: "read",
   output: Shown,
 });
@@ -680,7 +680,7 @@ export const OpenRequestView = command("open-request", {
 export const ShowDebugger = command("show-debugger", {
   title: "Debugger",
   categories: ["Activity"],
-  tags: ["processes"],
+  tags: ["processes", "activity"],
   access: "admin",
   output: Shown,
 });

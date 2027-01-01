@@ -20,7 +20,7 @@ Every command has one category and its tags. Agents find commands by them, menus
 | `share` | lets something leave the application: a push, a deployment, an address for guests |
 | `manage` | sets the subject up: connections, rights, settings, what runs by itself |
 
-A command that only opens something on a person's page has the subject alone: `git` opens the Git view. Such a command isn't exposed to MCP or to programs. A view may have a broad word too, its category in small letters (`development`), by which places and the View menu take it.
+A command that only opens something on a person's page has the subject alone: `git` opens the Git view. Such a command isn't exposed to MCP or to programs. A view may have a broad word too, its category in small letters (`development`), by which places and the View menu take it. `about` beside it places a view that tells of the file in front.
 
 Choose the action by what the command does, not by its `access`: leaving a workspace needs no more than `"read"`, and it is `members.manage`.
 
@@ -50,8 +50,8 @@ A fragment of ours takes its words from this list, and a new subject is added to
 | **Notes** | what a person writes down | `notes`: notes<br>`todos`: todos |
 | **Assistant** | the assistant, and what it makes from documents | `assistant`: the assistant's session and its approvals<br>`chats`: chats<br>`collections`: collections of documents that a chat rests on<br>`commands`: the commands themselves, and skills<br>`models`: the model, its key and its usage<br>`reports`: reports<br>`servers`: outside servers that bring tools<br>`sites`: sites written from files<br>`wikis`: wikis, and answers from them |
 | **Development** | making programs | `build`: builders, builds and their problems<br>`code`: source code as its language sees it<br>`deploy`: deployments and their releases<br>`git`: git repositories<br>`preview`: the page of a project, running<br>`scripts`: scripts, their runs, data and rights<br>`tests`: tests of a project<br>`workers`: the Worker of a project |
-| **Sharing** | other people and other places | `members`: the people of the workspace<br>`peers`: the peers that reach the runtime<br>`peershare`: services shared with guests<br>`sync`: folders kept the same in two places |
-| **Activity** | what goes on | `jobs`: work in the background<br>`messages`: rooms and messages<br>`processes`: processes, their runs and requests |
+| **Sharing** | other people and other places | `messages`: rooms and messages<br>`members`: the people of the workspace<br>`peers`: the peers that reach the runtime<br>`peershare`: services shared with guests<br>`sync`: folders kept the same in two places |
+| **Activity** | what goes on | `jobs`: work in the background<br>`processes`: processes, their runs and requests |
 | **Workspace** | the application itself | `fragments`: the fragments installed<br>`help`: the help<br>`settings`: settings, language and look<br>`workbench`: the page: its views, tabs and notices |
 
 <!-- /generated:words -->
@@ -166,7 +166,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `wikis.run` |  | `org.statewalker.wiki/reindex` |
 | `wikis.write` |  | `org.statewalker.wiki/delete-snapshot`<br>`org.statewalker.wiki/restore-snapshot`<br>`org.statewalker.wiki/run-report`<br>`org.statewalker.wiki/save-answer` |
 | `workbench.read` |  | `system.workbench/find-things` |
-| `workbench.write` |  | `system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
+| `workbench.write` |  | `system.workbench/choose-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
 | `workers.manage` |  | `org.statewalker.workers/remove-variable`<br>`org.statewalker.workers/set-variable` |
 | `workers.read` | `org.statewalker.workers/log`<br>`org.statewalker.workers/state` |  |
 | `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data` |

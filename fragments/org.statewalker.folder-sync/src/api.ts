@@ -204,7 +204,7 @@ export const SettleDeleted = command("settle-deleted", {
 export const ShowPairs = command("show", {
   title: "Synchronized Folders",
   categories: ["Sharing"],
-  tags: ["sync"],
+  tags: ["sync", "sharing"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

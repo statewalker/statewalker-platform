@@ -103,7 +103,7 @@ export const RestoreTodos = command("restore", {
 export const ShowTodos = command("show", {
   title: "Todos",
   categories: ["Notes"],
-  tags: ["todos"],
+  tags: ["todos", "notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });

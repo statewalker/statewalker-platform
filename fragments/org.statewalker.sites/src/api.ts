@@ -512,7 +512,7 @@ export const ListSites = command("list", {
 export const ShowSites = command("show", {
   title: "Sites",
   categories: ["Assistant"],
-  tags: ["sites"],
+  tags: ["sites", "assistant"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

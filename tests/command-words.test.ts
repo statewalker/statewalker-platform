@@ -3,8 +3,8 @@
 // Tags are to choose the commands of an outside agent's token, so a capability must hold what it says.
 
 import { beforeAll, expect, test } from "vitest";
-import { isCapability } from "../packages/core.sdk/src/index.js";
-import { CATEGORIES, CATEGORY_OF, MARKS, tagsPage } from "../scripts/command-words.js";
+import { isCapability, VIEW_TAGS } from "../packages/core.sdk/src/index.js";
+import { CATEGORIES, CATEGORY_OF, MARKS, PLACING, tagsPage } from "../scripts/command-words.js";
 import { readDeclarations } from "./declaration-rules-support.js";
 
 interface Labelled {
@@ -15,8 +15,10 @@ interface Labelled {
   tags?: readonly string[];
 }
 
-/** The broad words of views: the categories in small letters, but Workspace. */
-const BROAD = new Set(Object.keys(CATEGORIES).map((c) => c.toLowerCase()));
+/** The broad words of views (`VIEW_TAGS`), each a category's name in small letters. */
+const BROAD = new Set<string>(VIEW_TAGS);
+/** Views that stand elsewhere than their category: what waits for a review is activity, of chats. */
+const STANDS_APART = ["org.statewalker.chat/reviews"];
 /** Open something and need more than "read": an owner's own views, and what moves the page about. */
 const OPENS_WITH_MORE = [
   "org.statewalker.fsm-process/open-debugger",
@@ -43,6 +45,7 @@ function problems({ id, access = "write", expose = [], categories = [], tags = [
   for (const word of words)
     if (word.includes(".")) out.push(`${word}: neither a subject nor a capability`);
   for (const tag of own) {
+    if (tag in PLACING || (BROAD.has(tag) && STANDS_APART.includes(id))) continue;
     const subject = tag.split(".")[0] as string;
     const its = CATEGORY_OF.get(subject) ?? (BROAD.has(subject) ? category : undefined);
     if (!its) out.push(`${subject}: not a subject of the list`);
@@ -73,7 +76,10 @@ test("the list has no word that no command uses", () => {
   const used = new Set(commands.flatMap((c) => (c.tags ?? []).map((t) => t.split(".")[0])));
   expect([...CATEGORY_OF.keys()].filter((s) => !used.has(s))).toEqual([]);
   const ids = commands.map((c) => c.id);
-  expect(OPENS_WITH_MORE.filter((id) => !ids.includes(id))).toEqual([]);
+  expect([...OPENS_WITH_MORE, ...STANDS_APART].filter((id) => !ids.includes(id))).toEqual([]);
+  // the words of views are those of the categories
+  const names = Object.keys(CATEGORIES).map((c) => c.toLowerCase());
+  expect([...BROAD].filter((b) => !names.includes(b))).toEqual([]);
 });
 
 test("the page names each capability with its commands (pnpm run docs)", async () => {

@@ -165,7 +165,7 @@ differs from the token's, and its menu items, in one declaration. From
     }),
     // …
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
-      menu: { menu: "view", group: "development", order: 4, icon: "info" },
+      menu: { menu: "view", order: 4, icon: "info" },
     }),
 ```
 
@@ -202,6 +202,11 @@ A group is declared once, `menuGroup({ menu, id, title, submenu, order })`: thos
 `development`, `activity` and `appearance`; Help has `help`. A title is written over the group; a `submenu` opens
 from one entry, or shows its only item. An id is a dotted path: `open.storage` is inside `open`. A
 fragment whose items fit none declares its own.
+
+A command that opens a view names no group: its `tags` say what the view is for, and both the group of
+the View menu that takes the tag (`menuGroup({ …, takes })`) and the page's place for it follow. One of
+the tags is `files`, `notes`, `assistant`, `development`, `sharing` or `activity`
+([One application](12-one-application.md#an-application-groups-its-views-in-places)).
 
 A menu item for another fragment's command is declared apart, as the explorer does in
 `fragments/system.explorer/src/menus.ts`:
@@ -576,4 +581,4 @@ to see the count move again. On every other host the template's scenario runs th
 | MCP server | `POST <prefix>/mcp`: `tools/list`, `tools/call` | `packages/core.host/src/edge/mcp.ts` | today |
 | JSON API, HTTP commands, OpenAPI | `POST <prefix>/api/run`, `POST <prefix>/commands/<id>`, `<prefix>/http/<fragment>/<path>`, `GET <prefix>/.well-known/openapi.json` | `packages/core.host/src/edge/edge.ts` | today |
 | failure body and typed responses | `{ error: { code, message, data } }`, MCP `outputSchema` and `structuredContent` for failures, OpenAPI `400`/`422`/`500` | `packages/core.host/src/edge/` | today |
-| `tags` | dot-hierarchy tags on a token; scopes as selectors | not built | planned |
+| `tags` as scopes | a token that allows the commands of a tag | not built | planned |

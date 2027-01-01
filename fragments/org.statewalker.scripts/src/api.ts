@@ -625,7 +625,7 @@ export const NOTES_TEMPLATE = keyOf("scripts");
 export const ShowScripts = command("show", {
   title: "Scripts",
   categories: ["Development"],
-  tags: ["scripts"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project, file: s.optional(file) },
   output: s.object({ surfaceId: s.string() }),
@@ -929,7 +929,7 @@ export const ResumeRuns = command("resume", {
 export const ShowAccess = command("show-access", {
   title: "Scripts' Variables and Grant",
   categories: ["Development"],
-  tags: ["scripts"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),
@@ -1077,7 +1077,7 @@ export const CopyData = command("copy-data", {
 export const ShowData = command("show-data", {
   title: "Scripts' Data",
   categories: ["Development"],
-  tags: ["scripts"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),

@@ -105,7 +105,7 @@ export const CancelJob = command("cancel", {
 export const ShowJobs = command("show", {
   title: "Jobs",
   categories: ["Activity"],
-  tags: ["jobs"],
+  tags: ["jobs", "activity"],
   access: "read",
   input: {},
   output: Shown,

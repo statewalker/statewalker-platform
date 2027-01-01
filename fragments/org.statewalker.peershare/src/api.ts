@@ -135,7 +135,7 @@ const Surface = s.object({ surfaceId: s.string({ description: "The view's surfac
 export const ShowSharer = command("show", {
   title: "PeerShare",
   categories: ["Sharing"],
-  tags: ["peershare"],
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });
@@ -144,7 +144,7 @@ export const ShowSharer = command("show", {
 export const ShowGuest = command("guest", {
   title: "PeerShare Invite",
   categories: ["Sharing"],
-  tags: ["peershare"],
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });

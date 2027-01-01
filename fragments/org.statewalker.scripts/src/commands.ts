@@ -453,7 +453,7 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file }) };
     },
-    { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
+    { menu: [{ menu: "view", order: 3, icon: "square-terminal" }] },
   ),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
@@ -602,7 +602,7 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showAccess(ctx, whose(ctx), project?.uri) };
     },
-    { menu: [{ menu: "view", group: "development", order: 5, icon: "lock" }] },
+    { menu: [{ menu: "view", order: 5, icon: "lock" }] },
   ),
   command(ListData, async (ctx, { project }) => {
     const { data } = await dataOf(ctx, ListData, project);
@@ -656,6 +656,6 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showData(ctx, whose(ctx), project?.uri) };
     },
-    { menu: [{ menu: "view", group: "development", order: 4, icon: "database" }] },
+    { menu: [{ menu: "view", order: 4, icon: "database" }] },
   ),
 ];

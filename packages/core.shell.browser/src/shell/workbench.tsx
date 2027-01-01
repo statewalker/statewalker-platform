@@ -1032,7 +1032,11 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     .filter(
       (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
     )
-    .map((m: Json) => (m.id === "view" ? menuOfPlaces(m, appPlaces.list(), locale) : m));
+    .map((m: Json) =>
+      m.id === "view"
+        ? menuOfPlaces(m, appPlaces.list(), locale, t("places.others", "Other Views"))
+        : m,
+    );
   const page: Record<string, Placed[]> = {
     ...given,
     view: [

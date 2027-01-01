@@ -39,6 +39,7 @@
     "system.explorer/new-explorer: New Explorer | Open in New Explorer"
   ],
   "a place of an application names commands that there are": [],
+  "a command that opens a view says by a tag what the view is for": [],
   "a menu item is in Title Case": [
     "org.statewalker.file-sync/show: File sync",
     "org.statewalker.mcp-servers/show: MCP servers"

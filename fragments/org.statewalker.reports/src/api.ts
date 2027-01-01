@@ -236,7 +236,7 @@ export const ForgetReport = command("forget", {
 export const ShowReports = command("show", {
   title: "Reports",
   categories: ["Assistant"],
-  tags: ["reports"],
+  tags: ["reports", "assistant"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

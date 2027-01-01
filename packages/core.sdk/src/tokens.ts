@@ -159,6 +159,11 @@ export const isCapability = (tag: string): boolean => {
 export const isUnderTag = (group: string, tag: string): boolean =>
   tag === group || tag.startsWith(`${group}.`);
 
+/** Whether one of `tags` is one that is taken, or under it: how a menu's group or an application's
+ * place takes a command (`MenuGroup.takes`, `ApplicationPlace.takes`). */
+export const takesTag = (takes: readonly string[] = [], tags: readonly string[] = []): boolean =>
+  takes.some((group) => tags.some((tag) => isUnderTag(group, tag)));
+
 /** A command token's declaration (ADR fragment-declaration-api): each schema is plain JSON Schema
  * or a Standard JSON Schema object (Valibot's `toStandardJsonSchema`, zod 4, TypeBox, ArkType). */
 export interface CommandDeclaration<

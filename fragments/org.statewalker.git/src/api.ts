@@ -843,7 +843,7 @@ export const HISTORY_VIEW_PREFIX = "git-";
 export const ShowHistory = command("show", {
   title: "Git",
   categories: ["Development"],
-  tags: ["git"],
+  tags: ["git", "development"],
   access: "read",
   input: {
     project: s.optional(project),

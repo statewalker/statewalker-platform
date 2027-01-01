@@ -678,7 +678,7 @@ export const FindCommands = command("find-commands", {
 export const ShowSearch = command("show", {
   title: "Search",
   categories: ["Files"],
-  tags: ["search"],
+  tags: ["search", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

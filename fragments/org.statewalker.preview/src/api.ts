@@ -53,7 +53,7 @@ export const ShowPage = command("page", {
 export const ShowPreview = command("show", {
   title: "Preview",
   categories: ["Development"],
-  tags: ["preview"],
+  tags: ["preview", "development"],
   access: "read",
   input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
   output: s.object({ surfaceId: s.string({ description: "The preview view's id" }) }),

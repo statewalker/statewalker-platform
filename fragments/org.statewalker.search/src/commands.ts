@@ -424,7 +424,7 @@ export const commands = () => [
         .open({ id: searchView(user), type: SEARCH_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "files", order: 3, icon: "search", key: "Ctrl+Shift+F" } },
+    { menu: { menu: "view", order: 3, icon: "search", key: "Ctrl+Shift+F" } },
   ),
   command(
     ShowIndexes,

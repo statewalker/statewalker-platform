@@ -288,7 +288,7 @@ export const deploymentsView = (user: string) =>
 export const ShowDeployments = command("show", {
   title: "Deployments",
   categories: ["Development"],
-  tags: ["deploy"],
+  tags: ["deploy", "development"],
   access: "read",
   input: {},
   output: surface,

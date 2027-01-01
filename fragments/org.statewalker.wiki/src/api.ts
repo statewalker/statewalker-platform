@@ -338,7 +338,7 @@ export const RestoreSnapshot = command("restore-snapshot", {
 export const ShowWiki = command("show", {
   title: "Wiki",
   categories: ["Assistant"],
-  tags: ["wikis"],
+  tags: ["wikis", "assistant"],
   access: "read",
   input: s.object({ snapshot: s.optional(SnapshotId) }),
   output: s.object({ surfaceId: s.string() }),

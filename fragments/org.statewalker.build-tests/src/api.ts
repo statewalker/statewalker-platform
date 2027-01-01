@@ -119,7 +119,7 @@ export const ListTests = command("list", {
 export const ShowTests = command("show", {
   title: "Tests",
   categories: ["Development"],
-  tags: ["tests"],
+  tags: ["tests", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

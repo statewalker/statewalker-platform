@@ -508,7 +508,7 @@ export const commands = () => [
           .open({ id: sitesView(user), type: SITES_TYPE, params: user ? { user } : {} }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 5, icon: "globe" } },
+    { menu: { menu: "view", order: 5, icon: "globe" } },
   ),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);

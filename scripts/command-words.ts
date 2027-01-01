@@ -58,6 +58,7 @@ export const CATEGORIES: Record<string, { about: string; subjects: Record<string
   Sharing: {
     about: "other people and other places",
     subjects: {
+      messages: "rooms and messages",
       members: "the people of the workspace",
       peers: "the peers that reach the runtime",
       peershare: "services shared with guests",
@@ -68,7 +69,6 @@ export const CATEGORIES: Record<string, { about: string; subjects: Record<string
     about: "what goes on",
     subjects: {
       jobs: "work in the background",
-      messages: "rooms and messages",
       processes: "processes, their runs and requests",
     },
   },
@@ -89,6 +89,12 @@ export const CATEGORY_OF = new Map(
     Object.keys(subjects).map((s) => [s, name] as const),
   ),
 );
+
+/** Words that only place a view, beside the six broad ones (`VIEW_TAGS` of core.sdk): a place may take
+ * them, and they say nothing of a category. */
+export const PLACING: Record<string, string> = {
+  about: "tells of the file in front",
+};
 
 /** Tags that tell the code something, and group nothing: any command may have them beside its own. */
 export const MARKS: Record<string, string> = {

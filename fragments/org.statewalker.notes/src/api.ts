@@ -231,7 +231,7 @@ export const ListMentions = command("mentions", {
 export const ShowLinks = command("show-links", {
   title: "Links",
   categories: ["Files"],
-  tags: ["links"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -300,7 +300,7 @@ export const ListTagged = command("tagged", {
 export const ShowTags = command("show-tags", {
   title: "Tags",
   categories: ["Files"],
-  tags: ["links"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -342,7 +342,7 @@ export const MapLinks = command("map", {
 export const ShowMap = command("show-map", {
   title: "Map of Links",
   categories: ["Files"],
-  tags: ["links"],
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),

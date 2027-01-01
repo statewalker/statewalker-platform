@@ -132,6 +132,6 @@ export const commands = () => [
     );
   }),
   command(ShowTests, async (ctx) => ({ surfaceId: await showTests(ctx, whose(ctx)) }), {
-    menu: { menu: "view", group: "development", order: 3, icon: "list-checks" },
+    menu: { menu: "view", order: 3, icon: "list-checks" },
   }),
 ];

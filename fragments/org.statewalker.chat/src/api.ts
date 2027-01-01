@@ -520,7 +520,7 @@ export const ShowAnswer = command("show-answer", {
 export const ShowSessions = command("sessions", {
   title: "Chats",
   categories: ["Assistant"],
-  tags: ["chats"],
+  tags: ["chats", "assistant"],
   access: "read",
   output: Surface,
 });
@@ -529,7 +529,7 @@ export const ShowSessions = command("sessions", {
 export const ShowReviews = command("reviews", {
   title: "Changes to Review",
   categories: ["Assistant"],
-  tags: ["chats"],
+  tags: ["chats", "activity"],
   access: "read",
   output: Surface,
   keywords: ["review", "accept", "discard", "agent", "waiting", "draft"],

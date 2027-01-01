@@ -633,7 +633,7 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "shield-check" } },
+    { menu: { menu: "view", order: 4, icon: "shield-check" } },
   ),
   command(
     ShowSessions,
@@ -644,6 +644,6 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 1, icon: "messages-square" } },
+    { menu: { menu: "view", order: 1, icon: "messages-square" } },
   ),
 ];

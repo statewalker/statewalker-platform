@@ -104,7 +104,7 @@ export const LeaveTeam = command("leave", {
 export const ShowTeam = command("show", {
   title: "Team",
   categories: ["Sharing"],
-  tags: ["members"],
+  tags: ["members", "sharing"],
   keywords: [
     "invite",
     "invite someone",

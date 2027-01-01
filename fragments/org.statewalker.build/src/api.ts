@@ -478,7 +478,7 @@ export const problemsView = (user: string) =>
 export const ShowProblems = command("show", {
   title: "Problems",
   categories: ["Development"],
-  tags: ["build"],
+  tags: ["build", "development"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

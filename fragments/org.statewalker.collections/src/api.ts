@@ -238,7 +238,7 @@ export const OwnFolder = command("own-folder", {
 export const ShowCollections = command("show", {
   title: "Collections",
   categories: ["Assistant"],
-  tags: ["collections"],
+  tags: ["collections", "assistant"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

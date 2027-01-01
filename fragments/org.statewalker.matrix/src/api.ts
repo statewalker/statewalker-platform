@@ -52,8 +52,8 @@ export function frameUrl(client: string, homeserver: string): string | undefined
 /** Opens the Matrix view. */
 export const ShowMatrix = command("show", {
   title: "Matrix",
-  categories: ["Activity"],
-  tags: ["messages"],
+  categories: ["Sharing"],
+  tags: ["messages", "sharing"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The Matrix view's id" }) }),
 });
