@@ -137,7 +137,7 @@ export interface OpenView {
 
 /** The buttons of the place in front, in its order: an open view's own; of one that is closed, its
  * menu entry's (`entryOf`); of those that open as tabs, one for all: it brings the last one shown to
- * the front, else opens each (`openAll`). Then the open views that no place names. */
+ * the front, else opens each (`openAll`). Then the open views that no place of the perspective names. */
 export function placeButtons(
   open: readonly OpenView[],
   entryOf: (command: string) => RailButton | undefined,
@@ -171,6 +171,6 @@ export function placeButtons(
         },
       ];
     }),
-    ...open.filter(({ by }) => !by).map((o) => o.button),
+    ...open.filter(({ by }) => !by || !appPlaces.names(by)).map((o) => o.button),
   ];
 }

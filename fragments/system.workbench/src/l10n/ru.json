@@ -52,6 +52,7 @@
   "page.layout.reset": "Сбросить расположение",
   "page.places.new": "{place}, есть новое",
   "page.places.arrived": "Новое в разделе «{place}»: {views}",
+  "page.places.others": "Другие виды",
   "page.places.go": "Показать",
   "page.views.arrived": "Новое во «Всех видах»: {views}",
   "page.views.new": "{view}, новое",

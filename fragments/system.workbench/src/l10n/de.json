@@ -52,6 +52,7 @@
   "page.layout.reset": "Anordnung zurücksetzen",
   "page.places.new": "{place}, mit etwas Neuem",
   "page.places.arrived": "Neu in {place}: {views}",
+  "page.places.others": "Weitere Ansichten",
   "page.places.go": "Zeigen",
   "page.views.arrived": "Neu unter Alle Ansichten: {views}",
   "page.views.new": "{view}, neu",

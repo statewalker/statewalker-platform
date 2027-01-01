@@ -213,6 +213,8 @@ export const views = () => [
       "menuBar",
       // the views the settings' groups show: drawn in the dialog, never as tabs
       "settingsViews",
+      // the fragments that run: with another list the page asks anew what its places are
+      "fragments",
     ],
     async load(object, ctx) {
       const { workspace } = ctx;
@@ -246,6 +248,7 @@ export const views = () => [
         activity: items.filter((m) => m.menu === ACTIVITYBAR),
         start: items.filter((m) => m.menu === STARTBAR),
       };
+      object.data.fragments = workspace.registry.fragments();
       const state = stateOf(ctx);
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;

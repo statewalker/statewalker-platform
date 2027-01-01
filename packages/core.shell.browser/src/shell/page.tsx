@@ -2667,11 +2667,15 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   startAppearance(described.branding ?? {}, BASE, RUNTIME);
   setFrame(described.frame, described.branding?.greeting);
   appPlaces.start(described, RUNTIME);
-  const ways = (now: DescribedPlaces) =>
-    [now, ...(now.perspectives ?? [])].flatMap(({ places = [] }) =>
-      places.flatMap((place) => appPlaces.commands(place)),
-    );
-  newViews.start([...new Set(ways(described))], RUNTIME);
+  const ways = (now: DescribedPlaces) => [
+    ...new Set(
+      [now, ...(now.perspectives ?? [])].flatMap(({ places = [] }) =>
+        places.flatMap((place) => appPlaces.commands(place)),
+      ),
+    ),
+  ];
+  newViews.start(ways(described), RUNTIME);
+  const startedWith = described.fragments?.join();
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -2751,15 +2755,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
       if (isRuntimeEvent(event)) attached.apply(event);
     });
     port.start?.();
-    if (!again) return;
-    attached.reset();
-    // what was installed or removed meanwhile changes the places
-    void (rt("describe") as Promise<Described>)
-      .then((now) => {
-        appPlaces.update(now);
-        newViews.update([...new Set(ways(now))]);
-      })
-      .catch(() => undefined);
+    if (again) attached.reset();
   });
   Object.assign((window as unknown as { pm: object }).pm, {
     workspace: attached.workspace,
@@ -2769,6 +2765,23 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   onMayWrite(client, () => location.reload());
   pageClient = client;
   pageSurfaces.open = () => client.surfaceIds();
+  // what is installed or removed changes the places
+  let fragmentsNow: string | undefined;
+  client.onChange((surfaceId) => {
+    if (surfaceId !== WORKBENCH) return;
+    const { fragments } = (client.model(WORKBENCH) ?? {}) as { fragments?: string[] };
+    const now = fragments?.join();
+    if (!now || now === fragmentsNow) return;
+    const first = fragmentsNow === undefined && now === startedWith;
+    fragmentsNow = now;
+    if (first) return;
+    void (rt("describe") as Promise<Described>)
+      .then((described) => {
+        appPlaces.update(described);
+        newViews.update(ways(described));
+      })
+      .catch(() => undefined);
+  });
   // a file's own Close button closes this page's tab of it
   const send = client.run.bind(client);
   const act: typeof send = (surfaceId, event) =>

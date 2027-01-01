@@ -51,6 +51,8 @@ it("the bar has a button for each view of the place, open or not, and one for it
     placeButtons(open, (command) => button(command), openAll, "en", recent);
   const closed = buttons([{ by: undefined, button: button("odd") }]);
   expect(closed.map((b) => b.title)).toEqual(["x/preview", "Scripts", "odd"]);
+  // one of another perspective, asked for in this place
+  expect(buttons([{ by: "x/git", button: button("git") }]).at(-1)?.id).toBe("git");
   closed[1]?.onClick();
   expect(openAll).toHaveBeenCalledWith(["x/scripts", "x/data"]);
 
@@ -72,27 +74,34 @@ it("the bar has a button for each view of the place, open or not, and one for it
 it("the View menu has a submenu for each place, one in it for its tabs; the rest stays", () => {
   const menu = {
     id: "view",
-    groups: [{ id: "appearance", title: "Appearance" }],
+    groups: [
+      { id: "share", title: "Sharing", takes: ["sharing"] },
+      { id: "appearance", title: "Appearance" },
+    ],
     items: [
+      { command: "x/team", title: "Team", group: "share" },
       { command: "x/data", title: "Data" },
       { command: "x/explorer", title: "Explorer" },
       { command: "x/theme", title: "Theme", group: "appearance" },
     ],
   };
-  const { groups, items } = menuOfPlaces(menu, PLACES, "fr");
+  const { groups, items } = menuOfPlaces(menu, PLACES, "fr", "Autres");
   expect(groups).toEqual([
     { id: "places" },
     { id: "places.files", title: "Fichiers", icon: "files", submenu: true },
     { id: "places.build", title: "Build", icon: "hammer", submenu: true },
     { id: "places.build.1", title: "Scripts", icon: "braces", submenu: true },
-    { id: "appearance", title: "Appearance" },
+    { id: "places.others", title: "Autres", icon: "blocks", submenu: true },
+    { id: "places.others.share", title: "Sharing" },
+    ...menu.groups,
   ]);
   expect(items.map((i: { group?: string }) => i.group)).toEqual([
+    "places.others.share",
     "places.build.1",
     "places.files",
     "appearance",
   ]);
-  expect(menuOfPlaces(menu, [], "fr")).toBe(menu);
+  expect(menuOfPlaces(menu, [], "fr", "Autres")).toBe(menu);
 });
 
 it("a title is in the page's language, else in English; a side has the size it was left with", () => {

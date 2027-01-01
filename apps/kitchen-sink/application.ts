@@ -21,12 +21,7 @@ import { ID as DEVELOPMENT } from "@statewalker/fragment.development/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
-import {
-  ID as FSM_PROCESS,
-  ShowDebugger,
-  ShowProcesses,
-  ShowRuns,
-} from "@statewalker/fragment.fsm-process/api";
+import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as HOUSEHOLD } from "@statewalker/fragment.household/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
@@ -34,13 +29,7 @@ import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MATRIX, ShowMatrix } from "@statewalker/fragment.matrix/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
-import {
-  ID as NOTES,
-  ShowLinks,
-  ShowMap,
-  ShowNotes,
-  ShowTags,
-} from "@statewalker/fragment.notes/api";
+import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as NOTES_EXPORT } from "@statewalker/fragment.notes-export/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
@@ -50,12 +39,7 @@ import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as REPORTS, ShowReports } from "@statewalker/fragment.reports/api";
 import { ID as RESEARCH } from "@statewalker/fragment.research/api";
-import {
-  ID as SCRIPTS,
-  ShowAccess,
-  ShowData,
-  ShowScripts,
-} from "@statewalker/fragment.scripts/api";
+import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH, ShowSearch } from "@statewalker/fragment.search/api";
 import { ShowSites, ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as SQL_PAGES } from "@statewalker/fragment.sql-pages/api";
@@ -67,12 +51,7 @@ import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ShowWorker, ID as WORKERS } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
-import {
-  ID as EXPLORER,
-  EXPLORER_TYPE,
-  Properties,
-  ShowExplorer,
-} from "@statewalker/system.explorer/api";
+import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as FRAGMENTS } from "@statewalker/system.fragments/api";
 import { ID as HELP } from "@statewalker/system.help/api";
@@ -81,7 +60,7 @@ import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as MEMBERS, ShowTeam } from "@statewalker/system.members/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as S3 } from "@statewalker/system.s3/api";
-import { ShowOutline, ID as WORKBENCH } from "@statewalker/system.workbench/api";
+import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
 export const kitchenSinkApp: Application = {
   id: "org.statewalker.app.kitchen-sink",

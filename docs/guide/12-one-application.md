@@ -1,5 +1,5 @@
 ---
-description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into."
+description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into, and the perspectives a person chooses between."
 ---
 
 # One application
@@ -143,9 +143,7 @@ From `apps/kitchen-sink/application.ts`:
 
 ```ts
     {
-      id: "ask",
-      title: { en: "Ask", fr: "Demander", de: "Fragen", ru: "Спросить" },
-      icon: "message-circle",
+      ...STANDARD_PLACES.assistant,
       views: [ShowSessions.id, ShowCollections.id, ShowWiki.id, ShowReports.id, ShowSites.id],
     },
 ```
@@ -155,8 +153,55 @@ and in Build. Give `tabs` to views that are read one after another, such as a sc
 and who may run it: they share one button, and open as tabs. A view that no place names is still found
 under All Views, and opens in the place in front.
 
-A fragment has nothing to do for it, and knows no place: the same view stands in the places of one
-application and without any in another.
+A fragment names no place. It says what its view is for, by the `tags` of the command that opens it, and
+a place takes the tags it is about (`takes`). So a view installed later finds its place, and its group in
+the View menu, without the application knowing it. One of the tags is broad: `files`, `notes`,
+`assistant`, `development`, `sharing` or `activity`. The others name the subject.
+
+From `fragments/org.statewalker.todos/src/api.ts`:
+
+```ts
+export const ShowTodos = command("show", {
+  title: "Todos",
+  tags: ["todos", "notes"],
+  access: "read",
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
+});
+```
+
+The views a place names come first, then those it takes. When two places take tags of one view, the one
+that takes its first tag has it. A view that arrives while the page is open is marked as new, and a
+notification offers to show it.
+
+## A person chooses a perspective
+
+**Status: today.** An application with every fragment is right for nobody in particular. A
+**perspective** is a choice of places for one kind of use: a household, research, development. It shows
+fewer views, in the order that fits, and hides the others without removing them. The files, the
+project, the settings and the rights stay the same in each.
+
+A perspective comes with an installed application, which is a fragment without any code of its own. The
+workspace's own places are the first one. With two or more, the page has a button that shows which one
+is chosen. Each person chooses for themselves, the choice follows them to their other devices, and each
+perspective keeps its own arrangement until **Reset Layout**. Nothing switches by itself: opening a view
+of another perspective opens it here.
+
+From `fragments/org.statewalker.household/src/index.ts`:
+
+```ts
+      {
+        ...STANDARD_PLACES.notes,
+        views: [
+          { command: "org.statewalker.notes/show", place: { zone: "side" } },
+          { command: "org.statewalker.todos/show", place: { zone: "side" } },
+          VIEW_GROUPS.aboutFile,
+        ],
+      },
+```
+
+`STANDARD_PLACES` holds the names and icons of the usual places with the tags they take, and
+`VIEW_GROUPS` the views that are read as tabs, so that the same place looks the same in every
+perspective.
 
 ## The checks
 
@@ -168,7 +213,7 @@ new offender. What broke a rule when the rule was written is listed in
 | --- | --- |
 | what is removed comes back | a command that removes offers Undo or asks, in `tests/declaration-rules.test.ts` |
 | one place, one icon | an icon of the View menu names one thing, and is one that the page draws |
-| places | a place names commands that there are |
+| places | a place names commands that there are, and a command that opens a view has one broad tag |
 | one command, one name | a command has one name, its own title and in every menu; `tests/dialog-buttons.test.ts` reads the dialogs |
 | names a person can read | a menu item is in Title Case; a setting says what it does; the help explains each view |
 
@@ -194,5 +239,8 @@ of a chat, a todo or a file. Open a file of another project and watch the views 
 | `offerUndo(ctx, said, command, args)` | the notification with Undo | `@statewalker/system.workbench/undo` | today |
 | `Findable` | what a fragment keeps, for the search and the list of commands | `@statewalker/system.workbench/api` | today |
 | `FindThings` | the command that asks every `Findable` | `@statewalker/system.workbench/api` | today |
-| `Application.places` | the places of an application | `@statewalker/core.sdk` | today |
+| `Application.places` | the places of an application, with `takes`, the tags of the views it gets | `@statewalker/core.sdk` | today |
+| `application.places` of a fragment | a perspective, brought by an installed application | `@statewalker/core.sdk` | today |
+| `VIEW_TAGS`, `STANDARD_PLACES`, `VIEW_GROUPS` | the broad tags, the usual places, the views read as tabs | `@statewalker/core.sdk` | today |
+| `ChoosePerspective` | the command that chooses a perspective for the caller | `@statewalker/system.workbench/api` | today |
 | `FileAction.group` | the group of an action on a file | `@statewalker/system.files/api` | today |

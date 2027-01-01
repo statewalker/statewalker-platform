@@ -52,6 +52,7 @@
   "page.layout.reset": "Réinitialiser la disposition",
   "page.places.new": "{place}, avec du nouveau",
   "page.places.arrived": "Nouveau dans {place} : {views}",
+  "page.places.others": "Autres vues",
   "page.places.go": "Afficher",
   "page.views.arrived": "Nouveau dans Toutes les vues : {views}",
   "page.views.new": "{view}, nouveau",

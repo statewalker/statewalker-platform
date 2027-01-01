@@ -15,7 +15,7 @@ export default defineFragment({
       ru: "Разработка",
       ar: "التطوير",
     },
-    icon: "hammer",
+    icon: "code",
     places: [
       {
         ...STANDARD_PLACES.development,

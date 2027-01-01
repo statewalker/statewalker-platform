@@ -133,7 +133,7 @@ const Chosen = ({ button }: { button: RailButton }) => (
     aria-label={button.says}
     aria-haspopup="dialog"
     className={cn(
-      "mx-1 flex w-15 shrink-0 flex-col items-center gap-0.5 rounded-row border px-0.5 py-1.5 outline-none",
+      "flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-row border py-1.5 outline-none",
       "hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
     )}
     onClick={button.onClick}
@@ -142,7 +142,7 @@ const Chosen = ({ button }: { button: RailButton }) => (
       <Icon name={button.icon} plain className="size-[18px]" />
       <Icon name="chevron-down" plain className="size-2.5 text-muted-foreground" />
     </span>
-    <span className="w-full truncate text-center text-[11px] leading-3.5" dir="auto">
+    <span className="w-full truncate text-center text-[10px] tracking-tight leading-3.5" dir="auto">
       {button.title}
     </span>
   </button>

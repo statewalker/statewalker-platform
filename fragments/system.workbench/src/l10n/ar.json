@@ -53,6 +53,7 @@
   "page.layout.reset": "إعادة ضبط التخطيط",
   "page.places.new": "{place}، فيه جديد",
   "page.places.arrived": "جديد في {place}: {views}",
+  "page.places.others": "عروض أخرى",
   "page.places.go": "عرض",
   "page.views.arrived": "جديد في كل العروض: {views}",
   "page.views.new": "{view}، جديد",

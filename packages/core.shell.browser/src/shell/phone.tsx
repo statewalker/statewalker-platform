@@ -109,7 +109,12 @@ export const PhoneBar = ({
   >
     {perspective ? <Named action={perspective} /> : null}
     {places ? (
-      <ul aria-label={places.label} className="flex flex-[6] items-center">
+      <ul
+        aria-label={places.label}
+        className="flex items-center"
+        // as wide each as the button before them
+        style={{ flex: Math.max(places.actions.length, 1) }}
+      >
         {places.actions.map((action) => (
           <li key={action.id} className="flex min-w-0 flex-1">
             <Named action={action} place />

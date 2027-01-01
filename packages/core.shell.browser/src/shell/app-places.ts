@@ -259,7 +259,7 @@ export class AppPlaces {
     const homes = Object.fromEntries([
       ...entriesOf(this.#kept.homes).filter(([id]) => open.includes(id) && !told.has(id)),
       ...views
-        .filter(({ by }) => !by || !this.#names(by))
+        .filter(({ by }) => !by || !this.names(by))
         .map(({ id, by }) => [id, this.#homeOf(id, by)]),
     ]) as Record<string, string>;
     if (JSON.stringify(homes) === JSON.stringify(this.#kept.homes)) return;
@@ -267,7 +267,8 @@ export class AppPlaces {
     this.#save();
   }
 
-  #names = (by: string) => this.#list.some((p) => this.commands(p).includes(by));
+  /** Whether a place names the command that opens a view. */
+  names = (by: string) => this.#list.some((p) => this.commands(p).includes(by));
 
   /** Brings a place to the front. */
   enter(id: string): void {
@@ -336,12 +337,13 @@ interface Entry {
 }
 
 /** The View menu with a submenu for each place, its views in their order, and one in it for those
- * that open as tabs; each view once, in the first place that names it. What no place names stays in
- * its own group. */
+ * that open as tabs; each view once, in the first place that names it. The views that no place names
+ * are in one more, `others`, under their groups' names; any other entry stays in its own group. */
 export function menuOfPlaces<M extends { items: readonly Entry[]; groups?: unknown }>(
   menu: M,
   places: readonly ApplicationPlace[],
   locale: string,
+  others: string,
 ): M {
   if (!places.length) return menu;
   const at = new Map<string, { group: string; order: number }>();
@@ -364,9 +366,19 @@ export function menuOfPlaces<M extends { items: readonly Entry[]; groups?: unkno
       });
     });
   }
+  const own = (menu.groups ?? []) as (MenuGroupModel & { takes?: readonly string[] })[];
+  const ofViews = own.filter((g) => g.takes?.length);
+  groups.push({ id: "places.others", title: others, icon: "blocks", submenu: true });
+  for (const { id, title } of ofViews)
+    groups.push({ id: `places.others.${id}`, ...(title ? { title } : {}) });
+  const elsewhere = (group: string | undefined) =>
+    ofViews.some((g) => g.id === group) ? { group: `places.others.${group}` } : {};
   return {
     ...menu,
-    groups: [...groups, ...((menu.groups ?? []) as MenuGroupModel[])],
-    items: menu.items.map((item) => ({ ...item, ...at.get(item.command) })),
+    groups: [...groups, ...own],
+    items: menu.items.map((item) => ({
+      ...item,
+      ...(at.get(item.command) ?? elsewhere(item.group)),
+    })),
   };
 }

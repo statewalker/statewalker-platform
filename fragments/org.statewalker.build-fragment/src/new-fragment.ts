@@ -67,6 +67,8 @@ export const SetDone = command("set-done", {
 });
 export const ShowList = command("show", {
   title: ${JSON.stringify(name)},
+  // what it is for: its place in the page, and its group in the View menu
+  tags: ["development", "list"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),
@@ -142,7 +144,7 @@ export default defineFragment({
       return {};
     }),
     command(ShowList, async (ctx) => ({ surfaceId: await ctx.get(Views).open(ListView) }), {
-      menu: { menu: "view", order: 50, icon: "list-todo" },
+      menu: { menu: "view", icon: "list-todo" },
     }),
     viewType({
       type: ListView.type,
