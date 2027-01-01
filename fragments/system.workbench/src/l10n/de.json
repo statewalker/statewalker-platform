@@ -162,6 +162,8 @@
   "page.settings.overridden": "Auch für alle hier gesetzt: das gilt",
   "page.settings.alsoUser": "Sie haben auch einen eigenen Wert, den dieser hier ersetzt",
   "page.settings.ownOnly": "Ihre eigenen Einstellungen",
+  "page.settings.byYou": "Sie legen dies für alle hier fest",
+  "page.settings.byOwner": "Der Besitzer legt dies für alle hier fest",
   "page.settings.reset": "{title} zurücksetzen",
   "page.settings.resetIn": "Zurücksetzen ({scope})",
   "menus.view.system.workbench/set-language": "Anzeigesprache…",

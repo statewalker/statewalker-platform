@@ -152,6 +152,8 @@
   "page.settings.close": "إغلاق",
   "page.settings.scope": "النطاق",
   "page.settings.ownOnly": "إعداداتك الخاصة",
+  "page.settings.byYou": "أنت تضبط هذا لكل من هنا",
+  "page.settings.byOwner": "المالك يضبط هذا لكل من هنا",
   "page.settings.scope.user.hint": "لك وحدك، في كل مساحات عملك.",
   "page.settings.scope.workspace.hint": "لكل من يعمل في مساحة العمل هذه.",
   "page.settings.scope.user": "لي",

@@ -877,6 +877,9 @@ export interface SettingsGroup {
   section?: "options" | "features";
   /** Lower first; then by title. */
   order?: number;
+  /** Its settings are kept as the owner's own (`scope: "user"`) and count for everyone here, as the
+   * agents' model does: the dialog says so, and not that they are one's own. */
+  everyone?: boolean;
   /** A view object the settings dialog shows in this group, below its settings (a table of
    * mounts, say): opened when the dialog loads, drawn as its surface. */
   view?: { id: string; type: string };

@@ -8,7 +8,7 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 import { FileActionsFor, FilesInfo } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
-import { NewSite, SiteStatus, WriteSite } from "../src/api.js";
+import { NewSite, ShowSites, SiteStatus, WriteSite } from "../src/api.js";
 import { Sites } from "../src/sites.js";
 import { type Json, ROOT, SITE, setup } from "./app.js";
 import { model, reset } from "./model.js";
@@ -168,4 +168,20 @@ test("a person is asked for the name and the sources, then whether to write", as
     unread: [],
   });
   expect(await a.read("Works/budget.md")).toBeUndefined();
+}, 60_000);
+
+test("the view says that no model answers, and so does New Website, each with its button (#1113)", async () => {
+  const a = await setup("");
+  await a.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await a.app.connect());
+  const { surfaceId } = await a.run(ShowSites);
+  const view = () => tab.model(surfaceId) as Json;
+  await tab.until(() => view()?.make?.length);
+  expect(view().missing).toEqual([]);
+  model.ready = false;
+  const again = await a.run(ShowSites);
+  await tab.act(again.surfaceId, "new", {});
+  const notes = () => (tab.model(dialogsView("alice")) as Json)?.notifications ?? [];
+  await tab.until(() => notes().length);
+  expect(notes()[0]).toMatchObject({ message: "None is chosen", actions: [{ label: "Choose" }] });
 }, 60_000);

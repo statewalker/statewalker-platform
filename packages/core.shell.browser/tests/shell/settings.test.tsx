@@ -24,6 +24,7 @@ const MODEL = {
     { id: "files.tree", title: "Tree", parent: "files", icon: "folder-tree" },
     { id: "git", title: "Git" },
     { id: "model", title: "Model", icon: "bot" },
+    { id: "agents-model", title: "Everyone's model", icon: "bot", everyone: true },
     { id: "policy", title: "Agents", icon: "bot" },
     { id: "policy.git", title: "Git", parent: "policy" },
     { id: "policy.shell", title: "Shell", parent: "policy" },
@@ -42,6 +43,7 @@ const MODEL = {
       scope: "user",
       workspace: "theirs",
     }),
+    setting("o/model", "agents-model", "The model", { type: "string", scope: "user" }),
     setting("a/git", "policy.git", "Commit"),
     setting("a/shell", "policy.shell", "Run"),
   ],
@@ -73,6 +75,7 @@ it("lists the groups with something to show, each with an icon, in two parts", (
     ["Tree", "folder-tree"],
     ["Git", "settings"],
     ["Model", "bot"],
+    ["Everyone's model", "bot"],
     // one page for all that agents may do: its groups have no icon of their own
     ["Agents", "bot"],
     ["S3 Storages…", "app-window"],
@@ -183,4 +186,11 @@ it("finds a page of its own by its words, and opens it", () => {
   fireEvent.keyDown(search, { key: "Enter" });
   expect(JSON.stringify(act.mock.calls)).toContain("fragments/show");
   MODEL.pages.pop();
+});
+
+it("what the owner sets for everyone is not called one's own (#1113)", () => {
+  const { list } = dialog();
+  fireEvent.click(within(list).getByRole("button", { name: "Everyone's model" }));
+  expect(screen.queryByText("Your own settings")).toBeNull();
+  expect(screen.getByText("The owner sets this for everyone here")).toBeTruthy();
 });

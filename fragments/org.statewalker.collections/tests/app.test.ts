@@ -149,10 +149,18 @@ test("files are added from their menu to a collection, or to a new one", async (
   expect(add).toMatchObject({ title: "Add to Collection…", args: { uris: [plan] } });
   const first = c.addTo({ uris: [plan] });
   await tab.until(() => dialog());
+  expect(dialog().message).toBe("plan.md");
   await answer({ title: " " });
   await tab.until(() => dialog()?.problem);
   await answer({ title: "My Papers" });
   expect(await first).toEqual({ collection: PAPERS });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notes = () => ((tab.model(dialogsView("alice")) as any)?.notifications ?? []) as any[];
+  await tab.until(() => notes().length);
+  expect(notes()[0]).toMatchObject({
+    message: "Added to the collection “My Papers”: plan.md",
+    actions: [{ label: "Open", args: { uri: PAPERS } }],
+  });
   const second = c.addTo({ uris: [`${N}/papers`] });
   await tab.until(() => dialog()?.inputs.length === 2);
   await answer({ collection: PAPERS, title: "" });

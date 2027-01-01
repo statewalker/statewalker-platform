@@ -3,8 +3,8 @@
 // plants), and calls a sentence supported when each of its words stands in the texts beside it.
 // Every request is kept, so a test counts them.
 
-import { defineFragment, provide } from "@statewalker/core.sdk";
-import { ID, Model, type ModelStep } from "@statewalker/system.agents/api";
+import { command, defineFragment, provide } from "@statewalker/core.sdk";
+import { GetMissingModel, ID, Model, type ModelStep } from "@statewalker/system.agents/api";
 
 interface Planted {
   text: string;
@@ -227,6 +227,11 @@ export function answer(tool: string, user: string): object {
 export default defineFragment({
   id: ID,
   contributes: [
+    command(GetMissingModel, async () =>
+      model.ready
+        ? {}
+        : { missing: { why: "None is chosen", actions: [{ label: "Choose", command: "x/y" }] } },
+    ),
     provide(Model, {
       level: "workspace",
       create: () => ({
