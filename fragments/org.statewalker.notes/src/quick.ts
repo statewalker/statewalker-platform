@@ -79,6 +79,11 @@ const inFolder = ({ path }: Folder, name: string) => `${path ? `/${path}` : ""}/
 const uriIn = (folder: Folder, name: string) =>
   folder.mount.resource(inFolder(folder, name).slice(1)).uri;
 
+/** Tells that `files` changed `path`; a caller's own told it already. */
+const changed = ({ mount, files: runtimes }: Folder, files: FilesApi, path: string) => {
+  if (files === runtimes) mount.resource(path.slice(1)).changed();
+};
+
 interface Entry {
   name: string;
   changed: number;
@@ -145,7 +150,7 @@ async function writeNote(
       continue;
     }
     await writeText(files, path, `${text}\n`);
-    folder.mount.resource(path.slice(1)).changed();
+    changed(folder, files, path);
     return name;
   }
 }
@@ -247,7 +252,7 @@ export function quickNotes(
       const path = inFolder(from, found.entry.name);
       const text = ((await tryReadText(from.own, path)) ?? "").trim();
       await from.own.remove(path);
-      from.mount.resource(path.slice(1)).changed();
+      changed(from, from.own, path);
       await f.server.gone(id);
       return { id, text, at };
     },
@@ -264,14 +269,14 @@ export function quickNotes(
           !(await daily.files.exists(inFolder(daily, own)))
         ) {
           await writeText(daily.own, inFolder(daily, own), `${text}\n`);
-          daily.mount.resource(inFolder(daily, own).slice(1)).changed();
+          changed(daily, daily.own, inFolder(daily, own));
           return { id, text, at };
         }
         const path = inFolder(to, own);
         const free = isNote(own) && uriIn(to, own) === id && !(await to.files.exists(path));
         if (!free) return noted(to, await writeNote(to, to.own, text), text, at);
         await writeText(to.own, path, `${text}\n`);
-        to.mount.resource(path.slice(1)).changed();
+        changed(to, to.own, path);
         return noted(to, own, text, at);
       });
     },
