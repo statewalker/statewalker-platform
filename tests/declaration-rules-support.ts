@@ -61,6 +61,7 @@ interface DeclaredCommand {
   description?: string;
   expose?: readonly string[];
   tags?: readonly string[];
+  errors?: Record<string, unknown>;
   output?: { properties?: Record<string, unknown> };
   run?: unknown;
 }
@@ -168,6 +169,14 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
         const removes = REMOVES.test(id.slice(id.indexOf("/") + 1));
         return removes && !/\b(ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE);
       })
+      .map((c) => c.value.id),
+
+  // An agent may call with no page open: the command says so, and how to go on.
+  "a command that agents may run and that asks says when nobody is there to ask": (d) =>
+    d.commands
+      .filter(({ value: { expose } }) => expose?.some((e) => e === "agent" || e === "mcp"))
+      .filter(({ value: { run } }) => /\bconfirmed\)?\(/.test(String(run)))
+      .filter(({ value: { errors } }) => !errors?.["nobody-to-ask"])
       .map((c) => c.value.id),
 
   // (an item with arguments of its own does a part of what its command does)

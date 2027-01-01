@@ -235,5 +235,6 @@
   "settings.files-branch.description": "La branche du dossier d'un dépôt, et où elle en est par rapport au dépôt distant",
   "delete.title": "Supprimer la branche {name} ?",
   "delete.message": "Les commits que d’autres branches ont aussi restent.",
-  "delete.ok": "Supprimer la branche"
+  "delete.ok": "Supprimer la branche",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }

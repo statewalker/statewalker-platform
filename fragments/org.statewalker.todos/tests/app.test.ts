@@ -136,6 +136,22 @@ test("Clear is there while there is something to clear, and its notice puts all 
   app.sleep();
 });
 
+test("a todo that comes while the question stands goes with the others, and comes back with them", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  await app.run(AddTodo, { text: "milk" });
+  const clearing = app.run(ClearTodos, {});
+  await tab.until(() => tab.model(dialogsView("alice"))?.dialog);
+  await app.run(AddTodo, { text: "bread" });
+  await answer(tab, "alice", "Clear all todos?");
+  expect(await clearing).toEqual({ items: [] });
+  const notes = () => tab.model(dialogsView("alice"))?.notifications ?? [];
+  await tab.until(() => notes().length === 1);
+  expect(notes()[0].actions[0].args).toEqual({ items: ["milk", "bread"], done: [] });
+  app.sleep();
+});
+
 test("Clear Finished leaves what is still to do; Undo puts the finished back", async () => {
   const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
   const tab = new Subscriber("tab", await app.connect());

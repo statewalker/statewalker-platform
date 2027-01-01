@@ -598,8 +598,22 @@ export const RemoveSchedule = command("remove-schedule", {
       }),
     ),
   },
-  output: s.object({}),
-  errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
+  output: s.union([
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+    s.object({}),
+  ]),
+  errors: {
+    "not-found": notFound,
+    "no-schedule": noSchedule,
+    "bad-manifest": badManifest,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 
 /** Says in the project's manifest which script answers its requests: its page, which members open in

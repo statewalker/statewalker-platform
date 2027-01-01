@@ -251,5 +251,4 @@ export const CONFIRM = {
   "abort.message":
     "The files go back to what they were before the merge. What you did to resolve the conflicts is lost.",
   "abort.ok": "Abort merge",
-  "dialog.cancel": "Cancel",
 };

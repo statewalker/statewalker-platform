@@ -226,5 +226,6 @@
   "schedule.remove.message": "Le script reste, et ne s’exécute plus qu’à la main.",
   "schedule.remove.yes": "Retirer la planification",
   "variable.remove.title": "Retirer la variable {name} ?",
-  "variable.remove.yes": "Retirer la variable"
+  "variable.remove.yes": "Retirer la variable",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }
