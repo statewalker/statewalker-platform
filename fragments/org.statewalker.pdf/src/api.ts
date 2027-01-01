@@ -22,16 +22,36 @@ export interface Area {
   width: number;
   height: number;
 }
-/** What another fragment does with areas that a person marks on the pages of a PDF: the viewer has a
- * button for it when one provides it on the workspace. */
-export interface AreaToolApi {
-  /** The button's text, and that of what is then done with the areas. */
-  labels(): Promise<{ mark: string; run: string }>;
-  /** The id of the command that does it: given the PDF as `file`, and the `areas`. It is run as the
-   * person who marked them, with `choose`, so that it asks what else it has to know. */
-  command: string;
+/** A line drawn by hand on a page as it is shown: the x and y of its points, one after another, in
+ * points from the page's upper left corner. */
+export interface Line {
+  page: number;
+  points: number[];
 }
-export const AreaTool = adapter<AreaToolApi>("area-tool");
+/** What another fragment does with what a person draws on the pages of a PDF: the viewer has a
+ * button for each tool when a fragment provides them on the workspace. */
+export interface PageToolsApi {
+  tools(): Promise<PageTool[]>;
+}
+export interface PageTool {
+  /** What is drawn with it: boxes around parts of pages, or lines by hand. */
+  draws: "boxes" | "lines";
+  /** The button's text. */
+  label: string;
+  /** What can be done with what was drawn. */
+  runs: PageRun[];
+}
+export interface PageRun {
+  /** The text of its button. */
+  label: string;
+  /** The id of the command that does it: given the PDF as `file`, and the boxes as `areas` or the
+   * lines as `strokes`. It is run as the person who drew them, with `choose`, so that it asks what
+   * else it has to know. */
+  command: string;
+  /** It takes a single box. */
+  one?: boolean;
+}
+export const PageTools = adapter<PageToolsApi>("page-tools");
 
 /** A PDF's text, or why there is none. */
 export type PdfText = PdfPages | { reason: UnreadableReason };

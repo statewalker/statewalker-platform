@@ -40,7 +40,60 @@ export type Task =
       areas: Area[];
       matches?: number[];
       look?: boolean;
+    }
+  /** Says which fields a form has. */
+  | { do: "fields" }
+  /** Writes answers by the names of their fields; `fixed`: they become a part of the pages. */
+  | { do: "fill"; answers: Record<string, Answer>; fixed: boolean }
+  /** Puts a picture, the second file, in `area`, or so many points wide in a corner of `page` (the
+   * last when absent); or `strokes` drawn by hand. */
+  | {
+      do: "stamp";
+      area?: Area;
+      page?: number;
+      corner: Corner;
+      width: number;
+      strokes?: Stroke[];
     };
+/** What is given for a field: a text, one of its options, several, or whether it is checked. */
+export type Answer = string | boolean | string[];
+/** A field of a form. */
+export interface Field {
+  name: string;
+  /** What a person is told it is. */
+  label?: string;
+  type: "text" | "check" | "choice" | "choices";
+  value: Answer;
+  options?: string[];
+  /** Something else than one of the options may be given. */
+  other?: boolean;
+  /** A text of several lines. */
+  lines?: boolean;
+  /** So many letters at most. */
+  most?: number;
+  required?: boolean;
+  /** It can't be changed. */
+  fixed?: boolean;
+  page?: number;
+}
+export const CORNERS = [
+  "bottom-right",
+  "bottom",
+  "bottom-left",
+  "right",
+  "middle",
+  "left",
+  "top-right",
+  "top",
+  "top-left",
+] as const;
+export type Corner = (typeof CORNERS)[number];
+/** A line drawn by hand on a page as it is shown: x and y of each point, one after the other, in
+ * points from its upper left corner. */
+export interface Stroke {
+  page: number;
+  points: number[];
+}
 /** A part of a page as it is shown, in points from its upper left corner. */
 export interface Area {
   page: number;
@@ -98,6 +151,12 @@ export type Reason =
   /** A word, or what stood in an area, would still be in the file. */
   | "still-there"
   | "nothing-found"
+  | "no-fields"
+  | "no-field"
+  | "read-only-field"
+  | "bad-answer"
+  /** No font here has all the letters. */
+  | "no-letters"
   /** Its storage, or the host, gave up. */
   | "busy"
   | "not-on-this-host";
@@ -116,6 +175,9 @@ export interface Piece {
   count: number;
   last: boolean;
   report?: Report;
+  fields?: Field[];
+  /** It had a digital signature, which a changed copy can't have. */
+  signed?: boolean;
 }
 export type Head = { refused: Refusal } | { count: number } | Piece;
 

@@ -758,6 +758,8 @@ export function useToasts(
       },
       withdrawn,
     );
+    // what is over, such as "Working on it…", is not left beside what came of it
+    for (const key of withdrawn ?? []) if (seen.current.delete(key)) toast.dismiss(key);
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));

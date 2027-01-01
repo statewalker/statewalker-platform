@@ -3,13 +3,14 @@
 // holds nothing but the bytes of the files.
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { AreaTool } from "@statewalker/fragment.pdf/api";
+import { PageTools } from "@statewalker/fragment.pdf/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
-import { ID, RedactPdf } from "./api.js";
+import { ID, RedactPdf, SignPdf } from "./api.js";
 import { fileActions } from "./file-actions.js";
 import { answer } from "./files.js";
+import { formCommands } from "./form-commands.js";
 import { toolsHelp } from "./help.js";
 import { lockCommands } from "./lock-commands.js";
 import { pageCommands } from "./page-commands.js";
@@ -29,19 +30,25 @@ export default defineFragment({
     ...pageCommands(),
     ...pictureCommands(),
     ...redactCommands(),
+    ...formCommands(),
     ...lockCommands(),
     fileActions(),
-    // boxes drawn in the PDF viewer
-    provide(AreaTool, {
+    // what is drawn on the pages in the PDF viewer
+    provide(PageTools, {
       level: "workspace",
       create: (workspace) => ({
-        command: RedactPdf.id,
-        async labels() {
+        async tools() {
           const t = await workspace.require(L10n).translator(ID);
-          return {
-            mark: t("redact.mark", "Mark areas to black out"),
-            run: t("action.redact", "Black Out…"),
-          };
+          const sign = { label: t("action.sign", "Place a Signature…"), command: SignPdf.id };
+          const redact = { label: t("action.redact", "Black Out…"), command: RedactPdf.id };
+          return [
+            {
+              draws: "boxes",
+              label: t("draw.boxes", "Mark areas"),
+              runs: [redact, { ...sign, one: true }],
+            },
+            { draws: "lines", label: t("draw.lines", "Sign by hand"), runs: [sign] },
+          ];
         },
       }),
     }),

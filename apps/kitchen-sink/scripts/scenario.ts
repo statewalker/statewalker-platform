@@ -108,6 +108,21 @@ export async function kitchenSinkSteps({
     [black.found > 0, black.pages, /stove/i.test(rest.markdown)],
     [true, half.pages, false],
   );
+  const order = `${NOTES}/documents/sweep-order.pdf`;
+  const { fields } = await run("org.statewalker.pdf-tools/read-form", { file: order });
+  same("the fields of a form", fields.length, 7);
+  const filled = await run("org.statewalker.pdf-tools/fill-form", {
+    file: order,
+    answers: { name: "Ольга Hill", service: "Sweep the chimney", report: true },
+    fixed: true,
+  });
+  const sent = await run("org.statewalker.pdf-tools/sign", {
+    file: filled.uri,
+    picture: `${NOTES}/documents/cabin.png`,
+    areas: [{ page: 1, left: 330, top: 530, width: 200, height: 55 }],
+  });
+  const letter = await run("system.files/read-document", { uri: sent.uri });
+  same("a form filled in and signed is read", /Ольга Hill/.test(letter.markdown), true);
   // a dialog asks for a password, and no command takes one
   const tab = new Subscriber("tab", await connect(RT));
   const asked = async (command: string, file: string, values: object) => {

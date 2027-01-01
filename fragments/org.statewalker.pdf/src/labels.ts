@@ -32,6 +32,8 @@ export const LABELS = {
   "viewer.open": "Open",
   "viewer.clearAreas": "Clear",
   "viewer.areasHint": "Draw boxes on the pages. Click one to remove it.",
+  "viewer.linesHint": "Draw on the page",
+  "viewer.undoLine": "Remove the last line",
 } as const;
 
 export type LabelKey = keyof typeof LABELS;

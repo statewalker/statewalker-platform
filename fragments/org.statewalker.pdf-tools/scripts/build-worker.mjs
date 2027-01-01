@@ -21,6 +21,12 @@ const write = (name, code) => {
 };
 const constant = (name, value) => `export const ${name} = ${JSON.stringify(value)};\n`;
 
+// a part of the first Worker: it has no files of its own
+write(
+  "font.js",
+  constant("font", readFileSync(join(root, "assets/Roboto-Regular.ttf")).toString("base64")),
+);
+
 for (const name of ["worker", "drawer"]) {
   const build = await rolldown({
     input: join(root, `src/${name}.ts`),

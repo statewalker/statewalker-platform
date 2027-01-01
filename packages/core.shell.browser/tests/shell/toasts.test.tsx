@@ -75,3 +75,39 @@ it("draws a member's own notifications (their dialogs view, #415) through the wo
     }),
   );
 });
+
+it("takes away the toast of what is over, and leaves the others", async () => {
+  const note = (id: string, message: string) => ({ id, at: 5, level: "info", message });
+  const working = note("note-1", "Working on the PDF…");
+  const made = note("note-2", "signed.pdf is made");
+  // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+  let model: any = { dialog: null, notifications: [] };
+  const listeners = new Set<(id: string) => void>();
+  const client = {
+    model: () => model,
+    run: vi.fn(async () => ({ ok: true })),
+    onChange: (l: (id: string) => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  } as never;
+  render(
+    <>
+      <Toasts notes={[]} run={vi.fn()} dismiss={vi.fn()} />
+      <WorkbenchDialog
+        {...({ client, surfaceId: "workbench-dialogs-eve" } as unknown as ComponentProps)}
+      />
+    </>,
+  );
+  const show = async (its: object) => {
+    model = { dialog: null, ...its };
+    await act(async () => {
+      for (const l of listeners) l("workbench-dialogs-eve");
+    });
+  };
+  await show({ notifications: [working] });
+  expect(await screen.findByText(working.message)).toBeTruthy();
+  await show({ notifications: [made], withdrawn: ["note-1@5"] });
+  expect(await screen.findByText(made.message)).toBeTruthy();
+  await vi.waitFor(() => expect(screen.queryByText(working.message)).toBeNull());
+});

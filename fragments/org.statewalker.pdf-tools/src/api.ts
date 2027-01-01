@@ -345,6 +345,153 @@ export const RedactPdf = command("redact", {
   },
 });
 
+const Answer = s.union([s.string({ maxLength: 20000 }), s.boolean(), s.array(s.string())]);
+const notForm = {
+  "no-fields": error({ file: s.string() }, "{file} has no fields to fill in"),
+};
+const Signed = (what: string) => s.optional(s.boolean({ description: what }));
+
+export const ReadForm = command("read-form", {
+  title: "List the Fields of a PDF Form",
+  description:
+    "The fields of a PDF form: their names, what they are for, their kinds, options and present values. Use it before fill-form.",
+  categories: ["Files"],
+  tags: ["files.read.content"],
+  keywords: ["pdf", "form", "fields", "questions", "acroform"],
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: s.strict({ file: s.optional(File) }),
+  output: s.object({
+    fields: s.array(
+      s.object({
+        name: s.string(),
+        label: s.optional(s.string({ description: "What a person is told it is" })),
+        type: s.enum(["text", "check", "choice", "choices"]),
+        value: Answer,
+        options: s.optional(s.array(s.string())),
+        other: s.optional(s.boolean({ description: "Other texts than the options are taken" })),
+        lines: s.optional(s.boolean({ description: "It takes several lines" })),
+        most: s.optional(s.integer({ description: "How many letters it takes" })),
+        required: s.optional(s.boolean()),
+        fixed: s.optional(s.boolean({ description: "It can't be changed" })),
+        page: s.optional(s.integer()),
+      }),
+    ),
+    signed: Signed("It has a digital signature, which does not hold for a filled copy"),
+  }),
+  errors: { ...notWorked, ...notForm },
+});
+
+export const FillForm = command("fill-form", {
+  title: "Fill a PDF Form…",
+  description:
+    "Makes a copy of a PDF form with its fields filled in. Ask read-form for their names first. Calculations of the form are not run.",
+  categories: ["Files"],
+  tags: ["files.write.pdf"],
+  keywords: ["pdf", "form", "fill", "fields", "complete", "answers", "flatten"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    answers: optional(
+      s.record(Answer),
+      "By the name of each field: a text, one of its options, a list of them, or true or false for a box to check. Other fields stay as they are",
+    ),
+    fixed: optional(
+      s.boolean(),
+      "true: the answers become a part of the pages, and nobody can change them in a PDF program",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", filled in\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    signed: Signed("The file had a digital signature; the copy has none"),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    ...notForm,
+    "no-field": error({ field: s.string() }, 'The form has no field "{field}"'),
+    "read-only-field": error({ field: s.string() }, 'The field "{field}" can\'t be changed'),
+    "bad-answer": error(
+      { field: s.string(), takes: s.string() },
+      'The field "{field}" does not take this. It takes: {takes}',
+    ),
+    "no-letters": error(
+      { field: s.string() },
+      'The field "{field}" has letters that can\'t be written here. Latin, Greek and Cyrillic ones can',
+    ),
+  },
+});
+
+const Point = s.number({ minimum: -100_000, maximum: 100_000 });
+/** For people only: neither agents nor MCP reach it. */
+export const SignPdf = command("sign", {
+  title: "Place a Signature on a PDF…",
+  description:
+    "Makes a copy of a PDF with a picture of the person's signature on a page, or with lines drawn by hand in the PDF viewer. It is a picture, not a digital signature. Only a person can do it.",
+  categories: ["Files"],
+  tags: ["files.write.pdf"],
+  keywords: ["pdf", "signature", "sign", "stamp", "picture", "handwriting"],
+  input: s.strict({
+    file: s.optional(File),
+    picture: optional(s.string(), "The resource URI of a PNG or JPEG picture of the signature"),
+    areas: optional(s.array(Area, { minItems: 1, maxItems: 1 }), "Where it goes"),
+    page: optional(s.integer({ minimum: 1 }), "Without an area: the page; the last when absent"),
+    corner: optional(
+      s.enum([
+        "bottom-right",
+        "bottom",
+        "bottom-left",
+        "right",
+        "middle",
+        "left",
+        "top-right",
+        "top",
+        "top-left",
+      ]),
+      "Without an area: where on the page",
+    ),
+    width: optional(s.number({ minimum: 5, maximum: 2000 }), "Without an area: its width in mm"),
+    strokes: optional(
+      s.array(
+        s.object({
+          page: s.integer({ minimum: 1 }),
+          points: s.array(Point, { minItems: 2, maxItems: 20_000 }),
+        }),
+        { minItems: 1, maxItems: 2000 },
+      ),
+      "Instead of a picture: lines on pages as they are shown, x and y of each point in points from the upper left corner",
+    ),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", signed\" when absent",
+    ),
+    folder: Folder,
+    choose: Choose,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    signed: Signed("The file had a digital signature; the copy has none"),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    "no-page": notPages["no-page"],
+    "bad-picture": error({ file: s.string() }, "{file} is damaged, or is no PNG or JPEG picture"),
+    "no-picture": error(
+      {},
+      "No PNG or JPEG picture lies beside the PDF. Put one of your signature there, or open the PDF and sign by hand in the viewer",
+    ),
+  },
+});
+
 /** They have no password among their input: a dialog asks for it, so no list of calls has it, and no
  * agent is given it. For the same reason neither agents nor MCP reach them. */
 const byPerson = "Asks the person in a dialog; the password is no argument.";

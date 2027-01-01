@@ -143,6 +143,7 @@ interface MadeFile {
   pages: number;
   size: number;
   report?: Report;
+  signed?: boolean;
 }
 /** One new file made of `pdfs`, and its size; `said` is what the person is told of it. */
 export const makeFile = (
@@ -157,11 +158,17 @@ export const makeFile = (
     ctx,
     async () => {
       let made: MadeFile = { uri: "", pages: 0, size: 0 };
-      await run(ctx, pdfs, task, ({ count, report }, write, size) =>
+      await run(ctx, pdfs, task, ({ count, report, signed }, write, size) =>
         // found once the file is there: another may have taken a name while it was made
         withFreeName(ctx, folder, stem, ".pdf", async (uri) => {
           await write(uri);
-          made = { uri, pages: count, size, ...(report ? { report } : {}) };
+          made = {
+            uri,
+            pages: count,
+            size,
+            ...(report ? { report } : {}),
+            ...(signed ? { signed } : {}),
+          };
         }),
       );
       return made;

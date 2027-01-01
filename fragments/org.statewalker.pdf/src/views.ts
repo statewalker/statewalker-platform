@@ -13,7 +13,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { AreaTool, ID, PDF_VIEWER } from "./api.js";
+import { ID, PageTools, PDF_VIEWER } from "./api.js";
 import { LABELS } from "./labels.js";
 
 const Viewer = declare(ID).adapter<View<ViewRef>>("viewer");
@@ -37,7 +37,7 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "uri", "rev", "labels", "areas"],
+    data: ["title", "uri", "rev", "labels", "tools"],
     async load(object, ctx) {
       const resource = ctx.workspace.resource(object.params.uri);
       const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
@@ -50,16 +50,22 @@ export const views = () => [
         ),
       );
       const { registry } = ctx.workspace;
-      if (registry.has(AreaTool.id))
-        object.data.areas = await ctx.workspace.require(AreaTool).labels();
+      if (registry.has(PageTools.id))
+        object.data.tools = await ctx.workspace.require(PageTools).tools();
     },
     // the command itself checks what its caller may do
-    readerActions: ["areas"],
+    readerActions: ["drawn"],
     actions: {
-      /** What was marked on the pages is given to the fragment that works on areas. */
-      async areas({ object, input, ctx }) {
-        const { command } = ctx.workspace.require(AreaTool);
-        const args = { file: object.params.uri, areas: input.areas, choose: true };
+      /** What was drawn on the pages is given to the command that was chosen for it. */
+      async drawn({ object, input: { command, areas, strokes }, ctx }) {
+        const tools = await ctx.workspace.require(PageTools).tools();
+        // the page names one of the commands it was given, and no other
+        if (!tools.some(({ runs }) => runs.some((run) => run.command === command))) return;
+        const args = {
+          file: object.params.uri,
+          ...(areas ? { areas } : { strokes }),
+          choose: true,
+        };
         await ctx.runtime.run({ id: command } as never, args as never);
       },
     },

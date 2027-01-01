@@ -5,11 +5,13 @@ import type { HelpContribution } from "@statewalker/system.workbench/api";
 import {
   ArrangePages,
   CompressPdf,
+  FillForm,
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
   ProtectPdf,
   RedactPdf,
+  SignPdf,
   SplitPdf,
   UnprotectPdf,
 } from "./api.js";
@@ -27,7 +29,9 @@ export const toolsHelp: HelpContribution = {
 - **Split…** makes a folder with a file for each page, for every so many pages, or for each range.
 - **Compress…** makes a smaller copy: its pictures get fewer pixels, its text stays as it is. You are told how much smaller it became.
 - **Pages to Pictures…** makes a folder with a PNG or JPEG picture of each page.
-- **Black Out…** takes words out of a copy: out of its pages, its bookmarks and its properties. What was under the black boxes is not in the file, nor are comments, attachments and earlier versions. Words in scanned pages are not seen: you are told which pages these are. For a part of a page, open the PDF, choose **Mark areas to black out** in the viewer and draw boxes.
+- **Black Out…** takes words out of a copy: out of its pages, its bookmarks and its properties. What was under the black boxes is not in the file, nor are comments, attachments and earlier versions. Words in scanned pages are not seen: you are told which pages these are. For a part of a page, open the PDF, choose **Mark areas** in the viewer and draw boxes.
+- **Fill Form…** asks for the fields of a form and makes a copy with your answers. The copy can be filled in again, unless you choose that nobody can change the answers. The form's own calculations are not run.
+- **Place a Signature…** puts a picture of your signature, a PNG or JPEG file beside the PDF, on a page. To sign by hand, open the PDF, choose **Sign by hand** in the viewer and draw; for an exact place of a picture, choose **Mark areas** and draw a box. This is a picture, not a digital signature: it doesn't prove who signed, or that nothing was changed since.
 - **Protect…** makes a copy that only a password opens. Keep the password: it is stored nowhere, and without it nobody opens the copy.
 - **Copy without Password…** makes a copy that opens without one, when you know the password.
 
@@ -35,7 +39,7 @@ PNG and JPEG pictures have **Pictures to PDF…**: select them first, and each g
 
 Pages are written as **3, 1-2, 8-**: page 3, then pages 1 and 2, then page 8 to the last. **9-1** goes backwards.
 
-The assistant can do the same, except for passwords: "merge these two contracts", "remove page 4 of the report".
+The assistant can do the same, except for passwords and signatures: "merge these two contracts", "remove page 4 of the report".
 
 The other tools refuse a PDF that is protected: make a copy without its password first. At most 100 MB, 10,000 pages and 500 files are made at once.`,
       keywords: [
@@ -52,6 +56,9 @@ The other tools refuse a PDF that is protected: make a copy without its password
         "protect",
         "black out",
         "redact",
+        "form",
+        "fill in",
+        "signature",
       ],
       commands: [
         MergePdfs.id,
@@ -61,6 +68,8 @@ The other tools refuse a PDF that is protected: make a copy without its password
         PagesToPictures.id,
         PicturesToPdf.id,
         RedactPdf.id,
+        FillForm.id,
+        SignPdf.id,
         ProtectPdf.id,
         UnprotectPdf.id,
       ],

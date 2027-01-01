@@ -5,7 +5,7 @@ Every feature of the platform in one workspace. Open the files below, or use the
 **Documents**
 
 - [An offer in Word](documents/roof-offer.docx): change it here, then see its versions (Versions… in its menu).
-- [A budget in Excel](documents/budget.xlsx), [slides](documents/plan.pptx), [a manual in PDF](documents/stove-manual.pdf), [a picture](documents/cabin.png).
+- [A budget in Excel](documents/budget.xlsx), [slides](documents/plan.pptx), [a manual in PDF](documents/stove-manual.pdf), [a form to fill in and sign](documents/sweep-order.pdf) (PDF, in its menu), [a picture](documents/cabin.png).
 - The budget or [the temperatures](data/temperatures.csv) as tables: Query with SQL, in the file's menu. [A page made of queries](documents/budget.sql): Show as a Page, in its menu.
 - [A diary in Markdown](cabin/diary.md), beside its preview, or as rich text: Open With, in its menu.
 

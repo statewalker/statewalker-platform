@@ -24,6 +24,8 @@ catalog:
   unpdf: 3.1.0
   # Pages of PDFs taken apart and put together (org.statewalker.pdf-tools), in a Worker of its own.
   "@cantoo/pdf-lib": 2.11.1
+  # Its fonts: answers of a form in Cyrillic and other letters the standard fonts of PDF lack.
+  "@cantoo/fontkit": 2.0.12
   # Its JPEG codec: MozJPEG as WebAssembly.
   "@jsquash/jpeg": 2.1.0
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.

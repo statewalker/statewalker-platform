@@ -17,10 +17,13 @@ test("its commands are under its id, in a contract that stands alone", () => {
     [
       "arrange",
       "compress",
+      "fill-form",
       "from-pictures",
       "merge",
       "protect",
+      "read-form",
       "redact",
+      "sign",
       "split",
       "to-pictures",
       "unprotect",
@@ -29,11 +32,11 @@ test("its commands are under its id, in a contract that stands alone", () => {
   expect(contractProblems(api)).toEqual([]);
 });
 
-test("agents and MCP reach each of them but those on passwords, and each writes", () => {
+test("agents and MCP reach each of them but those on passwords and signatures, and all but one write", () => {
   for (const { id, expose, access } of tokens) {
-    const passwords = id === api.ProtectPdf.id || id === api.UnprotectPdf.id;
-    expect(expose, id).toEqual(passwords ? undefined : ["agent", "mcp"]);
-    expect(access ?? "write", id).toBe("write");
+    const own = [api.ProtectPdf.id, api.UnprotectPdf.id, api.SignPdf.id].includes(id);
+    expect(expose, id).toEqual(own ? undefined : ["agent", "mcp"]);
+    expect(access ?? "write", id).toBe(id === api.ReadForm.id ? "read" : "write");
   }
 });
 

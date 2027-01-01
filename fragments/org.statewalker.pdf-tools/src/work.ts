@@ -3,6 +3,7 @@
 
 import { Build } from "./build.js";
 import { compress, saved } from "./compress.js";
+import { fieldsOf, fill, signed, unsign } from "./forms.js";
 import { type Piece, Refused, type Task } from "./job.js";
 import { type Codec, type Jpeg, jpegOf } from "./jpeg.js";
 import type { Limits } from "./limits.js";
@@ -10,12 +11,13 @@ import { pagesIn, rangesOf, written } from "./page-list.js";
 import { Album } from "./pictures.js";
 import { protect } from "./protect.js";
 import { Source } from "./source.js";
+import { stamp } from "./stamp.js";
 
 /** A file made, whole. */
 export type Made = Omit<Piece, "last"> & { bytes: Uint8Array };
 
-/** Compiled WebAssembly, for what needs it. */
-export type Tools = { codec?: Codec };
+/** What some tasks need: compiled WebAssembly, and a font with many letters. */
+export type Tools = { codec?: Codec; font?: Uint8Array };
 /** A result is given when it is at least this much smaller. */
 const WORTH = 0.97;
 
@@ -112,6 +114,34 @@ export async function work(
       count,
       bytes,
     });
+    return count;
+  }
+
+  if (task.do === "fields" || task.do === "fill" || task.do === "stamp") {
+    const all = written(Array.from({ length: count }, (_, i) => i + 1));
+    const was = signed(source);
+    const said = was ? { signed: true } : {};
+    if (task.do === "fields") {
+      const fields = fieldsOf(source).map((its) => its.said);
+      await take({ part: 0, pages: all, count, bytes: new Uint8Array(1), fields, ...said });
+      return count;
+    }
+    if (was) unsign(source);
+    if (task.do === "fill") {
+      if (!tools.font) throw new Error("No font was given");
+      await fill(source, task.answers, task.fixed, tools.font);
+    } else {
+      const picture = files > 1 ? await read(1) : undefined;
+      try {
+        await stamp(source, task, picture);
+      } catch (e) {
+        if (e instanceof Refused && e.reason === "bad-picture") e.file = 1;
+        throw e;
+      }
+    }
+    const bytes = await saved(source.document);
+    if (bytes.length > limits.made) throw new Refused("too-large");
+    await take({ part: 0, pages: all, count, bytes, ...said });
     return count;
   }
 

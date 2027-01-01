@@ -7,6 +7,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import {
   ArrangePages,
   CompressPdf,
+  FillForm,
   ID,
   MAX_FILES,
   MergePdfs,
@@ -14,6 +15,7 @@ import {
   PicturesToPdf,
   ProtectPdf,
   RedactPdf,
+  SignPdf,
   SplitPdf,
   UnprotectPdf,
 } from "./api.js";
@@ -43,6 +45,8 @@ export const fileActions = () =>
                 [t("action.split", "Split…"), "scissors", SplitPdf.id, { file }],
                 [t("action.compress", "Compress…"), "chevrons-down-up", CompressPdf.id, { file }],
                 [t("action.draw", "Pages to Pictures…"), "image", PagesToPictures.id, { file }],
+                [t("action.fill", "Fill Form…"), "text-cursor-input", FillForm.id, { file }],
+                [t("action.sign", "Place a Signature…"), "signature", SignPdf.id, { file }],
                 [t("action.redact", "Black Out…"), "eraser", RedactPdf.id, { file }],
                 [t("action.protect", "Protect…"), "lock", ProtectPdf.id, { file }],
                 [

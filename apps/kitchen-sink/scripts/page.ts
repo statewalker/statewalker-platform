@@ -116,13 +116,41 @@ async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
 /** Draws a box over the head of the stove's manual and blacks it out, with a word of its text. */
 async function blackOut(page: Page, run: ReturnType<typeof runIn>) {
   await run("system.files/open", { uri: `${NOTES}/documents/stove-manual.pdf` });
-  await page.getByRole("button", { name: "Mark areas to black out" }).click();
+  await page.getByRole("button", { name: "Mark areas" }).click();
   const box = await page.locator("[data-page='1'] [data-marking]").boundingBox();
   if (!box) throw new Error("The manual's first page is not shown");
   await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.03);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.1, { steps: 4 });
   await page.mouse.up();
+}
+/** Signs the sweep's order by hand, over its line. */
+async function signByHand(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/sweep-order.pdf` });
+  await page.getByRole("button", { name: "Sign by hand" }).click();
+  const sheet = page.locator("[data-page='1'] [data-drawing]");
+  // its line is below the edge of a small window
+  await sheet.hover();
+  await page.mouse.wheel(0, 250);
+  await page.waitForTimeout(300);
+  const box = await sheet.boundingBox();
+  if (!box) throw new Error("The order is not shown");
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await page.mouse.move(...at(0.58, 0.69));
+  await page.mouse.down();
+  for (let i = 1; i <= 40; i++)
+    await page.mouse.move(...at(0.58 + i * 0.006, 0.685 - 0.018 * Math.sin(i / 2.2)));
+  await page.mouse.up();
+}
+async function signed(page: Page, run: ReturnType<typeof runIn>) {
+  await signByHand(page, run);
+  await page.getByRole("button", { name: "Place a Signature…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("not a digital signature").waitFor();
+  await dialog.getByRole("button", { name: "Place It" }).click();
+  await page.getByText("sweep-order, signed.pdf is made").first().waitFor();
+  await run("system.files/open", { uri: `${NOTES}/documents/sweep-order, signed.pdf` });
+  await tab(page, "sweep-order, signed.pdf").waitFor();
 }
 async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
   await blackOut(page, run);
@@ -161,6 +189,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
   await blackedOut(page, run);
   console.log("   a part of a PDF marked in its viewer, and blacked out with a word of its text");
+  await signed(page, run);
+  console.log("   a form signed by hand in its viewer");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
@@ -226,6 +256,8 @@ export const SHOTS: PageShot[] = [
   shot("8-sql-form", pageWithForms),
   // a box drawn on a PDF, before it is blacked out
   shot("9-black-out", blackOut),
+  // a form signed by hand, before the copy is made
+  shot("9-sign", signByHand),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

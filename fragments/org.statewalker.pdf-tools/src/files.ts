@@ -199,6 +199,7 @@ const NAMED = new Set<Refusal["reason"]>([
   "limited",
   "still-there",
   "nothing-found",
+  "no-fields",
 ]);
 
 function refusing({ reason, file, data }: Refusal, pdfs: readonly Pdf[], limits: Limits) {
