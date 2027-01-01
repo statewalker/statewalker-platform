@@ -16,8 +16,8 @@ import {
   REOPEN_STORAGE,
   Vault,
 } from "@statewalker/core.sdk";
-import { LIST_PAGE } from "@statewalker/core.sdk/files";
-import { type FilesApi, tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
+import { LIST_PAGE, quickReads } from "@statewalker/core.sdk/files";
+import { type FilesApi, readFile, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
   FileContent,
@@ -141,7 +141,7 @@ export const adapters = () => [
           },
       });
       const files = withoutTrash(
-        servedHere(project)?.() ?? newFilesRpcClient({ rpc, pageSize: LIST_PAGE }),
+        servedHere(project)?.() ?? newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE }),
       );
       return {
         files,
@@ -166,11 +166,25 @@ export const adapters = () => [
     create: (resource) => {
       const { files } = resource.mount.require(ProjectFiles);
       const path = `/${resource.path}`;
-      const bytes = () => resource.memo(`${ID}/bytes`, () => tryReadFile(files, path));
+      // asked and read at once: a storage may be far, and a file that is not there reads as nothing
+      const read = async () => {
+        const [there, data] = await Promise.all([
+          files.exists(path),
+          readFile(files, path).catch((error: unknown) => ({ error })),
+        ]);
+        if (!there) return undefined;
+        if ("error" in data) throw data.error;
+        return data;
+      };
+      const bytes = () => resource.memo(`${ID}/bytes`, read);
       return {
         files,
         path,
-        text: () => resource.memo(`${ID}/text`, () => tryReadText(files, path)),
+        text: () =>
+          resource.memo(`${ID}/text`, async () => {
+            const data = await bytes();
+            return data && new TextDecoder().decode(data);
+          }),
         bytes,
         async write(content) {
           if (typeof content === "string") await writeText(files, path, content);

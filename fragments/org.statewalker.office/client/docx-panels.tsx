@@ -1,7 +1,6 @@
-// What DOCX Editor (docx.tsx) asks in the page's own way: the page setup, and the words to find.
+// What DOCX Editor (docx.tsx) asks in the page's own way: the page setup.
 
 import type { Editor } from "@docx-editor.dev/core/contracts/editor";
-import { useDocumentSearch } from "@docx-editor.dev/react";
 import {
   Button,
   Dialog,
@@ -12,8 +11,7 @@ import {
   Input,
   NativeSelect,
 } from "@statewalker/core.ui.view-shadcn";
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Translate } from "./frame.js";
 
 /** Word measures in twentieths of a point. */
@@ -149,93 +147,5 @@ export function PageSetupDialog(p: { t: Translate; editor: Editor; onClose(): vo
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Words to find, and what to put in their place: a row above the document, never over it. */
-export function FindBar(p: { t: Translate; replaces: boolean; onClose(): void }) {
-  const { t } = p;
-  const search = useDocumentSearch();
-  const [other, setOther] = useState("");
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current?.focus(), []);
-  const { matches, activeIndex, query } = search;
-  const close = () => {
-    search.clear();
-    p.onClose();
-  };
-  const keys = (enter: (back: boolean) => void) => (e: KeyboardEvent) => {
-    if (e.key === "Escape") close();
-    else if (e.key === "Enter") enter(e.shiftKey);
-    else return;
-    e.preventDefault();
-  };
-  const button = (label: string, icon: typeof XIcon, run: () => void, enabled = true) => {
-    const Icon = icon;
-    return (
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={label}
-        title={label}
-        disabled={!enabled}
-        onClick={run}
-      >
-        <Icon />
-      </Button>
-    );
-  };
-  return (
-    <search className="flex flex-wrap items-center gap-1 border-b bg-background p-1 text-sm">
-      <Input
-        ref={field}
-        className="h-7 w-44"
-        aria-label={t("find.text")}
-        placeholder={t("find.text")}
-        value={query}
-        onChange={(e) => search.setQuery(e.target.value)}
-        onKeyDown={keys((back) => (back ? search.previous() : search.next()))}
-      />
-      <span role="status" className="min-w-12 text-center text-muted-foreground tabular-nums">
-        {!query
-          ? ""
-          : matches.length
-            ? `${activeIndex + 1} / ${matches.length}${search.truncated ? "+" : ""}`
-            : search.isPending
-              ? "…"
-              : t("find.none")}
-      </span>
-      {button(t("find.previous"), ChevronUpIcon, search.previous, matches.length > 0)}
-      {button(t("find.next"), ChevronDownIcon, search.next, matches.length > 0)}
-      {p.replaces ? (
-        <>
-          <Input
-            className="h-7 w-44"
-            aria-label={t("find.with")}
-            placeholder={t("find.with")}
-            value={other}
-            onChange={(e) => setOther(e.target.value)}
-            onKeyDown={keys(() => search.replace(other))}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!matches.length}
-            onClick={() => search.replace(other)}
-          >
-            {t("find.replace")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!matches.length}
-            onClick={() => search.replaceAll(other)}
-          >
-            {t("find.all")}
-          </Button>
-        </>
-      ) : null}
-      <span className="ms-auto">{button(t("sheet.close"), XIcon, close)}</span>
-    </search>
   );
 }
