@@ -60,7 +60,7 @@ From `fragments/org.statewalker.collections/src/commands.ts`:
       ctx,
       await ctx.t("removed", "Collection deleted: {title}", { title }),
       RestoreCollection,
-      { collection, title, files },
+      { collection, text },
     );
 ```
 
