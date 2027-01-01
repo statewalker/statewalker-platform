@@ -2,7 +2,7 @@
 // each of its commands the page offers is one of the page's tools, under the same id, name and keys
 // as in the Document Viewer (editing.tsx), and after them those which that one lacks.
 
-import type { Editor } from "@docx-editor.dev/core/contracts/editor";
+import type { Editor, EditorSnapshot } from "@docx-editor.dev/core/contracts/editor";
 import {
   type ChromeSlotId,
   commandForSlotValue,
@@ -11,16 +11,8 @@ import {
 } from "@docx-editor.dev/core/editor";
 import { useEditorState } from "@docx-editor.dev/react";
 import type { EditorTool } from "@statewalker/core.sdk/client";
-import {
-  Button,
-  NativeSelect,
-  PointMenu,
-  type PointMenuEntry,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@statewalker/core.ui.view-shadcn";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { PointMenu, type PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
+import { useMemo, useRef } from "react";
 import type { LabelKey } from "../src/labels.js";
 import type { Translate } from "./frame.js";
 import type { Editing } from "./saving.js";
@@ -116,8 +108,54 @@ const COMMANDS: readonly {
   { id: "pageNumber", slot: "insert.pageNumber", group: "insert", menu: "insert" },
 ];
 const SPACINGS = [1, 1.15, 1.5, 2];
+/** In points; the engine takes halves of them, as Word's files do. */
+const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
+/** The colours of the text, by name, as the engine takes them. */
+const COLORS: readonly (readonly [value: string, name: LabelKey])[] = [
+  ["auto", "color.automatic"],
+  ["#000000", "color.black"],
+  ["#7f7f7f", "color.gray"],
+  ["#c00000", "color.red"],
+  ["#ed7d31", "color.orange"],
+  ["#548235", "color.green"],
+  ["#2f5496", "color.blue"],
+  ["#7030a0", "color.purple"],
+];
+/** Word knows its highlights by name only. */
+const HIGHLIGHTS: readonly (readonly [value: string, name: LabelKey])[] = [
+  ["none", "color.none"],
+  ["yellow", "color.yellow"],
+  ["green", "color.green"],
+  ["cyan", "color.blue"],
+  ["magenta", "color.pink"],
+  ["lightGray", "color.gray"],
+];
+/** Word writes its own styles' names in lower case ("heading 1"). */
+const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+/** What the text has where the cursor is, of what a choice sets. */
+const textNow = ({ formatting: f }: EditorSnapshot) =>
+  JSON.stringify({
+    style: f?.styleId ?? "",
+    font: f?.fontFamily ?? "",
+    size: f?.fontSizePt ? String(f.fontSizePt) : "",
+    color: f?.color?.kind === "hex" ? `#${f.color.value.replace("#", "").toLowerCase()}` : "auto",
+    highlight: f?.highlight ?? "none",
+    spacing: f?.lineSpacing?.rule === "multiple" ? String(f.lineSpacing.value) : "",
+  });
 /** A new table: as the Document Viewer makes it. */
 const TABLE = { type: "insertTable", rows: 3, cols: 3 } satisfies Command;
+
+/** The tools that are one of some choices. */
+type Chosen = "style" | "font" | "size" | "color" | "highlight" | "spacing";
+const CHOICES: Record<Chosen, { slot: ChromeSlotId; label: LabelKey; menuOnly?: boolean }> = {
+  style: { slot: "styles.style", label: "edit.style" },
+  font: { slot: "font.family", label: "edit.font" },
+  size: { slot: "font.size", label: "edit.fontSize" },
+  color: { slot: "text.color", label: "edit.color", menuOnly: true },
+  highlight: { slot: "text.highlight", label: "edit.highlight", menuOnly: true },
+  spacing: { slot: "list.lineSpacing", label: "edit.lineSpacing", menuOnly: true },
+};
 
 const insertTable = (editor: Editor) => {
   afterSelection(editor);
@@ -140,9 +178,8 @@ export function useDocxTools(
       return `${enabled ? 1 : 0}${pressed && active ? 1 : 0}`;
     }).join(),
   );
-  const spacing = useEditorState(({ formatting }) =>
-    formatting?.lineSpacing?.rule === "multiple" ? formatting.lineSpacing.value : undefined,
-  );
+  const text = useEditorState(textNow);
+  const fonts = useEditorState(() => [...(editor?.getAvailableFonts() ?? [])].sort().join("\n"));
   const inHeader = useEditorState(() => !!editor?.getHeaderFooterState()?.editing);
   return useMemo(() => {
     if (!editable || !editor) return [];
@@ -184,6 +221,38 @@ export function useDocxTools(
         ),
       ]),
     );
+    const is = JSON.parse(text) as Record<Chosen, string>;
+    const choice = (
+      id: Chosen,
+      group: string,
+      choices: readonly (readonly [id: string, label: string])[],
+      engineValue: (id: string) => unknown = (id) => id,
+    ): EditorTool => ({
+      id,
+      label: t(CHOICES[id].label),
+      group,
+      menu: "format",
+      ...(CHOICES[id].menuOnly ? { menuOnly: true } : {}),
+      value: {
+        type: "choice",
+        is: is[id],
+        // what the text has is a choice too, also when it is none of the usual ones
+        choices: [
+          ...(is[id] && !choices.some(([known]) => known === is[id]) ? [[is[id], is[id]]] : []),
+          ...choices,
+        ].map(([id = "", label = ""]) => ({ id, label })),
+        set: (chosen) => void act(editor, commandForSlotValue(CHOICES[id].slot, engineValue(chosen))),
+      },
+    });
+    const numbers = (of: readonly number[]) =>
+      of.map((n) => [String(n), n.toLocaleString(t("viewer.locale"))] as const);
+    const named = (of: typeof COLORS) => of.map(([value, name]) => [value, t(name)] as const);
+    const styles = editor
+      .getDocumentStyles()
+      .filter(
+        (s) => s.type === "paragraph" && ((!s.hidden && !s.semiHidden) || s.styleId === is.style),
+      )
+      .map((s) => [s.styleId, titled(s.name)] as const);
     const some = (...ids: string[]) => ids.flatMap((id) => of.get(id) ?? []);
     return [
       tool("save", "file", "file", "save", () => void save(), {
@@ -193,22 +262,19 @@ export function useDocxTools(
       tool("pageSetup", "file", "file", undefined, () => asked.current.pageSetup()),
       ...some("undo", "redo"),
       tool("find", "find", "edit", "search", () => asked.current.find(), { key: "Ctrl+F" }),
+      choice("style", "style", styles),
+      choice(
+        "font",
+        "font",
+        fonts.split("\n").map((name) => [name, name] as const),
+      ),
+      choice("size", "font", numbers(SIZES), (id) => Number(id) * 2),
       ...some("bold", "italic", "underline", "strike", "superscript", "subscript", "clear"),
+      choice("color", "color", named(COLORS)),
+      choice("highlight", "color", named(HIGHLIGHTS)),
       ...some("bullets", "numbers", "indent", "outdent"),
       ...some("left", "center", "right", "justify"),
-      ...SPACINGS.map((n) =>
-        tool(
-          `lineSpacing-${n}`,
-          "spacing",
-          "format",
-          undefined,
-          () => act(editor, commandForSlotValue("list.lineSpacing", n)),
-          {
-            label: t("edit.lineSpacing").replace("{n}", n.toLocaleString(t("viewer.locale"))),
-            pressed: spacing === n,
-          },
-        ),
-      ),
+      choice("spacing", "spacing", numbers(SPACINGS), Number),
       tool("link", "insert", "insert", "link", () => asked.current.link()),
       tool("picture", "insert", "insert", "picture", () => asked.current.picture()),
       tool("table", "insert", "insert", "table", () => insertTable(editor), {
@@ -224,168 +290,7 @@ export function useDocxTools(
           ]
         : []),
     ];
-  }, [editor, editable, unsaved, saving, save, states, spacing, inHeader, t]);
-}
-
-/** One of several values of the text where the cursor is. */
-function Choice(p: {
-  label: string;
-  className: string;
-  value: string;
-  options: readonly (readonly [value: string, name: string])[];
-  onChoose(value: string): void;
-}) {
-  return (
-    <NativeSelect
-      aria-label={p.label}
-      title={p.label}
-      className={`h-7 py-0 text-sm ${p.className}`}
-      value={p.value}
-      onChange={(e) => p.onChoose(e.target.value)}
-    >
-      {p.options.some(([value]) => value === p.value) ? null : (
-        <option value={p.value}>{p.value}</option>
-      )}
-      {p.options.map(([value, name]) => (
-        <option key={value} value={value}>
-          {name}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-}
-
-/** In points; the engine takes halves of them, as Word's files do. */
-const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
-/** Word writes its own styles' names in lower case ("heading 1"). */
-const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
-
-/** The paragraph's style, the font and its size, and the two colours. */
-export function TextControls({ editor, t }: { editor: Editor; t: Translate }) {
-  const { style, font, size } = JSON.parse(
-    useEditorState(({ formatting: f }) =>
-      JSON.stringify({
-        style: f?.styleId ?? "",
-        font: f?.fontFamily ?? "",
-        size: f?.fontSizePt ? String(f.fontSizePt) : "",
-      }),
-    ),
-  ) as { style: string; font: string; size: string };
-  const fonts = useEditorState(() => [...editor.getAvailableFonts()].sort().join("\n"));
-  const styles = useMemo(
-    () =>
-      editor
-        .getDocumentStyles()
-        .filter(
-          (s) => s.type === "paragraph" && ((!s.hidden && !s.semiHidden) || s.styleId === style),
-        )
-        .map((s) => [s.styleId, titled(s.name)] as const),
-    [editor, style],
-  );
-  const set = (slot: ChromeSlotId, value: unknown) =>
-    act(editor, commandForSlotValue(slot, value));
-  return (
-    <>
-      <Choice
-        label={t("edit.style")}
-        className="w-36"
-        value={style}
-        options={styles}
-        onChoose={(id) => set("styles.style", id)}
-      />
-      <Choice
-        label={t("edit.font")}
-        className="w-36"
-        value={font}
-        options={fonts.split("\n").map((name) => [name, name] as const)}
-        onChoose={(name) => set("font.family", name)}
-      />
-      <Choice
-        label={t("edit.fontSize")}
-        className="w-16"
-        value={size}
-        options={SIZES.map((n) => [String(n), String(n)] as const)}
-        onChoose={(n) => set("font.size", Number(n) * 2)}
-      />
-      <Colors
-        label={t("edit.color")}
-        t={t}
-        colors={TEXT_COLORS}
-        sign={<span className="border-b-2 border-[#c00000] px-0.5 leading-4">A</span>}
-        onChoose={(value) => set("text.color", value)}
-      />
-      <Colors
-        label={t("edit.highlight")}
-        t={t}
-        colors={HIGHLIGHTS}
-        sign={<span className="bg-[#ffff00] px-0.5 leading-4 text-black">A</span>}
-        onChoose={(value) => set("text.highlight", value)}
-      />
-    </>
-  );
-}
-
-/** A colour: its name, how it is shown, and what the engine takes. */
-type Color = readonly [name: LabelKey, shown: string, value: string];
-const TEXT_COLORS: readonly Color[] = [
-  ["color.automatic", "", "auto"],
-  ["color.black", "#000000", "#000000"],
-  ["color.gray", "#7f7f7f", "#7f7f7f"],
-  ["color.red", "#c00000", "#c00000"],
-  ["color.orange", "#ed7d31", "#ed7d31"],
-  ["color.green", "#548235", "#548235"],
-  ["color.blue", "#2f5496", "#2f5496"],
-  ["color.purple", "#7030a0", "#7030a0"],
-];
-/** Word knows its highlights by name only. */
-const HIGHLIGHTS: readonly Color[] = [
-  ["color.none", "", "none"],
-  ["color.yellow", "#ffff00", "yellow"],
-  ["color.green", "#00ff00", "green"],
-  ["color.blue", "#00ffff", "cyan"],
-  ["color.pink", "#ff00ff", "magenta"],
-  ["color.gray", "#c0c0c0", "lightGray"],
-];
-
-function Colors(p: {
-  label: string;
-  t: Translate;
-  colors: readonly Color[];
-  sign: ReactNode;
-  onChoose(value: string): void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={p.label} title={p.label}>
-          {p.sign}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="flex w-auto flex-col p-1"
-        // the keys go back to the text, not to the button
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        {p.colors.map(([name, shown, value]) => (
-          <Button
-            key={name}
-            variant="ghost"
-            size="sm"
-            className="justify-start gap-2"
-            onClick={() => {
-              setOpen(false);
-              p.onChoose(value);
-            }}
-          >
-            <span className="size-4 rounded-sm border" style={{ background: shown }} />
-            {p.t(name)}
-          </Button>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
+  }, [editor, editable, unsaved, saving, save, states, text, fonts, inHeader, t]);
 }
 
 /** The menu of the text under the pointer: what today's editor offers there. */

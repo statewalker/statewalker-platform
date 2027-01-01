@@ -372,9 +372,8 @@ test("edits of a document closed again before it is loaded are kept", async () =
 
 test("whoever may only read has no tools", async () => {
   const d = await open(word("Hello"), { editable: false });
-  const tools = renderHook(() =>
-    useEditingTools({} as DocxEditorController, d.now, t, { link() {}, picture() {} }),
-  );
+  const editor = { availableParagraphStyles: [] as unknown } as DocxEditorController;
+  const tools = renderHook(() => useEditingTools(editor, d.now, t, { link() {}, picture() {} }));
   expect(tools.result.current).toEqual([]);
   expect(d.now.unsaved).toBe(false);
 });
@@ -472,7 +471,7 @@ test("the outline marks the entry gone to, until the reader goes elsewhere by an
   const [one, , three] = told.outline?.entries ?? [];
   act(() => told.outline?.go(three?.id ?? ""));
   expect(told.outline?.active).toBe(three?.id);
-  act(() => told.tools.find((tool) => tool.id === "next-page")?.run());
+  act(() => told.tools.find((tool) => tool.id === "next-page")?.run?.());
   expect(told.outline?.active).toBe(one?.id);
   act(() => told.outline?.go(three?.id ?? ""));
   act(() => told.goTo?.({ section: "One" }));

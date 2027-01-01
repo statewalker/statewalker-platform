@@ -13,9 +13,7 @@ import {
 } from "@extend-ai/react-docx";
 import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
-import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -26,24 +24,15 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  contextMenu,
-  LinkDialog,
-  PictureField,
-  StyleControl,
-  useEditing,
-  useEditingTools,
-} from "./editing.js";
+import { contextMenu, LinkDialog, PictureField, useEditing, useEditingTools } from "./editing.js";
 import {
   Failed,
   Frame,
   isZoom,
   Loading,
   type OfficeFile,
-  PageControl,
   THUMBNAIL,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   tell,
   useAsked,
@@ -51,11 +40,10 @@ import {
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
-import { Asked, Saved } from "./saving.js";
+import { Asked, useSavedTool } from "./saving.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -254,9 +242,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     zoom: { zoom, percent, fits: true, onZoom: setZoom },
   });
   const beside = useBesideTools(t, comments, changes);
+  const saved = useSavedTool(editing, t);
   const tools = useMemo(
-    () => [...editingTools, ...viewing, ...beside],
-    [editingTools, viewing, beside],
+    () => [...editingTools, ...viewing, ...beside, ...saved],
+    [editingTools, viewing, beside, saved],
   );
   useDocument(surfaceId, {
     outline,
@@ -274,49 +263,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   if (state === "failed" || refused) return <Failed>{t("viewer.unreadable")}</Failed>;
   const ready = state === "shown";
   return (
-    <Frame
-      surfaceId={surfaceId}
-      t={t}
-      uri={file.uri}
-      top={<Asked editing={editing} t={t} />}
-      bar={
-        <>
-          {editable ? <StyleControl editor={editor} t={t} /> : null}
-          <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
-          <PageControl
-            t={t}
-            label={t("viewer.page")}
-            page={page}
-            count={ready ? count : 0}
-            onGo={go}
-          />
-          {comments.comments.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.comments")}
-              title={t("viewer.comments")}
-              pressed={comments.showComments}
-              onPressedChange={comments.setShowComments}
-            >
-              <MessageSquareIcon />
-            </Toggle>
-          ) : null}
-          {changes.trackedChanges.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.changes")}
-              title={t("viewer.changes")}
-              pressed={changes.showTrackedChanges}
-              onPressedChange={changes.setShowTrackedChanges}
-            >
-              <FileDiffIcon />
-            </Toggle>
-          ) : null}
-          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
-          <Saved editing={editing} t={t} />
-        </>
-      }
-    >
+    <Frame surfaceId={surfaceId} t={t} uri={file.uri} top={<Asked editing={editing} t={t} />}>
       {strip && ready ? (
         <Thumbnails
           label={t("viewer.thumbnails")}
@@ -390,7 +337,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
 }
 
-/** What is shown beside the pages, when the document has some, as entries of the View menu. */
+/** What is shown beside the pages, when the document has some, as switches. */
 function useBesideTools(
   t: Translate,
   { comments, showComments, setShowComments }: ReturnType<typeof useDocxComments>,
@@ -404,7 +351,7 @@ function useBesideTools(
   const set = useRef({ setShowComments, setShowTrackedChanges });
   set.current = { setShowComments, setShowTrackedChanges };
   return useMemo(() => {
-    const entry = { group: "beside", menu: "view", menuOnly: true };
+    const entry = { group: "beside", menu: "view" };
     return [
       ...(some
         ? [

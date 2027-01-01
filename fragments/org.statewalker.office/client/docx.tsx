@@ -31,7 +31,7 @@ import {
 import { DOCUMENT_EDITOR_ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
 import { FindBar, PageSetupDialog } from "./docx-panels.js";
-import { act, afterSelection, DocxMenu, TextControls, useDocxTools } from "./docx-tools.js";
+import { act, afterSelection, DocxMenu, useDocxTools } from "./docx-tools.js";
 import {
   currentPage,
   Failed,
@@ -40,7 +40,6 @@ import {
   Loading,
   notify,
   type OfficeFile,
-  PageControl,
   type Translate,
   tell,
   useAsked,
@@ -48,11 +47,10 @@ import {
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
 import { leaving, useLastKey } from "./leave.js";
 import { reviewed } from "./reviewed.js";
-import { Asked, type Editing, Saved, useSaving } from "./saving.js";
+import { Asked, type Editing, useSavedTool, useSaving } from "./saving.js";
 
 /** The engine's stylesheet, which the page's build puts beside its chunks; put in once. */
 let styles: Promise<unknown> | undefined;
@@ -202,12 +200,7 @@ function Document(p: {
   const lastKey = useLastKey();
   const [page, setPage] = useState(1);
   const [count, percent, failed] = useEditorState(
-    (s) =>
-      [
-        s.page.total,
-        Math.round(s.zoom * 100),
-        !!(s.parseError || s.openFailure),
-      ] as const,
+    (s) => [s.page.total, Math.round(s.zoom * 100), !!(s.parseError || s.openFailure)] as const,
     (a, b) => a.every((value, i) => value === b[i]),
   );
 
@@ -251,7 +244,11 @@ function Document(p: {
     pages: { of: "page", page, count, onGo: go },
     zoom: { zoom, percent, fits: true, onZoom: setZoom },
   });
-  const tools = useMemo(() => [...editingTools, ...viewing], [editingTools, viewing]);
+  const saved = useSavedTool(editing, t);
+  const tools = useMemo(
+    () => [...editingTools, ...viewing, ...saved],
+    [editingTools, viewing, saved],
+  );
 
   const { headings, goTo: show } = useDocumentOutline();
   const outline = useMemo(() => {
@@ -309,14 +306,6 @@ function Document(p: {
               }}
             />
           ) : null}
-        </>
-      }
-      bar={
-        <>
-          {editable && editor ? <TextControls editor={editor} t={t} /> : null}
-          <PageControl t={t} label={t("viewer.page")} page={page} count={count} onGo={go} />
-          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
-          <Saved editing={editing} t={t} />
         </>
       }
     >
@@ -406,12 +395,7 @@ function LinkOf({ t, editor, onClose }: { t: Translate; editor: Editor; onClose(
       address={kept.href}
       onSet={(href) => {
         if (kept.range) editor.exec({ type: "setSelection", range: kept.range });
-        act(
-          editor,
-          href
-            ? { type: "insertHyperlink", href }
-            : { type: "removeHyperlink" },
-        );
+        act(editor, href ? { type: "insertHyperlink", href } : { type: "removeHyperlink" });
       }}
       onClose={onClose}
     />

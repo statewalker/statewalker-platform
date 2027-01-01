@@ -73,6 +73,16 @@ export const titleOfTool = (
   t: (key: string, english: string, params?: Record<string, unknown>) => string,
 ): string => (typeof tool.label === "string" ? tool.label : t(...tool.label));
 
+/** The choices of a tool's value, as entries of the submenu it is in a menu. */
+export const choicesOf = ({ value }: EditorTool) =>
+  value?.type === "choice"
+    ? value.choices.map(({ id, label }) => ({
+        label,
+        checked: id === value.is,
+        onSelect: () => value.set(id),
+      }))
+    : undefined;
+
 const NONE: readonly EditorTool[] = [];
 
 /** The tools of the document worked in; undefined without one. */
@@ -141,8 +151,8 @@ export function usePanelTools(surfaceId: string, tools: readonly EditorTool[] | 
   useEffect(() => () => pageTools.retire(by), [by]);
 }
 
-/** Controls of a view's own (a page number, a zoom) in its panel's toolbox: drawn there, in its
- * component's tree. Its component calls `useDocument`. */
+/** Controls of a view's own in its panel's toolbox that no tool says (a field to find in the
+ * document): drawn there, in its component's tree. A zoom or a page number is a tool's `value`. Its component calls `useDocument`. */
 export function ToolControls({ surfaceId, children }: { surfaceId: string; children: ReactNode }) {
   const panel = usePanelId(surfaceId);
   const slot = useSyncExternalStore(pageTools.subscribe, () => pageTools.slot(panel));
@@ -169,7 +179,7 @@ export function keyOwner(e: KeyboardEvent, tools = pageTools) {
   return {
     document,
     tool: mine
-      ? current?.value.find((i) => i.key && i.enabled !== false && matches(i.key, e))
+      ? current?.value.find((i) => i.key && i.run && i.enabled !== false && matches(i.key, e))
       : undefined,
   };
 }

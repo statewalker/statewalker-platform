@@ -14,8 +14,6 @@ export const LABELS = {
   "viewer.fitWidth": "Fit width",
   "viewer.fitPage": "Fit page",
   "viewer.page": "Page",
-  "viewer.previous": "Previous",
-  "viewer.next": "Next",
   "viewer.previousPage": "Previous page",
   "viewer.nextPage": "Next page",
   "viewer.actualSize": "Actual size",

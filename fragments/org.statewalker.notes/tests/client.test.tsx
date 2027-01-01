@@ -103,10 +103,10 @@ it("its menus write, format and run what others offer; its outline goes to a not
   const { EditorView } = await import("@codemirror/view");
   const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement);
   await act(async () => view?.dispatch({ changes: { from: 0, insert: "milk" } }));
-  await act(async () => tool("heading-2")?.run());
-  await act(async () => tool("save")?.run());
+  await act(async () => tool("heading-2")?.run?.());
+  await act(async () => tool("save")?.run?.());
   expect(run).toHaveBeenLastCalledWith("tools", { name: "add", context: { text: "## milk" } });
-  tool("action-x#0")?.run();
+  tool("action-x#0")?.run?.();
   expect(run).toHaveBeenLastCalledWith("tools", { name: "action", context: { key: "x#0" } });
   expect(told.outline?.entries.map((e) => e.label)).toEqual(["Shopping", "call Ada"]);
   const shown = vi.fn();

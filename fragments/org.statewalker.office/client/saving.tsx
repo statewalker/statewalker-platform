@@ -4,9 +4,10 @@
 // that one and kept a version of it. A document closed with unsaved edits keeps them in this page,
 // and has them again when it is opened again.
 
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { unsavedEdits } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CanEdit, PrepareSave } from "../src/api.js";
 import type { LabelKey } from "../src/labels.js";
 import { revisionOf } from "../src/revision.js";
@@ -354,11 +355,10 @@ export function Asked({ editing, t }: { editing: Editing; t: Translate }) {
 }
 
 /** Whether the edits are saved, in a word. */
-export function Saved({ editing, t }: { editing: Editing; t: Translate }) {
-  if (!editing.editable) return null;
-  return (
-    <span role="status" className="text-xs text-muted-foreground">
-      {t(editing.saving ? "edit.saving" : editing.unsaved ? "edit.unsaved" : "edit.saved")}
-    </span>
-  );
+export function useSavedTool({ editable, saving, unsaved }: Editing, t: Translate) {
+  return useMemo<readonly EditorTool[]>(() => {
+    if (!editable) return [];
+    const is = t(saving ? "edit.saving" : unsaved ? "edit.unsaved" : "edit.saved");
+    return [{ id: "saved", label: is, group: "saved", menu: "view", value: { type: "text", is } }];
+  }, [editable, saving, unsaved, t]);
 }

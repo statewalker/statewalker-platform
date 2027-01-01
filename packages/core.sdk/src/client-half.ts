@@ -131,6 +131,27 @@ export interface DocumentPlace {
 /** Shows a place of a document. */
 export type GoToPlace = (place: DocumentPlace) => void;
 
+/** The value of a tool, which the page draws and changes: one of some choices (a zoom, a paragraph's
+ * style), a whole number between bounds (a page), or a text that only tells something ("Saved"). */
+export type ToolValue =
+  | {
+      type: "choice";
+      /** The `id` of the choice in force; one that is no choice is shown as none. */
+      is: string;
+      choices: readonly { id: string; label: string }[];
+      set(id: string): void;
+    }
+  | {
+      type: "number";
+      /** Undefined: not known yet, and the field is greyed. */
+      is: number | undefined;
+      min: number;
+      /** Shown after the number ("3 / 12"). */
+      max: number;
+      set(value: number): void;
+    }
+  | { type: "text"; is: string };
+
 /** A tool of an editor or a viewer: a button of the page's toolbox, an entry of a menu, or both. */
 export interface EditorTool {
   /** Its name among the editor's tools. `undo` and `redo` take the place of the Edit menu's. */
@@ -159,7 +180,11 @@ export interface EditorTool {
   enabled?: boolean;
   /** A switch, and whether it is on. */
   pressed?: boolean;
-  run(): void;
+  /** A value in place of a button. A choice is a submenu in its menu; a number and a text are in the
+   * toolbox alone, which always has room for them. */
+  value?: ToolValue;
+  /** What it does; nothing for a tool with a value, which has its `set`. */
+  run?(): void;
 }
 
 /** An entry of an outline: a heading, a declaration, a key, an element. */

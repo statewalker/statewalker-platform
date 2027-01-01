@@ -152,7 +152,7 @@ test("its tools: Undo and Redo as there is something to undo, and an editing fra
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   expect(told).toHaveLength(2); // told again only as that changes
-  tool("undo")?.run();
+  tool("undo")?.run?.();
   expect(editor.view.state.doc.toString()).toBe("one");
   expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, true]);
   editor.dispose();
@@ -215,7 +215,7 @@ test("the status bar follows the cursor once it rests; an act runs by its menu a
   told
     .at(-1)
     ?.find((t) => t.id === "format")
-    ?.run();
+    ?.run?.();
   const key = new KeyboardEvent("keydown", { key: "F", shiftKey: true, altKey: true, keyCode: 70 });
   expect(runScopeHandlers(editor.view, key, "editor")).toBe(true);
   expect(act.mock.calls).toEqual([[editor.view], [editor.view]]);
