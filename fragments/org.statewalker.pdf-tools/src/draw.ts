@@ -1,15 +1,14 @@
 // Pages drawn as pictures, by PDFium (WebAssembly), which the viewer draws them with too.
 
-import { init } from "@embedpdf/pdfium";
 import { encode } from "fast-png";
 import { type Picture, Refused } from "./job.js";
 import type { Jpeg } from "./jpeg.js";
 import { type Limits, PIXELS } from "./limits.js";
 import { pagesIn } from "./page-list.js";
+import { opened } from "./pdfium.js";
 import type { Made } from "./work.js";
 
-/** PDFium's own numbers: what FPDF_GetLastError says; to draw notes too, and red first. */
-const PASSWORD = 4;
+/** PDFium's own numbers: to draw notes too, and red first. */
 const DRAW = 0x01 | 0x10;
 const WHITE = 0xffffffff;
 const QUALITY = 88;
@@ -23,28 +22,7 @@ export async function draw(
   jpeg: () => Promise<Jpeg>,
   take: (made: Made) => Promise<void>,
 ): Promise<number> {
-  const its = await init({
-    locateFile: (file: string) => file,
-    instantiateWasm(
-      imports: WebAssembly.Imports,
-      made: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
-    ) {
-      void WebAssembly.instantiate(module, imports).then((instance) => made(instance, module));
-      return {};
-    },
-  } as never);
-  its.PDFiumExt_Init();
-  const { pdfium } = its;
-  const memory = pdfium as unknown as { HEAPU8: Uint8Array };
-  const { malloc } = (pdfium as unknown as { wasmExports: { malloc(size: number): number } })
-    .wasmExports;
-  const at = malloc(bytes.length || 1);
-  if (!at) throw new Refused("too-large");
-  memory.HEAPU8.set(bytes, at);
-  const document = its.FPDF_LoadMemDocument(at, bytes.length, "");
-  if (!document) throw new Refused(its.FPDF_GetLastError() === PASSWORD ? "protected" : "damaged");
-  const count = its.FPDF_GetPageCount(document);
-  if (!count) throw new Refused("damaged");
+  const { its, document, pages: count, bytesAt } = await opened(bytes, module);
   const list = pagesIn(pages, count, limits.pages);
   if (list.length > limits.parts) throw new Refused("too-large");
   // the fields of a form are drawn apart, by what would have a person fill them
@@ -66,7 +44,7 @@ export async function draw(
     its.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, DRAW);
     if (form) its.FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, 0, DRAW);
     const from = its.FPDFBitmap_GetBuffer(bitmap);
-    const drawn = memory.HEAPU8.slice(from, from + width * height * 4);
+    const drawn = bytesAt(from, width * height * 4);
     its.FPDFBitmap_Destroy(bitmap);
     its.FPDF_ClosePage(page);
     const made =

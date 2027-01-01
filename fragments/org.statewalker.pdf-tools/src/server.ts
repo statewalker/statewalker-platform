@@ -10,7 +10,7 @@ import { decoder, encoder } from "./generated/codec.js";
 import drawerSource, { id as drawerId } from "./generated/drawer.js";
 import workerSource, { id as workerId } from "./generated/worker.js";
 
-import type { Head, Job, Refusal } from "./job.js";
+import { BY_PDFIUM, type Head, type Job, type Refusal } from "./job.js";
 import { NOT_WRITTEN, type PdfWorkApi, TAKE } from "./tokens.js";
 import { inTurn } from "./turns.js";
 
@@ -30,22 +30,22 @@ const methods = {
   async run({ loader, shipped, ask }: ServerContext, file: LentFile, job: Job) {
     const { limits } = job;
     if (!loader) return refused("not-on-this-host");
-    const draws = job.task.do === "draw";
-    const pdfium = draws ? await shipped?.read("pdfium.wasm") : undefined;
-    if (draws && !pdfium) return refused("not-on-this-host");
+    const byPdfium = BY_PDFIUM.includes(job.task.do);
+    const pdfium = byPdfium ? await shipped?.read("pdfium.wasm") : undefined;
+    if (byPdfium && !pdfium) return refused("not-on-this-host");
     if (file.size > limits.size) return refused("too-large");
     const time = Math.min(limits.longest, limits.time + (limits.perMB * file.size) / 1024 ** 2);
     const turn = 2 * limits.longest;
     const answer = await inTurn(turn, async () => {
       // one at a time, so under one name: workerd ends none, and keeps each name in memory
       const worker = loader.get(
-        draws ? drawerId : workerId,
+        byPdfium ? drawerId : workerId,
         () =>
           ({
             compatibilityDate: "2026-02-24",
             mainModule: "worker.js",
             modules: {
-              "worker.js": draws ? drawerSource : workerSource,
+              "worker.js": byPdfium ? drawerSource : workerSource,
               "jpeg-decoder.wasm": wasm(decoder),
               "jpeg-encoder.wasm": wasm(encoder),
               ...(pdfium ? { "pdfium.wasm": { wasm: pdfium } } : {}),

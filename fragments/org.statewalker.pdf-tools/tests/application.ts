@@ -19,7 +19,7 @@ export const IN_WORKERD = navigator.userAgent === "Cloudflare-Workers";
 export const AT = "resource://notes/papers";
 
 /** `shipped`: the folder of the files the application ships. */
-export async function application({ loads = true, locale = "", shipped = "" } = {}) {
+export async function application({ loads = true, locale = "", shipped = "", data = "" } = {}) {
   // inside workerd the host has a Worker Loader of its own
   const { loader, running } = IN_WORKERD
     ? { loader: undefined, running: new Set() }
@@ -30,6 +30,7 @@ export async function application({ loads = true, locale = "", shipped = "" } = 
       owner: "alice",
       ...(loads && loader ? { bindings: { loader } } : {}),
       ...(shipped ? { shipped } : {}),
+      ...(data ? { data } : {}),
       ...(locale ? { settings: { [LOCALE_SETTING]: locale } } : {}),
     },
   );

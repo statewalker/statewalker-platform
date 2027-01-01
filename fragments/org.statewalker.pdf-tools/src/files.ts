@@ -190,10 +190,18 @@ export async function run(
 const tooLarge = ({ size, pages, parts }: Limits) =>
   new Refusing("too-large", { megabytes: size / 1024 ** 2, pages, files: parts });
 
+/** Those that say which file it was. */
+const NAMED = new Set<Refusal["reason"]>([
+  "protected",
+  "damaged",
+  "bad-picture",
+  "not-protected",
+  "limited",
+]);
+
 function refusing({ reason, file, data }: Refusal, pdfs: readonly Pdf[], limits: Limits) {
   if (reason === "too-large") return tooLarge(limits);
-  if (reason === "protected" || reason === "damaged" || reason === "bad-picture")
-    return new Refusing(reason, { file: pdfs[file ?? 0]?.name ?? "" });
+  if (NAMED.has(reason)) return new Refusing(reason, { file: pdfs[file ?? 0]?.name ?? "" });
   return new Refusing(reason, data ?? {});
 }
 

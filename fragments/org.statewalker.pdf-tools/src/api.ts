@@ -260,3 +260,68 @@ export const PagesToPictures = command("to-pictures", {
   }),
   errors: { ...notWorked, ...notPages },
 });
+
+/** They have no password among their input: a dialog asks for it, so no list of calls has it, and no
+ * agent is given it. For the same reason neither agents nor MCP reach them. */
+const byPerson = "Asks the person in a dialog; the password is no argument.";
+
+export const ProtectPdf = command("protect", {
+  title: "Protect a PDF…",
+  description: `Makes a copy of a PDF that only a password opens (AES-256), and that may be printed and copied or not. ${byPerson}`,
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "password", "encrypt", "lock", "secure", "restrict"],
+  input: s.strict({
+    file: s.optional(File),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", protected\" when absent",
+    ),
+    folder: Folder,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    "no-password": error({}, "Type a password"),
+    "passwords-differ": error({}, "The two passwords are not the same. Type both again"),
+    "second-password": error(
+      {},
+      "A file that may not be printed or copied needs a second password, other than the first, that lifts these limits",
+    ),
+    "long-password": error({}, "The password is too long: at most 127 letters without accents"),
+  },
+});
+
+export const UnprotectPdf = command("unprotect", {
+  title: "Copy a PDF without Its Password…",
+  description: `Makes a copy of a protected PDF that opens without a password, for a person who knows it. ${byPerson}`,
+  categories: ["Files"],
+  tags: ["pdf.write"],
+  keywords: ["pdf", "password", "decrypt", "unlock", "open", "remove password"],
+  input: s.strict({
+    file: s.optional(File),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", without password\" when absent",
+    ),
+    folder: Folder,
+  }),
+  output: s.object({
+    uri: s.optional(s.string({ description: "The new file" })),
+    pages: s.optional(s.integer({ description: "How many pages it has" })),
+    cancelled: Cancelled,
+  }),
+  errors: {
+    ...notWorked,
+    "wrong-password": error({}, "This password does not open it"),
+    "not-protected": error({ file: s.string() }, "{file} has no password"),
+    limited: error(
+      { file: s.string() },
+      "{file} limits what may be done with it. Type the password that lifts the limits, not the one that only opens it",
+    ),
+  },
+});

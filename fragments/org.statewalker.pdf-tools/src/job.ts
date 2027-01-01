@@ -27,7 +27,12 @@ export type Task =
   | { do: "compress"; level: Level }
   /** The files are pictures. */
   | { do: "bind"; paper: Paper }
-  | { do: "draw"; pages?: string; dots: number; format: Picture };
+  | { do: "draw"; pages?: string; dots: number; format: Picture }
+  /** `password` opens the new file, `owner` (the same when empty) lifts its limits too. */
+  | { do: "lock"; password: string; owner: string; print: boolean; copy: boolean }
+  | { do: "unlock"; password: string };
+/** What PDFium does, in a Worker of its own. */
+export const BY_PDFIUM: readonly Task["do"][] = ["draw", "lock", "unlock"];
 
 export interface Job {
   sizes: number[];
@@ -46,6 +51,10 @@ export type Reason =
   | "nothing-left"
   /** It is as small as it gets. */
   | "no-gain"
+  | "wrong-password"
+  | "not-protected"
+  /** The password opens it, but does not lift its limits. */
+  | "limited"
   /** Its storage, or the host, gave up. */
   | "busy"
   | "not-on-this-host";

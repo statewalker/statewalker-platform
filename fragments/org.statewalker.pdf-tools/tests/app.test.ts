@@ -126,6 +126,8 @@ test("only who may read the files and write in the folder", async () => {
     "Split…",
     "Compress…",
     "Pages to Pictures…",
+    "Protect…",
+    "Copy without Password…",
   ]);
   expect(await offered("alice", [AT])).toEqual([]);
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);

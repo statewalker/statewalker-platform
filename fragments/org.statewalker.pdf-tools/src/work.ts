@@ -93,7 +93,8 @@ export async function work(
     await take({ part: 0, pages: files > 1 ? `1-${files}` : "1", count: files, bytes });
     return files;
   }
-  if (task.do === "draw") throw new Error("Pages are drawn by another Worker");
+  if (task.do === "draw" || task.do === "lock" || task.do === "unlock")
+    throw new Error("That is done by another Worker");
 
   const source = await open(0);
   const count = source.pages.length;

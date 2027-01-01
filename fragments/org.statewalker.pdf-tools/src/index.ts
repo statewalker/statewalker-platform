@@ -10,6 +10,7 @@ import { ID } from "./api.js";
 import { fileActions } from "./file-actions.js";
 import { answer } from "./files.js";
 import { toolsHelp } from "./help.js";
+import { lockCommands } from "./lock-commands.js";
 import { pageCommands } from "./page-commands.js";
 import { pictureCommands } from "./picture-commands.js";
 import type { server } from "./server.js";
@@ -25,6 +26,7 @@ export default defineFragment({
   contributes: [
     ...pageCommands(),
     ...pictureCommands(),
+    ...lockCommands(),
     fileActions(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => toolsHelp }) }),
     // its server part, as the runtime: what it is lent was read as the caller

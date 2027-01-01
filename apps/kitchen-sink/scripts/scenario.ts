@@ -5,7 +5,9 @@
 // host restarted.
 
 import { readFileSync } from "node:fs";
+import { Subscriber } from "@statewalker/core.host/testing";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
+import { dialogsView } from "@statewalker/system.workbench/api";
 import { kitchenSinkApp } from "../application.ts";
 import samples from "../web/assets/samples/index.json" with { type: "json" };
 import { root } from "./build.ts";
@@ -34,7 +36,11 @@ async function until<T>(what: string, ask: () => Promise<T>, done: (found: T) =>
   }
 }
 
-export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "restart">) {
+export async function kitchenSinkSteps({
+  api,
+  restart,
+  connect,
+}: Pick<HostRun, "api" | "restart" | "connect">) {
   const run = (id: string, args: object = {}): Promise<Json> => api("runtime", RT, "run", id, args);
 
   console.log("\nEvery fragment in one workspace, with the sample files");
@@ -74,7 +80,7 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   same("the offer changed in place has two versions", await versions(), 2);
 
   console.log(
-    "\nPDF tools: two PDFs joined, pages taken out, drawn and made smaller, the sources as they were",
+    "\nPDF tools: two PDFs joined, pages taken out, drawn, made smaller and protected, the sources as they were",
   );
   const manual = `${NOTES}/documents/stove-manual.pdf`;
   const size = async () => (await run("system.files/stat", { uri: manual })).size;
@@ -95,6 +101,22 @@ export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "
   const album = await run("org.statewalker.pdf-tools/from-pictures", { files: drawn.files });
   const less = await run("org.statewalker.pdf-tools/compress", { file: album.uri, level: "small" });
   same("the pictures are a PDF, made smaller", less.after < less.before, true);
+  // a dialog asks for a password, and no command takes one
+  const tab = new Subscriber("tab", await connect(RT));
+  const asked = async (command: string, file: string, values: object) => {
+    const made = run(command, { file });
+    await tab.until(() => tab.model(dialogsView("alice"))?.dialog);
+    const { id } = tab.model(dialogsView("alice")).dialog;
+    await tab.act(dialogsView("alice"), "answer", { id, choice: "ok", values });
+    return (await made).uri;
+  };
+  const secret = { password: "fjord 7", again: "fjord 7", print: true, copy: true };
+  const closed = await asked("org.statewalker.pdf-tools/protect", half.uri, secret);
+  const refusal = await run("org.statewalker.pdf-tools/split", { file: closed }).catch(String);
+  same("a protected PDF is not read", /protected/.test(String(refusal)), true);
+  const open = await asked("org.statewalker.pdf-tools/unprotect", closed, secret);
+  const again = await run("system.files/read-document", { uri: open });
+  same("its copy without the password is", again.markdown, markdown);
   same("the manual is as it was", await size(), before);
 
   console.log("\nA project: tested, built, committed");

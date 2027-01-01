@@ -12,7 +12,9 @@ import {
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
+  ProtectPdf,
   SplitPdf,
+  UnprotectPdf,
 } from "./api.js";
 
 export const fileActions = () =>
@@ -40,6 +42,13 @@ export const fileActions = () =>
                 [t("action.split", "Split…"), "scissors", SplitPdf.id, { file }],
                 [t("action.compress", "Compress…"), "chevrons-down-up", CompressPdf.id, { file }],
                 [t("action.draw", "Pages to Pictures…"), "image", PagesToPictures.id, { file }],
+                [t("action.protect", "Protect…"), "lock", ProtectPdf.id, { file }],
+                [
+                  t("action.unprotect", "Copy without Password…"),
+                  "copy",
+                  UnprotectPdf.id,
+                  { file },
+                ],
               ];
         return offered.map(
           ([title, icon, command, args]): FileAction => ({
@@ -48,7 +57,11 @@ export const fileActions = () =>
             group: "new",
             submenu,
             command,
-            args: { ...args, choose: true },
+            // those on passwords ask in any case
+            args:
+              command === ProtectPdf.id || command === UnprotectPdf.id
+                ? args
+                : { ...args, choose: true },
           }),
         );
       },

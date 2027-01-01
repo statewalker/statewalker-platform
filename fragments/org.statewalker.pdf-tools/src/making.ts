@@ -82,7 +82,10 @@ export async function asking<T>(
         throw e;
       });
     if (choice !== "ok") return undefined;
-    const given = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v).trim()]));
+    const secret = new Set(inputs.flatMap((i) => (i.type === "password" ? [i.name] : [])));
+    const given = Object.fromEntries(
+      Object.entries(values).map(([k, v]) => [k, secret.has(k) ? String(v) : String(v).trim()]),
+    );
     try {
       return await take(given);
     } catch (e) {
@@ -92,7 +95,10 @@ export async function asking<T>(
         why.code
       ]?.description;
       problem = await ctx.t(`error.${why.code}`, said ?? why.code, why.data);
-      inputs = inputs.map((input) => ({ ...input, value: given[input.name] ?? "" }));
+      // a password is typed again: it is never sent back to a page
+      inputs = inputs.map((input) =>
+        secret.has(input.name) ? input : { ...input, value: values[input.name] ?? "" },
+      );
     }
   }
 }

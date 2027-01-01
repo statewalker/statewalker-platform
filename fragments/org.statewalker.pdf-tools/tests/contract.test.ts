@@ -14,16 +14,24 @@ test("its commands are under its id, in a contract that stands alone", () => {
   expect(api.ID).toBe("org.statewalker.pdf-tools");
   expect(runtimeHalf.id).toBe(api.ID);
   expect(tokens.map(({ id }) => id).sort()).toEqual(
-    ["arrange", "compress", "from-pictures", "merge", "split", "to-pictures"].map(
-      (local) => `${api.ID}/${local}`,
-    ),
+    [
+      "arrange",
+      "compress",
+      "from-pictures",
+      "merge",
+      "protect",
+      "split",
+      "to-pictures",
+      "unprotect",
+    ].map((local) => `${api.ID}/${local}`),
   );
   expect(contractProblems(api)).toEqual([]);
 });
 
-test("agents and MCP reach each of them, and each writes", () => {
+test("agents and MCP reach each of them but those on passwords, and each writes", () => {
   for (const { id, expose, access } of tokens) {
-    expect(expose, id).toEqual(["agent", "mcp"]);
+    const passwords = id === api.ProtectPdf.id || id === api.UnprotectPdf.id;
+    expect(expose, id).toEqual(passwords ? undefined : ["agent", "mcp"]);
     expect(access ?? "write", id).toBe("write");
   }
 });

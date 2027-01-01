@@ -8,7 +8,9 @@ import {
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
+  ProtectPdf,
   SplitPdf,
+  UnprotectPdf,
 } from "./api.js";
 
 export const toolsHelp: HelpContribution = {
@@ -24,14 +26,16 @@ export const toolsHelp: HelpContribution = {
 - **Split…** makes a folder with a file for each page, for every so many pages, or for each range.
 - **Compress…** makes a smaller copy: its pictures get fewer pixels, its text stays as it is. You are told how much smaller it became.
 - **Pages to Pictures…** makes a folder with a PNG or JPEG picture of each page.
+- **Protect…** makes a copy that only a password opens. Keep the password: it is stored nowhere, and without it nobody opens the copy.
+- **Copy without Password…** makes a copy that opens without one, when you know the password.
 
 PNG and JPEG pictures have **Pictures to PDF…**: select them first, and each gets a page.
 
 Pages are written as **3, 1-2, 8-**: page 3, then pages 1 and 2, then page 8 to the last. **9-1** goes backwards.
 
-The assistant can do the same: "merge these two contracts", "remove page 4 of the report".
+The assistant can do the same, except for passwords: "merge these two contracts", "remove page 4 of the report".
 
-A PDF protected with a password is refused. At most 100 MB, 10,000 pages and 500 files are made at once.`,
+The other tools refuse a PDF that is protected: make a copy without its password first. At most 100 MB, 10,000 pages and 500 files are made at once.`,
       keywords: [
         "pdf",
         "merge",
@@ -42,6 +46,8 @@ A PDF protected with a password is refused. At most 100 MB, 10,000 pages and 500
         "extract",
         "compress",
         "pictures",
+        "password",
+        "protect",
       ],
       commands: [
         MergePdfs.id,
@@ -50,6 +56,8 @@ A PDF protected with a password is refused. At most 100 MB, 10,000 pages and 500
         CompressPdf.id,
         PagesToPictures.id,
         PicturesToPdf.id,
+        ProtectPdf.id,
+        UnprotectPdf.id,
       ],
       order: 90,
     },
