@@ -41,7 +41,7 @@ import {
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
 import { SECRET } from "./vars.js";
-import { cancelTurn, RUNNING, UNIT_COST, useOf, watchTurn } from "./watch.js";
+import { cancelTurn, RUNNING, useOf, watchTurn } from "./watch.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -388,7 +388,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         ? {
             models: {
               providers: [{ id: "owner", api: model.api, baseUrl: model.endpoint, secret: SECRET }],
-              models: [{ id: `owner/${model.model}`, alias: "default", cost: UNIT_COST }],
+              models: [{ id: `owner/${model.model}`, alias: "default" }],
               default: `owner/${model.model}`,
             },
             secrets: { [SECRET]: { value: key, plugins: ["model-gateway"], hosts: [model.host] } },

@@ -23,7 +23,12 @@ import {
 } from "@statewalker/fragment.chat/api";
 import { MakeCollection } from "@statewalker/fragment.collections/api";
 import { GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
-import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
+import {
+  ID as AGENTS,
+  GetAgentsStatus,
+  GetModelUsage,
+  SetProviderKey,
+} from "@statewalker/system.agents/api";
 import { EditDocument, NewDocument, ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -369,6 +374,9 @@ test.each(HOSTS)(
       // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps
       // answering
       const long = `LONG ${"x".repeat(420_000)}`;
+      const requests = async () =>
+        (await run(GetModelUsage)).lines.reduce((n: number, l: Json) => n + l.requests, 0);
+      const before = await requests();
       from = model.requests.length;
       await run(SendMessage, { id: a.id, text: long });
       for (let i = 1; i <= 6; i++)
@@ -377,6 +385,8 @@ test.each(HOSTS)(
         );
       const since = model.requests.slice(from);
       expect(since.some((r) => r.summary)).toBe(true);
+      // and the requests it took to shorten it are requests too
+      expect((await requests()) - before).toBe(since.length);
       const lastAsked = since.filter((r) => !r.summary && !r.classifier).at(-1);
       expect(lastAsked?.messages.some((m) => m.text.startsWith("LONG"))).toBe(false);
       expect(lastAsked?.messages.at(-1)?.text).toBe("note 6");
