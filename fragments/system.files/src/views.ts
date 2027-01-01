@@ -32,17 +32,17 @@ import {
   DOWNLOAD_BUTTON,
   ID as FILES,
   FileContent,
+  NO_VIEWER,
   OpenResource,
   ProjectFiles,
   Text,
 } from "./api.js";
 import { baseMayMove, newBase } from "./baseline.js";
+import { textEditorRef, tooLong } from "./editor-text.js";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
 const TextOf = adapterToken<View<Rendition & { body: string }>>(`${FILES}/text`);
-/** Instead of the text editor, for a file that is no text: that nothing shows it, and Download. */
-const NO_VIEWER = `${FILES}/no-viewer`;
 /** A read-only viewer of what a view URI gives (statewalker-root#705). */
 export const RENDITION_VIEWER = `${FILES}/rendition-viewer`;
 
@@ -139,17 +139,29 @@ export const views = () => [
     priority: -10,
     create: (resource) => ({
       open: async () =>
-        editorRef((await isBinary(resource)) ? NO_VIEWER : TEXT_EDITOR, resource.uri),
+        (await isBinary(resource))
+          ? editorRef(NO_VIEWER, resource.uri)
+          : textEditorRef(TEXT_EDITOR, resource),
     }),
   }),
   viewType({
     type: NO_VIEWER,
     data: ["title", "message", "hint", "labels"],
     async load(object, ctx) {
-      const { path, uri } = ctx.workspace.resource(object.params.uri);
+      const resource = ctx.workspace.resource(object.params.uri);
+      const { path, uri } = resource;
       const name = path.split("/").pop() ?? path;
       const dot = name.lastIndexOf(".");
       object.data.title = shownPath(uri);
+      object.data.labels = { download: await ctx.t("noViewer.download", "Download") };
+      if (!(await isBinary(resource)) && (await tooLong(resource))) {
+        object.data.message = await ctx.t("noViewer.long", "This file is too long to open here");
+        object.data.hint = await ctx.t(
+          "noViewer.longHint",
+          "Download it to open it with a program of your computer.",
+        );
+        return;
+      }
       object.data.message =
         dot > 0
           ? await ctx.t("noViewer.kind", "Nothing here can show {kind} files", {
@@ -160,7 +172,6 @@ export const views = () => [
         "noViewer.hint",
         "It is not text. Download it to open it with a program of your computer.",
       );
-      object.data.labels = { download: await ctx.t("noViewer.download", "Download") };
     },
     components: (object) => [
       column("root", ["head", "message", "hint", "download"]),

@@ -15,7 +15,7 @@ export const officeHelp: HelpContribution = {
 
 - **Save** (Ctrl+S) writes your changes. Where the application keeps versions, the document as it was before is kept as one.
 - If the file changed elsewhere meanwhile, you choose between your version and theirs. If a save could not keep something in the document, it names it and asks first.
-- A document closed with unsaved changes has them again when you reopen it, until the page is reloaded.
+- A document closed with unsaved changes has them again when you reopen it in the same browser, also after a reload, for 30 days. Signing out of the browser deletes them.
 - Other tools go to a page, zoom, and show or hide the thumbnails.
 - **Comments** and **Tracked changes** show what is in the document.
 - View › Outline lists the headings; a click goes there.

@@ -20,26 +20,45 @@ import { mergeWord, type Unedited } from "./word-file.js";
 /** What the engine writes of a file unedited, made when it is first saved. */
 const unedited = new WeakMap<Uint8Array, Unedited>();
 
-export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Translate): Editing {
+async function uneditedOf(own: Uint8Array): Promise<Unedited> {
+  const known = unedited.get(own);
+  if (known) return known;
+  const exported = await exportOf(own);
+  const made = { exported, rewritten: await exportOf(exported, true) };
+  unedited.set(own, made);
+  return made;
+}
+/** The engine's edits of `own` with all that the engine left out, and what is gone. */
+export const wholeFile = async (own: Uint8Array, edited: Uint8Array) =>
+  mergeWord(own, await uneditedOf(own), edited);
+
+/** `shown`: whether the document's tab is in sight, once it is known. */
+export function useEditing(
+  editor: DocxEditorController,
+  file: OfficeFile,
+  t: Translate,
+  shown?: boolean,
+): Editing {
   const live = useRef({ editor });
   live.current = { editor };
-  const { model, documentLoadNonce, isImporting, viewOnlyReason } = editor;
+  const { model, documentLoadNonce, isImporting, viewOnlyReason, canUndo } = editor;
   return useSaving(
     {
+      id: "extend",
       model,
       documentLoadNonce,
       isImporting,
       viewOnlyReason,
+      canUndo,
       async prepare({ own }) {
-        if (unedited.has(own)) return;
-        const exported = await exportOf(own);
-        unedited.set(own, { exported, rewritten: await exportOf(exported, true) });
+        await uneditedOf(own);
       },
       edited: (opened) => editedOf(live, opened),
       merge: ({ own }, edited) => mergeWord(own, unedited.get(own) as Unedited, edited),
     },
     file,
     t,
+    shown,
   );
 }
 

@@ -50,7 +50,7 @@ import {
 } from "./frame.js";
 import { leaving, useLastKey } from "./leave.js";
 import { reviewed } from "./reviewed.js";
-import { Asked, type Editing, useSavedTool, useSaving } from "./saving.js";
+import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
 /** The engine's stylesheet, which the page's build puts beside its chunks; put in once. */
 let styles: Promise<unknown> | undefined;
@@ -113,19 +113,24 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   /** How many documents the engine has loaded, and the edits made in this one. */
   const [loaded, setLoaded] = useState({ documents: 0, edits: 0 });
   const hidden = useMemo(() => reviewed(new Uint8Array(file.bytes)), [file.bytes]);
+  // what is not shown of a document would not be known to be there: it is only read
+  const own = useMemo(() => (hidden ? { ...file, readOnly: true } : file), [file, hidden]);
+  const [view, setView] = useState<HTMLElement | null>(null);
   const editing = useSaving(
     {
+      id: "docx-editor",
       model: loaded.edits,
       documentLoadNonce: loaded.documents,
       isImporting: false,
-      viewOnlyReason: hidden,
+      canUndo: loaded.edits > 0,
       async edited() {
         if (!editor.current) throw new Error(t("viewer.failed"));
         return editor.current.save();
       },
     },
-    file,
+    own,
     t,
+    useShown(view),
   );
   const { opened, editable } = editing;
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "automatic", isZoom);
@@ -172,6 +177,7 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
         zoom={zoom}
         setZoom={setZoom}
         setWhole={setWhole}
+        setView={setView}
       />
     </DocxEditor.Root>
   );
@@ -187,10 +193,18 @@ function Document(p: {
   zoom: Zoom;
   setZoom(zoom: Zoom): void;
   setWhole(percent: number): void;
+  setView(element: HTMLElement | null): void;
 }) {
-  const { surfaceId, file, t, editor, editing, zoom, setZoom, setWhole } = p;
+  const { surfaceId, file, t, editor, editing, zoom, setZoom, setWhole, setView } = p;
   const { editable } = editing;
   const box = useRef<HTMLDivElement>(null);
+  const seen = useCallback(
+    (element: HTMLDivElement | null) => {
+      box.current = element;
+      setView(element);
+    },
+    [setView],
+  );
   const picture = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<"link" | "page">();
   const [finding, setFinding] = useState(false);
@@ -292,6 +306,7 @@ function Document(p: {
       surfaceId={surfaceId}
       t={t}
       uri={file.uri}
+      foot={<NotSaved editing={editing} t={t} />}
       top={
         <>
           {p.hidden ? <Hidden t={t} uri={file.uri} /> : null}
@@ -322,7 +337,7 @@ function Document(p: {
         <DocxMenu t={t} editor={editor} at={menu} onClose={() => setMenu(undefined)} />
       ) : null}
       <div
-        ref={box}
+        ref={seen}
         className="flex min-w-0 flex-1 flex-col bg-muted/40 [&_.docx-table-column-controls]:hidden! [&_.docx-table-row-controls]:hidden! [&_.docx-table-select-layer]:hidden!"
         onScrollCapture={scrolled}
         {...moves}

@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Fragments",
+  "keywords.system.fragments/show": "fonction, installer, extension, module",
   "offer.here": "{version} est installée",
   "offer.none": "Rien trouvé.",
   "offer.passed": "Ignorés : {passed}",

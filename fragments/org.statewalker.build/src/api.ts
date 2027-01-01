@@ -210,6 +210,9 @@ export const Build = command("build", {
     project: s.optional(chosen),
     builder: s.optional(builder),
     full: s.optional(s.boolean({ description: "Run every task again, not only what changed" })),
+    unasked: s.optional(
+      s.boolean({ description: "No person asked for it: nobody is told that it is done" }),
+    ),
   },
   output: Builds,
   errors: { "not-found": notFound },

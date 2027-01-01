@@ -23,6 +23,8 @@ const { command, adapter, change, key } = declare(ID);
 export const CODE_EDITOR = "CodeEditor";
 /** A button that saves a file (`uri`) on the person's computer, its label `text`. */
 export const DOWNLOAD_BUTTON = "FileDownload";
+/** Instead of an editor: that nothing here shows the file, or that it is too long, and Download. */
+export const NO_VIEWER = "system.files/no-viewer";
 /** The setting that says which editor opens a Markdown file, by its id. */
 export const MARKDOWN_EDITOR_SETTING = "system.files/markdown-editor";
 

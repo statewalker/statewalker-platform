@@ -65,7 +65,7 @@
   "with.do": "Synchronisieren",
   "with.folder": "Ordner darin",
   "with.folder.help": "Er wird angelegt, wenn er fehlt. Leer: der ganze Speicher.",
-  "with.message": "Die Dateien beider Ordner bleiben von nun an in beide Richtungen gleich. Jetzt wird nichts überschrieben: Unterscheiden sich Dateien, wählen Sie eine Version.",
+  "with.message": "Die Dateien beider Ordner bleiben von nun an in beide Richtungen gleich. Jetzt wird nichts überschrieben: Unterscheiden sich Dateien, wählen Sie eine Version. Die Versionen eines Dokuments bleiben bei dem Dokument, für das sie gespeichert wurden: Die Kopie beginnt ihre eigenen.",
   "with.storage": "Speicher",
   "with.title": "„{folder}“ synchronisieren",
   "view.compare": "Vergleichen",

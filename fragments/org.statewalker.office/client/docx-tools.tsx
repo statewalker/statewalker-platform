@@ -241,7 +241,8 @@ export function useDocxTools(
           ...(is[id] && !choices.some(([known]) => known === is[id]) ? [[is[id], is[id]]] : []),
           ...choices,
         ].map(([id = "", label = ""]) => ({ id, label })),
-        set: (chosen) => void act(editor, commandForSlotValue(CHOICES[id].slot, engineValue(chosen))),
+        set: (chosen) =>
+          void act(editor, commandForSlotValue(CHOICES[id].slot, engineValue(chosen))),
       },
     });
     const numbers = (of: readonly number[]) =>

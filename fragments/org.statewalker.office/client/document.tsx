@@ -43,7 +43,7 @@ import {
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
-import { Asked, useSavedTool } from "./saving.js";
+import { Asked, NotSaved, useSavedTool, useShown } from "./saving.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -123,7 +123,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     renderWindow: { visiblePageIndexes: inSight },
   });
 
-  const editing = useEditing(editor, file, t);
+  const editing = useEditing(editor, file, t, useShown(scroller));
   const { opened, editable } = editing;
   const fixed = useFixedParagraph(t);
   const picture = useRef<HTMLInputElement>(null);
@@ -263,7 +263,13 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   if (state === "failed" || refused) return <Failed>{t("viewer.unreadable")}</Failed>;
   const ready = state === "shown";
   return (
-    <Frame surfaceId={surfaceId} t={t} uri={file.uri} top={<Asked editing={editing} t={t} />}>
+    <Frame
+      surfaceId={surfaceId}
+      t={t}
+      uri={file.uri}
+      top={<Asked editing={editing} t={t} />}
+      foot={<NotSaved editing={editing} t={t} />}
+    >
       {strip && ready ? (
         <Thumbnails
           label={t("viewer.thumbnails")}

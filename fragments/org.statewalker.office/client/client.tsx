@@ -37,4 +37,6 @@ export function activate(renderer: ClientRenderer): void {
 
 export function start(context: ClientContext): void {
   setPage(context);
+  // nothing waits for it, and a browser that keeps nothing has nothing to forget
+  void import("./draft-store.js").then(({ draftStore }) => draftStore.tidy()).catch(() => {});
 }

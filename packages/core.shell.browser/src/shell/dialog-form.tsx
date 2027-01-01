@@ -116,6 +116,26 @@ export function DialogView({
       {c.label}
     </Button>
   );
+  /** One of a list: its label, and under it what it means. */
+  const entry = (c: DialogChoice) =>
+    c.help ? (
+      <Button
+        key={c.id}
+        data-first={c === first || undefined}
+        variant="outline"
+        className="h-auto w-full flex-col items-start gap-0.5 py-2 text-start whitespace-normal"
+        aria-labelledby={`dlg-choice-${c.id}`}
+        aria-describedby={`dlg-choice-${c.id}-help`}
+        onClick={() => choose(c)}
+      >
+        <span id={`dlg-choice-${c.id}`}>{c.label}</span>
+        <span id={`dlg-choice-${c.id}-help`} className="text-xs font-normal text-muted-foreground">
+          {c.help}
+        </span>
+      </Button>
+    ) : (
+      button(c, "w-full justify-start")
+    );
   return (
     <Dialog
       title={dialog.title}
@@ -125,9 +145,7 @@ export function DialogView({
       footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
     >
       {dialog.changes ? <Changes text={dialog.changes} /> : null}
-      {listed.length ? (
-        <div className="grid gap-2">{listed.map((c) => button(c, "w-full justify-start"))}</div>
-      ) : null}
+      {listed.length ? <div className="grid gap-2">{listed.map(entry)}</div> : null}
       {dialog.problem ? (
         <p role="alert" className="flex items-start gap-1.5 text-sm text-destructive">
           <Icon name="alert" plain className="mt-0.5 size-4 shrink-0" />
