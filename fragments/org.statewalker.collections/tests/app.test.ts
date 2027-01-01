@@ -102,6 +102,27 @@ test("a collection is deleted without a question; its notice's Undo brings it ba
   });
 }, 60_000);
 
+test("one written by hand comes back as it was, whatever its title and what else it holds", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const text = JSON.stringify({ title: "", files: ["notes/papers"], color: "green" });
+  await app.run(WriteFile, { uri: PAPERS, text } as never);
+  await c.removeCollection({ collection: PAPERS });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect
+    // biome-ignore lint/suspicious/noExplicitAny: what a command answers is any JSON here
+    .poll(async () => ((await app.run(ReadFile, { uri: PAPERS } as never)) as any)?.text)
+    .toBe(text);
+  await expect(c.restoreCollection({ collection: PAPERS, text: "no" })).rejects.toMatchObject({
+    code: "not-a-collection",
+  });
+}, 60_000);
+
 test("a line that finds nothing is told, with the file it may have meant", async () => {
   const { c } = await start();
   const files = ["notes/plan.md", "a.md", "notes/typo.docx", "notes/**/*.xlsx", "!notes/none"];

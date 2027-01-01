@@ -15,7 +15,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 | `documents` | Documents of a Collection | read | agent, mcp | `not-found`, `not-a-collection` |
 | `change` | Change a Collection | write | agent, mcp | `not-found`, `not-a-collection`, `not-a-path`, `too-many` |
 | `remove` | Delete Collection | write |  | `not-found`, `not-a-collection` |
-| `restore` | Bring a Deleted Collection Back | write |  | `exists` |
+| `restore` | Bring a Deleted Collection Back | write |  | `exists`, `not-a-collection` |
 | `own-folder` | Folder of a Collection | write |  | `not-found`, `not-a-collection`, `too-many`, `left-out` |
 | `show` | Collections | read |  |  |
 | `add-to` | Add to Collection… | write |  |  |

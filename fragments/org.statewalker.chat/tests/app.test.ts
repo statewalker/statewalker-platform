@@ -1117,8 +1117,26 @@ test("files of a draft are accepted in their session, which has their Undo; one 
     { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
   ]);
   await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
-  // a deleted session's draft goes with it
+  // a deleted session's draft goes with it, for good: the list asks first, and no Undo is offered
   await run(Drafted, { thread });
-  await run(DeleteSession, { id });
+  const { surfaceId: list } = await run(ShowSessions);
+  await run(ShowWorkbench);
+  await tab.until(() => tab.model(list)?.sessions?.length);
+  const ids = async () => (await run(ListSessions)).sessions.map((s: Json) => s.id);
+  const answer = async (choice: string) => {
+    const deleting = tab.act(list, "delete", { id });
+    const dialog = () => tab.model(dialogsView("test"))?.dialog as Json;
+    await tab.until(() => dialog());
+    expect(dialog().title).toBe("Delete “New chat”?");
+    await tab.act(dialogsView("test"), "answer", { id: dialog().id, choice });
+    await deleting;
+    await tab.until(() => !dialog());
+  };
+  await answer("cancel");
+  expect(await ids()).toEqual([id]);
+  await answer("delete");
+  expect(await ids()).toEqual([]);
+  expect(tab.model(dialogsView("test"))?.notifications ?? []).toEqual([]);
+  await expect(run(RestoreSession, { id })).rejects.toMatchObject({ code: "not-found" });
   expect((await run({ id: "org.statewalker.assistant/waiting-calls" })).files).toEqual([]);
 });

@@ -122,16 +122,19 @@ const methods = {
     ctx.emit(changed(ChatsChanged, { user, id }));
     return session;
   },
-  /** Takes it off the list; `restore` puts it back, within a day. */
-  remove: (ctx, user: string, id: string): void => {
+  /** Takes it off the list; `restore` puts it back, within a day, unless it goes `forGood`. */
+  remove: (ctx, user: string, id: string, forGood = false): void => {
     const session = found(ctx, user, id);
     ctx.state.map("sessions").put(
       user,
       sessionsOf(ctx, user).filter((s) => s.id !== id),
     );
-    const removed = ctx.state.map("removed");
-    removed.put(user, [...removed.get(user), { session, at: Date.now() }]);
-    letGo(ctx);
+    if (forGood) eventsOf(ctx).delete(`${user}/${id}`);
+    else {
+      const removed = ctx.state.map("removed");
+      removed.put(user, [...removed.get(user), { session, at: Date.now() }]);
+      letGo(ctx);
+    }
     ctx.emit(changed(ChatsChanged, { user, id }));
   },
   /** A removed one is back with what was said there; null when it is gone for good. */

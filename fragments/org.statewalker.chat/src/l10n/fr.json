@@ -102,5 +102,9 @@
   "views.reviews": "Changements à vérifier",
   "menus.view.org.statewalker.chat/reviews": "Changements à vérifier",
   "session.deleted": "Discussion supprimée : {title}",
-  "found.kind": "Discussion"
+  "found.kind": "Discussion",
+  "session.delete.title": "Supprimer « {title} » ?",
+  "session.delete.message": "Ce dont son agent se souvient et les changements qui y attendent votre décision partent avec elle. On ne peut pas les faire revenir.",
+  "session.delete.ok": "Supprimer la discussion",
+  "session.delete.cancel": "Annuler"
 }

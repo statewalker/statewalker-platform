@@ -193,9 +193,9 @@ export const RemoveCollection = command("remove", {
 /** Brings a removed collection back as it was (the Undo of its notice). */
 export const RestoreCollection = command("restore", {
   title: "Bring a Deleted Collection Back",
-  input: { collection: Uri, title: Title, files: Paths("What it takes") },
+  input: { collection: Uri, text: s.string({ description: "Its file's text, as it was" }) },
   output: CollectionSchema,
-  errors: { exists: Exists },
+  errors: { exists: Exists, "not-a-collection": NotOne },
 });
 
 /** Asks which collection takes these files and folders, or makes one of them. */

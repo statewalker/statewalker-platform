@@ -297,7 +297,9 @@ export const RenameSession = command("rename", {
     "no-title": s.object({}, { description: "A title cannot be empty" }),
   },
 });
-/** Deletes a session and closes its view. Its notice offers Undo; after a day it is gone. */
+/** Deletes a session and closes its view. Its notice offers Undo; after a day it is gone. One whose
+ * agent waits for decisions on its changes goes for good, and so does the assistant's own: the list
+ * asks before it deletes these. */
 export const DeleteSession = command("delete", {
   title: "Delete Chat",
   input: { id: Id },
@@ -408,8 +410,8 @@ export interface ChatsApi {
   rename(user: string, id: string, title: string, now: number): Promise<ChatSession>;
   /** What a member's session rests on; null: every document. */
   rest(user: string, id: string, rests: Rests | null): Promise<ChatSession>;
-  /** Takes it off the list; `restore` puts it back, within a day. */
-  remove(user: string, id: string): Promise<void>;
+  /** Takes it off the list; `restore` puts it back, within a day, unless it goes `forGood`. */
+  remove(user: string, id: string, forGood?: boolean): Promise<void>;
   /** null: it is gone for good. */
   restore(user: string, id: string): Promise<ChatSession | null>;
   events(user: string, id: string): Promise<SessionEvent[]>;

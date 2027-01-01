@@ -160,21 +160,24 @@ export const commands = () => [
   }),
 
   command(RemoveCollection, async (ctx, { collection }) => {
-    const { title, files } = await theOne(ctx, RemoveCollection, collection);
+    const { title } = await theOne(ctx, RemoveCollection, collection);
+    const { text = "" } = await ctx.runtime.run(ReadFile, { uri: collection });
     await ctx.runtime.run(Delete, { uri: collection, confirm: false });
     await offerUndo(
       ctx,
       await ctx.t("removed", "Collection deleted: {title}", { title }),
       RestoreCollection,
-      { collection, title, files },
+      { collection, text },
     );
     return { collection };
   }),
-  command(RestoreCollection, async (ctx, { collection: uri, title, files }) => {
+  command(RestoreCollection, async (ctx, { collection: uri, text }) => {
+    const held = uri.endsWith(SUFFIX) ? parsed(text) : undefined;
+    if (!held) return fail(RestoreCollection, "not-a-collection", { collection: uri });
     if ((await ctx.runtime.run(StatFile, { uri })).exists)
       return fail(RestoreCollection, "exists", { uri });
-    await write(ctx, uri, { title, files });
-    return { uri, title, files };
+    await ctx.runtime.run(WriteFile, { uri, text });
+    return { uri, ...held };
   }),
 
   command(OwnFolder, async (ctx, { collection: uri }) => {
