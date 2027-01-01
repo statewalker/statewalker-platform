@@ -3,9 +3,12 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { plainUri } from "@statewalker/core.sdk";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import {
   Delete,
+  Duplicate,
   FileActionsFor,
+  Mount,
   Move,
   ReadFile,
   StatFile,
@@ -13,6 +16,7 @@ import {
 } from "@statewalker/system.files/api";
 import { CancelJob, GetJob } from "@statewalker/system.jobs/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import { LIMITS } from "../src/fill.js";
@@ -375,3 +379,97 @@ test("the menu of a definition offers to fill it, and tells the cost first", asy
   expect(model.asked).toEqual([]);
   expect((await choose("ok")).answer.job).toBeTruthy();
 });
+
+test("a copy of a table, and one with another name, stay; a table that is named no more goes", async () => {
+  const { app, c, fill, define } = await start();
+  await fill();
+  const at = (name: string) => `${N}/bills/${name}.parquet`;
+  const there = async (name: string) => (await app.run(StatFile, { uri: at(name) })).exists;
+  await app.run(Duplicate, { uri: at("bills") });
+  await app.run(Duplicate, { uri: at("lines") });
+  await app.run(Move, { from: at("lines copy"), to: at("january") });
+  await define({ ...BILLS, tables: { bills: BILL } });
+  expect((await fill()).status).toBe("complete");
+  expect(await Promise.all(["bills copy", "january", "lines"].map(there))).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  // nor is it written over, when a table takes its name
+  await define({ ...BILLS, tables: { bills: BILL, january: LINES } });
+  await expect(c.run({ definition: D })).rejects.toThrow("january.parquet");
+}, 60_000);
+
+test("a project out of reach keeps its rows and its answers, and a run refuses", async () => {
+  const far = { away: false };
+  registerFilesBackend("far", () => {
+    const files = new MemFilesApi({ initialFiles: { "/far.md": "# Bill\n\nsupplier: Far\n" } });
+    const list = files.list.bind(files);
+    files.list = (...args) => {
+      if (far.away) throw new Error("The folder is not open");
+      return list(...args);
+    };
+    return files;
+  });
+  const both = { ...BILLS, files: ["notes/in/**", "disk/**"], tables: { bills: BILL } };
+  const { app, c, fill, sql, define, ended } = await start(both);
+  await app.run(Mount, { name: "disk", backend: "far" });
+  await fill();
+  const suppliers = () => sql("select supplier from bills order by 1");
+  const before = await suppliers();
+  expect(before).toContainEqual(["Far"]);
+  far.away = true;
+  expect((await c.status({ definition: D })).unreachable).toEqual(["disk"]);
+  await expect(c.run({ definition: D })).rejects.toThrow("disk");
+  // away while the job works
+  far.away = false;
+  let open = () => {};
+  await define({ ...both, about: "Once more." });
+  model.gate = new Promise((r) => {
+    open = r;
+  });
+  const { job } = await c.run({ definition: D });
+  far.away = true;
+  open();
+  await new Promise((r) => setTimeout(r, 1000));
+  expect(await suppliers()).toEqual(before);
+  // it goes on once the project is back
+  far.away = false;
+  expect((await ended(job)).status).toBe("complete");
+  expect(await suppliers()).toEqual(before);
+  expect(await c.status({ definition: D })).toMatchObject({ files: 0, states: { done: 4 } });
+  // another project's files need it not
+  far.away = true;
+  await define({ ...both, files: ["notes/in/**"] });
+  expect((await ended((await c.run({ definition: D })).job)).status).toBe("complete");
+}, 90_000);
+
+test("a file that changes while it is read gives no answer to another with its old words", async () => {
+  Object.assign(LIMITS, { listedMs: 30_000 });
+  const bill = (name: string) => `# Bill\n\nsupplier: ${name}\n`;
+  const files = Object.fromEntries(
+    [1, 2, 3, 4, 5, 6, 7, 7].map((n, i) => [`in/${i + 1}.md`, bill(`S${n}`)]),
+  );
+  const { c, write, ended, fill, sql } = await start({ ...BILLS, tables: { bills: BILL } }, files);
+  let open = () => {};
+  model.gate = new Promise((r) => {
+    open = r;
+  });
+  const { job } = await c.run({ definition: D });
+  await vi.waitFor(async () => expect((await c.status({ definition: D })).job).toBe(job));
+  await new Promise((r) => setTimeout(r, 300));
+  await write("in/8.md", bill("NEW"));
+  // the chain has read it, and the job's list of files is the one of before
+  await c.status({ definition: D });
+  open();
+  expect((await ended(job)).status).toBe("complete");
+  await fill();
+  expect(
+    await sql(
+      "select _file, supplier from bills where _file in ('notes/in/7.md', 'notes/in/8.md') order by 1",
+    ),
+  ).toEqual([
+    ["notes/in/7.md", "S7"],
+    ["notes/in/8.md", "NEW"],
+  ]);
+}, 60_000);

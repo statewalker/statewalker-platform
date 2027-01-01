@@ -4,6 +4,7 @@
 // (statewalker-root#836: what a page imports, without the runtime's cells).
 
 import { type FilesSpec, REOPEN_STORAGE, type VaultRequest } from "@statewalker/core.sdk";
+import { pagedList } from "@statewalker/core.sdk/files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
@@ -37,7 +38,10 @@ export function servePageFiles(
     const key = keyOf(spec);
     let server = servers.get(key);
     if (!server) {
-      server = open(spec).then((fs) => newFilesRpcServer({ fs }));
+      server = open(spec).then((fs) => ({
+        ...newFilesRpcServer({ fs }),
+        list: pagedList(fs),
+      }));
       servers.set(key, server);
       const mine = server;
       server.catch(() => servers.get(key) === mine && servers.delete(key)); // a refused grant may be granted later

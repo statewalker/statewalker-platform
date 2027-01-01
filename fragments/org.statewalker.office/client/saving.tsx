@@ -53,20 +53,27 @@ export interface Opened {
 }
 /** The edits on their way from this copy, or to it. Meanwhile nothing is typed in it. */
 type Move = { to: "other"; draft: Promise<Draft> } | { to: "here"; draft: Promise<Draft> };
+type Counts = Partial<Record<Kept, number>>;
+/** What is gone by one engine and by another. */
+const plus = (a: Counts = {}, b: Counts = {}): Counts => {
+  const sum = { ...a };
+  for (const kind of Object.keys(b) as Kept[]) sum[kind] = (sum[kind] ?? 0) + (b[kind] ?? 0);
+  return sum;
+};
 /** The draft for the engine `id`. Another engine's is first made a whole file, which the edits that
  * follow are then compared with: the Document Viewer's engine alone leaves things out. */
 const forEngine =
   (id: EngineId) =>
   async (draft: Draft): Promise<Draft> => {
     if (draft.by === id) return draft;
-    const { own, disk, told } = draft.baseline;
+    const { own, owed } = draft.baseline;
     const { bytes, lost } =
       draft.by === "extend"
         ? await (await import("./editing.js")).wholeFile(own, bytesOf(draft.edited))
         : { bytes: bytesOf(draft.edited), lost: {} };
     return {
       ...draft,
-      baseline: { ...draft.baseline, own: bytes, disk, told, owed: lost },
+      baseline: { ...draft.baseline, own: bytes, owed: plus(owed, lost) },
       edited: bytes.slice().buffer as ArrayBuffer,
       by: id,
     };
@@ -103,6 +110,9 @@ export interface Engine {
   id: EngineId;
   /** Another one after each edit. */
   model: unknown;
+  /** The model at this moment, which may not be drawn yet: for an engine whose `edited` writes the
+   * document as it is when it is called, and nothing typed after. */
+  now?(): unknown;
   /** It has no document to edit: it reads one, or could not. */
   unready?: boolean;
   /** Why the document can only be read. */
@@ -312,8 +322,8 @@ export function useSaving(
       // saved since, or given up
       if (drafts.get(uri) !== left) return undefined;
       const { baseline, edited } = await left;
-      const { own, disk, told } = baseline;
-      return { own, disk, told, edited, by };
+      const { own, disk, told, owed } = baseline;
+      return { own, disk, told, owed, edited, by };
     });
     return left;
   }, [uri, by]);
@@ -418,9 +428,9 @@ export function useSaving(
         else if (goneOn()) return;
         else if (kept && may?.editable) {
           copies.claim(uri, copy);
-          const { own, disk, told, edited } = kept;
+          const { own, disk, told, owed, edited } = kept;
           const draft = Promise.resolve<Draft>({
-            baseline: { own, disk, told },
+            baseline: { own, disk, told, owed },
             edited,
             by: kept.by ?? "extend",
             restored: true,
@@ -456,11 +466,11 @@ export function useSaving(
     clearTimeout(pause.current);
     void draftStore.put(uri, async () => {
       if (!now.current.unsaved) return undefined;
-      const { own, disk, told } = baseline.current;
+      const { own, disk, told, owed } = baseline.current;
       const from = performance.now();
       const edited = await now.current.editor.edited(bytesNow.current);
       took.current = performance.now() - from;
-      return { own, disk, told, edited, by };
+      return { own, disk, told, owed, edited, by };
     });
   }, [uri, by]);
   const keepSoon = useCallback(() => {
@@ -519,17 +529,16 @@ export function useSaving(
         await now.current.editor.prepare?.(base);
         setTyped(false);
         const writing = now.current.editor.edited(bytesNow.current);
+        const written = now.current.editor.now?.();
         // text still being typed joins the model as the export starts
         await new Promise((next) => setTimeout(next));
         const saved = {
           of: now.current.opened,
-          model: now.current.editor.model,
+          model: written ?? now.current.editor.model,
         };
         const edited = bytesOf(await writing);
-        const { bytes, lost } = now.current.editor.merge?.(base, edited) ?? {
-          bytes: edited,
-          lost: base.owed ?? {},
-        };
+        const { bytes, lost: left } = now.current.editor.merge?.(base, edited) ?? { bytes: edited };
+        const lost = plus(base.owed, left);
         const missing = (Object.keys(lost) as Kept[]).filter(
           (kind) => (lost[kind] ?? 0) > (base.told[kind] ?? 0),
         );
