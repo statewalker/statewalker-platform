@@ -119,14 +119,16 @@ export function Form({
   writes,
   busy,
   shown,
+  asked,
 }: {
   block: BlockOf<"form">;
   say: Say;
   writes: boolean;
   /** The page is being read or asked. */
   busy: boolean;
-  /** How often the page was shown whole. */
+  /** The turn of the page's queries that is shown, and the last one that began. */
   shown: number;
+  asked(): number;
 }) {
   const id = useId();
   const [edited, setEdited] = useState<Record<string, string>>({});
@@ -156,13 +158,15 @@ export function Form({
     return () => clearTimeout(timer);
   }, [sent]);
   useEffect(() => {
-    if (sent === undefined || (shown === sent && (busy || !waited))) return;
+    if (sent === undefined || (shown <= sent && (busy || !waited))) return;
     setSent(undefined);
     setWaited(false);
     setEdited({});
     setSending(false);
   }, [sent, shown, busy, waited]);
 
+  const askedNow = useRef(asked);
+  askedNow.current = asked;
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (sending) return;
@@ -186,15 +190,13 @@ export function Form({
       const said = answer === undefined ? undefined : JSON.parse(answer);
       const text = typeof said === "string" && said ? said : say("view.sent");
       setTold({ text: outdated ? `${text} ${say("view.older")}` : text });
-      setSent(shownNow.current);
+      // one that began before may have asked the data as they were
+      setSent(askedNow.current());
     } catch (e) {
       setTold({ text: (e as Error).message, wrong: true });
       setSending(false);
     }
   };
-  const shownNow = useRef(shown);
-  shownNow.current = shown;
-
   return (
     <Card className="gap-4 px-4 py-4 shadow-none">
       <form

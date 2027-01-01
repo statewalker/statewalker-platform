@@ -258,7 +258,7 @@ test("an input gives its value, as its kind has it, and the one entered before i
   const chosen = { Q: "a 'b'", n: "x", day: "soon", on: "false" };
   const other = await page(text, answers, { chosen });
   expect(other.asked[1]).toEqual([
-    "b $q ($n::double) ($day::date) $on",
+    "b $q ($n::bigint) ($day::date) $on",
     { q: "a 'b'", n: null, day: null, on: false },
   ]);
 });
@@ -345,8 +345,13 @@ test("a field's value is the option it is, as it is sent when that is chosen", a
 test("a form without one of its fields is not shown, but why", async () => {
   const form = { component: "form", action: "add.action.ts" };
   const answers = { a: answer(form), b: answer({ name: "item" }), c: "no id", d: answer(form) };
-  const { blocks } = await page("a; b; c; b; d; b", answers, { at: AT });
+  const { blocks } = await page("a; b; c name; b; d; b", answers, { at: AT });
   expect(blocks.map((b) => b.type)).toEqual(["problem", "form"]);
+  // a query below it that is none of its fields leaves it
+  for (const other of ["c 'number' as component, sum(n) as name", "c count(*)"]) {
+    const { blocks } = await page(`a; b; ${other}`, answers, { at: AT });
+    expect(blocks.map((b) => b.type)).toEqual(["form", "problem"]);
+  }
   expect(blocks[0]).toMatchObject({ line: 1, message: "no id" });
 });
 

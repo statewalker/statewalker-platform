@@ -80,6 +80,10 @@ const MAX_FIELDS = 50;
 const PAGE_ROWS = 20;
 /** All that a row says of a field: one that says more is no field, as a list of people by `name`. */
 const FIELD = ["name", "label", "kind", "value", "required", "placeholder", "options"];
+/** Whether a query that failed may have been one of fields: it names no component, and says `name`, or
+ * all columns. */
+const mayBeFields = (sql: string) =>
+  !/\bcomponent\b/i.test(sql) && /\bname\b|^\s*from\b|(?:^|[\s,.])\*/i.test(sql);
 const isGiven = (value: unknown) => value !== undefined && value !== null && value !== "";
 const textOf = (value: unknown) =>
   !isGiven(value) ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -381,11 +385,13 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
   };
 
   /** `sql` whose dates and empty numbers have a type: a value alone is a text to DuckDB. */
-  const typed = (sql: string, values: Values) =>
+  const typed = (sql: string) =>
     withNames(sql, (name) => {
       const control = controls.get(name.toLowerCase());
       if (control?.kind === "date") return `($${name}::date)`;
-      return control?.kind === "number" && values[name] === null ? `($${name}::double)` : undefined;
+      return control?.kind === "number" && control.value() === null
+        ? `($${name}::bigint)`
+        : undefined;
     });
 
   const statements = statementsOf(text);
@@ -393,14 +399,14 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
     line = statement.line;
     try {
       const values = valuesFor(statement);
-      take(await ask(typed(statement.sql, values), values));
+      take(await ask(typed(statement.sql), values));
     } catch (e) {
       if (!(e instanceof QueryFailed)) throw e;
       const { message, line: at } = placed(e.message, line);
       problem(message, at);
       if (current?.choice) current.choice.failed = true;
       // a form without one of its fields would tell its action something else: it is not shown
-      else if (current?.block?.type === "form") {
+      else if (current?.block?.type === "form" && mayBeFields(statement.sql)) {
         const { block } = current;
         if (blocks.includes(block)) blocks.splice(blocks.indexOf(block), 1);
         block.action = "";

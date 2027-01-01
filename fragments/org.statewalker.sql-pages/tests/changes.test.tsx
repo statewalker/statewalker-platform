@@ -5,8 +5,8 @@ import { RunScript } from "@statewalker/fragment.scripts/api";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { start } from "../client/client.js";
 import SqlPage from "../client/page.js";
 import { TEXTS } from "../src/texts.js";
@@ -97,6 +97,7 @@ const put = (uri: string, text: string) => {
   files[uri] = { bytes: new TextEncoder().encode(text), mtime: ++times };
 };
 
+afterEach(cleanup);
 beforeEach(() => {
   document.body.innerHTML = "";
   gates.open = gates.query = gates.read = undefined;
@@ -283,6 +284,35 @@ test("a form that changes a row shows what was sent until the page has the chang
   await settled();
   send();
   expect(runs.asked.at(-1)).toMatchObject({ input: { amount: "8", item: "y" } });
+});
+
+test("a search that ran before a form was sent does not fill it with the old values", async () => {
+  put(FILE, "input q; form add.action.ts; amount; each $q");
+  put(DATA, "5");
+  const change = draw(MINE);
+  await settled();
+  const amount = () => screen.getAllByLabelText("amount")[0] as HTMLInputElement;
+  const held = () => [amount().value, amount().closest("fieldset")?.disabled];
+  fireEvent.change(amount(), { target: { value: "7" } });
+  const query = gate();
+  gates.query = query;
+  fireEvent.change(screen.getByLabelText("q"), { target: { value: "x" } });
+  await act(() => new Promise((done) => setTimeout(done, 400)));
+  runs.answer = { state: "ok" };
+  send();
+  await settled();
+  put(DATA, "7");
+  gates.read = gate();
+  change();
+  query.open();
+  await act(() => new Promise((done) => setTimeout(done, 1600)));
+  expect(held()).toEqual(["7", true]);
+  gates.query = undefined;
+  gates.read.open();
+  await settled();
+  expect(held()).toEqual(["7", false]);
+  send();
+  expect(runs.asked.at(-1)).toMatchObject({ input: { amount: "7" } });
 });
 
 test("an action that changes nothing of the page lets its form go", async () => {

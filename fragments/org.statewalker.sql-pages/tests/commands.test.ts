@@ -123,7 +123,8 @@ test("an empty number or date is a null of its kind, and a date compares with da
     `select 'input' as component, 'least' as name, 'number' as kind union all by name
 select 'input' as component, 'since' as name, 'date' as kind;
 select count(*) as n from costs
-where ($least is null or amount >= $least) and amount > coalesce($least, 0) - 1
+where ($least is null or amount >= $least) and amount > coalesce($LEAST, 0) - 1
+and make_date(coalesce($least, 2000), 1, 1) is not null
 and ($since is null or date '2026-01-05' > $since) and $since::date is not distinct from $since;`,
   );
   const count = async (choices?: Record<string, string>) => {

@@ -43,8 +43,10 @@ export default function SqlPage(props: ComponentProps) {
   const chosenRef = useRef(chosen);
   const [files] = useState(() => new OpenFiles());
   const [blocks, setBlocks] = useState<readonly Block[]>();
-  /** How often the page was shown whole. */
+  /** Which turn of the page's queries is shown. */
   const [shown, setShown] = useState(0);
+  /** Something changed, and what it was is not known yet. */
+  const [checking, setChecking] = useState(false);
   const shownRef = useRef(false);
   shownRef.current = !!blocks?.length;
   const [busy, setBusy] = useState<"reading" | "running" | "">("reading");
@@ -84,7 +86,7 @@ export default function SqlPage(props: ComponentProps) {
       });
       if (!live()) return;
       setBlocks(shown);
-      setShown((times) => times + 1);
+      setShown(turn);
     } catch (e) {
       if (live()) setFailed(why(e as Error, sayRef.current));
     } finally {
@@ -103,6 +105,7 @@ export default function SqlPage(props: ComponentProps) {
     if (!uri || wanted === "null") return;
     const turn = ++reading.current;
     const live = () => turn === reading.current;
+    setChecking(true);
     (async () => {
       if (wrong) throw new Error(wrong);
       const bytes = await readFile(uri).catch(() => undefined);
@@ -139,16 +142,18 @@ export default function SqlPage(props: ComponentProps) {
         at: { uri, project },
       };
       await run();
-    })().catch((e: Error) => {
-      if (!live()) return;
-      turns.current++;
-      running.current = false;
-      files.close();
-      page.current = undefined;
-      setBlocks(undefined);
-      setBusy("");
-      setFailed(why(e, sayRef.current));
-    });
+    })()
+      .catch((e: Error) => {
+        if (!live()) return;
+        turns.current++;
+        running.current = false;
+        files.close();
+        page.current = undefined;
+        setBlocks(undefined);
+        setBusy("");
+        setFailed(why(e, sayRef.current));
+      })
+      .finally(() => live() && setChecking(false));
   }, [uri, rev, wanted, wrong, tries, files, run, project]);
   useEffect(
     () => () => {
@@ -220,8 +225,9 @@ export default function SqlPage(props: ComponentProps) {
               say={say}
               choose={choose}
               writes={writes}
-              busy={!!busy}
+              busy={!!busy || checking}
               shown={shown}
+              asked={() => turns.current}
             />
           ) : blocks && !busy && !failed ? (
             <p className="text-sm text-muted-foreground">{say("view.empty")}</p>
