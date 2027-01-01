@@ -44,6 +44,14 @@ const readsOnly = (ctx: Ctx, user: string) => {
   }
 };
 
+/** The search that runs in each search view: the answer of one that another has replaced is late. */
+const running = new WeakMap<object, Map<string, object>>();
+const runningIn = ({ workspace }: Ctx) => {
+  const of = running.get(workspace) ?? new Map<string, object>();
+  running.set(workspace, of);
+  return of;
+};
+
 /** The texts of a list of what was found (`SEARCH_HITS`). */
 const hitLabels = async (ctx: Ctx) => ({
   none: await ctx.t("view.none", "Nothing matches."),
@@ -138,6 +146,7 @@ export const views = () => [
       "things",
       "partial",
       "busy",
+      "turn",
       "status",
       "reread",
       "rereading",
@@ -154,7 +163,9 @@ export const views = () => [
       object.data.lines ??= null;
       object.data.things ??= [];
       object.data.partial ??= false;
-      object.data.busy ??= false;
+      // a search that ended with its runtime is no longer running
+      object.data.busy = runningIn(ctx).has(object.id);
+      object.data.turn ??= "";
       object.data.status ??= "";
       object.data.reread ??= 0;
       object.data.rereading ??= "";
@@ -171,6 +182,7 @@ export const views = () => [
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
+        back: await ctx.t("view.back", "Back to “{query}”"),
         pattern: await ctx.t("view.pattern", "Pattern"),
         matchCase: await ctx.t("view.matchCase", "Match case"),
         patternQuery: await ctx.t("view.patternQuery", "What the lines look like: [0-9]+ March"),
@@ -212,7 +224,9 @@ export const views = () => [
     components: () => [{ id: "root", component: SEARCH_PANEL }],
     readerActions: ["search"],
     actions: {
-      async search({ object, input, ctx }) {
+      /** Empties the list at once, and fills it when the answer is there; `turn` tells the page that
+       * asked that its search has begun. */
+      async search({ object, input, ctx, flush }) {
         const query = String(input.query ?? "");
         const under = String(input.under ?? "").trim();
         const byPattern = input.byPattern === true;
@@ -220,10 +234,21 @@ export const views = () => [
         object.data.query = query;
         object.data.byPattern = byPattern;
         object.data.matchCase = matchCase;
+        object.data.turn = String(input.turn ?? crypto.randomUUID());
+        object.data.results = null;
+        object.data.lines = null;
+        object.data.things = [];
+        object.data.partial = false;
+        object.data.status = "";
         object.data.busy = true;
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+        const searches = runningIn(ctx);
+        const mine = {};
+        searches.set(object.id, mine);
+        const late = () => searches.get(object.id) !== mine;
         try {
+          await flush();
           const where = under ? { under: typedUri(under) } : {};
           if (byPattern) {
             const found = await ctx.runtime.run(SearchPattern, {
@@ -232,8 +257,7 @@ export const views = () => [
               ...(matchCase ? {} : { ignoreCase: true }),
               limit: MAX_LINES,
             });
-            object.data.results = null;
-            object.data.things = [];
+            if (late()) return;
             object.data.lines = found.lines;
             object.data.partial = found.partial;
           } else {
@@ -244,20 +268,19 @@ export const views = () => [
                 ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND] })
                 : { found: [] },
             ]);
+            if (late()) return;
             object.data.things = things.found;
             object.data.results = found.results;
-            object.data.lines = null;
           }
           // only a folder they may search: the view never holds a URI hidden from its member
           object.data.under = under;
-          object.data.status = "";
         } catch (e) {
-          object.data.results = null;
-          object.data.lines = null;
-          object.data.things = [];
-          object.data.status = failure(e);
+          if (!late()) object.data.status = failure(e);
         } finally {
-          object.data.busy = false;
+          if (!late()) {
+            searches.delete(object.id);
+            object.data.busy = false;
+          }
         }
       },
       /** Reads every file of a project again, and says so to who asked. */

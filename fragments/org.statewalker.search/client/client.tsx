@@ -7,6 +7,7 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
+  askOn,
   openFile,
   runCommand,
   runOn,
@@ -17,7 +18,7 @@ import { Button, Icon, Input, ScrollArea, Toggle } from "@statewalker/core.ui.vi
 import { isNote, plainLine } from "@statewalker/system.files/addresses";
 import { type FoundThing, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
   type Hit,
   INDEXES_PANEL,
@@ -262,16 +263,24 @@ function Things({
   );
 }
 
+/** What is searched: the words or the pattern, and where. */
+type Asks = { query: string; under: string; byPattern: boolean; matchCase: boolean };
+const sameAsks = (a: Asks, b: Asks) =>
+  a.query === b.query &&
+  a.under.trim() === b.under.trim() &&
+  a.byPattern === b.byPattern &&
+  // words have no case
+  (!a.byPattern || a.matchCase === b.matchCase);
+
 export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const results = (model.results ?? null) as Hit[] | null;
   const lines = (model.lines ?? null) as LineFound[] | null;
   const things = (model.things ?? []) as FoundThing[];
-  const busy = model.busy === true;
   const reader = model.reader === true;
   // what is typed, until another search was asked for meanwhile
-  const asks = {
+  const asks: Asks = {
     query: String(model.query ?? ""),
     under: String(model.under ?? ""),
     byPattern: model.byPattern === true,
@@ -285,6 +294,24 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     (kept) => (kept as { of?: string } | null)?.of === of,
   );
   const { query, under, byPattern, matchCase } = typed;
+  // the last search of this page: shown as running before the runtime says so
+  const [sent, setSent] = useState<(Asks & { turn: string; ended: boolean }) | null>(null);
+  const turn = String(model.turn ?? "");
+  const begun = sent?.turn === turn;
+  const waiting = !!sent && !sent.ended && !begun;
+  const busy = waiting || model.busy === true;
+  /** What the list answers, or will. */
+  const shown: Asks = sent && (begun || waiting) ? sent : asks;
+  // typed since: what was found is of other words
+  const changed = !sameAsks(typed, shown);
+  // a search asked for elsewhere (another page of the member): its words, with its results
+  const lastTurn = useRef(turn);
+  useEffect(() => {
+    if (lastTurn.current === turn) return;
+    lastTurn.current = turn;
+    if (!begun && !waiting) setTyped({ ...asks, of });
+  });
+  const back = () => setTyped({ ...shown, of });
   const setQuery = (query: string) => setTyped((last) => ({ ...last, query, of }));
   const setUnder = (under: string) => setTyped((last) => ({ ...last, under, of }));
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
@@ -319,34 +346,55 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
     const timer = setTimeout(() => setTurned((n) => n + 1), PREPARING_MS);
     return () => clearTimeout(timer);
   }, [idle, reading]);
-  const search = (how: { byPattern: boolean; matchCase: boolean }, where = under) => {
-    if (idle || busy) return;
-    run("search", { query, under: where, ...(how.byPattern ? how : {}) });
+  const search = (how: Partial<Asks> = {}) => {
+    const now = { query, under, byPattern, matchCase, ...how };
+    // the same again while it runs brings nothing sooner
+    if (!now.query.trim() || (sent && !sent.ended && sameAsks(now, sent))) return;
+    // (no randomUUID on a page without https)
+    const turn = `${Date.now()}-${Math.random()}`;
+    setTyped({ ...now, of });
+    setSent({ ...now, turn, ended: false });
+    const ended = () => setSent((last) => (last?.turn === turn ? { ...last, ended: true } : last));
+    const { byPattern: lines, matchCase: exact, ...words } = now;
+    askOn(client, surfaceId, "search", {
+      ...words,
+      turn,
+      ...(lines ? { byPattern: lines, matchCase: exact } : {}),
+    }).then(ended, ended);
   };
   /** Another place to search: what is typed is searched there at once. */
   const searchUnder = (where: string) => {
     setUnder(where);
-    search({ byPattern, matchCase }, where);
+    search({ under: where });
   };
   /** Another way to search: what is typed is searched so at once. */
   const choose = (choice: { byPattern?: boolean; matchCase?: boolean }) => {
-    const how = { byPattern, matchCase, ...choice };
-    setTyped((last) => ({ ...last, ...how, of }));
-    search(how);
+    setTyped((last) => ({ ...last, ...choice, of }));
+    search(choice);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    search({ byPattern, matchCase });
+    search();
+  };
+  /** Escape: the search before, with what it found. */
+  const bringBack = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.nativeEvent.isComposing || !changed || !shown.query) return;
+    e.preventDefault();
+    e.stopPropagation();
+    back();
   };
   // the project worked in: one press searches it alone, another everywhere again
   const current = String(model.current ?? "");
   const inCurrent = !!current && under.trim().replace(/\/+$/, "") === current;
+  const found = !idle && !busy && !changed;
+  const problem = String(((idle || found) && model.status) || (idle && failed) || "");
+  const nothingYet = results === null && lines === null && !(changed && shown.query);
   const queryLabel = byPattern ? labels.patternQuery : labels.query;
   return (
     // a scroll area lays its content out as a table, as wide as its longest line
     <ScrollArea className="h-full [&>div>div]:!block">
       <div className="flex flex-col gap-3 p-1">
-        <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={submit} onKeyDown={bringBack}>
           <Input
             className="min-w-48 flex-1"
             value={query}
@@ -354,7 +402,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             aria-label={queryLabel}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <Button type="submit" disabled={busy || idle}>
+          <Button type="submit" disabled={idle}>
             <Icon name="search" plain />
             {labels.search}
           </Button>
@@ -363,7 +411,6 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
               size="sm"
               variant="outline"
               pressed={byPattern}
-              disabled={busy}
               onPressedChange={(on) => choose({ byPattern: on })}
             >
               <span aria-hidden className="font-mono">
@@ -376,7 +423,6 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                 size="sm"
                 variant="outline"
                 pressed={matchCase}
-                disabled={busy}
                 onPressedChange={(on) => choose({ matchCase: on })}
               >
                 <span aria-hidden className="font-mono">
@@ -390,7 +436,6 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                 size="sm"
                 variant="outline"
                 pressed={inCurrent}
-                disabled={busy}
                 onPressedChange={(on) => searchUnder(on ? current : "")}
               >
                 <Icon name="folder" plain />
@@ -406,18 +451,30 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             onChange={(e) => setUnder(e.target.value)}
           />
         </form>
-        {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.searching}</p>}
-        {model.status || (idle && failed) ? (
-          <p role="alert" className="text-sm text-destructive">
-            {String(model.status || failed)}
+        {busy && !changed && (
+          <p role="status" className="flex items-center gap-2 px-2 text-muted-foreground text-sm">
+            <Icon name="refresh-cw" plain className="size-4 animate-spin" />
+            {labels.searching}
           </p>
-        ) : null}
-        {((results === null && lines === null) || idle) && !busy && (
+        )}
+        {changed && shown.query && (
+          <Button type="button" size="sm" variant="ghost" className="self-start" onClick={back}>
+            <Icon name="undo-2" plain />
+            <span className="truncate">{fill(labels.back, { query: shown.query })}</span>
+            <kbd className="text-muted-foreground text-xs">Esc</kbd>
+          </Button>
+        )}
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+        {(idle || (nothingYet && !busy)) && (
           <p className="text-sm text-muted-foreground">
             {byPattern ? labels.patternHint : labels.empty}
           </p>
         )}
-        {byPattern && idle && !busy && (
+        {byPattern && idle && (
           <div className="flex flex-wrap gap-2">
             {Object.entries(readyPatterns(document.documentElement.lang)).map(([id, pattern]) => (
               <Button
@@ -425,10 +482,7 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  setQuery(pattern);
-                  run("search", { query: pattern, under, byPattern, matchCase });
-                }}
+                onClick={() => search({ query: pattern })}
               >
                 {labels[`ready.${id}`]}
               </Button>
@@ -450,33 +504,33 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
             ))}
           </section>
         )}
-        {!idle && asks.under && (results ?? lines)?.length === 0 && (
+        {found && asks.under && (results ?? lines)?.length === 0 && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {fill(labels.noneUnder, { folder: asks.under })}
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => searchUnder("")}>
+            <Button size="sm" variant="outline" onClick={() => searchUnder("")}>
               {labels.everywhere}
             </Button>
           </p>
         )}
-        {!idle && !busy && things.length > 0 && (
+        {found && things.length > 0 && (
           <Things
             things={things}
             labels={labels}
             open={({ command, args = {} }) => runCommand(client, WORKBENCH_VIEW, { command, args })}
           />
         )}
-        {!idle && things.length > 0 && !!results?.length && (
+        {found && things.length > 0 && !!results?.length && (
           <h2 className="px-2 font-medium text-sm">{labels.inFiles}</h2>
         )}
-        {!idle && results?.length === 0 && !things.length && (
+        {found && results?.length === 0 && !things.length && (
           <p className="text-sm text-muted-foreground">
             {labels.none} {labels.noneHint}
           </p>
         )}
-        {!idle && results && results.length > 0 && (
+        {found && results && results.length > 0 && (
           <Hits results={results} query={asks.query} labels={labels} reader={reader} />
         )}
-        {!idle && lines && (
+        {found && lines && (
           <Lines
             lines={lines}
             partial={model.partial === true}

@@ -78,6 +78,7 @@
   "view.rows": "{sheet}, Zeilen {start}–{end}",
   "view.scanned": "ihre Seiten enthalten keinen Text: gescannt?",
   "view.search": "Suchen",
+  "view.back": "Zurück zu „{query}“",
   "view.searching": "Suche läuft…",
   "view.size": "zu groß",
   "view.slide": "Folie {slide}",
