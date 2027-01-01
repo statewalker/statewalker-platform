@@ -278,7 +278,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const [reading, setReading] = useState(-1);
   const { asked, ask, moves } = useAsked<number>();
 
-  /** The place just gone to, until its scroll is told (before the next frame is drawn). */
+  /** The place just gone to, until its scroll is told. */
   const going = useRef<Place>(undefined);
   /** The place to go to again, once a zoom is drawn. */
   const again = useRef<Place>(undefined);
@@ -292,9 +292,12 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         ...(y ? { pageCoordinates: { x: 0, y } } : {}),
         behavior: "instant",
       });
-      requestAnimationFrame(() => {
-        if (going.current === to) going.current = undefined;
-      });
+      // the viewport scrolls in the next frame, and is told of it in the one after
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (going.current === to) going.current = undefined;
+        }),
+      );
     },
     [scroll, ask],
   );
