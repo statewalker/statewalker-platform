@@ -284,8 +284,11 @@ test("whom an offer is from stands above its words: a comparison keeps its cells
   const text = bodyOf((await make("table")).text).replace(/ \[\d+\]\([^)]*\)/g, "");
   expect(text).toContain("| Nordic Roofing | 20 years |  |\n| Slateworks | 15 years | May |");
   const asked = model.asked.find((a) => a.tool === "verdicts")?.user ?? "";
-  expect(asked).toContain('heading="Nordic Roofing, offer of 22 January">\nThe guarantee is 20');
-  expect(asked).toContain('heading="Slateworks › Dates">\nWe start in May.');
+  // how the document begins: the words that name whose offer it is
+  expect(asked).toContain(
+    'heading="Nordic Roofing, offer of 22 January / The guarantee is 20 years.">\nThe guarantee is 20',
+  );
+  expect(asked).toContain(' › Slateworks › Dates">\nWe start in May.');
 }, 60_000);
 
 test("when its documents change it is outdated; made again it is replaced, one a person changed is kept", async () => {
@@ -368,7 +371,9 @@ test("a document hidden from some of the page's readers is not used, whoever mak
   await app.call("setRules", [{ path: `${N}/papers/bank.txt`, mode: "hidden", user: "carol" }]);
   const { text } = await make("summary");
   expect(text).toContain("1200");
-  expect(text).not.toMatch(/300|500|bank/);
+  expect(text).not.toContain("bank");
+  // its hidden line holds a time and fingerprints, whose digits are any
+  expect(text.split("[//]: #")[0]).not.toMatch(/300|500/);
   expect(text).toContain("may read them: 1.");
   // each reader is told the same of its documents
   const states = async (user: string) =>

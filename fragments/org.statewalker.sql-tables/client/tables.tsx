@@ -75,7 +75,7 @@ export function Tables(p: Acts & { tables: readonly TableInfo[]; say: Say; files
                   {t.name}
                 </span>
                 {t.problem ? (
-                  <Icon name="triangle-alert" plain />
+                  <Icon name="alert" plain />
                 ) : (
                   <span
                     className="shrink-0 tabular-nums text-muted-foreground"

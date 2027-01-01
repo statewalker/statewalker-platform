@@ -9,6 +9,7 @@ import {
   PERSONAL_DATABASE,
   RUNTIME,
 } from "@statewalker/core.shell.browser/connection";
+import type { EngineId } from "./saving.js";
 
 /** What is kept of an unsaved document: the file it was edited from, as it was last read or written,
  * and the document as edited. */
@@ -17,6 +18,10 @@ export interface StoredDraft {
   disk: Uint8Array;
   edited: ArrayBuffer;
   told: Record<string, number>;
+  /** What another engine's edits took out of it, which the person is not told yet. */
+  owed?: Record<string, number>;
+  /** The engine that wrote `edited`; without it, the Document Viewer's. */
+  by?: EngineId;
 }
 type Entry = StoredDraft & { at: number };
 

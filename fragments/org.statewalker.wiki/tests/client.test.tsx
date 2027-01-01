@@ -254,6 +254,31 @@ it("shows a cited section's text, and that it is searching", () => {
   expect(screen.getByText(/The whole section\./)).toBeTruthy();
 });
 
+it("a section opens at the source that was pressed, and is in sight (#1110)", () => {
+  const second = { ...citation, cite: "[[/other.md#b]]", title: "Other", section: "b" };
+  const model: Record<string, unknown> = {
+    labels,
+    wikis,
+    snapshots: [],
+    answer: { ...answer, citations: [citation, second] },
+  };
+  const { props } = clientWith(model);
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  const view = render(<WikiViewer {...props} />);
+  const [first, other] = screen.getAllByRole("listitem") as [HTMLElement, HTMLElement];
+  fireEvent.click(within(other).getByRole("button", { name: "Show" }));
+  model.source = { ...second, text: "The other section." };
+  view.rerender(<WikiViewer {...props} />);
+  expect(within(other).getByText("The other section.")).toBeTruthy();
+  expect(within(first).queryByText("The other section.")).toBeNull();
+  expect(screen.getAllByText("The other section.")).toHaveLength(1);
+  expect(scrolled).toHaveBeenCalledTimes(1);
+  // pressed again, when it went out of sight meanwhile
+  fireEvent.click(within(other).getByRole("button", { name: "Show" }));
+  expect(scrolled).toHaveBeenCalledTimes(2);
+});
+
 it("lists the saved answers and reports; opens and deletes one; draws an open report", () => {
   const { props, run } = clientWith({
     labels,

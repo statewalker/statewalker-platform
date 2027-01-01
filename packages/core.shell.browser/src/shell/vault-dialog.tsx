@@ -55,9 +55,6 @@ export function VaultDialog() {
       onEscape={() => done(undefined)}
       footer={
         <>
-          <Button variant="outline" onClick={() => done(undefined)}>
-            {t("page.vault.cancel", "Cancel")}
-          </Button>
           {current.passkey ? (
             <Button variant="secondary" onClick={() => done({ passkey: true })}>
               {t("page.vault.usePasskey", "Use Passkey")}
@@ -65,6 +62,9 @@ export function VaultDialog() {
           ) : null}
           <Button data-first onClick={give} disabled={!ready}>
             {current.create ? t("page.vault.create", "Create") : t("page.vault.unlock", "Unlock")}
+          </Button>
+          <Button variant="outline" onClick={() => done(undefined)}>
+            {t("page.vault.cancel", "Cancel")}
           </Button>
         </>
       }

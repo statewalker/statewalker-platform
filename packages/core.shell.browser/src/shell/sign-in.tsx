@@ -1,6 +1,7 @@
 // The page before anybody is signed in, on a host where people sign in with their key
-// (../connection/person.ts): someone who opens an invite sees the name it gives and continues;
-// anyone else is told that they need one, and may paste its link. There is no password.
+// (../connection/person.ts): someone who opens an invite sees the name it gives, and makes a passkey
+// as they take it, or goes on without one; anyone else signs in with a passkey, or pastes the link
+// of an invite. There is no password.
 
 import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
 import {
@@ -12,7 +13,7 @@ import {
   Label,
 } from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
-import type { Invitation, SignedIn } from "../connection/index.js";
+import { type Invitation, PasskeyError, type SignedIn } from "../connection/index.js";
 import { passkeyMessage } from "./passkey-message.js";
 import { useT } from "./workbench.js";
 
@@ -32,6 +33,8 @@ export interface SignInProps {
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   /** Signs in with a passkey; none where this browser has none. */
   passkey?(): Promise<SignedIn>;
+  /** Makes a passkey for the name just taken; none where this browser has none. */
+  addPasskey?(): Promise<unknown>;
   onSignedIn(signed: SignedIn): void;
 }
 
@@ -44,6 +47,7 @@ export function SignIn({
   enroll,
   decline,
   passkey,
+  addPasskey,
   onSignedIn,
 }: SignInProps) {
   const t = useT();
@@ -61,6 +65,8 @@ export function SignIn({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(over);
   const [declined, setDeclined] = useState(false);
+  /** Who took the invite, while the passkey they asked for is not made. */
+  const [joined, setJoined] = useState<SignedIn>();
   /** The workspace it opens; not the one of another link pasted since. */
   const to = invite && invite === invited && invitation?.runtime ? invitation : undefined;
   const refuse = async () => {
@@ -76,16 +82,40 @@ export function SignIn({
     }
     setBusy(false);
   };
-  const join = async (given: { name: string; invite: string }) => {
+  /** Takes the invite; undefined, with the reason shown, when it did not work. */
+  const join = async (given: { name: string; invite: string }): Promise<SignedIn | undefined> => {
     setBusy(true);
     setError(undefined);
     try {
-      onSignedIn(await enroll(given));
+      return await enroll(given);
     } catch (e) {
       setInvite(undefined); // another link may work
       setError(String((e as Error)?.message ?? e));
       setBusy(false);
+      return undefined;
     }
+  };
+  const enter = async (given: { name: string; invite: string }) => {
+    const signed = await join(given);
+    if (signed) onSignedIn(signed);
+  };
+  /** The name first, then its passkey: one that is not made costs nobody their invite. */
+  const enterWithPasskey = async () => {
+    const signed = joined ?? (invite && (await join(invite)));
+    if (!signed || !addPasskey) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await addPasskey();
+    } catch (e) {
+      if (!(e instanceof PasskeyError && e.reason === "known")) {
+        setJoined(signed);
+        setError(passkeyMessage(t, e));
+        setBusy(false);
+        return;
+      }
+    }
+    onSignedIn(signed);
   };
   const usePasskey = async () => {
     if (!passkey) return;
@@ -100,9 +130,51 @@ export function SignIn({
   };
   const paste = () => {
     const found = inviteIn(link);
-    if (found) void join(found);
+    if (found && addPasskey) {
+      setError(undefined);
+      setInvite(found);
+    } else if (found) void enter(found);
     else setError(t("signIn.notInvite", "That is not an invite link. Copy the whole link."));
   };
+  const signInWithPasskey =
+    passkey && !invite ? (
+      <Button type="button" disabled={busy} onClick={() => void usePasskey()}>
+        {t("signIn.passkey", "Sign In with a Passkey")}
+      </Button>
+    ) : null;
+  if (joined)
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-6">
+        <div className="grid w-full max-w-sm gap-4">
+          <h1 className="text-xl font-semibold">
+            {t("signIn.joined", "You are in, {name}", { name: joined.name })}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              "signIn.noPasskeyYet",
+              "Your passkey was not created. Try again, or add one later in Settings > You. Until then, only this browser opens your name.",
+            )}
+          </p>
+          {error ? (
+            <Alert variant="destructive">
+              <Icon name="alert" />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <Button type="button" disabled={busy} onClick={() => void enterWithPasskey()}>
+            {t("signIn.create", "Create a Passkey")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onSignedIn(joined)}
+          >
+            {t("signIn.without", "Continue without a Passkey")}
+          </Button>
+        </div>
+      </main>
+    );
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
       <form
@@ -110,7 +182,7 @@ export function SignIn({
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
-          if (invite) void join(invite);
+          if (invite) void (addPasskey ? enterWithPasskey() : enter(invite));
           else paste();
         }}
       >
@@ -138,20 +210,33 @@ export function SignIn({
         ) : null}
         <p className="text-sm text-muted-foreground">
           {invite
-            ? t(
-                "signIn.invited",
-                "There is no password. This browser keeps a key that signs you in, so use a browser that only you use.",
-              )
-            : refused
+            ? addPasskey
               ? t(
-                  "signIn.refused",
-                  "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link. Or link this browser from another of your devices, in Settings > You.",
-                  { name: refused },
+                  "signIn.invitedPasskey",
+                  "There is no password. This browser keeps a key that signs you in, so use a browser that only you use. A passkey lets you in on your other devices, and here again if this browser loses its key.",
                 )
               : t(
-                  "signIn.needInvite",
-                  "You need an invite. Ask the person who runs this application for a link, and open it in this browser.",
-                )}
+                  "signIn.invited",
+                  "There is no password. This browser keeps a key that signs you in, so use a browser that only you use.",
+                )
+            : refused
+              ? passkey
+                ? t(
+                    "signIn.refusedPasskey",
+                    "This browser's key no longer opens “{name}”. Sign in with your passkey, or link this browser from another of your devices, in Settings > You. Or ask the person who runs this application for a new invite link.",
+                    { name: refused },
+                  )
+                : t(
+                    "signIn.refused",
+                    "This browser's key no longer opens “{name}”. Ask the person who runs this application for a new invite link. Or link this browser from another of your devices, in Settings > You.",
+                    { name: refused },
+                  )
+              : passkey
+                ? t("signIn.havePasskey", "If you have been here before, use your passkey.")
+                : t(
+                    "signIn.needInvite",
+                    "You need an invite. Ask the person who runs this application for a link, and open it in this browser.",
+                  )}
         </p>
         {invite && current ? (
           <p className="text-sm">
@@ -168,6 +253,15 @@ export function SignIn({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
+        {signInWithPasskey}
+        {signInWithPasskey && !refused ? (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              "signIn.newHere",
+              "New here? Open the invite link you were sent, or paste it below. The person who runs this application makes these links.",
+            )}
+          </p>
+        ) : null}
         {invite ? null : (
           <div className="grid gap-1.5">
             <Label htmlFor="sign-in-link">{t("signIn.link", "Invite link")}</Label>
@@ -179,14 +273,37 @@ export function SignIn({
             />
           </div>
         )}
-        <Button type="submit" disabled={busy || (!invite && !link.trim())}>
-          {to ? t("signIn.join", "Join") : t("signIn.continue", "Continue")}
+        <Button
+          type="submit"
+          variant={signInWithPasskey ? "outline" : "default"}
+          disabled={busy || (!invite && !link.trim())}
+        >
+          {invite && addPasskey
+            ? t("signIn.create", "Create a Passkey")
+            : to
+              ? t("signIn.join", "Join")
+              : t("signIn.continue", "Continue")}
         </Button>
-        {passkey && !invite ? (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void usePasskey()}>
-            {t("signIn.passkey", "Sign In with a Passkey")}
+        {invite && addPasskey ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void enter(invite)}
+          >
+            {to
+              ? t("signIn.joinWithout", "Join without a Passkey")
+              : t("signIn.without", "Continue without a Passkey")}
           </Button>
         ) : null}
+        {invite ? null : (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "signIn.runIt",
+              "Do you run this application yourself? Its “invite” command on the server makes a link, for you too.",
+            )}
+          </p>
+        )}
         {to && decline ? (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void refuse()}>
             {t("signIn.decline", "Decline")}

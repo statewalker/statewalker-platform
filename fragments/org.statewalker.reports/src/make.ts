@@ -329,7 +329,8 @@ export const steps = {
               "unless you are asked for another. Use the facts given and nothing else: no knowledge " +
               "of your own, no guess, no example, no conclusion they do not state. Each thing you " +
               "say names the facts it rests on, by their numbers. A number, a date or a name is " +
-              "written as the fact has it. Where facts disagree, give both versions, each with its " +
+              "written as the fact has it; a total, or another number worked out from the facts, may be " +
+              'given only with "computed", which says how. Where facts disagree, give both versions, each with its ' +
               "own fact. Say each thing once. Each sentence names what it speaks of, as any other one may " +
               "be left out. Write about the subject, never about the facts or the " +
               "documents themselves, with no links, no reference numbers and no Markdown in the " +
