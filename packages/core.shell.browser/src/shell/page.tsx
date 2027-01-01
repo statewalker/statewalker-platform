@@ -2655,7 +2655,11 @@ async function startStates(client: ClientStub) {
     if (document.visibilityState === "hidden") viewStates.tellAll();
   });
   try {
-    const { opened } = (await rt("run", OpenViewStates.id, {})) as { opened: string[] };
+    const answer = (await soon(rt("run", OpenViewStates.id, {}))) as
+      | { opened: string[] }
+      | undefined;
+    if (!answer) return;
+    const { opened } = answer;
     // with what it holds: an object arrives before its values
     const here = () => opened.every((id) => client.surface(id) && client.model(id)?.state);
     if (here()) return;
@@ -2887,7 +2891,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
+  for (const begin of starts)
+    await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );

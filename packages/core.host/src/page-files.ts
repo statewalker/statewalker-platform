@@ -13,9 +13,9 @@
 // The same connection carries the runtime's vault requests (core.shell.browser's vaultAgent): the page
 // holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
 //   runtime -> page  { id, vault: VaultRequest }
-// Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected it fails
-// at once, and the explorer shows the error under the storage's root (the files are where the
-// page keeps them, nowhere else).
+// Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected, or once the
+// page it asked is gone, it fails at once, and the explorer shows the error under the storage's root
+// (the files are where the page keeps them, nowhere else).
 
 import type { FilesRpc } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
@@ -28,6 +28,9 @@ type Pending = {
   resolve(v: unknown): void;
   reject(e: Error): void;
   timer: ReturnType<typeof setTimeout>;
+  /** The page asked, and what its call fails with when it goes. */
+  page: FramePort;
+  gone: string;
 };
 
 /** The runtime's end: calls go to the page that connected last. */
@@ -58,6 +61,13 @@ export class PageFilesHub {
     port.start?.();
     return () => {
       this.#pages = this.#pages.filter((p) => p !== port);
+      // nobody answers what it was asked
+      for (const [id, { page, gone, timer, reject }] of this.#pending) {
+        if (page !== port) continue;
+        this.#pending.delete(id);
+        clearTimeout(timer);
+        reject(new Error(gone));
+      }
     };
   }
 
@@ -95,7 +105,7 @@ export class PageFilesHub {
         this.#pending.delete(id);
         reject(new Error(late));
       }, timeout);
-      this.#pending.set(id, { resolve, reject, timer });
+      this.#pending.set(id, { resolve, reject, timer, page, gone: none });
       page.postMessage(encode({ id, ...message }));
     });
   }
