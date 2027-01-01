@@ -316,7 +316,7 @@ function Document(p: {
     },
     [editor, outline, show],
   );
-  const selection = useParagraphPlace(editable ? view : null, DRAWN, p.edits);
+  const selection = useParagraphPlace(editable ? view : null, DRAWN, p.edits, `${percent}`);
   useDocument(surfaceId, { outline: given, tools, goTo: editor ? goTo : undefined, selection });
 
   if (failed) return <Failed>{t("viewer.unreadable")}</Failed>;

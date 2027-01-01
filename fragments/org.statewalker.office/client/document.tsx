@@ -261,7 +261,12 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     () => [...editingTools, ...viewing, ...beside, ...saved],
     [editingTools, viewing, beside, saved],
   );
-  const selection = useParagraphPlace(editable ? scroller : null, DRAWN, nodes);
+  const selection = useParagraphPlace(
+    editable ? scroller : null,
+    DRAWN,
+    nodes,
+    `${percent} ${comments.showComments} ${changes.showTrackedChanges}`,
+  );
   useDocument(surfaceId, {
     outline,
     tools,

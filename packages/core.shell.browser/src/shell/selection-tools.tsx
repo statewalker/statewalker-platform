@@ -30,7 +30,7 @@ interface Seen {
 }
 
 /** Where `place` is now, measured again as the page scrolls; undefined while it is out of sight. */
-function useSeen(place: SelectionPlace | undefined): Seen | undefined {
+function useSeen(place: SelectionPlace | undefined, open: unknown): Seen | undefined {
   const [seen, setSeen] = useState<Seen>();
   useEffect(() => {
     if (!place) return setSeen(undefined);
@@ -56,7 +56,8 @@ function useSeen(place: SelectionPlace | undefined): Seen | undefined {
       window.removeEventListener("resize", measure);
       resize?.disconnect();
     };
-  }, [place]);
+    // measured anew as its tools open
+  }, [place, open]);
   return seen;
 }
 
@@ -93,10 +94,11 @@ export function SelectionTools({
   const place = useSyncExternalStore(places.subscribe, () => places.of(panelId));
   const own = (useToolsOf(panelId, tools) ?? []).filter((tool) => tool.atSelection);
   const some = own.length > 0;
-  const seen = useSeen(some ? place : undefined);
   const [open, setOpen] = useState<"pointer" | "keyboard">();
+  const seen = useSeen(some ? place : undefined, open);
   const box = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
+  const used = useRef<HTMLElement>(undefined);
   const live = useRef(place);
   live.current = place;
   const close = useCallback((back: boolean) => {
@@ -171,13 +173,19 @@ export function SelectionTools({
         <Strip
           key={text ? "text" : "shape"}
           box={box}
+          onFocus={(tool) => {
+            used.current = tool;
+          }}
           seen={seen}
           first={text ? "under" : "over"}
           label={text ? label : t("tools.ofSelection", "Selection Tools")}
           tools={own}
           // a switch may be wanted with others; what was done once is done
           done={(tool) => {
-            if (text && tool.pressed === undefined) close(!!tool.value);
+            // the arrow keys go through the choices of a value, each one is set at once
+            const byArrows = !!tool.value && open === "keyboard";
+            if (text && tool.pressed === undefined && !byArrows) close(!!tool.value);
+            else if (open === "keyboard") keepFocus(box, used.current);
           }}
         />
       ) : null}
@@ -189,6 +197,15 @@ export function SelectionTools({
 const focusFirst = (box: RefObject<HTMLElement | null>) =>
   box.current?.querySelector<HTMLElement>("button:enabled, select:enabled")?.focus();
 
+/** The tool used by keyboard keeps the focus, though the editor takes it as it carries the tool out:
+ * the next key is for the tools too. */
+function keepFocus(box: RefObject<HTMLElement | null>, used: HTMLElement | undefined) {
+  const back = () => {
+    if (used?.isConnected && !box.current?.contains(document.activeElement)) used.focus();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(back));
+}
+
 /** The tools themselves, in a row that wraps. */
 function Strip(p: {
   box: RefObject<HTMLDivElement | null>;
@@ -196,6 +213,7 @@ function Strip(p: {
   first: "under" | "over";
   label: string;
   tools: readonly EditorTool[];
+  onFocus(tool: HTMLElement): void;
   done(tool: EditorTool): void;
 }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -208,6 +226,7 @@ function Strip(p: {
     <div
       ref={p.box}
       data-selection-tools
+      onFocus={(e) => p.onFocus(e.target)}
       style={{
         ...beside(p.seen, size, p.first),
         maxWidth: `min(20rem, ${p.seen.within.width - 4}px)`,

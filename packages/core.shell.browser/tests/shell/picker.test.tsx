@@ -120,6 +120,28 @@ it("lists what the document worked in can do, and its own key wins over the page
   act(() => pageTools.keep([]));
 });
 
+it("lists each thing a tool's value can be, and sets it", async () => {
+  const set = vi.fn();
+  const choices = [
+    { id: "width", label: "Fit Width" },
+    { id: "100", label: "100%" },
+  ];
+  const zoom = { type: "choice" as const, is: "100", choices, set };
+  act(() => {
+    pageTools.publish("editor:a", {}, [{ id: "zoom", label: "Zoom", menu: "view", value: zoom }]);
+    pageTools.inFront("editor:a", true);
+  });
+  workbench();
+  fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+  const box = await input();
+  await screen.findAllByRole("option");
+  fireEvent.change(box, { target: { value: "zoom fit" } });
+  expect(options()[0]).toBe("Zoom: Fit WidthView");
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(set).toHaveBeenCalledExactlyOnceWith("width");
+  act(() => pageTools.keep([]));
+});
+
 it("a page item's key works in a field; not while a dialog waits, nor does the browser's", () => {
   const { unmount } = workbench();
   fireEvent.keyDown(screen.getByLabelText("field"), { key: "o", ctrlKey: true });
