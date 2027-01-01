@@ -664,7 +664,7 @@ function platform(
     }
     if (answer.wrote) {
       reads?.wrote(answer.wrote);
-      wroteAt(ctx, answer.wrote);
+      if (!isAct) wroteAt(ctx, answer.wrote);
     }
     if (deed) {
       const text =

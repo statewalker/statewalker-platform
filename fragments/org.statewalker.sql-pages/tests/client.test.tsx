@@ -68,7 +68,8 @@ const run = async (command: string, args: { uri: string }) => {
   return { uri: args.uri, exists: size !== undefined, kind: "file", size, mtime: 1 };
 };
 
-// what a test left running ends with its page
+// no page is left with work of React's to do when the file's jsdom closes: Testing Library unmounts by
+// itself only where `afterEach` is a global
 afterEach(cleanup);
 beforeEach(() => {
   document.body.innerHTML = "";

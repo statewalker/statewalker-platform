@@ -97,6 +97,8 @@ const put = (uri: string, text: string) => {
   files[uri] = { bytes: new TextEncoder().encode(text), mtime: ++times };
 };
 
+// no page is left with work of React's to do when the file's jsdom closes: Testing Library unmounts by
+// itself only where `afterEach` is a global
 afterEach(cleanup);
 beforeEach(() => {
   document.body.innerHTML = "";
