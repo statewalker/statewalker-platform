@@ -122,6 +122,10 @@ async function asked(ctx: Ctx, given: AddInput) {
       ),
       ...(problem ? { problem } : {}),
       inputs,
+      choices: [
+        { id: "ok", label: await ctx.t("add.do", "Add"), variant: "primary" },
+        { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+      ],
     });
     if (answer.choice !== "ok") return { cancelled: true };
     const text = (name: "address" | "name" | "key" | "header") =>

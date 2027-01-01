@@ -1,5 +1,6 @@
 {
   "add.address": "Adresse",
+  "add.do": "Hinzufügen",
   "add.everyone": "Für alle hier",
   "add.everyone.help": "Die Agenten aller Mitglieder nutzen seine Werkzeuge, mit diesem Schlüssel.",
   "add.header": "Header des Schlüssels",
@@ -12,6 +13,7 @@
   "add.name.help": "Wie er hier heißt. Leer: der Host der Adresse.",
   "add.no-address": "Geben Sie die Adresse des Servers an.",
   "add.title": "MCP-Server hinzufügen",
+  "dialog.cancel": "Abbrechen",
   "error.address": "Diese Adresse kann nicht verwendet werden: {reason}",
   "error.header": "Ein Schlüssel kann nicht als „{header}“ gesendet werden",
   "error.no-answer": "Der Server hat nicht geantwortet: {reason}",

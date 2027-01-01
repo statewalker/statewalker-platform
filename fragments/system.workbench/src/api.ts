@@ -414,7 +414,7 @@ export const SetSetting = command("set-setting", {
 });
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
 export const SetLanguage = command("set-language", {
-  title: "Set the display language",
+  title: "Display Language…",
   input: {
     locale: s.optional(
       s.string({
@@ -440,7 +440,7 @@ export const SetLanguage = command("set-language", {
 });
 /** Switches the theme between light and dark, for whoever runs it (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
-  title: "Toggle dark mode",
+  title: "Toggle Dark Mode",
   access: "read", // it changes how the page looks to whoever runs it, nothing else
   input: {
     shown: s.optional(

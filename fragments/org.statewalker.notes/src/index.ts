@@ -171,7 +171,7 @@ export default defineFragment({
       {
         menu: [
           { menu: "file", group: "new", order: 2, key: "Ctrl+Alt+N", icon: "file-plus" },
-          { menu: STATUSBAR, title: "New Note", icon: "file-plus" },
+          { menu: STATUSBAR, title: "New Note…", icon: "file-plus" },
         ],
       },
     ),

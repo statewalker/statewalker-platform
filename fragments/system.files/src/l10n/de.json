@@ -9,7 +9,6 @@
   "settings.associations.title": "Editorzuordnungen",
   "settings.associations.description": "Standardeditoren: *.md=system.files/text-editor, image/*=…",
   "dialog.name": "Name",
-  "dialog.ok": "OK",
   "dialog.cancel": "Abbrechen",
   "error.not-text": "{uri} ist kein Text in UTF-8. Ein Word-Dokument ändert `edit-document`",
   "error.not-there": "Nichts geändert: {uri} enthält den Text der Änderung {edit} nicht. Lesen Sie die Datei noch einmal: Jedes Leerzeichen und Zeilenende zählt",
@@ -40,7 +39,7 @@
   "newFolder.title": "Neuer Ordner",
   "error.rename-root": "Die Wurzel eines Projekts wird nicht umbenannt",
   "rename.title": "{name} umbenennen",
-  "rename.ending": "Ohne die Endung „{ending}“ öffnet sich diese Datei als reiner Text. Wählen Sie noch einmal OK, um sie so umzubenennen.",
+  "rename.ending": "Ohne die Endung „{ending}“ öffnet sich diese Datei als reiner Text. Wählen Sie noch einmal Umbenennen, um sie so umzubenennen.",
   "delete.title": "{name} löschen?",
   "delete.titleMany": "{count} Elemente löschen?",
   "delete.message": "Das kann nicht rückgängig gemacht werden.",
@@ -149,5 +148,8 @@
   "noViewer.download": "Herunterladen",
   "settings.markdown-editor.title": "Markdown-Editor",
   "settings.markdown-editor.description": "Womit eine Markdown-Datei geöffnet wird (die anderen bietet „Öffnen mit“ an)",
-  "name.in": "In {folder}"
+  "name.in": "In {folder}",
+  "dialog.create": "Erstellen",
+  "dialog.rename": "Umbenennen",
+  "openAsProject.do": "Als Projekt öffnen"
 }

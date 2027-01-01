@@ -1324,7 +1324,7 @@ export const EditMount = command("edit-mount", {
 });
 /** Takes a project out of the workspace (its files stay in their storage). */
 export const Unmount = command("unmount", {
-  title: "Unmount",
+  title: "Unmount…",
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),

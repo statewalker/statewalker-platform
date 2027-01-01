@@ -22,7 +22,7 @@
   "error.unavailable": "Aucune page pour demander le texte de la note : donnez-le comme `text`",
   "menus.view.org.statewalker.notes/show": "Notes",
   "menus.file.org.statewalker.notes/new-note": "Nouvelle note…",
-  "menus.system.workbench/statusbar.org.statewalker.notes/new-note": "Nouvelle note",
+  "menus.system.workbench/statusbar.org.statewalker.notes/new-note": "Nouvelle note…",
   "menus.system.workbench/activitybar.org.statewalker.notes/show": "Notes",
   "settingsGroups.notes.title": "Notes",
   "settings.sort.title": "Tri",

@@ -44,7 +44,7 @@ test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as befo
   const items = menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]})`);
   expect(items).toEqual([
     "file: New Note… (new-note)",
-    "system.workbench/statusbar: New Note (new-note)",
+    "system.workbench/statusbar: New Note… (new-note)",
     "view: Notes (show)",
     "system.workbench/activitybar: Notes (show)",
     "view: Links (show-links)",

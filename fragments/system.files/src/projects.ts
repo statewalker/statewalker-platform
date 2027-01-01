@@ -481,6 +481,14 @@ async function openAsProject(
           value: true,
         })),
       ],
+      choices: [
+        {
+          id: "ok",
+          label: await ctx.t("openAsProject.do", "Open as Project"),
+          variant: "primary",
+        },
+        { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+      ],
     });
     if (answer.choice === "cancel") return { cancelled: true };
     name = String(answer.values.name ?? "").trim() || folder.name;

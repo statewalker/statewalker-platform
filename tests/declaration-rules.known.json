@@ -42,6 +42,10 @@
     "refresh-cw: org.statewalker.file-sync/show, org.statewalker.folder-sync/show",
     "server: org.statewalker.deploy/show, org.statewalker.mcp-servers/show"
   ],
+  "a command has one name, its own title and in every menu": [
+    "org.statewalker.preview/show: Preview | Run Project",
+    "system.explorer/new-explorer: New Explorer | Open in New Explorer"
+  ],
   "a menu item is in Title Case": [
     "org.statewalker.file-sync/show: File sync",
     "org.statewalker.mcp-servers/show: MCP servers"

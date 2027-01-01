@@ -150,7 +150,7 @@ export const TEXTS = {
   "contents.heading": "Contents of {site}",
   "contents.topics": "Topics",
   "contents.none": "No topic yet. Add a page, and say what should go in it.",
-  "contents.ok": "OK",
+  "contents.ok": "Save",
   "contents.title": "Title",
   "contents.description": "What should go in it",
   "contents.menu": "Actions on {title}",

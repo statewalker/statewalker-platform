@@ -226,7 +226,7 @@ export async function filesPageChecks(
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
   await menu("File", "New", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
-  await dialog.getByRole("button", { name: "OK" }).click();
+  await dialog.getByRole("button", { name: /^(Create|Rename)$/ }).click();
   await row("ideas.md").waitFor();
   await tab("ideas.md").waitFor();
   console.log("   File > New > New File…, answered in the dialog: ideas.md listed and opened");

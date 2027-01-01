@@ -102,6 +102,15 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
       .map(([icon, commands]) => `${icon}: ${[...commands].sort().join(", ")}`);
   },
 
+  // (an item with arguments of its own does a part of what its command does)
+  "a command has one name, its own title and in every menu": (d) => {
+    const names = new Map(d.commands.map((c) => [c.value.id, new Set([c.value.title ?? ""])]));
+    for (const { value } of d.menus) if (!value.args) names.get(value.command)?.add(value.title);
+    return [...names]
+      .filter(([, titles]) => titles.size > 1)
+      .map(([id, titles]) => `${id}: ${[...titles].sort().join(" | ")}`);
+  },
+
   "a menu item is in Title Case": (d) =>
     d.menus
       .filter((m) =>

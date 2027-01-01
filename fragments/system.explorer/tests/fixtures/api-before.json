@@ -321,7 +321,7 @@
   "Properties": {
     "kind": "command",
     "id": "system.explorer/properties",
-    "title": "Properties",
+    "title": "File Properties",
     "input": {
       "type": "object",
       "properties": {
