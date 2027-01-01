@@ -287,7 +287,7 @@ it("its menus save the answer and index again; its outline goes to the sources a
     ["save", "file", true],
     ["reindex", "edit", true],
   ]);
-  told.tools[0]?.run();
+  told.tools[0]?.run?.();
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
   const [first, saved] = told.outline?.entries ?? [];
   expect(first).toMatchObject({ id: "answer", label: answer.question });

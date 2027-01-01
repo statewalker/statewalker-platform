@@ -147,6 +147,7 @@ test("a step goes to the owner's model with her key: its text and tool calls com
   expect(said).toEqual({
     text: "It is blue [[/sky.txt]].",
     used: { input: 12, cached: 4, output: 3, requests: 1 },
+    model: "scripted-model",
   });
   const sent = scripted.requests.at(-1);
   expect(scripted.requests.length).toBe(before + 1);

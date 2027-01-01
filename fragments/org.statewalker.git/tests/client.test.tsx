@@ -228,22 +228,22 @@ test("the panel gives the page the repository's commands for its toolbox and its
   expect(tool("abort")).toBeUndefined();
   // with no message yet, Commit asks for one
   fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "" } });
-  act(() => tool("commit")?.run());
+  act(() => tool("commit")?.run?.());
   expect(document.activeElement).toBe(screen.getByLabelText("Commit message"));
-  await act(async () => tool("stage")?.run());
+  await act(async () => tool("stage")?.run?.());
   expect(run).toHaveBeenLastCalledWith(...ran("stage", { paths: ["a.txt", "new.txt"] }));
-  await act(async () => tool("push")?.run());
+  await act(async () => tool("push")?.run?.());
   expect(run).toHaveBeenLastCalledWith(...ran("push", { remote: "origin" }));
-  await act(async () => tool("exportBundle")?.run());
+  await act(async () => tool("exportBundle")?.run?.());
   expect(run).toHaveBeenLastCalledWith(...ran("exportBundle", {}));
-  act(() => tool("branches")?.run());
+  act(() => tool("branches")?.run?.());
   await screen.findByLabelText("Switch to topic");
 });
 
 test("a new branch's name: words get dashes, a wrong one is told as it is typed", async () => {
   const { props, run } = clientWith(model);
   render(<GitPanel {...props} />);
-  act(() => tool("branches")?.run());
+  act(() => tool("branches")?.run?.());
   const field = await screen.findByLabelText("New branch");
   const create = () => screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
   fireEvent.change(field, { target: { value: "what?" } });
@@ -261,7 +261,7 @@ test("no repository: its commands make one or bring one", async () => {
   const { props, run } = clientWith({ ...model, repository: false, status: null });
   render(<GitPanel {...props} />);
   expect(tool("commit")).toBeUndefined();
-  act(() => tool("clone")?.run());
+  act(() => tool("clone")?.run?.());
   const type = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   type("Repository address (https://…)", "https://x/team/site.git");
@@ -271,9 +271,9 @@ test("no repository: its commands make one or bring one", async () => {
   expect(run).toHaveBeenLastCalledWith(
     ...ran("clone", { url: "https://x/team/site.git", into: "/p/web" }),
   );
-  await act(async () => tool("init")?.run());
+  await act(async () => tool("init")?.run?.());
   expect(run).toHaveBeenLastCalledWith(...ran("init", {}));
-  await act(async () => tool("importBundle")?.run());
+  await act(async () => tool("importBundle")?.run?.());
   expect(run).toHaveBeenLastCalledWith(...ran("importBundle", {}));
 });
 

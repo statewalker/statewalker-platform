@@ -169,10 +169,11 @@ export const has =
     typeof v === "object" &&
     Object.entries(fields).every(([k, is]) => is((v as Record<string, unknown>)[k]));
 
+const step = { op: str, of: each(str), result: str };
 const statement = has({
   text: str,
   facts: each(str),
-  computed: maybe(has({ op: str, of: each(str), result: str })),
+  computed: maybe(has({ ...step, steps: maybe(each(has(step))) })),
 });
 const written = each(each(statement));
 const changes = each(has({ from: str, to: maybe(str), reason: str }));

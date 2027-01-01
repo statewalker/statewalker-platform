@@ -199,6 +199,7 @@ import {
 import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
 import { refusedHalf } from "./refused-half.js";
+import { pageSelections } from "./selections.js";
 import { onShowView } from "./show-view.js";
 import { type Column, foldedIn, pageSides, SIDES, type Side } from "./sides.js";
 import { SignIn } from "./sign-in.js";
@@ -2466,6 +2467,7 @@ function Workspace({ client, registry }: AppProps) {
   useEffect(() => {
     pageOutlines.keep(panels);
     pageTools.keep(panels);
+    pageSelections.keep(panels);
   }, [panels]);
   useTabsOf(client);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.

@@ -461,6 +461,7 @@ export function activate(renderer: ClientRenderer): void {
             tell();
           },
           more: formatting(() => editor.view),
+          selection: (place) => context.selection?.(place),
           places: (go) =>
             context.places?.((place) => {
               go(place);

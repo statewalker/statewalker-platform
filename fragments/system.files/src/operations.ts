@@ -462,6 +462,9 @@ const deletion =
     return { ...done, failed: failed.map((f) => f.uri) };
   };
 
+/** The largest file read while its editor is chosen, in bytes. */
+const READ_AHEAD = 256 * 1024;
+
 export const operations = () => [
   command(
     OpenResource,
@@ -470,9 +473,17 @@ export const operations = () => [
         return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
-      const kind = await kindOf(at);
+      const stats = isRoot(at) ? undefined : await at.files.stats(at.path);
+      const kind = isRoot(at) ? "directory" : stats?.kind;
+      const size = stats?.kind === "file" ? stats.size : 0;
       if (!kind) return fail(OpenResource, "not-found", { uri: at.uri });
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
+      // its editor asks for the text right after: it is on its way while the editor is chosen
+      if (size <= READ_AHEAD)
+        void resourceAt(ctx.workspace, at.uri)
+          .require(FileContent)
+          .bytes()
+          .catch(() => {});
       const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
       const place = section && (await placeOf(ctx.workspace, at.uri, section));

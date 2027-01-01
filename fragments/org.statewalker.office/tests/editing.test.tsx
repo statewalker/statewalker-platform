@@ -22,7 +22,8 @@ import { start } from "../client/client.js";
 import { copies } from "../client/copies.js";
 import DocumentViewer from "../client/document.js";
 import { type StoredDraft, setDraftDatabase } from "../client/draft-store.js";
-import { Asked, type Opened, useEditing, useEditingTools } from "../client/editing.js";
+import { useEditing, useEditingTools } from "../client/editing.js";
+import { Asked, type Opened, useSaving } from "../client/saving.js";
 import { CanEdit, PrepareSave } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { revisionOf } from "../src/revision.js";
@@ -175,6 +176,7 @@ async function open(
     await waitFor(() => expect(hook.result.current.editable).toBe(true));
   return {
     uri,
+    bytes: buffer(original),
     run,
     write,
     prepared,
@@ -459,6 +461,191 @@ test("one document in two tabs has one text: what is typed goes along to the tab
   await waitFor(() => expect(text(b)).toBe("Once more"));
 });
 
+test("edits go along from the Document Viewer to DOCX Editor and back, whole", async () => {
+  const original = word("Hello", NOTE);
+  const viewer = await open(original, { shown: true });
+  let engine = { text: "" };
+  const file = { uri: viewer.uri, name: "report.docx", bytes: viewer.bytes } as never;
+  const other = (shown: boolean) => ({ shown, file });
+  // an engine that leaves nothing out, and that is not compared with anything
+  const docx = renderHook(
+    ({ file, shown }: ReturnType<typeof other>) =>
+      useSaving(
+        {
+          id: "docx-editor",
+          model: engine,
+          canUndo: false,
+          edited: async () => buffer(word(engine.text, NOTE)),
+        },
+        file,
+        t,
+        shown,
+      ),
+    { initialProps: other(false) },
+  );
+  const given = () => new Uint8Array(docx.result.current.opened?.bytes as ArrayBuffer);
+  viewer.edit("Hello there");
+  await waitFor(() => expect(docx.result.current.editable).toBe(false));
+  viewer.show(false);
+  docx.rerender(other(true));
+  // the viewer's engine leaves the note out of its file: it is there again before it is handed over
+  await waitFor(() => expect(textOf(given())).toBe("Hello there"));
+  expect(xmlOf(given())).toContain("footnoteReference");
+  const read = docx.result.current.opened as Opened;
+  await act(async () => {
+    engine = { text: "Hello there" };
+    docx.rerender(other(true));
+    docx.result.current.onImported(read);
+  });
+  await waitFor(() => expect(docx.result.current).toMatchObject({ editable: true, unsaved: true }));
+  engine = { ...engine, text: "Hello there, you" };
+  docx.rerender(other(true));
+  await viewer.load();
+  docx.rerender(other(false));
+  viewer.show(true);
+  await waitFor(() =>
+    expect(textOf(new Uint8Array(viewer.now.opened?.bytes as ArrayBuffer))).toBe(
+      "Hello there, you",
+    ),
+  );
+  await viewer.load();
+  await waitFor(() => expect(viewer.now.unsaved).toBe(true));
+  await viewer.save();
+  const saved = viewer.write.mock.calls[0]?.[1] as Uint8Array;
+  expect(textOf(saved)).toBe("Hello there, you");
+  expect(xmlOf(saved)).toContain("footnoteReference");
+});
+
+/** DOCX Editor's tab of a document: a stand-in that writes the document as it is when asked. */
+function docxTab(uri: string, bytes: ArrayBuffer, shown: boolean) {
+  const engine = { at: { text: "" }, drawn: { text: "" } };
+  const file = { uri, name: "report.docx", bytes } as never;
+  let sight = shown;
+  const view = renderHook(
+    ({ shown }: { shown: boolean }) =>
+      useSaving(
+        {
+          id: "docx-editor",
+          model: engine.drawn,
+          now: () => engine.at,
+          canUndo: false,
+          edited: async () => {
+            const { text } = engine.at;
+            return buffer(word(text));
+          },
+        },
+        file,
+        t,
+        shown,
+      ),
+    { initialProps: { shown } },
+  );
+  const tab = {
+    get now() {
+      return view.result.current;
+    },
+    show(shown: boolean) {
+      sight = shown;
+      tab.draw();
+    },
+    edit(text: string) {
+      engine.at = { text };
+      tab.draw();
+    },
+    draw() {
+      engine.drawn = engine.at;
+      view.rerender({ shown: sight });
+    },
+    async load() {
+      await waitFor(() => expect(tab.now.opened).toBeDefined());
+      const opened = tab.now.opened as Opened;
+      await act(async () => {
+        tab.edit(textOf(new Uint8Array(opened.bytes)));
+        tab.now.onImported(opened);
+      });
+    },
+  };
+  return tab;
+}
+
+test("what is typed while a save begins stays unsaved (DOCX Editor)", async () => {
+  const d = await open(word("Hello"));
+  d.hook.unmount();
+  const tab = docxTab(d.uri, d.bytes, true);
+  await tab.load();
+  await waitFor(() => expect(tab.now.editable).toBe(true));
+  tab.edit("Hello there");
+  const saving = tab.now.save();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  // the engine has its document already: this is not in it
+  tab.edit("Hello there, you");
+  await act(() => saving);
+  expect(textOf(d.write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello there");
+  expect(tab.now.unsaved).toBe(true);
+  await act(() => tab.now.save());
+  expect(textOf(d.write.mock.calls[1]?.[1] as Uint8Array)).toBe("Hello there, you");
+  expect(tab.now.unsaved).toBe(false);
+});
+
+test("what the Document Viewer's engine lost is told at the next save, in whatever tab", async () => {
+  const kept = new Map<string, StoredDraft & { at: number }>();
+  setDraftDatabase({
+    get: async (key) => kept.get(key),
+    put: async (key, entry) => void kept.set(key, entry),
+    delete: async (key) => void kept.delete(key),
+    tidy: async () => {},
+  });
+  // the engine joins its paragraphs: they can't be compared, and the note is gone
+  const original = word("Hello", `${NOTE}</w:p><w:p><w:r><w:t>Two</w:t></w:r>`);
+  const taken = async () => {
+    const viewer = await open(original, { shown: true });
+    const docx = docxTab(viewer.uri, viewer.bytes, false);
+    viewer.edit("Hello there");
+    await waitFor(() => expect(docx.now.question?.ask).toBe("elsewhere"));
+    viewer.show(false);
+    docx.show(true);
+    await waitFor(() =>
+      expect(textOf(new Uint8Array(docx.now.opened?.bytes as ArrayBuffer))).toBe("Hello there"),
+    );
+    await docx.load();
+    await waitFor(() => expect(docx.now).toMatchObject({ editable: true, unsaved: true }));
+    return { viewer, docx };
+  };
+  const lost = { ask: "lost", lost: ["note"] };
+  try {
+    // back in the viewer, whose engine loses nothing more
+    const { viewer, docx } = await taken();
+    docx.edit("Hello there, you");
+    docx.show(false);
+    viewer.show(true);
+    await waitFor(() => expect(openedText(viewer)).toBe("Hello there, you"));
+    await viewer.load();
+    await waitFor(() => expect(viewer.now.unsaved).toBe(true));
+    await viewer.save();
+    expect(viewer.now.question).toMatchObject(lost);
+    expect(viewer.write).not.toHaveBeenCalled();
+    // told once
+    await act(async () => (viewer.now.question as { go(): void }).go());
+    await waitFor(() => expect(viewer.write).toHaveBeenCalledOnce());
+    viewer.edit("Hello there, all");
+    await viewer.save();
+    expect(viewer.write).toHaveBeenCalledTimes(2);
+
+    // or the page ends, and another has the edits again
+    const before = await taken();
+    before.docx.edit("Hello there, you");
+    await waitFor(() => expect(kept.size).toBe(1), { timeout: 4000 });
+    copies.clear();
+    const after = docxTab(before.viewer.uri, before.viewer.bytes, true);
+    await after.load();
+    await waitFor(() => expect(after.now.unsaved).toBe(true));
+    await act(() => after.now.save());
+    expect(after.now.question).toMatchObject(lost);
+  } finally {
+    setDraftDatabase(undefined);
+  }
+});
+
 /** One document in two tabs, `a` in front with unsaved edits. */
 async function two() {
   const original = word("Hello");
@@ -559,6 +746,39 @@ test("what a tab saved just before the switch is not taken for somebody else's c
   expect(b.now.question).toBeUndefined();
 });
 
+test("a tab has what another one saved at once, and no question about it (platform#1124)", async () => {
+  const { a, b, front } = await two();
+  await act(() => a.now.save());
+  const saved = b.write.mock.calls[0]?.[1] as Uint8Array; // the page is the last one started
+  await front(b, a);
+  expect(openedText(b)).toBe("Hello there");
+  await b.load();
+  await waitFor(() => expect(b.now).toMatchObject({ editable: true, unsaved: false }));
+  b.edit("Hello there, both");
+  await b.save();
+  const again = b.write.mock.calls[1]?.[1] as Uint8Array;
+  expect(textOf(again)).toBe("Hello there, both");
+  // nor when they go back to the first, after two saves the page has not heard of
+  b.edit("Hello there, all");
+  await front(a, b);
+  await waitFor(() => expect(openedText(a)).toBe("Hello there, all"));
+  await a.load();
+  await waitFor(() => expect(a.now.unsaved).toBe(true));
+  expect(a.now.question).toBeUndefined();
+  // only now the changes come back
+  for (const d of [a, b]) {
+    d.file(saved);
+    d.file(again);
+  }
+  await act(async () => {});
+  expect([a.now.question?.ask, b.now.question?.ask]).toEqual([undefined, "elsewhere"]);
+  await a.save();
+  // an older version put back is news
+  b.file(saved);
+  await b.load();
+  expect(openedText(b)).toBe("Hello there");
+});
+
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {
   const said = (d: Awaited<ReturnType<typeof open>>) =>
     d.run.mock.calls.filter(([id]) => id === "system.workbench/notify").length;
@@ -602,9 +822,8 @@ test("edits of a document closed again before it is loaded are kept", async () =
 
 test("whoever may only read has no tools", async () => {
   const d = await open(word("Hello"), { editable: false });
-  const tools = renderHook(() =>
-    useEditingTools({} as DocxEditorController, d.now, t, { link() {}, picture() {} }),
-  );
+  const editor = { availableParagraphStyles: [] as unknown } as DocxEditorController;
+  const tools = renderHook(() => useEditingTools(editor, d.now, t, { link() {}, picture() {} }));
   expect(tools.result.current).toEqual([]);
   expect(d.now.unsaved).toBe(false);
 });
@@ -702,7 +921,7 @@ test("the outline marks the entry gone to, until the reader goes elsewhere by an
   const [one, , three] = told.outline?.entries ?? [];
   act(() => told.outline?.go(three?.id ?? ""));
   expect(told.outline?.active).toBe(three?.id);
-  act(() => told.tools.find((tool) => tool.id === "next-page")?.run());
+  act(() => told.tools.find((tool) => tool.id === "next-page")?.run?.());
   expect(told.outline?.active).toBe(one?.id);
   act(() => told.outline?.go(three?.id ?? ""));
   act(() => told.goTo?.({ section: "One" }));
