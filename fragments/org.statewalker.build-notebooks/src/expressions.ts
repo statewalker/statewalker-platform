@@ -59,6 +59,8 @@ export interface Expression {
   source: string;
   /** Where it starts in the text. */
   offset: number;
+  /** The line breaks that went with it. */
+  breaks: number;
 }
 
 /** `markdown` with a placeholder for each `${…}`. Code keeps its own, `\${` is text, and one that
@@ -89,6 +91,7 @@ export function takeExpressions(markdown: string): { text: string; expressions: 
         expressions.push({
           source: raw.trim(),
           offset: i + 2 + (raw.length - raw.trimStart().length),
+          breaks: raw.split("\n").length - 1,
         });
         i = end;
         continue;

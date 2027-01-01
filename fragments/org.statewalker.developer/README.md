@@ -29,7 +29,7 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 <!-- provides:end -->
 
 - **`check`** builds a project, then answers in one list what the builders, the tests and the page say is wrong, each with its file and line, and what the page shows. The page is the caller's own open preview, so it has run in a real browser. What could not be checked is in `unchecked`, with the reason: no page is open, the project has no tests, nothing builds it. `ok` says only that nothing wrong was found in what was checked.
-- **What the agent is told** in every session: read before a change, change little, check after each change, stop after three attempts at one error, say what was not checked, and commit, push, schedule or deploy only when asked. With a project in front it is told which one, and that project's rules.
+- **What the agent is told** in every session: read before a change, change little, check after each change, try on its page what a person will use, stop after three attempts at one error, say what was not checked, and commit, push, schedule or deploy only when asked. With a project in front it is told which one, and that project's rules.
 - **The project's rules** are the file `AGENTS.md` at its root, up to 12,000 characters. It is read as the user's agent: a file hidden from agents is not told. The rules say how to work in the project; they do not widen what an agent may do.
 - **First questions** of a new chat, about the project in front: why it does not build, what it does, what is worth improving; or how to start, where there is no project yet.
 - **"Fix With the Assistant"** in the Run menu, and the button beside a failing build in the Problems view, open a chat whose message names the first five errors. The person reads it, changes it and sends it.
@@ -38,7 +38,7 @@ Makes the assistant a developer of the projects in the workspace. It tells the a
 
 - `@statewalker/fragment.assistant` (`AgentPlugin`, `Questions`) and `@statewalker/fragment.chat` (`NewSession` with a draft).
 - `@statewalker/fragment.build` for the builds and their problems.
-- Used where the application has them: `@statewalker/fragment.build-tests` (`ListTests`), `@statewalker/fragment.preview` (`ReadPage`) and `@statewalker/system.help` (`FindHelp`, `ReadHelp`).
+- Used where the application has them: `@statewalker/fragment.build-tests` (`ListTests`), `@statewalker/fragment.preview` (`ReadPage`, `UsePage`) and `@statewalker/system.help` (`FindHelp`, `ReadHelp`).
 - `@statewalker/system.files`, `@statewalker/system.workbench` (the project a person works in) and `@statewalker/system.l10n`.
 
 ## Use

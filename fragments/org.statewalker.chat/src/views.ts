@@ -39,6 +39,7 @@ import {
   ChatsChanged,
   DeleteSession,
   FindSessions,
+  type Mode,
   NewSession,
   OpenSession,
   REVIEWS_TYPE,
@@ -326,6 +327,8 @@ export const views = () => [
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
       "rests",
       "choosing",
+      // what its next message is for (`Mode`)
+      "mode",
       // whether an answer can be kept as a note
       "noting",
       "events",
@@ -333,6 +336,8 @@ export const views = () => [
       "waiting",
       "waitingFiles",
       "questions",
+      // the elements of a previewed page that wait for the next message (`WaitingElement`)
+      "chosen",
       "current",
       "labels",
       "status",
@@ -366,6 +371,7 @@ export const views = () => [
       object.data.session = session?.id ?? "";
       object.data.about = about ?? "";
       object.data.rests = session?.rests ?? null;
+      object.data.mode = session?.mode ?? "build";
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       const name = about && shownPath(about).split("/").pop();
@@ -426,6 +432,20 @@ export const views = () => [
           "session.notUndone",
           "Undo puts files back. It does not undo what scripts stored, commits, deployments, or what was sent outside.",
         ),
+        mode: await ctx.t("session.mode", "What the next message is for"),
+        build: await ctx.t("session.build", "Build"),
+        plan: await ctx.t("session.plan", "Plan"),
+        planning: await ctx.t("session.planning", "Only reads, and answers with a plan"),
+        buildThis: await ctx.t("session.buildThis", "Build this"),
+        editPlan: await ctx.t("session.editPlan", "Edit the plan"),
+        cancelEdit: await ctx.t("session.cancelEdit", "Cancel"),
+        carryOut: await ctx.t("session.carryOut", "Carry out this plan."),
+        carryOutEdited: await ctx.t(
+          "session.carryOutEdited",
+          "Carry out this plan, as I changed it:",
+        ),
+        chosen: await ctx.t("session.chosen", "Chosen in the preview"),
+        letGo: await ctx.t("session.letGo", "Remove {name}"),
         refused: await ctx.t("session.refused", "Refused by you"),
         ...(await reviewLabels(ctx)),
         files: await ctx.t("session.files", "Files and folders"),
@@ -454,6 +474,7 @@ export const views = () => [
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;
+      object.data.chosen ??= [];
       object.data.stopped ??= false;
       object.data.unsent ??= [];
     },
@@ -462,9 +483,16 @@ export const views = () => [
       async send({ object, input, ctx, flush }) {
         const said = String(input.text ?? "");
         const { about } = object.params as { about?: string };
+        const mode: Mode | undefined =
+          input.mode === "plan" || input.mode === "build" ? input.mode : undefined;
         // made here, once there is something to keep
-        if (!object.data.session && about && said.trim())
-          object.data.session = (await ctx.get(Chats).create(whose(ctx), "", Date.now(), about)).id;
+        if (!object.data.session && about && said.trim()) {
+          const chats = ctx.get(Chats);
+          const { id } = await chats.create(whose(ctx), "", Date.now(), about);
+          object.data.session = id;
+          // what was chosen before there was a session
+          if (mode) await chats.mode(whose(ctx), id, mode);
+        }
         const id = String(object.data.session ?? "");
         // a message sent again leaves those not answered; one gone from there was sent again or
         // removed already, from another tab
@@ -482,14 +510,17 @@ export const views = () => [
         object.data.busy = true;
         await flush();
         try {
-          await ctx.runtime.run(SendMessage, { id, text: said, stream });
+          await ctx.runtime.run(SendMessage, { id, text: said, stream, ...(mode ? { mode } : {}) });
           object.data.status = "";
           object.data.stopped = takeStopped(ctx, id);
         } catch (e) {
           object.data.status = failure(e);
           // kept, to send again or remove: its text is nowhere else
           if (said.trim())
-            object.data.unsent = [...unsentOf(object.data), { id: stream, text: said }];
+            object.data.unsent = [
+              ...unsentOf(object.data),
+              { id: stream, text: said, ...(mode ? { mode } : {}) },
+            ];
         } finally {
           stop();
           shown.stop();

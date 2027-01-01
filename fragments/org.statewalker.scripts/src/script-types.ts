@@ -17,6 +17,52 @@ export interface ScriptContext {
   /** The project's data sources, by the names its manifest gives them. Each has what its kind has;
    * one that is not connected refuses. */
   sources: Readonly<Record<string, ScriptSource>>;
+  /** The owner's language model. It refuses until the project's manifest asks for it
+   * (\`"scripts": { "ai": true }\`) and an administrator allows it. */
+  ai: ScriptAi;
+}
+/** The owner's model: its key and its name stay on the platform's side. Each request counts against
+ * the project's limit, and against a visitor's where a page is answered; one past a limit refuses. */
+export interface ScriptAi {
+  /** What the model answers. */
+  text(prompt: string, options?: AiOptions): Promise<string>;
+  /** Data that fits a JSON Schema of an object (plain ones: no \`pattern\`, no \`$ref\`): what does not fit is refused. */
+  data<T = Record<string, unknown>>(
+    prompt: string,
+    schema: Record<string, unknown>,
+    options?: AiOptions,
+  ): Promise<T>;
+  /** An answer from documents alone: those of a folder of the project ("docs"), of a file, of a
+   * collection ("papers.collection.json"), or of a data source that is a folder. */
+  ask(about: string | { source: string; path?: string }, question: string): Promise<AiAnswer>;
+}
+export interface AiOptions {
+  /** Instructions, which come before the prompt. */
+  system?: string;
+  /** \`strong\`, the default, writes and reasons; \`fast\` is for many small requests. */
+  use?: "fast" | "strong";
+  /** The longest answer, in tokens: 4096 by default. */
+  maxTokens?: number;
+}
+export interface AiAnswer {
+  /** With [1], [2]… after what each source says; empty when nothing there matches. */
+  text: string;
+  /** What it cites, in the order of those numbers. */
+  sources: {
+    /** The file, by its path in the project, or in the data source \`source\`. */
+    path: string;
+    source?: string;
+    title: string;
+    snippet: string;
+    /** Its place: lines, a page, a slide, or rows of a sheet. */
+    startLine?: number;
+    endLine?: number;
+    page?: number;
+    slide?: number;
+    sheet?: string;
+    startRow?: number;
+    endRow?: number;
+  }[];
 }
 /** A data source: its key and its address stay on the platform's side. */
 export interface ScriptSource {

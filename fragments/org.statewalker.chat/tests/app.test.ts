@@ -45,16 +45,19 @@ import {
   FindSessions,
   KeepAnswer,
   LastChat,
+  LetGo,
   ListSessions,
   NameFiles,
   NewSession,
   OpenSession,
   PageChat,
+  PointAt,
   RenameSession,
   RestOn,
   ReviewChanges,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
   ShowReviews,
   ShowSessions,
@@ -960,6 +963,79 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
     code: "unknown-run",
   });
 }, 60_000);
+
+test("a chat keeps whether its messages ask for a plan or for the work; one sent for another says so", async () => {
+  const turns: { agent: boolean; text: string }[] = [];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async ({ agent }: Json, text: string) => {
+              turns.push({ agent: agentOf(agent ?? "").reads === true, text });
+              return [
+                { role: "user", text, at: turns.length },
+                { role: "agent", text: "1. Write a.md", at: turns.length },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  await app.call("share", "bob", "write");
+  const { id } = await run(NewSession);
+  const send = async (text: string, mode?: string) =>
+    (await run(SendMessage, { id, text, ...(mode ? { mode } : {}) })).events.at(-1).plan;
+  expect(await send("a page")).toBeUndefined();
+  expect(await run(SetMode, { id, mode: "plan" })).toMatchObject({ id, mode: "plan" });
+  await app.sleep?.();
+  expect(await send("another")).toBe(true);
+  expect((await run(SessionHistory, { id })).events.at(-1)).toMatchObject({ plan: true });
+  // this message's alone
+  expect(await send("do it", "build")).toBeUndefined();
+  expect((await run(ListSessions)).sessions[0]).toMatchObject({ mode: "plan" });
+  expect(await run(SetMode, { id, mode: "build" })).not.toHaveProperty("mode");
+  expect(await send("plan it", "plan")).toBe(true);
+  expect(turns.map((t) => t.agent)).toEqual([false, true, false, true]);
+  await expect(app.runAs("bob", SetMode, { id, mode: "plan" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+});
+
+test("elements chosen in a preview wait in the message box of the open chat, of a new one when none is open", async () => {
+  const { app, run } = await chatRuntime();
+  await app.call("share", "bob", "write");
+  const element = (name: string) => ({ tag: "button", name, places: [] });
+  const first = await run(PointAt, { elements: [element("Add")] });
+  expect((await run(ListSessions)).sessions).toHaveLength(1);
+  expect(first.surfaceId).toBe(sessionView("test", first.id));
+  // two at once both arrive, in the same chat
+  const more = await Promise.all(["B", "C"].map((n) => run(PointAt, { elements: [element(n)] })));
+  expect(more.map((m) => m.id)).toEqual([first.id, first.id]);
+  const tab = new Subscriber("test", await app.connect());
+  await run(OpenSession, { id: first.id });
+  await tab.until(() => tab.model(first.surfaceId)?.chosen?.length === 3);
+  const waiting = () => tab.model(first.surfaceId)?.chosen as { key: string; name: string }[];
+  expect(waiting().map((e) => e.name)).toEqual(["Add", "B", "C"]);
+  // enough is enough
+  const many = Array.from({ length: 8 }, (_, i) => element(String(i)));
+  await expect(run(PointAt, { elements: many })).rejects.toMatchObject({
+    code: "too-many-elements",
+  });
+  // taken out by their keys, by the chat's own member alone
+  const keys = waiting()
+    .slice(1)
+    .map((e) => e.key);
+  const gone = { view: first.surfaceId, keys };
+  expect(await app.runAs("bob", LetGo, gone)).toEqual({ left: 0 });
+  expect(await run(LetGo, gone)).toEqual({ left: 1 });
+  await tab.until(() => waiting().length === 1);
+  expect(waiting()[0]?.name).toBe("Add");
+});
 
 const Keep = commandToken("test.keeps/keep", {
   title: "Keep",

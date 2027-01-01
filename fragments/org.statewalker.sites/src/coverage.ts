@@ -5,6 +5,7 @@
 // one the site need not have.
 
 import { linkTo } from "./addresses.js";
+import { oursOf } from "./also.js";
 import { CONTENTS, type Contents, type Topic } from "./contents.js";
 import type { Corpus, PassageOf } from "./corpus.js";
 import { escaped, type Fact, keptBlocks, quoteOf, says, unescaped } from "./page.js";
@@ -137,7 +138,7 @@ export async function claimsOf(o: {
     const page = o.state.pages[file];
     if (text === undefined) continue;
     const saved = page?.saved;
-    const own = keptBlocks(text, saved?.blocks ?? [], saved?.sources ?? o.sources).filter(says);
+    const own = keptBlocks(text, oursOf(page), saved?.sources ?? o.sources).filter(says);
     const facts = new Map(Object.entries(page?.facts ?? {}));
     const shown = unescaped(text);
     for (const statement of (saved?.written ?? []).flatMap(([, w]) => statementsOf(w))) {
@@ -296,8 +297,8 @@ export function takeTicks(
   folder: string,
 ): void {
   const ticks = new Map<string, boolean>();
-  for (const [, mark, line] of (report ?? "").matchAll(/^- \[([ xX])\] (.*?)[ \t\r]*$/gm))
-    ticks.set(unescaped(line as string), mark !== " ");
+  for (const [, mark, line] of (report ?? "").matchAll(/^- \[([ xX])\] (.*)$/gm))
+    ticks.set(unescaped((line as string).trimEnd()), mark !== " ");
   const skip = new Set(coverage.skip);
   for (const fact of facts) {
     const tick = ticks.get(unescaped(lineOf(fact, folder)));

@@ -139,7 +139,7 @@ every call. From `packages/core.host/src/runtime-cell.ts`:
         Object.assign(envelope, {
           principal: s.user,
           teams: s.teams,
-          role: roleOf(s.level),
+          role: roleOf(reachOf(s)),
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }

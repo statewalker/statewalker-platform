@@ -108,6 +108,12 @@ want in its `application.ts` and `catalog.ts`, as this application does.
   `three users (workerd)`): three users at work at the same time, each in an application of their own, with
   their own files mounted and every name the same. Nothing one of them receives holds another's
   data, and on the server's disk each fragment has a Durable Object per user.
+- `node scripts/run.ts accounts cellb` and `workerd` (the CI jobs `two accounts (cellb)` and
+  `two accounts (workerd)`): two accounts at work at the same time, each in three applications, the
+  [notes](../notes), the [code studio](../code-studio) and the kitchen sink, side by side on one
+  server. Nothing of one application reaches another, of the same account or not, and each fragment
+  has a Durable Object per application. What is the account's is in all its applications: the
+  model its agents use and its key, and the folders of the server's disk it mounts.
 
 ## Layer
 

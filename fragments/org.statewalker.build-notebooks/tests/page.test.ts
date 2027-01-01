@@ -12,7 +12,9 @@ const SITE = siteOf("lab", {}, []);
 /** A page, and with it the module that runs its cells. */
 const make = (text: string, path = "a.md") => {
   const { page: html = "", script, problems } = pageOf(path, text, URLS, SITE);
-  return { html, page: `${html}\n${script?.code ?? ""}`, script, problems };
+  // without the lines, which a test of their own looks at
+  const plain = html.replace(/ data-source-line="\d+"/g, "");
+  return { html: plain, lined: html, page: `${plain}\n${script?.code ?? ""}`, script, problems };
 };
 const cells = (page = "") => [...page.matchAll(/^define\(/gm)].length;
 const block = (info: string, code: string) => `\`\`\`${info}\n${code}\n\`\`\`\n`;
@@ -163,4 +165,34 @@ test("a citation goes to its entry in the list of sources, and no link leaves th
   expect(html).toContain('<a href="b.html">another page</a>');
   expect(html).toContain('<a href="https://example.com/">');
   expect(html).not.toContain("../src");
+});
+
+test("each block and each cell says its line in the file, which the page names", () => {
+  const text = [
+    "---",
+    "title: Weather",
+    "---",
+    "# Paris",
+    "",
+    "It is ${[",
+    "  1,",
+    "]} degrees.",
+    "",
+    "- a",
+    "- b",
+    "",
+    "```js",
+    "const x = 1;",
+    "```",
+    "",
+    "After.",
+  ];
+  const { lined } = make(text.join("\n"), "trips/paris.md");
+  expect(lined).toContain('<main data-source-file="trips/paris.md">');
+  const at = (tag: string) =>
+    Number(new RegExp(`${tag}[^>]* data-source-line="(\\d+)"`).exec(lined)?.[1]);
+  expect([at("<h1"), at("<p"), at("<ul"), at("<li"), at('class="cell"')]).toEqual([
+    4, 6, 10, 10, 14,
+  ]);
+  expect(lined).toContain('<p data-source-line="17">After.</p>');
 });

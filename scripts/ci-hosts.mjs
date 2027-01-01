@@ -268,6 +268,23 @@ export const HOST_RUNS = [
     package: "@statewalker/kitchen-sink.app",
     script: "scripts/run.ts users",
   },
+  // two accounts at once, each in the notes, the code studio and the kitchen sink, side by side on one
+  // server: nothing of one application reaches another, of the same account or not, but what is the
+  // account's (its model, its folders on the server's disk)
+  {
+    app: "two accounts",
+    host: "cellb",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts accounts",
+  },
+  {
+    app: "two accounts",
+    host: "workerd",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts accounts",
+  },
   // scanned PDF pages and pictures found by their text, on the hosts that load Workers
   {
     app: "scans",

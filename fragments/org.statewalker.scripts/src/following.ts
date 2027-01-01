@@ -19,6 +19,7 @@ import { ProblemsChanged } from "@statewalker/fragment.build/api";
 import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { type Folders, think } from "./ai.js";
 import {
   DEFAULT_LIMITS,
   ID,
@@ -33,11 +34,11 @@ import {
 } from "./api.js";
 import { hasScripts, scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
-import type { PlatformAsk } from "./harness.js";
+import type { ActAsk, AiAsk } from "./harness.js";
 import { answering, answeringVisitor } from "./page.js";
 import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
-import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
+import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS, THINKING } from "./scripts.js";
 import type { Followed } from "./server.js";
 import { TEXTS } from "./texts.js";
 
@@ -99,7 +100,7 @@ export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {
 const asked = new Map<string, Ctx>();
 
 /** What the server part asks the runtime of a project, by its folder. */
-export const ASKED: readonly string[] = [FOLLOWED, ANSWERING, ACTING, SECRETS];
+export const ASKED: readonly string[] = [FOLLOWED, ANSWERING, ACTING, SECRETS, THINKING];
 
 /** The runtime's answer to an instance whose alarm came, to a request for a page, or to a run. */
 export async function answerAsked(op: string, args: unknown[]): Promise<unknown> {
@@ -107,8 +108,12 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask, source] = args as [string, string, ScriptGrant, PlatformAsk, Asked?];
+    const [, , grant, ask, source] = args as [string, string, ScriptGrant, ActAsk, Asked?];
     return act(ctx, uri, grant, ask, source);
+  }
+  if (op === THINKING) {
+    const [, , ask, folders] = args as [string, string, AiAsk, Folders];
+    return think(ctx, uri, ask, folders);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];

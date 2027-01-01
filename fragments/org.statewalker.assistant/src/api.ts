@@ -54,6 +54,9 @@ export const EventSchema = s.object({
   at: s.number({ description: "When (ms)" }),
   tool: s.optional(ToolSchema),
   changes: s.optional(RunChangesSchema),
+  plan: s.optional(
+    s.literal(true, { description: "The answer of a turn that only planned (`plan` of `turn`)" }),
+  ),
 });
 /** One step of the session: what the user said, what the agent answered, a tool's call or its
  * answer. */
@@ -330,6 +333,7 @@ export const ClearSession = command("clear", {
  * run as the caller. `thread` names the caller's harness session the turn goes to (one per chat
  * session, statewalker/statewalker-root#943), which keeps its history; none, their current one.
  * `within` holds the turn's agent to these files, by its rights (statewalker/statewalker-platform#388).
+ * `plan` has it read and answer with a plan: its token writes nothing (statewalker/statewalker-root#1237).
  * Fails `unavailable`, with why, where no agents run (plain Node, no model chosen). Not exposed:
  * no agent runs turns. */
 export const RunTurn = command("turn", {
@@ -344,6 +348,9 @@ export const RunTurn = command("turn", {
         description:
           "The only files the agent may reach: <project>/<path>, with the masks *, ? and **, a folder for all it holds, ! first to leave some out; all of the caller's when absent",
       }),
+    ),
+    plan: s.optional(
+      s.boolean({ description: "Whether the agent only reads, and answers with a plan" }),
     ),
   },
   output: Events,

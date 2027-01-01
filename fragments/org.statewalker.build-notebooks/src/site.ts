@@ -175,6 +175,8 @@ if (menu) { const set = () => { menu.open = wide.matches; }; set(); wide.addEven
 export interface PageParts {
   /** The page's path in the site. */
   page: string;
+  /** The file it is made of, by its path in the project. */
+  file?: string;
   title: string;
   site: Site;
   outline?: readonly Heading[];
@@ -186,7 +188,7 @@ export interface PageParts {
 
 /** A page of the site. */
 export function pageHtml(parts: PageParts, urls: Styles): string {
-  const { page, title, site, outline = [], main, script } = parts;
+  const { page, file, title, site, outline = [], main, script } = parts;
   const menu = count(site.menu) > 1;
   const classes = [
     "site",
@@ -216,7 +218,7 @@ export function pageHtml(parts: PageParts, urls: Styles): string {
           `<script type="module" src="${escapeHtml(encodeURI(relativeTo(page, SEARCH_SCRIPT)))}"></script>`,
         ]
       : []),
-    `<main>\n${main}\n</main>`,
+    `<main${file ? ` data-source-file="${escapeHtml(file)}"` : ""}>\n${main}\n</main>`,
     ...(outline.length ? [`<nav class="outline"><ul>${headings.join("")}</ul></nav>`] : []),
     "</div>",
     ...(script ? [`<script type="module" src="${escapeHtml(script)}"></script>`] : []),
