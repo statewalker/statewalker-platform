@@ -56,5 +56,6 @@
   "add.no-folder": "Dieser Arbeitsbereich hat noch keinen Ordner.",
   "add.folder.title": "Ein Repository mit Fragmenten hinzufügen",
   "add.folder.label": "Ordner",
-  "add.folder.help": "Ein Git-Repository oder ein Ordner mit Git-Repositorys oder deren Bundles."
+  "add.folder.help": "Ein Git-Repository oder ein Ordner mit Git-Repositorys oder deren Bundles.",
+  "repository.removed": "Repository entfernt: {uri}"
 }

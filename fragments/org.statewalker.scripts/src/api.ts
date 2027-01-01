@@ -649,6 +649,9 @@ const name = s.string({
 });
 /** The vault keeps nothing and gives nothing while it is locked. */
 const stillLocked = s.object({ reason: s.string() }, { description: "{reason}" });
+const unasked = s.optional(
+  s.boolean({ description: "false: what can't come back goes without a question" }),
+);
 const noVariable = s.object({ name: s.string() }, { description: 'No variable "{name}"' });
 
 export const ListVariables = command("list-variables", {
@@ -691,7 +694,7 @@ export const RemoveVariable = command("remove-variable", {
   categories: ["Development"],
   tags: ["scripts.manage.access"],
   access: "write",
-  input: { project, name },
+  input: { project, name, confirm: unasked },
   output: s.object({}),
   errors: { "not-found": notFound, "no-variable": noVariable },
 });
@@ -900,7 +903,7 @@ export const RemoveSource = command("remove-source", {
   categories: ["Development"],
   tags: ["scripts.manage.access"],
   access: "admin",
-  input: { project, name: sourceName },
+  input: { project, name: sourceName, confirm: unasked },
   output: s.object({}),
   errors: {
     "not-found": notFound,

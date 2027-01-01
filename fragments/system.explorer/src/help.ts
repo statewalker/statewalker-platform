@@ -8,6 +8,7 @@ import {
   CopyPath,
   Cut,
   Delete,
+  DeleteForGood,
   Duplicate,
   MountStorage,
   NewFile,
@@ -17,6 +18,7 @@ import {
   Paste,
   Reconnect,
   Rename,
+  ShowTrash,
   Unmount,
   Upload,
 } from "@statewalker/system.files/api";
@@ -52,9 +54,19 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
 
 - Drag files onto a folder: a question lets you copy or move them. It works from one storage to another too, and with several files selected.
 - Drag files or folders from your computer onto a folder to upload them. If some names are taken, one question lets you replace them, keep both or skip them.
-- Deleting asks first. **A deleted file can't be brought back.**`,
+- A deleted file goes to the trash for 30 days: press **Undo** in the message, or open **Trash** in the **View** menu. **Delete for Good…**, in the Edit menu, passes the trash by.`,
       keywords: ["duplicate", "remove", "erase", "trash", "drag", "drop", "clipboard"],
-      commands: [Cut.id, Copy.id, Paste.id, Duplicate.id, Rename.id, Delete.id, CopyPath.id],
+      commands: [
+        Cut.id,
+        Copy.id,
+        Paste.id,
+        Duplicate.id,
+        Rename.id,
+        Delete.id,
+        DeleteForGood.id,
+        ShowTrash.id,
+        CopyPath.id,
+      ],
     },
     {
       id: "open",

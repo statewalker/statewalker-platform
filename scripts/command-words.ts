@@ -21,6 +21,7 @@ export const CATEGORIES: Record<string, { about: string; subjects: Record<string
       storages: "storages where folders are kept",
       summaries: "summaries of folders",
       tables: "data files and databases asked in SQL",
+      trash: "deleted files, until they are gone for good",
       versions: "versions of documents, and comparisons",
     },
   },

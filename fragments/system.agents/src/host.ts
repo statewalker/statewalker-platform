@@ -204,18 +204,19 @@ async function filesOf(workspace: string, session: unknown): Promise<FilesApi> {
     throw coded("EAGAIN", "the application runtime does not follow this conversation's turn now");
   // (the latest turn's is told to the harness a moment after its grant is here)
   const modes = [latest?.mode, registry().modes.get(workspace)?.mode];
-  if (modes.includes(DRAFT_MODE) && turn?.mode !== DRAFT_MODE) {
-    const kept = locked.get(base) ?? readOnly(base);
-    locked.set(base, kept);
-    return kept;
+  let files = base;
+  if (turn?.files) {
+    let known = drafted.get(turn);
+    if (known?.base !== base) {
+      known = { base, files: turn.files(base) };
+      drafted.set(turn, known);
+    }
+    files = await known.files;
   }
-  if (!turn?.files) return base;
-  let known = drafted.get(turn);
-  if (known?.base !== base) {
-    known = { base, files: turn.files(base) };
-    drafted.set(turn, known);
-  }
-  return known.files;
+  if (!modes.includes(DRAFT_MODE) || turn?.mode === DRAFT_MODE) return files;
+  const kept = locked.get(files) ?? readOnly(files);
+  locked.set(files, kept);
+  return kept;
 }
 
 /** A tool as the harness is told of it (its `run` stays in the runtime). */

@@ -11,8 +11,8 @@ vi.mock("@statewalker/core.shell.browser/connection", () => ({
     sent.calls.push([command.id.split("/")[1] ?? "", args]);
     return { folder: "resource://notes/docs", names };
   },
-  rt: async (_: string, id: string, args: Record<string, unknown>) =>
-    void sent.calls.push([id.split("/")[1] ?? "", args]),
+  uploadFiles: async (id: string, args: Record<string, unknown>, files: { name: string }[]) =>
+    void sent.calls.push([id.split("/")[1] ?? "", { ...args, files: files.map((f) => f.name) }]),
   notifyError: (e: unknown) => {
     throw e;
   },
@@ -78,10 +78,7 @@ it("sends each file under the name it got, and none that is left out", async () 
       "upload",
       {
         uri: "resource://notes/docs",
-        files: [
-          { name: "a copy.txt", base64: btoa("a.txt") },
-          { name: "photos/b.jpg", base64: btoa("b.jpg") },
-        ],
+        files: ["a copy.txt", "photos/b.jpg"],
         folders: ["photos", "photos/empty"],
         onClash: "replace",
       },

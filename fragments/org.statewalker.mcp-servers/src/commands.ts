@@ -13,11 +13,13 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddServer,
   ListServers,
   RefreshServer,
   RemoveServer,
+  RestoreServer,
   SERVERS_TYPE,
   type ServerInfo,
   ShowServers,
@@ -230,10 +232,40 @@ export const commands = () => [
     await changed(ctx);
     return { server: infoOf(server) };
   }),
-  command(RemoveServer, async (ctx, { id }) => {
-    const server = done(RemoveServer, await ctx.get(Servers).remove(id));
+  command(RemoveServer, async (ctx, { id, confirm = true }) => {
+    const servers = ctx.get(Servers);
+    const known = (await servers.list()).find((x) => x.id === id);
+    // whose it is, the server part checks before it goes: here before a question that helps nobody
+    const mine = known && (known.user !== undefined || principal(ctx).level === "admin");
+    if (
+      confirm &&
+      mine &&
+      known.keyed &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("remove.title", "Remove the server {name}?", { name: known.name }),
+        message: await ctx.t(
+          "remove.message",
+          "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
+        ),
+        yes: await ctx.t("remove.yes", "Remove Server"),
+      }))
+    )
+      return listOf(ctx);
+    const server = done(RemoveServer, await servers.remove(id));
     await changed(ctx);
     if (server.keyed) await forget(ctx, id);
+    else
+      await offerUndo(
+        ctx,
+        await ctx.t("removed", "MCP server removed: {name}", { name: server.name }),
+        RestoreServer,
+        { id },
+      );
+    return listOf(ctx);
+  }),
+  command(RestoreServer, async (ctx, { id }) => {
+    done(RestoreServer, await ctx.get(Servers).restore(id));
+    await changed(ctx);
     return listOf(ctx);
   }),
   command(

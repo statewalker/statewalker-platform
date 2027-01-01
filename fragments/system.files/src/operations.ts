@@ -21,6 +21,7 @@ import {
   within,
 } from "@statewalker/core.sdk";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ConfigureDefaultEditor,
   Copy,
@@ -28,6 +29,7 @@ import {
   CopyTo,
   Cut,
   Delete,
+  DeleteForGood,
   Download,
   Duplicate,
   EditMount,
@@ -37,6 +39,7 @@ import {
   FileDeletes,
   type FileDeletesApi,
   FileSelection,
+  LARGEST_FILE,
   MarkdownAdapter,
   Mount,
   Move,
@@ -49,6 +52,7 @@ import {
   Paste,
   PlaceFiles,
   Rename,
+  RestoreFromTrash,
   type SectionPlace,
   ShowFile,
   Unmount,
@@ -72,7 +76,8 @@ import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 import { changeMount, secretsOf } from "./storages.js";
-import { incomingOf, place, writeAll } from "./uploads.js";
+import { toTrash } from "./trash.js";
+import { fitting, INLINE_BYTES, incomingOf, inMB, place, writeAll } from "./uploads.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -97,9 +102,9 @@ function keep(ctx: Ctx, clipboard: Clipboard | undefined) {
 }
 
 /** Tells the caller alone, or everyone for the runtime itself. */
-const tell = (ctx: Ctx, message: string) => {
+const tell = (ctx: Ctx, message: string, level: "info" | "error" = "info") => {
   const user = userOf(ctx);
-  ctx.get(Workbench).notify("info", message, user ? { user } : {});
+  ctx.get(Workbench).notify(level, message, user ? { user } : {});
 };
 
 /** Whoever shows files to the caller, if anything does (the explorer). */
@@ -276,8 +281,8 @@ async function goesAway(ctx: Ctx, uris: string[]): Promise<string> {
 }
 
 /** Where else the files of `uris` go, as the fragments that know say (`FileDeletes`): a paragraph for
- * the question, "" when nowhere. */
-async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
+ * the question, none when nowhere. */
+async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string[]> {
   const { workspace, caller } = ctx;
   const told = await Promise.all(
     workspace.registry.match(workspace, FileDeletes.id).map(async (provider) => {
@@ -286,7 +291,7 @@ async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
     }),
   );
   const all = [...new Set(told.flat())].filter((uri) => !uris.includes(uri));
-  if (!all.length) return "";
+  if (!all.length) return [];
   const lines = all.slice(0, MOST_SHOWN).map((uri) => shownPath(uri));
   if (all.length > lines.length)
     lines.push(
@@ -296,7 +301,7 @@ async function goesElsewhere(ctx: Ctx, uris: string[]): Promise<string> {
     "delete.also",
     "The folder is synchronized: the copy there is deleted too:",
   );
-  return `\n\n${title}\n${lines.join("\n")}`;
+  return [`${title}\n${lines.join("\n")}`];
 }
 
 /** `uris` without those that are inside another one of them. */
@@ -322,6 +327,117 @@ function mountPoint<K extends typeof Mount | typeof EditMount>(token: K, value: 
     return fail(token as typeof Mount, "not-a-mount-point", { mountPoint: value });
   }
 }
+
+/** What deletes entries: for good, or to the trash, where Undo brings them back from. */
+const deletion =
+  (permanent: boolean) =>
+  async (
+    ctx: Ctx,
+    {
+      uri,
+      uris,
+      confirm,
+      notice = true,
+    }: { uri?: string; uris?: string[]; confirm?: boolean; notice?: boolean },
+  ) => {
+    const { workspace } = ctx;
+    const targets = outermost(
+      (await targetsOf(ctx, uri, uris)).map((target) => locate(ctx, target).uri),
+    );
+    // refused before anything is asked, or goes
+    const root = targets.find((target) => isRoot(locate(ctx, target)));
+    if (root) return fail(Delete, "delete-root", { uri: root });
+    // the first target's settings: a project's manifest may turn the confirmation off
+    const settings = targets[0]
+      ? resourceAt(workspace, targets[0]).require(Settings)
+      : ctx.get(Settings);
+    // for good, an agent's word that its call was approved is not enough
+    const agent = !!ctx.caller && !!ctx.runtime.principal({ caller: ctx.caller }).agent;
+    const asked = permanent
+      ? agent || confirm !== false
+      : (confirm ?? (await settings.get(CONFIRM_DELETE)) === true);
+    const elsewhere = await goesElsewhere(ctx, targets);
+    if (asked) {
+      const answer = await ask(ctx, {
+        title:
+          targets.length === 1
+            ? await ctx.t("delete.title", "Delete {name}?", { name: nameOf(targets[0] ?? "") })
+            : await ctx.t("delete.titleMany", "Delete {count} items?", {
+                count: targets.length,
+              }),
+        message: [
+          await goesAway(ctx, targets),
+          ...elsewhere,
+          permanent
+            ? await ctx.t("delete.message", "This cannot be undone.")
+            : await ctx.t(
+                "delete.trash",
+                "It stays in the trash for 30 days, and can come back from there.",
+              ),
+        ].join("\n\n"),
+        choices: [
+          { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
+          { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+        ],
+      });
+      if (answer.choice !== "delete") return cancelled;
+    }
+    const deleted: string[] = [];
+    const trashed: string[] = [];
+    const failed: { uri: string; error?: unknown }[] = [];
+    // one that can't go keeps none of the others
+    for (const target of targets) {
+      const at = locate(ctx, target);
+      try {
+        const gone = permanent ? await at.files.remove(at.path) : await toTrash(ctx, at);
+        if (gone === undefined || gone === false) {
+          failed.push({ uri: at.uri });
+          continue;
+        }
+        if (gone && gone !== true) trashed.push(gone);
+      } catch (error) {
+        failed.push({ uri: at.uri, error });
+        continue;
+      }
+      await closeEditors(workspace, at.uri);
+      at.resource.changed();
+      deleted.push(at.uri);
+    }
+    await selectionOf(ctx)?.removed(deleted);
+    if (trashed.length && notice)
+      await offerUndo(
+        ctx,
+        [
+          deleted.length === 1
+            ? await ctx.t("delete.done", "Moved to the trash: {name}", {
+                name: nameOf(deleted[0] ?? ""),
+              })
+            : await ctx.t("delete.doneMany", "{count} items moved to the trash", {
+                count: deleted.length,
+              }),
+          ...(elsewhere.length
+            ? [await ctx.t("delete.synchronized", "Their synchronized copies go too.")]
+            : []),
+        ].join("\n"),
+        RestoreFromTrash,
+        { refs: trashed },
+      );
+    const done = { deleted, ...(trashed.length && { trashed }) };
+    const [first] = failed;
+    if (!first) return done;
+    if (!deleted.length) {
+      if (first.error) throw first.error;
+      return fail(Delete, "not-deleted", { uri: first.uri });
+    }
+    ctx.get(Workbench).notify(
+      "warning",
+      await ctx.t("delete.left", "Deleted: {count}. Could not be deleted: {left}", {
+        count: deleted.length,
+        left: failed.map((f) => shownPath(f.uri)).join(", "),
+      }),
+    );
+    return { ...done, failed: failed.map((f) => f.uri) };
+  };
 
 export const operations = () => [
   command(
@@ -613,72 +729,8 @@ export const operations = () => [
     }),
   ),
 
-  command(
-    Delete,
-    refusing(Delete, async (ctx, { uri, uris, confirm }) => {
-      const { workspace } = ctx;
-      const targets = outermost(
-        (await targetsOf(ctx, uri, uris)).map((target) => locate(ctx, target).uri),
-      );
-      // refused before anything is asked, or goes
-      const root = targets.find((target) => isRoot(locate(ctx, target)));
-      if (root) return fail(Delete, "delete-root", { uri: root });
-      // the first target's settings: a project's manifest may turn the confirmation off
-      const settings = targets[0]
-        ? resourceAt(workspace, targets[0]).require(Settings)
-        : ctx.get(Settings);
-      const asked = confirm ?? (await settings.get(CONFIRM_DELETE)) !== false;
-      if (asked) {
-        const answer = await ask(ctx, {
-          title:
-            targets.length === 1
-              ? await ctx.t("delete.title", "Delete {name}?", { name: nameOf(targets[0] ?? "") })
-              : await ctx.t("delete.titleMany", "Delete {count} items?", {
-                  count: targets.length,
-                }),
-          message: `${await goesAway(ctx, targets)}${await goesElsewhere(ctx, targets)}\n\n${await ctx.t("delete.message", "This cannot be undone.")}`,
-          choices: [
-            { id: "delete", label: await ctx.t("delete.ok", "Delete"), variant: "destructive" },
-            { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
-          ],
-        });
-        if (answer.choice !== "delete") return cancelled;
-      }
-      const deleted: string[] = [];
-      const failed: { uri: string; error?: unknown }[] = [];
-      // one that can't go keeps none of the others
-      for (const target of targets) {
-        const at = locate(ctx, target);
-        try {
-          if (!(await at.files.remove(at.path))) {
-            failed.push({ uri: at.uri });
-            continue;
-          }
-        } catch (error) {
-          failed.push({ uri: at.uri, error });
-          continue;
-        }
-        await closeEditors(workspace, at.uri);
-        at.resource.changed();
-        deleted.push(at.uri);
-      }
-      await selectionOf(ctx)?.removed(deleted);
-      const [first] = failed;
-      if (!first) return { deleted };
-      if (!deleted.length) {
-        if (first.error) throw first.error;
-        return fail(Delete, "not-deleted", { uri: first.uri });
-      }
-      ctx.get(Workbench).notify(
-        "warning",
-        await ctx.t("delete.left", "Deleted: {count}. Could not be deleted: {left}", {
-          count: deleted.length,
-          left: failed.map((f) => shownPath(f.uri)).join(", "),
-        }),
-      );
-      return { deleted, failed: failed.map((f) => f.uri) };
-    }),
-  ),
+  command(Delete, refusing(Delete, deletion(false))),
+  command(DeleteForGood, refusing(DeleteForGood, deletion(true))),
 
   command(
     Duplicate,
@@ -743,16 +795,17 @@ export const operations = () => [
     Upload,
     refusing(Upload, async (ctx, { uri, files, folders = [], onClash }) => {
       const folder = await folderOf(ctx, uri);
+      const taken = await fitting(ctx, files, (message) => tell(ctx, message, "error"));
       const incoming = incomingOf(
-        files.map((f) => f.name),
+        taken.map((f) => f.name),
         folders,
       );
       const names = await place(ctx, folder, incoming, onClash);
-      const uris = await writeAll(ctx, folder, files, folders, names);
+      const { uris, waiting } = await writeAll(ctx, folder, taken, folders, names);
       // the first of them in the folder: a file, or the folder it came in
       const first = Object.values(names)[0];
       if (first) await reveal(ctx, locate(ctx, childUri(folder, first)).uri);
-      return { uris };
+      return { uris, ...(waiting.length ? { waiting } : {}) };
     }),
   ),
 
@@ -770,6 +823,15 @@ export const operations = () => [
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
       if ((await kindOf(at)) !== "file") return fail(Download, "not-a-file", { uri: target });
+      const stats = await at.files.stats(at.path);
+      const size = stats?.kind === "file" ? stats.size : 0;
+      if (size > LARGEST_FILE)
+        return fail(Download, "too-large", {
+          name: nameOf(target),
+          size: inMB(size),
+          max: inMB(LARGEST_FILE),
+        });
+      if (size > INLINE_BYTES) return { name: nameOf(target), uri: target };
       const bytes = await at.resource.require(FileContent).bytes();
       return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
     }),

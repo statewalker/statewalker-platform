@@ -306,6 +306,10 @@ const StorageUnavailable = error(
 const Unavailable = error({ title: s.string() }, 'unavailable: no page to ask "{title}"');
 const NotFound = error({ uri: s.string() }, "No {uri}");
 const NotAFile = error({ uri: s.string() }, "Not a file: {uri}");
+const TooLarge = error(
+  { name: s.string(), size: s.number(), max: s.number() },
+  'The file "{name}" is {size} MB. One of more than {max} MB can\'t be downloaded here',
+);
 const NotAFolder = error({ uri: s.string() }, "{uri} is not a folder");
 const NoSelection = error({}, "Select a file or folder first");
 const NoProject = error({}, "No project to create in");
@@ -1072,8 +1076,12 @@ const UploadFolders = optional(
   s.array(s.string()),
   'Folders to make, also with no file in them ("photos/empty")',
 );
+/** The largest file a folder takes from a computer, and gives back to it, in bytes: what the content
+ * route of a host takes in one request. */
+export const LARGEST_FILE = 100 * 1024 * 1024;
 /** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
- * Upload item picks them and sends each as base64. */
+ * Upload item picks them: it sends the small ones here as base64, and names the others with their
+ * size; those it then writes, as bytes, where the answer says they wait (`waiting`). */
 export const Upload = command("upload", {
   title: "Upload Files…",
   categories: ["Files"],
@@ -1081,13 +1089,25 @@ export const Upload = command("upload", {
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(
-      s.array(s.object({ name: s.string(), base64: s.string() })),
-      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64',
+      s.array(
+        s.object({
+          name: s.string(),
+          base64: s.optional(s.string()),
+          size: s.optional(s.number()),
+        }),
+      ),
+      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64; one that is larger than 8 MB its size instead, and its bytes are then written to the content route',
     ),
     folders: UploadFolders,
     onClash: OnClashSchema,
   }),
-  output: s.object({ uris: s.array(s.string()) }),
+  output: s.object({
+    uris: s.array(s.string()),
+    waiting: optional(
+      s.array(s.object({ name: s.string(), uri: s.string() })),
+      "The files named without their bytes: where to write them",
+    ),
+  }),
   errors: uploading,
 });
 /** The name each file or folder of an upload gets in the folder: what is there already is asked
@@ -1108,15 +1128,25 @@ export const PlaceFiles = command("place-files", {
   }),
   errors: uploading,
 });
-/** A file's name and bytes (base64), which the page's Download item saves. */
+/** A file's name and bytes (base64), which the page's Download item saves; of a large one its URI,
+ * whose bytes the page reads from the content route. */
 export const Download = command("download", {
   title: "Download",
   categories: ["Files"],
   tags: ["files.read.content"],
   access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent") }),
-  output: s.object({ name: s.string(), base64: s.string() }),
-  errors: { ...storage, "no-selection": NoSelection, "not-a-file": NotAFile },
+  output: s.object({
+    name: s.string(),
+    base64: s.optional(s.string()),
+    uri: optional(s.string(), "Of a file larger than 8 MB, in place of base64"),
+  }),
+  errors: {
+    ...storage,
+    "no-selection": NoSelection,
+    "not-a-file": NotAFile,
+    "too-large": TooLarge,
+  },
 });
 /** What creating an entry may fail with. */
 const creating = {
@@ -1196,11 +1226,27 @@ export const Move = command("move", {
     "not-moved": error({ uri: s.string() }, "{uri} was not moved"),
   },
 });
-/** Deletes `uri` (or `uris`, or the selection) after a dialog, unless `confirm` is false or the
- * setting "Confirm delete" is off; its open editors close. */
+const Deletion = s.union([
+  s.object({
+    deleted: s.array(s.string()),
+    trashed: optional(s.array(s.string()), "How restore-from-trash names what went there"),
+    failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
+  }),
+  Cancelled,
+]);
+const deleting = {
+  ...storage,
+  ...asking,
+  "no-selection": NoSelection,
+  "delete-root": error({ uri: s.string() }, "{uri} is a project's root (Unmount it instead)"),
+  "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
+};
+/** Moves `uri` (or `uris`, or the selection) to the trash of its storage, and offers Undo; its open
+ * editors close. It asks first only where the setting "Confirm delete" is on. */
 export const Delete = command("delete", {
   title: "Delete",
-  description: "Deletes files or folders, after asking the person.",
+  description:
+    "Moves files or folders to the trash, from where the person can bring them back for 30 days.",
   categories: ["Files"],
   tags: ["files.write.organize"],
   keywords: ["remove", "erase", "trash"],
@@ -1212,22 +1258,103 @@ export const Delete = command("delete", {
       s.boolean(),
       "false: does not ask once more, for an agent whose call was approved already",
     ),
+    notice: optional(s.boolean(), "false: no notice with Undo, for a command that offers its own"),
   }),
-  output: s.union([
-    s.object({
-      deleted: s.array(s.string()),
-      failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
-    }),
-    Cancelled,
-  ]),
+  output: Deletion,
+  errors: deleting,
+});
+/** Deletes `uri` (or `uris`, or the selection) with no trash, after a question; `confirm: false`
+ * asks nothing, unless an agent calls. */
+export const DeleteForGood = command("delete-for-good", {
+  title: "Delete for Good…",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: {
+    uri: s.optional(s.string({ description: "The entry; the selection's when absent" })),
+    uris: s.optional(Uris),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: Deletion,
+  errors: deleting,
+});
+
+// ---- the trash (statewalker-platform#902) -----------------------------------------------------
+
+/** The folder at a storage's root that keeps what was deleted: hidden from every caller. */
+export const TRASH = ".statewalker-trash";
+/** Something went to a trash, came back or was erased. */
+export const TrashChanged = change<Record<never, never>>("trash-changed");
+export const TRASH_TYPE = key("trash");
+
+const TrashRefs = s.array(s.string({ maxLength: 300 }), {
+  description: "Entries, as `list-trash` names them",
+});
+const NotInTrash = error({}, "It is no longer in the trash");
+const NotYours = error({ name: s.string() }, "You may not change {name}");
+const TrashedSchema = s.object({
+  ref: s.string(),
+  uri: s.string({ description: "Where it was" }),
+  kind: s.enum(["file", "directory"]),
+  size: s.number({ description: "In bytes" }),
+  deleted: s.number({ description: "When (ms)" }),
+  gone: s.number({ description: "When it goes for good (ms)" }),
+  by: s.optional(s.string({ description: "Who deleted it" })),
+});
+/** An entry of the trash. */
+export type Trashed = Infer<typeof TrashedSchema>;
+/** What was deleted and can come back, of every storage, the newest first: only what was where the
+ * caller may look. */
+export const ListTrash = command("list-trash", {
+  title: "List the Trash",
+  categories: ["Files"],
+  tags: ["trash.read"],
+  access: "read",
+  input: {},
+  output: s.object({ entries: s.array(TrashedSchema) }),
+});
+/** Puts entries back where they were; one whose name was taken since goes beside it ("a copy.md"). */
+export const RestoreFromTrash = command("restore-from-trash", {
+  title: "Restore from the Trash",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: { refs: TrashRefs },
+  output: s.object({
+    restored: s.array(s.string()),
+    left: s.optional(s.integer({ description: "How many did not come back" })),
+  }),
   errors: {
     ...storage,
-    ...asking,
-    "no-selection": NoSelection,
-    "delete-root": error({ uri: s.string() }, "{uri} is a project's root (Unmount it instead)"),
-    "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
+    "not-in-trash": NotInTrash,
+    "not-yours": NotYours,
+    taken: error({ name: s.string() }, "Another {name} is there now: rename it first"),
+    "not-restored": error({ name: s.string() }, "{name} did not come back"),
   },
 });
+/** Erases entries for good, or all that the caller may change, after a question. */
+export const EmptyTrash = command("empty-trash", {
+  title: "Empty Trash…",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: {
+    refs: s.optional(TrashRefs),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.object({ erased: s.integer() }),
+  errors: { ...storage, ...asking, "not-in-trash": NotInTrash, "not-yours": NotYours },
+});
+/** Opens the caller's view of the trash. */
+export const ShowTrash = command("show-trash", {
+  title: "Trash",
+  categories: ["Files"],
+  tags: ["trash", "files"],
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
+});
+
 /** A copy beside it, under a free name ("a copy.md"). */
 export const Duplicate = command("duplicate", {
   title: "Duplicate",

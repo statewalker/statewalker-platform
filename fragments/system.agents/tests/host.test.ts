@@ -89,6 +89,13 @@ test("a session's files are its own turn's alone; under Review, one that keeps n
   await expect(write()).rejects.toThrow("EACCES");
   expect(await (await of("ask")).exists("/a")).toBe(false);
   expect(await base.exists("/a")).toBe(false);
+  // what it reads goes through its turn's own files all the same
+  const own = new MemFilesApi();
+  await writeText(own, "/mine", "x");
+  registry().turns.set(sessionKey(ws, "ask"), { mode: "default", files: async () => own });
+  expect(await (await of("ask")).exists("/mine")).toBe(true);
+  await expect(write("ask")).rejects.toThrow("EACCES");
+  registry().turns.set(sessionKey(ws, "ask"), { mode: "default" });
   await tellMode(ws, DRAFT_MODE, async () => {});
   registry().grants.set(ws, { ...grant, turn: { mode: "default" } });
   // the harness has the mode of before until it took the new one

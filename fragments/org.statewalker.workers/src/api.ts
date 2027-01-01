@@ -132,6 +132,17 @@ export const ClearLog = command("clear-log", {
   errors,
 });
 
+/** Shows again what the last `ClearLog` took away, for a day: its Undo. */
+export const RestoreLog = command("restore-log", {
+  title: "Worker: Bring the Cleared Log Back",
+  categories: ["Development"],
+  tags: ["workers.write"],
+  access: "write",
+  input: { project },
+  output: s.object({}),
+  errors,
+});
+
 export const EraseData = command("erase-data", {
   title: "Worker: Erase the Data of Its Durable Objects…",
   categories: ["Development"],
@@ -183,8 +194,12 @@ export const RemoveVariable = command("remove-variable", {
   title: "Worker: Remove a Variable",
   categories: ["Development"],
   tags: ["workers.manage"],
-  input: { project, name: variableName },
-  output: s.object({ removed: s.boolean() }),
+  input: {
+    project,
+    name: variableName,
+    confirm: s.optional(s.boolean({ description: "false: a secret goes without a question" })),
+  },
+  output: s.object({ removed: s.boolean({ description: "false when there was none, or kept" }) }),
   errors,
 });
 
@@ -209,7 +224,9 @@ export const workerView = (user: string) => `worker-${user ? encodeURIComponent(
 export interface WorkerApi {
   objects(): Promise<ObjectInfo[]>;
   log(after: number, limit: number): Promise<LogLine[]>;
+  /** Shows none of the lines so far; `unclear` shows them again, within a day. */
   clear(): Promise<void>;
+  unclear(): Promise<void>;
   /** Answers how many Durable Objects it erased. */
   erase(): Promise<number>;
   /** The errors of `version`, each place once, the last first. */

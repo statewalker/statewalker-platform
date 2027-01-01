@@ -16,6 +16,7 @@ export default defineFragment({
         views: [
           "system.explorer/show-explorer",
           "org.statewalker.search/show",
+          "system.files/show-trash",
           VIEW_GROUPS.aboutFile,
         ],
       },

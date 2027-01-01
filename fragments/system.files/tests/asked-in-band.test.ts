@@ -28,19 +28,22 @@ async function setUp() {
 }
 const A = "resource://notes/a.md";
 
-test("Delete asks in band, with no page open: accepted it deletes, declined it doesn't", async () => {
+test("Delete asks in band where it is told to, with no page open: accepted it deletes, declined it doesn't", async () => {
   const { run, call } = await setUp();
   await run(WriteFile, { uri: A, text: "a" });
-  const { asks } = await call(Delete.id, { uri: A });
+  const { asks } = await call(Delete.id, { uri: A, confirm: true });
   expect(Object.values(asks ?? {})).toEqual([
-    { title: "Delete a.md?", message: `/notes/a.md\n\nThis cannot be undone.` },
+    {
+      title: "Delete a.md?",
+      message: `/notes/a.md\n\nIt stays in the trash for 30 days, and can come back from there.`,
+    },
   ]);
-  expect((await call(Delete.id, { uri: A }, { accepted: false })).result).toEqual({
+  expect((await call(Delete.id, { uri: A, confirm: true }, { accepted: false })).result).toEqual({
     cancelled: true,
   });
   expect((await run(ReadFile, { uri: A })).text).toBe("a");
-  const deleted = await call(Delete.id, { uri: A }, { accepted: true, values: {} });
-  expect(deleted.result).toEqual({ deleted: [A] });
+  const deleted = await call(Delete.id, { uri: A, confirm: true }, { accepted: true, values: {} });
+  expect(deleted.result).toMatchObject({ deleted: [A] });
 });
 
 test("a question with a text to fill is asked in band too, and its answer is what is made", async () => {

@@ -44,6 +44,8 @@ export interface AgentEvent {
   at: number;
   /** The tool call it is, or whose answer it is. */
   tool?: AgentToolEvent;
+  /** What a member said that began a session: the agent knows nothing of what was said before it. */
+  anew?: true;
 }
 
 /** A tool's call (its `name`; its arguments are in the event's text, as JSON after the name), or its
@@ -159,8 +161,8 @@ export interface AgentTurnHost {
    * leaves it waiting (`answer` takes it later, even after the runtime slept). */
   approve?(approval: AgentApproval): Promise<boolean | undefined>;
   /** The files the turn's agent works on, over `base`, those the member's agent may reach: a draft
-   * of what it writes, say (statewalker/statewalker-root#1243). Asked once a turn; `base` when
-   * absent. */
+   * of what it writes, say (statewalker/statewalker-root#1243), or what tells which it reads.
+   * Asked once a turn; `base` when absent. */
   files?(base: FilesApi): Promise<FilesApi>;
   /** The harness mode the member's agent runs in (`default`: file changes wait on approvals;
    * `acceptEdits`: they do not, but deletions do; `DRAFT_MODE`: neither does). */
@@ -211,8 +213,6 @@ export const Agents = adapter<AgentsApi>("agents");
 
 /** The longest model provider key the owner keeps, in characters. */
 export const MAX_KEY = 4096;
-
-const Ok = s.object({ ok: s.literal(true) });
 
 /** Where the agents stand here: available (the host runs the harness), configured (the owner's
  * model). Read by anyone; no secret is in it. */
@@ -294,8 +294,8 @@ export const ClearProviderKey = command("clear-key", {
   categories: ["Assistant"],
   tags: ["models.manage"],
   access: "admin",
-  input: {},
-  output: Ok,
+  input: { confirm: s.optional(s.boolean({ description: "false: without asking the person" })) },
+  output: s.object({ ok: s.boolean({ description: "false when the person kept it" }) }),
 });
 
 /** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the

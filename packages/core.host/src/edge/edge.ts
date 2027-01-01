@@ -71,6 +71,7 @@ import {
   publicNameAt,
   runtimeRoute,
 } from "../index.js";
+import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
 import { signIn } from "./sign-in.js";
 import { visit } from "./visits.js";
@@ -92,6 +93,7 @@ const CODES: Record<number, string> = {
   405: "method-not-allowed",
   409: "conflict",
   410: "gone",
+  413: "too-long",
   500: "internal",
 };
 
@@ -187,8 +189,10 @@ async function api(
 ) {
   let body: { name?: string; args?: unknown[] };
   try {
-    body = ((await bodyOf(request, {})) ?? {}) as typeof body;
-  } catch {
+    const max = method === "importRuntime" ? MAX_IMPORT : MAX_JSON;
+    body = ((await jsonOf(request, {}, max)) ?? {}) as typeof body;
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed(`${method}: the body is not JSON`, 400);
   }
   const name = runtime ?? body.name;
@@ -206,18 +210,13 @@ async function api(
   }
 }
 
-/** A request's body as JSON; `fallback` when it has none. */
-async function bodyOf(request: Request, fallback: unknown): Promise<unknown> {
-  const text = await request.text();
-  return text ? JSON.parse(text) : fallback;
-}
-
 /** `POST <prefix>/commands/<id>`: an http-exposed command, its arguments the body. */
 async function httpCommand(request: Request, env: Env, caller: Caller, name: string, id: string) {
   let args: unknown;
   try {
-    args = await bodyOf(request, {});
-  } catch {
+    args = await jsonOf(request, {});
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed("commands: the body is not JSON", 400);
   }
   try {
@@ -239,8 +238,9 @@ async function httpRoute(
 ) {
   let body: unknown;
   try {
-    body = request.method === "GET" ? {} : await bodyOf(request, {});
-  } catch {
+    body = request.method === "GET" ? {} : await jsonOf(request, {});
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     body = undefined;
   }
   if (typeof body !== "object" || body === null || Array.isArray(body))
@@ -305,7 +305,7 @@ async function forward(
   const bytes =
     request.method === "GET" || request.method === "HEAD"
       ? undefined
-      : new Uint8Array(await request.arrayBuffer());
+      : await bytesOf(request, MAX_BYTES);
   const forwarded = {
     method: request.method,
     path: route.path,
@@ -333,7 +333,7 @@ async function forward(
 }
 
 async function debug(request: Request, env: Env, kind: Kind, method: string) {
-  const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
+  const { name, args = [] } = (await jsonOf(request)) as { name: string; args?: unknown[] };
   try {
     return Response.json({ value: (await stub(env, kind, name).call(method, args)) ?? null });
   } catch (e) {
@@ -362,12 +362,13 @@ async function content(
       });
     }
     if (request.method === "PUT") {
-      const bytes = new Uint8Array(await request.arrayBuffer());
+      const bytes = await bytesOf(request, MAX_BYTES);
       const reply = await enter(env, caller, name, "writeContent", [uri, bytes]);
       if ("status" in reply) return refused(reply);
       return new Response(null, { status: 204 });
     }
   } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed(e);
   }
   return failed(`content: ${request.method}`, 405);
@@ -380,7 +381,7 @@ declare const STATEWALKER_DEV_LOGIN: boolean | undefined;
 const DEV_LOGIN = typeof STATEWALKER_DEV_LOGIN === "undefined" || STATEWALKER_DEV_LOGIN;
 
 async function devLogin(request: Request, env: Env) {
-  const { user } = (await request.json()) as { user?: unknown };
+  const { user } = (await jsonOf(request)) as { user?: unknown };
   if (typeof user !== "string" || !/^[a-z0-9-]+$/.test(user)) return failed("dev-login: user", 400);
   if (!env.AUTH_SECRET_KEY) return failed("dev-login: no signing key", 500);
   return Response.json({ token: issueToken(env.AUTH_SECRET_KEY, user) });
@@ -540,6 +541,7 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     // a malformed percent-encoding in the path: refused, never thrown out of a host's listener
     if (e instanceof URIError)
       return failed(`Malformed path: ${new URL(request.url).pathname}`, 400);
+    if (e instanceof TooLong) return failed(e, 413);
     throw e;
   }
 }

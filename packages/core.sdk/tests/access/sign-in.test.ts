@@ -86,6 +86,14 @@ it("a link carries the invite after its #, and only a whole one is read", () => 
     expect(inviteIn(text)).toBeUndefined();
 });
 
+it("an invite that gives a name to somebody else says so, and replaces its keys too", () => {
+  const read = (options = {}) =>
+    readInvite(issueInvite(host.secret, "alice", options), host.publicKey);
+  expect(read({ reassign: true })).toMatchObject({ recover: true, reassign: true });
+  expect(read({ recover: true })).toMatchObject({ recover: true, reassign: false });
+  expect(read()).toMatchObject({ recover: false, reassign: false });
+});
+
 it("a block somebody added to a token is not run to read what the host said", () => {
   const keys = generateKeypair();
   const [secret, key] = [hex(keys.secretKey), hex(keys.publicKey)];

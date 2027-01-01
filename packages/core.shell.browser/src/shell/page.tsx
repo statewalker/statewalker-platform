@@ -2560,6 +2560,7 @@ async function signedIn(): Promise<void> {
           refused={refused}
           enroll={(invite) => person.enroll(invite)}
           decline={(invite) => person.decline(invite)}
+          passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
           onSignedIn={onSignedIn}
         />
       ),
@@ -2760,6 +2761,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   Object.assign((window as unknown as { pm: object }).pm, {
     workspace: attached.workspace,
     changes,
+    content,
   });
   const client = new ClientStub(PAGE);
   onMayWrite(client, () => location.reload());

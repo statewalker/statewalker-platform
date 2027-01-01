@@ -1,10 +1,12 @@
 // The commands that give a project an index, change what it is made of and take it away: what a
 // search then finds, what the manifest holds, and who may do it.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { PIECES, Step } from "@statewalker/fragment.build/api";
 import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   CreateIndex,
@@ -17,7 +19,7 @@ import {
   Unread,
   UpdateIndex,
 } from "../src/api.js";
-import { catalog, type Json, start } from "./app.js";
+import { catalog, type Json, RT, start } from "./app.js";
 import { shipModel } from "./model.js";
 
 // ---- a fragment whose step fails on one file ---------------------------------------------------
@@ -314,3 +316,25 @@ test("a storage mounted, or moved, is in the status at once", async () => {
   expect(moved).toContain("resource://crate");
   expect(moved).not.toContain("resource://box");
 });
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+test("an index removed is made again by Undo, of the kinds it had", async () => {
+  const { ok, alice, h, status } = await seeded();
+  const tab = new Subscriber("tab", (await h.connect(RT)) as never);
+  await ok(alice, ShowWorkbench);
+  await ok(alice, UpdateIndex, { project: "Site", kinds: ["words", "parts"] });
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"] });
+  expect((await status()).kinds).toEqual(["words"]);
+  await undo(tab, "alice", "Index removed: site");
+  await expect.poll(async () => (await status()).kinds, WAIT).toEqual(["words", "parts"]);
+}, 30_000);

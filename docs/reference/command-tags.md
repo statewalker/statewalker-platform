@@ -26,7 +26,7 @@ Choose the action by what the command does, not by its `access`: leaving a works
 
 ## What a tag can't do
 
-**Only a capability may ever choose commands for an outside agent.** `isCapability` of `@statewalker/core.sdk` tells it from the other tags. So a word added to find a command, or to place its view, gives nobody anything.
+**Of a command's tags, only a capability may ever choose it for an outside agent.** `isCapability` of `@statewalker/core.sdk` tells it from the other tags. So a word added to find a command, or to place its view, gives nobody anything.
 
 These tags tell the code something. They are not capabilities:
 
@@ -46,7 +46,7 @@ A fragment of ours takes its words from this list, and a new subject is added to
 
 | Category | About | Subjects |
 | --- | --- | --- |
-| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`versions`: versions of documents, and comparisons |
+| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
 | **Notes** | what a person writes down | `notes`: notes<br>`todos`: todos |
 | **Assistant** | the assistant, and what it makes from documents | `assistant`: the assistant's session and its approvals<br>`chats`: chats<br>`collections`: collections of documents that a chat rests on<br>`commands`: the commands themselves, and skills<br>`models`: the model, its key and its usage<br>`reports`: reports<br>`servers`: outside servers that bring tools<br>`sites`: sites written from files<br>`wikis`: wikis, and answers from them |
 | **Development** | making programs | `build`: builders, builds and their problems<br>`code`: source code as its language sees it<br>`deploy`: deployments and their releases<br>`git`: git repositories<br>`preview`: the page of a project, running<br>`scripts`: scripts, their runs, data and rights<br>`tests`: tests of a project<br>`workers`: the Worker of a project |
@@ -119,7 +119,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `peers.share` |  | `system.peers/expose` (admin)<br>`system.peers/unexpose` (admin) |
 | `peershare.manage` |  | `org.statewalker.peershare/set-default`<br>`org.statewalker.peershare/set-name` |
 | `peershare.read` |  | `org.statewalker.peershare/sharer` |
-| `peershare.share` |  | `org.statewalker.peershare/add-service`<br>`org.statewalker.peershare/edit-service`<br>`org.statewalker.peershare/remove-service`<br>`org.statewalker.peershare/toggle-service` |
+| `peershare.share` |  | `org.statewalker.peershare/add-service`<br>`org.statewalker.peershare/edit-service`<br>`org.statewalker.peershare/remove-service`<br>`org.statewalker.peershare/restore-service`<br>`org.statewalker.peershare/toggle-service` |
 | `preview.read` | `org.statewalker.preview/read-page` |  |
 | `preview.run` | `org.statewalker.preview/use-page` |  |
 | `processes.read` | `org.statewalker.fsm-process/download-files`<br>`org.statewalker.fsm-process/processes`<br>`org.statewalker.fsm-process/runs` |  |
@@ -138,7 +138,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `scripts.run` | `org.statewalker.scripts/run`<br>`org.statewalker.scripts/stop` | `org.statewalker.scripts/resume`<br>`org.statewalker.scripts/run-file` |
 | `scripts.write.data` | `org.statewalker.scripts/change-data`<br>`org.statewalker.scripts/copy-data`<br>`org.statewalker.scripts/delete-blob` | `org.statewalker.scripts/erase-data` |
 | `search.read` | `org.statewalker.search/block`<br>`org.statewalker.search/find-similar`<br>`org.statewalker.search/search-pattern`<br>`org.statewalker.search/search` |  |
-| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove` |
+| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove`<br>`org.statewalker.mcp-servers/restore` |
 | `servers.read` |  | `org.statewalker.mcp-servers/list` |
 | `settings.write` |  | `system.workbench/set-language`<br>`system.workbench/set-setting`<br>`system.workbench/toggle-theme` |
 | `sites.read` | `org.statewalker.sites/list`<br>`org.statewalker.sites/status` |  |
@@ -160,6 +160,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `tests.run` | `org.statewalker.build-tests/run` |  |
 | `todos.read` | `org.statewalker.todos/list` |  |
 | `todos.write` | `org.statewalker.todos/add`<br>`org.statewalker.todos/finish` | `org.statewalker.todos/clear`<br>`org.statewalker.todos/restore` |
+| `trash.read` |  | `system.files/list-trash` |
+| `trash.write` |  | `system.files/delete-for-good`<br>`system.files/empty-trash`<br>`system.files/restore-from-trash` |
 | `versions.read` | `org.statewalker.compare/folders`<br>`org.statewalker.compare/read`<br>`org.statewalker.doc-versions/compare`<br>`org.statewalker.doc-versions/parts`<br>`org.statewalker.doc-versions/versions` | `org.statewalker.doc-versions/download` |
 | `versions.write` | `org.statewalker.doc-versions/name`<br>`org.statewalker.doc-versions/reconstruct`<br>`org.statewalker.doc-versions/restore`<br>`org.statewalker.doc-versions/save` |  |
 | `wikis.read` | `org.statewalker.wiki/ask`<br>`org.statewalker.wiki/search`<br>`org.statewalker.wiki/wikis` | `org.statewalker.wiki/snapshot`<br>`org.statewalker.wiki/snapshots` |
@@ -169,6 +171,6 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `workbench.write` |  | `system.workbench/choose-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
 | `workers.manage` |  | `org.statewalker.workers/remove-variable`<br>`org.statewalker.workers/set-variable` |
 | `workers.read` | `org.statewalker.workers/log`<br>`org.statewalker.workers/state` |  |
-| `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data` |
+| `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data`<br>`org.statewalker.workers/restore-log` |
 
 <!-- /generated:capabilities -->

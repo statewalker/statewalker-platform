@@ -29,6 +29,7 @@
 // request state and a refused listing are JSON-RPC errors.
 
 import type { EntryReply } from "../index.js";
+import { jsonOf, TooLong } from "./body.js";
 
 /** The protocol versions this server speaks. */
 export const PROTOCOL_VERSIONS = ["2026-07-28"] as const;
@@ -303,8 +304,9 @@ export async function mcp(request: Request, enter: Enter): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405 });
   let message: Message;
   try {
-    message = (await request.json()) as Message;
-  } catch {
+    message = (await jsonOf(request)) as Message;
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     return error(null, new RpcError(PARSE_ERROR, "Parse error", 400));
   }
   if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string")
