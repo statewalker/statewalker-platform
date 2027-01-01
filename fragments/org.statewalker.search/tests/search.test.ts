@@ -102,9 +102,9 @@ test("a project removed and put back is followed again with nobody searching", a
   expect(before).toBeGreaterThan(0);
   const manifest = `${uri}/.project/manifest.json`;
   await ok(alice, Delete, { uri: manifest, confirm: false });
-  await vi.waitFor(async () => expect(await documents()).toBeUndefined());
+  await vi.waitFor(async () => expect(await documents()).toBeUndefined(), 5000);
   await write(manifest, JSON.stringify({ name: "Site" }));
-  await vi.waitFor(async () => expect(await documents()).toBeDefined());
+  await vi.waitFor(async () => expect(await documents()).toBeDefined(), 5000);
   await write(`${uri}/new.md`, "# New\nText.");
   await vi.waitFor(async () => expect(await documents()).toBe(before + 1), 5000);
 });

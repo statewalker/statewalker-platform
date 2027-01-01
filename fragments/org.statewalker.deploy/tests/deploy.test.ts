@@ -6,7 +6,7 @@ import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { Commit, Init, Stage } from "@statewalker/fragment.git/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import * as scriptsApi from "@statewalker/fragment.scripts/api";
-import { Delete, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { Delete, FindFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { COUNT, LIVE, SITE, start } from "./app.js";
@@ -53,6 +53,11 @@ inWorkerd("what runs stays as it was deployed, with data and variables of its ow
   await expect(
     app.run(WriteFile, { uri: `${LIVE}/build/index.html`, text: "x" }),
   ).rejects.toThrow();
+  // who chooses a file is told which one is the copy
+  const { projects } = await app.run(FindFiles, {});
+  const copies = projects.map(({ uri, copy }: { uri: string; copy?: string }) => [uri, copy]);
+  expect(copies).toContainEqual([LIVE, "Deployment"]);
+  expect(copies.filter(([, copy]: unknown[]) => copy)).toHaveLength(1);
 
   // deployed again: the new code, the same data
   expect((await on.deploy({ project: "tools" })).deployment.release).toBe("2");

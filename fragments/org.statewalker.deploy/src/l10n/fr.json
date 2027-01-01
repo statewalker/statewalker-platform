@@ -57,6 +57,8 @@
   "visitors.nobody": "Personne",
   "visitors.new": "Créer un nouveau lien secret : l’ancien ne marche plus",
   "visitors.address": "Son nom dans l’adresse",
+  "visitors.bad": "Une adresse ne peut pas contenir « {address} » : seulement des minuscules, des chiffres et -.",
+  "visitors.taken": "L’adresse « {address} » est déjà prise.",
   "visitors.help": "Minuscules, chiffres et -. Par défaut {name}",
   "visitors.ok": "Enregistrer",
   "view.visitors": "Visiteurs…",

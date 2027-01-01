@@ -57,6 +57,8 @@
   "visitors.nobody": "Никто",
   "visitors.new": "Создать новую секретную ссылку: старая перестанет работать",
   "visitors.address": "Имя в адресе",
+  "visitors.bad": "В адресе не может быть «{address}»: только строчные латинские буквы, цифры и -.",
+  "visitors.taken": "Адрес «{address}» занят.",
   "visitors.help": "Строчные буквы, цифры и -. По умолчанию {name}",
   "visitors.ok": "Сохранить",
   "view.visitors": "Посетители…",

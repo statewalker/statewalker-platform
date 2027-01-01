@@ -15,6 +15,7 @@
   "view.nopage": "Dieses Projekt hat keine Seite zum Anzeigen.",
   "view.noprojects": "Kein Projekt für die Vorschau.",
   "view.nosessions": "Hier gibt es keinen Sitzungs-Ursprung: Der Host der Seite stellt keinen bereit, also ist keine Vorschau möglich.",
+  "view.elsewhere": "Ein anderes Fenster oder ein anderer Tab Ihres Browsers zeigt diese Seite. Schließen Sie sie dort und öffnen Sie sie dann hier noch einmal.",
   "view.open": "In neuem Tab öffnen",
   "view.path": "Adresse in der Website",
   "view.phone": "Telefonbreite",

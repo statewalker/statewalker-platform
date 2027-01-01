@@ -28,21 +28,38 @@ type Choice = { value: string; label: string };
 const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
+/** Files that a build made, or the platform keeps, which nobody chooses. */
+const MADE = /(^|\/)(build|dist|node_modules|\.[^/]+)\/|(^|\/)package[^/]*\.json$/;
+
 /** The files of the workspace `wanted` by their path, as a list to choose from; those of the
- * storage of `near` first. */
-async function filesOf(ctx: Ctx, wanted: (path: string) => boolean, near = ""): Promise<Choice[]> {
+ * storage of `near` first, and those of a copy (a deployment) last and named so. Without `copies`,
+ * those that can be written alone. */
+async function filesOf(
+  ctx: Ctx,
+  wanted: (path: string) => boolean,
+  { near = "", copies = false } = {},
+): Promise<Choice[]> {
   const { projects } = await ctx.runtime.run(FindFiles, {});
-  const found = new Map<string, string>();
-  for (const { uri, name, paths } of projects)
-    for (const path of paths.filter(wanted)) {
+  const root = /resource:\/\/[^/]+\//.exec(near)?.[0];
+  const found = new Map<string, { label: string; rank: number }>();
+  for (const { uri, name, paths, copy } of projects) {
+    if (copy && !copies) continue;
+    for (const path of paths.filter((p) => wanted(p) && !MADE.test(p))) {
       const at = `${uri.replace(/\/$/, "")}/${path.split("/").map(encodeURIComponent).join("/")}`;
-      if (!found.has(at)) found.set(at, `${name}/${path}`);
+      const rank = copy ? 2 : root && at.startsWith(root) ? 0 : 1;
+      const label = `${name}/${path}${copy ? ` (${copy})` : ""}`;
+      if (!found.has(at)) found.set(at, { label, rank });
     }
-  const root = /^resource:\/\/[^/]+\//.exec(near)?.[0];
-  const rank = (uri: string) => (root && uri.startsWith(root) ? 0 : 1);
+  }
   return [...found]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));
+    .sort(([, a], [, b]) => a.rank - b.rank || a.label.localeCompare(b.label))
+    .map(([value, { label }]) => ({ value, label }));
+}
+
+/** The name of the workbook in front, which a chart can't read. */
+function workbookIn(front: string) {
+  const [uri] = /resource:\/\/\S+\.(xlsx?|xlsm|ods)(?=#|$)/i.exec(front) ?? [];
+  return uri && pathIn(uri).split("/").at(-1);
 }
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -84,11 +101,16 @@ export const makeChart = command(
     let file = given;
     if (!file) {
       const front = ctx.get(Workbench).active ?? "";
-      const tables = await filesOf(
-        ctx,
-        (path) => TABLE.test(path) && !/(^|\/)package.*\.json$/.test(path),
-      );
+      const tables = await filesOf(ctx, (path) => TABLE.test(path), { near: front, copies: true });
       if (!tables.length) return fail(MakeChart, "no-table", {});
+      const name = workbookIn(front);
+      const help =
+        name &&
+        (await ctx.t(
+          "ask.workbook",
+          "{name} is a workbook, which a chart can't read: save its sheet as a .csv file first.",
+          { name },
+        ));
       const { choice, values } = await ctx.get(Workbench).ask({
         ...(user ? { answeredBy: user } : {}),
         title: await ctx.t("ask.title", "Make a chart"),
@@ -100,6 +122,7 @@ export const makeChart = command(
             // the table in front, when one is
             value: (tables.find((t) => front.includes(t.value)) ?? tables[0])?.value ?? "",
             options: tables,
+            ...(help && { help }),
           },
         ],
         choices: [
@@ -245,7 +268,7 @@ export const makeType = viewType({
         object.data.status = r.error.message;
         return;
       }
-      const pages = await filesOf(ctx, isNote, file);
+      const pages = await filesOf(ctx, isNote, { near: file });
       if (!pages.length) {
         object.data.status = await ctx.t(
           "put.none",

@@ -12,7 +12,7 @@ import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { server } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { DrawChart, MAX_COLUMNS, MAX_ROWS, MakeChart } from "../src/api.js";
 import charts from "../src/index.js";
@@ -184,4 +184,32 @@ test("a chart is made of a table by choosing its columns, and put into a page", 
     command: DrawChart.id,
     args: { file: "../data/costs.csv", kind: "bar", by: "room", title: "Costs: by room" },
   });
+}, 60_000);
+
+test("the tables to choose from are one's own, without what a build made", async () => {
+  const { app, write } = await chartsApp();
+  for (const path of ["build/_search.json", "a/.project/x.json", "package.json", "b.csv"])
+    await write(path, "[]");
+  await write("budget.xlsx", "");
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const dialogs = dialogsView("alice");
+  const asked = async () => {
+    const made = app.run(MakeChart, {});
+    await tab.until(() => tab.model(dialogs)?.dialog);
+    const { id, inputs } = tab.model(dialogs).dialog;
+    await tab.act(dialogs, "answer", { id, choice: "cancel" });
+    await made;
+    await tab.until(() => !tab.model(dialogs)?.dialog);
+    return inputs[0];
+  };
+  const { options, help } = await asked();
+  expect(options.map((o: { label: string }) => o.label)).toEqual([
+    "notes/b.csv",
+    "notes/data/costs.csv",
+  ]);
+  expect(help ?? null).toBeNull();
+  // the open workbook can't be chosen, and it says why
+  await tab.act(WORKBENCH_VIEW, "activate", { id: "editor:resource://notes/budget.xlsx" });
+  expect((await asked()).help).toContain("budget.xlsx is a workbook");
 }, 60_000);

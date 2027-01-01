@@ -218,6 +218,7 @@ import {
   useT,
   viewList,
 } from "./workbench.js";
+import { followWriting, writtenIn } from "./writing.js";
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
@@ -773,6 +774,7 @@ function Dock({
     if (keys && dock.current) focusIn(dock.current, tab, KEYS_WITHIN);
   });
   useReveal(bring);
+  useEffect(followWriting, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -1452,10 +1454,14 @@ function Stack({
   const [drawer, setDrawer] = useState<Column>();
   /** Without a file: the view shown in its place. */
   const [alone, setAlone] = useState(home);
+  // what the person writes in stays in front of a view that opens by itself
+  const writes = writtenIn() ?? "";
   const active = files.length
     ? files.includes(file)
       ? file
-      : (files.at(-1) ?? "")
+      : files.includes(writes)
+        ? writes
+        : (files.at(-1) ?? "")
     : ids.includes(alone)
       ? alone
       : ids.includes(home)
@@ -1485,6 +1491,7 @@ function Stack({
     () => setDrawer(undefined),
   );
   useReveal((id) => latest.current(id));
+  useEffect(followWriting, []);
   const awaitedIsHere = !!awaited && isReady(awaited.id);
   useEffect(() => {
     if (awaited && awaitedIsHere) latest.current(awaited.id, awaited.quiet);
@@ -1517,7 +1524,8 @@ function Stack({
       : undefined;
     const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
     // the views there at the start open no drawer
-    if (next !== active) latest.current(next, first);
+    if (active && writtenIn()) setFile(active);
+    else if (next !== active) latest.current(next, first);
     if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home]);
@@ -1534,6 +1542,11 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
+  // the view it was opened for went, answered or closed: back to the file, not to the next view
+  const went = !!drawer && !!last[drawer] && !ids.includes(last[drawer]);
+  useEffect(() => {
+    if (went) setDrawer(undefined);
+  }, [went]);
   // the view in an open drawer is the one in front: its tools are shown, then the file's again
   const over = drawer ? drawn : undefined;
   useEffect(() => {

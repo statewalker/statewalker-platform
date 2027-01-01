@@ -129,5 +129,8 @@ test("in a narrow panel the two versions are one text, what went above what came
   await screen.findByText("Changes: 1");
   expect(view.container.querySelectorAll(".cm-editor")).toHaveLength(1);
   expect(view.container.querySelector(".cm-deletedChunk")?.textContent).toContain("two");
+  // each heading has the sign of its lines: nothing stands left or right here (#1041)
+  const signs = [...view.container.querySelectorAll('span[aria-hidden="true"]')];
+  expect(signs.map((e) => e.textContent).filter((t) => /^[−+]$/.test(t ?? ""))).toEqual(["−", "+"]);
   width.mockRestore();
 });

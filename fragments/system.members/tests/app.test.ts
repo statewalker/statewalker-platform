@@ -7,7 +7,7 @@ import { commandsOf } from "@statewalker/core.sdk";
 import { asAgent, issueToken } from "@statewalker/core.sdk/access/tokens";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import members from "../src/index.js";
@@ -314,4 +314,14 @@ test("whoever invited a person hears how they answered, and a member what they m
   await app.runAs("bob", ShowWorkbench, {});
   await again.tab.until(() => said(again, "bob").length === 1);
   expect(said(again, "bob")).toEqual(["You can now change what is in this workspace."]);
+}, 60_000);
+
+test("the Team view is found by what people look for: to invite", async () => {
+  const { app } = await team();
+  await app.run(ShowWorkbench, {});
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  await tab.until(() => tab.model(WORKBENCH_VIEW)?.menus);
+  const view = tab.model(WORKBENCH_VIEW)?.menus.bar.find((m: Json) => m.id === "view");
+  const item = view.items.find((i: Json) => i.command === api.ShowTeam.id);
+  expect(item.keywords).toContain("invite");
 }, 60_000);
