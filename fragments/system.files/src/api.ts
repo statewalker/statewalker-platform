@@ -1304,6 +1304,10 @@ export const RestoreFromTrash = command("restore-from-trash", {
     "not-in-trash": NotInTrash,
     "not-yours": NotYours,
     taken: error({ name: s.string() }, "Another {name} is there now: rename it first"),
+    covered: error(
+      { name: s.string() },
+      "Another storage is at the place of {name} now: unmount it first",
+    ),
     "not-restored": error({ name: s.string() }, "{name} did not come back"),
   },
 });

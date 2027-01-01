@@ -54,7 +54,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount… | write |  | `unavailable`, `bad-uri`, `no-mount` |
 | `list-trash` | List the Trash | read |  |  |
-| `restore-from-trash` | Restore from the Trash | write |  | `bad-uri`, `storage-unavailable`, `not-in-trash`, `not-yours`, `taken`, `not-restored` |
+| `restore-from-trash` | Restore from the Trash | write |  | `bad-uri`, `storage-unavailable`, `not-in-trash`, `not-yours`, `taken`, `covered`, `not-restored` |
 | `empty-trash` | Empty Trash… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-in-trash`, `not-yours` |
 | `show-trash` | Trash | read |  |  |
 | `storage-types` | Storage Types | read | agent, mcp |  |
