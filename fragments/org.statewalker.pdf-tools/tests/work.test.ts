@@ -156,6 +156,20 @@ test("what pages share goes only where it is used", async () => {
   expect((await inside(one)).match(/PICTURE-\d/g)).toHaveLength(3);
 });
 
+test("a picture may have any name", async () => {
+  const names = ["SD", "PieceInfo", "StructParent", "Dest", "A", "D"];
+  const odd = await pdf("A", 1, (d, [page]) => {
+    for (const each of names) {
+      const its = { Type: "XObject", Subtype: "Image", Width: 1, Height: 1 };
+      const picture = d.context.register(d.context.stream(`PICTURE-${each}`, its));
+      page?.node.normalizedEntries().XObject.set(name(each), picture);
+    }
+  });
+  const { one } = await does({ do: "merge", names: ["a", "b"] }, [odd, odd]);
+  const held = (await inside(one)).match(/PICTURE-\w+/g);
+  expect(new Set(held)).toEqual(new Set(names.map((each) => `PICTURE-${each}`)));
+});
+
 test("what a page says in the structure of its document goes with the page", async () => {
   const tagged = await pdf("A", 2, (d, [one, two]) => {
     if (!one || !two) return;
