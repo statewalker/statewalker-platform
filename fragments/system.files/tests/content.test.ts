@@ -110,11 +110,13 @@ test("Markdown: a link's address is found in another section, and is no text of 
 });
 
 test("crafted text is read in time, or refused", () => {
-  // each text by itself; a build machine is a few times slower than the 2 seconds the worst takes
-  let start = performance.now();
+  // each text by itself, in the time this thread computes: the clock also counts the tests that
+  // run beside it, and on a busy build machine passed a limit five times the worst text's 2 seconds
+  const spent = () => process.threadCpuUsage().user / 1000;
+  let start = spent();
   const inTime = () => {
-    expect(performance.now() - start).toBeLessThan(10_000);
-    start = performance.now();
+    expect(spent() - start).toBeLessThan(10_000);
+    start = spent();
   };
   for (const text of [
     `#${" ".repeat(500_000)}\u2028`,
