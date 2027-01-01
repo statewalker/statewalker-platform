@@ -16,6 +16,15 @@ const TEXTS: Record<string, string> = {
     [...source.matchAll(/\bt\(\s*"([^"]+)",\s*"([^"]+)"/g)].map(([, key, text]) => [key, text]),
   ),
   "error.not-found": "{project}",
+  "help.sentence.title": "",
+  "help.sentence.text": "",
+  "help.sentence.keywords": "",
+  "error.no-model": "{why}",
+  "error.no-storage": "",
+  "error.no-template": "{template} {templates}",
+  "error.not-a-name": "{name}",
+  "menus.file.org.statewalker.developer/start": "",
+  "views.start-page": "",
   "menus.run.org.statewalker.developer/fix": "",
 };
 

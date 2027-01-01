@@ -245,6 +245,23 @@ export const SendMessage = command("send", {
     unavailable: s.object({ reason: s.string() }, { description: "{reason}" }),
   },
 });
+/** Opens a new session and sends `text` as its first message. It answers once the turn runs, not
+ * when it ends: the session's view shows it, and `history` has it after. */
+export const AskNew = command("ask-new", {
+  title: "Ask in a New Chat",
+  input: {
+    text: s.string({
+      pattern: /\S/,
+      maxLength: MAX_DRAFT,
+      description: "What the user says (not empty)",
+    }),
+    mode: s.optional(ModeSchema),
+  },
+  output: s.object({
+    id: s.string({ description: "The new session's id" }),
+    surfaceId: s.string({ description: "Its view's surface" }),
+  }),
+});
 /** Stops a session's running turn, and no other session's: whether one was running. Its `send`
  * ends, with what the turn added so far. */
 export const StopSession = command("stop", {

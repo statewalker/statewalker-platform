@@ -138,6 +138,7 @@ What a fragment opens to people who have no account here, such as a [deployment]
 
 - **Nothing of the platform answers there.** Every path is the site's, those of this page included, and a session token is worth nothing there. The site's own cookies and `Authorization` reach it unchanged, and a cookie it sets is kept to its own host name.
 - **An address stays.** It is kept over releases and restarts. A name belongs to the runtime that took it until that runtime is erased, so nobody else gets it. A runtime has at most 100.
+- **Where a visitor comes from** is the last address of `X-Forwarded-For`. The server in front writes it: one on the same machine or its private network, or one of `TRUSTED_PROXIES`: name there the networks of a service such as Cloudflare when it connects to the server with nothing between. With none in front it is the address of the connection, whatever the visitor wrote. So whoever connects from the private network itself is believed, and `wrangler dev` believes everybody.
 - **Limits.** A request's body has at most 10 MB (413 above it), and there are no WebSockets (426).
 - **A failure** says nothing of its reason. The host's log has it.
 
