@@ -839,7 +839,6 @@ export const views = () => [
        * `extend` (Shift) selects from the anchor to it, else it selects only the row it lands on. */
       async move({ object, input, ctx }) {
         await activate(ctx, object);
-        ctx.get(State).steered.add(object.id);
         const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
@@ -854,6 +853,7 @@ export const views = () => [
               ? all.length - 1
               : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0))));
         const uri = (all[to] as Row).uri;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (input.extend) {
           const a = all.findIndex((r) => r.uri === object.fields.anchor);
@@ -871,7 +871,6 @@ export const views = () => [
        * the list a folder is entered. */
       async right({ object, ctx }) {
         await activate(ctx, object);
-        ctx.get(State).steered.add(object.id);
         const all = await cachedTree(ctx, object);
         const i = all.findIndex((r) => r.uri === object.fields.selected);
         const row = all[i];
@@ -879,13 +878,15 @@ export const views = () => [
         if (object.fields.mode === "list") return enter(object, row.uri);
         if (!row.expanded) return toggle(object, row.uri);
         const child = all[i + 1];
-        if (child && child.depth > row.depth && child.kind !== "error") select(object, child.uri);
+        if (child && child.depth > row.depth && child.kind !== "error") {
+          ctx.get(State).steered.add(object.id);
+          select(object, child.uri);
+        }
       },
       /** Left: in the tree an open folder closes, else the cursor goes to the folder above; in
        * the list, the folder above is entered. */
       async left({ object, ctx }) {
         await activate(ctx, object);
-        ctx.get(State).steered.add(object.id);
         const all = await cachedTree(ctx, object);
         if (object.fields.mode === "list") {
           const up = all.find((r) => r.kind === "up");
@@ -896,14 +897,17 @@ export const views = () => [
         if (!row) return;
         if (isFolder(row.kind) && row.expanded) return toggle(object, row.uri);
         const parent = all.find((r) => r.uri === above(row.uri));
-        if (parent && row.depth > 0) select(object, parent.uri);
+        if (parent && row.depth > 0) {
+          ctx.get(State).steered.add(object.id);
+          select(object, parent.uri);
+        }
       },
       /** Space (the cursor's row) or Ctrl+click (`uri`): in or out of the selection; the
        * cursor goes there. */
       async toggle({ object, input, ctx }) {
         await activate(ctx, object);
-        ctx.get(State).steered.add(object.id);
         const uri: string = input.uri ? String(input.uri) : object.fields.selected;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (!uri) return;
         const set = new Set<string>(object.fields.selection);
