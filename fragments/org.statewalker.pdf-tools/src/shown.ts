@@ -59,6 +59,33 @@ function stepsIn(text: string): Step[] | undefined {
   }
   return steps;
 }
+/** The texts of a drawing, as its source has them with what stands around each: those that are drawn,
+ * and those `aside`, said of a part of it. Undefined when it can't be followed for sure. */
+export function textsOf(text: string): { drawn: string[]; aside: string[] } | undefined {
+  const drawn: string[] = [];
+  const aside: string[] = [];
+  let depth = 0;
+  TOKEN.lastIndex = 0;
+  for (let found = TOKEN.exec(text); found; found = TOKEN.exec(text)) {
+    const [token] = found;
+    const from = found.index;
+    if (token === "<<") depth++;
+    else if (token === ">>") depth--;
+    else if (token === "(") {
+      const end = after(text, TOKEN.lastIndex);
+      if (!end) return undefined;
+      TOKEN.lastIndex = end;
+      (depth > 0 ? aside : drawn).push(text.slice(from, end));
+    } else if (token.startsWith("<")) (depth > 0 ? aside : drawn).push(token);
+    else if (token === "ID") {
+      END.lastIndex = TOKEN.lastIndex;
+      const end = END.exec(text);
+      if (!end) return undefined;
+      TOKEN.lastIndex = END.lastIndex;
+    }
+  }
+  return { drawn, aside };
+}
 /** Where a text that began before `at` ends, if it does. */
 function after(text: string, at: number): number | undefined {
   TEXT.lastIndex = at;

@@ -26,6 +26,25 @@ test("words are found in any case, over lines, cut by a hyphen, and with letters
   expect(found(["", "  ", "-"], "a - b")).toEqual([]);
 });
 
+test("an accent may be a letter of its own, in the word or in the text", () => {
+  const [one, two] = ["Ren\u00e9", "Rene\u0301"];
+  for (const word of [one, two])
+    expect(found([word], `a ${one}, ${two}.`)).toEqual([
+      [one, 0],
+      [two, 0],
+    ]);
+  expect(found(["Rene"], two)).toEqual([]);
+});
+
+test("words in an address", () => {
+  const words = new Words(["John Smith", "Jos\u00e9"]);
+  for (const text of ["a?q=John%20Smith", "a/john+smith", "a/John_Smith", "a/Jos%C3%A9"]) {
+    expect(words.has(text)).toBe(false);
+    expect(words.hasAny(text)).toBe(true);
+  }
+  expect(words.hasAny("a/100%/%zz/%ff")).toBe(false);
+});
+
 test("whole words only, when that is asked", () => {
   expect(found(["Ann"], "Ann plans, planning with Ann's", false)).toHaveLength(3);
   expect(found(["Ann"], "Ann, planning with Ann's annex", true)).toHaveLength(2);

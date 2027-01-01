@@ -28,6 +28,9 @@ const WHOLE = new Set(["Pages", "Page", "Catalog", "StructTreeRoot", "StructElem
 /** What a program keeps for itself (it may be the whole document), and where things stand in the
  * structure of the document, which the result does not have. */
 const NEVER = new Set(["PieceInfo", "StructParent", "SD"].map(name));
+/** What a picture or a drawing says of itself, and others that stand for it: a copy that is to hold
+ * only what is seen goes without. */
+const UNSEEN = new Set([...NEVER, ...["Metadata", "AF", "OPI", "Alternates"].map(name)]);
 /** Say what a dictionary is. Without one, and read as nothing else, it is a list of things by names
  * that the document chose, such as its pictures: there these keys mean nothing. */
 const KINDS = ["Type", "Subtype", "S"].map(name);
@@ -46,6 +49,7 @@ export class Copy {
   readonly #to: PDFContext;
   /** Some pages are left out, or it was asked for: what is shared with them is sifted. */
   readonly some: boolean;
+  readonly #never: ReadonlySet<PDFName>;
   /** The copies of the chosen pages, in their order. */
   readonly pages: PDFRef[] = [];
 
@@ -53,6 +57,7 @@ export class Copy {
   constructor(from: Source, to: PDFContext, chosen: readonly number[], sifted = false) {
     this.#from = from;
     this.#to = to;
+    this.#never = sifted ? UNSEEN : NEVER;
     for (const at of chosen) {
       const ref = to.nextRef();
       this.pages.push(ref);
@@ -146,7 +151,7 @@ export class Copy {
         copy.set(key, this.value(value));
         continue;
       }
-      if (without?.has(key) || NEVER.has(key)) continue;
+      if (without?.has(key) || this.#never.has(key)) continue;
       if (key === name("Dest") || (key === name("D") && this.#goesTo(dict))) {
         const target = this.target(value);
         if (target) copy.set(key, target);

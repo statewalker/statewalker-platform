@@ -16,13 +16,18 @@ const HYPHEN = /[-\u2010\u2011]/u;
 const LINE = /[\r\n]/u;
 const SPACE = /\s/u;
 
-/** A text to look in, and for each of its letters which of the given ones it was. */
+const MARK = /\p{M}/u;
+/** A text to look in, and for each of its letters the first of the given ones it was, and the last. */
 function folded(letters: readonly string[]) {
   let text = "";
   const at: number[] = [];
-  const add = (its: string, i: number) => {
+  const end: number[] = [];
+  const add = (its: string, i: number, last = i) => {
     text += its;
-    for (let n = 0; n < its.length; n++) at.push(i);
+    for (let n = 0; n < its.length; n++) {
+      at.push(i);
+      end.push(last);
+    }
   };
   for (let i = 0; i < letters.length; i++) {
     const letter = letters[i] as string;
@@ -35,9 +40,16 @@ function folded(letters: readonly string[]) {
     }
     if (SPACE.test(letter)) {
       if (!text.endsWith(" ")) add(" ", i);
-    } else add(letter.normalize("NFKC").toLowerCase(), i);
+    } else {
+      // an accent may be a letter of its own after the one it stands on
+      let last = i;
+      while (MARK.test(letters[last + 1] ?? "")) last++;
+      const whole = letters.slice(i, last + 1).join("");
+      add(whole.normalize("NFKC").toLowerCase().normalize("NFKC"), i, last);
+      i = last;
+    }
   }
-  return { text, at };
+  return { text, at, end };
 }
 
 const LETTER = /[\p{L}\p{N}\p{M}]/u;
@@ -61,19 +73,21 @@ export class Words {
 
   /** Each place in a text, given letter by letter. */
   in(letters: readonly string[]): Found[] {
-    const { text, at } = folded(letters);
+    const { text, at, end: last } = folded(letters);
     const found = this.#any.flatMap((pattern, word) =>
       pattern
         ? [...text.matchAll(pattern)].flatMap(({ 0: its, index }) => {
             const end = index + its.length;
             if (this.#whole && !(edge(text, index) && edge(text, end))) return [];
-            return [{ from: at[index] as number, to: (at[end - 1] as number) + 1, word }];
+            return [{ from: at[index] as number, to: (last[end - 1] as number) + 1, word }];
           })
         : [],
     );
     return found.sort((a, b) => a.from - b.from || a.to - b.to);
   }
   has = (text: string) => this.in([...text.normalize("NFC")]).length > 0;
+  /** As `has`, also where the words are written as in an address: "John%20Smith". */
+  hasAny = (text: string) => this.has(text) || this.has(plain(text));
 
   /** The text with something else in the place of each word. */
   without(text: string, instead: string): string {
@@ -91,3 +105,13 @@ export class Words {
 /** Is a text's place between two words, or at the start or the end of one? */
 const edge = (text: string, at: number) =>
   !(LETTER.test(text.charAt(at - 1)) && LETTER.test(text.charAt(at)));
+
+/** An address as a person reads it. */
+function plain(address: string): string {
+  const read = address.replace(/(?:%[\da-f]{2})+/gi, (codes) =>
+    new TextDecoder().decode(
+      Uint8Array.from(codes.slice(1).split("%"), (code) => Number.parseInt(code, 16)),
+    ),
+  );
+  return read.replace(/[+_]/g, " ");
+}

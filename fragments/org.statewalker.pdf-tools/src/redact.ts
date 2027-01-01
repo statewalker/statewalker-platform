@@ -14,7 +14,7 @@ import {
   PDFStream,
   PDFString,
 } from "@cantoo/pdf-lib";
-import { type Blackened, blacken, Pages } from "./blacked.js";
+import { type Blackened, blacken, Pages, same } from "./blacked.js";
 import { Build } from "./build.js";
 import { smaller } from "./compress.js";
 import { name } from "./copy.js";
@@ -23,6 +23,7 @@ import { Refused, type Report, type Task } from "./job.js";
 import type { Jpeg } from "./jpeg.js";
 import type { Limits } from "./limits.js";
 import { written } from "./page-list.js";
+import { textsOf } from "./shown.js";
 import { Source, textOf } from "./source.js";
 import type { Made } from "./work.js";
 
@@ -57,6 +58,13 @@ export async function redact(
   const black = blacken(pages, its, areas, chosen);
   const source = await Source.open(bytes, limits);
   const all = written(Array.from({ length: pages.count }, (_, i) => i + 1));
+  const unseen = beneath(source);
+  for (const [at, { any, texts }] of unseen.entries()) {
+    // neither is cut, so what it shows goes only with the page's drawing
+    if (any && black.boxes.get(at)?.length) black.pictures.add(at);
+    if (texts && !black.unread.includes(at + 1)) black.unread.push(at + 1);
+  }
+  black.unread.sort((a, b) => a - b);
   const report: Report = {
     matches: black.matches,
     found: black.found,
@@ -82,29 +90,28 @@ export async function redact(
       : [],
   );
   const cut = pages.bytes(limits);
+  const were = await open(bytes);
   for (let again = false; ; again = true) {
     const pictures = new Map<number, Picture>();
-    if (black.pictures.size) {
-      const were = await open(bytes);
-      for (const at of black.pictures) {
-        const drawn = were.on(at, (page) => {
-          page.clear();
-          return { ...page.drawn(PICTURE.dots, black.boxes.get(at)), page };
-        });
-        const made = (await jpeg()).encode(drawn, PICTURE.quality);
-        if (!made) throw new Refused("too-large");
-        pictures.set(at, {
-          jpeg: made,
-          pixels: drawn,
-          width: drawn.page.width,
-          height: drawn.page.height,
-        });
-        black.left[at] = 0;
-      }
+    for (const at of black.pictures) {
+      const drawn = were.on(at, (page) => {
+        page.clear();
+        page.unlink();
+        return { ...page.drawn(PICTURE.dots, black.boxes.get(at)), page };
+      });
+      const made = (await jpeg()).encode(drawn, PICTURE.quality);
+      if (!made) throw new Refused("too-large");
+      pictures.set(at, {
+        jpeg: made,
+        pixels: drawn,
+        width: drawn.page.width,
+        height: drawn.page.height,
+      });
+      black.left[at] = 0;
     }
     const made = await built(await Source.open(cut, limits), its, pictures, photos, jpeg);
     if (made.length > limits.made) throw new Refused("too-large");
-    const wrong = await stillIn(made, its, black, open, limits);
+    const wrong = await stillIn(made, were, its, black, open, limits);
     if (!wrong.length) {
       report.pictures = written([...black.pictures].sort((a, b) => a - b).map((at) => at + 1));
       await take({ part: 0, pages: all, count: pages.count, bytes: made, report });
@@ -128,7 +135,7 @@ const isSaid = (source: Source, link: PDFObject, words: Words) => {
   const its = source.dict(link);
   if (!its) return false;
   const action = source.dict(its.get(name("A")));
-  return [...textsIn(its), ...textsIn(action)].some((text) => words.has(text));
+  return [...textsIn(its), ...textsIn(action)].some((text) => words.hasAny(text));
 };
 
 /** How many of a document's bookmarks, links and properties have one of the words. */
@@ -136,12 +143,12 @@ function beside(source: Source, words: Words): number {
   let found = 0;
   const count = (marks: ReturnType<Source["bookmarks"]>) => {
     for (const { title, kids } of marks) {
-      if (words.has(textOf(title) ?? "")) found++;
+      if (words.hasAny(textOf(title) ?? "")) found++;
       count(kids);
     }
   };
   count(source.bookmarks());
-  for (const text of textsIn(source.info)) if (words.has(text)) found++;
+  for (const text of textsIn(source.info)) if (words.hasAny(text)) found++;
   // what a field says is seen on its page
   for (const { dict } of source.pages)
     for (const note of source.list(dict.get(name("Annots"))))
@@ -170,9 +177,9 @@ async function built(
   }
   const without = (object: PDFObject): PDFObject => {
     const text = textOf(context.lookup(object));
-    return text !== undefined && words.has(text)
-      ? PDFHexString.fromText(words.without(text, INSTEAD))
-      : object;
+    if (text === undefined || !words.hasAny(text)) return object;
+    const without = words.without(text, INSTEAD);
+    return PDFHexString.fromText(words.hasAny(without) ? INSTEAD : without);
   };
   for (const [at, { dict, inherited }] of source.pages.entries()) {
     const picture = pictures.get(at);
@@ -231,40 +238,94 @@ const layersOf = (source: Source) =>
 const utf8 = (latin = "") =>
   new TextDecoder().decode(Uint8Array.from(latin, (letter) => letter.charCodeAt(0)));
 
+/** For each page: does it have patterns or masks, which are drawings that PDFium neither reads nor
+ * cuts, and do these have texts? */
+function beneath(source: Source): { any: boolean; texts: boolean }[] {
+  const known = new Map<PDFDict, { any: boolean; texts: boolean }>();
+  const look = (resources: PDFDict | undefined, within: boolean, seen: Set<PDFObject>) => {
+    const its = { any: false, texts: false };
+    if (!resources || seen.has(resources)) return its;
+    seen.add(resources);
+    const add = (drawing: PDFObject | undefined, unseen: boolean) => {
+      const stream = source.context.lookup(drawing);
+      if (!(stream instanceof PDFRawStream) || !isDrawing(source, stream.dict)) return;
+      if (seen.has(stream)) return;
+      seen.add(stream);
+      its.any ||= unseen;
+      if (unseen && /\bT[jJ]\b/.test(source.unpacked(stream) ?? "TJ")) its.texts = true;
+      const more = look(source.dict(stream.dict.get(name("Resources"))), unseen, seen);
+      its.any ||= more.any;
+      its.texts ||= more.texts;
+    };
+    const all = (kind: string) => source.dict(resources.get(name(kind)))?.values() ?? [];
+    for (const pattern of all("Pattern")) add(pattern, true);
+    for (const state of all("ExtGState"))
+      add(source.dict(source.dict(state)?.get(name("SMask")))?.get(name("G")), true);
+    for (const form of all("XObject")) add(form, within);
+    return its;
+  };
+  return source.pages.map(({ dict, inherited }) => {
+    const resources = source.dict(inherited.get(name("Resources")));
+    const notes = source.list(dict.get(name("Annots"))).flatMap((note) => {
+      const look = source.dict(source.dict(source.dict(note)?.get(name("AP")))?.get(name("N")));
+      // one look, or one for each state
+      const its = [look, ...(look?.values() ?? []).map((each) => source.dict(each))];
+      return its.map((each) => source.dict(each?.get(name("Resources"))));
+    });
+    const found = { any: false, texts: false };
+    for (const each of [resources, ...notes]) {
+      if (!each) continue;
+      const its = known.get(each) ?? look(each, false, new Set());
+      known.set(each, its);
+      found.any ||= its.any;
+      found.texts ||= its.texts;
+    }
+    return found;
+  });
+}
+
 // ---- is it gone? ----
 
-/** The pages (from 0) of a new file on which a word, or something in a black box, can still be read.
- * Throws when one is anywhere else. */
+/** The pages (from 0) of a new file that are not what they have to be: a word, or something in a
+ * black box, can still be read there, or it looks otherwise than `were` beside the boxes. Throws
+ * when a word is anywhere else. */
 async function stillIn(
   made: Uint8Array,
+  were: Pages,
   words: Words,
-  { left, boxes, pictures }: Blackened,
+  black: Blackened,
   open: (bytes: Uint8Array) => Promise<Pages>,
   limits: Limits,
 ): Promise<number[]> {
+  const { left, boxes, pictures } = black;
   const pages = await open(made);
   const wrong = new Set<number>();
   for (let at = 0; at < pages.count; at++)
     pages.on(at, (page) => {
-      const found = words.in(page.letters()).length;
-      const black = pictures.has(at) ? [] : boxes.get(at);
-      if (found > (left[at] ?? 0) || (black?.length && page.saysIn(black))) wrong.add(at);
+      const here = pictures.has(at) ? undefined : boxes.get(at);
+      if (words.in(page.letters()).length > (left[at] ?? 0)) wrong.add(at);
+      else if (here && (page.saysIn(here) || !were.on(at, (was) => same(was, page, black, at))))
+        wrong.add(at);
     });
   const source = await Source.open(made, limits);
-  const seen = new Map<PDFObject, boolean>();
+  // a drawing may be on a page that keeps some of the words, and on one that has none
+  const seen = [new Map<PDFObject, boolean>(), new Map<PDFObject, boolean>()] as const;
   for (const [at, { dict }] of source.pages.entries())
-    if (drawingSays(source, dict, words, !left[at], seen)) wrong.add(at);
+    if (drawingSays(source, dict, words, !left[at], seen[left[at] ? 0 : 1])) wrong.add(at);
   for (const [, object] of source.context.enumerateIndirectObjects()) {
-    if (seen.has(object)) continue;
-    for (const text of textsIn(object)) if (words.has(text)) throw new Refused("still-there");
+    if (seen.some((its) => its.has(object))) continue;
+    if (says(source, object, words)) throw new Refused("still-there");
   }
   return [...wrong];
 }
 
-/** Texts, as a drawing has them. */
-const TEXTS = /\(((?:\\[\s\S]|[^\\()])*)\)|<([\da-fA-F\s]+)>/g;
-/** What is said of a part of a drawing, and not drawn: what it reads as, above all. */
-const ASIDE = /<<(?:[^<>]|<[^<>]*>|<<[\s\S]*?>>)*>>\s*(?:BDC|DP)/g;
+/** Does an object that is no drawing of a page say one of the words? */
+function says(source: Source, object: PDFObject, words: Words): boolean {
+  for (const text of textsIn(object)) if (words.hasAny(text)) return true;
+  if (!(object instanceof PDFRawStream) || !isSaying(source, object.dict)) return false;
+  const text = source.unpacked(object) ?? "";
+  return !isLetters(text) && (words.hasAny(text) || words.hasAny(utf8(text)));
+}
 
 /** Do the drawings of a page, and all they name, hold a word that reading the page does not find?
  * `drawn`: what is drawn counts too, for a page that may have none of them. `seen`: what was looked
@@ -277,48 +338,61 @@ function drawingSays(
   seen: Map<PDFObject, boolean>,
 ): boolean {
   const { context } = source;
-  let says = false;
+  let found = false;
   const here = new Set<PDFObject>();
   const waiting = [page.get(name("Contents")), page.get(name("Resources"))];
-  for (let next = waiting.pop(); waiting.length || next; next = waiting.pop()) {
-    const its = context.lookup(next);
+  while (waiting.length) {
+    const its = context.lookup(waiting.pop());
     if (!its || here.has(its)) continue;
     here.add(its);
     const dict = its instanceof PDFStream ? its.dict : its;
     if (dict instanceof PDFDict) waiting.push(...dict.values());
     else if (dict instanceof PDFArray) waiting.push(...dict.asArray());
-    const known = seen.get(its);
-    if (known !== undefined) {
-      says ||= known;
-      continue;
+    let known = seen.get(its);
+    if (known === undefined) {
+      known = itself(its);
+      seen.set(its, known);
     }
-    let found = false;
+    found ||= known;
+  }
+  return found;
+
+  function itself(its: PDFObject): boolean {
+    const dict = its instanceof PDFStream ? its.dict : its;
     if (dict instanceof PDFDict && !dict.has(name("FontName")))
       for (const value of dict.values())
         if (value instanceof PDFString || value instanceof PDFHexString)
-          found ||= words.has(value.decodeText());
-    if (its instanceof PDFRawStream && isDrawing(source, its.dict)) {
-      const text = source.unpacked(its) ?? "";
-      if (!isLetters(text))
-        for (const [aside] of text.matchAll(ASIDE)) found ||= words.has(said(aside).join(" "));
-      if (drawn && !isLetters(text)) found ||= words.has(said(text.replace(ASIDE, "")).join(""));
-    }
-    seen.set(its, found);
-    says ||= found;
+          if (words.hasAny(value.decodeText())) return true;
+    if (!(its instanceof PDFRawStream)) return false;
+    if (!isDrawing(source, its.dict)) return says(source, its, words);
+    const text = source.unpacked(its) ?? "";
+    if (isLetters(text)) return false;
+    const texts = textsOf(text);
+    // one that can't be followed may say anything
+    if (!texts) return true;
+    return (
+      words.hasAny(texts.aside.map(said).join(" ")) ||
+      (drawn && words.has(texts.drawn.map(said).join("")))
+    );
   }
-  return says;
 }
 /** Drawn things have no subtype but that of a form, and no length of a font's parts. */
 const isDrawing = ({ context }: Source, dict: PDFDict) => {
   const kind = context.lookup(dict.get(name("Subtype")));
-  return (!kind || kind === name("Form")) && !dict.has(name("Length1"));
+  return (!kind || kind === name("Form")) && !isNumbers(dict);
+};
+/** The numbers of a font's parts, of colours, of a table: no texts. */
+const isNumbers = (dict: PDFDict) =>
+  ["Length1", "N", "FunctionType", "ShadingType", "W"].some((key) => dict.has(name(key)));
+/** Is it a text of some kind: neither a picture, nor a font, nor numbers? */
+const isSaying = ({ context }: Source, dict: PDFDict) => {
+  const kind = textOf(context.lookup(dict.get(name("Subtype")))) ?? "";
+  return !/^(Image|Type1C|CIDFontType0C|OpenType)$/.test(kind) && !isNumbers(dict);
 };
 /** A font's own list of the letters it has: each is there once, whatever they spell. */
 const isLetters = (text: string) => text.includes("begincmap");
-const said = (text: string) =>
-  [...text.matchAll(TEXTS)].map(([, plain, hex]) =>
-    (hex === undefined
-      ? PDFString.of(plain ?? "")
-      : PDFHexString.of(hex.replace(/\s/g, ""))
-    ).decodeText(),
-  );
+const said = (token: string) =>
+  (token.startsWith("(")
+    ? PDFString.of(token.slice(1, -1))
+    : PDFHexString.of(token.slice(1, -1).replace(/\s/g, ""))
+  ).decodeText();

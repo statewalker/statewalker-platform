@@ -150,19 +150,17 @@ export class Page {
     );
   }
 
-  /** Takes away the links that lie in one of the boxes. Answers where they were. */
-  unlink(boxes: readonly Box[]): Box[] {
-    const gone: Box[] = [];
+  /** Takes away the links that lie in one of the boxes, or all. */
+  unlink(boxes?: readonly Box[]) {
     this.#notes((note, kind) => {
+      if (kind !== NOTE.link) return undefined;
+      if (!boxes) return "gone";
       const c = this.#cells;
-      if (kind !== NOTE.link || !this.#open.its.FPDFAnnot_GetRect(note, c)) return undefined;
+      if (!this.#open.its.FPDFAnnot_GetRect(note, c)) return "gone";
       const [left = 0, top = 0, right = 0, bottom = 0] = this.#numbers(4, 4);
       const its = { left, top, right, bottom };
-      if (!boxes.some((box) => overlap(box, its))) return undefined;
-      gone.push(its);
-      return "gone";
+      return boxes.some((box) => overlap(box, its)) ? "gone" : undefined;
     });
-    return gone;
   }
 
   /** Has the page letters in one of the boxes? */
@@ -262,6 +260,13 @@ export class Page {
     let sure = true;
     const look = (object: number, to: Matrix, depth: number): "within" | undefined => {
       const kind = its.FPDFPageObj_GetType(object);
+      // what cuts a thing out stays when the thing is cut: it may be a handwriting itself
+      const clip = its.FPDFPageObj_GetClipPath(object);
+      for (let i = 0, n = clip ? its.FPDFClipPath_CountPaths(clip) : 0; i < n; i++) {
+        const count = its.FPDFClipPath_CountPathSegments(clip, i);
+        const of = (j: number) => its.FPDFClipPath_GetPathSegment(clip, i, j);
+        if (!this.#passes(count, of, to, boxes)) sure = false;
+      }
       if (kind === KIND.form) {
         if (depth > DEEP) {
           sure = false;
@@ -282,7 +287,12 @@ export class Page {
       const hit = boxes.filter((its) => overlap(its, box));
       if (!hit.length) return undefined;
       if (hit.some((its) => holds(its, box))) return "within";
-      if (kind === KIND.path && this.#passes(object, to, hit)) return undefined;
+      if (kind === KIND.path) {
+        its.FPDFPageObj_GetMatrix(object, c);
+        const own = times(this.#numbers(4, 6) as unknown as Matrix, to);
+        const of = (i: number) => its.FPDFPath_GetPathSegment(object, i);
+        if (this.#passes(its.FPDFPath_CountSegments(object), of, own, hit)) return undefined;
+      }
       sure = false;
       return undefined;
     };
@@ -295,20 +305,23 @@ export class Page {
     return sure;
   }
   /** Does a shape only pass the boxes: they lie within it, or are crossed by a plain one's lines? */
-  #passes(path: number, to: Matrix, boxes: readonly Box[]): boolean {
+  #passes(
+    count: number,
+    segmentAt: (i: number) => number,
+    to: Matrix,
+    boxes: readonly Box[],
+  ): boolean {
     const { its } = this.#open;
-    const count = its.FPDFPath_CountSegments(path);
+    if (count <= 0) return true;
     if (count > SEGMENTS) return false;
     const c = this.#cells;
-    its.FPDFPageObj_GetMatrix(path, c);
-    const own = times(this.#numbers(4, 6) as unknown as Matrix, to);
     let curved = false;
     const points = Array.from({ length: count }, (_, i) => {
-      const segment = its.FPDFPath_GetPathSegment(path, i);
+      const segment = segmentAt(i);
       curved ||= its.FPDFPathSegment_GetType(segment) === CURVE;
       its.FPDFPathSegment_GetPoint(segment, c, c + 4);
       const [x = 0, y = 0] = this.#numbers(4, 2);
-      return moved({ left: x, right: x, bottom: y, top: y }, own);
+      return moved({ left: x, right: x, bottom: y, top: y }, to);
     });
     if (count <= PLAIN && !curved) return true;
     // a curve lies within its four points, a line within its two: none of these is over a box
@@ -414,8 +427,16 @@ const overlap = (a: Box, b: Box) =>
 const holds = (out: Box, its: Box) =>
   out.left <= its.left && out.right >= its.right && out.bottom <= its.bottom && out.top >= its.top;
 
-/** Is the page what it was, but for the boxes? */
-function same(was: Drawn, is: Drawn, boxes: readonly Box[]): boolean {
+/** Is a page of the new file what it was, but for what was blacked out? */
+export function same(was: Page, now: Page, { boxes }: Blackened, at: number): boolean {
+  was.clear();
+  // a link that is gone may have had a border
+  for (const page of [was, now]) page.unlink();
+  const before = was.drawn(COMPARED);
+  const after = now.drawn(COMPARED);
+  return alike(before, after, was.pixels(boxes.get(at) ?? [], before.width, before.height));
+}
+function alike(was: Drawn, is: Drawn, boxes: readonly Box[]): boolean {
   const { width, height } = was;
   let other = 0;
   if (is.width !== width || is.height !== height) return false;
@@ -473,7 +494,6 @@ export function blacken(
   for (let at = 0; at < pages.count; at++)
     pages.on(at, (page) => {
       const flat = page.clear();
-      const before = chosen === "none" ? undefined : page.drawn(COMPARED);
       page.flatten();
       const letters = page.letters();
       if (!letters.some((l) => /\S/.test(l)) && page.hasPicture()) made.unread.push(at + 1);
@@ -494,20 +514,16 @@ export function blacken(
         else left++;
       }
       made.left.push(left);
-      if (!before) return;
+      if (chosen === "none") return;
       for (const area of areas) {
         const box = area.page === at + 1 && page.place(area);
         if (box) boxes.push(box);
       }
       if (!boxes.length && !flat) return;
       made.boxes.set(at, boxes);
-      // a link may have a border
-      const links = page.unlink(boxes);
-      const sure = !boxes.length || page.blacken(boxes);
+      page.unlink(boxes);
+      if (boxes.length && !page.blacken(boxes)) made.pictures.add(at);
       page.write();
-      const is = page.drawn(COMPARED);
-      const black = page.pixels([...boxes, ...links], is.width, is.height);
-      if (!sure || !same(before, is, black)) made.pictures.add(at);
     });
   return made;
 }

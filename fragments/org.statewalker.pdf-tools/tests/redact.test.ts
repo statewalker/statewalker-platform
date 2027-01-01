@@ -223,6 +223,108 @@ test("a page that can't be cut for sure becomes a picture of itself, black boxes
   expect(Math.min(...dot(250, 20))).toBeGreaterThan(240);
 }, 60_000);
 
+test("patterns, masks and shapes that cut others out don't keep what was black", async () => {
+  const { run, write, read } = await application({ shipped });
+  const bytes = await pdf("Page", 4, ({ context }, pages) => {
+    const stream = (text: string, more: Record<string, unknown>) =>
+      context.register(context.stream(text, more as never));
+    const drawn = (i: number, text: string, more: Record<string, unknown> = {}) => {
+      const node = pages[i]?.node;
+      for (const [kind, its] of Object.entries(more))
+        node?.Resources()?.set(name(kind), context.obj(its as never));
+      node?.addContentStream(context.register(context.stream(text)));
+    };
+    const font = context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" });
+    const Resources = { Font: { H: font } };
+    const says = `BT /H 20 Tf 30 90 Td (${SECRET}) Tj ET`;
+    const Pattern = {
+      P: stream(says, {
+        ...{ Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, Resources },
+        ...{ BBox: [0, 0, 300, 180], XStep: 300, YStep: 180 },
+      }),
+    };
+    drawn(0, "/Pattern cs /P scn 0 0 300 180 re f", { Pattern });
+    const G = stream(`1 g ${says}`, {
+      ...{ Type: "XObject", Subtype: "Form", BBox: [0, 0, 300, 180], Resources },
+      Group: { S: "Transparency", CS: "DeviceGray" },
+    });
+    const ExtGState = { S: { Type: "ExtGState", SMask: { S: "Luminosity", G } } };
+    drawn(1, "q /S gs 0 0 300 180 re f Q", { ExtGState });
+    // a handwriting
+    const hand = "30 90 m 50 99.125 60 80 70 110 c 80 130 90 80 110 100 c 100 85 l 40 85 l h";
+    drawn(2, `q ${hand} W n 0 0 300 180 re f Q`);
+    drawn(3, "q 20 80 100 40 re W n 0 0 300 180 re f Q");
+  });
+  await write("a.pdf", bytes);
+  const areas = [1, 2, 3, 4].map((page) => ({ page, left: 20, top: 280, width: 120, height: 45 }));
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, areas });
+  expect(made).toMatchObject({ pictures: "1-3", unread: "1-2" });
+  const its = await read(made.uri as string);
+  await expectGone(its);
+  expect(await inside(its)).not.toContain("99.125");
+  expect(await textsOf(its)).toEqual(["", "", "", "Page 4"]);
+  // where only words are looked for, it is said that these pages have some that can't be read
+  const look = await run.redactPdf({ file: `${AT}/a.pdf`, words: [SECRET], look: true });
+  expect(look).toMatchObject({ found: 0, unread: "1-2" });
+}, 60_000);
+
+test("what a picture says of itself, and an address, are gone; what holds in one is a picture", async () => {
+  const { run, write, read } = await application({ shipped });
+  const [width, height] = [400, 400];
+  const bytes = await pdf("Page", 2, (d, [one, two]) => {
+    const { context } = d;
+    const picture = (data: Uint8Array, more: Record<string, unknown>) =>
+      context.register(
+        context.stream(data, {
+          ...{ Type: "XObject", Subtype: "Image", BitsPerComponent: 8, ...more },
+        } as never),
+      );
+    const say = { Type: "Metadata", Subtype: "XML" };
+    const Metadata = context.register(context.stream(`<x:xmpmeta>${SECRET}</x:xmpmeta>`, say));
+    const small = { Width: 10, Height: 10, ColorSpace: "DeviceRGB" };
+    const other = picture(Buffer.from(SECRET.repeat(40).slice(0, 300)), small);
+    const Alternates = [{ Image: other, DefaultForPrinting: true }];
+    const mine = picture(new Uint8Array(300).fill(90), { ...small, Metadata, Alternates });
+    one?.node.setXObject(name("I"), mine);
+    one?.node.addContentStream(context.register(context.stream("q 50 0 0 50 10 10 cm /I Do Q")));
+    draw(one, SECRET, 300);
+    const uri = `https://a.example/?q=${SECRET[0]}%65${SECRET.slice(2)}`;
+    const A = { S: "URI", URI: PDFString.of(uri) };
+    one?.node.addAnnot(
+      context.register(context.obj({ Type: "Annot", Subtype: "Link", Rect: [200, 0, 220, 20], A })),
+    );
+    // scanned text as a mask over one colour: PDFium writes it otherwise than it had it
+    const holes = new Uint8Array((width * height) / 8).fill(255);
+    for (const top of [100, 300])
+      for (let y = top; y < top + 30; y++)
+        for (let x = 5; x < 45; x++) if (x % 3) holes[(y * width) / 8 + x] = 0;
+    const size = { Width: width, Height: height };
+    const Mask = picture(holes, { ...size, ImageMask: true, BitsPerComponent: 1 });
+    const ink = new Uint8Array(width * height * 3).fill(20);
+    two?.node.setXObject(name("I"), picture(ink, { ...size, ColorSpace: "DeviceRGB", Mask }));
+    two?.node.addContentStream(context.register(context.stream("q 280 0 0 280 10 60 cm /I Do Q")));
+  });
+  await write("a.pdf", bytes);
+  const areas = [{ page: 2, left: 40, top: 120, width: 60, height: 40 }];
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, words: [SECRET], areas });
+  expect(made).toMatchObject({ found: 1, pictures: "2" });
+  const its = await read(made.uri as string);
+  await expectGone(its);
+  expect(await inside(its)).not.toContain(`${SECRET[0]}%65`);
+}, 60_000);
+
+test("a drawing made to be slow to search is not", async () => {
+  const { run, write, read } = await application({ shipped });
+  const bytes = await pdf("Page", 2, ({ context }, [one, two]) => {
+    draw(one, SECRET, 300);
+    const deep = `<<${"<<a>>".repeat(40)}`;
+    two?.node.addContentStream(context.register(context.stream(deep)));
+  });
+  await write("a.pdf", bytes);
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, words: [SECRET] });
+  await expectGone(await read(made.uri as string));
+}, 30_000);
+
 test("a person writes the words, and may leave some places as they are", async () => {
   const { app, run, write, read } = await application({ shipped });
   await write(`${SECRET}.pdf`, await pdf(`${SECRET} on`, 2));
