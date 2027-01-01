@@ -2606,6 +2606,7 @@ async function signedIn(): Promise<void> {
           enroll={(invite) => person.enroll(invite)}
           decline={(invite) => person.decline(invite)}
           passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
+          addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
           onSignedIn={onSignedIn}
         />
       ),
