@@ -85,5 +85,8 @@
   "views.links-of": "Links",
   "settings.links-below.title": "Links unter jeder Notiz",
   "settings.links-below.description": "Zeigt unter dem Text einer Notiz, was auf sie verweist, worauf sie verweist und wer sie nennt",
-  "fillings.file.below.org.statewalker.notes/show-links-of": "Links und Erwähnungen"
+  "fillings.file.below.org.statewalker.notes/show-links-of": "Links und Erwähnungen",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat",
+  "remove.title": "Notiz „{text}“ entfernen?",
+  "remove.yes": "Notiz entfernen"
 }

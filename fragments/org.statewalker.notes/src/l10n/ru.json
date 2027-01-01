@@ -85,5 +85,8 @@
   "views.links-of": "Ссылки",
   "settings.links-below.title": "Ссылки под каждой заметкой",
   "settings.links-below.description": "Показывает под текстом заметки, что на неё ссылается, на что ссылается она и кто её упоминает",
-  "fillings.file.below.org.statewalker.notes/show-links-of": "Ссылки и упоминания"
+  "fillings.file.below.org.statewalker.notes/show-links-of": "Ссылки и упоминания",
+  "error.nobody-to-ask": "Некого спросить: откройте страницу приложения или передайте confirm: false, когда человек согласился",
+  "remove.title": "Удалить заметку «{text}»?",
+  "remove.yes": "Удалить заметку"
 }
