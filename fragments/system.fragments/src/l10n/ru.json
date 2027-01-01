@@ -58,5 +58,8 @@
   "add.folder.title": "Добавить репозиторий фрагментов",
   "add.folder.label": "Папка",
   "add.folder.help": "Репозиторий git или папка, в которой лежат репозитории git или их архивы (bundle).",
-  "repository.removed": "Репозиторий удалён: {uri}"
+  "repository.removed": "Репозиторий удалён: {uri}",
+  "repository.remove.title": "Убрать репозиторий {uri}?",
+  "repository.remove.message": "Установленное из него останется, но новых версий оттуда не получит.",
+  "repository.remove.yes": "Убрать репозиторий"
 }

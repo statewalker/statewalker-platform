@@ -151,7 +151,10 @@ export const CancelInvitation = command("cancel-invitation", {
   categories: ["Sharing"],
   tags: ["members.manage"],
   access: "admin",
-  input: { id: s.string({ description: "The invite's id" }) },
+  input: {
+    id: s.string({ description: "The invite's id" }),
+    confirm: s.optional(s.boolean({ description: "Ask on the page first (the default)" })),
+  },
   output: InvitationsSchema,
 });
 

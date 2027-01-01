@@ -85,6 +85,7 @@ export const ClearTodos = command("clear", {
   tags: ["todos.write"],
   input: {
     finished: s.optional(s.boolean({ description: "true: the finished ones alone" })),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
   },
   output: ItemsSchema,
 });

@@ -64,24 +64,26 @@ test("a note is a Markdown file named after its first line; one alike has a name
   await run(WriteFile, { uri: bread.id, text: "changed\n" });
   app.sleep();
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
-  expect(await run(RemoveNote, { id: bread.id })).toEqual({ id: bread.id });
+  expect(await run(RemoveNote, { id: bread.id, confirm: false })).toEqual({ id: bread.id });
   expect(await names()).toEqual(["apples.md", "buy bread 2.md", "buy bread 3.md"]);
   // put back: its own file, in its place in the order
   await run(RestoreNote, { id: bread.id, text: "changed", at: bread.at });
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
   expect(await names()).toContain("buy bread.md");
   // its name taken meanwhile: another, and nothing is written over
-  await run(RemoveNote, { id: bread.id });
+  await run(RemoveNote, { id: bread.id, confirm: false });
   await run(AddNote, { text: "buy bread" });
   const back = await run(RestoreNote, { id: bread.id, text: "changed", at: bread.at });
   expect(back.id).toBe(at("Quick notes/changed.md"));
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples", "buy bread"]);
-  await run(RemoveNote, { id: back.id });
-  await run(RemoveNote, { id: bread.id });
+  await run(RemoveNote, { id: back.id, confirm: false });
+  await run(RemoveNote, { id: bread.id, confirm: false });
   // only a note of the folder is removed
   await run(WriteFile, { uri: at("other.md"), text: "mine\n" });
   for (const id of [bread.id, at("other.md"), at("Quick notes/../other.md"), "n1"])
-    await expect(run(RemoveNote, { id }), id).rejects.toMatchObject({ code: "not-found" });
+    await expect(run(RemoveNote, { id, confirm: false }), id).rejects.toMatchObject({
+      code: "not-found",
+    });
   expect((await run(ReadFile, { uri: at("other.md") })).text).toBe("mine\n");
 });
 
@@ -101,7 +103,7 @@ test("notes kept before there was a project become files, once, with their order
   expect(list.notes[0].at).toBe(first.at);
   expect(await names()).toEqual(["first.md", "second.md"]);
   // removed, a note does not come back
-  await run(RemoveNote, { id: at("Quick notes/first.md") });
+  await run(RemoveNote, { id: at("Quick notes/first.md"), confirm: false });
   expect(await texts()).toEqual(["second"]);
 });
 
@@ -156,7 +158,7 @@ test("the folder is a setting; a member sees and lists only the files they may r
   const his = (await app.runAs("bob", ListNotes)) as Json;
   expect(his.notes.map((n: Json) => n.text)).toEqual(["for all"]);
   await expect(
-    app.runAs("bob", RemoveNote, { id: at("Team/Inbox/secret.md") }),
+    app.runAs("bob", RemoveNote, { id: at("Team/Inbox/secret.md"), confirm: false }),
   ).rejects.toMatchObject({ code: "not-found" });
   // … and so does his view, which loads as the runtime
   const tab = new Subscriber("bob", await app.connect("bob"));

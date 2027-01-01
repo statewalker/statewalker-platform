@@ -58,5 +58,8 @@
   "add.folder.title": "Ajouter un dépôt de fragments",
   "add.folder.label": "Dossier",
   "add.folder.help": "Un dépôt git, ou un dossier qui contient des dépôts git ou leurs archives (bundles).",
-  "repository.removed": "Dépôt retiré : {uri}"
+  "repository.removed": "Dépôt retiré : {uri}",
+  "repository.remove.title": "Retirer le dépôt {uri} ?",
+  "repository.remove.message": "Ce qui en a été installé reste, sans nouvelles versions venant de là.",
+  "repository.remove.yes": "Retirer le dépôt"
 }

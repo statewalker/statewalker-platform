@@ -487,13 +487,28 @@ test("one that failed stays on the list with its reason, until tried again or re
   expect((await c.listReports({})).failed).toEqual([]);
 }, 90_000);
 
-test("a report is deleted without a question; its notice's Undo brings it back as it was", async () => {
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
+test("a report is deleted once its question is answered; its notice's Undo brings it back as it was", async () => {
   const { app, c, make, read } = await start();
   await app.run(ShowWorkbench);
   const tab = new Subscriber("alice", await app.connect("alice"));
   const { uri, text } = await make("summary");
   const { reports } = await c.listReports({});
-  await c.removeReport({ report: uri });
+  const kept = c.removeReport({ report: uri });
+  await answer(tab, "alice", "Delete the report “Summary: House”?", "cancel");
+  expect(await kept).toEqual({ cancelled: true });
+  expect((await c.listReports({})).reports).toEqual(reports);
+  const gone = c.removeReport({ report: uri });
+  await answer(tab, "alice", "Delete the report “Summary: House”?");
+  await gone;
   expect((await c.listReports({})).reports).toEqual([]);
   // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
   const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];

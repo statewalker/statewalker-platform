@@ -589,7 +589,15 @@ export const RemoveSchedule = command("remove-schedule", {
   tags: ["scripts.manage.schedules"],
   access: "write",
   ...tools,
-  input: { project, file },
+  input: {
+    project,
+    file,
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  },
   output: s.object({}),
   errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
 });
@@ -649,9 +657,7 @@ const name = s.string({
 });
 /** The vault keeps nothing and gives nothing while it is locked. */
 const stillLocked = s.object({ reason: s.string() }, { description: "{reason}" });
-const unasked = s.optional(
-  s.boolean({ description: "false: what can't come back goes without a question" }),
-);
+const unasked = s.optional(s.boolean({ description: "false: without asking the person" }));
 const noVariable = s.object({ name: s.string() }, { description: 'No variable "{name}"' });
 
 export const ListVariables = command("list-variables", {

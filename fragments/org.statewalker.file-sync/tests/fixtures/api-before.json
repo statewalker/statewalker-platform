@@ -115,6 +115,10 @@
           "type": "string",
           "minLength": 1,
           "description": "A project: a mount's name or a folder's URI (resource://notes/shared)"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["project"],
@@ -590,6 +594,10 @@
         "id": {
           "type": "string",
           "description": "The share's id"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"],

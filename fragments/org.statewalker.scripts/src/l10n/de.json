@@ -221,5 +221,10 @@
   "variable.forget.title": "Das Geheimnis {name} entfernen?",
   "variable.forget.message": "Sein Wert verlässt den Tresor und wird niemandem mehr gezeigt. Das kann nicht rückgängig gemacht werden.",
   "variable.forget.yes": "Geheimnis entfernen",
-  "variable.removed": "Variable entfernt: {name}"
+  "variable.removed": "Variable entfernt: {name}",
+  "schedule.remove.title": "Zeitplan von {file} entfernen?",
+  "schedule.remove.message": "Das Skript bleibt und läuft nur noch von Hand.",
+  "schedule.remove.yes": "Zeitplan entfernen",
+  "variable.remove.title": "Variable {name} entfernen?",
+  "variable.remove.yes": "Variable entfernen"
 }

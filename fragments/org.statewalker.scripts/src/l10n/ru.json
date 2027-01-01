@@ -221,5 +221,10 @@
   "variable.forget.title": "Удалить секрет {name}?",
   "variable.forget.message": "Его значение удаляется из хранилища секретов и больше никому не будет показано. Это действие нельзя отменить.",
   "variable.forget.yes": "Удалить секрет",
-  "variable.removed": "Переменная удалена: {name}"
+  "variable.removed": "Переменная удалена: {name}",
+  "schedule.remove.title": "Убрать расписание {file}?",
+  "schedule.remove.message": "Скрипт останется и будет запускаться только вручную.",
+  "schedule.remove.yes": "Убрать расписание",
+  "variable.remove.title": "Убрать переменную {name}?",
+  "variable.remove.yes": "Убрать переменную"
 }

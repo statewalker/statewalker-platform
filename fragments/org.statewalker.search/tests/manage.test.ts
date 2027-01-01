@@ -76,7 +76,7 @@ async function seeded(options: Parameters<typeof start>[1] = {}, manifest: objec
 test("a project's index is removed and stays off, the others and the files as they were; created again, it finds them all", async () => {
   const { h, ok, alice, find, status, stored, write } = await seeded();
   expect(await find("smartphones")).toEqual(["data.txt", "drafts/plan.md", "index.md"]);
-  expect(await ok(alice, RemoveIndex, { project: "Site" })).toEqual({
+  expect(await ok(alice, RemoveIndex, { project: "Site", confirm: false })).toEqual({
     index: { project: SITE, on: false, kinds: [] },
   });
   expect(await find("smartphones")).toEqual([]);
@@ -102,7 +102,7 @@ test("removed and created again at once, the index is whole", async () => {
   const { ok, alice, find } = await seeded();
   expect(await find("smartphones")).toHaveLength(3);
   for (let i = 0; i < 3; i++) {
-    await ok(alice, RemoveIndex, { project: "Site" });
+    await ok(alice, RemoveIndex, { project: "Site", confirm: false });
     await ok(alice, CreateIndex, { project: "Site" });
   }
   await expect.poll(() => find("smartphones"), WAIT).toHaveLength(3);
@@ -139,7 +139,7 @@ test("one project has parts of words, the others not; removing that kind leaves 
     "drafts/plan.md",
     "index.md",
   ]);
-  await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"] });
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"], confirm: false });
   expect(await find("martph")).toEqual([]);
   expect(await find("smartphones")).toHaveLength(3);
   // and made anew, though nothing read the project in between
@@ -155,7 +155,7 @@ test("the vectors of one project are removed and made again", async ({ skip }) =
   const { ok, alice, status } = await seeded({ shipped: await shipModel() });
   await expect.poll(async () => (await status()).meaning, WAIT).toBe(3);
   expect((await status()).kinds).toEqual(["words", "meaning"]);
-  await ok(alice, RemoveIndex, { project: "Site", kinds: ["meaning"] });
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["meaning"], confirm: false });
   expect(await status()).toMatchObject({ kinds: ["words"], documents: 3 });
   expect(await status()).not.toHaveProperty("meaning");
   await ok(alice, UpdateIndex, { project: "Site", kinds: ["meaning"] });
@@ -183,7 +183,9 @@ test("a manifest edited by hand is heeded, and kept when it is damaged", async (
   await write(MANIFEST, JSON.stringify({ name: "Site", settings: { [`${ID}/indexed`]: false } }));
   await vi.waitFor(async () => expect(await find("smartphones")).toEqual([]), 5000);
   await write(MANIFEST, '{ "name": "Site", ');
-  expect(await run(alice, RemoveIndex, { project: SITE })).toMatchObject({ code: "bad-manifest" });
+  expect(await run(alice, RemoveIndex, { project: SITE, confirm: false })).toMatchObject({
+    code: "bad-manifest",
+  });
   expect((await ok(alice, ReadFile, { uri: MANIFEST })).text).toBe('{ "name": "Site", ');
 }, 30_000);
 
@@ -197,7 +199,7 @@ test("who may write the project manages its index, agents too; a project not the
     expect((await run(alice, command, { project: "resource://notes" })).code).toBe("not-a-project");
   }
   expect(await stored()).toEqual(before);
-  expect((await run(agent, RemoveIndex, { project: "Site" })).status).toBe(200);
+  expect((await run(agent, RemoveIndex, { project: "Site", confirm: false })).status).toBe(200);
   expect((await run(alice, UpdateIndex, { project: "Site", kinds: [] })).code).toBe("no-index");
   await owner("setRules", [{ path: SITE, mode: "read", agent: true }]);
   expect((await run(agent, CreateIndex, { project: "Site" })).status).not.toBe(200);
@@ -236,7 +238,7 @@ test("an index removed while it is being filled stays empty, and is whole once i
     // asked for, not waited for
     void find("smartphones").catch(() => {});
     await new Promise((next) => setTimeout(next, i * 15));
-    await ok(alice, RemoveIndex, { project: "Site" });
+    await ok(alice, RemoveIndex, { project: "Site", confirm: false });
     expect(await find("smartphones")).toEqual([]);
     await expect.poll(async () => (await status()).working, WAIT).toBe(false);
     expect(await status()).toMatchObject({ on: false, documents: 0 });
@@ -282,7 +284,9 @@ test("of several projects with one name, none is taken: the address says which",
     expect(refused.error).toContain("Say which one by its folder: /notes/copy, /notes/site");
   }
   expect(await stored()).toEqual(before);
-  expect((await ok(alice, RemoveIndex, { project: `${other}/` })).index.project).toBe(other);
+  expect(
+    (await ok(alice, RemoveIndex, { project: `${other}/`, confirm: false })).index.project,
+  ).toBe(other);
   expect((await stored()).settings).toBeUndefined();
 }, 30_000);
 
@@ -294,7 +298,11 @@ test("vectors that the application's declaration keeps on are not dropped", asyn
   const projects = [{ path: SITE, settings: { [`${ID}/meaning`]: true } }];
   const { ok, alice, status, write } = await seeded({ shipped: await shipModel(), projects });
   await expect.poll(async () => (await status()).meaning, WAIT).toBe(3);
-  const { index } = await ok(alice, RemoveIndex, { project: SITE, kinds: ["meaning"] });
+  const { index } = await ok(alice, RemoveIndex, {
+    project: SITE,
+    kinds: ["meaning"],
+    confirm: false,
+  });
   expect(index.kinds).toEqual(["words", "meaning"]);
   expect((await status()).meaning).toBe(3);
   await write(`${SITE}/car.md`, "# Car");
@@ -333,7 +341,7 @@ test("an index removed is made again by Undo, of the kinds it had", async () => 
   const tab = new Subscriber("tab", (await h.connect(RT)) as never);
   await ok(alice, ShowWorkbench);
   await ok(alice, UpdateIndex, { project: "Site", kinds: ["words", "parts"] });
-  await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"] });
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"], confirm: false });
   expect((await status()).kinds).toEqual(["words"]);
   await undo(tab, "alice", "Index removed: site");
   // filled to its end too: what still loads a module as the file's last test ends fails the run (#1051)

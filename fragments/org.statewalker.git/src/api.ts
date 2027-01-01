@@ -305,7 +305,7 @@ export const DeleteBranch = command("branch-delete", {
   keywords: ["remove", "version control"],
   ...tools,
   input: { project, name: branch, force: flag("Delete it even if it is not merged"), ask },
-  /** `kept`: it holds commits of its own, and the person asked chose to keep it. */
+  /** `kept`: the person asked chose to keep it. */
   output: s.object({ name: s.string(), kept: s.optional(s.boolean()) }),
   errors: { ...onRepo, unmerged: errors.unmerged },
 });
