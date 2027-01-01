@@ -34,5 +34,9 @@
   "view.refresh": "Actualiser les outils",
   "view.remove": "Retirer",
   "view.writes": "Écriture : {tools}",
-  "views.servers": "Serveurs MCP"
+  "views.servers": "Serveurs MCP",
+  "remove.title": "Retirer le serveur {name} ?",
+  "remove.message": "Sa clé quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
+  "remove.yes": "Retirer le serveur",
+  "removed": "Serveur MCP retiré : {name}"
 }

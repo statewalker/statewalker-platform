@@ -341,7 +341,11 @@ export const StopTurn = command("stop", {
 /** A new session for the caller: their events go. */
 export const ClearSession = command("clear", {
   title: "New Session",
-  input: {},
+  input: {
+    confirm: s.optional(
+      s.boolean({ description: "false: without asking whether what was said may go" }),
+    ),
+  },
   output: Events,
 });
 /** One turn of a session another fragment keeps (A8: the chat fragment's sessions): the user's

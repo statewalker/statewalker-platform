@@ -38,7 +38,8 @@ const REMOVES =
   /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|revoke)(-|$)|-(remove|delete)$/;
 /** Those that neither offer Undo nor ask in their own handler, and why that is right. */
 const OTHERWISE: Record<string, string> = {
-  "system.files/delete": "asks, under `refusing`",
+  "system.files/delete": "goes to the trash, with Undo, under `refusing`",
+  "system.files/delete-for-good": "asks, under `refusing`",
   "system.files/unmount": "asks, under `refusing`",
   "org.statewalker.folder-sync/unpair": "both folders keep their files",
   "org.statewalker.git/remote-remove": "its view asks; the commits stay",

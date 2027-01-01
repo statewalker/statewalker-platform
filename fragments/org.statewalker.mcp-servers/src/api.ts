@@ -115,9 +115,26 @@ export const RefreshServer = command("refresh", {
 export const RemoveServer = command("remove", {
   title: "Remove MCP server",
   description: "Forgets a server, its tools and its key.",
-  input: { id: Id },
+  input: {
+    id: Id,
+    confirm: s.optional(
+      s.boolean({ description: "false: one that has a key goes without a question" }),
+    ),
+  },
   output: s.object({ servers: s.array(ServerSchema) }),
   errors: { "not-found": NotFound, "owner-only": OwnerOnly },
+});
+
+/** Brings back a server that was removed, with the tools it had, within a day. */
+export const RestoreServer = command("restore", {
+  title: "Bring MCP Server Back",
+  input: { id: Id },
+  output: s.object({ servers: s.array(ServerSchema) }),
+  errors: {
+    "not-found": NotFound,
+    "owner-only": OwnerOnly,
+    "too-many": s.object({ most: s.integer() }, { description: "No more than {most} servers" }),
+  },
 });
 
 /** Opens the MCP servers view. */

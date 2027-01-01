@@ -70,7 +70,7 @@ import {
   Properties,
   ShowExplorer,
 } from "@statewalker/system.explorer/api";
-import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as FILES, ShowTrash } from "@statewalker/system.files/api";
 import { ID as FRAGMENTS } from "@statewalker/system.fragments/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS, ShowJobs } from "@statewalker/system.jobs/api";
@@ -171,7 +171,7 @@ export const kitchenSinkApp: Application = {
       id: "files",
       title: { en: "Files", fr: "Fichiers", de: "Dateien", ru: "Файлы" },
       icon: "folder",
-      views: [ShowExplorer.id, ShowSearch.id, ABOUT_FILE],
+      views: [ShowExplorer.id, ShowSearch.id, ShowTrash.id, ABOUT_FILE],
     },
     {
       id: "notes",

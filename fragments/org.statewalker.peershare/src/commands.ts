@@ -12,6 +12,7 @@ import {
   Views,
   via,
 } from "@statewalker/core.sdk";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddService,
   EditService,
@@ -21,6 +22,7 @@ import {
   type Refusal,
   type RefusedDraft,
   RemoveService,
+  RestoreService,
   type ServiceDraft,
   SetDefault,
   SetName,
@@ -31,6 +33,7 @@ import {
   sharerView,
   ToggleService,
 } from "./api.js";
+import { TEXTS } from "./texts.js";
 
 /** The English of each refusal; the sidecar translates `refusal.<reason>`. */
 export const REFUSALS: Record<Refusal, string> = {
@@ -89,8 +92,21 @@ export const commands = [
   command(EditService, async (ctx, args) =>
     changing(ctx, EditService, ctx.get(Sharers).edit(whose(ctx), args.id, draftOf(args))),
   ),
-  command(RemoveService, async (ctx, { id }) =>
-    changing(ctx, RemoveService, ctx.get(Sharers).remove(whose(ctx), id)),
+  command(RemoveService, async (ctx, { id }) => {
+    const sharers = ctx.get(Sharers);
+    const service = (await sharers.sharer(whose(ctx))).services.find((s) => s.id === id);
+    const left = await changing(ctx, RemoveService, sharers.remove(whose(ctx), id));
+    if (service)
+      await offerUndo(
+        ctx,
+        await ctx.t("service.removed", TEXTS["service.removed"], { name: service.name }),
+        RestoreService,
+        { service },
+      );
+    return left;
+  }),
+  command(RestoreService, async (ctx, { service }) =>
+    changing(ctx, RestoreService, ctx.get(Sharers).restore(whose(ctx), service)),
   ),
   command(ToggleService, async (ctx, { id, enabled }) =>
     changing(ctx, ToggleService, ctx.get(Sharers).toggle(whose(ctx), id, enabled)),

@@ -240,13 +240,25 @@ export async function filesPageChecks(
   await row("plans.md").click();
   await page.locator("body").press("Delete");
   await dialog.getByText("Delete plans.md?").waitFor();
+  await dialog.getByRole("button", { name: "Delete for Good", exact: true }).waitFor();
+  await shot("3-delete");
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await row("plans.md").waitFor({ state: "detached" });
+  const trashed = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Moved to the trash: plans.md" });
+  await trashed.getByRole("button", { name: "Undo" }).click();
+  await row("plans.md").click();
+  console.log("   the Delete key asked and moved it to the trash, and Undo brought it back");
+  await page.locator("body").press("Shift+Delete");
+  await dialog.getByText("Delete plans.md?").waitFor();
   // the agent sees the same dialog, and could answer it
   await agent.until(() => agent.model(dialogsView("carol"))?.dialog?.title === "Delete plans.md?");
   await shot("0-delete-dialog");
   await dialog.getByRole("button", { name: "Delete" }).click();
   await row("plans.md").waitFor({ state: "detached" });
   await tab("plans.md").waitFor({ state: "detached" });
-  console.log("   the Delete key asked (the agent saw the dialog too); deleted, its tab closed");
+  console.log("   Shift+Delete asked (the agent saw the dialog too); deleted, its tab closed");
   await row("welcome.md").click();
   await page.locator("body").press("Control+c");
   const copied = page
@@ -256,7 +268,7 @@ export async function filesPageChecks(
   await copied.waitFor();
   console.log("   Ctrl+C: a notification");
   // what a person reads on top while a dialog is open; nothing outside it takes the pointer then
-  await page.locator("body").press("Delete");
+  await page.locator("body").press("Shift+Delete");
   await dialog.getByText("Delete welcome.md?").waitFor();
   // this notification, which is in front: an older one still shown stands behind it
   const isAbove = () =>

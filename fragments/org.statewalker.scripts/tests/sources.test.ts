@@ -1,13 +1,15 @@
 // The data sources of a project (statewalker/statewalker-root#1163): what is asked of each kind, and
 // inside workerd, how scripts use them by name; nothing outside of the machine is asked.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Connection, ID } from "../src/api.js";
 import { addressOf, askSource, sourcesOf, under, withSource } from "../src/sources.js";
-import { SITE, start, vaultPage } from "./app.js";
+import { SITE, start, undo, vaultPage } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 const KEY = "k3y-of-the-owner";
@@ -313,9 +315,19 @@ inWorkerd("scripts use the three kinds by name; the key is told nowhere", async 
     shop: { kind: "database" },
     media: { kind: "folder" },
   });
-  await on.removeSource({ name: "weather" });
+  await expect(on.removeSource({ name: "weather" })).rejects.toMatchObject({ code: "internal" });
+  await on.removeSource({ name: "weather", confirm: false });
   expect((await on.listSources({})).sources.map((s) => s.name)).toEqual(["media", "shop"]);
   expect(await did(["weather", "fetch"])).toEqual([expect.stringMatching(/not connected/)]);
+  // one without a key comes back whole
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const media = async () => (await on.listSources({})).sources.find((s) => s.name === "media");
+  const was = await media();
+  await on.removeSource({ name: "media" });
+  expect(await media()).toBeUndefined();
+  await undo(tab, "alice", "Data source removed: media");
+  await expect.poll(media).toEqual(was);
   // a copy names its sources, and has none connected
   await app.run(WriteFile, {
     uri: "resource://w/copy/.project/manifest.json",

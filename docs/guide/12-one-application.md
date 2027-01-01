@@ -68,6 +68,33 @@ Something small goes along in the arguments, as here. Something larger stays in 
 while: a deleted chat is kept there for a day, then an alarm lets it go
 (`fragments/org.statewalker.chat/src/server.ts`).
 
+What can't come back, such as a key whose value nobody may read again, asks before it goes.
+`confirmed` puts the question to the caller alone, and answers it in band for an agent. Name the
+button after what it does.
+
+From `fragments/org.statewalker.mcp-servers/src/commands.ts`:
+
+```ts
+      !(await confirmed(ctx, {
+        title: await ctx.t("remove.title", "Remove the server {name}?", { name: known.name }),
+        message: await ctx.t(
+          "remove.message",
+          "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
+        ),
+        yes: await ctx.t("remove.yes", "Remove Server"),
+      }))
+    )
+```
+
+Files need none of this: `Delete` of `system.files` asks first, with **Delete**, **Delete for Good**
+and **Cancel**. Delete moves them to the trash of their storage, offers Undo, and keeps them for 30
+days; they take up space there until then. A command of yours that offers its own Undo passes
+`confirm: false` and `notice: false`. The **Trash** view lists them with a Restore button each. They are
+kept in a hidden folder, `.statewalker-trash`, at the root of the storage. No search, index,
+synchronized folder, git status or checkpoint finds them there, and a restored file has the access
+rules of its place. So delete a person's files with that command. `FilesApi.remove` is for files your
+fragment made for itself.
+
 ## One search finds it all
 
 **Status: today.** Whatever a person made is found by its name in the Search view and with

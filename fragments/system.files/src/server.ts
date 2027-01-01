@@ -11,6 +11,7 @@ import {
   type ServerOf,
   toBase64,
 } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import {
   type FilesRpc,
@@ -57,6 +58,11 @@ const nameOf = (project: string | MountDeclaration) =>
 /** project name -> path -> base64 bytes */
 export type FilesExport = Record<string, Record<string, string>>;
 
+/** When the alarm comes for the trash (ms); 0 for never. */
+const state = { trash: s.number({ default: 0 }) };
+/** The trash is looked at again so long after nobody answered (ms). */
+const AGAIN = 60 * 60_000;
+
 const methods = {
   rpc: async ({ files }, spec: FilesSpec, method: keyof FilesRpc, args: unknown[]) => {
     const fs = await files(spec);
@@ -99,6 +105,27 @@ const methods = {
     unwatch(ctx.storage, spec);
     await ctx.reopen(spec);
   },
+  wakeForTrash: async ({ state, alarm }, at: number) => {
+    const set = state.get("trash");
+    // one that is long past did not come: set anew
+    if (set && set <= at && set > Date.now() - AGAIN) return;
+    state.put("trash", at);
+    alarm.set(at);
+  },
+  alarm: async ({ state, alarm, ask, appRuntime }) => {
+    state.put("trash", 0);
+    let wait: number | null;
+    try {
+      wait = (await ask("trash", [appRuntime])) as number | null;
+    } catch (e) {
+      console.error("the trash is emptied later:", e);
+      wait = AGAIN;
+    }
+    if (wait === null) return;
+    const at = Math.min(Date.now() + wait, state.get("trash") || Number.POSITIVE_INFINITY);
+    state.put("trash", at);
+    alarm.set(at);
+  },
   export: async ({ files }, o: { mounts: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};
     for (const project of o.mounts) {
@@ -122,6 +149,6 @@ const methods = {
         await fs.write(path, [fromBase64(bytes)]);
     }
   },
-} satisfies ServerOf<StorageApi>; // the gateway's methods, each with its context
+} satisfies ServerOf<StorageApi, typeof state>; // the gateway's methods, each with its context
 
-export const server = defineServer(methods);
+export const server = defineServer(methods, { state });
