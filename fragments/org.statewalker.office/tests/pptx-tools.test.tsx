@@ -204,6 +204,31 @@ test("things are ordered, lined up, grouped, doubled and deleted", async () => {
   expect(d.slides()[0]).not.toContain("<p:grpSp>");
 });
 
+test("a slide takes a transition, and a shape an animation", async () => {
+  const d = await open();
+  expect(d.tool("transition").value).toMatchObject({ is: "none" });
+  await d.choose("transition", "push");
+  expect(d.tool("transition").value).toMatchObject({ is: "push" });
+  expect(d.slides()[0]).toMatch(/<p:transition[^>]*>(?:(?!<\/p:transition>).)*<p:push/);
+  expect(d.slides()[1]).not.toContain("<p:transition");
+  expect(d.tool("animation").enabled).toBe(false);
+  await d.choose("shape", "ellipse");
+  expect(d.tool("animation")).toMatchObject({ enabled: true, value: { is: "none" } });
+  expect(d.tool("animationStart").enabled).toBe(false);
+  await d.choose("animation", "flyIn");
+  await d.choose("animationStart", "afterPrevious");
+  expect(d.slides()[0]).toContain('nodeType="afterEffect"');
+  // another one in its place, which starts as the first did
+  await d.choose("animation", "zoom");
+  expect(d.tool("animation").value).toMatchObject({ is: "zoom" });
+  expect(d.tool("animationStart").value).toMatchObject({ is: "afterPrevious" });
+  expect(d.slides()[0]?.match(/presetClass=/g)).toHaveLength(1);
+  await d.run("undo");
+  expect(d.tool("animation").value).toMatchObject({ is: "flyIn" });
+  await d.choose("animation", "none");
+  expect(d.slides()[0]).not.toContain("presetClass=");
+});
+
 test("the tools format the selected words, and say what they have", async () => {
   const d = await open();
   await d.go(1);

@@ -63,9 +63,10 @@ The grid only shows the file; it doesn't change it. An assistant can set cells a
 
 - The tools and the Edit, Insert and Format menus add, move, hide and delete slides, and add text boxes, shapes, lines, pictures and tables. Right-click a slide at the side, or a thing on the slide, for more.
 - The tools of a selected shape stand beside it. Those of a text open from the handle before it.
-- Type the speaker notes under the slide. **Present** shows the slides on the whole screen; Escape ends it.
+- The **Format** menu also sets how a slide comes in and how a shape on it is animated.
+- Type the speaker notes under the slide. **Present** shows the slides on the whole screen; Escape ends it. It doesn't play transitions and animations; PowerPoint does.
 - **Save** (Ctrl+S) writes your changes, and unsaved ones are kept as in Word documents.
-- Charts and some other objects show as a box there and stay in the file as they are. So do transitions and animations.
+- Charts and some other objects show as a box there and stay in the file as they are.
 
 The Presentation Viewer, which opens a file unasked, only shows it. An assistant can replace words on slides and in notes when you ask it, or make a presentation from its answer: each heading begins a slide.`,
       keywords: ["pptx", "ppt", "odp", "slide", "slideshow", "thumbnails", "edit", "notes"],

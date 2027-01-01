@@ -3,6 +3,8 @@
 // the Word editors' where they have it too.
 
 import {
+  type AnimationPreset,
+  type AnimationTrigger,
   type ChromeSlotId,
   commandForSlotValue,
   type EditorCommand,
@@ -43,6 +45,25 @@ export function titlesOf(editor: PptxEditorInstance): string[] {
     const some = shapes.filter(({ text }) => text);
     return (some.find(({ title }) => title) ?? some[0])?.text ?? "";
   });
+}
+
+/** Gives the selected shapes the animation `preset`, in place of theirs (`effects`), as one step. */
+function animate(
+  editor: PptxEditorInstance,
+  preset: string,
+  effects: readonly { id: string; trigger: AnimationTrigger }[],
+) {
+  const historyGroup = editor.beginHistoryGroup();
+  // the last of them first: an id may change with what stands before it
+  for (const { id: effectId } of effects.toReversed())
+    editor.exec({ type: "removeAnimation", effectId }, { historyGroup });
+  if (preset !== NONE)
+    editor.exec(
+      { type: "addAnimation", preset: preset as AnimationPreset, trigger: effects[0]?.trigger },
+      { historyGroup },
+    );
+  historyGroup.end();
+  editor.focus();
 }
 
 /** What a tool is beside: a shape that is selected, or the text typed in. */
@@ -168,6 +189,36 @@ const PLACES: Named = [
   ["distributeHorizontal", "place.across"],
   ["distributeVertical", "place.down"],
 ];
+const TRANSITIONS: Named = [
+  ["none", "motion.none"],
+  ["fade", "motion.fade"],
+  ["push", "motion.push"],
+  ["wipe", "motion.wipe"],
+  ["split", "motion.split"],
+  ["cut", "motion.cut"],
+];
+/** They come in, draw the eye, and go out. */
+const ANIMATIONS: Named = [
+  ["none", "motion.none"],
+  ["appear", "motion.appear"],
+  ["fade", "motion.fade"],
+  ["flyIn", "motion.flyIn"],
+  ["wipe", "motion.wipe"],
+  ["zoom", "motion.zoom"],
+  ["pulse", "motion.pulse"],
+  ["spin", "motion.spin"],
+  ["growShrink", "motion.growShrink"],
+  ["disappear", "motion.disappear"],
+  ["fadeOut", "motion.fadeOut"],
+  ["flyOut", "motion.flyOut"],
+  ["wipeOut", "motion.wipeOut"],
+  ["zoomOut", "motion.zoomOut"],
+];
+const STARTS: Named = [
+  ["onClick", "motion.onClick"],
+  ["withPrevious", "motion.withPrevious"],
+  ["afterPrevious", "motion.afterPrevious"],
+];
 const WIDTHS = [0.5, 1, 1.5, 2.25, 3, 4.5, 6];
 const NONE = "none";
 
@@ -178,7 +229,14 @@ const hex = (color: string | undefined) => color?.replace("#", "").toLowerCase()
 const filling = (color: string | undefined) =>
   color === NONE || color?.startsWith("#") ? (hex(color) ?? OTHER) : OTHER;
 /** What the selection has, of what a choice sets. */
-const valuesOf = ({ format: f, geometry: g, slides, currentSlide, selection }: EditorSnapshot) => ({
+const valuesOf = ({
+  format: f,
+  geometry: g,
+  slides,
+  currentSlide,
+  selection,
+  animations,
+}: EditorSnapshot) => ({
   font: f?.fontFamily ?? "",
   size: f?.fontSize ? String(f.fontSize) : "",
   color: hex(f?.color) ?? "",
@@ -189,6 +247,17 @@ const valuesOf = ({ format: f, geometry: g, slides, currentSlide, selection }: E
   lineWidth: g?.lineWidth ? String(g.lineWidth) : "",
   align: f?.align ?? "",
   kind: selection.kind,
+  transition: animations?.transition.kind ?? NONE,
+  animated: !!animations?.editable,
+  /** The animations of the shape that is selected, when it is one. */
+  effects: (animations?.effects ?? [])
+    .filter(
+      ({ nodeId }) =>
+        selection.kind === "shapes" &&
+        selection.nodeIds.length === 1 &&
+        nodeId === selection.nodeIds[0],
+    )
+    .map(({ id, preset, trigger }) => ({ id, preset: preset ?? OTHER, trigger })),
   slide: currentSlide,
   slides: slides.length,
 });
@@ -305,6 +374,11 @@ export function usePptxTools(
     const fill = (slot: ChromeSlotId) => (id: string) =>
       id === OTHER ? null : commandForSlotValue(slot, color(id), editor);
     const { slide } = is;
+    const animation = is.effects[0]?.preset ?? NONE;
+    const moving = (of: Named, value: string) => [
+      ...named(of),
+      ...(value === OTHER ? [[OTHER, t("motion.other")] as const] : []),
+    ];
     return [
       tool("save", "file", "file", "save", () => void save(), {
         key: "Ctrl+S",
@@ -417,6 +491,40 @@ export function usePptxTools(
         is.lineWidth,
         numbers(WIDTHS),
         slot("shape.lineWidth", Number),
+      ),
+      choice(
+        "transition",
+        "motion",
+        "format",
+        is.transition,
+        moving(TRANSITIONS, is.transition),
+        (id) => (id === OTHER ? null : ({ type: "setTransition", kind: id } as EditorCommand)),
+      ),
+      choice(
+        "animation",
+        "motion",
+        "format",
+        animation,
+        moving(ANIMATIONS, animation),
+        (id) => {
+          if (id !== OTHER && id !== animation) animate(editor, id, is.effects);
+          return null;
+        },
+        { menuOnly: true, enabled: at === "shape" && is.animated },
+      ),
+      choice(
+        "animationStart",
+        "motion",
+        "format",
+        is.effects[0]?.trigger ?? "",
+        named(STARTS),
+        (trigger) =>
+          ({
+            type: "setAnimationTiming",
+            effectId: is.effects[0]?.id,
+            trigger,
+          }) as EditorCommand,
+        { menuOnly: true, enabled: is.animated && is.effects.length > 0 },
       ),
       choice("order", "arrange", "format", "", named(ORDERS), slot("arrange.order")),
       choice("place", "arrange", "format", "", named(PLACES), slot("arrange.align")),
