@@ -50,6 +50,7 @@ import {
   Sync,
   Unstage,
 } from "./api.js";
+import { isKept } from "./kept-at.js";
 import { accessOf, GIT_DIR, onRepositoryWritten, projectOf } from "./project.js";
 import { withRepo } from "./repositories.js";
 import { FILES } from "./texts.js";
@@ -170,7 +171,8 @@ export function repositories(workspace: Workspace) {
     if (!found) {
       const { mount, path } = workspace.resource(uri);
       const at = path ? `/${path}` : "";
-      found = mount.require(ProjectFiles).files.exists(`${at}/${GIT_DIR}/HEAD`);
+      const inIt = () => mount.require(ProjectFiles).files.exists(`${at}/${GIT_DIR}/HEAD`);
+      found = isKept(workspace, uri).then((kept) => kept || inIt(), inIt);
       asked.set(uri, found);
     }
     return found;

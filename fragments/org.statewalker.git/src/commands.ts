@@ -15,7 +15,7 @@ import {
   shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
-import { CallPreview } from "@statewalker/system.workbench/api";
+import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
 import { confirmed as asked } from "@statewalker/system.workbench/undo";
 import { readText } from "@statewalker/webrun-files";
 import {
@@ -41,6 +41,7 @@ import {
   Unstage,
 } from "./api.js";
 import { visibleDiff } from "./diff-text.js";
+import { isKept } from "./kept-at.js";
 import {
   accessOf,
   type GitProject,
@@ -50,7 +51,7 @@ import {
   tellWritten,
 } from "./project.js";
 import { perform, refusedIn, withRepo } from "./repositories.js";
-import { CONFIRM } from "./texts.js";
+import { CONFIRM, KEPT_HERE } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
 import type { Change } from "./work.js";
@@ -204,6 +205,14 @@ async function confirmed(
   });
 }
 
+/** Says where the history of a folder of the person's computer is. */
+async function tellKept(scope: Ctx, { root }: GitProject) {
+  if (!scope.workspace.registry.has(Workbench.id)) return;
+  const user = whose(scope);
+  const text = await scope.t("init.kept", KEPT_HERE, { folder: shownPath(root) });
+  scope.get(Workbench).notify("success", text, user ? { user } : {});
+}
+
 export const commands = () => [
   command(
     ShowHistory,
@@ -229,6 +238,7 @@ export const commands = () => [
         const output = await builtInto(at);
         if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
         tellWritten(at);
+        if (await isKept(scope.workspace, at.root)) await tellKept(scope, at);
       }
       return made;
     });

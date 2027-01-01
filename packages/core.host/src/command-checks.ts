@@ -54,7 +54,7 @@ export const RUNTIME_MESSAGES = {
   "error.internal.told":
     'Something went wrong in "{title}": {reason} (in the server\'s log: {ref})',
   "storage.protected":
-    "The browser does not let a page write in a .git folder of your computer, so this folder can't keep a repository. Make the repository in a folder that this workspace or the browser keeps (Mount Storage: Database, Browser Storage), and synchronize this folder with it.",
+    "The browser does not let a page write in a .git folder of your computer, so nothing was written there. Change what is in it with a program on your computer.",
   "storage.missing": "This browser does not hold this folder: mount it here again",
   "storage.access":
     "The browser asks for access to this folder again: Reconnect it in the explorer",

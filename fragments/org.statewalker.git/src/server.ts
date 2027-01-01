@@ -23,6 +23,7 @@ import {
   PART,
   withoutHints,
 } from "./halves.js";
+import { HISTORIES, historiesOf, type KeptAt, moveHistories, withHistory } from "./kept.js";
 import { lentFiles } from "./lent-files.js";
 import { listedOnce } from "./listing.js";
 import { openRepository } from "./repo.js";
@@ -72,8 +73,9 @@ const methods = {
   ) {
     const { project, root } = lent;
     const ask: Ask = (op, ...args) => askRuntime(op, [lent.token, ...args]);
-    const files = lentFiles(ask);
+    let files = lentFiles(ask);
     try {
+      if (lent.keeps) files = await withHistory(files, await storages(HISTORIES), lent.keeps);
       const make = own<typeof files>(making, operation);
       if (make) {
         const options = { transports: transportsOf(lent.mesh, ask) };
@@ -125,6 +127,12 @@ const methods = {
     // (one not read for that long is closed)
     const kept = Object.entries(state.get("used")).filter(([, t]) => at - t < KEPT);
     state.put("used", { ...Object.fromEntries(kept), [mount]: at });
+  },
+  async histories({ files }: Context, storage: string) {
+    return historiesOf(await files(HISTORIES), storage);
+  },
+  async historiesMoved({ files }: Context, from: KeptAt, to: KeptAt) {
+    await moveHistories(await files(HISTORIES), from, to);
   },
   async usedAt({ state }: Context) {
     return state.get("used");
