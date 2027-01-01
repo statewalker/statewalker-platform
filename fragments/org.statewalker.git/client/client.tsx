@@ -52,7 +52,16 @@ import {
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type Branches,
   type Checkpoint,
@@ -94,6 +103,8 @@ interface Model {
   checkpoints?: Checkpoint[];
   selected?: string;
   diff?: string;
+  /** The files of the new folder that is selected; `more`: there are others. */
+  inside?: { files: string[]; more: boolean } | null;
   /** A comparison can be opened. */
   comparable?: boolean;
   error?: string;
@@ -208,6 +219,7 @@ function FileRow({
   letter,
   word,
   selected,
+  expanded,
   onOpen,
   children,
 }: {
@@ -216,6 +228,8 @@ function FileRow({
   letter: string;
   word?: string;
   selected?: boolean;
+  /** Of a folder that unfolds: whether it is. */
+  expanded?: boolean;
   onOpen(): void;
   children?: ReactNode;
 }) {
@@ -233,8 +247,12 @@ function FileRow({
         type="button"
         title={from ? `${from} → ${path}` : path}
         className="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-sm pointer-coarse:min-h-10 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-expanded={expanded}
         onClick={onOpen}
       >
+        {expanded === undefined ? null : (
+          <Icon name={expanded ? "chevron-down" : "chevron-right"} plain />
+        )}
         <span className={cn("max-w-full shrink-0 truncate", COLOURS[letter])}>{name}</span>
         <span className="min-w-0 truncate text-muted-foreground text-xs">{parts.join("/")}</span>
       </button>
@@ -629,7 +647,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   });
   // the project's files changed (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
-    if (m.stale) runOn(client, surfaceId, "refresh", {});
+    if (m.stale) runOn(client, surfaceId, "refresh", { auto: true });
   }, [m.stale, client, surfaceId]);
   // told of the project worked in, or shown again with none read yet: read as this member
   const follows = m.follows === true && !m.pinned;
@@ -672,20 +690,43 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   const open = (e: StatusEntry) =>
     m.comparable && !e.path.endsWith("/")
       ? act("compare", { path: e.path, page: PAGE })
-      : act("show", { show: { selected: e.path } });
+      : act("show", { show: { selected: m.selected === e.path ? "" : e.path } });
   const discard = (its: readonly StatusEntry[]) => act("discard", { paths: paths(its) });
-  const row = (e: StatusEntry, letter: string, actions: ReactNode) => (
-    <FileRow
-      key={e.path}
-      path={e.path}
-      letter={letter}
-      word={t(`state.${e.state}` as TextKey, e.state)}
-      selected={m.selected === e.path}
-      onOpen={() => open(e)}
-    >
-      {actions}
-    </FileRow>
-  );
+  const row = (e: StatusEntry, letter: string, actions: ReactNode) => {
+    const word = t(`state.${e.state}` as TextKey, e.state);
+    const folder = e.state === "untracked" && e.path.endsWith("/");
+    const unfolded = folder && m.selected === e.path && m.inside;
+    return (
+      <Fragment key={e.path}>
+        <FileRow
+          path={e.path}
+          letter={letter}
+          word={word}
+          selected={m.selected === e.path}
+          {...(folder ? { expanded: !!unfolded } : {})}
+          onOpen={() => open(e)}
+        >
+          {actions}
+        </FileRow>
+        {unfolded ? (
+          <li className="ps-4">
+            <ul aria-label={e.path}>
+              {unfolded.files.map((path) => (
+                <FileRow
+                  key={path}
+                  path={path}
+                  letter={letter}
+                  word={word}
+                  onOpen={() => act("edit", { path })}
+                />
+              ))}
+              {unfolded.more ? <li className="ps-1 text-muted-foreground text-sm">…</li> : null}
+            </ul>
+          </li>
+        ) : null}
+      </Fragment>
+    );
+  };
 
   const messageField = useRef<HTMLTextAreaElement>(null);
   const [cloning, setCloning] = useState(false);
@@ -963,7 +1004,10 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             </span>
             <span>
               {conflicts.length
-                ? t("merge.left", "Resolve the conflicts, then commit.")
+                ? t(
+                    "merge.left",
+                    "Resolve the conflicts, mark each file as resolved in its menu, then commit.",
+                  )
                 : t("merge.ready", "Every conflict is resolved: commit to finish.")}
             </span>
             <Button size="sm" variant="outline" className="self-start" onClick={() => act("abort")}>

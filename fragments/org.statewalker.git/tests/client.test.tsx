@@ -6,7 +6,7 @@
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, GitPanel } from "../client/client.js";
 import { GIT_PANEL, HISTORY_TYPE } from "../src/api.js";
@@ -171,7 +171,33 @@ test("a project with no repository: the panel offers to make one", () => {
 test("a stale view (its project's files changed) is read again", () => {
   const { props, run } = clientWith({ ...model, stale: 7 });
   render(<GitPanel {...props} />);
-  expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
+  expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: { auto: true } });
+});
+
+test("a new folder unfolds to the files a commit would take, each opening", () => {
+  const entry = { path: "src/", state: "untracked", unstaged: "?" };
+  const status = { ...model.status, clean: false, entries: [entry] };
+  const closed = clientWith({ ...model, status });
+  render(<GitPanel {...closed.props} />);
+  const folder = screen.getByRole("button", { name: /^src/ });
+  expect(folder.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(folder);
+  const shown = (selected: string) => ({
+    name: "show",
+    context: { project: "p", show: { selected } },
+  });
+  expect(closed.run).toHaveBeenLastCalledWith(ID, shown("src/"));
+  cleanup();
+  const inside = { files: ["src/greet.ts"], more: false };
+  const open = clientWith({ ...model, status, selected: "src/", inside });
+  render(<GitPanel {...open.props} />);
+  fireEvent.click(screen.getByRole("button", { name: /^greet\.ts/ }));
+  expect(open.run).toHaveBeenLastCalledWith(ID, {
+    name: "edit",
+    context: { project: "p", path: "src/greet.ts" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^src/, expanded: true }));
+  expect(open.run).toHaveBeenLastCalledWith(ID, shown(""));
 });
 
 test("a view opened for no project reads the one worked in, unless it stays on one", () => {

@@ -32,6 +32,7 @@ import {
   BuiltPage,
   FileContent,
   MARKDOWN_EDITOR_SETTING,
+  ProjectFiles,
 } from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
@@ -135,7 +136,7 @@ export const views = () => [
     type: EDITOR,
     fields: ["text"],
     texts: ["text"],
-    data: ["uri", "title", "status", "labels", "options"],
+    data: ["uri", "title", "status", "labels", "options", "locked"],
     async load(object, ctx) {
       object.data.labels = {
         edit: await ctx.t("editor.edit", "Edit"),
@@ -169,6 +170,7 @@ export const views = () => [
         cells: (await ctx.setting(RUN_CELLS)) === true ? "run" : "ask",
       };
       object.data.status ??= "";
+      object.data.locked = resource.mount.require(ProjectFiles).readOnly;
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     on: [baseMayMove],

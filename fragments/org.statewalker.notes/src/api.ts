@@ -350,6 +350,7 @@ export const DailyNote = command("daily-note", {
   output: s.object({
     uri: s.string({ description: "The note's file" }),
     created: s.boolean({ description: "Whether it was made now" }),
+    surfaceId: s.optional(s.string({ description: "The editor that shows it" })),
   }),
   errors: {
     "not-a-day": s.object({ date: s.string() }, { description: '"{date}" is not a day' }),

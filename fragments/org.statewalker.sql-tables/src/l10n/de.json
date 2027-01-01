@@ -60,6 +60,8 @@
   "save.saving": "Wird gespeichert…",
   "save.sql": "SQL: die Abfrage",
   "tables.add": "Datei hinzufügen…",
+  "tables.added": "{name} ist eine neue Datei neben Ihrer. Sie führt diese Tabellen auf, damit eine Abfrage alle fragen kann; Ihre Datendateien bleiben, wie sie sind.",
+  "tables.added.close": "Verstanden",
   "tables.astext": "Als Texte gelesen, weil sie Werte verschiedener Art enthalten: {columns}.",
   "tables.empty": "Dieses Blatt ist leer.",
   "tables.failed": "Die Datenbank konnte nicht geändert werden: {reason}",

@@ -4,20 +4,11 @@
 // again; the person allows it once for the conversation, sees each step, and stops it at the end.
 // The template's React comes from esm.sh: the network is needed, so it runs by hand.
 
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { servePageFiles } from "@statewalker/core.host/page";
-import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { app } from "./build.ts";
 import { RT } from "./code-studio.ts";
-
-// biome-ignore lint/suspicious/noExplicitAny: a command's answer
-type Json = any;
-type Message = { role: string; content?: unknown };
-/** What the model does next: a command to run, or its last words. */
-type Next = { command: string; args: object } | string;
+import { chooseModel, type Next, runIn, serveModel } from "./stand-in.ts";
 
 const APP = "resource://notes/errands";
 const API = `${APP}/src/api.ts`;
@@ -74,74 +65,10 @@ function next(asked: string, results: string[]): Next {
   return steps[results.length]?.() ?? "Done.";
 }
 
-/** The model, as an OpenAI-compatible endpoint. */
-async function serve(seen: string[]) {
-  const headers = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-headers": "*",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-  };
-  const server = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
-    if (req.method !== "POST") {
-      res.writeHead(200, { ...headers, "content-type": "application/json" });
-      res.end(JSON.stringify({ object: "list", data: [{ id: "stand-in", object: "model" }] }));
-      return;
-    }
-    const { messages } = JSON.parse(String(Buffer.concat(chunks))) as { messages: Message[] };
-    const text = ({ content }: Message) =>
-      typeof content === "string"
-        ? content
-        : ((content ?? []) as { text?: string }[]).map((x) => x.text ?? "").join("");
-    const from = messages.findLastIndex((x) => x.role === "user" && !text(x).startsWith(APPROVED));
-    // what a call answers that waited for the person comes as theirs, after its tool said that it waits
-    const results = messages
-      .slice(from)
-      .map(text)
-      .filter((x, i) => messages[from + i]?.role === "tool" || x.startsWith(APPROVED))
-      .filter((x) => !x.startsWith("waiting on"))
-      .map((x) => x.replace(APPROVED, ""));
-    let does: Next;
-    try {
-      does = next(text(messages[from] ?? { role: "user" }), results);
-    } catch (e) {
-      does = String(e);
-    }
-    seen.push(typeof does === "string" ? does : `${does.command} ${JSON.stringify(does.args)}`);
-    const delta =
-      typeof does === "string"
-        ? { role: "assistant", content: does }
-        : {
-            role: "assistant",
-            tool_calls: [
-              {
-                index: 0,
-                id: `call-${seen.length}`,
-                type: "function",
-                function: { name: "run_command", arguments: JSON.stringify(does) },
-              },
-            ],
-          };
-    const chunk = (delta: object, finish_reason: string | null) =>
-      `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
-    res.writeHead(200, { ...headers, "content-type": "text/event-stream" });
-    res.end(
-      `${chunk(delta, null)}${chunk({}, typeof does === "string" ? "stop" : "tool_calls")}data: [DONE]\n\n`,
-    );
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const { port } = server.address() as AddressInfo;
-  return { base: `http://127.0.0.1:${port}/v1`, close: () => server.close() };
-}
-
-const APPROVED = "[Result of an approved action] ";
-const PASSWORD = "correct horse";
-
 /** Runs it; `shots`: a folder for its pictures. */
 export async function usePage(shots?: string) {
   const seen: string[] = [];
-  const model = await serve(seen);
+  const model = await serveModel(next, seen);
   try {
     await runOnHost(app, "browser", async (h) => {
       if (!h.page) throw new Error("no page");
@@ -150,37 +77,13 @@ export async function usePage(shots?: string) {
         shots && void (await page.screenshot({ path: join(shots, `${name}.png`) }));
       await page.setViewportSize({ width: 1500, height: 900 });
       await h.page.open(`runtime=${RT}`);
-      const run = (id: string, args: object = {}) =>
-        page.evaluate(
-          ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
-          [RT, id, args] as const,
-        ) as Promise<Json>;
+      const run = runIn(page);
       const check = (ok: unknown, what: string) => {
         if (!ok) throw new Error(`${what}\n${seen.join("\n")}`);
         console.log(`ok ${what}`);
       };
       try {
-        // the owner's key and model
-        const { header } = await createVault(PASSWORD);
-        await h.api("profile", "alice", "vaultCreate", header);
-        servePageFiles(
-          (await h.connect(RT, "storage")) as never,
-          async () => {
-            throw new Error("no storages here");
-          },
-          vaultAgent(async () => PASSWORD),
-        );
-        await run("system.agents/set-key", { key: "stand-in" });
-        for (const [key, value] of Object.entries({
-          provider: "openai",
-          endpoint: model.base,
-          model: "stand-in",
-        }))
-          await run("system.workbench/set-setting", {
-            key: `system.agents/${key}`,
-            value,
-            scope: "user",
-          });
+        await chooseModel(h, model.base);
         await run("org.statewalker.build/new-project", {
           uri: "resource://notes",
           name: "errands",

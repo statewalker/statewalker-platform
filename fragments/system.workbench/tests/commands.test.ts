@@ -103,7 +103,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
     {
       source: "system.workbench",
       command: "system.workbench/move-application",
-      title: "Move to…",
+      title: "Move This Application…",
       access: "write",
       menu: "file",
       group: "settings",

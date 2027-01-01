@@ -150,9 +150,14 @@ test("while the first build runs, the panel says so where the page will be", () 
     building: true,
     page,
   });
-  render(<PreviewPanel {...props} />);
+  const shown = render(<PreviewPanel {...props} />);
   expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
   expect(screen.queryByText("Not built.")).toBeNull();
+  shown.unmount();
+  // it has written a part of the page
+  const half = clientWith("preview-cora", { ...model("pv-3"), built: true, building: true });
+  render(<PreviewPanel {...half.props} />);
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
 });
 
 test("the panel reads the project worked in, unless it stays on one", () => {
@@ -249,6 +254,29 @@ test("a new build loads the page again where it is; new styles alone are taken i
   await move({ version: 5 });
   expect(frame()).not.toBe(first);
   expect(frame().src).toBe(`${origin}/about?x=1`);
+});
+
+test("while a build runs, the page of the last one stays, and what is written is not shown half", async () => {
+  const { frame, asked, tell, move } = await previewed("half", { ended: true });
+  const shown = frame();
+  await tell({ kind: "start", path: "/" });
+  asked.mockClear();
+  await move({ building: true });
+  await move({ version: 3 });
+  await move({ version: 4, built: false });
+  expect(frame()).toBe(shown);
+  expect(asked).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.rebuilding"]);
+  await move({ version: 5, built: true, building: false });
+  expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "reload" } }, expect.anything()]]);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("files written before the view hears of a first build are no page of a last one", async () => {
+  const { move } = await previewed("early-files", { ended: false });
+  await move({ version: 3, building: true });
+  expect(document.querySelector("iframe")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
 });
 
 test("a page that starts as soon as its frame is there is heard", async () => {

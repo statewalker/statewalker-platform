@@ -47,7 +47,7 @@ import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
 import { ClosedView, Embed, Slot } from "./view-slot.js";
 import { instanceState } from "./view-states.js";
-import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
+import { Toolbar, useModel, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
 
 /** The value at `path` ("/text") of a surface's data model. */
@@ -171,7 +171,10 @@ function domComponent(
       ),
     );
     const key = JSON.stringify(values);
-    const reading = useLevel(p.client) === "read";
+    const level = useLevel(p.client);
+    // nobody types in a file of a place that is only read (its view says so)
+    const locked = useModel(p.client, p.surfaceId).locked === true;
+    const reading = level === "read" || locked;
     /** Whom the instance shown now was made for. */
     const madeFor = useRef(reading);
     /** The slots it draws in elements of its own (`InstanceContext.embed`). */

@@ -62,6 +62,26 @@ async function isThere(ctx: Ctx, uri: string): Promise<boolean> {
   return mount.require(ProjectFiles).files.exists(`/${path}`);
 }
 
+/** `templates` in the caller's language. */
+const translated = async (ctx: Ctx, templates: ReturnType<typeof templatesOf>) => {
+  const l10n = ctx.workspace.require(L10n);
+  return Promise.all(
+    templates.map(async ({ id, source, title, description }) => {
+      const its = await l10n.translator(source);
+      const key = ["template", ...id.slice(source.length).split("/").filter(Boolean)].join(".");
+      return {
+        id,
+        title: its(`${key}.title`, title),
+        description: its(`${key}.description`, description),
+      };
+    }),
+  );
+};
+
+export const listTemplates = async (ctx: Ctx) => ({
+  templates: await translated(ctx, templatesOf(ctx.workspace)),
+});
+
 type Choice = { name: string; template?: string };
 
 /** The name and the template (unless it is `given`) that the person chooses; undefined when they
@@ -73,19 +93,11 @@ async function ask(
   given?: string,
 ): Promise<Choice | undefined> {
   const text = (key: keyof typeof NEW_PROJECT) => ctx.t(key, NEW_PROJECT[key]);
-  const l10n = ctx.workspace.require(L10n);
-  const options = await Promise.all(
-    templates.map(async ({ id, source, title, description }) => {
-      const its = await l10n.translator(source);
-      const key = ["template", ...id.slice(source.length).split("/").filter(Boolean)].join(".");
-      const name = its(`${key}.title`, title);
-      return {
-        value: id,
-        name,
-        label: `${name}: ${its(`${key}.description`, description)}`,
-      };
-    }),
-  );
+  const options = (await translated(ctx, templates)).map(({ id, title: name, description }) => ({
+    value: id,
+    name,
+    label: `${name}: ${description}`,
+  }));
   // a name that is free
   let name = "project";
   for (let n = 2; await isThere(ctx, childUri(parent, name)); n++) name = `project-${n}`;

@@ -109,6 +109,9 @@ const listReferences = (places: ServerPlace[]) =>
       })),
   });
 
+/** The files whose change may change what is wrong in another. */
+const SOURCES = /\.([cm]?[jt]sx?|json)$/;
+
 /** A file's path in its mount. */
 const pathOf = (uri: string) => decodeURIComponent(uri.replace(/^\w+:\/\/[^/]*\//, ""));
 
@@ -126,10 +129,15 @@ export function activate(renderer: ClientRenderer): void {
       const run: Run = (command, args) => context.run(command, args);
       const { open = (uri: string) => run(OpenResource.id, { uri }) } = context;
       const language = languageOf(uri);
+      const transport = typeScriptServer(run);
+      // what is wrong here may be mended, or made, in another file
+      const unwatch = context.watch?.(`${/^\w+:\/\/[^/]*/.exec(uri)?.[0]}/`, (changed) => {
+        if (changed !== uri && SOURCES.test(changed)) transport.recheck(uri);
+      });
       const server = languageServer({
         uri,
         languageId: language.id,
-        transport: typeScriptServer(run),
+        transport,
         // a file that does not open stays where it is
         open: (at, place) => void Promise.resolve(open(at, place)).catch(() => undefined),
         references: listReferences,
@@ -184,6 +192,7 @@ export function activate(renderer: ClientRenderer): void {
           base = props.base;
         },
         dispose: () => {
+          unwatch?.();
           draft.flush();
           draft.dispose();
           editor.dispose();

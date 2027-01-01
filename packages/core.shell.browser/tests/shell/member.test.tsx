@@ -7,7 +7,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { onMayWrite } from "../../src/shell/member.js";
-import { pickOn, Workbench } from "../../src/shell/workbench.js";
+import { OnlyReadNote, pickOn, Workbench } from "../../src/shell/workbench.js";
 
 const OWN = "workbench-dialogs-cleo";
 const menus = {
@@ -125,6 +125,22 @@ it("starts again once somebody who only read may write, and at no other change",
   to("read");
   to("admin");
   expect(again).toHaveBeenCalledTimes(1);
+});
+
+it("over a file nobody can change, the page says so, also to one who may write", () => {
+  const files: Record<string, object> = {
+    old: { text: "a", locked: true },
+    mine: { text: "a", locked: false },
+  };
+  const client = {
+    surfaceIds: () => [OWN, ...Object.keys(files)],
+    model: (id: string) => files[id] ?? { level: "write" },
+    onChange: () => () => undefined,
+  } as unknown as ClientStub;
+  render(<OnlyReadNote client={client} surfaceId="mine" />);
+  expect(screen.queryByRole("note")).toBeNull();
+  render(<OnlyReadNote client={client} surfaceId="old" />);
+  expect(screen.getByRole("note").textContent).toMatch(/^Read-only/);
 });
 
 it("a key right after a click waits until the runtime took what was picked", async () => {

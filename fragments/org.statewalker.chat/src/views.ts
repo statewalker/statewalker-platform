@@ -13,10 +13,7 @@ import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
   Drafts,
   Suggested,
-  streamKey,
   TranscriptChanged,
-  TurnStreams,
-  throttled,
   type WaitingCall,
   WaitingCalls,
   WaitingChanged,
@@ -49,8 +46,6 @@ import {
   type ReviewGroup,
   SESSION_TYPE,
   SESSIONS_TYPE,
-  SendMessage,
-  type Unsent,
 } from "./api.js";
 import {
   adopt,
@@ -59,14 +54,10 @@ import {
   isNew,
   questionsAbout,
   shownSteps,
-  takeStopped,
   whose,
 } from "./commands.js";
+import { failure, turnIn, unsentOf } from "./turns.js";
 
-const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** The messages of a session's view that got no answer, oldest first. */
-const unsentOf = (data: Record<string, unknown>) => (data.unsent ?? []) as Unsent[];
 /** Drops the one with this id, never another one in its place; whether it was there. */
 const forget = (data: Record<string, unknown>, id: unknown): boolean => {
   const all = unsentOf(data);
@@ -485,37 +476,7 @@ export const views = () => [
         // a message sent again leaves those not answered; one gone from there was sent again or
         // removed already, from another tab
         if (input.retry !== undefined && !forget(object.data, input.retry)) return;
-        object.data.stopped = false;
-        takeStopped(ctx, id);
-        const stream = streamKey();
-        const shown = throttled(flush);
-        const stop = ctx.workspace.registry.has(TurnStreams.id)
-          ? ctx.get(TurnStreams).listen(stream, whose(ctx), (events) => {
-              object.data.current = events;
-              shown.push();
-            })
-          : () => {};
-        object.data.busy = true;
-        await flush();
-        try {
-          await ctx.runtime.run(SendMessage, { id, text: said, stream, ...(mode ? { mode } : {}) });
-          object.data.status = "";
-          object.data.stopped = takeStopped(ctx, id);
-        } catch (e) {
-          object.data.status = failure(e);
-          // kept, to send again or remove: its text is nowhere else
-          if (said.trim())
-            object.data.unsent = [
-              ...unsentOf(object.data),
-              { id: stream, text: said, ...(mode ? { mode } : {}) },
-            ];
-        } finally {
-          stop();
-          shown.stop();
-          // the turn is in `events` now (the reload after the action), written once
-          object.data.current = null;
-          object.data.busy = false;
-        }
+        await turnIn(ctx, { id, text: said, ...(mode ? { mode } : {}) }, object.data, flush);
       },
       /** The settings, where the owner chooses the model. */
       async choose({ ctx }) {

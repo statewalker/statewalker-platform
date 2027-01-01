@@ -440,6 +440,19 @@ it("searches the project worked in alone, or everywhere again", () => {
   });
 });
 
+it("says that one folder alone was searched when nothing is found, and searches everywhere", () => {
+  const texts = { ...labels, noneUnder: "Only {folder} was searched.", everywhere: "Everywhere" };
+  const model = { labels: texts, query: "plan", under: "/notes/web", results: [] };
+  const { props, run } = clientWith(model);
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("Only /notes/web was searched.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Everywhere" }));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { query: "plan", under: "" },
+  });
+});
+
 it("marks the words searched, and says what to try when nothing is found", () => {
   const hit = {
     project: "resource://notes",
