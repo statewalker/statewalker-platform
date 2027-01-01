@@ -7,9 +7,19 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Board, Live } from "../client/board.js";
 import { Canvas } from "../client/canvas.js";
 import type { Step } from "../src/api.js";
-import { dropped, type Made, madeBy, type Press, press, reachOf, selectedOf } from "../src/hand.js";
+import {
+  dropped,
+  type Made,
+  madeBy,
+  type Press,
+  press,
+  reachOf,
+  rubbed,
+  selectedOf,
+} from "../src/hand.js";
 import { runStep } from "../src/model/edits.js";
 import type { Keys } from "../src/model/gestures.js";
+import { type Ink, wayOf } from "../src/model/ink.js";
 import { boundsOf } from "../src/model/kinds.js";
 import type { Point } from "../src/model/matrix.js";
 import { Scene } from "../src/model/scene.js";
@@ -72,7 +82,16 @@ function open({ reading = false, slow = 0 } = {}) {
   Object.assign(answers, {
     make(what: Made) {
       const step = madeBy(scene, { ...what, ids: [] }) as Step;
-      hand.ids = runStep(scene, step);
+      const ids = runStep(scene, step);
+      if (what.kind !== "ink") hand.ids = ids;
+      hand.rev = ++rev;
+    },
+    rub({ n, way, by, over }: { n: number; way: Point[]; by: number; over?: true }) {
+      const had = hand.rubbed?.n === n ? hand.rubbed.ids : [];
+      const ids = [...new Set([...had, ...rubbed(scene, deal(scene), way, by)])];
+      hand.rubbed = over ? null : { n, ids };
+      if (!over || !ids.length) return;
+      runStep(scene, { do: "remove", ids });
       hand.rev = ++rev;
     },
     edit({ steps }: { steps: Step[] }) {
@@ -101,6 +120,7 @@ function open({ reading = false, slow = 0 } = {}) {
         }),
       }),
     without: vi.fn(),
+    shown: async () => {},
     settle: async (rev) => void settled.push(rev),
     resize: vi.fn(),
     dispose: vi.fn(),
@@ -116,6 +136,7 @@ function open({ reading = false, slow = 0 } = {}) {
       if (slow) await new Promise((r) => setTimeout(r, slow));
       answers[action]?.(context as never);
       look();
+      canvas.update();
       return true;
     },
     read: async () => [],
@@ -142,7 +163,13 @@ function open({ reading = false, slow = 0 } = {}) {
     } = more as Partial<PointerEvent> & {
       handle?: string;
     };
-    Object.assign(event, { pointerId, pointerType });
+    const { pressure = 0, all } = more as { pressure?: number; all?: readonly Point[] };
+    Object.assign(event, { pointerId, pointerType, pressure });
+    // a pen tells of more places than there are events
+    if (all)
+      Object.assign(event, {
+        getCoalescedEvents: () => all.map((p) => ({ ...on(p.x, p.y), pointerType, pressure })),
+      });
     (handle ? svg.querySelector(`[data-handle=${handle}]`) : svg)?.dispatchEvent(event);
   };
   return { scene, hand, canvas, svg, asked, drawn, settled, went, point, rest };
@@ -456,4 +483,115 @@ test("by the keys: a cross, Enter, and Enter again; the points of a path one aft
   canvas.remove();
   await rest();
   expect(scene.nodes.size).toBe(3);
+});
+
+test("a pen writes without waiting, and is seen until the tiles have it", async () => {
+  const { canvas, scene, point, rest, drawn, settled, asked, hand } = open({ slow: 80 });
+  canvas.take("ink");
+  const pen = { pointerType: "pen", pressure: 0.8 };
+  point("pointerdown", 0, 100, pen);
+  point("pointermove", 20, 110, {
+    ...pen,
+    all: [
+      { x: 10, y: 102 },
+      { x: 20, y: 110 },
+    ],
+  });
+  await rest(20);
+  // the server knows nothing of it yet
+  expect(asked).toEqual([]);
+  expect(drawn.at(-1)).toMatchObject({ live: [{ slot: 0 }], instead: false });
+  point("pointerup", 20, 110, pen);
+  // the next one is written before the first is answered
+  point("pointerdown", 50, 100, pen);
+  point("pointermove", 70, 100, pen);
+  point("pointerup", 70, 100, pen);
+  await rest(40);
+  expect(drawn.at(-1)?.live).toHaveLength(2);
+  await rest(250);
+  expect(asked.map(([action]) => action)).toEqual(["make", "make"]);
+  expect(settled).toEqual([undefined]);
+  const [one, two] = [...scene.nodes.values()].filter((n) => n.kind === "ink");
+  expect(one).toMatchObject({ style: { stroke: "#1f2933" }, m: [1, 0, 0, 1, 0, 100] });
+  expect(wayOf(one?.props as Ink)).toEqual([
+    { x: 0, y: 0, p: 0.8 },
+    { x: 10, y: 2, p: 0.8 },
+    { x: 20, y: 10, p: 0.8 },
+  ]);
+  expect(two?.m.slice(4)).toEqual([50, 100]);
+  // it goes on writing, and nothing is selected
+  expect([canvas.tool, hand.ids]).toEqual(["ink", []]);
+});
+
+test("the hand that holds a pen does nothing, and a finger moves the view then", async () => {
+  const { canvas, scene, point, rest } = open();
+  const inks = () => [...scene.nodes.values()].filter((n) => n.kind === "ink");
+  canvas.take("marker");
+  const pen = { pointerType: "pen", pressure: 0.5 };
+  const palm = { pointerType: "touch", pointerId: 2 };
+  point("pointerdown", 0, 100, pen);
+  point("pointerdown", 200, 200, palm);
+  point("pointermove", 210, 200, palm);
+  point("pointermove", 30, 100, pen);
+  point("pointerup", 30, 100, pen);
+  point("pointerup", 210, 200, palm);
+  await rest();
+  expect(inks()).toHaveLength(1);
+  expect(inks()[0]).toMatchObject({ style: { opacity: 0.45 }, props: { even: true, size: 18 } });
+  expect(inks()[0]?.props.force).toBeUndefined();
+  expect(canvas.camera.x).toBe(0);
+  point("pointerdown", 0, 0, palm);
+  point("pointermove", 40, 0, palm);
+  point("pointerup", 40, 0, palm);
+  await rest();
+  expect(canvas.camera.x).toBe(-40);
+  expect(inks()).toHaveLength(1);
+});
+
+test("the eraser takes the strokes it comes over, as one change, and no shape", async () => {
+  const { canvas, scene, point, rest, asked } = open();
+  canvas.take("ink");
+  for (const x of [0, 40, 250]) {
+    point("pointerdown", x, 30);
+    point("pointermove", x + 5, 60);
+    point("pointerup", x + 5, 60);
+    await rest();
+  }
+  canvas.take("eraser");
+  point("pointerdown", -20, 45);
+  await rest();
+  point("pointermove", 30, 45);
+  point("pointermove", 90, 45);
+  await rest();
+  expect(scene.nodes.size).toBe(5);
+  expect(canvas.options.board.without).toHaveBeenLastCalledWith(
+    expect.any(String),
+    expect.any(String),
+  );
+  point("pointerup", 90, 45);
+  await rest();
+  expect([...scene.nodes.values()].map((n) => n.kind)).toEqual(["rectangle", "rectangle", "ink"]);
+  expect(canvas.options.board.without).toHaveBeenLastCalledWith();
+  // what is given up stays
+  point("pointerdown", 250, 45);
+  await rest();
+  point("pointercancel", 250, 45);
+  await rest();
+  expect(scene.nodes.size).toBe(3);
+  expect(asked.filter(([a, c]) => a === "rub" && c.over)).toHaveLength(1);
+});
+
+test("the keys write too, with a cross", async () => {
+  const { canvas, scene, svg, rest } = open();
+  canvas.take("ink");
+  const key = (key: string) =>
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  for (const k of ["Enter", "ArrowRight", "ArrowDown", "Enter"]) key(k);
+  await rest();
+  const ink = [...scene.nodes.values()].find((n) => n.kind === "ink");
+  expect(wayOf(ink?.props as Ink)).toEqual([
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 10 },
+  ]);
 });

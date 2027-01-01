@@ -7,10 +7,12 @@ import {
   ArrowProps,
   EllipseProps,
   HolderProps,
+  InkProps,
   PathProps,
   RectangleProps,
   TextProps,
 } from "../api.js";
+import { type Ink, inkPath } from "./ink.js";
 import { linesOf, type Weight, weightOf, widthOf } from "./letters.js";
 import {
   at,
@@ -54,6 +56,8 @@ export interface Kind {
   fit?(node: Node, to: Box): Partial<Node>;
   /** The line alone is drawn. */
   open?: boolean;
+  /** Its outline is filled, with the colour of its line, where it goes around at all. */
+  ink?: boolean;
   /** Its outline is one that never crosses itself. */
   simple?: boolean;
   /** The objects it follows, by what of its `props` names them. */
@@ -82,6 +86,17 @@ function textOf({ props }: Node): Lines {
     const width = w ?? Math.max(size / 2, ...lines.map((line) => widthOf(line, size, weight)));
     its = { lines, size, weight, height: size * lead, align, width };
     broken.set(props, its);
+  }
+  return its;
+}
+
+/** The outline of ink is worked out once too. */
+const inked = new WeakMap<object, Op[]>();
+function inkOps({ props }: Node): Op[] {
+  let its = inked.get(props);
+  if (!its) {
+    its = inkPath(props as Ink);
+    inked.set(props, its);
   }
   return its;
 }
@@ -180,6 +195,12 @@ export const KINDS: Readonly<Record<string, Kind>> = {
       props: { ...n.props, w: Math.max(1, b.w) },
     }),
   },
+  ink: {
+    title: "Ink",
+    props: InkProps,
+    ink: true,
+    draw: (n) => ({ ops: inkOps(n) }),
+  },
   arrow: {
     title: "Arrow",
     props: ArrowProps,
@@ -206,6 +227,9 @@ export const KINDS: Readonly<Record<string, Kind>> = {
 const UNKNOWN: Kind = { title: "Object", props: HolderProps, draw: nothing };
 export const kindOf = (node: Node): Kind =>
   Object.hasOwn(KINDS, node.kind) ? (KINDS[node.kind] as Kind) : UNKNOWN;
+
+/** Whether others are drawn to it and hold on to it: not to a line, nor to what was written. */
+export const isShape = (node: Node): boolean => !kindOf(node).follows && !kindOf(node).ink;
 
 /** The box of a node in its own coordinates; of a group, all that is in it. */
 export function ownBox(n: Node, scene: Scene): Box | undefined {

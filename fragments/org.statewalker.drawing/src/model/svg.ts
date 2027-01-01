@@ -16,6 +16,9 @@ const escaped = (text: string) =>
     // biome-ignore lint/suspicious/noControlCharactersInRegex: those are what it is about
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
 
+/** Of another place nothing is loaded. */
+const paint = (colour: string) => (/url\s*\(/i.test(colour) ? "none" : colour);
+
 const pathOf = (ops: readonly Op[]) =>
   ops.map(([name, ...numbers]) => name + (numbers as number[]).map(n).join(" ")).join("");
 type Values = Record<string, string | number | undefined>;
@@ -61,7 +64,8 @@ function wordsOf({ lines, size, weight, height, align, width }: Lines, more: Val
 function drawn(scene: Scene, node: Node, boxes: Box[]): string {
   if (node.hidden) return "";
   const kind = kindOf(node);
-  const { fill, stroke, width = 1, opacity, dash } = node.style ?? {};
+  const { width = 1, opacity, dash, ...style } = node.style ?? {};
+  const [fill, stroke] = [style.fill, style.stroke].map((c) => c && paint(c));
   const own = {
     transform: placed(node.m),
     opacity: opacity === undefined || opacity === 1 ? undefined : opacity,
@@ -77,10 +81,10 @@ function drawn(scene: Scene, node: Node, boxes: Box[]): string {
   const text = kind.text?.(node);
   if (text) return wordsOf(text, { ...own, fill: fill ?? BLACK });
   const { ops, head } = kind.draw(node, scene);
-  const line = stroke && stroke !== "none" && width > 0;
+  const line = !kind.ink && stroke && stroke !== "none" && width > 0;
   const looks = {
-    fill: (!kind.open && fill) || "none",
-    "fill-rule": kind.simple || kind.open ? undefined : "evenodd",
+    fill: kind.ink ? (stroke ?? BLACK) : (!kind.open && fill) || "none",
+    "fill-rule": kind.simple || kind.open || kind.ink ? undefined : "evenodd",
     ...(line && {
       stroke,
       "stroke-width": width,

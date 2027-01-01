@@ -15,7 +15,7 @@ import {
   type ServerOf,
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
-import { DrawingChanged, type NotMade, type Query, type Step, TILES } from "./api.js";
+import { DrawingChanged, type NotMade, PICTURES, type Query, type Step, TILES } from "./api.js";
 import type { Drop, Lifted, Made, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
@@ -107,16 +107,27 @@ const methods = {
     ctx.state.map("files").delete(key);
     await ctx.instances.delete(key);
   },
-  /** `tiles/<key>/<z>/<x>/<y>` and `lifted/<key>/<name>`. What may not be read is not told from what is not there. */
+  /** `tiles/<key>/<z>/<x>/<y>`, `pictures/<key>` and `lifted/<key>/<name>`. What may not be read is not told from what is not there. */
   async fetch(ctx, { method, path }: ForwardedRequest): Promise<ForwardedResponse> {
     const [what, key = "", ...rest] = path.split("/");
-    if (ctx.key !== undefined || rest.length !== { [TILES]: 3, [LIFTED]: 1 }[what as string])
-      return { status: 404 };
+    const parts: Record<string, number> = { [TILES]: 3, [LIFTED]: 1, [PICTURES]: 0 };
+    if (ctx.key !== undefined || rest.length !== parts[what ?? ""]) return { status: 404 };
     if (method !== "GET") return { status: 405 };
     const file = ctx.state.map("files").get(key);
     if (!file) return { status: 404 };
     if (((await ctx.access.check([file]))[file] ?? "hidden") === "hidden") return { status: 404 };
     const drawing = instancesOf<typeof server>(ctx).get(key);
+    if (what === PICTURES)
+      return {
+        headers: {
+          "content-type": "image/svg+xml",
+          "cache-control": "no-store",
+          // it loads nothing and runs nothing, opened by itself too
+          "content-security-policy": "default-src 'none'",
+          "x-content-type-options": "nosniff",
+        },
+        body: new TextEncoder().encode(await drawing.svg()),
+      };
     if (what === LIFTED) {
       const text = await drawing.lifted(rest[0] as string);
       if (text === undefined) return { status: 404 };
@@ -190,6 +201,7 @@ const methods = {
   },
   look: (ctx, ids: readonly string[], rev?: number) => storeOf(ctx).look(ids, rev),
   within: (ctx, box: Box, inGroup?: string) => storeOf(ctx).within(box, inGroup),
+  rubbed: (ctx, way: readonly Point[], by: number) => storeOf(ctx).rubbed(way, by),
   enter: (ctx, id: string, at: Point, zoom: number) => storeOf(ctx).enter(id, at, zoom),
   tile: (ctx, tile: Tile): Promise<Uint8Array> => storeOf(ctx).tile(tile),
 } satisfies ServerOf<object, typeof state>;

@@ -40,8 +40,9 @@ file](tests/screenshots/2-versions.png), [with a project under git](tests/screen
 [with a page made of queries](tests/screenshots/6-sql-page.png), [with a notebook that asks its
 project's tables](tests/screenshots/7-notebook.png), [with a page whose form added a
 row](tests/screenshots/8-sql-form.png), [with a part of a PDF marked to be blacked
-out](tests/screenshots/9-black-out.png) and [with the plan of the cabin as a
-drawing](tests/screenshots/10-drawing.png).
+out](tests/screenshots/9-black-out.png), [with the plan of the cabin as a
+drawing](tests/screenshots/10-drawing.png) and [with that plan worked in inside a
+note](tests/screenshots/11-drawing-in-a-note.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and

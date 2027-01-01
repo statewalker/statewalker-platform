@@ -67,8 +67,11 @@ export interface Board {
   show(shown: Shown): void;
   /** Draws `live` of `scene` itself; `instead`: their tiles don't meanwhile. */
   draw(live: readonly Live[], scene: Scene, instead: boolean): void;
-  /** The tiles don't draw this one until they are told of another or of none: it is being written. */
-  without(id?: string): void;
+  /** The tiles don't draw these until they are told of others or of none: one is being written, or
+   * they are rubbed out. */
+  without(...ids: string[]): void;
+  /** When the tiles show the change `rev`. */
+  shown(rev: number): Promise<void>;
   /** The tiles draw all again: at once, or when they show the change `rev`. */
   settle(rev?: number): Promise<void>;
   resize(): void;
@@ -84,7 +87,7 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
   let slots = 0;
   const lively = new Set<number>();
   const hidden = new Map<string, number>();
-  let absent: string | undefined;
+  let absent: readonly string[] = [];
   /** Counts what the page draws, so that what waits knows it is over. */
   let turn = 0;
   const waiting = new Set<() => void>();
@@ -136,6 +139,7 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
       show: () => {},
       draw: () => {},
       without: () => {},
+      shown: async () => {},
       settle: async () => {},
       resize: () => {},
       dispose: () => {},
@@ -263,16 +267,17 @@ export function boardOn(host: HTMLElement, first: Shown, failed: () => void): Bo
         for (const [id, slot] of out) hidden.set(id, slot);
       });
     },
-    without(id) {
+    without(...ids) {
       styled(() => {
         const was = absent;
-        absent = id;
+        absent = ids;
         for (let slot = 0; slot < slots; slot++) {
-          if (was !== undefined && !hidden.has(was)) hide(was, slot, false);
-          if (id !== undefined) hide(id, slot, true);
+          for (const id of was) if (!ids.includes(id) && !hidden.has(id)) hide(id, slot, false);
+          for (const id of ids) if (!was.includes(id)) hide(id, slot, true);
         }
       });
     },
+    shown: (rev) => until(() => shown.changed.rev >= rev && ready && plan.areTilesLoaded()),
     async settle(rev) {
       const mine = ++turn;
       if (rev !== undefined)

@@ -50,6 +50,7 @@ const filled = (n: Node) => painted(n.style?.fill) && !kindOf(n).open;
 /** The first and the last turn that a node is drawn in, without working out its outline. */
 export function turnsOf(n: Node, scene: Scene): [first: number, last: number] {
   if (kindOf(n).text) return [TURN.t, TURN.t];
+  if (kindOf(n).ink) return [TURN.f, TURN.f];
   const line = lined(n) ? TURN[straight(scene.world(n)) ? "l" : "g"] : 0;
   return [filled(n) || kindOf(n).open ? 0 : line, line];
 }
@@ -180,6 +181,10 @@ export function partsOf(n: Node, scene: Scene, k: number): Part[] {
       true,
     ) as Point[];
   const fine = 64 * Math.max(1, Math.min(32, k));
+  if (kind.ink) {
+    const areas = cleaned(rings.map(world), FillRule.NonZero, fine);
+    return [{ pass: "f", areas, paint: { c: style.stroke ?? BLACK, o } }];
+  }
   if (filled(n)) {
     const closed = rings.filter((r) => r.length > 2).map(world);
     const areas = kind.simple
@@ -224,7 +229,7 @@ export function drawnBox(n: Node, scene: Scene): Box | undefined {
   const box = boundsOf(n, scene, m);
   if (!box) return undefined;
   const kind = kindOf(n);
-  const line = lined(n) ? (n.style?.width ?? 1) / 2 : 0;
+  const line = lined(n) && !kind.ink ? (n.style?.width ?? 1) / 2 : 0;
   // letters reach over their own box a little; an arrow's head stands beside its line
   const more = kind.text ? 4 : kind.open ? 6 + line * 4 : 0;
   const by = (line + more) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) + 0.5;

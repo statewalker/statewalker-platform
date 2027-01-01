@@ -15,6 +15,7 @@ export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openFile } from "./page-tabs.js";
 export { closeOpposite, goOpposite, openOpposite, showOpposite } from "./panes.js";
 export { openPicker, type Picker, type PickerItem, type PickerList } from "./picker.js";
+export { PlacedDocument } from "./placed-document.js";
 export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
 export { showView } from "./show-view.js";

@@ -22,6 +22,13 @@ export const isConfig = (path: string) =>
 /** A notebook's page path: its own, with `.html`. */
 export const pagePath = (path: string) => path.replace(/\.(md|markdown|html?)$/i, ".html");
 
+/** Whether a file is one that the site shows as a picture. */
+export const isPictured = (path: string, pictured: readonly string[] = []) =>
+  pictured.some((ending) => path.toLowerCase().endsWith(ending.toLowerCase()));
+
+/** Where its picture is: beside it. */
+export const picturePath = (path: string) => `${path}.svg`;
+
 /** The path of the module that runs a page's cells: beside it. */
 export const scriptPath = (page: string) => `${page}.js`;
 

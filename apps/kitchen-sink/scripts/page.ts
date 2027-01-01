@@ -171,9 +171,9 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a page with a search and a form, which shows the row that it added");
 }
 
-/** The plan of the cabin: its walls, its rooms, and the stove that a click selects. */
-async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
-  const file = `${NOTES}/cabin/plan.drawing`;
+/** The plan of the cabin: its walls, its rooms and its stove. */
+const PLAN = `${NOTES}/cabin/plan.drawing`;
+async function planned(run: ReturnType<typeof runIn>): Promise<void> {
   const ink = "#1f2933";
   const room = (id: string, x: number, y: number, w: number, h: number, fill: string) => ({
     do: "create",
@@ -193,7 +193,7 @@ async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void
     props: { text, size, w },
   });
   await run("org.statewalker.drawing/new", {
-    file,
+    file: PLAN,
     steps: [
       room("living", 0, 0, 480, 380, "#fff3df"),
       room("bedroom", 480, 0, 300, 220, "#e3eefc"),
@@ -215,7 +215,12 @@ async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void
       },
     ],
   });
-  await run("system.files/open", { uri: file });
+}
+
+/** The plan in its editor, the stove selected by a click. */
+async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  await planned(run);
+  await run("system.files/open", { uri: PLAN });
   const drawing = page.getByRole("application");
   await drawing.waitFor();
   await page.waitForTimeout(2500); // its tiles, and the fade of its words
@@ -228,6 +233,35 @@ async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void
     at.y + at.height / 2 + (102 - 190) * zoom,
   );
   await page.locator("[data-selected]").waitFor();
+}
+
+/** The plan in a note, a ring written around its stove with the pen. */
+async function planInNote(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  await planned(run);
+  const uri = `${NOTES}/cabin/stove.md`;
+  const text =
+    "# Where the stove goes\n\nNear the wall to the bedroom, which it warms too:\n\n" +
+    "![The plan of the cabin](plan.drawing)\n\nThe chimney goes straight up from there.\n";
+  await run("system.files/write", { uri, text });
+  await run("system.files/open", { uri });
+  await page.locator("[data-drawing] svg").waitFor();
+  await page.locator("[data-drawing]").click();
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  const zoom = Math.min((at.width - 80) / 786, (at.height - 80) / 386, 1);
+  await page.keyboard.press("n");
+  const ring = (turn: number) =>
+    page.mouse.move(
+      at.x + at.width / 2 + (392 - 390 + 76 * Math.cos(turn)) * zoom,
+      at.y + at.height / 2 + (102 - 190 + 66 * Math.sin(turn)) * zoom,
+    );
+  await ring(0);
+  await page.mouse.down();
+  for (let turn = 0.2; turn < 6.7; turn += 0.2) await ring(turn);
+  await page.mouse.up();
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -287,6 +321,8 @@ export const SHOTS: PageShot[] = [
   shot("9-black-out", blackOut),
   // the plan of the cabin as a drawing, its stove selected
   shot("10-drawing", drawPlan),
+  // the same plan worked in inside a note
+  shot("11-drawing-in-a-note", planInNote),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

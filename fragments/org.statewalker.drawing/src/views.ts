@@ -11,6 +11,7 @@ import {
   fail,
   isFailed,
   provide,
+  type Rendition,
   type View,
   Views,
   viewType,
@@ -21,10 +22,12 @@ import {
   Editor,
   editorHead,
   editorRef,
+  fileRef,
+  Inline,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import { connectionViewId, type ViewRef } from "@statewalker/core.sdk/views";
-import { OpenResource, ProjectFiles } from "@statewalker/system.files/api";
+import { OpenResource, Picture, ProjectFiles } from "@statewalker/system.files/api";
 import {
   DrawingChanged,
   Drawings,
@@ -37,6 +40,7 @@ import {
   type Step,
   UndoDrawing,
   VECTOR_MAP,
+  VECTOR_NOTE,
 } from "./api.js";
 import { Hands } from "./drawings.js";
 import type { Lifted, Look, Made, Press } from "./hand.js";
@@ -46,8 +50,12 @@ import type { Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
 import { DEEPEST } from "./model/tiles.js";
 
-const Drawing = declare(ID).adapter<View<ViewRef>>("editor");
+const { adapter } = declare(ID);
+const Drawing = adapter<View<ViewRef>>("editor");
+const InNote = adapter<View<ViewRef>>("note");
+const AsPicture = adapter<View<Rendition & { body: string }>>("picture");
 export const EDITOR = Drawing.id;
+export const NOTE = InNote.id;
 export const HAND = `${EDITOR}-hand`;
 
 /** Where a page looks: the middle of what it sees, and pixels in a unit. */
@@ -69,6 +77,8 @@ export interface EditorModel {
   /** Where the tiles are: `fragment://<fragment>/<path>` is asked from the fragment's routes as the
    * page's member, and any other address as it is. */
   tiles?: { url: string; deepest: number };
+  /** And where its picture is. */
+  picture?: string;
   /** The layers of one slot, and how many slots there are. */
   layers: readonly SlotLayer[];
   slots: number;
@@ -88,6 +98,8 @@ export interface HandModel {
   rev?: number;
   /** What the page moves now, until it is dropped. */
   lifted?: (Lifted & { n: number }) | null;
+  /** The ink that the eraser came over, until it is lifted. */
+  rubbed?: { n: number; ids: string[] } | null;
   /** The last drop: `rev` shows it, when it changed anything. */
   dropped?: { n: number; rev?: number };
 }
@@ -108,18 +120,11 @@ const problemOf = async (ctx: Ctx, answer: unknown): Promise<string> => {
   return ctx.t(`error.${code}`, english, data as Record<string, unknown>);
 };
 
-export const views = () => [
-  provide(Drawing, {
-    level: "resource",
-    extensions: [EXTENSION],
-    title: "Drawing",
-    view: Editor,
-    priority: 5,
-    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
-  }),
-
+/** A drawing as a page shows it: in a tab of its own (`EDITOR`), or in a note (`NOTE`), where its
+ * picture stands until somebody works in it. */
+const shownBy = (type: string, component: string) =>
   viewType({
-    type: EDITOR,
+    type,
     icon: "shapes",
     data: [
       "title",
@@ -128,6 +133,7 @@ export const views = () => [
       "locked",
       "problem",
       "tiles",
+      "picture",
       "layers",
       "slots",
       "box",
@@ -156,21 +162,27 @@ export const views = () => [
         changed: { rev: 0, recent: [] },
       };
       if (!isFailed(opened)) {
-        const { tiles, slots, box, rev, recent } = opened as Exclude<typeof opened, NotOpened>;
+        const { tiles, picture, slots, box, rev, recent } = opened as Exclude<
+          typeof opened,
+          NotOpened
+        >;
         Object.assign(model, {
           tiles: { url: `fragment://${ID}/${tiles}/{z}/{x}/{y}`, deepest: DEEPEST },
+          picture: `fragment://${ID}/${picture}`,
           // never fewer than a page has: it would take layers away and add them again
           slots: Math.max(slots, object.data.slots ?? 1),
           box,
           changed: { rev, recent },
         });
       }
-      Object.assign(object.data, { tiles: null, box: null }, model);
+      Object.assign(object.data, { tiles: null, picture: null, box: null }, model);
     },
     components: () => [
-      column("root", ["head", "map"]),
-      ...editorHead(bind("/title")),
-      { id: "map", component: VECTOR_MAP },
+      // in a note, its text says what it is
+      ...(type === EDITOR
+        ? [column("root", ["head", "map"]), ...editorHead(bind("/title"))]
+        : [column("root", ["map"])]),
+      { id: "map", component },
     ],
     actions: {
       /** A page begins to work here: it gets a surface of its own. */
@@ -184,12 +196,49 @@ export const views = () => [
         await all.update(id, { camera: cameraOf(input.camera) });
       },
     },
+  });
+
+export const views = () => [
+  provide(Drawing, {
+    level: "resource",
+    extensions: [EXTENSION],
+    title: "Drawing",
+    view: Editor,
+    priority: 5,
+    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),
+
+  provide(InNote, {
+    level: "resource",
+    extensions: [EXTENSION],
+    view: Inline,
+    create: (resource) => ({ open: async () => fileRef(NOTE, resource.uri) }),
+  }),
+  provide(AsPicture, {
+    level: "resource",
+    extensions: [EXTENSION],
+    view: Picture,
+    create: (resource) => ({
+      async open() {
+        const body = made(
+          await resource.workspace.requireFor(Drawings, undefined).svg(resource.uri),
+        );
+        // on its paper: where it is shown may be dark
+        return {
+          mime: "image/svg+xml",
+          body: body.replace("<svg", '<svg style="background:#fff"'),
+        };
+      },
+    }),
+  }),
+
+  shownBy(EDITOR, VECTOR_MAP),
+  shownBy(NOTE, VECTOR_NOTE),
 
   viewType({
     type: HAND,
     continuous: ["camera"],
-    data: ["ids", "inGroup", "selected", "list", "rev", "lifted", "dropped"],
+    data: ["ids", "inGroup", "selected", "list", "rev", "lifted", "dropped", "rubbed"],
     on: [changeWhen(DrawingChanged, ({ file }, { uri }) => file === uri)],
     async load({ data, params }, ctx) {
       const look = await ctx.get(Hands).look(params.uri, data.ids ?? [], data.rev);
@@ -250,7 +299,25 @@ export const views = () => [
           ...(data.inGroup && { inGroup: data.inGroup }),
         };
         const { ids } = made(await ctx.get(Hands).make(params.uri, what));
-        data.ids = ids.flat();
+        // who writes goes on writing
+        if (kind !== "ink") data.ids = ids.flat();
+      },
+      /** The eraser comes over a part of its way; `over`: it is lifted, and takes the ink away. */
+      async rub({ object, input, ctx }) {
+        const { data, params } = object;
+        const { n, way, by, over } = input as { n: number; way: Point[]; by: number; over?: true };
+        const had = data.rubbed?.n === n ? data.rubbed.ids : [];
+        const { ids } = made(await ctx.get(Hands).rubbed(params.uri, way, by));
+        const all = [...new Set([...had, ...ids])];
+        data.rubbed = over ? null : { n, ids: all };
+        if (!over || !all.length) return;
+        // somebody else may have taken one away meanwhile
+        const { selected } = made(await ctx.get(Hands).look(params.uri, all));
+        if (selected.ids.length)
+          await ctx.command(EditDrawing)({
+            file: params.uri,
+            steps: [{ do: "remove", ids: selected.ids }],
+          });
       },
       /** The drawing as a picture beside it, which is opened. */
       async saveSvg({ object, ctx }) {

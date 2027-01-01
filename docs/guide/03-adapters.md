@@ -434,7 +434,8 @@ The steps of the diagram:
    runtime's boundary. With `cache: true` core.sdk keeps one result per (provider, view, params,
    resource version, registry revision).
 
-Well-known view names are bare (`text`, `html`, `thumb`, `meta`, `ast`, `editor`); any other is
+Well-known view names are bare (`text`, `html`, `thumb`, `picture`, `meta`, `ast`,
+`editor`, `inline`); any other is
 `<fragment id>.<name>`, which `declare(ID).view(local)` builds. Views have no streams: byte streams
 stay below them, and rich in-process objects are adapters, not views. Editors pick views by `needs`
 (an editor that reads `text` is offered for every resource with a text view).

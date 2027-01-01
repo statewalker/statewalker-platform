@@ -5,7 +5,7 @@
 // the same steps, on the few objects it was handed, while the hand moves.
 
 import type { Step } from "../api.js";
-import { boundsOf, endsOf, kindOf, ownBox } from "./kinds.js";
+import { boundsOf, endsOf, isShape, kindOf, ownBox } from "./kinds.js";
 import {
   around,
   at,
@@ -99,7 +99,7 @@ function snapped(
   const others: Box[] = [];
   for (const node of find(seen)) {
     if (others.length >= OTHERS) break;
-    if (mine.has(node.id) || kindOf(node).follows || scene.is("locked", node)) continue;
+    if (mine.has(node.id) || !isShape(node) || scene.is("locked", node)) continue;
     const box = boundsOf(node, scene);
     if (box) others.push(box);
   }
@@ -161,7 +161,7 @@ function held(scene: Scene, find: Find, grab: Grab, p: Point, other: Point, not?
   )?.id;
 }
 /** Whether arrows hold on to it. */
-export const canHold = (scene: Scene, n: Node) => !kindOf(n).follows && !scene.is("locked", n);
+export const canHold = (scene: Scene, n: Node) => isShape(n) && !scene.is("locked", n);
 
 /** A node that is made at the top of `parent`, where `m` puts it in the drawing. */
 const madeIn = (scene: Scene, parent: string | null, m: Matrix) =>

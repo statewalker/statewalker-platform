@@ -14,6 +14,7 @@ import {
   SaveSvg,
   UndoDrawing,
   VECTOR_MAP,
+  VECTOR_NOTE,
 } from "./api.js";
 import { drawings, followMoves, Hands, hands } from "./drawings.js";
 import { drawingHelp } from "./help.js";
@@ -23,7 +24,7 @@ export default defineFragment({
   id: ID,
   title: "Drawings",
   requires: [L10n],
-  client: { source: "../client/client.tsx", components: [VECTOR_MAP] },
+  client: { source: "../client/client.tsx", components: [VECTOR_MAP, VECTOR_NOTE] },
   contributes: [
     adapter(Drawings, drawings),
     adapter(Hands, hands),

@@ -267,6 +267,10 @@ export const DocumentEditor = adapter<DocumentEditor>("document-editor");
  * and editors that work on text read it, not the bytes: a fragment that gives another kind of
  * file a text view makes it readable by all of them (statewalker-root#705). */
 export const Text = viewToken<Rendition & { body: string }>("text");
+/** resource+picture://… : a file drawn as a picture that any browser shows (`image/svg+xml`), for
+ * where the page's own viewer is not: a site built of notes shows such a file where a picture's
+ * address names it. Give it `extensions`: they say which files have one. */
+export const Picture = viewToken<Rendition & { body: string }>("picture");
 export const FileContent = adapter<FileContent>("content");
 
 // ---- the schemas the tokens share -----------------------------------------------------------

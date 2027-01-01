@@ -22,8 +22,12 @@ export const MAX_ROWS = 1000;
 export const ROWS = 200;
 /** What a drawing's tiles are asked under: `tiles/<key>/<z>/<x>/<y>`. */
 export const TILES = "tiles";
+/** And the whole drawing as an SVG picture: `pictures/<key>`. */
+export const PICTURES = "pictures";
 /** The component that draws them. */
 export const VECTOR_MAP = "VectorMap";
+/** The one that shows a drawing in a note: its picture, and the drawing itself once it is clicked. */
+export const VECTOR_NOTE = "VectorNote";
 
 // ---- what an object is -----------------------------------------------------------------------
 
@@ -75,6 +79,22 @@ export const ArrowProps = s.strict({
   from: End,
   to: End,
   bow: s.optional(s.number({ minimum: -2, maximum: 2, description: "How bent it is; 0.15" })),
+});
+export const InkProps = s.strict({
+  size: s.number({ minimum: 0.01, maximum: 10_000, description: "How thick it is" }),
+  points: s.string({
+    pattern: /^[A-Za-z0-9+/]+$/,
+    description:
+      "The way of the pen: how far right and down each point is from the one before, the first from 0, in parts of a unit, packed as the numbers of a source map (base64 VLQ)",
+  }),
+  parts: s.optional(s.number({ minimum: 0.001, maximum: 1_000_000, description: "Of a unit; 10" })),
+  force: s.optional(
+    s.string({
+      pattern: /^[A-Za-z0-9+/]*$/,
+      description: "How hard the pen pressed at each point, 0 to 100, packed likewise",
+    }),
+  ),
+  even: s.optional(s.boolean({ description: "As thick everywhere: a highlighter" })),
 });
 /** Of a group or a layer. */
 export const HolderProps = s.object({});
@@ -142,7 +162,7 @@ export const StepSchema = s.union([
       id: s.optional(Id),
       kind: s.string({
         description:
-          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w?, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; group {} and layer {}, which hold others",
+          "rectangle {w, h, r?}; ellipse {w, h}; text {text, w?, size?, weight?, align?, lead?}; path {pieces: [{points: [{x, y, in?, out?}], closed?}]}; arrow {from, to, bow?}, each end {node: <id of what it follows>} or {x, y}; ink {size, points, parts?, force?, even?}, what a pen wrote, in the color of its stroke; group {} and layer {}, which hold others",
       }),
       x: s.optional(s.number({ description: "Where its own corner goes; y grows downwards" })),
       y: s.optional(s.number()),
@@ -422,6 +442,8 @@ export type NotMade =
 export interface Opened {
   /** Where its tiles are, among the fragment's routes: `tiles/<key>`, then `/<z>/<x>/<y>`. */
   tiles: string;
+  /** And all of it as an SVG picture. */
+  picture: string;
   /** How many slots its layers are in: `f0`, `l0`, `g0`, `t0`, `f1`, … */
   slots: number;
   box?: Infer<typeof BoxSchema>;
@@ -449,6 +471,8 @@ export interface DrawingsApi {
   edit(file: string, steps: readonly Step[]): Promise<Edited | NotOpened | NotMade>;
   undo(file: string): Promise<TakenBack | NotOpened>;
   redo(file: string): Promise<TakenBack | NotOpened>;
+  /** The drawing as the text of an SVG picture. */
+  svg(file: string): Promise<string | NotOpened>;
   /** Writes its picture: to `to`, or beside it under a name that is free. */
   saveSvg(
     file: string,

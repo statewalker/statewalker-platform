@@ -1,5 +1,6 @@
 // What of a drawing is at a place, and what a hand takes there.
 
+import { type Ink, wayOf } from "./ink.js";
 import { boundsOf, kindOf, ownBox } from "./kinds.js";
 import { at, type Box, inverse, joined, type Matrix, type Point, SAME } from "./matrix.js";
 import { flat, inside } from "./outline.js";
@@ -31,6 +32,12 @@ export function isOn(n: Node, scene: Scene, p: Point, slack: number): boolean {
     return (
       !!box && own.x >= box.x && own.y >= box.y && own.x <= box.x + box.w && own.y <= box.y + box.h
     );
+  }
+  if (kind.ink) {
+    const way = wayOf(n.props as Ink);
+    // a dot has no way
+    const line = way.length === 1 ? [...way, ...way] : way;
+    return away([line], own) <= near + n.props.size / 2;
   }
   const rings = flat(kind.draw(n, scene).ops);
   const { fill, stroke, width = 1 } = n.style ?? {};

@@ -8,7 +8,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ID } from "../src/api.js";
 import { LABELS } from "../src/labels.js";
-import type { Node, Style } from "../src/model/scene.js";
+import type { Node } from "../src/model/scene.js";
 import type { Camera, EditorModel, HandModel } from "../src/views.js";
 import { type Board, boardOn, RIM } from "./board.js";
 import { Canvas } from "./canvas.js";
@@ -25,7 +25,11 @@ const handOf = (client: ComponentProps["client"], of: string) =>
 /** How long the view rests before it is where the person went, in ms. */
 const REST = 150;
 
-export default function VectorMap({ client, surfaceId }: ComponentProps) {
+export default function VectorMap({
+  client,
+  surfaceId,
+  inHand,
+}: ComponentProps & { inHand?: boolean }) {
   const shared = useModel(client, surfaceId) as EditorModel;
   const own = handOf(client, surfaceId);
   const hand = useModel(client, own ?? "") as HandModel;
@@ -73,9 +77,9 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
     const kept = state.get("camera");
     canvas.look(isCamera(kept) ? kept : canvas.fit(shared().box));
     const unkeep = state.keep("camera", () => canvas.camera);
-    const next = state.get("next");
-    if (next && typeof next === "object") canvas.next = next as Style;
-    const forget = state.keep("next", () => canvas.next);
+    const looks = state.get("looks");
+    if (looks && typeof looks === "object") canvas.looks = { ...canvas.looks, ...looks };
+    const forget = state.keep("looks", () => canvas.looks);
     const resize = new ResizeObserver(() => {
       board.resize();
       canvas.draw();
@@ -93,6 +97,11 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
       setBoard(undefined);
     };
   }, [client, surfaceId, there, run, state]);
+
+  // opened by a click in a text: the keys are for it
+  useEffect(() => {
+    if (canvas && inHand) svg.current?.focus({ preventScroll: true });
+  }, [canvas, inHand]);
 
   const { tiles, layers, slots, changed } = shared;
   useEffect(() => board?.show(shared), [board, tiles?.url, layers, slots, changed]);
@@ -127,13 +136,13 @@ export default function VectorMap({ client, surfaceId }: ComponentProps) {
     };
   }, [client, own, canvas, state]);
 
-  const { selected, lifted, list, ids } = hand;
+  const { selected, lifted, rubbed, list, ids } = hand;
   useEffect(() => {
     canvas?.update();
     if (!selected?.box || !wanted.current || selected.ids[0] !== wanted.current) return;
     wanted.current = undefined;
     canvas?.reveal(selected.box);
-  }, [canvas, selected, lifted]);
+  }, [canvas, selected, lifted, rubbed]);
 
   const texts = JSON.stringify(shared.labels ?? {});
   const t = useMemo<Translate>(() => {

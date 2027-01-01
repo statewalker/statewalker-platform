@@ -3,9 +3,10 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { connectionViewOf } from "@statewalker/core.sdk/views";
-import { EditorsFor, OpenResource } from "@statewalker/system.files/api";
+import { EditorsFor, OpenResource, ShowFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import type { Step } from "../src/api.js";
+import { inkOf } from "../src/model/ink.js";
 import { EDITOR, type EditorModel, type HandModel } from "../src/views.js";
 import { application, PLAN } from "./application.js";
 
@@ -220,6 +221,75 @@ test(
 
     await act("saveSvg");
     expect(await its.read("resource://notes/plan.svg")).toContain(">Hi</tspan>");
+  },
+  LONG,
+);
+
+test(
+  "the eraser takes strokes only, as one change of its way",
+  async () => {
+    const its = await application();
+    const ink = (id: string, x: number): Step => ({
+      do: "create",
+      id,
+      kind: "ink",
+      x,
+      y: 0,
+      style: { stroke: "#1f2933" },
+      props: inkOf(
+        [0, 20, 40, 60].map((y) => ({ x: 0, y })),
+        4,
+      ),
+    });
+    await its.run.newDrawing({ file: PLAN, steps: [box("a", 0, 0), ink("i", 20), ink("j", 60)] });
+    const { act, hand } = await page(its);
+    const way = (...xs: number[]) => xs.map((x) => ({ x, y: 30 }));
+    await act("rub", { n: 1, way: way(0, 30), by: 4, over: false });
+    expect(hand().rubbed).toEqual({ n: 1, ids: ["i"] });
+    await act("rub", { n: 1, way: way(30, 90), by: 4, over: true });
+    const ids = async () =>
+      (await its.run.readDrawing({ file: PLAN })).objects.map((o) => o.object.id);
+    expect(await ids()).toEqual(["a"]);
+    await act("undo");
+    expect(await ids()).toEqual(["a", "i", "j"]);
+  },
+  LONG,
+);
+
+test(
+  "in a text it is a picture, which whoever may read the file gets, and is worked in there",
+  async () => {
+    const its = await application();
+    await its.run.newDrawing({ file: PLAN, steps: [box("a", 0, 0)] });
+    await its.app.call("share", "vera", "viewer");
+    const tab = new Subscriber("tab", await its.app.connect());
+    const shown = (await its.app.run(ShowFile, { uri: PLAN })) as { surfaceId: string };
+    expect(shown.surfaceId).toContain("plan.drawing");
+    await tab.until(() => tab.model(shown.surfaceId)?.changed);
+    const shared = () => tab.model(shown.surfaceId) as EditorModel;
+    expect(shared()).toMatchObject({ title: "plan.drawing", box: { w: 100 } });
+    const path = String(shared().picture).replace("fragment://org.statewalker.drawing/", "");
+    const picture = await its.ask("vera", path);
+    expect(picture.headers.get("content-type")).toBe("image/svg+xml");
+    expect(picture.headers.get("content-security-policy")).toBe("default-src 'none'");
+    expect(await picture.text()).toContain("#ff4f00");
+    await its.app.call("setRules", [{ path: PLAN, mode: "hidden", role: "viewer" }]);
+    expect((await its.ask("vera", path)).status).toBe(404);
+    expect((await its.ask("mallory", path)).ok).toBe(false);
+
+    // in a site, which may be dark, it has its paper
+    expect(await its.picture()).toMatch(/^<svg style="background:#fff" .*viewBox/);
+    await its.write("nothing of ours");
+    await expect(its.picture()).rejects.toThrow();
+    await its.write("");
+    await tab.until(() => shared().tiles);
+
+    // the hand is that of the editor
+    const camera = { x: 1, y: 2, zoom: 1 };
+    expect(await tab.act(shown.surfaceId, "open", { camera })).toEqual({ ok: true });
+    await tab.until(() =>
+      tab.surfaces().some((id) => connectionViewOf(id)?.of === shown.surfaceId),
+    );
   },
   LONG,
 );

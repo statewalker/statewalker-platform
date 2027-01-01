@@ -10,6 +10,9 @@ export const LABELS = {
   path: "Path",
   text: "Text",
   arrow: "Arrow",
+  ink: "Pen",
+  marker: "Highlighter",
+  eraser: "Eraser",
   group: "Group",
   layer: "Layer",
   shape: "Shape",
@@ -46,6 +49,9 @@ export const LABELS = {
   redo: "Redo",
   zoom: "Zoom",
   fit: "Fit",
+  work: "{name}: Edit the Drawing",
+  done: "Done",
+  empty: "An empty drawing",
   failed: "The drawing can't be shown here: this browser has no WebGL.",
 } as const;
 

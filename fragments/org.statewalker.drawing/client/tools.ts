@@ -42,6 +42,7 @@ const SIDES = ["left", "center", "right", "top", "middle", "bottom"] as const;
 
 const KINDS: Record<string, Label> = {
   rectangle: "rectangle",
+  ink: "ink",
   ellipse: "ellipse",
   path: "path",
   text: "text",
@@ -90,6 +91,25 @@ function colour(o: Offered, name: "fill" | "stroke"): EditorTool {
     },
   };
 }
+
+/** How thick a pen writes, in pixels. */
+const THICK = [2, 4, 8, 18, 32];
+const thick = ({ t, next, look }: Offered): EditorTool => {
+  const { width = 4 } = next;
+  return {
+    id: "width",
+    label: t("width"),
+    group: "paint",
+    value: {
+      type: "choice",
+      is: String(width),
+      choices: [...new Set([...THICK, width])]
+        .sort((a, b) => a - b)
+        .map((n) => ({ id: String(n), label: `${n} px` })),
+      set: (id) => look({ width: Number(id) }),
+    },
+  };
+};
 
 export function toolsOf(o: Offered): EditorTool[] {
   const { t } = o;
@@ -165,7 +185,16 @@ export function toolsOf(o: Offered): EditorTool[] {
     inHand("arrow", "move-up-right", "A"),
     inHand("path", "pen-tool", "P"),
     inHand("text", "type", "T"),
-    ...(selected?.one?.holds ? [] : [colour(o, "fill"), colour(o, "stroke")]),
+    inHand("ink", "pencil", "N"),
+    inHand("marker", "highlighter", "M"),
+    inHand("eraser", "eraser", "X"),
+    ...(o.tool === "ink" || o.tool === "marker"
+      ? [colour(o, "stroke"), thick(o)]
+      : selected?.one?.holds
+        ? []
+        : selected?.one?.kind === "ink"
+          ? [colour(o, "stroke")]
+          : [colour(o, "fill"), colour(o, "stroke")]),
     of("duplicate", "copy", () => edit(o, { do: "duplicate", ids }, true), { key: "Ctrl+D" }),
     of("raise", "arrow-up", () => edit(o, { do: "order", ids, to: "up" }), { key: "Ctrl+]" }),
     of("lower", "arrow-down", () => edit(o, { do: "order", ids, to: "down" }), { key: "Ctrl+[" }),
@@ -275,14 +304,27 @@ export function propertiesOf(o: Offered): DocumentProperties | undefined {
   return {
     of: one ? (one.name ?? kindName(t, one.kind)) : t("shapes", { count: ids.length }),
     fields: [
-      ...(one?.holds ? [] : [colour(o, "fill"), colour(o, "stroke")]),
       ...(one?.holds
         ? []
-        : [
-            field("width", "paint", style.width === undefined ? "" : shown(style.width), (width) =>
-              width >= 0 ? styled({ width }) : undefined,
-            ),
-          ]),
+        : one?.kind === "ink"
+          ? [colour(o, "stroke")]
+          : [colour(o, "fill"), colour(o, "stroke")]),
+      ...(one?.holds
+        ? []
+        : one?.kind === "ink"
+          ? [
+              field("width", "paint", shown(props.size ?? 1), (size) =>
+                size > 0 ? set({ size }) : undefined,
+              ),
+            ]
+          : [
+              field(
+                "width",
+                "paint",
+                style.width === undefined ? "" : shown(style.width),
+                (width) => (width >= 0 ? styled({ width }) : undefined),
+              ),
+            ]),
       field("opacity", "paint", `${Math.round((style.opacity ?? 1) * 100)}%`, (n) =>
         styled({ opacity: Math.min(100, Math.max(0, n)) / 100 }),
       ),

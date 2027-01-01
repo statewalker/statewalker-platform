@@ -15,6 +15,7 @@ import {
   partsIn,
   press,
   reachOf,
+  rubbed,
   selectedOf,
 } from "./hand.js";
 import { reversed, takeBack } from "./model/back.js";
@@ -22,7 +23,7 @@ import { runStep, Wrong } from "./model/edits.js";
 import { FRAME, type Frame, nodeOf, type Read, written } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import { boundsOf } from "./model/kinds.js";
-import { type Box, joined } from "./model/matrix.js";
+import { type Box, joined, type Point } from "./model/matrix.js";
 import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
@@ -395,6 +396,7 @@ export class Store {
     ...(rev !== this.rev && { list: partsIn(this.#scene) }),
   });
   within = (box: Box, inGroup?: string) => within(this.#scene, this.#dealt, box, inGroup);
+  rubbed = (way: readonly Point[], by: number) => rubbed(this.#scene, this.#dealt, way, by);
   /** Goes into the group `id` at a place: what is taken there then. */
   enter(id: string, at: { x: number; y: number }, zoom: number): string | undefined {
     const hit = pick(this.#scene, this.#dealt, at, 4 / zoom);

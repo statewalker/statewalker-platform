@@ -1,6 +1,6 @@
 # @statewalker/fragment.drawing
 
-Drawings of shapes, texts and arrows that people and agents change together. A drawing is a file, `<name>.drawing`, with one object a line, so two people's changes of two objects are changes of two lines. Everyone takes back their own changes, and what others did stays. What is drawn comes as vector tiles, cut on the server, so a page loads only what it shows.
+Drawings of shapes, texts and arrows that people and agents change together. A drawing is a file, `<name>.drawing`, with one object a line, so two people's changes of two objects are changes of two lines. Everyone takes back their own changes, and what others did stays. What is drawn comes as vector tiles, cut on the server, so a page loads only what it shows. A Markdown note shows a drawing in its text, and a click changes it there.
 
 ## Provides
 
@@ -18,7 +18,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 **View types**
 
-`org.statewalker.drawing/editor`, `org.statewalker.drawing/editor-hand`
+`org.statewalker.drawing/editor`, `org.statewalker.drawing/note`, `org.statewalker.drawing/editor-hand`
 
 **Adapters and resource views**
 
@@ -27,13 +27,15 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 | `org.statewalker.drawing/drawings` | workspace | any |  |
 | `org.statewalker.drawing/hands` | workspace | any |  |
 | `org.statewalker.drawing/editor` | resource | ..drawing | `editor` |
+| `org.statewalker.drawing/note` | resource | ..drawing | `inline` |
+| `org.statewalker.drawing/picture` | resource | ..drawing | `picture` |
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `enter`, `tile`.
-- Client half (`../client/client.tsx`): the components `VectorMap`.
+- Server part (its fragment instance): `keyOf`, `moved`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
+- Client half (`../client/client.tsx`): the components `VectorMap`, `VectorNote`.
 
 **Requires**
 
@@ -49,17 +51,20 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
   - one for each connection (`…/editor-hand`): where it looks (`camera`, a `continuous` field that others may set too), what is selected, the layers, and what the hand moves. It opens for whoever may read; every change is the `edit` command, as its caller.
 - **The hand.** When a pointer comes down, the server answers what it takes and where that can go: freely, along a line, onto the edges and centers of its neighbors. The page draws the motion by itself and asks nothing until the hand lets go; then the server makes one change. The tiles around it stay as they are, and take over once they have it.
 - The client half defines `VectorMap`. It gives the page ([guide 6](../../docs/guide/06-client-components.md)):
-  - tools **in the hand**: Select (`V`), Move the View (`H`, or the space bar), Rectangle (`R`), Ellipse (`E`), Arrow (`A`), Path (`P`), Text (`T`). Each works with the keys too: the arrow keys move a cross, Enter presses there and lets go;
+  - tools **in the hand**: Select (`V`), Move the View (`H`, or the space bar), Rectangle (`R`), Ellipse (`E`), Arrow (`A`), Path (`P`), Text (`T`), Pen (`N`), Highlighter (`M`), Eraser (`X`). Each that draws works with the keys too: the arrow keys move a cross, Enter presses there and lets go;
   - tools **at the selection**: colors, Duplicate (`Ctrl+D`), Group (`Ctrl+G`), Ungroup (`Ctrl+Shift+G`), Bring Forward, Send Backward, Delete Shape;
   - in the menus: New Layer, and Save as SVG;
   - the **layers**, in the Outline panel, and the **properties**: colors, line width, opacity, place, size, turn, and aligning several shapes.
 - **An arrow's end holds on to the shape it is put on**, unless Ctrl is held or the shape is around the other end too. It lets go where the end is pulled away.
 - **A path and a text are made in the page** and told when they are done. While a text is written, the drawing draws it, so that its lines break where they will be broken; the field over it has the caret. Escape ends writing and keeps the words. A double click opens the words of a text and the points of a path; of one longer than 60,000 characters it doesn't.
-- **The kinds of objects**: `rectangle`, `ellipse`, `path` (lines and curves), `text` (its lines broken to its width, if it has one), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
+- **Ink is drawn by the page as it is written**, and waits for no answer: several strokes may be on their way, each seen until the tiles have it. A stylus gives its pressure; without one the line is thinner where the hand is fast. Its other end erases, the hand that holds it does nothing, and a finger moves the view from then on. The eraser takes whole strokes, all that its way comes over in one change, and no other shape.
+- **The kinds of objects**: `rectangle`, `ellipse`, `ink` (a stroke: its `points` packed in a short text, drawn as one area in the color of its line), `path` (lines and curves), `text` (its lines broken to its width, if it has one), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
 - **Tiles**: `GET <runtime>/fragments/org.statewalker.drawing/tiles/<key>/<z>/<x>/<y>` answers a vector tile (MVT) to whoever may read the file. `Drawings.open(file)` tells the key and how many slots there are.
   - The drawing lies in the middle of a flat square, 1,048,576 units wide. At zoom 11 a unit is a pixel, in tiles of 512 pixels; zoom 18 is the last with tiles of its own. What lies outside of the square is not drawn.
   - The layers of slot 0 are `f0` (areas), `l0` (lines), `g0` (areas over lines) and `t0` (words), then come those of slot 1. Drawn in this order, they keep the order of the objects.
   - A feature has `id` (its object), `c` (colour) and `o` (opacity). A line has `w`, its width. A word has `t`, `z` (size), `r` (turn in degrees), `b` (1 for bold) and `e` (what goes between two letters, in sizes).
+- **In a note.** `![Plan](plan.drawing)` in a Markdown text shows the drawing there (the view type `…/note`), as a picture, so that a note with many of them stays light. A click puts the editor in its place, with the same two surfaces and all tools; Done, Escape or a click in the text brings the picture back. An ordinary link stays a link.
+- **The picture**: `GET …/pictures/<key>` answers the drawing as an SVG picture to whoever may read the file, and the resource view `picture` (`resource+picture://…`) gives it to other fragments, on white. A site built by [build-notebooks](../org.statewalker.build-notebooks) has it beside the drawing. It loads nothing and runs nothing.
 - **`changed`** is told after each change, with the tiles that are not as they were, of those that anybody asked for.
 - Limits: a file of 30 MB, 1,000 steps in a call, an object of 1,000,000 characters.
 
@@ -78,6 +83,7 @@ Somebody else may write into the file, by hand or with git: the next call takes 
 
 - `FileContent` and `Access` (`system.files`), to read and write the files as their caller may, and `FileMoves`: a drawing keeps its undo when its file is renamed or moved.
 - `L10n` for its texts, `HelpSource` (`system.workbench`) for its help page.
+- `perfect-freehand` makes the outline of a stroke.
 - MapLibre GL draws the tiles, in a browser with WebGL. It loads nothing but the tiles and the fonts beside the page.
 - pretext breaks the lines of texts. It measures letters with widths that `scripts/record-letters.ts` recorded in a browser, for Latin and Cyrillic letters of Geist in two weights. Other letters count as wide as an average one, and Chinese, Japanese and Korean ones as wide as they are high.
 
@@ -104,8 +110,9 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 - `tests/tiles.test.ts` (Node and workerd): what a tile holds and in which order, which tiles are cut again after a change, who gets them, and that 10,000 objects open in under a second.
 - `tests/model.test.ts`: lines of text, outlines that cross themselves, slots, and arrows that follow each other.
 - `tests/gestures.test.ts`: where a hand can go, and the change it makes there.
-- `tests/views.test.ts` (Node and workerd): the two surfaces, and each of their actions, by two people at once.
+- `tests/views.test.ts` (Node and workerd): the two surfaces, and each of their actions, by two people at once; the drawing in a note, and who gets its picture.
 - `tests/making.test.ts`: shapes drawn by hand, what arrows hold on to, the points of paths, and the SVG.
+- `tests/ink.test.ts`: how strokes are packed, their areas where they cross themselves, far and near, and what the eraser takes.
 - `tests/canvas.test.ts` (jsdom): each tool, the pointer, fingers, the wheel and the keys, and what is drawn while a shape moves.
 - `tests/tools.test.ts`: the tools, layers and values given to the page, and the steps they make.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract, and the texts in German, French and Russian.

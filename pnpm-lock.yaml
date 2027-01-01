@@ -537,6 +537,9 @@ catalogs:
     perfect-arrows:
       specifier: ^0.3.7
       version: 0.3.7
+    perfect-freehand:
+      specifier: ^1.2.3
+      version: 1.2.3
     playwright-core:
       specifier: 1.63.0
       version: 1.63.0
@@ -3656,6 +3659,9 @@ importers:
       perfect-arrows:
         specifier: 'catalog:'
         version: 0.3.7
+      perfect-freehand:
+        specifier: 'catalog:'
+        version: 1.2.3
       rbush:
         specifier: 'catalog:'
         version: 4.0.1
@@ -14521,6 +14527,9 @@ packages:
     resolution: {integrity: sha512-wEN2gerTPVWl3yqoFEF8OeGbg3aRe2sxNUi9rnyYrCsL4JcI6K2tBDezRtqVrYG0BNtsWLdYiiTrYm+X//8yLQ==}
     engines: {node: '>=10'}
 
+  perfect-freehand@1.2.3:
+    resolution: {integrity: sha512-bHZSfqDHGNlPpgH2yxXgPHlQSPpEbo+qg7li0M78J9vNAi2yjwLeA4x79BEQhX44lEWpCLSFCeRZwpw0niiXPA==}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -23127,6 +23136,8 @@ snapshots:
       protocol-buffers-schema: 3.6.1
 
   perfect-arrows@0.3.7: {}
+
+  perfect-freehand@1.2.3: {}
 
   picocolors@1.1.1: {}
 

@@ -4,6 +4,9 @@
 // rebuilds that notebook alone; a cell that does not compile is the notebook's problem, gone when
 // fixed; a removed notebook's page goes.
 
+import type { Rendition, View } from "@statewalker/core.sdk";
+import { defineFragment, provide } from "@statewalker/core.sdk";
+import { declare } from "@statewalker/core.sdk/schema";
 import {
   Build,
   type BuildInfo,
@@ -11,7 +14,7 @@ import {
   ListProblems,
   type ProjectProblem,
 } from "@statewalker/fragment.build/api";
-import { ReadFile, StatFile } from "@statewalker/system.files/api";
+import { FileContent, Picture, ReadFile, StatFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { DEFAULT_RUNTIME, ID } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -40,8 +43,11 @@ const KIT = `<!doctype html>
 </notebook>
 `;
 
-async function project(manifest: object = { name: "nb", builders: [CDN] }) {
-  const app = await start(["w"]);
+async function project(
+  manifest: object = { name: "nb", builders: [CDN] },
+  extra: Parameters<typeof start>[1] = [],
+) {
+  const app = await start(["w"], extra);
   const { alice, write } = app;
   await write(alice, `${NB}/.project/manifest.json`, JSON.stringify(manifest));
   await write(alice, `${NB}/hello.md`, HELLO);
@@ -347,4 +353,51 @@ test("the site is named as its project, renamed too", async () => {
   );
   await app.ok(app.alice, Build, { project: "weather" });
   expect(await text(app, `${NB}/build/hello.html`)).toContain("<title>Hello | weather</title>");
+});
+
+test("a file that another fragment draws is a picture in the pages, and is copied too", async () => {
+  const PLANS = "org.example.plans";
+  const Plan = declare(PLANS).adapter<View<Rendition & { body: string }>>("picture");
+  const plans = defineFragment({
+    id: PLANS,
+    title: "Plans",
+    contributes: [
+      provide(Plan, {
+        level: "resource",
+        extensions: [".plan"],
+        view: Picture,
+        create: (resource) => ({
+          open: async () => {
+            const text = await resource.require(FileContent).text();
+            if (!text) throw new Error("Nothing in it");
+            return { mime: "image/svg+xml", body: `<svg><title>${text}</title></svg>` };
+          },
+        }),
+      }),
+    ],
+  });
+  const app = await project(undefined, [plans]);
+  const { alice, write } = app;
+  await write(alice, `${NB}/a/house one.plan`, "a house");
+  const places = "![](<house one.plan>) ![](house%20one.plan#x) ![](https://x.example/a.plan)";
+  await write(alice, `${NB}/a/plan.md`, `# Plan\n\n${places}\n`);
+  await app.ok(alice, Build, { project: "nb" });
+  const page = await text(app, `${NB}/build/a/plan.html`);
+  expect([...page.matchAll(/<img src="([^"]*)"/g)].map(([, src]) => src)).toEqual([
+    "house%20one.plan.svg",
+    "house%20one.plan.svg",
+    "https://x.example/a.plan",
+  ]);
+  expect(await text(app, `${NB}/build/a/house one.plan.svg`)).toContain("a house");
+  expect(await text(app, `${NB}/build/a/house one.plan`)).toBe("a house");
+
+  // one that can't be drawn is a problem of its own; the rest of the site stands
+  await write(alice, `${NB}/a/house one.plan`, "");
+  await app.ok(alice, Build, { project: "nb" });
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(alice, ListProblems, {
+    project: "nb",
+  });
+  expect(problems.map((p) => [p.path, p.message])).toEqual([
+    ["a/house one.plan", "It can't be drawn: Nothing in it"],
+  ]);
 });

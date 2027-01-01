@@ -28,6 +28,7 @@ import {
   type NotOpened,
   type Opened,
   PICTURE,
+  PICTURES,
   type Step,
   type TakenBack,
   TILES,
@@ -78,6 +79,8 @@ export interface HandsApi {
   /** What is selected of `ids`, and the list of all when it is another than at `rev`. */
   look(file: string, ids: readonly string[], rev?: number): Promise<Look | NotOpened>;
   within(file: string, box: Box, inGroup?: string): Promise<{ ids: string[] } | NotOpened>;
+  /** The ink that an eraser comes over (src/hand.ts). */
+  rubbed(file: string, way: readonly Point[], by: number): Promise<{ ids: string[] } | NotOpened>;
   /** Goes into group `id` at a place: what is taken there then. */
   enter(file: string, id: string, at: Point, zoom: number): Promise<{ id?: string } | NotOpened>;
 }
@@ -114,7 +117,12 @@ function filed(f: AdapterLink<typeof server>) {
     const text = (await content.text()) ?? "";
     const problem = await drawing.take(file, text, its.stamp);
     if (problem) return failed("unreadable", { file: name, ...problem });
-    return { drawing, content, key, now: (await drawing.at(its.stamp)) as Omit<Opened, "tiles"> };
+    return {
+      drawing,
+      content,
+      key,
+      now: (await drawing.at(its.stamp)) as Omit<Opened, "tiles" | "picture">,
+    };
   }
   type Open = Exclude<Awaited<ReturnType<typeof opened>>, NotOpened>;
 
@@ -166,6 +174,8 @@ export function hands(f: AdapterLink<typeof server>): HandsApi {
     look: (file, ids, rev) => readable(file, ({ drawing }) => drawing.look(ids, rev)),
     within: (file, box, inGroup) =>
       readable(file, async ({ drawing }) => ({ ids: await drawing.within(box, inGroup) })),
+    rubbed: (file, way, by) =>
+      readable(file, async ({ drawing }) => ({ ids: await drawing.rubbed(way, by) })),
     enter: (file, group, at, zoom) =>
       readable(file, async ({ drawing }) => {
         const id = await drawing.enter(group, at, zoom);
@@ -194,10 +204,16 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
       if (caller) throw new Error("Only the runtime tells what moved");
       await f.server.moved([...moves]);
     },
-    open: (file) => readable(file, async ({ key, now }) => ({ ...now, tiles: `${TILES}/${key}` })),
+    open: (file) =>
+      readable(file, async ({ key, now }) => ({
+        ...now,
+        tiles: `${TILES}/${key}`,
+        picture: `${PICTURES}/${key}`,
+      })),
     read: (file, query) =>
       readable(file, async ({ drawing }) => ({ file, ...(await drawing.list(query)) })),
     edit,
+    svg: (file) => readable(file, ({ drawing }) => drawing.svg()),
     undo: (file) => back(file, false),
     redo: (file) => back(file, true),
     async saveSvg(file, to) {

@@ -15,8 +15,8 @@ import {
   type Make,
 } from "./model/gestures.js";
 import { boundsOf, endsOf, kindOf } from "./model/kinds.js";
-import { at, type Box, inverse, type Matrix, type Point, times } from "./model/matrix.js";
-import { type Frame, frameOf, outermost, pick, taken } from "./model/pick.js";
+import { at, type Box, boxOf, inverse, type Matrix, type Point, times } from "./model/matrix.js";
+import { type Frame, frameOf, isOn, outermost, pick, taken } from "./model/pick.js";
 import { follow, type Reach } from "./model/reach.js";
 import { type Node, newId, type Scene, type Style } from "./model/scene.js";
 import type { Dealt } from "./model/slots.js";
@@ -189,6 +189,29 @@ export const reachOf = (scene: Scene, dealt: Dealt, grab: Grab, keys: Keys): Rea
 export function dropped(scene: Scene, dealt: Dealt, { grab, keys, at, way }: Drop): Step[] {
   const gesture: Gesture | undefined = gestureOf(scene, grab, finder(dealt));
   return gesture?.steps(follow(gesture.reach(keys), at, way).state, keys) ?? [];
+}
+
+/** The ink that an eraser comes over on its way through `way`, `by` from its middle to its edge. */
+export function rubbed(scene: Scene, dealt: Dealt, way: readonly Point[], by: number): string[] {
+  const ids = new Set<string>();
+  if (!(by > 0)) return [];
+  for (const [i, to] of way.entries()) {
+    const from = way[i - 1] ?? to;
+    const far = Math.hypot(to.x - from.x, to.y - from.y);
+    const box = boxOf([from, to]);
+    const near = { x: box.x - by, y: box.y - by, w: box.w + 2 * by, h: box.h + 2 * by };
+    const ink = finder(dealt)(near).filter(
+      (n) => kindOf(n).ink && !ids.has(n.id) && !scene.is("locked", n),
+    );
+    if (!ink.length) continue;
+    const steps = Math.min(1000, Math.ceil(far / by));
+    for (let j = 0; j <= steps; j++) {
+      const t = steps ? j / steps : 0;
+      const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      for (const n of ink) if (!ids.has(n.id) && isOn(n, scene, p, by)) ids.add(n.id);
+    }
+  }
+  return [...ids];
 }
 
 /** What is selected, as the page's frame and its properties need it. */
