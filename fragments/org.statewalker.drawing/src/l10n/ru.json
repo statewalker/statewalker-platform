@@ -1,0 +1,9 @@
+{
+  "error.bad-step": "Шаг {step}: {reason}",
+  "error.exists": "«{file}» уже существует",
+  "error.no-object": "Шаг {step}: нет объекта «{id}»",
+  "error.not-a-drawing": "«{file}» не рисунок: имя должно оканчиваться на .drawing",
+  "error.not-found": "Нет рисунка «{file}»",
+  "error.too-large": "Размер «{file}» {size} МБ. Рисунок может занимать до {max} МБ",
+  "error.unreadable": "«{file}» не читается, строка {line}: {reason}"
+}

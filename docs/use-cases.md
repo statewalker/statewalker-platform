@@ -145,6 +145,17 @@ Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.
 **Done when** `org.statewalker.notes/list` and `org.statewalker.todos/list` hold them after a reload, and the export exists.
 Fragments: `org.statewalker.notes`, `org.statewalker.notes-export`, `org.statewalker.todos`.
 
+#### D6. Draw a plan (Alice)
+
+She wants to show Bob where the stove goes.
+
+1. Ask the assistant for a drawing of the room: the walls, the door, the stove and an arrow to it with a word.
+2. Have the stove moved and turned, then take that back.
+3. Bob colours the door meanwhile. Take back your own last change once more.
+
+**Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour.
+Fragments: `org.statewalker.drawing`.
+
 ### Find and ask
 
 #### F1. Where was that written? (Alice)
@@ -371,6 +382,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
+| [`org.statewalker.drawing`](../fragments/org.statewalker.drawing) | D6 |
 | [`org.statewalker.extractions`](../fragments/org.statewalker.extractions) | F2 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |

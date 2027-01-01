@@ -1,0 +1,9 @@
+{
+  "error.bad-step": "Étape {step} : {reason}",
+  "error.exists": "« {file} » existe déjà",
+  "error.no-object": "Étape {step} : pas d’objet « {id} »",
+  "error.not-a-drawing": "« {file} » n’est pas un dessin : son nom doit finir par .drawing",
+  "error.not-found": "Pas de dessin « {file} »",
+  "error.too-large": "« {file} » fait {size} Mo. Un dessin peut faire {max} Mo",
+  "error.unreadable": "« {file} » est illisible, ligne {line} : {reason}"
+}
