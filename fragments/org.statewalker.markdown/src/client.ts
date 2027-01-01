@@ -22,8 +22,8 @@ import {
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
-import { headingAt } from "@statewalker/system.files/addresses";
-import { OpenResource } from "@statewalker/system.files/api";
+import { headingAt, placeAt } from "@statewalker/system.files/addresses";
+import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
 import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
 import { cellsDrawer } from "@statewalker/system.files/cells";
 import {
@@ -32,6 +32,8 @@ import {
   labelOf,
   languageOf,
 } from "@statewalker/system.files/code-editor";
+import { provideDiagrams } from "@statewalker/system.files/diagrams";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import {
   ID,
   MARKDOWN_EDITOR,
@@ -68,13 +70,6 @@ const IMAGE_TYPES: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
 };
-
-/** Where a link leads in a file: a section, or lines of it as "#L4-L9" names them. */
-function placeAt(section: string) {
-  const [, from, to] = /^L(\d+)(?:-L?(\d+))?$/.exec(section) ?? [];
-  if (!from) return { section };
-  return { startLine: Number(from), ...(to && { endLine: Number(to) }) };
-}
 
 /** github-like heading slugs, so `[x](#getting-started)` finds its heading. */
 const slug = (text: string) =>
@@ -287,12 +282,14 @@ function note(props: MarkdownNoteProps, context: InstanceContext): ClientElement
 const NOT_SHOWN = new Set(["empty", "unknown", "refused", "failed"]);
 
 export function activate(renderer: ClientRenderer): void {
+  provideDiagrams(drawDiagrams);
   renderer.define(MARKDOWN_NOTE, note, ["text", "uri", "title"]);
   renderer.define(
     MARKDOWN_EDITOR,
     (props: MarkdownEditorProps, context) => {
       const text = props.text ?? "";
       let { base, rich } = props;
+      let first = props.first === "yes";
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
@@ -396,6 +393,19 @@ export function activate(renderer: ClientRenderer): void {
                     void context.run(OpenResource.id, { uri: props.uri, editor: rich });
                   },
                 } satisfies EditorTool,
+                {
+                  id: "default-editor",
+                  label: ["tools.default-editor", "Default Markdown Editor"],
+                  group: "layout",
+                  menu: "view",
+                  menuOnly: true,
+                  pressed: first,
+                  run: () =>
+                    void context.run(SetSetting.id, {
+                      key: MARKDOWN_EDITOR_SETTING,
+                      value: `${ID}/editor`,
+                    }),
+                } satisfies EditorTool,
               ]
             : []),
         ]);
@@ -481,6 +491,7 @@ export function activate(renderer: ClientRenderer): void {
           if (next.base !== base) editor.rebase();
           base = next.base;
           rich = next.rich;
+          first = next.first === "yes";
           labels = layoutsOf(next as unknown as MarkdownEditorProps);
           tell();
         },
@@ -494,6 +505,17 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base", "page", "rich"],
+    [
+      "text",
+      "uri",
+      "editLabel",
+      "splitLabel",
+      "previewLabel",
+      "cells",
+      "base",
+      "page",
+      "rich",
+      "first",
+    ],
   );
 }

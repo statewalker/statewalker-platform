@@ -5,6 +5,7 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import {
   addBeside,
+  assistantSpot,
   lastPane,
   opensBehind,
   oppositeOf,
@@ -24,6 +25,7 @@ globalThis.ResizeObserver ??= class {
 
 pageSurfaces.add({ match: "half-side", zone: "side" });
 pageSurfaces.add({ match: "half-placed", zone: "side" });
+pageSurfaces.add({ match: (id) => id.startsWith("chat-"), listed: true });
 const type = (type: string, place?: unknown[]) => ({
   surface: { type, ...(place ? { place } : {}) },
 });
@@ -208,4 +210,29 @@ it("a column added later takes its room from the centre: the one at the other si
   const props = addBeside(api, add, { width: 300 }, "ltr");
   expect(props.group.api.width).toBe(300);
   expect(nav?.group.api.width).toBe(200);
+});
+
+it("keeps the assistant's chat in the middle and what it opens beside it", () => {
+  const at = (id: string, recent: string[] = [], dir: "ltr" | "rtl" = "ltr") =>
+    assistantSpot(api, id, recent, dir);
+  expect(at("chat-1")).toBeUndefined();
+  open("chat-1");
+  expect(at("chat-2")).toEqual({ referencePanel: "chat-1", direction: "within" });
+  expect(at("n1")).toEqual({ referencePanel: "chat-1", direction: "right" });
+  expect(at("n1", [], "rtl")).toEqual({ referencePanel: "chat-1", direction: "left" });
+  api.addPanel({
+    id: "n1",
+    component: "view",
+    params: { surfaceId: "n1" },
+    position: at("n1") as never,
+  });
+  // a file goes over the file, a chat over the chat, whatever was last in front
+  expect(at("n2", ["chat-1", "n1"])).toEqual({ referencePanel: "n1", direction: "within" });
+  expect(at("chat-2", ["n1", "chat-1"])).toEqual({
+    referencePanel: "chat-1",
+    direction: "within",
+  });
+  // the chats all closed, one opened again stands before the file
+  api.removePanel(api.panels.find((p) => p.id === "chat-1") as never);
+  expect(at("chat-2")).toEqual({ referencePanel: "n1", direction: "left" });
 });

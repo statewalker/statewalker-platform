@@ -4,6 +4,7 @@
 
 import { beforeAll, expect, test, vi } from "vitest";
 
+let noNetwork: typeof import("../client/cells/run.js").noNetwork;
 let Cells: typeof import("../client/cells/run.js").Cells;
 beforeAll(async () => {
   // jsdom has no layout to watch
@@ -12,7 +13,7 @@ beforeAll(async () => {
     unobserve() {}
     disconnect() {}
   } as never;
-  ({ Cells } = await import("../client/cells/run.js"));
+  ({ Cells, noNetwork } = await import("../client/cells/run.js"));
 });
 
 const theme = { color: "rgb(1, 2, 3)", font: "serif", size: "16px", scheme: "light" };
@@ -31,6 +32,15 @@ function opened() {
     vi.waitFor(() => expect(body(id).textContent).toMatch(text));
   return { cells, body, shows };
 }
+
+test("a cell that asks for an address says that it can't here, and what can", async () => {
+  vi.stubGlobal("fetch", noNetwork);
+  const { cells, shows } = opened();
+  const code = [cell("a", 'display((await fetch("/now.json")).status)')];
+  cells.note({ cells: code, values: {}, theme });
+  await shows("a", /can't ask the network.*is built from this file can/);
+  vi.unstubAllGlobals();
+});
 
 test("a cell reads the note and the other cells, and runs again when they change", async () => {
   const { cells, shows } = opened();

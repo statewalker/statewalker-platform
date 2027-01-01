@@ -9,7 +9,7 @@ both first. This file is not a page of the site.
 - `docs/guide/<NN>-<topic>.md`, `NN` from the outline (`01-architecture.md`,
   `02-server-part.md`, `03-adapters.md`, `04-commands.md`, `05-views-and-a2ui.md`,
   `06-client-components.md`, `07-runtime-and-server-rpc.md`, `08-loading-and-catalogs.md`,
-  `09-testing-and-demos.md`).
+  `09-testing-and-demos.md`, `10-for-agents.md`, `11-look-and-brand.md`).
 - It starts with front matter: `description`, one sentence a search result can show. The page's
   title is its `#` heading: a `title` in the front matter would show it twice.
 - Add it to the site: one entry in `site/site.json`, both under `files` (`"docs/guide/<file>":

@@ -11,6 +11,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | --- | --- | --- | --- | --- |
 | `new` | New Chat | write |  | `no-collection`, `too-many` |
 | `rest-on` | Choose the Documents of the Chat | write |  | `not-found`, `no-collection`, `too-many` |
+| `start` | New Chat | read |  |  |
 | `last` | Last Chat | read |  |  |
 | `list` | Chats | read |  |  |
 | `find` | Find in Chats | read |  |  |
@@ -20,23 +21,27 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `name-files` | Name Files in a Message | read |  |  |
 | `history` | Chat History | read |  | `not-found` |
 | `keep-answer` | Save the Answer as a Page | write |  | `not-found`, `no-answer`, `not-for-all`, `no-project` |
+| `undo-turn` | Undo What an Answer Changed | write |  | `not-found`, `no-changes` |
+| `review-changes` | Accept or Discard What Waits in a Chat | read |  | `not-found` |
 | `rename` | Rename Chat | write |  | `not-found`, `no-title` |
 | `delete` | Delete Chat | write |  | `not-found` |
 | `open` | Open Chat | read |  | `not-found` |
 | `page` | Ask About This Page | read |  | `no-page` |
 | `ask-about` | Ask About This File | read |  | `not-a-file` |
 | `show-answer` | Show a Tool's Answer | read |  |  |
+| `reviews` | Changes to Review | read |  |  |
 | `sessions` | Chats | read |  |  |
 
 **View types**
 
-`org.statewalker.chat/sessions`, `org.statewalker.chat/session`
+`org.statewalker.chat/sessions`, `org.statewalker.chat/reviews`, `org.statewalker.chat/session`
 
 **Menu items and keys**
 
 - File: New Chat (`new`, key `Ctrl+Alt+C`)
+- `system.workbench/start`: New Chat (`start`)
 - `system.explorer/context`: Ask About This File (`ask-about`)
-- View: Chats (`sessions`)
+- View: Changes to Review (`reviews`); Chats (`sessions`)
 
 **Adapters and resource views**
 
@@ -56,8 +61,8 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `rest`, `remove`, `events`, `adopt`, `append`.
-- Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`.
+- Server part (its fragment instance): `list`, `search`, `create`, `get`, `find`, `rename`, `rest`, `remove`, `events`, `adopt`, `append`, `turned`.
+- Client half (`../client/client.tsx`): the components `ChatSession`, `ChatSessions`, `ChatReviews`.
 
 **Requires**
 
@@ -65,7 +70,9 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:end -->
 
 - `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `FindSessions` (`{ query }`) answers those whose title or messages hold a text, case and accents ignored, each with the newest passage that does (a tool call's arguments are not searched); `StopSession` (`{ id }`) stops the turn a session runs, and only that one: what was said so far stays; `FindFiles` (`{ query }`) answers the files and folders whose name holds a text, those the caller's agent may read, as the paths its file tools take (`/<project>/<path>`; at most 5000 entries of a project are looked at, the best 8 answered); `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `LastChat` opens the chat last used, a new one when there is none; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
-- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
+- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Review/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` fails `unavailable` with why (the assistant's code, which it declares) and the session's view shows it. A command on a session that is not the caller's fails `not-found`; an empty message `empty`; an empty title `no-title`.
+- What the session's agent wants to change under Review waits in a list above the message field: its commands (`waiting`), each with what it would do, and the files of its draft (`waitingFiles`), each new, changed or deleted, which open beside the file as it is now. They are accepted or discarded alone or all together (`ReviewChanges`, `{ id, ids, uris, accept, over? }`, which runs the assistant's `DecideCalls`). A file changed by someone since is asked about first. One that failed says why and stays. Where the application has git, the accepted files are a row of the chat with their Undo. Deleting the chat discards what waits.
+- What waits in all of the member's chats is in one view (`ShowReviews`, **View › Changes to Review**): by chat, commands and files, accepted or discarded there one at a time or all together, and under them the last ones decided (at most 50, kept by the assistant). A badge on each chat of the Chats view counts what waits in it; changes of a conversation that belongs to no chat are listed apart.
 - Each session is a harness session of its member: `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy) stay readable in its view, and its next turn starts its thread without them.
 - What a member said to the assistant itself (its `Send`, and its simple view of earlier versions) is one of their chats, marked `own`: it is taken over when their chats are read, goes on in the member's own session of the harness, so the agent remembers it, and is named after its first message.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
@@ -76,6 +83,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - On a collection, those first questions are the ones its summary has (`org.statewalker.summaries`, where the application has it and an owner turned it on): asked again when another collection is chosen.
 - An answer's links open their files beside the chat, at the section after the `#`: `[Offers](resource://notes/offers.pdf#page-3)`. Agents are told to name their sources so (`org.statewalker.search`).
 - **Save as a page**, under the answer of a turn that ended, runs `keep-answer` (`{ id, event }`): a Markdown page in the folder `answers` of the project the chat rests on, titled by the question. Its properties say that an agent wrote it. The same answer is kept once, and a page someone changed is never written over. It fails `not-for-all` when someone who could read the page may not read what the answer was made from: the collection's documents, or the files its turn named.
+- Under an answer whose turn changed files stands how many, with **Undo** (`undo-turn`, `{ id, mark, over?, leave? }`): it puts back these files and no others. The line unfolds to the files, each opening its change side by side (`org.statewalker.compare`). A file changed since is named, and the person chooses to put it back as well or to leave it. Undone, the line offers to make the changes again. What scripts stored, commits, deployments and what was sent outside are not undone, and the line says so. The files are kept by whichever fragment tells the assistant what a run changed (`org.statewalker.git`, by its checkpoints): without one, or with its checkpoints off, there is no line. A turn that failed shows none; its files are in the project's checkpoints.
 - A turn streams into its session's view while it runs: `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events. Its Stop button runs the command `StopSession` (`{ id }`), which ends that session's turn alone (the assistant's `StopTurn` with the session's thread) and keeps what the turn added so far; it is no action of the view, whose actions run one at a time and would wait for `send`.
 - A chat may rest on a collection of documents (`org.statewalker.collections`, where the application has it): `NewSession` takes a `collection` (its file's URI), and `RestOn` (`{ id, collection?, without? }`) chooses it later, leaves out some of its documents (`<project>/<path>`), or goes back to every document. Over the composer the session's view says which, and lists the collections and the documents of the chosen one, each to check or uncheck. It holds from the next message on. The collection is read again at each turn, as the member, and the turn is given its files (`RunTurn`'s `within`): the agent's search, file tools, shell and commands find no other document, by its rights and not by an instruction. The files a message can name (`FindFiles` with the session's `id`) are held to it too. No collection's file is among them, so the agent can't choose what its next turn is held to. When a chat is held to less than before (it read freely, or another collection), it starts anew for the agent: what it read before is not carried over, though it stays in the view. When the collection is gone, or can no longer be read, `SendMessage` fails `no-collection` and nothing is sent; 200 paths or more, those left out included, fail `too-many`.
 - `PageChat` (`page`, `{ about? }`) opens the caller's own conversation about a file, to show in its page: a `view` block of a Markdown text names it (without `about`, the file is the page it stands in), and the setting `under-pages` (off) shows one under every file, in the slot `BELOW_FILE` of its editor. The view is there before the session is: its first message makes one (`about` in `ListSessions`), listed like the others; deleting it starts the conversation over. The agent is told which file the page is and reads it with its own tools, as the member. A member who only reads the workspace sees the box but can't send. A page that is renamed gets another conversation; the old one stays in the list. `AskAbout` (`ask-about`, `{ uri }`), in the explorer's menu of a file, opens the same conversation in a tab.
@@ -85,7 +93,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (`RunTurn`, `StopTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`. `@statewalker/system.files` (`ProjectFiles`) when the application has it: without it no file can be named. `@statewalker/fragment.collections` (its commands) when the application has it: without it a chat rests on every document.
+- `@statewalker/fragment.assistant` (`RunTurn`, `StopTurn`, `UndoRun`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`. `@statewalker/system.files` (`ProjectFiles`) when the application has it: without it no file can be named. `@statewalker/fragment.collections` (its commands) when the application has it: without it a chat rests on every document.
 - `@statewalker/core.sdk`; for the client half `@statewalker/core.shell.browser` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use

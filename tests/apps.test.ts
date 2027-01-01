@@ -72,11 +72,16 @@ const fragmentImportsOf = (file: string) =>
     .filter((m) => idOfPackage.has(m[1] ?? ""))
     .map((m) => ({ pkg: m[1] ?? "", sub: m[2] ?? "" }));
 
+/** The files of a new project, as text: what they import is the project's, not the fragment's. */
+const PROJECT_TEMPLATES = new Set([
+  join(FRAGMENTS, "org.statewalker.build-fragment", "src", "new-fragment.ts"),
+]);
+
 /** A fragment's sources: its src/ and its client half's client/. */
 const fragmentSources = (id: string) =>
-  ["src", "client"].flatMap((d) =>
-    sourcesOf(join(FRAGMENTS, id, d)).map((f) => join(FRAGMENTS, id, d, f)),
-  );
+  ["src", "client"]
+    .flatMap((d) => sourcesOf(join(FRAGMENTS, id, d)).map((f) => join(FRAGMENTS, id, d, f)))
+    .filter((file) => !PROJECT_TEMPLATES.has(file));
 
 describe("every application is a folder of configuration, hosts and tests", () => {
   test("the applications", () => {
@@ -122,6 +127,8 @@ describe("every application is a folder of configuration, hosts and tests", () =
       // the questions its answers are measured by, and the files they are about
       // (statewalker-root#1188)
       /^tests\/questions\/([a-z]+\.ts|files\/.+)$/,
+      // what a check finds wrong today, and lets pass (statewalker-root#1204)
+      /^tests\/[a-z0-9-]+\.known\.json$/,
       // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)
       /^tests\/screenshots\/[a-z0-9-]+\.png$/,
     ];

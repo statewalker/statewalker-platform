@@ -22,17 +22,18 @@ test("its fragments are in the catalog, each with its languages where it has the
     expect(catalog.fragments.has(`org.statewalker.${id}.l10n`), id).toBe(true);
 });
 
-test("a collection made and read; a report needs a model; its page opens on three columns", async () => {
+test("a collection made and read; a report needs a model; its page opens on its views", async () => {
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object = {}) =>
     h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
   await h.api("runtime", RT, "create", { id: RT, owner: "test", application: researchApp.id });
   const { layout } = (await h.api("runtime", RT, "describe")) as { layout: Application["layout"] };
   expect(layout?.map((view) => (view as { command: string }).command)).toEqual([
+    "org.statewalker.chat/sessions",
+    "org.statewalker.chat/start",
     "org.statewalker.collections/show",
     "system.explorer/show-explorer",
     "org.statewalker.reports/show",
-    "org.statewalker.chat/sessions",
   ]);
   const tab = new Subscriber("tab", h.connect(RT));
   for (const { command } of layout as { command: string }[]) {

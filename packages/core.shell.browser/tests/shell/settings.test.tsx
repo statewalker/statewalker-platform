@@ -132,6 +132,24 @@ it("a setting read from the user's own alone is set there, and offers no value f
   );
 });
 
+it("closes by itself where the application came to, moved from this dialog", () => {
+  sessionStorage.setItem("statewalker:came", "1");
+  const run = vi.fn(async () => undefined);
+  const client = {
+    model: () => MODEL,
+    surface: () => undefined,
+    onChange: () => () => undefined,
+    subscribe: () => () => undefined,
+    run,
+  };
+  render(<SettingsDialog {...({ client, surfaceId: "settings" } as never as ComponentProps)} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(run).toHaveBeenCalledTimes(1);
+  cleanup();
+  render(<SettingsDialog {...({ client, surfaceId: "settings" } as never as ComponentProps)} />);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
 it("options are a person's own at first, a feature's settings everyone's, and each scope is explained (#965)", () => {
   const { act, list } = dialog();
   const chosen = () => screen.getByRole("tab", { selected: true }).textContent;

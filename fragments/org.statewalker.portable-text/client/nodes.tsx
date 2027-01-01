@@ -14,13 +14,19 @@ import {
   useEditor,
 } from "@portabletext/editor";
 import { Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { cellOf } from "@statewalker/system.files/cells";
+import { diagramsDrawer, isDiagram } from "@statewalker/system.files/diagrams";
 import { callIn, type EmbeddedCall, isViewBlock } from "@statewalker/system.files/embeds";
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { cellOf } from "./cells/note.js";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { BlockHandle, callout, DropLine } from "./block-tools.js";
+import { focusCode, type Path, setCell } from "./blocks.js";
+import { CodeBehind } from "./cells/behind.js";
+import { summaryOf } from "./cells/note.js";
 import { CellBlock } from "./cells/page.js";
 import { CodeField } from "./code-field.js";
 import { languageOf } from "./document.js";
 import { t } from "./i18n.js";
+import { Page } from "./page-context.js";
 import {
   FileImage,
   HEADINGS,
@@ -28,27 +34,26 @@ import {
   OWN_EVENTS,
   ShownCall,
   ShownPicture,
-  StaticBlocks,
   safeHref,
   str,
   useFile,
 } from "./static.js";
 
-/** Whether the note is only read, what opens a link's target, and what shows it beside the link
- * while the pointer rests there. */
-export const Page = createContext<{
-  reading: boolean;
-  follow(href: string, link: HTMLElement, newTab?: boolean): void;
-  rest(href: string, link: HTMLElement | undefined): void;
-}>({
-  reading: false,
-  follow() {},
-  rest() {},
-});
+/** What stands beside a block of the document while it is written. */
+function Around({ path }: { path: unknown }) {
+  const { reading } = useContext(Page);
+  return (
+    <>
+      <BlockHandle path={path as readonly unknown[]} reading={reading} />
+      <DropLine path={path} />
+    </>
+  );
+}
 
 const textBlock = defineTextBlock({
   type: "block",
-  render: ({ attributes, children, node, path }) => {
+  render: ({ attributes, children, node, path, focused, readOnly }) => {
+    const around = <Around path={path} />;
     const block = node as PortableTextTextBlock & { checked?: boolean };
     const style = block.style ?? "normal";
     if (block.listItem) {
@@ -60,6 +65,7 @@ const textBlock = defineTextBlock({
           data-level={Math.min(block.level ?? 1, 4)}
           data-style={style}
         >
+          {around}
           {block.listItem === "task" && <TaskBox checked={!!block.checked} path={path} />}
           <div className="sw-pt-li-body">{children}</div>
         </div>
@@ -70,6 +76,7 @@ const textBlock = defineTextBlock({
       const Tag = heading;
       return (
         <Tag {...attributes} className="sw-pt-block">
+          {around}
           {children}
         </Tag>
       );
@@ -77,27 +84,36 @@ const textBlock = defineTextBlock({
     if (style === "blockquote") {
       return (
         <blockquote {...attributes} className="sw-pt-block">
+          {around}
           {children}
         </blockquote>
       );
     }
+    const alone = block.children.length === 1 && block.children[0]?.text === "";
+    const hint =
+      focused && alone && !readOnly && path.length === 1
+        ? t("block.hint", {}, "Write, or type / to insert")
+        : undefined;
     return (
-      <p {...attributes} className="sw-pt-block">
+      <p {...attributes} className="sw-pt-block" data-hint={hint}>
+        {around}
         {children}
       </p>
     );
   },
 });
 
-/** A task item's checkbox: toggles the block's `checked`, while reading too. */
+/** A task item's checkbox: toggles the block's `checked`, in the reading view too; not for
+ * who may only read the file. */
 function TaskBox({ checked, path }: { checked: boolean; path: unknown }) {
   const editor = useEditor();
-  const { reading } = useContext(Page);
+  const { reading, fixed } = useContext(Page);
   return (
     <span contentEditable={false} className="sw-pt-task">
       <input
         type="checkbox"
         checked={checked}
+        disabled={fixed}
         aria-label={checked ? t("task.done", {}, "Done") : t("task.todo", {}, "To do")}
         onChange={() => {
           // the editor takes no change while it is read-only
@@ -165,7 +181,9 @@ function ObjectBlock({
   selected,
   label,
   body,
+  path,
 }: {
+  path: unknown;
   attributes: Record<string, unknown>;
   children: ReactNode;
   selected: boolean;
@@ -174,6 +192,7 @@ function ObjectBlock({
 }) {
   return (
     <div {...attributes} className="sw-pt-object" data-selected={selected || undefined}>
+      <Around path={path} />
       <div contentEditable={false}>
         {label && <div className="sw-pt-object-label">{label}</div>}
         {body}
@@ -185,9 +204,21 @@ function ObjectBlock({
 
 /** A code block: its language and its code are fields of the document. One marked as a cell shows
  * what its code gives. */
-function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) {
+function CodeBlock({
+  node,
+  path,
+  selected,
+}: {
+  node: PortableTextObject;
+  path: unknown;
+  selected: boolean;
+}) {
+  const editor = useEditor();
   const { reading } = useContext(Page);
-  const cell = cellOf(str(node.language));
+  const box = useRef<HTMLDivElement>(null);
+  const language = str(node.language);
+  // one inside a special block is a sample
+  const cell = (path as Path).length === 1 ? cellOf(language) : undefined;
   const code = reading ? (
     <pre className="sw-pt-pre">{str(node.code) || " "}</pre>
   ) : (
@@ -205,13 +236,82 @@ function CodeBlock({ node, path }: { node: PortableTextObject; path: unknown }) 
         language={str(node.language)}
         label={t("code.code", {}, "Code")}
         path={path}
+        id={node._key}
       />
     </>
   );
-  if (isViewBlock(str(node.language)))
-    return <ViewBlock call={callIn(str(node.code))} code={code} />;
-  if (!cell) return code;
-  return <CellBlock id={node._key} empty={!str(node.code)} echo={cell.echo} code={code} />;
+  const opened = reading
+    ? undefined
+    : () => focusCode(box.current?.parentElement ?? undefined, node._key);
+  const drawn = isViewBlock(language) ? (
+    <ViewBlock call={callIn(str(node.code))} code={code} />
+  ) : cell ? (
+    <CellBlock
+      id={node._key}
+      empty={!str(node.code)}
+      echo={cell.echo}
+      hidden={cell.hidden}
+      selected={selected && !reading}
+      summary={summaryOf(str(node.code))}
+      code={code}
+      {...(reading
+        ? {}
+        : {
+            opened,
+            pin: (echo: boolean) => setCell(editor, path as Path, language, { echo }),
+          })}
+    />
+  ) : isDiagram(language) && diagramsDrawer() ? (
+    <CodeBehind
+      code={code}
+      stays={!str(node.code).trim()}
+      pinned={false}
+      selected={selected && !reading}
+      opened={opened}
+    >
+      {(show) => <Diagram text={str(node.code)} onPress={show} />}
+    </CodeBehind>
+  ) : (
+    code
+  );
+  return (
+    <div ref={box} data-code-of={node._key}>
+      {drawn}
+    </div>
+  );
+}
+
+/** How long after a change of its text a diagram is drawn again. */
+const DRAWN_AFTER = 400;
+
+/** The picture of a diagram's text; a press on it opens the text. */
+function Diagram({ text, onPress }: { text: string; onPress(): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    const draw = async () => {
+      first.current = false;
+      // drawn apart, so that the one before stays until this one is there
+      const place = document.createElement("div");
+      place.dataset.diagram = "";
+      place.append(document.createElement("pre"));
+      place.firstElementChild?.append(document.createElement("code"));
+      const code = place.querySelector("code");
+      if (code) code.textContent = text;
+      await diagramsDrawer()?.([place]);
+      if (live) box.current?.replaceChildren(place);
+    };
+    let live = true;
+    const timer = setTimeout(draw, first.current ? 0 : DRAWN_AFTER);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [text]);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: its button in the margin does the same with the keys
+    <div ref={box} onClick={onPress} />
+  );
 }
 
 /** A block that names a call: the view it shows, its code behind a button; its code alone while it
@@ -247,8 +347,9 @@ const codeBlock = defineBlockObject({
   render: ({ attributes, children, node, selected, path }) => (
     <ObjectBlock
       attributes={attributes}
+      path={path}
       selected={selected}
-      body={<CodeBlock node={node} path={path} />}
+      body={<CodeBlock node={node} path={path} selected={selected} />}
     >
       {children}
     </ObjectBlock>
@@ -257,8 +358,13 @@ const codeBlock = defineBlockObject({
 
 const image = defineBlockObject({
   type: "image",
-  render: ({ attributes, children, node, selected }) => (
-    <ObjectBlock attributes={attributes} selected={selected} body={<ShownPicture node={node} />}>
+  render: ({ attributes, children, node, selected, path }) => (
+    <ObjectBlock
+      attributes={attributes}
+      path={path}
+      selected={selected}
+      body={<ShownPicture node={node} />}
+    >
       {children}
     </ObjectBlock>
   ),
@@ -289,8 +395,13 @@ const inlineImage = defineInlineObject({
 
 const rule = defineBlockObject({
   type: "horizontal-rule",
-  render: ({ attributes, children, selected }) => (
-    <ObjectBlock attributes={attributes} selected={selected} body={<hr className="sw-pt-hr" />}>
+  render: ({ attributes, children, selected, path }) => (
+    <ObjectBlock
+      attributes={attributes}
+      path={path}
+      selected={selected}
+      body={<hr className="sw-pt-hr" />}
+    >
       {children}
     </ObjectBlock>
   ),
@@ -298,30 +409,13 @@ const rule = defineBlockObject({
 
 const html = defineBlockObject({
   type: "html",
-  render: ({ attributes, children, node, selected }) => (
+  render: ({ attributes, children, node, selected, path }) => (
     <ObjectBlock
       attributes={attributes}
+      path={path}
       selected={selected}
       label={t("schema.block.html", {}, "HTML")}
       body={<pre className="sw-pt-pre">{str(node.html)}</pre>}
-    >
-      {children}
-    </ObjectBlock>
-  ),
-});
-
-const callout = defineBlockObject({
-  type: "callout",
-  render: ({ attributes, children, node, selected }) => (
-    <ObjectBlock
-      attributes={attributes}
-      selected={selected}
-      body={
-        <div className="sw-pt-callout" data-tone={str(node.tone)}>
-          <div className="sw-pt-object-label">{str(node.tone) || "note"}</div>
-          <StaticBlocks value={node.content} />
-        </div>
-      }
     >
       {children}
     </ObjectBlock>
@@ -434,6 +528,7 @@ const source = defineBlockObject({
   render: ({ attributes, children, node, selected, path }) => (
     <ObjectBlock
       attributes={attributes}
+      path={path}
       selected={selected}
       label={t("schema.block.source", {}, "Markdown")}
       body={<Source node={node} path={path} />}

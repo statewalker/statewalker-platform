@@ -65,7 +65,7 @@ import { deployHelp } from "./help.js";
 import { TooLarge } from "./release.js";
 import type { server } from "./server.js";
 import { deploymentStorage, Instances, type InstancesApi, specOf } from "./storage.js";
-import { deploymentsType, openView } from "./views.js";
+import { deploymentsType, openView, scriptsOff } from "./views.js";
 import { visits } from "./visits.js";
 
 /** Asks where a deployment is exported to; undefined when the person cancels. */
@@ -104,7 +104,7 @@ async function askWhere(ctx: Ctx, mount: Mount, data: boolean) {
 /** Asks who may open a deployment; undefined when the person cancels. */
 async function askWho(
   ctx: Ctx,
-  { name, address }: Deployment,
+  { uri, name, address }: Deployment,
   wanted?: string,
 ): Promise<{ visitors: Visitors; address?: string; newLink?: boolean } | undefined> {
   const who = {
@@ -114,12 +114,16 @@ async function askWho(
   };
   const { choice, values } = await ctx.get(Workbench).ask({
     title: await ctx.t("visitors.title", "Who may open {name}?", { name }),
-    message: address
-      ? address.url
-      : await ctx.t(
+    message: [
+      address?.url ??
+        (await ctx.t(
           "visitors.message",
           "Visitors need no account. They get its pages, the data files beside them and what its scripts answer, and nothing else of this application. Its address is its own, and stays.",
-        ),
+        )),
+      await scriptsOff(ctx, uri),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     inputs: [
       {
         name: "visitors",
@@ -272,7 +276,7 @@ export default defineFragment({
           title: await ctx.t("remove.title", "Remove {name}?", { name: mount.title }),
           message: await ctx.t(
             "remove.message",
-            "It stops, and this is erased for good: releases {releases}, data tables {tables}, blobs {blobs}, variables and secrets {variables}, data sources {sources}, schedules that are on {schedules}, and the log of its runs. The project it was made from stays.",
+            "It stops, and this is erased for good: releases {releases}, data tables {tables}, blobs {blobs}, Durable Objects {objects}, variables and secrets {variables}, data sources {sources}, schedules that are on {schedules}, and the log of its runs. The project it was made from stays.",
             erased,
           ),
           choices: [

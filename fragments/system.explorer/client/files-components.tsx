@@ -57,6 +57,7 @@ import {
   CopyTo,
   MountStorage,
   MoveTo,
+  OpenResource,
   Reconnect,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -303,6 +304,9 @@ export function FilesTree(p: ComponentProps) {
     else if (k === "ArrowRight") act("right");
     else if (k === "ArrowLeft" || (k === "Backspace" && list)) act("left");
     else if (k === " ") act("toggle");
+    // the file it opens takes the keys, as one opened from a menu does
+    else if (k === "Enter" && cursor?.kind === "file")
+      act("run", { command: OpenResource.id, uri: cursor.uri, args: { reveal: false } });
     else if (k === "Enter" && cursor) act("click", { uri: cursor.uri, kind: cursor.kind });
     else if (k.toLowerCase() === "a" && mod) act("select");
     else if (k === "Escape") act("select", { uris: [] });
@@ -769,7 +773,7 @@ function TreeItem({
       aria-current={cursor || undefined}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
+        "group relative flex h-full w-full cursor-default select-none items-center gap-1 rounded-row pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         cursor && "group-focus-visible/tree:ring-1 ring-inset ring-ring/60",

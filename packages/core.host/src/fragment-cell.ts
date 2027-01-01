@@ -22,6 +22,7 @@ import {
   type Envelope,
   type FilesSpec,
   type HostBindings,
+  type InstanceFacets,
   instanceName,
   type JobStart,
   type Kv,
@@ -51,6 +52,7 @@ import { forgetMemory } from "./files-backends.js";
 import type { JobReport } from "./job-run.js";
 import { type JobRecord, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
+import { databaseSize, type InstanceParts } from "./parts.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
@@ -88,6 +90,8 @@ const SELF = "_self";
 const REGISTERED = "_registered";
 /** The main instance's registry of keyed instances: one entry per key. */
 const KEYS = "_instances/";
+/** Each facet the fragment started here (`ctx.facets`): the purge erases it. */
+const FACETS = "_facets/";
 
 type Self = { appRuntime: string; fragmentId: string; key?: string };
 
@@ -228,7 +232,8 @@ export class FragmentCell {
         instanceDelete: (k) => instances.delete(k),
         workflowCall: async (name, op) => {
           main();
-          return callWorkflow(this.#workflow(appRuntime, fragmentId, name, { code }), op);
+          const creating = (ids: string[]) => this.#jobs.created(name, ids, true);
+          return callWorkflow(this.#workflow(appRuntime, fragmentId, name, { code, creating }), op);
         },
         jobStart: async (name, options) => {
           main();
@@ -249,9 +254,15 @@ export class FragmentCell {
       );
     }
     // Workflows and jobs start from the main instance only (their runs call it back)
-    const { workflows, ...others } = bindingsOf(fragment, this.#bindings, appRuntime);
+    const { workflows, facets, ...others } = bindingsOf(
+      fragment,
+      this.#bindings,
+      appRuntime,
+      (workflow, ids) => this.#jobs.created(workflow, ids),
+    );
     const ctx: ServerContext = {
       ...others,
+      ...(facets && { facets: this.#facetsOf(facets) }),
       ...(workflows && key === undefined
         ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
         : {}),
@@ -267,6 +278,23 @@ export class FragmentCell {
       watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
     };
     return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
+  }
+
+  /** The object's facets, each noted when it first starts, so that the purge finds it. */
+  #facetsOf(facets: InstanceFacets): InstanceFacets {
+    return {
+      get: (name, start) => {
+        if (!this.kv.get(FACETS + name)) this.kv.put(FACETS + name, true);
+        return facets.get(name, start);
+      },
+      abort: (name, reason) => facets.abort(name, reason),
+      ...(facets.delete && {
+        delete: async (name) => {
+          await facets.delete?.(name);
+          this.kv.delete(FACETS + name);
+        },
+      }),
+    };
   }
 
   #stateOf(fragmentId: string, server: unknown): State {
@@ -347,6 +375,16 @@ export class FragmentCell {
       .sort();
   }
 
+  /** What of its app runtime this instance stands for: its keyed instances, the Workflow instances
+   * it started, and the size of its database (that of a loaded server half is not counted). */
+  instanceParts(): InstanceParts {
+    return {
+      keys: this.instanceKeys(),
+      workflows: this.#jobs.instances(),
+      bytes: databaseSize(this.#storage),
+    };
+  }
+
   /** Purges the instance keyed `key` and drops it from the registry. */
   async instanceDelete(appRuntime: string, fragmentId: string, key: string) {
     checkInstanceKey(key);
@@ -362,7 +400,12 @@ export class FragmentCell {
     appRuntime: string,
     fragmentId: string,
     name: string,
-    o: { job?: boolean; caller?: WorkflowCaller; code?: WorkflowCode } = {},
+    o: {
+      job?: boolean;
+      caller?: WorkflowCaller;
+      code?: WorkflowCode;
+      creating?: (ids: string[]) => void;
+    } = {},
   ) {
     let binding: Workflow | undefined;
     if (o.code) binding = this.#loaded?.workflows;
@@ -567,6 +610,8 @@ export class FragmentCell {
     }
     // what a loaded server half stored, in its facet
     await this.#loaded?.purge();
+    for (const [name] of this.kv.list(FACETS))
+      await this.#bindings.facets?.delete?.(name.slice(FACETS.length));
     this.#files.clear();
     forgetMemory(this.#storage);
     dropTables(this.#storage);

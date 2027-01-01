@@ -285,7 +285,7 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 | Cloudflare | on | ended after a billion steps, about a second | Cloudflare's own limit |
 | CellB on Node | off until the operator turns them on | ended at the time limit | `limits.memory_mb` |
 | CellB on Bun | off until the operator turns them on | ended at the time limit | no limit |
-| Node, in process | none: it loads no Worker | | |
+| Node, in process | none: the host loads no Worker | | |
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
 
@@ -350,5 +350,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

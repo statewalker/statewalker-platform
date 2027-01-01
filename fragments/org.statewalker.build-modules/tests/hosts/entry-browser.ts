@@ -8,6 +8,7 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/modules.js";
+import { compileStyle } from "../../src/style.js";
 import { transformModule } from "../../src/transform.js";
 
 async function main() {
@@ -29,7 +30,7 @@ async function main() {
       outputPath: "build",
       place: (path) => new CompositeFilesApi(files, `/${path}`),
     },
-    transformModule,
+    { transform: transformModule, style: compileStyle },
   );
   const once = (paths?: string[]) =>
     buildOnce({

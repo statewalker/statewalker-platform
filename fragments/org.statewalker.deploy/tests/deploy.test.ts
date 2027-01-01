@@ -132,7 +132,15 @@ inWorkerd("its page answers; what is kept is told and erased with it", async () 
   await scripts.setVariable({ project: uri, name: "A", value: "1" });
   expect(await on.removeDeployment({ deployment: "guests", confirm: false })).toEqual({
     removed: true,
-    erased: { releases: 1, tables: 1, blobs: 0, variables: 1, sources: 0, schedules: 0 },
+    erased: {
+      releases: 1,
+      tables: 1,
+      blobs: 0,
+      objects: 0,
+      variables: 1,
+      sources: 0,
+      schedules: 0,
+    },
   });
   expect((await on.listDeployments({})).deployments).toEqual([]);
   // one of that name again starts with nothing
@@ -281,3 +289,16 @@ inWorkerd("the view: what is deployed, and its buttons", async () => {
   expect(await tab.act(surfaceId, "go", { go: "use", uri: LIVE, at: "1" })).toEqual({ ok: true });
   await tab.until(() => row()?.detail.startsWith("Release 1"));
 });
+
+test.runIf(testHost === "node")(
+  "a server that runs no scripts says so beside what has some",
+  async () => {
+    const { app, on } = await start({ "count.ts": COUNT("one") });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await on.showDeployments({});
+    await on.deploy({});
+    const row = () =>
+      (tab.model(surfaceId)?.deployments as { title: string; off: string }[] | undefined)?.[0];
+    await tab.until(() => row()?.off.startsWith("Its scripts do not run on this server"));
+  },
+);

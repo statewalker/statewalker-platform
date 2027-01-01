@@ -11,11 +11,18 @@
 import { type Ctx, shownPath, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
+  Drafts,
   Suggested,
   streamKey,
   TranscriptChanged,
   TurnStreams,
   throttled,
+  type WaitingCall,
+  WaitingCalls,
+  WaitingChanged,
+  type WaitingFile,
+  waitingFiles,
+  waitingOf,
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
@@ -24,21 +31,34 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
+  type ChatSession,
   Chats,
   ChatsChanged,
   DeleteSession,
   FindSessions,
   NewSession,
   OpenSession,
+  REVIEWS_TYPE,
   RenameSession,
+  type ReviewedChange,
+  type ReviewGroup,
   SESSION_TYPE,
   SESSIONS_TYPE,
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { adopt, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
+import {
+  adopt,
+  inThread,
+  isNew,
+  questionsAbout,
+  shownSteps,
+  takeStopped,
+  whose,
+} from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -90,22 +110,82 @@ const forget = (data: Record<string, unknown>, id: unknown): boolean => {
   return unsentOf(data).length < all.length;
 };
 
+/** The texts of a list of changes to review. */
+const reviewLabels = async (ctx: Ctx) => ({
+  review: await ctx.t("session.review", "Waiting for your review: {count}"),
+  accept: await ctx.t("session.accept", "Accept"),
+  discard: await ctx.t("session.discard", "Discard"),
+  acceptAll: await ctx.t("session.acceptAll", "Accept all"),
+  discardAll: await ctx.t("session.discardAll", "Discard all"),
+  details: await ctx.t("session.details", "What it would do"),
+  started: await ctx.t(
+    "session.started",
+    "It was started, and has not answered. Accepted again, it may run twice.",
+  ),
+  forReview: await ctx.t("session.forReview", "Sent for review"),
+  fileNew: await ctx.t("session.fileNew", "new"),
+  fileChanged: await ctx.t("session.fileChanged", "changed"),
+  fileDeleted: await ctx.t("session.fileDeleted", "deleted"),
+  showFile: await ctx.t("session.showFile", "Compare with the file as it is now"),
+  reviewSince: await ctx.t(
+    "session.reviewSince",
+    "Changed by someone since the agent did. Accept anyway? What is there now would be replaced:",
+  ),
+  reviewOver: await ctx.t("session.reviewOver", "Accept these too"),
+  reviewLeave: await ctx.t("session.reviewLeave", "Accept the others"),
+  cut: await ctx.t("session.cut", "… and {count} more characters"),
+});
+
+/** The thread the assistant keeps a session's changes under. */
+const threadIn = (session: ChatSession) => inThread(session).thread ?? "";
+
+/** How many changes wait in each of a member's conversations, by its thread. */
+async function waitingIn(ctx: Ctx, user: string) {
+  const [kept, entries] = await Promise.all([
+    ctx.get(WaitingCalls).calls(user),
+    ctx.get(Drafts).entries(user),
+  ]);
+  const all = new Map<string, { calls: WaitingCall[]; files: WaitingFile[] }>();
+  const of = (thread: string) => {
+    const known = all.get(thread) ?? { calls: [], files: [] };
+    all.set(thread, known);
+    return known;
+  };
+  const titleOf = (id: string) => ctx.workspace.registry.command(id)?.title;
+  // (`waitingOf` answers those that wait alone, in their order)
+  for (const call of kept) of(call.thread).calls.push(...waitingOf([call], titleOf));
+  for (const thread of new Set(entries.map((e) => e.thread)))
+    of(thread).files = waitingFiles(entries.filter((e) => e.thread === thread));
+  for (const [thread, { calls, files }] of all)
+    if (!calls.length && !files.length) all.delete(thread);
+  return all;
+}
+
 export const views = () => [
   viewType({
     type: SESSIONS_TYPE,
     title: "Chats",
     icon: "messages-square",
     // … and when something is said to the assistant itself, which becomes one of the chats
-    on: [ChatsChanged, TranscriptChanged],
-    data: ["sessions", "found", "labels", "status"],
+    on: [ChatsChanged, TranscriptChanged, WaitingChanged],
+    data: ["sessions", "waiting", "found", "labels", "status"],
     async load(object, ctx) {
       const user = String((object.params as { user?: string })?.user ?? "");
       await adopt(ctx, user);
       const untitled = await ctx.t("session.untitled", "New chat");
+      const waits = await waitingIn(ctx, user);
+      const waiting = (thread: string) => {
+        const { calls = [], files = [] } = waits.get(thread) ?? {};
+        return calls.length + files.length;
+      };
       object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,
         title: s.title || untitled,
+        ...(isNew(s) ? { fresh: true } : {}),
+        // what waits for the member's review there
+        waiting: waiting(threadIn(s)),
       }));
+      object.data.waiting = [...waits.keys()].reduce((n, thread) => n + waiting(thread), 0);
       object.data.labels = {
         new: await ctx.t("sessions.new", "New chat"),
         empty: await ctx.t("sessions.empty", "No chats yet"),
@@ -119,6 +199,7 @@ export const views = () => [
         yesterday: await ctx.t("sessions.yesterday", "Yesterday"),
         week: await ctx.t("sessions.week", "Previous 7 days"),
         earlier: await ctx.t("sessions.earlier", "Earlier"),
+        review: await ctx.t("sessions.review", "Changes to review: {count}"),
       };
       object.data.found ??= null;
       object.data.status ??= "";
@@ -173,10 +254,56 @@ export const views = () => [
     },
   }),
   viewType({
+    type: REVIEWS_TYPE,
+    title: "Changes to Review",
+    icon: "shield-check",
+    on: [ChatsChanged, WaitingChanged],
+    data: ["groups", "lately", "labels"],
+    async load(object, ctx) {
+      const user = String((object.params as { user?: string })?.user ?? "");
+      const untitled = await ctx.t("session.untitled", "New chat");
+      const elsewhere = await ctx.t("reviews.elsewhere", "In no chat");
+      const chats = new Map(
+        (await ctx.get(Chats).list(user)).map((s) => [
+          threadIn(s),
+          { session: s.id, title: s.title || untitled },
+        ]),
+      );
+      object.data.groups = [...(await waitingIn(ctx, user))].map(
+        ([thread, waits]): ReviewGroup => ({
+          ...(chats.get(thread) ?? { session: "", title: elsewhere }),
+          thread,
+          ...waits,
+        }),
+      );
+      object.data.lately = (await ctx.get(Drafts).lately(user)).map(
+        ({ thread, command, about, accepted, at }): ReviewedChange => ({
+          session: chats.get(thread)?.session ?? "",
+          chat: chats.get(thread)?.title ?? "",
+          ...(command ? { title: ctx.workspace.registry.command(command)?.title ?? command } : {}),
+          ...{ about, accepted, at },
+        }),
+      );
+      object.data.labels = {
+        ...(await reviewLabels(ctx)),
+        none: await ctx.t("reviews.none", "Nothing waits for your review."),
+        how: await ctx.t(
+          "reviews.how",
+          "Under the rule Review, what an agent wants to change waits here and in its chat until you accept it.",
+        ),
+        lately: await ctx.t("reviews.lately", "Decided lately"),
+        accepted: await ctx.t("reviews.accepted", "Accepted"),
+        discarded: await ctx.t("reviews.discarded", "Discarded"),
+        open: await ctx.t("reviews.open", "Open the chat"),
+      };
+    },
+    components: () => [{ id: "root", component: CHAT_REVIEWS }],
+  }),
+  viewType({
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged],
+    on: [ChatsChanged, WaitingChanged],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -192,6 +319,8 @@ export const views = () => [
     },
     data: [
       "session",
+      // whether it has no name yet: nothing was said in it
+      "fresh",
       // the file of the page it is in ("": in none)
       "about",
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
@@ -200,6 +329,9 @@ export const views = () => [
       // whether an answer can be kept as a note
       "noting",
       "events",
+      // the calls of its agent that wait for the member's review (`WaitingCall`s)
+      "waiting",
+      "waitingFiles",
       "questions",
       "current",
       "labels",
@@ -237,6 +369,7 @@ export const views = () => [
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       const name = about && shownPath(about).split("/").pop();
+      object.data.fresh = !!session && isNew(session);
       object.data.title =
         session?.title ||
         (name
@@ -244,6 +377,15 @@ export const views = () => [
           : await ctx.t("session.untitled", "New chat"));
       object.data.noting = !!ctx.workspace.registry.command(NewNote.id);
       object.data.events = session ? await chats.events(user, session.id) : [];
+      object.data.waiting = session
+        ? waitingOf(
+            await ctx.get(WaitingCalls).calls(user, inThread(session).thread ?? ""),
+            (id) => ctx.workspace.registry.command(id)?.title,
+          )
+        : [];
+      object.data.waitingFiles = session
+        ? waitingFiles(await ctx.get(Drafts).entries(user, inThread(session).thread ?? ""))
+        : [];
       // (after a sleep, an open view on a collection has those it was opened with, or none)
       const first = params?.questions ?? [];
       object.data.questions = about
@@ -261,6 +403,7 @@ export const views = () => [
         send: await ctx.t("session.send", "Send"),
         stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
+        greeting: await ctx.t("session.greeting", "What can I help with?"),
         suggest: await ctx.t("session.suggest", "To start, for example:"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),
@@ -268,7 +411,23 @@ export const views = () => [
         tool: await ctx.t("session.tool", "Tool"),
         failed: await ctx.t("session.failed", "Failed"),
         keep: await ctx.t("session.keep", "Save as a page"),
+        changed: await ctx.t("session.changed", "Files changed: {count}"),
+        undone: await ctx.t("session.undone", "Files put back: {count}"),
+        undo: await ctx.t("session.undo", "Undo"),
+        redo: await ctx.t("session.redo", "Make the changes again"),
+        moreFiles: await ctx.t("session.moreFiles", "and {count} more"),
+        since: await ctx.t(
+          "session.since",
+          "Changed since this answer. Put back as well? What is there now would be replaced:",
+        ),
+        over: await ctx.t("session.over", "Put back as well"),
+        leave: await ctx.t("session.leave", "Leave them"),
+        notUndone: await ctx.t(
+          "session.notUndone",
+          "Undo puts files back. It does not undo what scripts stored, commits, deployments, or what was sent outside.",
+        ),
         refused: await ctx.t("session.refused", "Refused by you"),
+        ...(await reviewLabels(ctx)),
         files: await ctx.t("session.files", "Files and folders"),
         noFiles: await ctx.t("session.noFiles", "No file of that name"),
         stopped: await ctx.t("session.stopped", "Stopped"),

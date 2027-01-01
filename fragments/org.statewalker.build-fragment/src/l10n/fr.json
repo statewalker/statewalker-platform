@@ -9,5 +9,10 @@
   "help.groups.features": "Vos propres fonctionnalités",
   "help.fragment.title": "Ajouter une fonctionnalité à l’application",
   "help.fragment.text": "Un **fragment** est une fonctionnalité de l’application : des commandes, des menus et des vues à elle. Vous pouvez en écrire un ici, sans rien installer.\n\n- **Nouvelle fonctionnalité (fragment)…** dans le menu Fichier, sous Nouveau, crée un projet qui marche : une commande dans le menu Affichage.\n- **Exécuter dans cet espace de travail** dans le menu Exécuter le construit et demande au propriétaire de l’espace de travail de l’exécuter ici. Il accepte une fois, dans la vue Fragments. À chaque enregistrement d’un fichier, la nouvelle version remplace celle qui tourne.\n- Les erreurs sont dans Problèmes, avec leur place dans le fichier. La dernière version sans erreur continue de tourner.\n- **Créer une version stable** dans le menu Exécuter garde une version pour de bon, une fois les fichiers validés dans git.\n\nUn projet est celui d’un fragment quand son fichier caché `.project/manifest.json` contient `\"builders\": [\"org.statewalker.build-fragment\"]`. Une nouvelle fonctionnalité l’a dès le départ.",
-  "help.fragment.keywords": "fragment, extension, greffon, module, développer, commande, menu"
+  "help.fragment.keywords": "fragment, extension, greffon, module, développer, commande, menu",
+  "help.fragment-parts.title": "Une fonctionnalité avec vues, données et tests",
+  "help.fragment-parts.text": "Un fragment peut contenir bien plus qu’une commande : une partie serveur qui garde des données, des vues et des tests de l’ensemble.\n\n- **Fichier › Nouveau › Nouveau projet…** en fait un qui marche, à partir de **Fragment de la plateforme**.\n- `src/api.ts` déclare ce que les autres peuvent en utiliser, `src/index.ts` dit ce que font ses commandes et dessine ses vues, `src/server.ts` garde ses données.\n- L’éditeur connaît les types de la plateforme.\n- Ses tests s’exécutent comme dans tout projet. L’un d’eux peut démarrer une petite application avec le fragment, avec ses propres données.",
+  "help.fragment-parts.keywords": "serveur, vue, données, test, modèle, fragment",
+  "template.fragment.title": "Fragment de la plateforme",
+  "template.fragment.description": "des commandes, une partie serveur, une vue et des tests, à installer ici"
 }

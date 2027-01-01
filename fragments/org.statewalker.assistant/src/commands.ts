@@ -4,6 +4,7 @@
 
 import {
   type CommandScope,
+  type CommandToken,
   type Ctx,
   command,
   commandCard,
@@ -23,6 +24,7 @@ import {
   AskUser,
   ChooseCommands,
   ClearSession,
+  Drafts,
   FirstQuestions,
   GetContext,
   History,
@@ -32,12 +34,15 @@ import {
   ReadSkill,
   RunTurn,
   Send,
+  ShowRunChange,
   StopTurn,
   Suggested,
   Transcripts,
+  UndoRun,
+  WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
-import { modeOf, progressOf, turnHost, withCommands } from "./session.js";
+import { hookOf, progressOf, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
 
@@ -87,6 +92,12 @@ const why =
     throw e;
   };
 
+/** Tells the hooks of a turn that failed, then why it did. */
+const over = (failed: () => Promise<void>, fails: (e: Error) => never) => async (e: Error) => {
+  await failed();
+  return fails(e);
+};
+
 /** One question of each fragment in turn, so the first one does not fill the list. */
 export const interleave = (lists: readonly string[][], max: number): string[] => {
   const longest = Math.max(0, ...lists.map((l) => l.length));
@@ -100,13 +111,13 @@ export const commands = () => [
     // the turn's progress goes to `stream` while it runs; its events are kept when it ends
     const user = whose(ctx);
     const agents = await ready(ctx, Send);
-    const events = withCommands(ctx)(
-      await agents
-        .send(memberOf(ctx), said, progressOf(ctx, stream), {
-          ...turnHost(ctx, said),
-          mode: await modeOf(ctx),
-        })
-        .catch(why(Send)),
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, said);
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .send(memberOf(ctx), said, progressOf(ctx, stream), { ...host, mode: await modeNow() })
+          .catch(over(failed, why(Send))),
+      ),
     );
     // what was said, for the chat that takes it over; the session itself is the harness's
     await ctx.get(Transcripts).append(user, events);
@@ -120,13 +131,16 @@ export const commands = () => [
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const events = withCommands(ctx)(
-      await agents
-        .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
-          ...turnHost(ctx, ""),
-          mode: await modeOf(ctx),
-        })
-        .catch(why(AnswerApproval)),
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", undefined, { answering: true });
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
+            ...host,
+            mode: await modeNow(),
+          })
+          .catch(over(failed, why(AnswerApproval))),
+      ),
     );
     await ctx.get(Transcripts).append(user, events);
     return { events };
@@ -251,18 +265,46 @@ export const commands = () => [
     const scope = within ? withCaller(ctx, ctx.caller && withinFiles(ctx.caller, within)) : ctx;
     // a thread of the caller's on the harness keeps its history (a chat session's,
     // statewalker/statewalker-root#943); none: the caller's current session
-    const events = withCommands(ctx)(
-      await agents
-        .send(
-          memberOf(scope),
-          said,
-          progressOf(ctx, stream),
-          { ...turnHost(scope, said, thread), mode: await modeOf(ctx) },
-          ...(thread ? [thread] : []),
-        )
-        .catch(why(RunTurn)),
+    const { ended, failed, modeNow, ...host } = turnHost(scope, said, thread);
+    const events = await ended(
+      withCommands(ctx)(
+        await agents
+          .send(
+            memberOf(scope),
+            said,
+            progressOf(ctx, stream),
+            { ...host, mode: await modeNow() },
+            ...(thread ? [thread] : []),
+          )
+          .catch(over(failed, why(RunTurn))),
+      ),
     );
     return { events };
+  }),
+  command(UndoRun, async (ctx, { by, mark, over = [], leave = [] }) => {
+    const hook = hookOf(ctx, by) ?? fail(UndoRun, "unknown-run", {});
+    const done = await hook.undo?.({
+      ...(ctx.caller ? { caller: ctx.caller } : {}),
+      mark,
+      over,
+      leave,
+    });
+    if (!done) return fail(UndoRun, "nothing-to-undo", {});
+    return "since" in done ? done : { undone: { by, ...done.undone } };
+  }),
+  command(ShowRunChange, async (ctx, { by, mark, uri, page }) => {
+    const show = await hookOf(ctx, by)?.show?.({
+      ...(ctx.caller ? { caller: ctx.caller } : {}),
+      mark,
+      uri,
+      ...(page ? { page } : {}),
+    });
+    if (!show) return fail(ShowRunChange, "unknown-run", {});
+    const opens: CommandToken<object, { surfaceId: string }> = {
+      kind: "command",
+      id: show.command,
+    };
+    return ctx.runtime.run(opens, show.args);
   }),
   command(History, async (ctx) => {
     // the member's harness session; none where no agents run
@@ -277,6 +319,8 @@ export const commands = () => [
     const user = whose(ctx);
     // the next message starts a new harness session; the old one stays there
     await (await agentsOf(ctx)).agents?.clear(user);
+    await ctx.get(WaitingCalls).dropCalls(user, "");
+    await ctx.get(Drafts).dropDraft(user, "");
     return { events: await ctx.get(Transcripts).clear(user) };
   }),
 ];

@@ -5,31 +5,54 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { ViewTypeContribution } from "@statewalker/core.sdk";
-import { AgentPlugin, type AgentPluginApi } from "@statewalker/fragment.assistant/api";
+import { shownPath, type ViewTypeContribution } from "@statewalker/core.sdk";
+import {
+  AgentPlugin,
+  type AgentPluginApi,
+  DecideCalls,
+  ShowRunChange,
+  ShowWaitingFile,
+} from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
+import { activate, ChatReviews, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   KeepAnswer,
+  OpenSession,
+  pageChatView,
+  REVIEWS_TYPE,
+  ReviewChanges,
   SESSION_TYPE,
   SESSIONS_TYPE,
   sessionsView,
   sessionView,
+  UndoTurn,
 } from "../src/api.js";
 
 const SESSIONS_VIEW = sessionsView("alice");
+
+/** The page around the views, as the shell tells it: the workbench unless a test says otherwise. */
+const page = vi.hoisted(() => ({ frame: "workbench", greeting: "", inColumn: false, front: "" }));
+vi.mock(import("@statewalker/core.shell.browser"), async (original) => ({
+  ...(await original()),
+  pageFrame: () => page.frame as "workbench",
+  pageGreeting: () => page.greeting || undefined,
+  useInColumn: () => page.inColumn,
+  useListedInFront: () => page.front,
+}));
 
 import { threadOf } from "../src/commands.js";
 import fragment from "../src/index.js";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  Object.assign(page, { frame: "workbench", greeting: "", inColumn: false, front: "" });
 });
 
 /** A client whose surface `id` holds `model`; `run` records the actions. */
@@ -64,7 +87,7 @@ it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
   expect(source).toBe("../client/client.tsx");
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
-  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS]);
+  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS, CHAT_REVIEWS]);
 });
 
 it("registers its components and places the Sessions view aside; a session's tab is its view type's", () => {
@@ -74,8 +97,12 @@ it("registers its components and places the Sessions view aside; a session's tab
   expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
   expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
   const infos = surface.mock.calls.map((c) => c[0]);
-  expect(infos).toHaveLength(1);
-  const [list] = infos;
+  expect(infos).toHaveLength(2);
+  const [list, listed] = infos;
+  // a chat is listed by the Sessions view, one about a page is not
+  expect(listed).toMatchObject({ listed: true });
+  expect(listed.match(sessionView("alice", "s1"))).toBe(true);
+  expect(listed.match(pageChatView("alice", "resource://notes/a.md"))).toBe(false);
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
   expect(list.match(SESSIONS_VIEW)).toBe(true);
   expect(list.match(sessionView("alice", "s1"))).toBe(false);
@@ -84,6 +111,7 @@ it("registers its components and places the Sessions view aside; a session's tab
   );
   expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([
     [SESSIONS_TYPE, "Chats", "messages-square"],
+    [REVIEWS_TYPE, "Changes to Review", "shield-check"],
     [SESSION_TYPE, "Chat", "messages-square"],
   ]);
 });
@@ -300,6 +328,45 @@ it("groups the sessions by day", () => {
     "Chat 8",
     "Chat 400",
   ]);
+});
+
+it("starts the assistant's page with a greeting, what to ask under the box", () => {
+  Object.assign(page, { frame: "assistant", greeting: "Bonjour" });
+  const model = { labels: { ...labels, greeting: "What can I help with?" }, events: [] };
+  const start = clientWith("v", model);
+  const { container, rerender } = render(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "Bonjour" })).toBeTruthy();
+  expect(container.querySelector("[data-chat-start]")).toBeTruthy();
+  // said something: a chat as any other
+  const events = [{ role: "user", text: "list my todos", at: 1 }];
+  rerender(<ChatSession {...clientWith("v", { ...model, events }).props} />);
+  expect(screen.queryByRole("heading", { name: "Bonjour" })).toBeNull();
+  expect(container.querySelector("[data-chat-start]")).toBeNull();
+  // the application says nothing of its own: the chat's words
+  page.greeting = "";
+  rerender(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "What can I help with?" })).toBeTruthy();
+});
+
+it("in the page's column lists the names alone, marks the chat on show, leaves out the unsaid", () => {
+  const updated = Date.now();
+  const sessions = [
+    { id: "s3", title: "New chat", created: 3, updated, fresh: true },
+    { id: "s2", title: "Plans", created: 2, updated },
+    { id: "s1", title: "Ideas", created: 1, updated },
+  ];
+  const draw = (list: object[]) => {
+    const { props } = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions: list });
+    return <ChatSessions {...props} />;
+  };
+  Object.assign(page, { inColumn: true, front: sessionView("alice", "s1") });
+  const { container, rerender } = render(draw(sessions));
+  const names = [...container.querySelectorAll("li > button[aria-label]:first-child")];
+  expect(names.map((b) => b.textContent)).toEqual(["Plans", "Ideas"]);
+  expect(names.map((b) => b.getAttribute("aria-current"))).toEqual([null, "true"]);
+  expect(container.querySelector("time")).toBeNull();
+  rerender(draw(sessions.slice(0, 1)));
+  expect(container.textContent).toBe("");
 });
 
 it("finds in what was said: asks once typing stops, then lists those found with the passage", async () => {
@@ -592,6 +659,13 @@ it("offers to save the answer of each turn that ended, and says why it was not",
     { role: "agent", text: "The red one.", at: 4 },
     { role: "user", text: "Sure?", at: 5 },
     { role: "agent", text: "Yes.", at: 6 },
+    // what was accepted for review after it: the answer stays one to keep
+    {
+      role: "tool",
+      text: "",
+      at: 7,
+      changes: { by: "g", mark: "1", count: 1, files: ["resource://a/b"] },
+    },
   ];
   const current = [
     { role: "user", text: "And now?", at: 7 },
@@ -730,4 +804,212 @@ it("names the files dragged from the explorer where the caret is", async () => {
   fireEvent.drop(box, { dataTransfer });
   await waitFor(() => expect(box.value).toBe('Compare "/notes/a b.md" /notes/sub/ '));
   expect(command).toHaveBeenCalledWith("org.statewalker.chat/name-files", { uris });
+});
+
+it("says how many files a turn changed, lists them, undoes them, and asks about those changed since", async () => {
+  const run = vi.fn(async (id: string, args: object): Promise<object> => {
+    if (id !== UndoTurn.id) return {};
+    return "over" in args || "leave" in args ? {} : { since: ["resource://p/b.txt"] };
+  });
+  start({ run } as never);
+  const files = ["resource://p/a.txt", "resource://p/b.txt"];
+  const changes = { by: "org.example.keeps", mark: "m1", count: 3, files };
+  const text = {
+    ...labels,
+    changed: "Files changed: {count}",
+    undone: "Files put back: {count}",
+    undo: "Undo",
+    redo: "Make the changes again",
+    moreFiles: "and {count} more",
+    over: "Put back as well",
+    leave: "Leave them",
+  };
+  const shown = (more: object) => ({
+    session: "s1",
+    labels: text,
+    events: [
+      { role: "user", text: "go", at: 1 },
+      { role: "agent", text: "Done.", at: 2, changes: { ...changes, ...more } },
+    ],
+  });
+  const { rerender } = render(<ChatSession {...clientWith("v", shown({})).props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Files changed: 3" }));
+  expect(screen.getByText("and 1 more")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "/p/a.txt" }));
+  expect(run).toHaveBeenLastCalledWith(ShowRunChange.id, {
+    by: changes.by,
+    mark: "m1",
+    uri: files[0],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m1" });
+  expect((await screen.findByRole("alert")).textContent).toContain("p/b.txt");
+  fireEvent.click(screen.getByRole("button", { name: "Leave them" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m1", leave: [files[1]] });
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  rerender(<ChatSession {...clientWith("v", shown({ mark: "m2", undone: true })).props} />);
+  expect(screen.getByRole("button", { name: "Files put back: 3" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Make the changes again" }));
+  expect(run).toHaveBeenLastCalledWith(UndoTurn.id, { id: "s1", mark: "m2" });
+  await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  // while a turn runs nothing is put back
+  rerender(<ChatSession {...clientWith("v", { ...shown({}), busy: true }).props} />);
+  expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("lists what waits for review above the message field: what it would do, accepted or discarded alone or together", async () => {
+  const run = vi.fn(async (_id: string, _args?: object) => ({ decided: [] }));
+  start({ run } as never);
+  const said = { ...labels, review: "Waiting for your review: {count}", accept: "Accept" };
+  const more = { discard: "Discard", acceptAll: "Accept all", discardAll: "Discard all" };
+  const shown = (waiting: object[]) =>
+    clientWith("v", {
+      session: "s1",
+      events: [],
+      waiting,
+      labels: { ...said, ...more, started: "It was started" },
+    });
+  const one = { id: "c1", command: "x/add", title: "Add Note", about: "text: one", at: 1 };
+  const two = {
+    id: "c2",
+    command: "x/edit",
+    title: "Edit",
+    about: "uri: resource://notes/a.md",
+    changes: "+ b",
+    at: 2,
+  };
+  const { rerender } = render(<ChatSession {...shown([one, two]).props} />);
+  const list = screen.getByRole("region", { name: "Waiting for your review: 2" });
+  expect(list.textContent).not.toContain("+ b");
+  fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+  expect(list.textContent).toContain("+ b");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press("Accept: Add Note one");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1"],
+    uris: [],
+    accept: true,
+  });
+  await press(`Discard: Edit ${shownPath("resource://notes/a.md")}`);
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c2"],
+    uris: [],
+    accept: false,
+  });
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1", "c2"],
+    uris: [],
+    accept: true,
+  });
+  // why one failed; one that was started and never answered says so
+  rerender(
+    <ChatSession
+      {...shown([
+        { ...one, failed: "no such file" },
+        { ...two, failed: "" },
+      ]).props}
+    />,
+  );
+  expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+    "no such file",
+    "It was started",
+  ]);
+  rerender(<ChatSession {...shown([]).props} />);
+  expect(screen.queryByRole("region", { name: /Waiting/ })).toBeNull();
+});
+
+it("lists the files of the agent's draft: each opens beside the one there is, and one changed since is asked about", async () => {
+  const a = "resource://notes/a.md";
+  const b = "resource://notes/b.md";
+  const answers: object[] = [{}, { since: [a] }, {}, { since: [a] }, {}];
+  const run = vi.fn(async (_id: string, _args?: object) => answers.shift());
+  start({ run } as never);
+  const file = (uri: string, change: string, more = {}) => ({
+    thread: "t",
+    uri,
+    change,
+    at: 1,
+    ...more,
+  });
+  const shown = clientWith("v", {
+    session: "s1",
+    events: [
+      { role: "agent", text: "Done.", at: 1 },
+      { role: "tool", text: "", at: 2, changes: { by: "git", mark: "m", count: 2, files: [a, b] } },
+    ],
+    waitingFiles: [file(a, "changed"), file(b, "new", { failed: "no room" })],
+    labels: {
+      ...labels,
+      changed: "Files changed: {count}",
+      undo: "Undo",
+      review: "Waiting: {count}",
+      accept: "Accept",
+      discard: "Discard",
+      acceptAll: "Accept all",
+      discardAll: "Discard all",
+      fileNew: "new",
+      fileChanged: "changed",
+      reviewSince: "Changed since",
+      reviewOver: "These too",
+      reviewLeave: "The others",
+    },
+  });
+  render(<ChatSession {...shown.props} />);
+  // what was accepted earlier: only its line with Undo
+  expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Waiting: 2" }).textContent).toContain("no room");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press(`${shownPath(a)}changed`);
+  expect(run).toHaveBeenLastCalledWith(ShowWaitingFile.id, { thread: "t", uri: a });
+  const asked = { id: "s1", ids: [], uris: [a, b], accept: true, shown: 1 };
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, asked);
+  expect(screen.getByText("Changed since")).toBeTruthy();
+  await press("These too");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, over: [a] });
+  expect(screen.queryByText("Changed since")).toBeNull();
+  await press("Accept all");
+  await press("The others");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, uris: [b] });
+});
+
+it("lists what waits in all chats, decided chat by chat, and what was decided lately", async () => {
+  const uri = "resource://notes/a.md";
+  const run = vi.fn(async (_id: string, _args?: object) => ({}));
+  start({ run } as never);
+  const call = { id: "c1", command: "x/keep", title: "Keep…", about: "text: one", at: 1 };
+  const file = { thread: "t2", uri, change: "new", at: 5 };
+  const { props } = clientWith("v", {
+    groups: [
+      { session: "s1", thread: "t1", title: "Dupont", calls: [call], files: [] },
+      { session: "", thread: "t2", title: "In no chat", calls: [], files: [file] },
+    ],
+    lately: [{ session: "s1", chat: "Dupont", about: uri, accepted: true, at: 3 }],
+    labels: { ...labels, review: "Waiting: {count}", acceptAll: "Accept all", lately: "Lately" },
+  });
+  render(<ChatReviews {...props} />);
+  const [first, second] = screen.getAllByRole("button", { name: "Accept all" });
+  await act(async () => fireEvent.click(first as HTMLElement));
+  const base = { ids: ["c1"], accept: true };
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { id: "s1", ...base, uris: [] });
+  // a conversation of no chat: the assistant's own command
+  await act(async () => fireEvent.click(second as HTMLElement));
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, {
+    ids: [],
+    files: { thread: "t2", uris: [uri], shown: 5 },
+    accept: true,
+  });
+  expect(screen.getByRole("region", { name: "Lately" }).textContent).toContain(shownPath(uri));
+  await act(async () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Dupont" })[0] as HTMLElement),
+  );
+  expect(run).toHaveBeenLastCalledWith(OpenSession.id, { id: "s1" });
 });

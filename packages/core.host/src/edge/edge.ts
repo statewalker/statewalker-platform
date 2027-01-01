@@ -62,7 +62,15 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { AnyStub, EntryReply, Env } from "../index.js";
-import { connectionOf, isKind, isPublic, type Kind, publicNameAt, runtimeRoute } from "../index.js";
+import {
+  arrivalsOf,
+  connectionOf,
+  isKind,
+  isPublic,
+  type Kind,
+  publicNameAt,
+  runtimeRoute,
+} from "../index.js";
 import { mcp } from "./mcp.js";
 import { signIn } from "./sign-in.js";
 import { visit } from "./visits.js";
@@ -159,7 +167,9 @@ async function upgradeFor(request: Request, caller: Caller, runtime: string): Pr
 
 /** Runs a public method through the runtime's `entry`: its value, or the refusal's status. */
 async function enter(env: Env, caller: Caller, name: string, method: string, args: unknown[]) {
-  return (await stub(env, "runtime", name).call("entry", [
+  // asked of an address nothing is at yet: that object must stay as if never called (parts.ts)
+  const at = method === "canTake" ? arrivalsOf(name) : name;
+  return (await stub(env, "runtime", at).call("entry", [
     await tokenFor(caller.token, name),
     name,
     method,

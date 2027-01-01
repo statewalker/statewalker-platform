@@ -53,6 +53,8 @@ export interface GitProject {
   workspace: Workspace;
   /** The mount it is in. */
   mount: Mount;
+  /** Whose call it is worked on for, if anybody's: what git writes there is theirs. */
+  caller?: string;
 }
 
 type Written = (workspace: Workspace, root: string) => void;
@@ -87,10 +89,10 @@ export function serial<T>(workspace: Workspace, project: string, fn: () => Promi
 
 /** The project a command names, a mount's name or a folder's URI; the declared error
  * `unknown-project` for an unknown one. */
-export function projectOf(at: { workspace: Workspace }, name: string): GitProject {
+export function projectOf(at: { workspace: Workspace; caller?: string }, name: string): GitProject {
   if (typeof name !== "string" || !name) throw new Error("A project's name is needed");
   try {
-    return projectIn(at.workspace, name);
+    return { ...projectIn(at.workspace, name), ...(at.caller ? { caller: at.caller } : {}) };
   } catch (e) {
     if (e instanceof AuthError || e instanceof CommandFailure) throw e;
     return fail(GetStatus, "unknown-project", { project: name });

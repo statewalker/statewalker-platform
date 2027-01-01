@@ -1,7 +1,7 @@
 # @statewalker/fragment.deploy
 
-A project's pages and scripts, deployed: a release of them runs apart from the project it was made
-in, with data, variables and schedules of its own. Changing or deleting the project changes nothing
+A project's pages, Worker and scripts, deployed: a release of them runs apart from the project it was
+made in, with data, variables and schedules of its own. Changing or deleting the project changes nothing
 there, until someone deploys it again.
 
 ## Provides
@@ -49,7 +49,7 @@ there, until someone deploys it again.
 <!-- provides:end -->
 
 **A release** holds what the project's build made, the project's files as they were (its scripts read
-them) and the scripts as they were built. `deploy` builds the project first, where the application has
+them), and its Worker and its scripts as they were built. The Worker's bundle is not among the pages. `deploy` builds the project first, where the application has
 builders, and makes no release of a build that failed. Left out are names that begin with a dot,
 `node_modules`, and every file that a path rule hides from a member or agent who sees the deployment. A
 project that is hidden from one of them as a whole is not deployed (`hidden`): an administrator first
@@ -62,6 +62,9 @@ its data, its variables, its data sources and its grant are read and set there a
 starts with none of them. Every member of the runtime sees it, unless a path rule hides its folder.
 
 - **Its page** opens in the preview, with `open` or the view's "Open", and its `http` script answers it.
+- **Its Worker** answers what the pages do not, with Durable Objects of its own, which keep their data from
+  one release to the next. It has none of the project's secrets: set them there, in the Worker view, which
+  names those that miss. Its log is there too.
 - **Its schedules:** one that is on in the project when its release first has it is on there. From then
   on it is on or off as someone set it there, whatever later releases bring, new times too. In a runtime
   that was imported they are off, until someone turns them on.
@@ -77,6 +80,10 @@ starts with none of them. Every member of the runtime sees it, unless a path rul
 - **Removing it** erases its releases, data, variables and secrets, data sources, schedules and runs.
   The dialog says how many of each. Unmounting its folder erases nothing, and leaves them out of reach.
 
+**A web app exported** is the project's own Worker with its `wrangler.json`, its Durable Object classes
+and its pages as static files. The Durable Objects start there with no data. Where a project has both a
+Worker and scripts, the scripts stay behind.
+
 **Open to visitors,** with `visitors` or the view's "Visitors…", a deployment has a public address, a host
 name of its own, where people with no account open it. A new one is open to nobody. An administrator
 chooses:
@@ -88,7 +95,8 @@ chooses:
   releases, restarts and while the deployment is closed. A deployment that was imported is closed and
   has none.
 - **Visitors get** its pages, with every file the build put beside them (a notebook project's data files
-  too), the data files its scripts make, and what its `http` script answers. The script has the site's own
+  too), the data files its scripts make, and what its `http` script answers. A web app's Worker answers in place
+  of the scripts, at most 100 requests at a time. The script has the site's own
   cookies and `Authorization`, and says itself who signs in. Nothing else of the application answers
   there, and a script's error is told in its run alone.
 - **Limits.** A script that needs a secret answers 503 until the owner's page has unlocked the vault since
@@ -121,7 +129,8 @@ runtime's export, which takes the release in use of each deployment, and its dat
 
 - `@statewalker/system.files` (`ProjectFiles`, `StorageTypes`), `system.workbench` (the dialog) and
   `system.l10n`.
-- Used where the application has them: `org.statewalker.scripts` (`Releases`), `org.statewalker.preview`,
+- Used where the application has them: `org.statewalker.scripts` (`Releases`),
+  `org.statewalker.workers` (`WorkerReleases`), `org.statewalker.preview`,
   `org.statewalker.build` and `org.statewalker.git`.
 
 ## Use
@@ -148,7 +157,10 @@ await app.run(SetVisitors, { deployment: "tools", visitors: "link" });
 - `tests/hosts/run.ts <host>`: a dashboard and a small API made from their templates, a data source, two
   releases and a restart, on workerd, CellB (Node, Bun and a browser tab) and `wrangler dev`.
 - `tests/exported.test.ts` (on Node): an exported folder under `wrangler dev` and CellB, as programs: its
-  pages, data, variables, secrets, sources, refusals, and what no request reaches.
+  pages, data, variables, secrets, sources, refusals, and what no request reaches; a web app with its
+  Worker and Durable Objects.
+- `tests/worker.test.ts` (inside workerd): a web app's release beside its project, going back, its
+  variables, what is erased.
 - `tests/alone.test.ts` (inside workerd): an exported deployment, with its data, in an application
   without builders or git.
 - `tests/sleep.test.ts` (inside workerd): schedules and runs after its instances slept.
@@ -162,6 +174,6 @@ await app.run(SetVisitors, { deployment: "tools", visitors: "link" });
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.workers`](../org.statewalker.workers), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

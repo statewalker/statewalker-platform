@@ -46,6 +46,7 @@
   "start.start": "Starten",
   "start.title": "{process} starten",
   "run.request": "Anfrage öffnen",
+  "request.sent": "Ihre Antwort ist gesendet: {message}",
   "request.title": "{process} {run}: {key}",
   "request.missing": "Bitte zuerst ausfüllen.",
   "request.open": "Lauf öffnen",

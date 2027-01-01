@@ -27,11 +27,33 @@ const ToolSchema = s.object(
   },
   { description: "The tool's call it is, or whose answer it is" },
 );
+
+const Uri = (description: string) => s.string({ description });
+const By = s.string({ description: "The fragment that kept what the turn changed" });
+const Mark = s.string({ description: "What that fragment knows the changes by" });
+const RunChangesSchema = s.object(
+  {
+    by: By,
+    mark: Mark,
+    count: s.integer({ minimum: 1, description: "How many files" }),
+    files: s.array(Uri("A file's URI"), { description: "The first of them" }),
+    undone: s.optional(
+      s.literal(true, { description: "They were put back: undoing makes the changes again" }),
+    ),
+  },
+  { description: "The files a turn changed, on its last event: `undo-run` puts them back" },
+);
+/** The files that a turn changed, as the fragment `by` can put them back (`UndoRun`). */
+export type RunChanges = Infer<typeof RunChangesSchema>;
+/** The most files a turn's changes name. */
+export const MAX_RUN_FILES = 50;
+
 export const EventSchema = s.object({
   role: s.enum(["user", "agent", "tool"], { description: "Who: the user, the agent, a tool" }),
   text: s.string({ description: "What was said, or the tool's call" }),
   at: s.number({ description: "When (ms)" }),
   tool: s.optional(ToolSchema),
+  changes: s.optional(RunChangesSchema),
 });
 /** One step of the session: what the user said, what the agent answered, a tool's call or its
  * answer. */
@@ -103,8 +125,15 @@ export const denied = ({ answer }: SessionStep): boolean =>
   answer?.tool?.ok === false &&
   /^failed: [^\n]*(?:denied by the user\b|\bThe person denied\b)/.test(answer.text);
 
-/** What the policy says for a command's access level. */
-export type Decision = "allow" | "ask" | "block";
+/** How the answer to a call under Review begins: it did not run. */
+export const WAITS = "Waits for review:";
+/** Whether a step's call was kept for its person's review rather than run. */
+export const waits = ({ event, answer }: SessionStep): boolean =>
+  !!event.tool?.command && !!answer?.text.startsWith(`${ANSWERED}${WAITS}`);
+
+/** What the policy says for a command's access level. `review`: the call is kept in its member's list
+ * (`WaitingCalls`) and the agent goes on; it runs once they accept it. Not for reads. */
+export type Decision = "allow" | "review" | "ask" | "block";
 
 const Events = s.object({
   events: s.array(EventSchema, { description: "The session's events" }),
@@ -163,6 +192,122 @@ export const AnswerApproval = command("answer-approval", {
   output: Events,
   errors: { unavailable: Unavailable },
 });
+const WaitingCallSchema = s.object({
+  id: s.string(),
+  command: s.string({ description: "The command it runs" }),
+  title: s.string({ description: "What the command is called" }),
+  about: s.string({ description: "Its arguments, a line each" }),
+  changes: s.optional(s.string({ description: "What it would change, when the command tells" })),
+  at: s.number({ description: "When the agent made it (ms)" }),
+  failed: s.optional(
+    s.string({
+      description:
+        'Accepted already, it failed: why ("": it was started, and has not answered). Accepted again, it runs again',
+    }),
+  ),
+});
+/** A call that waits for its member's review, as they are shown it. */
+export type WaitingCall = Infer<typeof WaitingCallSchema>;
+const Thread = s.string({ description: 'The conversation, as `turn` names it ("": of none)' });
+const WaitingFileSchema = s.object({
+  thread: Thread,
+  uri: Uri("The file, or an empty folder"),
+  change: s.enum(["new", "changed", "deleted"]),
+  at: s.number({ description: "When it was changed last (ms)" }),
+  folder: s.optional(s.literal(true)),
+  failed: s.optional(s.string({ description: "Accepted already, it was not written: why" })),
+});
+/** A file that the agent changed in its draft (statewalker/statewalker-root#1243), as it is shown. */
+export type WaitingFile = Infer<typeof WaitingFileSchema>;
+/** The calls of the caller's agent that wait for their review (statewalker/statewalker-root#1241),
+ * oldest first. Not exposed: an agent neither reads nor decides them. */
+export const ListWaiting = command("waiting-calls", {
+  title: "Changes Waiting for Review",
+  access: "read",
+  input: {
+    thread: s.optional(
+      s.string({
+        description: 'Those of this conversation alone, as `turn` names it ("": of none)',
+      }),
+    ),
+  },
+  output: s.object({
+    calls: s.array(WaitingCallSchema),
+    files: s.array(WaitingFileSchema, { description: "The files its agent changed in its draft" }),
+  }),
+});
+/** Accepts or discards calls and files that wait. Accepted files are written first, as the caller's
+ * agent; when somebody changed one since, nothing is done and it is named, unless it is among
+ * `over`. The accepted calls run in the order the agent made them, as the
+ * caller's agent, held to the files its turn was held to, under the policy and the rights of now.
+ * One that fails, or would change something else than what was shown, stays in the list with why, and
+ * those after it are not run. Not exposed: no agent decides. */
+export const DecideCalls = command("decide-calls", {
+  title: "Accept or Discard Waiting Changes",
+  // each call that runs has the checks of its own command
+  access: "read",
+  input: {
+    ids: s.array(s.string(), { description: "The calls, by their ids" }),
+    files: s.optional(
+      s.object(
+        {
+          thread: Thread,
+          uris: s.array(Uri("A file that waits")),
+          over: s.optional(
+            s.array(Uri("A file"), { description: "Written also when changed since" }),
+          ),
+          shown: s.optional(
+            s.number({
+              description:
+                "The latest `at` of the files that were shown: one the agent changed after it is not written",
+            }),
+          ),
+        },
+        { description: "The files, of one conversation" },
+      ),
+    ),
+    accept: s.boolean({ description: "Whether they run; discarded otherwise" }),
+  },
+  output: s.object({
+    decided: s.array(
+      s.object({
+        id: s.string(),
+        state: s.enum(["done", "failed", "discarded"]),
+        said: s.optional(s.string({ description: "What it answered, or why it failed" })),
+      }),
+      { description: "What became of each; the others still wait" },
+    ),
+    files: s.optional(
+      s.array(s.object({ uri: Uri("A file"), failed: s.optional(s.string()) }), {
+        description: "The files accepted or discarded; one that failed still waits",
+      }),
+    ),
+    since: s.optional(
+      s.array(Uri("A file"), {
+        description: "Files somebody changed after the agent did: nothing was done",
+      }),
+    ),
+    changes: s.optional(RunChangesSchema),
+  }),
+});
+
+/** Opens a file of a draft beside the file as it is now. */
+export const ShowWaitingFile = command("show-waiting-file", {
+  title: "Show a Change That Waits",
+  access: "read",
+  input: {
+    thread: Thread,
+    uri: Uri("The file"),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+  errors: {
+    "no-comparison": s.object({}, { description: "This application cannot compare files" }),
+  },
+});
+
 /** Stops the caller's running turn: whether one was running. `thread` names the harness session
  * whose turn it is (as `RunTurn` takes it); none, their own session's. */
 export const StopTurn = command("stop", {
@@ -203,6 +348,55 @@ export const RunTurn = command("turn", {
   },
   output: Events,
   errors: { unavailable: Unavailable },
+});
+
+const unknownRun = s.object({}, { description: "What that turn changed is not known any more" });
+/** Puts back the files a turn changed (`changes` of its last event), and no others. A file changed
+ * since is not touched before the person says so: with one in neither `over` nor `leave` nothing is
+ * done, and `since` names them. `undone` undoes the undo. Not exposed: no agent undoes. */
+export const UndoRun = command("undo-run", {
+  title: "Undo What a Turn Changed",
+  input: {
+    by: By,
+    mark: Mark,
+    over: s.optional(
+      s.array(Uri("A file's URI"), { description: "Changed since, to put back all the same" }),
+    ),
+    leave: s.optional(
+      s.array(Uri("A file's URI"), { description: "Changed since, to leave as they are" }),
+    ),
+  },
+  output: s.object({
+    since: s.optional(
+      s.array(Uri("A file's URI"), { description: "The files changed since: nothing was done" }),
+    ),
+    undone: s.optional(RunChangesSchema),
+  }),
+  errors: {
+    "unknown-run": unknownRun,
+    "nothing-to-undo": s.object(
+      {},
+      {
+        description:
+          "Nothing was put back: these files are as they were before, or something else stands in their place",
+      },
+    ),
+  },
+});
+/** Opens what a turn changed in one of its files: before it and after it, side by side. */
+export const ShowRunChange = command("show-run-change", {
+  title: "Show What a Turn Changed",
+  access: "read",
+  input: {
+    by: By,
+    mark: Mark,
+    uri: Uri("The file"),
+    page: s.optional(
+      s.string({ description: "The page that asks: the comparison comes to the front there" }),
+    ),
+  },
+  output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
+  errors: { "unknown-run": unknownRun },
 });
 
 /** A running turn's progress (statewalker/statewalker-root#908): a view action that runs `Send`
@@ -289,6 +483,171 @@ export const Transcripts = adapter<TranscriptsApi>("transcripts");
 
 /** A member's transcript changed (`user`): whatever shows it reads again. */
 export const TranscriptChanged = change<{ user: string }>("transcript-changed");
+
+/** A call kept for review, as the server part keeps it. */
+export interface KeptCall {
+  id: string;
+  /** The conversation it was made in, as `RunTurn` names it; "": the member's own session. */
+  thread: string;
+  command: string;
+  /** Its arguments, as JSON. */
+  args: string;
+  /** The files its turn's agent was held to (core.sdk's `agentOf`): the call is, when it runs. */
+  within: string[][];
+  /** What it would change, as it was last shown (`CallPreview`). */
+  changes?: string;
+  at: number;
+  state: "waiting" | "failed" | "done" | "discarded";
+  /** What it answered, or why it failed; "" for one that was started and has not answered. */
+  said?: string;
+}
+/** The most calls that wait for one member. */
+export const MAX_WAITING = 100;
+/** The longest arguments, or changes, of a call that waits (characters). */
+export const MAX_CALL = 200_000;
+/** Each member's calls that wait for their review, and what became of those decided, until their
+ * agent was told. In the fragment's instance, so they survive the runtime's sleep. */
+export interface WaitingCallsApi {
+  /** Keeps a call; false when too many wait already. */
+  keep(user: string, call: Omit<KeptCall, "id" | "state" | "said">): Promise<boolean>;
+  /** The member's calls, oldest first, of one conversation when `thread` says which. */
+  calls(user: string, thread?: string): Promise<KeptCall[]>;
+  /** Marks a call as started and answers it: null when it no longer waits. Until `settle` it counts
+   * as failed, so one that a crash interrupts is never taken for done, nor lost. */
+  take(user: string, id: string): Promise<KeptCall | null>;
+  /** What became of a call: `waiting`, with what it would change now, to be looked at again. */
+  settle(
+    user: string,
+    id: string,
+    became: Pick<KeptCall, "state" | "said" | "changes">,
+  ): Promise<void>;
+  /** Forgets decided calls: their agent was told. */
+  forget(user: string, ids: string[]): Promise<void>;
+  /** Forgets every call of a conversation, which is gone. */
+  dropCalls(user: string, thread: string): Promise<void>;
+}
+export const WaitingCalls = adapter<WaitingCallsApi>("waiting-calls");
+/** One change of a conversation's draft, as the server part keeps it. */
+export interface DraftEntry {
+  thread: string;
+  /** Where, as the agent names it: `/<storage>/<path>`. */
+  path: string;
+  uri: string;
+  kind: "file" | "folder" | "gone";
+  /** Its bytes, of a file. */
+  size: number;
+  at: number;
+  /** Which version it was made from, by its bytes; "": there was none; "folder": a folder. */
+  base: string;
+  /** The files its turn's agent was held to. */
+  within: string[][];
+  /** Decided ones are kept, without their bytes, until their agent was told. */
+  state: "waiting" | "accepted" | "discarded";
+  /** Why it was not written when it was accepted. */
+  failed?: string;
+}
+/** Whether a path is in a folder. */
+export const underPath = (path: string, folder: string): boolean =>
+  folder === "/" ? path !== "/" : path.startsWith(`${folder}/`);
+/** Whether an entry is a folder made or removed, no file (one may stand where a folder was). */
+export const isFolderEntry = ({ kind, base }: Pick<DraftEntry, "kind" | "base">): boolean =>
+  kind === "folder" || (kind === "gone" && base === "folder");
+/** The files among `entries` that wait, as their member is shown them. A folder is named only when
+ * nothing in it is. */
+export function waitingFiles(entries: readonly DraftEntry[]): WaitingFile[] {
+  const waiting = entries.filter(({ state }) => state === "waiting");
+  return waiting.flatMap(({ thread, path, uri, kind, base, at, failed }) => {
+    const folder = isFolderEntry({ kind, base });
+    if (folder && waiting.some((o) => underPath(o.path, path))) return [];
+    return [
+      {
+        thread,
+        uri,
+        change: kind === "gone" ? "deleted" : base && base !== "folder" ? "changed" : "new",
+        at,
+        ...(folder ? { folder: true as const } : {}),
+        ...(failed ? { failed } : {}),
+      },
+    ];
+  });
+}
+/** The most that waits in one conversation's draft: bytes, and entries. */
+export const MAX_DRAFT = 20_000_000;
+export const MAX_DRAFT_ENTRIES = 1000;
+/** The largest file in a draft (bytes). */
+export const MAX_DRAFT_FILE = 5_000_000;
+/** A change that was accepted or discarded: what the member is reminded of. */
+export interface DecidedChange {
+  thread: string;
+  /** The command of a call; none: a file. */
+  command?: string;
+  /** The file's address, or the call's arguments, the first of them. */
+  about: string;
+  accepted: boolean;
+  /** When it was decided. */
+  at: number;
+}
+/** The decided changes kept for each member, the latest. */
+export const MAX_DECIDED = 50;
+/** Each member's drafts, by conversation (`thread`). In the fragment's instance, so they survive
+ * the runtime's sleep. */
+export interface DraftsApi {
+  /** What the member decided lately, of files and of calls, in all conversations: the latest first. */
+  lately(user: string): Promise<DecidedChange[]>;
+  /** The entries of one conversation, or of all; without their bytes. */
+  entries(user: string, thread?: string): Promise<DraftEntry[]>;
+  /** A file's bytes; with `at`, only those kept then: none when the agent changed it since. */
+  content(user: string, thread: string, path: string, at?: number): Promise<Uint8Array | null>;
+  /** Keeps an entry in place of the one at its path; false when the draft would be too large. */
+  put(user: string, entry: DraftEntry, content?: Uint8Array): Promise<boolean>;
+  /** Forgets entries: nothing waits there any more. */
+  undraft(user: string, thread: string, paths: string[]): Promise<void>;
+  /** What became of entries: the bytes of those accepted or discarded go. One written again since
+   * (`at`) still waits. */
+  decide(
+    user: string,
+    thread: string,
+    entries: Pick<DraftEntry, "path" | "at" | "state" | "failed">[],
+  ): Promise<void>;
+  /** Forgets decided entries: their agent was told. */
+  told(user: string, thread: string, paths: string[]): Promise<void>;
+  /** Forgets a conversation's whole draft. */
+  dropDraft(user: string, thread: string): Promise<void>;
+}
+export const Drafts = adapter<DraftsApi>("drafts");
+
+/** The calls that wait for a member (`user`) changed: whatever shows them reads again. */
+export const WaitingChanged = change<{ user: string }>("waiting-changed");
+
+/** A call's arguments as a person reads them, a line each. The further lines of a value are indented:
+ * no value looks like another argument, nor like the changes a preview tells. */
+export const linesOf = (args: unknown): string =>
+  Object.entries((args ?? {}) as object)
+    .filter(([, v]) => v !== undefined)
+    .map(([name, v]) =>
+      `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`.replace(
+        /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g,
+        "\n    ",
+      ),
+    )
+    .join("\n");
+
+/** The calls among `kept` that wait, as their member is shown them; `titleOf` names a command. */
+export const waitingOf = (
+  kept: readonly KeptCall[],
+  titleOf: (command: string) => string | undefined,
+): WaitingCall[] =>
+  kept
+    .filter((c) => c.state === "waiting" || c.state === "failed")
+    .map(({ id, command, args, changes, at, state, said }) => ({
+      id,
+      command,
+      title: titleOf(command) ?? command,
+      about: linesOf(JSON.parse(args)),
+      ...(changes === undefined ? {} : { changes }),
+      at,
+      ...(state === "failed" ? { failed: said ?? "" } : {}),
+    }));
 
 /** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,
  * `answer`. Answers `{ answers }`, or `{ cancelled: true }`; with no page to ask, it fails
@@ -510,9 +869,36 @@ export const AgentPlugin = adapter<AgentPluginApi>("plugin");
  * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
  * turn's first tool call, with the turn's text and user (none for the runtime's own turn): the git
  * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
- * why. */
+ * why.
+ *
+ * What `before` answers, if anything, is called once the turn has ended, or failed (and nothing is
+ * told then): it tells the files the turn
+ * changed, as far as the turn's `caller` may write them. A hook that tells them has `undo` too, and
+ * may have `show`. */
 export interface AgentRunHook {
-  before(run: { text: string; user?: string }): Promise<void>;
+  before(run: {
+    text: string;
+    user?: string;
+    caller?: string;
+  }): Promise<undefined | (() => Promise<Omit<RunChanges, "by"> | undefined>)>;
+  /** Puts back the files of `mark` as `caller`. A file changed since is only named (`since`,
+   * and nothing is done), unless it is among `over` (put back all the same) or `leave`. Answers what
+   * it did, to undo in turn; undefined for nothing left to put back. It fails for a mark it does not
+   * know. */
+  undo?(run: {
+    caller?: string;
+    mark: string;
+    over: readonly string[];
+    leave: readonly string[];
+  }): Promise<{ since: string[] } | { undone: Omit<RunChanges, "by"> } | undefined>;
+  /** The command that opens a view of what the turn changed in one file, which the assistant runs as
+   * `caller`; undefined for a mark or a file it does not know. */
+  show?(run: {
+    caller?: string;
+    mark: string;
+    uri: string;
+    page?: string;
+  }): Promise<{ command: string; args: object } | undefined>;
 }
 export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
 

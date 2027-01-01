@@ -63,6 +63,7 @@ import {
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   dialogsView,
+  PageTabs,
   SetLanguage,
   SetSetting,
   ShowSettings,
@@ -466,14 +467,18 @@ export async function scenario({
   const editors = (await run(EditorsFor, { uri: README })).editors;
   show("editors for readme.md", editors);
   // each editor is declared by its own fragment, with the name people know it by
-  assert.deepEqual(editors[0], {
-    id: "org.statewalker.markdown/editor",
-    name: "Markdown Editor (source and preview)",
-    source: "org.statewalker.markdown",
-    default: false,
-  });
-  // the application's setting: its notes open as rich text
-  assert.equal(editors.find((e: Json) => e.default)?.id, "org.statewalker.portable-text/editor");
+  assert.deepEqual(
+    editors.slice(0, 2).map(({ name, ...e }: Json) => [e.id, name, e.source, e.default]),
+    [
+      ["org.statewalker.portable-text/editor", "Rich Text", "org.statewalker.portable-text", true],
+      [
+        "org.statewalker.markdown/editor",
+        "Markdown Editor (source and preview)",
+        "org.statewalker.markdown",
+        false,
+      ],
+    ],
+  );
   await run(OpenWith, { uri: README, editor: "system.files/text-editor" });
   const PLAIN = `${ED}#system.files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);
@@ -625,6 +630,7 @@ export async function scenario({
       "notes",
       "search",
       "you",
+      "place",
       "browser-data",
     ],
   );
@@ -759,16 +765,18 @@ export async function scenario({
     panel: tab.model(PANEL).status,
     explorer: tab.model(EXP).labels.title,
   });
-  // The theme is a user setting too; the page applies it from the workbench object.
+  // The theme is a user setting too; the page applies it from its member's own view.
+  await run(PageTabs, { page: "scenario", open: [] });
+  const look = () => tab.model(dialogsView("alice"))?.look;
   assert.deepEqual(await run(ToggleTheme, {}), { theme: "dark" });
-  await tab.until(() => tab.model(WB).theme === "dark");
+  await tab.until(() => look()?.theme === "dark");
   assert.equal((await rt(R, "setting", `workspace://${R}`, THEME_SETTING)).value, "dark");
   show("alice's preferences in her profile", await api("profile", "alice", "settings"));
   // Reset both: back to English and light.
   await run(SetSetting, { key: LOCALE_SETTING, value: null, scope: "user" });
   await run(SetSetting, { key: THEME_SETTING, value: null, scope: "user" });
   await tab.until(
-    () => barTitles(tab).join() === "File,Edit,View,Run,Help" && tab.model(WB).theme === "light",
+    () => barTitles(tab).join() === "File,Edit,View,Run,Help" && look()?.theme === "light",
   );
 
   if (edge) {

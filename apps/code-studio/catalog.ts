@@ -81,6 +81,7 @@ import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
+import portableText from "@statewalker/fragment.portable-text";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import reportsRuntime from "@statewalker/fragment.reports";
@@ -107,6 +108,10 @@ import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
 import { server as wikiServer } from "@statewalker/fragment.wiki/server";
+import workersRuntime from "@statewalker/fragment.workers";
+import workersTexts from "@statewalker/fragment.workers/l10n";
+import workersPackage from "@statewalker/fragment.workers/package.json" with { type: "json" };
+import { server as workersServer } from "@statewalker/fragment.workers/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsTexts from "@statewalker/system.agents/l10n";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
@@ -150,6 +155,7 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const deploy = withServer(deployRuntime, deployServer, { version: deployPackage.version });
 const scripts = withServer(scriptsRuntime, scriptsServer, { version: scriptsPackage.version });
+const workers = withServer(workersRuntime, workersServer, { version: workersPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
@@ -213,6 +219,7 @@ export const catalog = newCatalog(
     folderSync,
     typescript,
     markdown,
+    portableText,
     build,
     buildBundle,
     buildFragment,
@@ -221,6 +228,7 @@ export const catalog = newCatalog(
     buildTests,
     preview,
     scripts,
+    workers,
     deploy,
     agents,
     assistant,
@@ -257,6 +265,7 @@ export const catalog = newCatalog(
     buildTestsTexts,
     previewTexts,
     scriptsTexts,
+    workersTexts,
     deployTexts,
     chatTexts,
     mcpServersTexts,

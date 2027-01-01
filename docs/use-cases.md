@@ -85,11 +85,13 @@ Fragments: `org.statewalker.office`, `org.statewalker.doc-versions`, `org.statew
 
 1. Open `documents/budget.xlsx` and find what the roof costs.
 2. Open `data/temperatures.csv` as a table, then as a chart of the days and nights.
-3. Put that chart into `cabin/diary.md`, so that it follows the table.
-4. Change one number of the table and look at the chart again.
+3. Ask the budget in SQL what was planned for the items that cost more than 1,000 so far.
+   Add the temperatures as a table beside it, and save an answer as a file.
+4. Put that chart into `cabin/diary.md`, so that it follows the table.
+5. Change one number of the table and look at the chart again.
 
 **Done when** the diary shows the chart, with the changed number.
-Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.markdown`.
+Fragments: `org.statewalker.office`, `org.statewalker.charts`, `org.statewalker.sql-tables`, `org.statewalker.markdown`.
 
 #### D3. Write a page (Alice)
 
@@ -224,6 +226,16 @@ Fragments: `org.statewalker.scripts`, `system.jobs`.
 **Done when** its command answers after 2, and is gone after 3. Where installing is off, the application says so and who can turn it on.
 Fragments: `system.fragments`, `org.statewalker.build-fragment`.
 
+#### M6. A web app with a server (Carol)
+
+1. Make a new project from "Web app with a server", and sign its guest book in the running page.
+2. Change what the server answers, and see that the messages are still there.
+3. Make the server fail, and find the line from its log.
+4. Deploy it, sign there, and check that the project's own guest book stays as it was.
+
+**Done when** `org.statewalker.workers/log` shows the requests and the failure, and `org.statewalker.workers/state` tells the project's Durable Object apart from the deployment's.
+Fragments: `org.statewalker.workers`, `org.statewalker.build-bundle`, `org.statewalker.preview`, `org.statewalker.deploy`.
+
 ### Keep and share
 
 #### K1. A second copy (Alice)
@@ -326,7 +338,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.assistant`](../fragments/org.statewalker.assistant) | F2, F4 |
 | [`org.statewalker.build`](../fragments/org.statewalker.build) | M1 |
 | [`org.statewalker.build-astro`](../fragments/org.statewalker.build-astro) | M3 |
-| [`org.statewalker.build-bundle`](../fragments/org.statewalker.build-bundle) | M1 |
+| [`org.statewalker.build-bundle`](../fragments/org.statewalker.build-bundle) | M1, M6 |
 | [`org.statewalker.build-fragment`](../fragments/org.statewalker.build-fragment) | M5 |
 | [`org.statewalker.build-modules`](../fragments/org.statewalker.build-modules) | M1 |
 | [`org.statewalker.build-notebooks`](../fragments/org.statewalker.build-notebooks) | F3, M3 |
@@ -335,7 +347,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.chat`](../fragments/org.statewalker.chat) | F2, F4 |
 | [`org.statewalker.collections`](../fragments/org.statewalker.collections) | F2 |
 | [`org.statewalker.compare`](../fragments/org.statewalker.compare) | D1, M2, K1 |
-| [`org.statewalker.deploy`](../fragments/org.statewalker.deploy) | M3 |
+| [`org.statewalker.deploy`](../fragments/org.statewalker.deploy) | M3, M6 |
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
@@ -354,16 +366,18 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.pdf`](../fragments/org.statewalker.pdf) | D4 |
 | [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) | K4 |
 | [`org.statewalker.portable-text`](../fragments/org.statewalker.portable-text) | D3, M3 |
-| [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3 |
+| [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3, M6 |
 | [`org.statewalker.reports`](../fragments/org.statewalker.reports) | F2 |
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
+| [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |
 | [`org.statewalker.wiki`](../fragments/org.statewalker.wiki) | F3 |
+| [`org.statewalker.workers`](../fragments/org.statewalker.workers) | M6 |
 | [`system.agents`](../fragments/system.agents) | F2, F4 |
 | [`system.explorer`](../fragments/system.explorer) | S1, S3 |
 | [`system.files`](../fragments/system.files) | S3, K1, K2 |

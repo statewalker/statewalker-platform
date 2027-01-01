@@ -142,6 +142,8 @@ export const makeType = viewType({
   icon: "chart-column",
   fields: ["kind", "x", "y", "by", "caption"],
   data: ["title", "labels", "file", "columns", "numbers", "chart", "status"],
+  // its table changed: it is drawn again
+  watches: ({ params }, uri) => (params as { file?: string }).file === uri,
   async load({ data, fields, params }, ctx) {
     const file = String(params.file);
     data.title = await ctx.t("make.title", "Chart of {name}", {
@@ -161,6 +163,7 @@ export const makeType = viewType({
       none: await ctx.t("make.none", "None"),
       caption: await ctx.t("make.heading", "Title"),
       draw: await ctx.t("make.draw", "Draw"),
+      hint: await ctx.t("make.hint", "Draw shows what you have chosen in the chart."),
       put: await ctx.t("make.put", "Put into a Page…"),
     };
     data.status ??= "";
@@ -206,7 +209,7 @@ export const makeType = viewType({
     });
     const names = (all: unknown) => ((all ?? []) as string[]).map((c) => ({ value: c, label: c }));
     return [
-      column("root", ["heading", "file", "drawn", "status", "choices", "titled", "acts"]),
+      column("root", ["heading", "file", "drawn", "status", "choices", "titled", "acts", "hint"]),
       // beside each other, so that the chart they change stays in view
       { ...row("choices", ["kind", "x", "y", "by"]), align: "start" },
       text("heading", bind("/title"), "h4"),
@@ -222,6 +225,7 @@ export const makeType = viewType({
       row("acts", ["draw", "put"]),
       ...act("draw", bind("/labels/draw"), "draw", {}, "primary"),
       ...act("put", bind("/labels/put"), "put"),
+      text("hint", bind("/labels/hint"), "caption"),
       text("status", bind("/status")),
       ...(data.chart ? [chart("drawn", bind("/chart"))] : [text("drawn", "")]),
     ];

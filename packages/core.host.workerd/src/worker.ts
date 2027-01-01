@@ -34,7 +34,13 @@ import {
   workflowBindings,
 } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
-import { type Catalog, type HostBindings, objectBindings, shippedAt } from "@statewalker/core.sdk";
+import {
+  type Catalog,
+  type HostBindings,
+  type InstanceFacets,
+  objectBindings,
+  shippedAt,
+} from "@statewalker/core.sdk";
 import { bearer } from "@statewalker/core.sdk/access/tokens";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 import {
@@ -123,6 +129,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
       // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
       {
         loader: this.env.LOADER,
+        facets: (this.ctx as unknown as { facets?: InstanceFacets }).facets,
         shipped: shippedOf(this.env),
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),

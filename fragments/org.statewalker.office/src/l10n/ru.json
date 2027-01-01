@@ -28,6 +28,7 @@
   "viewer.more": "Ещё",
   "sheet.readOnly": "Здесь файл можно только смотреть, но не менять.",
   "sheet.asText": "Править как текст",
+  "sheet.leave": "Нажмите Escape, чтобы выйти из ячеек.",
   "sheet.close": "Закрыть",
   "edit.save": "Сохранить",
   "edit.unsaved": "Не сохранено",

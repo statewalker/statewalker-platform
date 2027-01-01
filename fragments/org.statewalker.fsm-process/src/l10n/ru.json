@@ -46,6 +46,7 @@
   "start.start": "Запустить",
   "start.title": "Запустить {process}",
   "run.request": "Открыть запрос",
+  "request.sent": "Ваш ответ отправлен: {message}",
   "request.title": "{process} {run}: {key}",
   "request.missing": "Сначала заполните это поле.",
   "request.open": "Открыть запуск",

@@ -302,8 +302,21 @@ const draftField = (parameter: string) => `draft/${parameter}`;
 const draftId = (parameter: string) => `draft.${part(parameter)}`;
 const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];
 
-/** Closes a request's view once its request is answered or declined: nothing is left there. */
-const closeAnswered = (scope: Ctx, id: string) => scope.get(Views).close(id);
+/** Closes a request's view once its request is answered or declined (nothing is left there), and
+ * tells who did it that it was sent. */
+async function closeAnswered({ ctx: scope, object }: Action, message: string) {
+  await scope.get(Views).close(object.id);
+  const { user } = callerOf(scope).who;
+  scope.workspace
+    .get(Workbench)
+    ?.notify(
+      "success",
+      await scope.t("request.sent", "Your answer was sent: {message}", { message }),
+      {
+        user,
+      },
+    );
+}
 
 export const views = [
   viewType({
@@ -686,10 +699,12 @@ export const views = [
     actions: {
       [A.upload]: async (context) => void (await upload(onItsRequest(context))),
       async [A.answer](context) {
-        if (await answer(onItsRequest(context))) closeAnswered(context.ctx, context.object.id);
+        const { message = "" } = (context.object.data.request ?? {}) as { message?: string };
+        if (await answer(onItsRequest(context))) await closeAnswered(context, message);
       },
       async [A.decline](context) {
-        if (await decline(onItsRequest(context))) closeAnswered(context.ctx, context.object.id);
+        const { message = "" } = (context.object.data.request ?? {}) as { message?: string };
+        if (await decline(onItsRequest(context))) await closeAnswered(context, message);
       },
       /** Opens the request's run, for the caller. */
       async [A.open]({ object, ctx: scope }) {

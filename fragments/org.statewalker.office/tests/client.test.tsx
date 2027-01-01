@@ -65,7 +65,7 @@ vi.mock("@extend-ai/react-xlsx", () => ({
     opened.files.push({ name: p.fileName, size: p.file.byteLength });
     return p.children;
   },
-  XlsxViewer: () => <div>grid</div>,
+  XlsxViewer: () => <button type="button">grid</button>,
   useXlsxViewer: () => ({
     tabs: book.tabs,
     activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),
@@ -130,6 +130,19 @@ test("whoever types in a table is told that it only shows the file, and how to w
   });
   fireEvent.click(screen.getByRole("button", { name: LABELS["sheet.close"] }));
   expect(screen.queryByText(LABELS["sheet.readOnly"])).toBeNull();
+});
+
+test("Escape leaves the cells for the sheets, and for what comes after a table of one", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.xlsx", title: "a.xlsx", rev: "1" })} />);
+  const grid = await screen.findByText("grid");
+  act(() => grid.focus());
+  expect(fireEvent.keyDown(grid, { key: "Tab" })).toBe(true);
+  expect(document.activeElement).toBe(grid);
+  expect(fireEvent.keyDown(grid, { key: "Escape" })).toBe(false);
+  expect(document.activeElement?.getAttribute("role")).toBe("tab");
+  expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
 });
 
 test("goes to the rows of another sheet, nowhere for a sheet there is not", async () => {

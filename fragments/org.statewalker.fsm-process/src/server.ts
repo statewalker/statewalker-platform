@@ -475,8 +475,13 @@ const methods = {
     const info = await api.run(run);
     const entries = await allEntries(api, run);
     const from = Math.max(0, Number(since) || 0);
+    const { asked, outcome, by } = info.live ? { asked: [] } : await historyOf(host, api, run);
+    const last = asked.findLast((q) => q.instance === "root")?.message;
     return {
       ...runJob(ctx, info, await openCount(bindActor(host.api, HOST), info)),
+      ...(outcome && last
+        ? { outcome: { asked: last, said: outcome, ...(by ? { by } : {}) } }
+        : {}),
       log: entries.slice(from).map((e, i) => ({
         stamp: from + i + 1,
         at: stampTime(e.stamp) ?? info.startedAt ?? 0,

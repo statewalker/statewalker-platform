@@ -171,6 +171,11 @@
               "title": "Settings"
             },
             {
+              "id": "system.workbench/move-application",
+              "source": "system.workbench",
+              "title": "Move to…"
+            },
+            {
               "id": "system.help/show",
               "source": "system.help",
               "title": "Help"

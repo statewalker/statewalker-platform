@@ -15,6 +15,7 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Build, outputFolder } from "@statewalker/fragment.build/api";
 import { GetStatus } from "@statewalker/fragment.git/api";
 import { BUILT_NATURE, Releases } from "@statewalker/fragment.scripts/api";
+import { WorkerReleases } from "@statewalker/fragment.workers/api";
 import {
   type Deployment,
   DeploymentsChanged,
@@ -65,7 +66,7 @@ function runtimeOf({ id }: Workspace) {
   return runtime;
 }
 
-const releasesOf = (workspace: Workspace) =>
+export const releasesOf = (workspace: Workspace) =>
   workspace.registry.has(Releases.id) ? workspace.requireFor(Releases, undefined) : undefined;
 
 /** The host's public addresses; undefined on a host without any. */
@@ -74,6 +75,13 @@ export function addressesOf(workspace: Workspace) {
   const addresses = workspace.requireFor(PublicAddresses, undefined);
   return addresses.url("a") ? addresses : undefined;
 }
+export const workersOf = (workspace: Workspace) =>
+  workspace.registry.has(WorkerReleases.id)
+    ? workspace.requireFor(WorkerReleases, undefined)
+    : undefined;
+/** Whether the deployment at `mount` has a Worker. */
+export const hasWorker = async (workspace: Workspace, uri: string) =>
+  !!(await workersOf(workspace)?.has(uri));
 
 /** One change of a deployment after the other, by the workspace and the mount point. */
 const turns = new Map<string, Promise<unknown>>();
@@ -174,6 +182,10 @@ export async function deploy(
     if (failed.length) return { refused: "not-built", builders: failed.join(", ") };
   }
 
+  const worker = await workersOf(workspace)?.take(project.uri);
+  if (worker === null)
+    return { refused: "not-built", builders: await ctx.t("view.worker", "Worker") };
+
   const key = had?.spec.deployment ?? crypto.randomUUID();
   const instance = instancesIn(workspace).of(key);
   const id = await instance.next();
@@ -182,10 +194,16 @@ export async function deploy(
   const scripts = await releasesOf(workspace)?.take(project.uri);
   let release: Release;
   try {
-    const { pages, ...size } = await fill(ctx, its, files, uri);
-    if (!pages && !scripts) return { refused: "nothing" };
+    const { pages, ...size } = await fill(ctx, its, files, uri, worker?.leave);
+    if (!pages && !scripts && !worker) return { refused: "nothing" };
     const manifest = await manifestOf(ctx, name, its.manifest);
     await files.write(MANIFEST, [new TextEncoder().encode(JSON.stringify(manifest, null, 2))]);
+    for (const [path, text] of Object.entries(worker?.files ?? {})) {
+      const bytes = new TextEncoder().encode(text);
+      await files.write(`/${path}`, [bytes]);
+      size.files++;
+      size.bytes += bytes.length;
+    }
     // changed while it was copied, or an earlier version of the scripts in use: it is no commit's
     const after = before && (await stateOf(ctx, project.uri));
     const same = !!before && !before.changed && !after?.changed && after?.commit === before.commit;
@@ -238,6 +256,7 @@ async function use(ctx: Ctx, { name }: Mount, release: string): Promise<Mount> {
   // with none, those of the release before end
   const scripts = (await instance.scripts(release)) ?? undefined;
   await releasesOf(workspace)?.put(mount.root, scripts, whose(ctx) || undefined);
+  await workersOf(workspace)?.put(mount.root);
   const { releases } = await instance.read();
   const past = releases.filter((r) => !r.stable && r.id !== release).slice(KEPT_RELEASES);
   if (past.length) await instance.drop(past.map((r) => r.id));
@@ -257,8 +276,13 @@ export async function keptOf({ workspace }: Ctx, mount: Mount): Promise<Erased> 
   const { releases } = await infoOf(workspace, mount);
   const none = { tables: 0, blobs: 0, variables: 0, sources: 0, schedules: 0 };
   const kept = await releasesOf(workspace)?.kept(mount.root);
+  const its = await workersOf(workspace)?.kept(mount.root);
   const { tables, blobs, variables, sources, schedules } = kept ?? none;
-  return { releases: releases.length, tables, blobs, variables, sources, schedules };
+  return {
+    ...{ releases: releases.length, tables, blobs, sources, schedules },
+    objects: its?.objects ?? 0,
+    variables: variables + (its?.variables ?? 0),
+  };
 }
 
 const random = (bytes: number) =>
@@ -314,6 +338,7 @@ export async function remove(ctx: Ctx, mount: Mount): Promise<void> {
   const { address } = (await instancesIn(workspace).of(deployment).read()).opened;
   // nothing answers there any more; it stays this runtime's
   if (address) await addressesOf(workspace)?.free(address);
+  await workersOf(workspace)?.erase(mount.root, as(ctx));
   await runtimeOf(workspace).removeMount(mount.name);
   await instancesIn(workspace).erase(deployment);
   workspace.publish(DeploymentsChanged, { deployment: mount.title });

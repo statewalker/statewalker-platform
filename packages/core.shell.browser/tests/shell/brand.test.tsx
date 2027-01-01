@@ -79,28 +79,60 @@ it("applies the brand to the document: title, favicon, styles and font styleshee
   const icons = document.head.querySelectorAll('link[rel="icon"]');
   expect(icons).toHaveLength(1);
   expect(icons[0]?.getAttribute("href")).toBe("https://app.example/web/build/assets/favicon.svg");
-  const style = document.head.querySelector("style[data-sw-brand]");
+  const style = document.head.querySelector("style[data-sw-look]");
   expect(style?.textContent).toContain("--primary: oklch(0.5 0.1 180);");
   // after the page's own stylesheets, so its tokens win
   expect(document.head.lastElementChild?.tagName).toBe("STYLE");
-  const fonts = [...document.head.querySelectorAll('link[rel="stylesheet"][data-sw-brand]')];
+  const fonts = [...document.head.querySelectorAll('link[rel="stylesheet"][data-sw-look]')];
   expect(fonts.map((l) => l.getAttribute("href"))).toEqual([
     "https://app.example/web/build/assets/fonts.css",
   ]);
   // applied again (another runtime's brand), nothing piles up
   applyBrand({ title: "Other", accent: "#000" }, base);
   // its icon, drawn, and its style
-  expect(document.head.querySelectorAll("[data-sw-brand]")).toHaveLength(2);
-  expect(document.head.querySelector("style[data-sw-brand]")?.textContent).not.toContain(
+  expect(document.head.querySelectorAll("[data-sw-brand], [data-sw-look]")).toHaveLength(2);
+  expect(document.head.querySelector("style[data-sw-look]")?.textContent).not.toContain(
     "--primary",
   );
+});
+
+it("lays the brand over the named style it stands on, and loads the style's fonts first", () => {
+  applyBrand(
+    {
+      title: "Acme",
+      style: "paper",
+      tokens: { light: { background: "white" }, dark: {} },
+      fonts: { stylesheets: ["assets/fonts.css"], sans: "Acme Sans" },
+      shape: { control: "2px" },
+    },
+    base,
+  );
+  const css = document.head.querySelector("style[data-sw-look]")?.textContent ?? "";
+  expect(css).toContain("--background: white;");
+  expect(css).toContain("--sidebar: #f5f3ec;");
+  expect(css).toContain("--font-sans: Acme Sans;");
+  expect(css).toContain('--font-heading: "Source Serif 4 Variable", Georgia, serif;');
+  expect(css).toContain("--sw-control-radius: 2px;");
+  expect(css).toContain("--sw-composer-radius: 18px;");
+  const sheets = [...document.head.querySelectorAll('link[rel="stylesheet"][data-sw-look]')];
+  expect(sheets.map((l) => l.getAttribute("href"))).toEqual([
+    "https://app.example/web/build/fonts/geist/wght.css",
+    "https://app.example/web/build/fonts/source-serif-4/wght.css",
+    "https://app.example/web/build/assets/fonts.css",
+  ]);
+  // what is drawn another way knows which shapes there are
+  const shape = () => document.documentElement.getAttribute("data-sw-shape");
+  expect(shape()?.split(" ")).toEqual(expect.arrayContaining(["composer", "tab", "textWidth"]));
+  expect(shape()).not.toContain("sheet");
+  applyBrand({ title: "Plain", accent: "#000" }, base);
+  expect(shape()).toBeNull();
 });
 
 it("leaves the document alone without a brand", () => {
   document.title = "Template";
   applyBrand(undefined, base);
   expect(document.title).toBe("Template");
-  expect(document.head.querySelector("[data-sw-brand]")).toBeNull();
+  expect(document.head.querySelector("[data-sw-brand], [data-sw-look]")).toBeNull();
 });
 
 it("shows the logo, light and dark, with the title in the header", () => {

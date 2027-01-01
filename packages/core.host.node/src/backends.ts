@@ -5,9 +5,13 @@
 // `scripts/run.ts node`, the tests).
 
 import { watch } from "node:fs";
-import { opendir, stat } from "node:fs/promises";
+import { opendir, stat, statfs } from "node:fs/promises";
 import { join, sep } from "node:path";
-import { registerFilesBackend, registerFilesWatcher } from "@statewalker/core.sdk/files";
+import {
+  registerFilesBackend,
+  registerFilesWatcher,
+  registerHostRoom,
+} from "@statewalker/core.sdk/files";
 import type { ListOptions } from "@statewalker/webrun-files";
 import { normalizePath } from "@statewalker/webrun-files";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
@@ -73,4 +77,18 @@ registerFilesWatcher("node", ({ root }, _files, onChange) => {
     clearTimeout(timer);
     watcher.close();
   };
+});
+
+/** The variable a server names its objects' directory in, for its free space (`registerHostRoom`). */
+export const DATA_DIR = "STATEWALKER_DATA";
+
+/** What is free on the disk that holds `dir`, for a user without privileges. */
+export const roomIn = async (dir: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(dir);
+  return bavail * bsize;
+};
+
+registerHostRoom(async () => {
+  const dir = process.env[DATA_DIR];
+  return dir ? roomIn(dir) : undefined;
 });

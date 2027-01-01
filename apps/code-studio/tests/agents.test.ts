@@ -22,6 +22,7 @@ import {
   ChooseCommands,
   ReadSkill,
   Send,
+  UndoRun,
 } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
 import { ID as NOTEBOOKS } from "@statewalker/fragment.build-notebooks/api";
@@ -105,12 +106,15 @@ beforeAll(async () => {
     if (response.body) for await (const c of response.body) res.write(c);
     res.end();
   });
+  // an idle connection is kept: closed after 5 seconds, it may go just as a host asks on it again
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   endpoint = { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 });
 
 afterAll(() => {
   endpoint?.server.close();
+  endpoint?.server.closeAllConnections();
 });
 
 const tool = (id: string) => id.replace(/[^A-Za-z0-9_-]+/g, "_");
@@ -177,8 +181,16 @@ test.each(HOSTS)(
       expect(written.at(-1)).toMatch(/^agent: RESULT: /);
       expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       const { checkpoints } = await run(ListCheckpoints, { project: MOUNT });
-      expect(checkpoints).toHaveLength(before + 1);
-      expect(checkpoints[0].message).toMatch(/Before an agent run/);
+      expect(checkpoints).toHaveLength(before + 2);
+      expect(checkpoints[0].message).toMatch(/After an agent run/);
+      expect(checkpoints[1].message).toMatch(/Before an agent run/);
+      // the turn says what it changed, to undo, and to undo that
+      const { by, mark, files } = events.at(-1).changes;
+      expect(files).toEqual([GREET]);
+      const { undone } = await run(UndoRun, { by, mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(FILES["src/greet.ts"]);
+      await run(UndoRun, { by, mark: undone.mark });
+      expect((await run(ReadFile, { uri: GREET })).text).toBe(agentText);
       // shown as the command it ran
       expect(events.find((e: Json) => e.tool?.command)?.tool.command).toBe(WriteFile.id);
 

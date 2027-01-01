@@ -28,6 +28,7 @@ import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
+import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
@@ -35,6 +36,7 @@ import { ID as SEARCH } from "@statewalker/fragment.search/api";
 import { ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WIKI } from "@statewalker/fragment.wiki/api";
+import { ID as WORKERS } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -59,9 +61,11 @@ export const codeStudioApp: Application = {
     FRAGMENTS,
     // folders kept the same between storages (statewalker-platform#788)
     FOLDER_SYNC,
-    // editors: TypeScript and JavaScript on the language service, Markdown beside its preview
+    // editors: TypeScript and JavaScript on the language service, Markdown as rich text, or beside
+    // its preview
     TYPESCRIPT,
     MARKDOWN,
+    PORTABLE_TEXT,
     // builders and the previewer (statewalker/statewalker-root#859)
     BUILD,
     BUILD_BUNDLE,
@@ -74,6 +78,7 @@ export const codeStudioApp: Application = {
     PREVIEW,
     // a project's TypeScript files that run on the platform (statewalker/statewalker-root#1143)
     SCRIPTS,
+    WORKERS,
     DEPLOY,
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
     AGENTS,
