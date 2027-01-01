@@ -1,7 +1,7 @@
 // The commands on pictures, with the Workers they load: a PDF made smaller, pictures made a PDF, pages
 // drawn (on Node, which reads what the application ships from a folder).
 
-import { PDFDocument, type PDFObject, PDFRawStream, PDFString } from "@cantoo/pdf-lib";
+import { PDFDocument, type PDFObject, PDFRawStream, PDFString, rgb } from "@cantoo/pdf-lib";
 import { decode, encode } from "fast-png";
 import { expect, test } from "vitest";
 import { jpegInfo } from "../src/jpeg.js";
@@ -63,30 +63,30 @@ test("compressed: fewer pixels, the text, the links and what is not surely kept 
   expect(made).toMatchObject({ uri: `${AT}/big, compressed.pdf`, pages: 2, before: big.length });
   const bytes = await read(made.uri as string);
   expect(bytes.length).toBe(made.after);
-  // a page's longest side is 400 points: 834 pixels at 150 an inch
+  // it is shown 200 points wide: 417 pixels at 150 an inch; the gray one is not shown, or who knows
   const sizes = (await images(bytes)).map((i) =>
     says(i, "Width", "Height", "Filter", "ColorSpace"),
   );
   expect(sizes.sort()).toEqual([
     ["120", "61", "/FlateDecode", "/DeviceRGB"],
+    ["417", "375", "/DCTDecode", "/DeviceRGB"],
     ["600", "300", "/DCTDecode", "/DeviceGray"],
-    ["834", "751", "/DCTDecode", "/DeviceRGB"],
   ]);
   expect((await seen(bytes)).pages.map((p) => p.text)).toEqual(["Text 1", "Text 2"]);
   expect(String((await PDFDocument.load(bytes)).catalog.get(name("Lang")))).toBe("(en)");
   expect(await read(`${AT}/big.pdf`)).toEqual(big);
-  // what is JPEG already becomes smaller still, and then no more
-  const small = await run.compressPdf({ file: made.uri as string, level: "small", name: "s" });
-  expect(small.after).toBeLessThan(0.8 * (small.before as number));
+  // and smaller still, and then no more
+  const small = await run.compressPdf({ file: `${AT}/big.pdf`, level: "small", name: "s" });
+  expect(small.after).toBeLessThan(0.9 * (made.after as number));
   await expect(run.compressPdf({ file: small.uri as string, level: "high" })).rejects.toThrow(
     "can't be made smaller",
   );
 }, 60_000);
 
 /** A JPEG, and the same with a turn in its EXIF block. */
-async function jpegs(turn: number) {
+async function jpegs(turn: number, width = 200) {
   const { run, write, read } = await application();
-  await write("p.png", photo(200, 100));
+  await write("p.png", photo(width, width / 2));
   const bound = await run.picturesToPdf({ files: [`${AT}/p.png`], paper: "picture" });
   const made = await run.compressPdf({ file: bound.uri as string, level: "high" });
   const plain = (await images(await read(made.uri as string)))[0]?.contents as Uint8Array;
@@ -97,6 +97,81 @@ async function jpegs(turn: number) {
   exif[29] = turn;
   return { plain, turned: Buffer.concat([plain.slice(0, 2), exif, plain.slice(2)]) };
 }
+
+test("compressed: each picture stays readable at the size it is shown, whatever holds it", async () => {
+  const { run, write, read } = await application();
+  const { plain, turned } = await jpegs(6, 800);
+  const broken = Buffer.from(turned);
+  const table = broken.indexOf(Buffer.from("ffc4", "hex")) + 4;
+  broken.fill(0xff, table, table + 20);
+  const mixed = await pdf("Text", 3, async (d, pages) => {
+    const { context } = d;
+    const jpeg = (bytes: Uint8Array) =>
+      context.register(
+        context.stream(bytes, {
+          Type: "XObject",
+          Subtype: "Image",
+          Width: 800,
+          Height: 400,
+          BitsPerComponent: 8,
+          ColorSpace: "DeviceRGB",
+          Filter: "DCTDecode",
+        }),
+      );
+    // shown over more than its page, as one that several pages share; a page's small picture of
+    // itself has this name too; one that can't be read; one that a pattern shows as well
+    const form = context.stream("q 2 0 0 2 0 0 cm /Thumb Do Q", {
+      Type: "XObject",
+      Subtype: "Form",
+      BBox: [0, 0, 1, 1],
+      Resources: { XObject: { Thumb: jpeg(turned) } },
+    });
+    const tiled = jpeg(plain);
+    const pattern = context.stream("400 0 0 200 0 0 cm /I Do", {
+      PatternType: 1,
+      BBox: [0, 0, 400, 200],
+      Resources: { XObject: { I: tiled } },
+    });
+    const drawn = [context.register(form), jpeg(broken), tiled];
+    const how = ["(a) b) pop (\\)) q 480 0 0 240 0 0 cm /X#31 Do Q", "90 0 0 45 0 0 cm /X1 Do"];
+    pages.forEach((page, i) => {
+      const text = how[i] ?? "BI /W 1 ID q 9 0 0 9 EI 9 0 0 9 0 0 cm /X1 Do";
+      page.node.set(name("Contents"), context.register(context.stream(text)));
+      page.node.newXObject("X1", drawn[i] as never);
+      page.node.normalizedEntries().XObject.set(name("X1"), drawn[i] as never);
+      page.node.set(name("Thumb"), jpeg(plain));
+    });
+    const resources = pages[2]?.node.Resources();
+    resources?.set(name("Pattern"), context.obj({ P: context.register(pattern) }));
+  });
+  await write("m.pdf", mixed);
+  const made = await run.compressPdf({ file: `${AT}/m.pdf`, level: "small" });
+  const found = await images(await read(made.uri as string));
+  expect(found.map((i) => says(i, "Width", "Height")).sort()).toEqual([
+    ["800", "400"],
+    ["800", "400"],
+    ["800", "400"],
+  ]);
+  const same = (its: Uint8Array) => found.filter((i) => Buffer.compare(i.contents, its) === 0);
+  expect([broken, plain, turned].map((its) => same(its).length)).toEqual([1, 0, 0]);
+}, 60_000);
+
+test("a PNG that holds more than its size says is refused", async () => {
+  const { run, write } = await application();
+  const good = Buffer.from(photo(5, 5));
+  const at = good.indexOf("IDAT") - 4;
+  const packed = new Blob([new Uint8Array(30_000_000)]).stream();
+  const zip = packed.pipeThrough(new CompressionStream("deflate"));
+  const data = Buffer.from(await new Response(zip).arrayBuffer());
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(data.length);
+  const end = good.subarray(at + 12 + good.readUInt32BE(at));
+  const parts = [good.subarray(0, at), size, Buffer.from("IDAT"), data, Buffer.alloc(4), end];
+  await write("bomb.png", Buffer.concat(parts));
+  await expect(run.picturesToPdf({ files: [`${AT}/bomb.png`] })).rejects.toThrow(
+    "bomb.png is damaged",
+  );
+}, 60_000);
 
 test("pictures made a PDF: a page each, turned as the camera was, nothing lost", async () => {
   const { plain, turned } = await jpegs(6);
@@ -170,6 +245,16 @@ test("pages drawn as pictures, where the application ships PDFium", async () => 
     width: 302,
     height: 400,
   });
+  // what a form was filled in with is drawn too
+  const form = await pdf("Form", 1, (d, [page]) => {
+    const field = d.getForm().createTextField("a");
+    if (page)
+      field.addToPage(page, { x: 0, y: 0, width: 150, height: 90, backgroundColor: rgb(1, 0, 0) });
+  });
+  await write("form.pdf", form);
+  const filled = await run.pagesToPictures({ file: `${AT}/form.pdf`, dots: 72 });
+  const page = decode(await read(filled.files?.[0] as string));
+  expect([...page.data.slice((350 * page.width + 50) * 3).slice(0, 3)]).toEqual([255, 0, 0]);
   const before = await names();
   await expect(run.pagesToPictures({ file: `${AT}/b.pdf`, pages: "9" })).rejects.toThrow(
     "There is no page 9",

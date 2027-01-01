@@ -19,6 +19,7 @@ import type { Level } from "./job.js";
 import { type Jpeg, jpegInfo, type Pixels } from "./jpeg.js";
 import { PIXELS } from "./limits.js";
 import { scaled } from "./pixels.js";
+import { type Place, shown } from "./shown.js";
 import type { Source } from "./source.js";
 
 /** For each level: the dots an inch of a page has at most, and the quality of a JPEG. */
@@ -36,7 +37,7 @@ const GAIN = { jpeg: 0.85, whole: 0.5 };
 export async function compress(source: Source, level: Level, jpeg: () => Promise<Jpeg>) {
   const { context, document } = source;
   const { dots, quality } = LEVELS[level];
-  const reached = reach(context);
+  const { found: reached, all } = reach(source);
   for (const [ref] of context.enumerateIndirectObjects())
     if (!reached.has(ref)) context.delete(ref);
 
@@ -47,13 +48,13 @@ export async function compress(source: Source, level: Level, jpeg: () => Promise
   });
   for (const [, { dict }] of streams)
     for (const key of ["SMask", "Mask"]) masks.add(dict.get(name(key)));
-  const most = Math.ceil((longest(source) / 72) * dots);
+  const places = shown(source, all);
 
   for (const [ref, stream] of streams) {
     const { dict, contents } = stream;
     if (is(context, dict, "Subtype", "Image")) {
       if (contents.length < SMALL || masks.has(ref)) continue;
-      const made = await smaller(source, stream, most, quality, jpeg);
+      const made = await smaller(source, stream, places.get(stream), { dots, quality }, jpeg);
       if (made) context.assign(ref, made);
     } else if (
       !dict.has(name("Filter")) &&
@@ -87,8 +88,12 @@ const is = (context: PDFContext, dict: PDFDict, key: string, value: string) =>
 
 /** All that the document leads to. What a program keeps for itself, and small pictures of the pages,
  * are taken out on the way. */
-function reach(context: PDFContext): Set<PDFRef> {
+function reach({ context, catalog, pages }: Source) {
   const found = new Set<PDFRef>();
+  const all: (PDFDict | PDFRawStream)[] = [];
+  for (const { dict } of pages) dict.delete(name("Thumb"));
+  // the lists of pictures, fonts and so on have any names
+  for (const dict of [catalog, ...pages.map((page) => page.dict)]) dict.delete(name("PieceInfo"));
   const { Root, Info } = context.trailerInfo;
   const waiting = [Root, Info].filter((o) => o !== undefined) as PDFObject[];
   for (let next = waiting.pop(); next; next = waiting.pop()) {
@@ -101,34 +106,20 @@ function reach(context: PDFContext): Set<PDFRef> {
     else {
       const dict = next instanceof PDFStream ? next.dict : next;
       if (!(dict instanceof PDFDict)) continue;
-      for (const key of ["PieceInfo", "Thumb"]) dict.delete(name(key));
+      if (is(context, dict, "Subtype", "Form")) dict.delete(name("PieceInfo"));
+      all.push(next instanceof PDFRawStream ? next : dict);
       for (const value of dict.values()) waiting.push(value);
     }
   }
-  return found;
-}
-
-/** The longest side of the document's pages, in points. */
-function longest(source: Source): number {
-  let most = 0;
-  for (const { dict, inherited } of source.pages) {
-    const box = source.list(inherited.get(name("MediaBox"))).map((n) => source.context.lookup(n));
-    const [left = 0, bottom = 0, right = 612, top = 792] = box.map((n) =>
-      n instanceof PDFNumber ? n.asNumber() : 0,
-    );
-    const unit = source.context.lookup(dict.get(name("UserUnit")));
-    const scale = unit instanceof PDFNumber ? unit.asNumber() : 1;
-    most = Math.max(most, Math.abs(right - left) * scale, Math.abs(top - bottom) * scale);
-  }
-  return most || 792;
+  return { found, all };
 }
 
 /** The picture written anew, when that is surely the same picture and much smaller. */
 async function smaller(
   source: Source,
   stream: PDFRawStream,
-  most: number,
-  quality: number,
+  place: Place | undefined,
+  { dots, quality }: (typeof LEVELS)[Level],
   jpeg: () => Promise<Jpeg>,
 ): Promise<PDFRawStream | undefined> {
   const { context } = source;
@@ -161,8 +152,11 @@ async function smaller(
     pixels = wholePixels(source, stream, width, height, colours);
   }
   if (!pixels) return undefined;
-  const fewer = scaled(pixels, most);
+  const { width, height } = pixels;
+  const part = place ? (Math.max(place.width / width, place.height / height) / 72) * dots : 1;
+  const fewer = scaled(pixels, Math.ceil(Math.max(width, height) * part));
   const made = (await jpeg()).encode(fewer, quality, colours === 1);
+  if (!made) return undefined;
   if (made.length > contents.length * (wasJpeg ? GAIN.jpeg : GAIN.whole)) return undefined;
   const its = dict.clone(context);
   for (const key of ["DecodeParms", "Length", "DL"]) its.delete(name(key));

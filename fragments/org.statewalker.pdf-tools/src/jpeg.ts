@@ -14,9 +14,11 @@ export interface Pixels {
   height: number;
   data: Uint8Array;
 }
+/** Each answers nothing for what the codec can't work on. */
 export interface Jpeg {
+  /** As it is stored: its EXIF turn is the reader's to follow. */
   decode(bytes: Uint8Array): Pixels | undefined;
-  encode(pixels: Pixels, quality: number, gray?: boolean): Uint8Array;
+  encode(pixels: Pixels, quality: number, gray?: boolean): Uint8Array | undefined;
 }
 
 type Made = (instance: WebAssembly.Instance, module: WebAssembly.Module) => void;
@@ -47,6 +49,15 @@ const OPTIONS: Omit<EncodeOptions, "quality" | "chroma_quality" | "color_space">
 const GRAY = 1;
 const COLOUR = 3;
 
+/** The codec ends as a program does, with an exit that is no error, and can go on after it. */
+function tried<T>(work: () => T): T | undefined {
+  try {
+    return work();
+  } catch {
+    return undefined;
+  }
+}
+
 export async function jpegOf(codec: Codec): Promise<Jpeg> {
   const [decoder, encoder] = await Promise.all([
     decoding(given(codec.decoder) as never),
@@ -54,7 +65,7 @@ export async function jpegOf(codec: Codec): Promise<Jpeg> {
   ]);
   return {
     decode(bytes) {
-      const its = decoder.decode(bytes as BufferSource, true);
+      const its = tried(() => decoder.decode(bytes as BufferSource, false));
       if (!its) return undefined;
       const { buffer, byteOffset, byteLength } = its.data;
       return {
@@ -64,14 +75,16 @@ export async function jpegOf(codec: Codec): Promise<Jpeg> {
       };
     },
     encode({ data, width, height }, quality, gray = false) {
-      const made = encoder.encode(data as BufferSource, width, height, {
-        ...OPTIONS,
-        quality,
-        chroma_quality: quality,
-        color_space: gray ? GRAY : COLOUR,
-      });
+      const made = tried(() =>
+        encoder.encode(data as BufferSource, width, height, {
+          ...OPTIONS,
+          quality,
+          chroma_quality: quality,
+          color_space: gray ? GRAY : COLOUR,
+        }),
+      );
       // what it gives lies in its own memory
-      return new Uint8Array(made);
+      return made && new Uint8Array(made);
     },
   };
 }

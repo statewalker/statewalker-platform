@@ -48,7 +48,8 @@ export class Album {
     if (!size?.width || !size.height) throw new Refused("bad-picture");
     // a PNG is unpacked to go in
     if (png && png.width * png.height > PIXELS) throw new Refused("too-large");
-    const picture = await (jpeg ? document.embedJpg(bytes) : document.embedPng(bytes)).catch(() => {
+    const whole = jpeg ? bytes : await plainPng(bytes);
+    const picture = await (jpeg ? document.embedJpg(whole) : document.embedPng(whole)).catch(() => {
       throw new Refused("bad-picture");
     });
     const turn = jpeg?.turn ?? 1;
@@ -77,4 +78,62 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } | undefin
   if (bytes.length < 33 || at.getUint32(0) !== 0x89504e47 || at.getUint32(4) !== 0x0d0a1a0a)
     return undefined;
   return { width: at.getUint32(16), height: at.getUint32(20) };
+}
+
+/** What a PNG's pixels are made of. Its other parts (texts, a colour profile) may be packed too. */
+const PARTS = ["IHDR", "PLTE", "tRNS", "IDAT", "IEND"];
+/** How many colours a pixel has, for each kind of PNG. */
+const COLOURS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+/** The seven passes of one that is drawn finer and finer: where each starts, and its steps. */
+const PASSES = [
+  [0, 0, 8, 8],
+  [4, 0, 8, 8],
+  [0, 4, 4, 8],
+  [2, 0, 4, 4],
+  [0, 2, 2, 4],
+  [1, 0, 2, 2],
+  [0, 1, 1, 2],
+] as const;
+
+/** The PNG with its pixels alone, once they are known to unpack to no more than its size says: the
+ * library has no limit of its own, and a small file can hold a very large one. */
+async function plainPng(bytes: Uint8Array): Promise<Uint8Array> {
+  const at = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = [bytes.subarray(0, 8)];
+  const data: Uint8Array[] = [];
+  for (let i = 8; i + 12 <= bytes.length; ) {
+    const length = at.getUint32(i);
+    const kind = String.fromCharCode(...bytes.subarray(i + 4, i + 8));
+    const end = i + 12 + length;
+    if (end > bytes.length) break;
+    if (PARTS.includes(kind)) parts.push(bytes.subarray(i, end));
+    if (kind === "IDAT") data.push(bytes.subarray(i + 8, end - 4));
+    if (kind === "IEND") break;
+    i = end;
+  }
+  const [width, height] = [at.getUint32(16), at.getUint32(20)];
+  const [bits = 8, kind = 6, , , fine] = bytes.subarray(24, 29);
+  const row = (wide: number) =>
+    wide ? 1 + Math.ceil((wide * bits * (COLOURS[kind] ?? 4)) / 8) : 0;
+  let left = fine
+    ? PASSES.reduce((all, [x, y, across, down]) => {
+        const [w, h] = [Math.ceil((width - x) / across), Math.ceil((height - y) / down)];
+        return all + row(Math.max(0, w)) * Math.max(0, h);
+      }, 0)
+    : row(width) * height;
+  const packed = new Blob(data as BlobPart[]).stream();
+  const reader = packed.pipeThrough(new DecompressionStream("deflate")).getReader();
+  try {
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      left -= next.value.length;
+      if (left < 0) break;
+    }
+  } catch {
+    throw new Refused("bad-picture");
+  }
+  if (left < 0) {
+    await reader.cancel().catch(() => undefined);
+    throw new Refused("bad-picture");
+  }
+  return new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
 }

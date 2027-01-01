@@ -8,7 +8,7 @@ import { type Limits, PIXELS } from "./limits.js";
 import { pagesIn } from "./page-list.js";
 import type { Made } from "./work.js";
 
-/** PDFium's own numbers: what FPDF_GetLastError says; to draw notes and fields too, and red first. */
+/** PDFium's own numbers: what FPDF_GetLastError says; to draw notes too, and red first. */
 const PASSWORD = 4;
 const DRAW = 0x01 | 0x10;
 const WHITE = 0xffffffff;
@@ -47,6 +47,8 @@ export async function draw(
   if (!count) throw new Refused("damaged");
   const list = pagesIn(pages, count, limits.pages);
   if (list.length > limits.parts) throw new Refused("too-large");
+  // the fields of a form are drawn apart, by what would have a person fill them
+  const form = its.PDFiumExt_InitFormFillEnvironment(document, its.PDFiumExt_OpenFormFillInfo());
   let all = 0;
   for (const [part, number] of list.entries()) {
     const page = its.FPDF_LoadPage(document, number - 1);
@@ -62,6 +64,7 @@ export async function draw(
     if (!bitmap) throw new Refused("too-large");
     its.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, WHITE);
     its.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, DRAW);
+    if (form) its.FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, 0, DRAW);
     const from = its.FPDFBitmap_GetBuffer(bitmap);
     const drawn = memory.HEAPU8.slice(from, from + width * height * 4);
     its.FPDFBitmap_Destroy(bitmap);
@@ -70,6 +73,7 @@ export async function draw(
       format === "jpeg"
         ? (await jpeg()).encode({ width, height, data: drawn }, QUALITY)
         : encode({ width, height, data: opaque(drawn), channels: 3 });
+    if (!made) throw new Refused("too-large");
     all += made.length;
     if (all > limits.made) throw new Refused("too-large");
     await take({ part, pages: String(number), count: 1, bytes: made });

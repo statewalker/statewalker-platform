@@ -58,14 +58,14 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 **What makes a PDF smaller**
 
-- Its pictures get no more pixels than its largest page shows at 110, 150 or 220 dots an inch, and are written as JPEG. One that was JPEG is replaced when that saves 15%; one that had lost nothing, when that saves half, so that drawings with sharp lines stay sharp.
-- A picture stays as it is when JPEG can't surely keep it: in CMYK, with a palette, in black and white only, with colours that are left out or read in another way, packed in a rarer way, smaller than 10 KB, or over 30 million pixels. What is see-through stays so.
+- Its pictures get no more pixels than its pages show at 110, 150 or 220 dots an inch, and are written as JPEG. One that something else than a page may show too, such as a pattern or a note, keeps its pixels. One that was JPEG is replaced when that saves 15%; one that had lost nothing, when that saves half, so that drawings with sharp lines stay sharp.
+- A picture stays as it is when JPEG can't surely keep it: in CMYK, with a palette, in black and white only, with colours that are left out or read in another way, packed in a rarer way, damaged, smaller than 10 KB, or over 30 million pixels. What is see-through stays so.
 - What nothing in the PDF leads to, what the program that made it kept for itself, and its small pictures of the pages are left out. Everything else, such as text, links, forms, attachments and the tags for screen readers, stays. A digital signature does not hold for the copy.
 
 **Pictures**
 
-- A JPEG goes into a PDF as it is, and stands as the camera held it (its EXIF turn). A PNG goes in whole, with what is see-through in it.
-- Pages are drawn by PDFium, as the PDF viewer draws them. A very large page gets fewer dots, 30 million pixels at most.
+- A JPEG goes into a PDF as it is, and stands as the camera held it (its EXIF turn). A PNG goes in whole, with what is see-through in it, but without its texts and its colour profile.
+- Pages are drawn by PDFium, as the PDF viewer draws them, with what the fields of a form were filled in with. A very large page gets fewer dots, 30 million pixels at most.
 
 **What is refused**
 
