@@ -96,6 +96,9 @@ const request = async (fragment: string, path: string) => {
   return new Response(`${JSON.stringify(head)}\n${text ?? failed}`);
 };
 
+// no panel is left with work of React's to do when the file's jsdom closes ("window is not
+// defined"): Testing Library unmounts by itself only where `afterEach` is a global
+afterEach(cleanup);
 beforeEach(async () => {
   document.body.innerHTML = "";
   opened.length = 0;

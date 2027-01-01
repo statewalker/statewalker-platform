@@ -87,6 +87,21 @@ test("the manifest's config: packages left bare for an import map, production JS
   expect(await exists(app, `${SITE}/build/src/main.js.map`)).toBe(false);
 });
 
+test("pages in a folder of their own: only it is built, at the output's root", async () => {
+  const app = await project({ name: "web", builders: [{ id: ID, root: "client" }] });
+  await app.write(app.alice, `${SITE}/client/index.html`, "<p>hi</p>\n");
+  await app.write(app.alice, `${SITE}/client/lib/a.ts`, "export const a: number = 1;\n");
+  await app.ok(app.alice, Build, { project: "web" });
+  expect(await text(app, `${SITE}/build/index.html`)).toBe("<p>hi</p>\n");
+  expect(await text(app, `${SITE}/build/lib/a.js`)).toContain("export const a = 1;");
+  // the map names the source from where the module is
+  expect(JSON.parse(await text(app, `${SITE}/build/lib/a.js.map`)).sources).toEqual([
+    "../../client/lib/a.ts",
+  ]);
+  for (const none of ["src/main.js", "client/index.html", "style.css"])
+    expect(await exists(app, `${SITE}/build/${none}`)).toBe(false);
+});
+
 test("an edit transforms that file alone; a syntax error is its problem; a removed file's output goes", async () => {
   const app = await project();
   await app.ok(app.alice, Build, { project: "web" });

@@ -12,7 +12,8 @@ import { MAX_BYTES, MAX_FILES } from "./api.js";
 
 export const MANIFEST = "/.project/manifest.json";
 
-/** A project's setting of the search: a deployment repeats what its project has. */
+/** A project's setting of the search: a deployment repeats what its project has. Not of one whose
+ * scripts ask the model: they answer from its documents, which the search finds for them. */
 const NOT_SEARCHED = { "org.statewalker.search/indexed": false };
 
 /** The manifest of a deployment: what its scripts and its pages need of the project's. No builder
@@ -26,14 +27,23 @@ export async function manifestOf(ctx: Ctx, name: string, from: ProjectManifest =
     ...rest,
     name: `${name} (deployed)`,
     natures: { ...off, [BUILT_NATURE]: true },
-    settings: { ...(settings as object | undefined), ...NOT_SEARCHED },
+    settings: { ...(settings as object | undefined), ...(!asksAi(from) && NOT_SEARCHED) },
   };
 }
 
+const asksAi = ({ scripts }: ProjectManifest) =>
+  (scripts as { ai?: unknown } | undefined)?.ai === true;
+
 export class TooLarge extends Error {}
 
-/** Copies the project into `to`, which is shown at `uri`; answers how much, and whether there is a built page. */
-export async function fill({ workspace }: Ctx, project: ProjectData, to: FilesApi, uri: string) {
+/** Copies the project into `to`, which is shown at `uri`, but for the paths in `leave`; answers how much, and whether there is a built page. */
+export async function fill(
+  { workspace }: Ctx,
+  project: ProjectData,
+  to: FilesApi,
+  uri: string,
+  leave: readonly string[] = [],
+) {
   const { mount, path: root } = workspace.resource(project.uri);
   const { files: from } = mount.require(ProjectFiles);
   const access = workspace.require(Access);
@@ -51,6 +61,7 @@ export async function fill({ workspace }: Ctx, project: ProjectData, to: FilesAp
         await walk(path);
         continue;
       }
+      if (leave.includes(path)) continue;
       if (++files > MAX_FILES || bytes + (entry.size ?? 0) > MAX_BYTES) throw new TooLarge();
       pages ||= inside;
       await to.write(

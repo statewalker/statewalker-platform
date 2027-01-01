@@ -23,5 +23,19 @@ A project is a fragment's when its hidden file \`.project/manifest.json\` has \`
       keywords: ["fragment", "extension", "plugin", "add-on", "develop", "command", "menu"],
       commands: [NewFeature.id, RunHere.id, Release.id],
     },
+    {
+      id: "fragment-parts",
+      group: "features",
+      order: 20,
+      title: "A feature with views, data and tests",
+      text: `A fragment can hold much more than a command: a server part that keeps data, views, and tests of all of it.
+
+- **File › New › New Project…** makes one that works, from **Fragment of the platform**.
+- \`src/api.ts\` declares what others may use of it, \`src/index.ts\` says what its commands do and draws its views, \`src/server.ts\` keeps its data.
+- The editor knows the platform's types.
+- Its tests run as in any project. One may start a small application with the fragment in it, with data of its own.`,
+      keywords: ["server", "view", "data", "test", "template", "fragment"],
+      commands: [RunHere.id],
+    },
   ],
 };

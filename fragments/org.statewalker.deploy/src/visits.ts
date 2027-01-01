@@ -1,5 +1,5 @@
 // What a visitor with no account gets at a deployment's public address (statewalker/statewalker-root
-// #1166): the pages of the release in use, else what its scripts answer. A deployment open to who has
+// #1166): the pages of the release in use, else what its Worker or its scripts answer. A deployment open to who has
 // its secret link takes the secret from the link once, and keeps it in a cookie of that address.
 
 import {
@@ -11,7 +11,7 @@ import {
 } from "@statewalker/core.sdk";
 import { outputFolder } from "@statewalker/fragment.build/api";
 import { pathsOf, typeOf } from "@statewalker/fragment.preview/pages";
-import { Releases } from "@statewalker/fragment.scripts/api";
+import { releasesOf, workersOf } from "./deployments.js";
 import { deployed, filesOf, instancesIn } from "./storage.js";
 
 /** The link's parameter that has the secret, and the cookie that keeps it. */
@@ -113,9 +113,9 @@ export const visits = (workspace: Workspace): VisitedApi => ({
       ? await fileAnswer(asked, file, `"${key.slice(0, 8)}-${spec.release}"`, (options) =>
           filesOf(instance, spec.release).read(`/${file.path}`, options),
         )
-      : ((workspace.registry.has(Releases.id)
-          ? await workspace.requireFor(Releases, undefined).answer(mount.root, asked)
-          : undefined) ?? say(404, "Nothing is here"));
+      : ((await workersOf(workspace)?.answer(mount.root, asked)) ??
+        (await releasesOf(workspace)?.answer(mount.root, asked)) ??
+        say(404, "Nothing is here"));
     if (!byLink) return answer;
     // no cache on the way, and no search engine, keeps what a link opens
     const headers = answer.headers.filter(([h]) => h.toLowerCase() !== "cache-control");

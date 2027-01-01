@@ -35,7 +35,7 @@ Only `core.ui.view-shadcn` and `core.shell.browser` render UI or depend on React
 
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 
-- [`@statewalker/fragment.assistant`](fragments/org.statewalker.assistant): The fragment `org.statewalker.assistant`: agent sessions on statewalker-ai's harness (system.agents), whose tools are only the commands fragments expose to agents, run under the user's Allow/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application). Translations: de, fr, ru.
+- [`@statewalker/fragment.assistant`](fragments/org.statewalker.assistant): The fragment `org.statewalker.assistant`: agent sessions on statewalker-ai's harness (system.agents), whose tools are only the commands fragments expose to agents, run under the user's Allow/Review/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application). Translations: de, fr, ru.
 - [`@statewalker/fragment.build`](fragments/org.statewalker.build): The fragment `org.statewalker.build`: the build system builder fragments contribute to (one `Builder` per build kind): incremental, resumable builds on webrun-builder, triggered by the project change stream, each builder's state in its own instance, output to the manifest's output folder, a Problems view per member, progress through notifications and status. Translations: de, fr, ru.
 - [`@statewalker/fragment.build-astro`](fragments/org.statewalker.build-astro): The fragment `org.statewalker.build-astro`: a builder of Astro sites: an Astro project built from its sources into Astro's Cloudflare output (wrangler.json, one Worker module, the client files) in the manifest's output folder, by cellb.dev's astro-builder (vendored) with Astro's compiler as WebAssembly: in a Worker its host's Worker Loader loads (workerd, Cloudflare, CellB), else, on a host that trusts its projects' writers, in its own realm (Node, a cross-origin isolated page). Translations: de, fr, ru.
 - [`@statewalker/fragment.build-bundle`](fragments/org.statewalker.build-bundle): The fragment `org.statewalker.build-bundle`: a builder of server bundles: a project's entry module bundled with its imports by webrun-bundler on esbuild-wasm into the manifest's output folder, rebuilt when a file it read changes, esbuild's errors as problems. Translations: de, fr, ru.
@@ -82,6 +82,7 @@ Only `core.ui.view-shadcn` and `core.shell.browser` render UI or depend on React
 - [`@statewalker/fragment.typescript`](fragments/org.statewalker.typescript): The fragment `org.statewalker.typescript`: TypeScript's language service over a project's files as the caller sees them (symbols, diagnostics, completions, quick info, definitions), its commands for people, editors, agents and MCP, and the TypeScript editor, CodeMirror with completions, problems and hover from it, as its client half. Translations: de, fr, ru.
 - [`@statewalker/fragment.web-pages`](fragments/org.statewalker.web-pages): The fragment `org.statewalker.web-pages`: keeps a web page or pasted text as a Markdown file of a project, reads a kept page again and tells what changed, and reads e-books (EPUB) chapter by chapter; no server part. Translations: de, fr, ru.
 - [`@statewalker/fragment.wiki`](fragments/org.statewalker.wiki): The fragment `org.statewalker.wiki`: every top-level folder of a project is a wiki, its sections (of its Markdown, text, PDF and Office files) in the search fragment's index, searched and asked with cited answers, its search an agent tool, and a wiki viewer drawn by its React client half (sandclaw's wiki.core and wiki-viewer). Translations: de, fr, ru.
+- [`@statewalker/fragment.workers`](fragments/org.statewalker.workers): The fragment `org.statewalker.workers`: a project's Worker and its Durable Objects run behind the preview, with their log. Translations: de, fr, ru.
 - [`@statewalker/system.agents`](fragments/system.agents): The agents core fragment (id `system.agents`): statewalker-ai's agent harness (Flue's loop, pi-ai's model connectors) bound in the application's Worker as Durable Objects, given the runtime's members, its files under the path rules for agents, and the owner's model settings and vault key; a member's agent session, sent to, read and started anew by the assistant. Translations: de, fr, ru.
 - [`@statewalker/system.explorer`](fragments/system.explorer): The explorer core fragment (id `system.explorer`): the projects' files as a tree view object, its menus and keys, and the commands that reveal, refresh and collapse it. Translations: de, fr, ru.
 - [`@statewalker/system.files`](fragments/system.files): The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves. Translations: de, fr, ru.
@@ -105,7 +106,7 @@ Requirements: Node 24 and pnpm 10 through corepack (the version is pinned in `pa
 
 1. `corepack enable`
 2. `pnpm install`
-3. `pnpm run build` — builds every package's `dist/` with tsdown, dependencies first.
+3. `pnpm run build` — builds every package's and fragment's `dist/` with tsdown, dependencies first, then the applications. An application loads what its fragments load, and pnpm gives no such order to packages that depend on each other in a circle.
 4. `pnpm run test` — vitest in every package, then the repository's own tests (`pnpm run test:repo`).
 5. `pnpm run typecheck` — `tsc --noEmit` in every package. Needs step 3 (see below).
 6. `pnpm run lint:check` and `pnpm run format:check` — Biome, as CI runs them. `pnpm run lint` and `pnpm run format` apply the fixes.
@@ -135,7 +136,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 | Command | Does |
 | --- | --- |
-| `pnpm run build` | `pnpm -r run build` (tsdown) |
+| `pnpm run build` | the `build` of every package and fragment (tsdown), then of every application |
 | `pnpm run test` | `pnpm -r run test` (vitest), then `test:repo` |
 | `pnpm run test:changed` | the same for the packages with changes since `origin/main` only (built first), then `test:repo`: a check while you work, as it leaves out the packages that depend on them |
 | `pnpm run test:repo` | the tests of `tests/`, which span modules |

@@ -14,6 +14,10 @@ import type { MountDeclaration, MountPatch } from "./workspace.js";
  * declaration's). */
 export type SettingScope = "user" | "workspace" | "mount" | "project";
 
+/** How the key of a workspace setting starts, after its fragment's id, that holds something of each
+ * member (`<fragment id>/members.<name>`): the runtime's export, which names nobody, leaves it out. */
+export const OF_MEMBERS = "members.";
+
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
  * server-side only. Without it, such a write is refused. */
 export interface CallerOptions {
@@ -174,9 +178,8 @@ export interface ViewsApi {
     options?: { copies?: boolean },
   ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
-   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
-   * may act on it, their own that do not only read and the runtime's in-process ones
-   * (statewalker-platform#328). */
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`):
+   * their own, a reader's too, and the runtime's in-process ones (statewalker-platform#328). */
   connections(user?: string): number;
   /** The members the hub serves now (its live connections served as a user, those that only
    * read included), each with whether they may see a URI under every token their connections

@@ -47,6 +47,7 @@ export const jobStatus = (status: RunJob["status"]): JobStatus =>
 
 /** A run as a job. */
 export function runAsJob(r: RunJob): Job {
+  const { outcome } = r;
   const status = jobStatus(r.status);
   const created = r.startedAt ?? 0;
   return {
@@ -60,6 +61,13 @@ export function runAsJob(r: RunJob): Job {
     created,
     updated: r.endedAt ?? created,
     ...(jobEnded(status) ? { ended: r.endedAt ?? created } : {}),
+    ...(outcome
+      ? {
+          outcome: [outcome.asked, outcome.said, outcome.by && `(${outcome.by})`]
+            .filter(Boolean)
+            .join(" "),
+        }
+      : {}),
   };
 }
 
@@ -86,7 +94,7 @@ export function startJobs(scope: Ctx): (() => void) | undefined {
   /** Each run's status and wait as last told; undefined until first read (what was there is not
    * news). */
   let known: Map<string, { status: JobStatus; waitsOn?: string }> | undefined;
-  const observe = (runs: RunJob[]) => {
+  const observe = async (runs: RunJob[]) => {
     const first = known === undefined;
     const before = known ?? new Map<string, { status: JobStatus; waitsOn?: string }>();
     const told = (r: RunJob) => ({ status: jobStatus(r.status), waitsOn: runAsJob(r).waitsOn });
@@ -96,9 +104,16 @@ export function startJobs(scope: Ctx): (() => void) | undefined {
       const was = before.get(r.run)?.status;
       const now = jobStatus(r.status);
       if (was === now && before.get(r.run)?.waitsOn === told(r).waitsOn) continue;
+      const ended = jobEnded(now) && (was === undefined || !jobEnded(was));
+      // read apart, as it ends: what came of it is in its history
+      const read = ended
+        ? await engine
+            .jobRun({ user: "", level: "admin" }, r.run, Number.MAX_SAFE_INTEGER)
+            .catch(() => undefined)
+        : undefined;
       const event = {
-        job: runAsJob(r),
-        ...(jobEnded(now) && (was === undefined || !jobEnded(was)) ? { ended: true } : {}),
+        job: runAsJob(read?.outcome ? { ...r, outcome: read.outcome } : r),
+        ...(ended ? { ended } : {}),
       };
       for (const listener of [...listeners]) listener(event);
     }

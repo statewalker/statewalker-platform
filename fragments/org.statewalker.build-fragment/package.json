@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./new-fragment": {
+      "source": "./src/new-fragment.ts",
+      "types": "./dist/new-fragment.d.ts",
+      "import": "./dist/new-fragment.js",
+      "default": "./dist/new-fragment.js"
+    },
     "./server": {
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",
@@ -64,6 +70,7 @@
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.build-bundle": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
+    "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.fragments": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",

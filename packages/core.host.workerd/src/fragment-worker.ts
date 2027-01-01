@@ -23,6 +23,7 @@ import {
 } from "@statewalker/core.host";
 import {
   type AnyFragment,
+  type InstanceFacets,
   newCatalog,
   objectBindings,
   type ShippedFetcher,
@@ -79,6 +80,7 @@ export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {
       // them (cloudflare.ts `cloudflareConfig`)
       {
         loader: this.env.LOADER,
+        facets: (this.ctx as unknown as { facets?: InstanceFacets }).facets,
         shipped: shippedOf(this.env),
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),

@@ -12,6 +12,8 @@ export interface Prose {
   /** Markdown, a placeholder for each expression. */
   text: string;
   expressions: (Expression & { line?: number })[];
+  /** The line of the file its text starts at. */
+  line?: number;
 }
 export interface CodeCell {
   kind: "cell";
@@ -94,6 +96,7 @@ function proseOf(markdown: string, line?: number): Prose[] {
     {
       kind: "prose",
       text,
+      ...(line !== undefined && { line }),
       expressions: expressions.map((e) => ({
         ...e,
         ...(line !== undefined && { line: line + linesIn(markdown.slice(0, e.offset)) }),

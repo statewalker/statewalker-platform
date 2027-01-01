@@ -43,6 +43,12 @@
       "import": "./dist/edge/index.js",
       "default": "./dist/edge/index.js"
     },
+    "./moving": {
+      "source": "./src/moving.ts",
+      "types": "./dist/moving.d.ts",
+      "import": "./dist/moving.js",
+      "default": "./dist/moving.js"
+    },
     "./facet": {
       "source": "./src/server-facet.ts",
       "types": "./dist/server-facet.d.ts",

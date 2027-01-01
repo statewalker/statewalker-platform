@@ -78,7 +78,10 @@ export default defineFragment({
   title: "Chat",
   settings: { [UNDER_PAGES]: false },
   requires: [L10n, Views, RunTurn, StopTurn],
-  client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
+  client: {
+    source: "../client/client.tsx",
+    components: ["ChatSession", "ChatSessions", "ChatReviews"],
+  },
   contributes: [
     // each member's sessions, as the caller
     adapter(
@@ -90,6 +93,7 @@ export default defineFragment({
         "find",
         "rename",
         "rest",
+        "mode",
         "remove",
         "events",
         "append",

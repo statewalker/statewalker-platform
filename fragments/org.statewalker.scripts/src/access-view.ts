@@ -18,6 +18,8 @@ import {
   type SourceKind,
 } from "./api.js";
 import { scriptProjects } from "./commands.js";
+import type { AiGrant } from "./grant.js";
+import { TEXTS } from "./texts.js";
 import { type ActionContext, labelsOf, movesOf, word } from "./views.js";
 
 /** The variables and the grant of a project, read as the caller. */
@@ -26,14 +28,21 @@ async function read(ctx: Ctx, wanted?: string): Promise<Record<string, unknown>>
   const project = (projects.find((p) => p.uri === wanted) ?? projects[0])?.uri;
   const grants = !ctx.caller || ctx.runtime.principal({ caller: ctx.caller }).level === "admin";
   if (!project) {
-    const none = { variables: [], sources: [], folder: "", commands: [], offered: [] };
+    const none = { variables: [], sources: [], folder: "", commands: [], offered: [], ai: null };
     return { projects, project: "", ...none, grants };
   }
   const { variables } = await ctx.runtime.run(ListVariables, { project });
   const { sources } = await ctx.runtime.run(ListSources, { project });
-  const { grant, offered } = await ctx.runtime.run(ReadGrant, { project });
-  const { folder = "", commands } = grant;
-  return { projects, project, variables, sources, folder, commands, offered, grants };
+  const { grant, offered, ai: used } = await ctx.runtime.run(ReadGrant, { project });
+  const { folder = "", commands, ai: allowed } = grant;
+  const says = used.asked
+    ? await ctx.t("access.ai.used", TEXTS["access.ai.used"], {
+        tokens: used.used,
+        month: used.month,
+      })
+    : await ctx.t("access.ai.unasked", TEXTS["access.ai.unasked"]);
+  const ai = { ...allowed, says };
+  return { projects, project, variables, sources, folder, commands, offered, ai, grants };
 }
 
 /** Opens (or brings back) the caller's view. */
@@ -77,6 +86,7 @@ export const accessViews = (): Contribution[] => {
         "folder",
         "commands",
         "offered",
+        "ai",
         "grants",
         "error",
         "stale",
@@ -118,11 +128,13 @@ export const accessViews = (): Contribution[] => {
         disconnect: acting((ctx, project, { name }) =>
           ctx.runtime.run(RemoveSource, { project, name: String(name ?? "") }),
         ),
-        grant: acting((ctx, project, { folder, commands }) =>
+        grant: acting((ctx, project, { folder, commands, ai }) =>
           ctx.runtime.run(SetGrant, {
             project,
             ...(word(folder) && { folder: word(folder) }),
             commands: Array.isArray(commands) ? commands.map(String) : [],
+            // the command says what it can't be
+            ...(ai ? { ai: ai as AiGrant } : {}),
           }),
         ),
       },

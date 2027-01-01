@@ -250,7 +250,9 @@ test("a site with no index has one, until a notebook is it", async () => {
     `${NB}/index.md`,
     "# Welcome\n\n[Hello](hello.md#x), [out](https://a.b/c.md)\n",
   );
-  await until(async () => (await text(app, index)).includes('<h1 id="welcome">Welcome</h1>'));
+  await until(async () =>
+    (await text(app, index)).includes('<h1 id="welcome" data-source-line="1">Welcome</h1>'),
+  );
   const page = await text(app, index);
   expect(page).toContain('<a href="hello.html#x">Hello</a>');
   expect(page).toContain('<a href="https://a.b/c.md">out</a>');

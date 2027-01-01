@@ -67,7 +67,14 @@ export type PlatformAsk =
   | ["read" | "delete" | "list", path: string]
   | ["write", path: string, bytes: Uint8Array]
   | ["run", command: string, input?: unknown]
-  | ["source", name: string, ask: SourceAsk];
+  | ["source", name: string, ask: SourceAsk]
+  | ["ai", ask: AiAsk];
+
+/** Without the model. */
+export type ActAsk = Exclude<PlatformAsk, ["ai", AiAsk]>;
+
+/** What a script asks of the owner's model (ai.ts), as it wrote it. */
+export type AiAsk = ["text" | "data" | "ask", ...unknown[]];
 
 /** The project's variables as a run gets them. */
 export interface Given {
@@ -186,6 +193,13 @@ const contextOf = (calls, { values, withheld }) => {
   };
   const sources = new Proxy({}, { get: (_, name) => (typeof name === "string" ? sourceOf(name) : undefined) });
   const call = async (command, input) => await act("run", command, input);
+  // as JSON: what a script gives may be more than another Worker takes
+  const think = async (...what) => await act("ai", JSON.parse(JSON.stringify(what)));
+  const ai = {
+    text: async (prompt, options) => await think("text", prompt, options ?? {}),
+    data: async (prompt, schema, options) => await think("data", prompt, schema, options ?? {}),
+    ask: async (about, question) => await think("ask", about, question),
+  };
   const vars = { ...values };
   for (const name of withheld)
     Object.defineProperty(vars, name, {
@@ -193,7 +207,7 @@ const contextOf = (calls, { values, withheld }) => {
         throw new Error("The secret " + name + " is given only to a script whose files write its name");
       },
     });
-  return { sql, blobs, files, call, vars: Object.freeze(vars), sources };
+  return { sql, blobs, files, call, vars: Object.freeze(vars), sources, ai };
 };
 `;
 

@@ -145,7 +145,7 @@ export default defineFragment({
         blob: async (uri, blob) => runtime.instance(dataKey(await key(uri))).server.getBlob(blob),
         answer: async (uri, request, by) => {
           const its = await of(uri);
-          return by.makes ? its.load(by) : its.answer(request, by);
+          return by.makes ? its.load(by, request.headers) : its.answer(request, by);
         },
         kept: async (uri) => {
           const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];

@@ -18,11 +18,12 @@ import {
   Vault,
   Views,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
 import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
+import { asksAi } from "./ai.js";
 import {
   BUILT_NATURE,
   ChangeData,
@@ -87,11 +88,13 @@ const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 export const hasScripts = ({ natures }: Pick<ProjectData, "natures">) =>
   natures.includes(ID) || natures.includes(BUILT_NATURE);
 
-/** The projects the caller sees that have scripts. */
+/** The projects the caller sees that have scripts. An agent held to a part of a project sees none
+ * there: a script reads all of the project, and what it answered or kept may tell of the rest. */
 export async function scriptProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
   const all = await ctx.get(Projects).list(as(ctx));
-  return all.filter(hasScripts);
+  const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
+  return all.filter((project) => hasScripts(project) && !heldToPart(agent, project.uri));
 }
 
 /** The project a command is about: the one it names, else the one the caller works in, else the
@@ -563,16 +566,22 @@ export const commands = (): Contribution[] => [
     return {};
   }),
   command(ReadGrant, async (ctx, { project }) => {
-    const { scripts } = await scriptsOf(ctx, ReadGrant, project);
-    return { grant: await scripts.grant(), offered: offeredCommands(ctx.workspace) };
+    const { scripts, project: its } = await scriptsOf(ctx, ReadGrant, project);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(its.uri);
+    const { month, tokens } = await scripts.aiUsed();
+    return {
+      grant: await scripts.grant(),
+      offered: offeredCommands(ctx.workspace),
+      ai: { asked: asksAi(own?.manifest), month, used: tokens },
+    };
   }),
-  command(SetGrant, async (ctx, { project: name, folder, commands = [] }) => {
+  command(SetGrant, async (ctx, { project: name, folder, commands = [], ai }) => {
     const { scripts } = await scriptsOf(ctx, SetGrant, name);
     asPerson(ctx, "admin");
     const offered = offeredCommands(ctx.workspace);
     const other = commands.find((id) => !offered.some((c) => c.id === id));
     if (other !== undefined) return fail(SetGrant, "not-offered", { command: other });
-    let grant: ScriptGrant = { commands: [...new Set(commands)] };
+    let grant: ScriptGrant = { commands: [...new Set(commands)], ...(ai && { ai }) };
     try {
       if (folder !== undefined) grant = { ...grant, folder: folderOf(folder) };
     } catch (e) {

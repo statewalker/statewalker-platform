@@ -65,8 +65,16 @@ export interface Made {
   /** When somebody else than the project's scripts changed one of them last (ms): the pages that show
    * the data load it again. */
   moved?: number;
-  /** The last run since, which failed: the data is the one before it. */
-  failed?: { at: number; code: string; message: string; path?: string; line?: number };
+  /** The last run since, which failed: the data is the one before it. `who`: it failed for that one
+   * alone (ai-limits.ts), so another has it made again. */
+  failed?: {
+    at: number;
+    code: string;
+    message: string;
+    path?: string;
+    line?: number;
+    who?: string;
+  };
 }
 
 /** Whether one of `paths`, files of the project that changed, is among what a run read. */

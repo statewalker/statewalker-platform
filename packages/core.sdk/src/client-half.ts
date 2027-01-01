@@ -285,6 +285,9 @@ export interface SurfaceInfo {
   /** It shows an embedded page (an `<iframe>`): the page keeps it in place in the document, so it
    * isn't loaded again when its tab is hidden, floated or docked elsewhere. */
   embeds?: boolean;
+  /** Another view lists it (a chat, in the list of chats): in the assistant's page it is the one
+   * thing in the middle, without a tab while another one is in front. */
+  listed?: boolean;
 }
 
 /** A menu item a page runs itself. */

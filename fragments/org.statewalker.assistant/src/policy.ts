@@ -8,11 +8,16 @@ import { commandSetting, toolsOf } from "./session.js";
 
 export const GROUP = "agent-policy";
 
-export const DECISIONS: Choice[] = [
+const DECISIONS: Choice[] = [
   { value: "allow", label: "Allow" },
+  { value: "review", label: "Review" },
   { value: "ask", label: "Ask" },
   { value: "block", label: "Block" },
 ];
+
+/** What may be chosen for a level: a read is never kept for review, its answer is all it does. */
+export const choicesOf = (level: keyof typeof LEVELS): Choice[] =>
+  level === "read" ? DECISIONS.filter(({ value }) => value !== "review") : DECISIONS;
 
 /** The policy's levels, as the settings name them. */
 export const LEVELS = { read: "Reads", write: "Writes", admin: "Administration" } as const;
@@ -40,7 +45,10 @@ export const commandPolicies = (workspace: Workspace): MoreSettingsApi => ({
           title: c.title ?? c.id,
           type: "choice" as const,
           default: "level",
-          choices: [{ value: "level", label: `Same as ${level}` }, ...DECISIONS],
+          choices: [
+            { value: "level", label: `Same as ${level}` },
+            ...choicesOf(c.access ?? "write"),
+          ],
         };
       }),
     };

@@ -5,24 +5,33 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { ViewTypeContribution } from "@statewalker/core.sdk";
+import { shownPath, type ViewTypeContribution } from "@statewalker/core.sdk";
 import {
   AgentPlugin,
   type AgentPluginApi,
+  DecideCalls,
   ShowRunChange,
+  ShowWaitingFile,
 } from "@statewalker/fragment.assistant/api";
 import { slotOf } from "@statewalker/system.files/embeds";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ChatSession, ChatSessions, start } from "../client/client.js";
+import { activate, ChatReviews, ChatSession, ChatSessions, start } from "../client/client.js";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
   KeepAnswer,
+  LetGo,
+  OpenSession,
+  pageChatView,
+  REVIEWS_TYPE,
+  ReviewChanges,
   SESSION_TYPE,
   SESSIONS_TYPE,
+  SetMode,
   sessionsView,
   sessionView,
   UndoTurn,
@@ -30,11 +39,22 @@ import {
 
 const SESSIONS_VIEW = sessionsView("alice");
 
+/** The page around the views, as the shell tells it: the workbench unless a test says otherwise. */
+const page = vi.hoisted(() => ({ frame: "workbench", greeting: "", inColumn: false, front: "" }));
+vi.mock(import("@statewalker/core.shell.browser"), async (original) => ({
+  ...(await original()),
+  pageFrame: () => page.frame as "workbench",
+  pageGreeting: () => page.greeting || undefined,
+  useInColumn: () => page.inColumn,
+  useListedInFront: () => page.front,
+}));
+
 import { threadOf } from "../src/commands.js";
 import fragment from "../src/index.js";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  Object.assign(page, { frame: "workbench", greeting: "", inColumn: false, front: "" });
 });
 
 /** A client whose surface `id` holds `model`; `run` records the actions. */
@@ -69,7 +89,7 @@ it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
   expect(source).toBe("../client/client.tsx");
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
-  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS]);
+  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS, CHAT_REVIEWS]);
 });
 
 it("registers its components and places the Sessions view aside; a session's tab is its view type's", () => {
@@ -79,8 +99,12 @@ it("registers its components and places the Sessions view aside; a session's tab
   expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
   expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
   const infos = surface.mock.calls.map((c) => c[0]);
-  expect(infos).toHaveLength(1);
-  const [list] = infos;
+  expect(infos).toHaveLength(2);
+  const [list, listed] = infos;
+  // a chat is listed by the Sessions view, one about a page is not
+  expect(listed).toMatchObject({ listed: true });
+  expect(listed.match(sessionView("alice", "s1"))).toBe(true);
+  expect(listed.match(pageChatView("alice", "resource://notes/a.md"))).toBe(false);
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
   expect(list.match(SESSIONS_VIEW)).toBe(true);
   expect(list.match(sessionView("alice", "s1"))).toBe(false);
@@ -89,6 +113,7 @@ it("registers its components and places the Sessions view aside; a session's tab
   );
   expect(types.map((t) => [t.type, t.title, t.icon])).toEqual([
     [SESSIONS_TYPE, "Chats", "messages-square"],
+    [REVIEWS_TYPE, "Changes to Review", "shield-check"],
     [SESSION_TYPE, "Chat", "messages-square"],
   ]);
 });
@@ -195,7 +220,7 @@ it("offers the first questions in an empty session, and sends the one clicked", 
   fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
   expect(run).toHaveBeenCalledWith("v", {
     name: "send",
-    context: { text: "What is notes about?" },
+    context: { text: "What is notes about?", mode: "build" },
   });
   // once it is on its way, another click sends nothing more
   fireEvent.click(screen.getByRole("button", { name: "What is notes about?" }));
@@ -219,7 +244,10 @@ it("sends what is typed with its button or Enter (Shift+Enter is a new line), th
   expect(send.disabled).toBe(true);
   fireEvent.change(box, { target: { value: "hello" } });
   fireEvent.click(send);
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "hello", mode: "build" },
+  });
   expect(box.value).toBe("");
   fireEvent.change(box, { target: { value: "again" } });
   fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
@@ -227,7 +255,10 @@ it("sends what is typed with its button or Enter (Shift+Enter is a new line), th
   fireEvent.keyDown(box, { key: "Enter" });
   // it waits for the first to be on its way
   await waitFor(() =>
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "again" } }),
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "again", mode: "build" },
+    }),
   );
 });
 
@@ -305,6 +336,45 @@ it("groups the sessions by day", () => {
     "Chat 8",
     "Chat 400",
   ]);
+});
+
+it("starts the assistant's page with a greeting, what to ask under the box", () => {
+  Object.assign(page, { frame: "assistant", greeting: "Bonjour" });
+  const model = { labels: { ...labels, greeting: "What can I help with?" }, events: [] };
+  const start = clientWith("v", model);
+  const { container, rerender } = render(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "Bonjour" })).toBeTruthy();
+  expect(container.querySelector("[data-chat-start]")).toBeTruthy();
+  // said something: a chat as any other
+  const events = [{ role: "user", text: "list my todos", at: 1 }];
+  rerender(<ChatSession {...clientWith("v", { ...model, events }).props} />);
+  expect(screen.queryByRole("heading", { name: "Bonjour" })).toBeNull();
+  expect(container.querySelector("[data-chat-start]")).toBeNull();
+  // the application says nothing of its own: the chat's words
+  page.greeting = "";
+  rerender(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "What can I help with?" })).toBeTruthy();
+});
+
+it("in the page's column lists the names alone, marks the chat on show, leaves out the unsaid", () => {
+  const updated = Date.now();
+  const sessions = [
+    { id: "s3", title: "New chat", created: 3, updated, fresh: true },
+    { id: "s2", title: "Plans", created: 2, updated },
+    { id: "s1", title: "Ideas", created: 1, updated },
+  ];
+  const draw = (list: object[]) => {
+    const { props } = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions: list });
+    return <ChatSessions {...props} />;
+  };
+  Object.assign(page, { inColumn: true, front: sessionView("alice", "s1") });
+  const { container, rerender } = render(draw(sessions));
+  const names = [...container.querySelectorAll("li > button[aria-label]:first-child")];
+  expect(names.map((b) => b.textContent)).toEqual(["Plans", "Ideas"]);
+  expect(names.map((b) => b.getAttribute("aria-current"))).toEqual([null, "true"]);
+  expect(container.querySelector("time")).toBeNull();
+  rerender(draw(sessions.slice(0, 1)));
+  expect(container.textContent).toBe("");
 });
 
 it("finds in what was said: asks once typing stops, then lists those found with the passage", async () => {
@@ -441,7 +511,9 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   model.busy = false;
   model.stopped = true;
   rerender(<ChatSession {...props} />);
-  expect(run.mock.calls).toEqual([["v", { name: "send", context: { text: "first" } }]]);
+  expect(run.mock.calls).toEqual([
+    ["v", { name: "send", context: { text: "first", mode: "build" } }],
+  ]);
   expect(screen.getByText("third")).toBeTruthy();
   expect(screen.getByText("Stopped")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
@@ -453,7 +525,10 @@ it("while an answer comes: Stop, and what is sent waits, can be taken back, and 
   // the turn's end shows field by field: only its outcome says that all of it is here
   expect(run).toHaveBeenCalledTimes(1);
   await act(async () => ended());
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "third" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "third", mode: "build" },
+  });
   expect(run).toHaveBeenCalledTimes(2);
 });
 
@@ -477,7 +552,7 @@ it("a message not answered is kept, with Retry and Remove, and holds the queue b
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(run).toHaveBeenLastCalledWith("v", {
     name: "send",
-    context: { text: "hello", retry: "u1" },
+    context: { text: "hello", mode: "build", retry: "u1" },
   });
   // while it is on its way neither can be pressed: a view's actions run one at a time
   for (const name of ["Retry", "Remove"])
@@ -497,9 +572,15 @@ it("a message the runtime refused is kept, says why, and holds the queue back", 
   expect(screen.getByText("Not for you")).toBeTruthy();
   expect(run).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "hello", mode: "build" },
+  });
   await waitFor(() =>
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "later" } }),
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "later", mode: "build" },
+    }),
   );
   expect(screen.queryByText("Not answered")).toBeNull();
 });
@@ -562,7 +643,10 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   fireEvent.keyDown(box, { key: "Escape" });
   expect(screen.queryByText("plan.md")).toBeNull();
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "@pl", mode: "build" },
+  });
 
   // a quick Enter takes nothing from the list of what was typed before, and does not send
   fireEvent.change(box, { target: { value: "@pl" } });
@@ -576,14 +660,20 @@ it("@ lists files by name: arrows and Enter pick one, its path goes into the tex
   // nothing of that name: said so, and Enter sends
   expect(await screen.findByText("No file of that name")).toBeTruthy();
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@zz" } });
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "@zz", mode: "build" },
+  });
   // the files cannot be asked: no list, and Enter sends
   run.mockClear();
   command.mockRejectedValueOnce(new Error("offline"));
   fireEvent.change(box, { target: { value: "@pl" } });
   await waitFor(() => {
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "@pl" } });
+    expect(run).toHaveBeenLastCalledWith("v", {
+      name: "send",
+      context: { text: "@pl", mode: "build" },
+    });
   });
 });
 
@@ -597,6 +687,13 @@ it("offers to save the answer of each turn that ended, and says why it was not",
     { role: "agent", text: "The red one.", at: 4 },
     { role: "user", text: "Sure?", at: 5 },
     { role: "agent", text: "Yes.", at: 6 },
+    // what was accepted for review after it: the answer stays one to keep
+    {
+      role: "tool",
+      text: "",
+      at: 7,
+      changes: { by: "g", mark: "1", count: 1, files: ["resource://a/b"] },
+    },
   ];
   const current = [
     { role: "user", text: "And now?", at: 7 },
@@ -786,4 +883,283 @@ it("says how many files a turn changed, lists them, undoes them, and asks about 
   // while a turn runs nothing is put back
   rerender(<ChatSession {...clientWith("v", { ...shown({}), busy: true }).props} />);
   expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("chooses between Build and Plan beside the field; each message goes with what was chosen for it", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = { ...labels, mode: "For", build: "Build", plan: "Plan", planning: "Only reads" };
+  const model = { labels: text, session: "s1", events: [], mode: "build" };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  const chosen = () => screen.getAllByRole("radio", { checked: true }).map((r) => r.textContent);
+  expect(chosen()).toEqual(["Build"]);
+  fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
+  expect(command).toHaveBeenCalledWith(SetMode.id, { id: "s1", mode: "plan" });
+  expect(chosen()).toEqual(["Plan"]);
+  expect(screen.getByText("Only reads")).toBeTruthy();
+  const box = screen.getByRole("textbox", { name: "Ask anything" });
+  const say = (value: string) => {
+    fireEvent.change(box, { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  };
+  say("what would you do?");
+  expect(run).toHaveBeenLastCalledWith("v", {
+    name: "send",
+    context: { text: "what would you do?", mode: "plan" },
+  });
+  // queued for a plan, it stays one though Build is chosen since
+  say("and then?");
+  const busy = clientWith("v", { ...model, mode: "plan", busy: true });
+  rerender(<ChatSession {...busy.props} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Build" }));
+  const idle = clientWith("v", { ...model, mode: "build" });
+  await act(async () => rerender(<ChatSession {...idle.props} />));
+  expect(idle.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "and then?", mode: "plan" },
+  });
+  expect(chosen()).toEqual(["Build"]);
+  // refused, it says why and stands as it was
+  command.mockRejectedValueOnce(new Error("No session"));
+  fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("No session");
+  expect(chosen()).toEqual(["Build"]);
+});
+
+it("has the last plan carried out, as it is or as its reader changed it", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = {
+    ...labels,
+    buildThis: "Build this",
+    editPlan: "Edit the plan",
+    cancelEdit: "Cancel",
+    carryOut: "Carry out this plan.",
+    carryOutEdited: "As changed:",
+  };
+  const plan = [
+    { role: "user", text: "a page", at: 1 },
+    { role: "agent", text: "1. Write a.md", at: 2, plan: true },
+  ];
+  const shown = (events: object[], more = {}) =>
+    clientWith("v", { labels: text, session: "s1", mode: "plan", events, ...more });
+  const first = shown(plan);
+  const { rerender } = render(<ChatSession {...first.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit the plan" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Edit the plan" }), {
+    target: { value: "1. Write b.md" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Build this" }));
+  expect(command).toHaveBeenCalledWith(SetMode.id, { id: "s1", mode: "build" });
+  expect(first.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "As changed:\n\n1. Write b.md", mode: "build" },
+  });
+  // as it is: the agent knows it
+  const again = shown([...plan, { role: "user", text: "more", at: 3 }, { ...plan[1], at: 4 }]);
+  await act(async () => rerender(<ChatSession {...again.props} />));
+  expect(screen.getAllByRole("button", { name: "Build this" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Build this" }));
+  expect(again.run).toHaveBeenCalledWith("v", {
+    name: "send",
+    context: { text: "Carry out this plan.", mode: "build" },
+  });
+  // an answer that is no plan, and a plan while a turn runs
+  await act(async () =>
+    rerender(<ChatSession {...shown([{ ...plan[1], plan: undefined }]).props} />),
+  );
+  expect(screen.queryByRole("button", { name: "Build this" })).toBeNull();
+  await act(async () => rerender(<ChatSession {...shown(plan, { busy: true }).props} />));
+  expect(screen.getByRole("button", { name: "Build this" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("sends what was chosen in the preview with the words, and shows it as what it is", async () => {
+  const command = vi.fn(async () => ({}));
+  start({ run: command } as never);
+  const text = { ...labels, chosen: "Chosen in the preview", letGo: "Remove {name}", mode: "For" };
+  const places = [{ uri: "resource://p/src/app.tsx", line: 4 }];
+  const chosen = [
+    { key: "k1", tag: "button", name: "Add", places },
+    { key: "k2", tag: "p", name: "Nothing yet", places: [] },
+  ];
+  const model = { labels: text, session: "s1", events: [], chosen };
+  const { props, run } = clientWith("v", model);
+  const { rerender } = render(<ChatSession {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove p “Nothing yet”" }));
+  expect(command).toHaveBeenLastCalledWith(LetGo.id, { view: "v", keys: ["k2"] });
+  rerender(<ChatSession {...clientWith("v", { ...model, chosen: chosen.slice(0, 1) }).props} />);
+  const one = clientWith("v", { ...model, chosen: chosen.slice(0, 1) });
+  rerender(<ChatSession {...one.props} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "bigger" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(command).toHaveBeenLastCalledWith(LetGo.id, { view: "v", keys: ["k1"] });
+  const sent = one.run.mock.calls.at(-1)?.[1] as unknown as { context: { text: string } };
+  expect(sent.context.text).toMatch(/^bigger\n\n<chosen-in-preview>/);
+  expect(sent.context.text).not.toContain("k1");
+  expect(run).not.toHaveBeenCalled();
+  // the message in the conversation: the words, and the element that opens its file
+  const events = [{ role: "user", text: sent.context.text, at: 1 }];
+  rerender(<ChatSession {...clientWith("v", { ...model, chosen: [], events }).props} />);
+  expect(screen.getByText("bigger")).toBeTruthy();
+  expect(screen.queryByText(/chosen-in-preview/)).toBeNull();
+  const shown = screen.getByRole("button", { name: "button “Add”" });
+  expect(shown.getAttribute("title")).toContain("src/app.tsx:4");
+});
+
+it("lists what waits for review above the message field: what it would do, accepted or discarded alone or together", async () => {
+  const run = vi.fn(async (_id: string, _args?: object) => ({ decided: [] }));
+  start({ run } as never);
+  const said = { ...labels, review: "Waiting for your review: {count}", accept: "Accept" };
+  const more = { discard: "Discard", acceptAll: "Accept all", discardAll: "Discard all" };
+  const shown = (waiting: object[]) =>
+    clientWith("v", {
+      session: "s1",
+      events: [],
+      waiting,
+      labels: { ...said, ...more, started: "It was started" },
+    });
+  const one = { id: "c1", command: "x/add", title: "Add Note", about: "text: one", at: 1 };
+  const two = {
+    id: "c2",
+    command: "x/edit",
+    title: "Edit",
+    about: "uri: resource://notes/a.md",
+    changes: "+ b",
+    at: 2,
+  };
+  const { rerender } = render(<ChatSession {...shown([one, two]).props} />);
+  const list = screen.getByRole("region", { name: "Waiting for your review: 2" });
+  expect(list.textContent).not.toContain("+ b");
+  fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+  expect(list.textContent).toContain("+ b");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press("Accept: Add Note one");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1"],
+    uris: [],
+    accept: true,
+  });
+  await press(`Discard: Edit ${shownPath("resource://notes/a.md")}`);
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c2"],
+    uris: [],
+    accept: false,
+  });
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, {
+    id: "s1",
+    ids: ["c1", "c2"],
+    uris: [],
+    accept: true,
+  });
+  // why one failed; one that was started and never answered says so
+  rerender(
+    <ChatSession
+      {...shown([
+        { ...one, failed: "no such file" },
+        { ...two, failed: "" },
+      ]).props}
+    />,
+  );
+  expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+    "no such file",
+    "It was started",
+  ]);
+  rerender(<ChatSession {...shown([]).props} />);
+  expect(screen.queryByRole("region", { name: /Waiting/ })).toBeNull();
+});
+
+it("lists the files of the agent's draft: each opens beside the one there is, and one changed since is asked about", async () => {
+  const a = "resource://notes/a.md";
+  const b = "resource://notes/b.md";
+  const answers: object[] = [{}, { since: [a] }, {}, { since: [a] }, {}];
+  const run = vi.fn(async (_id: string, _args?: object) => answers.shift());
+  start({ run } as never);
+  const file = (uri: string, change: string, more = {}) => ({
+    thread: "t",
+    uri,
+    change,
+    at: 1,
+    ...more,
+  });
+  const shown = clientWith("v", {
+    session: "s1",
+    events: [
+      { role: "agent", text: "Done.", at: 1 },
+      { role: "tool", text: "", at: 2, changes: { by: "git", mark: "m", count: 2, files: [a, b] } },
+    ],
+    waitingFiles: [file(a, "changed"), file(b, "new", { failed: "no room" })],
+    labels: {
+      ...labels,
+      changed: "Files changed: {count}",
+      undo: "Undo",
+      review: "Waiting: {count}",
+      accept: "Accept",
+      discard: "Discard",
+      acceptAll: "Accept all",
+      discardAll: "Discard all",
+      fileNew: "new",
+      fileChanged: "changed",
+      reviewSince: "Changed since",
+      reviewOver: "These too",
+      reviewLeave: "The others",
+    },
+  });
+  render(<ChatSession {...shown.props} />);
+  // what was accepted earlier: only its line with Undo
+  expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Waiting: 2" }).textContent).toContain("no room");
+  const press = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  };
+  await press(`${shownPath(a)}changed`);
+  expect(run).toHaveBeenLastCalledWith(ShowWaitingFile.id, { thread: "t", uri: a });
+  const asked = { id: "s1", ids: [], uris: [a, b], accept: true, shown: 1 };
+  await press("Accept all");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, asked);
+  expect(screen.getByText("Changed since")).toBeTruthy();
+  await press("These too");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, over: [a] });
+  expect(screen.queryByText("Changed since")).toBeNull();
+  await press("Accept all");
+  await press("The others");
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { ...asked, uris: [b] });
+});
+
+it("lists what waits in all chats, decided chat by chat, and what was decided lately", async () => {
+  const uri = "resource://notes/a.md";
+  const run = vi.fn(async (_id: string, _args?: object) => ({}));
+  start({ run } as never);
+  const call = { id: "c1", command: "x/keep", title: "Keep…", about: "text: one", at: 1 };
+  const file = { thread: "t2", uri, change: "new", at: 5 };
+  const { props } = clientWith("v", {
+    groups: [
+      { session: "s1", thread: "t1", title: "Dupont", calls: [call], files: [] },
+      { session: "", thread: "t2", title: "In no chat", calls: [], files: [file] },
+    ],
+    lately: [{ session: "s1", chat: "Dupont", about: uri, accepted: true, at: 3 }],
+    labels: { ...labels, review: "Waiting: {count}", acceptAll: "Accept all", lately: "Lately" },
+  });
+  render(<ChatReviews {...props} />);
+  const [first, second] = screen.getAllByRole("button", { name: "Accept all" });
+  await act(async () => fireEvent.click(first as HTMLElement));
+  const base = { ids: ["c1"], accept: true };
+  expect(run).toHaveBeenLastCalledWith(ReviewChanges.id, { id: "s1", ...base, uris: [] });
+  // a conversation of no chat: the assistant's own command
+  await act(async () => fireEvent.click(second as HTMLElement));
+  expect(run).toHaveBeenLastCalledWith(DecideCalls.id, {
+    ids: [],
+    files: { thread: "t2", uris: [uri], shown: 5 },
+    accept: true,
+  });
+  expect(screen.getByRole("region", { name: "Lately" }).textContent).toContain(shownPath(uri));
+  await act(async () =>
+    fireEvent.click(screen.getAllByRole("button", { name: "Dupont" })[0] as HTMLElement),
+  );
+  expect(run).toHaveBeenLastCalledWith(OpenSession.id, { id: "s1" });
 });

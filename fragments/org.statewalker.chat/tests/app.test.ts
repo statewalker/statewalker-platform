@@ -14,10 +14,12 @@ import { viewStateId } from "@statewalker/core.sdk/views";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import {
   AgentRunHooks,
+  Drafts,
   Questions,
   type SessionEvent,
   Transcripts,
   UndoRun,
+  WaitingCalls,
 } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import collections from "@statewalker/fragment.collections";
@@ -43,17 +45,23 @@ import {
   FindSessions,
   KeepAnswer,
   LastChat,
+  LetGo,
   ListSessions,
   NameFiles,
   NewSession,
   OpenSession,
   PageChat,
+  PointAt,
   RenameSession,
   RestOn,
+  ReviewChanges,
   SendMessage,
   SessionHistory,
+  SetMode,
   ShowAnswer,
+  ShowReviews,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -165,6 +173,74 @@ test("Last Chat opens the chat last used, a new one when there is none", async (
   expect((await run(LastChat)).surfaceId).toBe(next);
 });
 
+test("a chat where nothing was said is opened again, not one more; a named one is left alone", async () => {
+  const { run } = await chatRuntime();
+  await run(NewSession, { title: "Plans" });
+  const { surfaceId } = await run(StartChat);
+  expect((await run(ListSessions)).sessions).toHaveLength(2);
+  expect((await run(StartChat)).surfaceId).toBe(surfaceId);
+  const { sessions } = await run(ListSessions);
+  expect(sessions).toHaveLength(2);
+  const { id } = sessions.find((s: Json) => sessionView("test", s.id) === surfaceId);
+  // once it has a name it is a chat of its own
+  await run(RenameSession, { id, title: "Trip" });
+  expect((await run(StartChat)).surfaceId).not.toBe(surfaceId);
+});
+
+test("a page that starts opens its chat, and leaves the member's other pages where they are", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const focused = () => tab.model(dialogsView("test"))?.focus?.id;
+  const { surfaceId: read } = await run(NewSession, { title: "Roof" });
+  await tab.until(() => focused() === read);
+  // the layout of another page: by no page's call
+  const { surfaceId } = await run(StartChat);
+  await run(LastChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(focused()).toBe(read);
+  // asked for on a page, it comes to the front there
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions?.length === 2);
+  await tab.act(list, "open", { id: tab.model(list).sessions.find((s: Json) => s.fresh).id });
+  await tab.until(() => focused() === surfaceId);
+  app.sleep();
+});
+
+test("New Chat leaves a chat whose first answer runs or failed; the list has it", async () => {
+  let fail = (_: Error) => {};
+  // the harness stand-in: a turn that lasts until the test ends it
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: () => new Promise((_, no) => (fail = no)),
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId: list } = await run(ShowSessions);
+  const listed = () => tab.model(list)?.sessions ?? [];
+  const { surfaceId } = await run(StartChat);
+  await tab.until(() => tab.model(surfaceId)?.labels && listed()[0]?.fresh);
+  const turn = tab.act(surfaceId, "send", { text: "plan the trip" });
+  // while it runs
+  await tab.until(() => tab.model(surfaceId).busy && listed()[0]?.title === "plan the trip");
+  expect(listed()[0].fresh).toBeUndefined();
+  const { surfaceId: second } = await run(StartChat);
+  expect(second).not.toBe(surfaceId);
+  fail(new Error("no answer"));
+  await turn;
+  expect(tab.model(surfaceId).unsent).toMatchObject([{ text: "plan the trip" }]);
+  expect((await run(StartChat)).surfaceId).toBe(second);
+  app.sleep();
+});
+
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
   const { app, run } = await chatRuntime();
   const { id } = await run(NewSession);
@@ -237,12 +313,12 @@ test("opening a session's view again brings it to the front, as a file's editor 
   const tab = new Subscriber("tab", await app.connect());
   const { id } = await run(NewSession);
   const { surfaceId } = await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench")?.focus?.id === surfaceId);
-  const first = tab.model("workbench").focus.n;
+  await tab.until(() => tab.model(dialogsView("test"))?.focus?.id === surfaceId);
+  const first = tab.model(dialogsView("test")).focus.n;
   await run(ShowSessions); // another view in front
   await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench").focus.n > first);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => tab.model(dialogsView("test")).focus.n > first);
+  expect(tab.model(dialogsView("test")).focus.id).toBe(surfaceId);
 });
 
 test("a new session opens with a message written for its user, and nothing sent", async () => {
@@ -313,10 +389,11 @@ test("a session opened while its first turn runs comes to the front; with messag
   const turn = tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => tab.model(surfaceId).busy);
   await run(ShowSessions);
-  const front = tab.model("workbench")?.focus?.n ?? 0;
+  const focused = () => tab.model(dialogsView("test"))?.focus;
+  const front = focused()?.n ?? 0;
   await run(OpenSession, { id }); // answers though the turn has not ended
-  await tab.until(() => tab.model("workbench").focus.n > front);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => focused()?.n > front);
+  expect(focused().id).toBe(surfaceId);
   expect(tab.model(surfaceId).busy).toBe(true);
   answer();
   await turn;
@@ -665,6 +742,9 @@ test("a chat rests on a collection, without the documents left out: its turns ar
     choosing: true,
     rests: { collection, title: "Papers", without: [] },
   });
+  // chosen for these documents: no chat nobody used yet
+  expect(tab.model(surfaceId).fresh).toBe(false);
+  expect((await run("alice", StartChat)).surfaceId).not.toBe(surfaceId);
   await run("alice", SendMessage, { id, text: "one" });
   expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers", NO_COLLECTIONS] });
   expect(turns.at(-1)?.told).toContain('collection of documents the user chose, "Papers"');
@@ -883,3 +963,190 @@ test("what an answer changed is undone by whichever fragment kept it, and its ev
     code: "unknown-run",
   });
 }, 60_000);
+
+test("a chat keeps whether its messages ask for a plan or for the work; one sent for another says so", async () => {
+  const turns: { agent: boolean; text: string }[] = [];
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async ({ agent }: Json, text: string) => {
+              turns.push({ agent: agentOf(agent ?? "").reads === true, text });
+              return [
+                { role: "user", text, at: turns.length },
+                { role: "agent", text: "1. Write a.md", at: turns.length },
+              ];
+            },
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  await app.call("share", "bob", "write");
+  const { id } = await run(NewSession);
+  const send = async (text: string, mode?: string) =>
+    (await run(SendMessage, { id, text, ...(mode ? { mode } : {}) })).events.at(-1).plan;
+  expect(await send("a page")).toBeUndefined();
+  expect(await run(SetMode, { id, mode: "plan" })).toMatchObject({ id, mode: "plan" });
+  await app.sleep?.();
+  expect(await send("another")).toBe(true);
+  expect((await run(SessionHistory, { id })).events.at(-1)).toMatchObject({ plan: true });
+  // this message's alone
+  expect(await send("do it", "build")).toBeUndefined();
+  expect((await run(ListSessions)).sessions[0]).toMatchObject({ mode: "plan" });
+  expect(await run(SetMode, { id, mode: "build" })).not.toHaveProperty("mode");
+  expect(await send("plan it", "plan")).toBe(true);
+  expect(turns.map((t) => t.agent)).toEqual([false, true, false, true]);
+  await expect(app.runAs("bob", SetMode, { id, mode: "plan" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+});
+
+test("elements chosen in a preview wait in the message box of the open chat, of a new one when none is open", async () => {
+  const { app, run } = await chatRuntime();
+  await app.call("share", "bob", "write");
+  const element = (name: string) => ({ tag: "button", name, places: [] });
+  const first = await run(PointAt, { elements: [element("Add")] });
+  expect((await run(ListSessions)).sessions).toHaveLength(1);
+  expect(first.surfaceId).toBe(sessionView("test", first.id));
+  // two at once both arrive, in the same chat
+  const more = await Promise.all(["B", "C"].map((n) => run(PointAt, { elements: [element(n)] })));
+  expect(more.map((m) => m.id)).toEqual([first.id, first.id]);
+  const tab = new Subscriber("test", await app.connect());
+  await run(OpenSession, { id: first.id });
+  await tab.until(() => tab.model(first.surfaceId)?.chosen?.length === 3);
+  const waiting = () => tab.model(first.surfaceId)?.chosen as { key: string; name: string }[];
+  expect(waiting().map((e) => e.name)).toEqual(["Add", "B", "C"]);
+  // enough is enough
+  const many = Array.from({ length: 8 }, (_, i) => element(String(i)));
+  await expect(run(PointAt, { elements: many })).rejects.toMatchObject({
+    code: "too-many-elements",
+  });
+  // taken out by their keys, by the chat's own member alone
+  const keys = waiting()
+    .slice(1)
+    .map((e) => e.key);
+  const gone = { view: first.surfaceId, keys };
+  expect(await app.runAs("bob", LetGo, gone)).toEqual({ left: 0 });
+  expect(await run(LetGo, gone)).toEqual({ left: 1 });
+  await tab.until(() => waiting().length === 1);
+  expect(waiting()[0]?.name).toBe("Add");
+});
+
+const Keep = commandToken("test.keeps/keep", {
+  title: "Keep",
+  input: { thread: s.string(), text: s.string() },
+  output: s.unknown(),
+});
+const keeps = defineFragment({
+  id: "test.keeps",
+  contributes: [
+    command(Keep, async (ctx, { thread, text }) => {
+      const { user = "" } = ctx.runtime.principal();
+      const call = {
+        thread: String(thread),
+        command: Keep.id,
+        args: JSON.stringify({ text }),
+        within: [],
+        at: 1,
+      };
+      return ctx.get(WaitingCalls).keep(ctx.caller ? user : "", call);
+    }),
+  ],
+});
+
+test("a session shows the changes that wait in it, and they go with it", async () => {
+  const { app, run } = await chatRuntime(agents, keeps);
+  const { id, surfaceId } = await run(NewSession);
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.waiting);
+  expect(tab.model(surfaceId).waiting).toEqual([]);
+  await run(Keep, { thread: "org.statewalker.chat/another", text: "two" });
+  await run(Keep, { thread: `org.statewalker.chat/${id}`, text: "one" });
+  await tab.until(() => tab.model(surfaceId).waiting.length);
+  expect(tab.model(surfaceId).waiting).toMatchObject([{ title: "Keep", about: "text: one" }]);
+  // all that waits, chat by chat; and how many, in the list of the chats
+  const { surfaceId: all } = await run(ShowReviews);
+  await tab.until(() => tab.model(all)?.groups);
+  const one = `org.statewalker.chat/${id}`;
+  const another = "org.statewalker.chat/another";
+  const groups = () => tab.model(all).groups.map((g: Json) => [g.session, g.thread, g.title]);
+  expect(groups()).toEqual([
+    ["", another, "In no chat"],
+    [id, one, "New chat"],
+  ]);
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions);
+  expect(tab.model(list)).toMatchObject({ waiting: 2, sessions: [{ id, waiting: 1 }] });
+  // one decided leaves the list, and is among those decided lately
+  await run(ReviewChanges, {
+    ...{ id, ids: [tab.model(surfaceId).waiting[0].id], uris: [], accept: false },
+  });
+  await tab.until(() => tab.model(all).lately.length);
+  expect(groups()).toEqual([["", another, "In no chat"]]);
+  expect(tab.model(all).lately).toMatchObject([
+    { session: id, chat: "New chat", title: "Keep", about: "text: one", accepted: false },
+  ]);
+  await run(Keep, { thread: one, text: "three" });
+  await run(DeleteSession, { id });
+  await tab.until(() => !tab.model(all).lately.length);
+  const left = (await run({ id: "org.statewalker.assistant/waiting-calls" })).calls;
+  expect(left).toMatchObject([{ about: "text: two" }]);
+});
+
+const Drafted = commandToken("test.keeps/drafted", {
+  title: "Drafted",
+  input: { thread: s.string() },
+  output: s.unknown(),
+});
+test("files of a draft are accepted in their session, which has their Undo; one changed since is asked about", async () => {
+  const uri = "resource://notes/a.md";
+  const changes = { mark: "m1", count: 1, files: [uri] };
+  const drafts = defineFragment({
+    id: "test.keeps",
+    contributes: [
+      provide(AgentRunHooks, {
+        level: "workspace",
+        create: () => ({ before: async () => async () => changes }),
+      }),
+      command(Drafted, async (ctx, { thread }) => {
+        const { user = "" } = ctx.runtime.principal();
+        const text = new TextEncoder().encode("agent");
+        return ctx.get(Drafts).put(
+          user,
+          {
+            ...{ thread: String(thread), path: "/notes/a.md", uri, kind: "file", within: [] },
+            ...{ size: text.length, at: 1, base: "", state: "waiting" },
+          },
+          text,
+        );
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(agents, drafts, files as never);
+  const { id, surfaceId } = await run(NewSession);
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.waitingFiles);
+  const thread = `org.statewalker.chat/${id}`;
+  await run(Drafted, { thread });
+  await tab.until(() => tab.model(surfaceId).waitingFiles.length);
+  expect(tab.model(surfaceId).waitingFiles).toMatchObject([{ thread, uri, change: "new" }]);
+  await run(WriteFile, { uri, text: "mine" });
+  const accept = { id, ids: [], uris: [uri], accept: true };
+  expect(await run(ReviewChanges, accept)).toEqual({ since: [uri] });
+  expect((await run(SessionHistory, { id })).events).toEqual([]);
+  expect(await run(ReviewChanges, { ...accept, over: [uri] })).toEqual({});
+  expect((await run(ReadFile, { uri })).text).toBe("agent");
+  expect((await run(SessionHistory, { id })).events).toMatchObject([
+    { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
+  ]);
+  await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
+  // a deleted session's draft goes with it
+  await run(Drafted, { thread });
+  await run(DeleteSession, { id });
+  expect((await run({ id: "org.statewalker.assistant/waiting-calls" })).files).toEqual([]);
+});

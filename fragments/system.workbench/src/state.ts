@@ -55,6 +55,8 @@ export function levelOf(runtime: RuntimeApi, user: string): CommandAccess | unde
 const shown = (d: Dialog) => ({ id: d.id, ...d.spec });
 const audience = (spec: DialogSpec) => spec.answeredBy || undefined;
 const KEEP = 20;
+/** How many of a member's taken back are told to their pages. */
+const WITHDRAWN = 50;
 
 export interface Notification {
   id: string;
@@ -88,6 +90,8 @@ export class WorkbenchState implements WorkbenchApi {
   notifications: Notification[] = [];
   /** Each member's own notifications (`notify` to them), shown in their dialogs view alone. */
   #mine = new Map<string, Notification[]>();
+  /** The last taken back, as the page's own list names them (`<id>@<at>`): it still holds them. */
+  #withdrawn = new Map<string, string[]>();
   /** The view last brought to the front, and a count the page tells one request from the next by. */
   focused: Focused | null = null;
   /** The same per member, for the page that asked (`focus` on it), in their dialogs view alone. */
@@ -235,8 +239,11 @@ export class WorkbenchState implements WorkbenchApi {
     const notes = user ? this.notificationsOf(user) : this.notifications;
     const kept = notes.filter((n) => n.key !== key);
     if (kept.length === notes.length) return;
-    if (user) this.#mine.set(user, kept);
-    else this.notifications = kept;
+    if (user) {
+      this.#mine.set(user, kept);
+      const gone = notes.filter((n) => n.key === key).map((n) => `${n.id}@${n.at}`);
+      this.#withdrawn.set(user, [...this.withdrawnOf(user), ...gone].slice(-WITHDRAWN));
+    } else this.notifications = kept;
     this.#show(user || undefined);
   }
 
@@ -258,6 +265,11 @@ export class WorkbenchState implements WorkbenchApi {
   #members(only?: string): Member[] {
     const served = this.#workspace.require(Views).members?.() ?? [];
     return served.filter((m) => only === undefined || m.user === only);
+  }
+
+  /** Those of a member's own that were taken back. */
+  withdrawnOf(user: string): string[] {
+    return this.#withdrawn.get(user) ?? [];
   }
 
   /** A member's own notifications (their dialogs view shows them). */
@@ -305,7 +317,7 @@ export class WorkbenchState implements WorkbenchApi {
     if (asked.length) this.#show(user);
     // the settings it showed close with it
     if (leaving && this.#settings.pages.has(page) && !this.#settings.everywhere) {
-      if (this.closeSettings(page)) this.#workspace.require(Views).close(SETTINGS_VIEW);
+      if (this.closeSettings(page)) this.endSettings();
     }
     return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
   }
@@ -403,6 +415,14 @@ export class WorkbenchState implements WorkbenchApi {
     const kept = pages.size && at?.page !== page ? { at } : {};
     this.#settings = { everywhere: false, pages, ...kept };
     return pages.size === 0;
+  }
+
+  /** Closes the settings' view and those its groups show, which are drawn in the dialog alone. */
+  endSettings(): void {
+    const views = this.#workspace.require(Views);
+    views.close(SETTINGS_VIEW);
+    for (const { view } of this.#workspace.registry.settings().groups)
+      if (view) views.close(view.id);
   }
 
   /** The group the settings were last asked to open at, and by which page. */

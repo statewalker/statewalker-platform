@@ -30,6 +30,7 @@
   "make.kind": "Type",
   "make.line": "Ligne",
   "make.none": "Aucune",
+  "make.hint": "« Dessiner » montre vos choix dans le graphique.",
   "make.put": "Mettre dans une page…",
   "make.title": "Graphique de {name}",
   "make.x": "Le long du graphique",

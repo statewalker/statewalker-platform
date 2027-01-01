@@ -10,7 +10,7 @@ import {
 } from "@statewalker/notebook-build";
 import MarkdownIt from "markdown-it";
 import { ID, type PageSql, type PageUrls, type Rendered } from "./api.js";
-import { type CodeCell, readNotebook } from "./document.js";
+import { type CodeCell, type Prose, readNotebook } from "./document.js";
 import { PLACEHOLDER } from "./expressions.js";
 import {
   addressOf,
@@ -97,12 +97,29 @@ function keepIn(path: string, children: Token[]): void {
   }
 }
 
+/** What the elements of a page say of where they come from: their line, in the file that `<main>`
+ * names. The preview reads them (`org.statewalker.preview`). */
+const SOURCE_LINE = "data-source-line";
+
+/** The line of the file that the line `at` of a prose's text is; its expressions may have taken
+ * several each. */
+const lineIn = ({ text, line, expressions }: Prose) =>
+  line === undefined
+    ? undefined
+    : (at: number) => {
+        const before = text.split("\n").slice(0, at).join("\n");
+        const taken = [...before.matchAll(PLACEHOLDER)].map(
+          ([, n]) => expressions[Number(n)]?.breaks ?? 0,
+        );
+        return line + at + taken.reduce((a, b) => a + b, 0);
+      };
+
 /** The Markdown of the page `path` as the site shows it: a heading has an id, a link to a notebook
  * goes to its page, and none leads out of the site's project. */
 function renderer(path: string, outline: Heading[], shown: (html: string) => string) {
   const markdown = new MarkdownIt({ html: true });
   const used = new Set<string>();
-  markdown.core.ruler.push("site", ({ tokens }) => {
+  markdown.core.ruler.push("site", ({ tokens, env }) => {
     markSources(path, tokens);
     for (const [i, token] of tokens.entries()) {
       keepIn(path, token.children ?? []);
@@ -126,6 +143,12 @@ function renderer(path: string, outline: Heading[], shown: (html: string) => str
       if (level === 2 || level === 3)
         // no link and no cell in a link
         outline.push({ id, level, title: shown(title.replace(/<\/?a\b[^>]*>/g, "")) });
+    }
+    // where each block is written: who points at one in the preview means that line
+    const { lineOf } = env as { lineOf?: (at: number) => number | undefined };
+    for (const token of tokens) {
+      const line = token.map && token.nesting === 1 ? lineOf?.(token.map[0]) : undefined;
+      if (line !== undefined) token.attrSet(SOURCE_LINE, String(line));
     }
   });
   return markdown;
@@ -255,7 +278,11 @@ export function pageOf(
       script.add(before);
       script.addCell(cell.body, cell.map?.mappings, lines.get(id));
       script.add(after);
-      return inline ? `<span id="cell-${id}"></span>` : `<div class="cell" id="cell-${id}"></div>`;
+      const line = lines.get(id);
+      const from = line === undefined ? "" : ` ${SOURCE_LINE}="${line}"`;
+      return inline
+        ? `<span id="cell-${id}"></span>`
+        : `<div class="cell" id="cell-${id}"${from}></div>`;
     };
 
     const outline: Heading[] = [];
@@ -276,7 +303,7 @@ export function pageOf(
       sources = part.expressions.map(({ source }) => source);
       // an expression in a tag stays text: no element can stand there
       const html = markdown
-        .render(part.text)
+        .render(part.text, { lineOf: lineIn(part) })
         .replace(/<[a-z][^<>]*>/gi, (tag) => (tag.search(PLACEHOLDER) < 0 ? tag : shown(tag)));
       return html.replace(PLACEHOLDER, (_, n) => place(ids[Number(n)] as number, "span"));
     });
@@ -284,6 +311,7 @@ export function pageOf(
     const html = pageHtml(
       {
         page,
+        file: path,
         title,
         site,
         outline,

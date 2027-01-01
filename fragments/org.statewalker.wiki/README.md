@@ -33,6 +33,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.wiki/store` | workspace | any |  |
+| `org.statewalker.wiki/answers` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 | `org.statewalker.assistant/questions` | workspace | any |  |
 
@@ -122,5 +123,5 @@ Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewa
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.scripts`](../org.statewalker.scripts), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -27,6 +27,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_DEV` | `"1"` allows signing in by name, for development. A build for a deployment does not have it: see [`BuildOptions`](devkit.app.node.md) |
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Without it, people sign in with their key only on `localhost` and `127.0.0.1` |
 | `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keeper does, with `statewalker-invite` |
+| `AUTH_ARRIVALS` | Who may move an application here from another host, running: `"1"`, everybody who is signed in; or names, by commas. Without it, nobody. The host around the Worker takes them: see [Moving to another host](#moving-to-another-host) |
 | `PUBLIC_ORIGIN` | The [public addresses](http-api.md#public-addresses) of what is opened to visitors, such as `https://{name}.sites.example.org`. Needs `ADDRESSES`. Without it, nothing can be opened |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
@@ -99,6 +100,69 @@ The runtime keeps an index of jobs. The fragment's instance keeps each job's own
 ### Workflows
 
 `fragmentWorkflowClasses(catalog, Base, …)` makes the classes a Worker exports, one per workflow, and `workflowBindings(catalog, env)` finds their bindings. The identity of an instance (its runtime and fragment) is sealed into its parameters, so no fragment reaches another's.
+
+## Moving to another host
+
+Two questions come before an application moves from one host to another.
+
+`parts`, asked of the runtime by its owner, answers what the application is made of, as plain data another host can be sent:
+
+| Field | What it holds |
+| --- | --- |
+| `id`, `owner`, `application` | The runtime's address, its owner, and the application with its version |
+| `fragments` | Each fragment, its version, and the archive it runs when it came from the host's store |
+| `storages` | The kind of storage behind each mount. `profile` marks a mount of the owner's profile, which stays on its host |
+| `objects` | The Durable Objects by kind and name: the runtime, and every instance its fragments ever used, keyed ones too |
+| `workflows` | The workflow instances they started, jobs or not, by the host's workflow name and instance id |
+| `unlisted` | Fragments that keep data in Durable Object classes of their own, which the platform can't name |
+| `bytes` | The size of the databases, at least |
+
+`canTake`, asked of the other host at the same address with that answer, says `{ ok, reasons }`. Each reason has a `kind`, a `message` and often a `subject`, and `optional` when the application can go without that part:
+
+| Kind | Why |
+| --- | --- |
+| `permission` | This person may not bring it |
+| `address` | An application is at this address there already, theirs or a teammate's |
+| `version` | The application or a fragment is missing there, or older than the one that wrote the data |
+| `storage` | Files that stay behind: a folder of this computer or browser, a mount of the person's own, a kind of storage that can't be opened there |
+| `objects` | A fragment's data listed under `unlisted` |
+| `room` | Not enough free space. A browser, and a server on Node or Bun that names its data directory in `STATEWALKER_DATA`, can tell; other hosts give no such reason |
+
+Asking creates nothing at the address: a host takes no object it already has.
+
+`@statewalker/core.host/moving` is the move itself, between two hosts that run the Worker on CellB, whose `runtime.moves` stops, carries and opens chosen objects. No Durable Object may do that, so the module sits in the host around the Worker. It gets there a `MovingHost`: the Worker's `fetch`, CellB's `moves`, the Worker's objects, and a reader of SQLite files.
+
+Nobody can call a browser tab, so the tab's end, `departures(host, log)`, does every step, in both directions:
+
+| Method | What it does |
+| --- | --- |
+| `ask`, `askHere` | What the server answers to `canTake`, and what this tab does |
+| `move` | Stops the application's objects, sends them, hands them over, and has them opened on the server. Refused, or failed before the hand-over, the application goes on here |
+| `take` | Has the server stop the application's objects and send them, then hand them over, and opens them here. Refused, or failed before the hand-over, the application goes on there |
+| `state` | Where the application is, if it ever moved. A move that an earlier worker left before the hand-over is undone; while one runs, the application is where it was |
+| `resume` | Finishes a move whose last step was not answered. When the server gave the move up meanwhile (it took back what it had lent), the application goes on here |
+| `recover` | Puts right what a closed tab left half way, before anything runs |
+
+`arrivals(host, log)` is the server's end. Its `answer` serves `POST /moves/<runtime>/<move id>/<step>` with the person's token, and its `recover` puts right what a stop of the server left half way. Only an owner of the application's address may ask, with a token good for it: never an agent, nor a token revoked on the application before it left. The steps about one application run one at a time, and each can be asked again. A step that arrives after its move was cancelled is refused:
+
+| Step | What it does |
+| --- | --- |
+| `receive`, `open`, `cancel` | An application that comes: checked and stored, then opened, or forgotten |
+| `send`, `hand-over` | An application that a browser takes: stopped and sent to its owner, then given up. Not claimed within two minutes, it goes on here |
+| `state` | Who has it, where and since when, for its owner and for who took it |
+| `take-back` | Opens the copy the server kept, also when the application was on its way back and never opened. What the browser did since then stays in that browser |
+
+An application that a browser took is on loan: it may come back whatever `AUTH_ARRIVALS` says. The server refuses it once it took its copy back, as the two went separate ways.
+
+The page of an application that runs in a tab is kept in the browser with its build, by a ServiceWorker that the devkit's `buildWeb` writes as `build/offline.js`, so it opens without a network. It is not kept with `?debug=1`. A new version is fetched in the background, and used once no other page of the application is open. The worker keeps the page as well as the build, which a web server must allow with the header `Service-Worker-Allowed` on `build/offline.js`: `servePage` does.
+
+The `log` keeps one note per application, written before each step: `moveLog` of `core.host.node` in a file of the data directory, that of `core.host.browser` in IndexedDB, `memoryLog` for a test.
+
+The server believes nothing the received databases say of themselves: every object must have the id this host gives to a part of that runtime, and name that runtime and that owner, or the move is refused. So is a database that SQLite finds damaged, such as one whose index says otherwise than its table, and one whose platform tables are not as the platform makes them.
+
+A step of a workflow that was running when the move began runs again on the other side, as after a crash. The person's profile (their name, settings and keys) stays on each host, and so do the public addresses of what an application opened to visitors: while it is away, they show nothing of it. The Durable Objects of a project that the application runs go with it from a server; from a tab they can't go yet, and the application stays there.
+
+These hosts take applications: a server started with `cellbHost` or `serverCommand` ([devkit.app.node](devkit.app.node.md)), and `localHost`. A browser tab sends them. Bun, workerd and Cloudflare take none.
 
 ## Storage in the runtime
 

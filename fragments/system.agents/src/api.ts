@@ -10,6 +10,7 @@
 
 import type { CommandAccess } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
+import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "system.agents";
 const { adapter, change, command, key } = declare(ID);
@@ -139,6 +140,10 @@ export interface AgentApproval {
   action?: { method: string; path?: string };
 }
 
+/** The harness mode in which an agent changes and deletes files unasked, and is asked before anything
+ * else: for a turn whose `files` keep what it does aside. */
+export const DRAFT_MODE = "draft";
+
 /** What the runtime gives a member's turn beside the owner's model (statewalker/statewalker-root#941):
  * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
 export interface AgentTurnHost {
@@ -153,8 +158,12 @@ export interface AgentTurnHost {
   /** Answers an approval the turn waits on: true allows it once, false denies it; undefined
    * leaves it waiting (`answer` takes it later, even after the runtime slept). */
   approve?(approval: AgentApproval): Promise<boolean | undefined>;
+  /** The files the turn's agent works on, over `base`, those the member's agent may reach: a draft
+   * of what it writes, say (statewalker/statewalker-root#1243). Asked once a turn; `base` when
+   * absent. */
+  files?(base: FilesApi): Promise<FilesApi>;
   /** The harness mode the member's agent runs in (`default`: file changes wait on approvals;
-   * `acceptEdits`: they do not). */
+   * `acceptEdits`: they do not, but deletions do; `DRAFT_MODE`: neither does). */
   mode?: string;
 }
 
@@ -262,6 +271,8 @@ export interface ModelStepAnswer {
   toolCalls?: { name: string; args?: unknown }[];
   /** The answer reached the length asked for: it ends where it was cut off. */
   cut?: true;
+  /** What the request read and wrote, for a caller with a limit of its own. */
+  used?: ModelUse;
 }
 
 /** The most tokens an answer has when a step doesn't say, and the most a step may ask for. */

@@ -4,9 +4,11 @@
 
 export { makeInvite, mayInvite } from "../connection/index.js";
 export { Chart } from "./chart.js";
+export { useInColumn } from "./column.js";
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type Dropped, droppedFiles } from "./dropped.js";
+export { pageFrame, pageGreeting, useListedInFront } from "./frame.js";
 export { useAllowed } from "./member.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openFile } from "./page-tabs.js";
@@ -14,6 +16,7 @@ export { closeOpposite, goOpposite, openOpposite, showOpposite } from "./panes.j
 export { openPicker, type Picker, type PickerItem, type PickerList } from "./picker.js";
 export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
+export { showView } from "./show-view.js";
 export { TitleTools } from "./slots.js";
 export { pageThumbnails } from "./surfaces.js";
 export { ToolControls, useDocument, usePanelTools, useWorkedFile } from "./tools.js";

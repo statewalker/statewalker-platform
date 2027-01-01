@@ -59,6 +59,7 @@
     "@observablehq/plot": "catalog:",
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
+    "@portabletext/patches": "catalog:",
     "@portabletext/plugin-markdown-shortcuts": "catalog:",
     "@portabletext/plugin-table": "catalog:",
     "@portabletext/plugin-typeahead-picker": "catalog:",
