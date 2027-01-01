@@ -436,6 +436,20 @@ it("follows a search that the member asked for on another page", () => {
   become({ query: "disk", turn: "b", results: [{ ...hit, title: "Disk" }] });
   expect(words().value).toBe("disk");
   expect(screen.getByRole("listitem").textContent).toContain("Disk");
+  // in a folder: told once the answer is there
+  become({ query: "plan", turn: "c", busy: true, results: null });
+  become({ under: "/notes/web", busy: false, results: [hit] });
+  expect((screen.getByPlaceholderText("Under a folder") as HTMLInputElement).value).toBe(
+    "/notes/web",
+  );
+  expect(screen.getByRole("listitem")).toBeTruthy();
+});
+
+it("keeps what is typed when the runtime starts again, with no search yet", () => {
+  const { words, type, become } = panelWith({ query: "vector", results: [hit], turn: "a" });
+  type("a long search not asked yet");
+  become({ query: "", turn: "", results: null });
+  expect(words().value).toBe("a long search not asked yet");
 });
 
 /** What the runtime answers the page's member. */

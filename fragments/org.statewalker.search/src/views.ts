@@ -44,14 +44,6 @@ const readsOnly = (ctx: Ctx, user: string) => {
   }
 };
 
-/** The search that runs in each search view: the answer of one that another has replaced is late. */
-const running = new WeakMap<object, Map<string, object>>();
-const runningIn = ({ workspace }: Ctx) => {
-  const of = running.get(workspace) ?? new Map<string, object>();
-  running.set(workspace, of);
-  return of;
-};
-
 /** The texts of a list of what was found (`SEARCH_HITS`). */
 const hitLabels = async (ctx: Ctx) => ({
   none: await ctx.t("view.none", "Nothing matches."),
@@ -163,8 +155,7 @@ export const views = () => [
       object.data.lines ??= null;
       object.data.things ??= [];
       object.data.partial ??= false;
-      // a search that ended with its runtime is no longer running
-      object.data.busy = runningIn(ctx).has(object.id);
+      object.data.busy ??= false;
       object.data.turn ??= "";
       object.data.status ??= "";
       object.data.reread ??= 0;
@@ -225,7 +216,7 @@ export const views = () => [
     readerActions: ["search"],
     actions: {
       /** Empties the list at once, and fills it when the answer is there; `turn` tells the page that
-       * asked that its search has begun. */
+       * asked that its search has begun. The searches of one view run one after the other. */
       async search({ object, input, ctx, flush }) {
         const query = String(input.query ?? "");
         const under = String(input.under ?? "").trim();
@@ -243,10 +234,6 @@ export const views = () => [
         object.data.busy = true;
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
-        const searches = runningIn(ctx);
-        const mine = {};
-        searches.set(object.id, mine);
-        const late = () => searches.get(object.id) !== mine;
         try {
           await flush();
           const where = under ? { under: typedUri(under) } : {};
@@ -257,7 +244,6 @@ export const views = () => [
               ...(matchCase ? {} : { ignoreCase: true }),
               limit: MAX_LINES,
             });
-            if (late()) return;
             object.data.lines = found.lines;
             object.data.partial = found.partial;
           } else {
@@ -268,19 +254,15 @@ export const views = () => [
                 ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND] })
                 : { found: [] },
             ]);
-            if (late()) return;
             object.data.things = things.found;
             object.data.results = found.results;
           }
           // only a folder they may search: the view never holds a URI hidden from its member
           object.data.under = under;
         } catch (e) {
-          if (!late()) object.data.status = failure(e);
+          object.data.status = failure(e);
         } finally {
-          if (!late()) {
-            searches.delete(object.id);
-            object.data.busy = false;
-          }
+          object.data.busy = false;
         }
       },
       /** Reads every file of a project again, and says so to who asked. */

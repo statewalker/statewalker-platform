@@ -304,12 +304,15 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
   const shown: Asks = sent && (begun || waiting) ? sent : asks;
   // typed since: what was found is of other words
   const changed = !sameAsks(typed, shown);
-  // a search asked for elsewhere (another page of the member): its words, with its results
-  const lastTurn = useRef(turn);
+  // a search asked for elsewhere (another page of the member): its words, with its results; its
+  // folder comes with the answer only. No turn is a runtime started again: what is typed stays
+  const last = useRef({ turn, of, asks });
   useEffect(() => {
-    if (lastTurn.current === turn) return;
-    lastTurn.current = turn;
-    if (!begun && !waiting) setTyped({ ...asks, of });
+    const before = last.current;
+    if (before.turn === turn && before.of === of) return;
+    last.current = { turn, of, asks };
+    if (!turn || begun || waiting) return;
+    if (before.turn !== turn || sameAsks(typed, before.asks)) setTyped({ ...asks, of });
   });
   const back = () => setTyped({ ...shown, of });
   const setQuery = (query: string) => setTyped((last) => ({ ...last, query, of }));
