@@ -32,6 +32,7 @@ import { createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectionPath, type Port, publicNameAt, socketPort } from "@statewalker/core.host";
+import { arrivals } from "@statewalker/core.host/moving";
 import {
   catalogObjects,
   catalogWorkflows,
@@ -506,6 +507,11 @@ export async function runServer(
       edge: { fetch: fetcher, login },
     });
     for (const ws of sockets.splice(0)) ws.close();
+  } catch (e) {
+    // wrangler prints a Worker's error a moment later, its stack read from the source maps: stopped at
+    // once, it prints that its esbuild is gone in place of what went wrong
+    await new Promise((r) => setTimeout(r, 2000));
+    throw e;
   } finally {
     await stop();
   }
@@ -614,11 +620,20 @@ export async function cellbHost(
 ): Promise<{ fetch: Fetcher; connect: Connect; close(): Promise<void> }> {
   const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   mkdirSync(data, { recursive: true });
+  // what `canTake` answers with: the free space of the disk that holds the objects
+  process.env.STATEWALKER_DATA ??= data;
   const project = await loadProject(cellbProject(app.root, folder, vars, app.catalog), {
     data,
     ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
   });
-  const fetch: Fetcher = (req) => project.fetch(req);
+  const worker: Fetcher = (req) => project.fetch(req);
+  // whole applications moved to and from here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
+  const { cellMoving, moveLog } = await import("@statewalker/core.host.node");
+  const moves = arrivals(cellMoving(project.runtime, worker), moveLog(data), {
+    sites: vars ?? {},
+  });
+  await moves.recover();
+  const fetch: Fetcher = async (req) => (await moves.answer(req)) ?? worker(req);
   return {
     fetch,
     connect: async (name, kind, token) => {
@@ -873,7 +888,10 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   } else if (kind === "cellb") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-cellb`;
-    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, auth));
+    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, {
+      AUTH_ARRIVALS: "1",
+      ...auth,
+    }));
   } else if (kind === "workerd") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-workerd`;

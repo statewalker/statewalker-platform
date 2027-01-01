@@ -13,7 +13,8 @@
 //   and a value that is itself such a URI is gone.
 
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
-import { agentOf, heldTo } from "./scope.js";
+import { holdsAll } from "./masks.js";
+import { agentOf, heldTo, pathOf } from "./scope.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -295,6 +296,14 @@ export function pathAccess(
     if (named) access = lower(access, named.mode);
     return reach === "list" ? lower(access, "read") : access;
   };
+}
+
+/** Whether `agent` is held to a part of the folder at `uri` only. What runs or shows the whole folder
+ * as the runtime's own work (a project's scripts) would then tell it of the rest. */
+export function heldToPart(agent: string | undefined, uri: string): boolean {
+  const { within } = agent === undefined ? { within: [] } : agentOf(agent);
+  const path = pathOf(resourceOf(uri));
+  return !within.every((files) => holdsAll(files, path));
 }
 
 /** A mount that shows other folders' files (`MountDeclaration.shows`), at `root`. */

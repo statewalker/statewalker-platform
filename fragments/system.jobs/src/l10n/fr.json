@@ -25,6 +25,7 @@
   "waits.ask-user": "Réponse attendue",
   "waits.approval": "Approbation attendue",
   "notify.complete": "La tâche « {title} » est terminée",
+  "notify.outcome": "« {title} » est terminé : {outcome}",
   "notify.errored": "La tâche « {title} » a échoué : {error}",
   "notify.cancelled": "La tâche « {title} » a été annulée",
   "notify.open": "Ouvrir",

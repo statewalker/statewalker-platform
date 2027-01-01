@@ -271,6 +271,8 @@ export interface ModelStepAnswer {
   toolCalls?: { name: string; args?: unknown }[];
   /** The answer reached the length asked for: it ends where it was cut off. */
   cut?: true;
+  /** What the request read and wrote, for a caller with a limit of its own. */
+  used?: ModelUse;
 }
 
 /** The most tokens an answer has when a step doesn't say, and the most a step may ask for. */

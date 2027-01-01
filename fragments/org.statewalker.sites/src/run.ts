@@ -7,6 +7,7 @@
 // job stopped anywhere goes on from there.
 
 import type { ModelApi } from "@statewalker/system.agents/api";
+import { alsoLine, oursOf, pagesLinked } from "./also.js";
 import type { WriteParams } from "./api.js";
 import { CHARTS, chartOf, type DataFolder, headOf, keepCopy, type PageCharts } from "./charts.js";
 import { type CommitNow, settle } from "./commits.js";
@@ -54,7 +55,8 @@ const FAILURES = 3;
 /** Pairs of statements compared in one request, the most of a run, and the words they share. */
 const PAIRS = 20;
 const MAX_PAIRS = 200;
-const SHARED = 3;
+/** The words two sentences share that speak of the same. */
+export const SHARED = 3;
 /** The tables a page's charts are chosen from, and the sentences of a topic beside them. */
 const TABLES = 6;
 const SAID = 12;
@@ -311,7 +313,9 @@ export class Writer {
       // another title, other charts: only they change
       if (!edited && saved) {
         const written = new Map(saved.written);
-        const again = this.#render(page, record, written, this.#kept(record, text));
+        const kept = this.#kept(record, text);
+        this.#relink(record, kept);
+        const again = this.#render(page, record, written, kept);
         if (hashOf(again) !== saved.hash) {
           run.put = { text: again, from: hashOf(text), before: { ...saved } };
           run.phase = "put";
@@ -724,7 +728,18 @@ export class Writer {
     // a page as it was saved may hold a person's text too
     if (text === undefined) return [];
     const own = record.saved ?? record.given;
-    return keptBlocks(text, own?.blocks ?? [], own?.sources ?? this.#o.texts.sources);
+    return keptBlocks(
+      text,
+      [...(own?.blocks ?? []), ...oursOf(record)],
+      own?.sources ?? this.#o.texts.sources,
+    );
+  }
+
+  /** The line that leads to other pages, as the contents are now. */
+  #relink({ also }: PageRecord, kept: readonly Kept[]): void {
+    if (!also) return;
+    const theirs = pagesLinked(kept.map((k) => k.text).join("\n"));
+    also.line = alsoLine(also.files, this.#o.contents, this.#o.texts.also, theirs);
   }
 
   #render(
@@ -739,6 +754,7 @@ export class Writer {
       written,
       facts: new Map(Object.entries(record.facts)),
       kept,
+      ...(record.also?.line && { also: record.also.line }),
       ...(this.#o.repository && { repository: this.#o.repository }),
       ...(record.flow && { flow: this.#flowNow(record, record.flow) }),
       charts: (record.charts?.drawn ?? []).filter((c) => this.#o.corpus.tables.has(c.path)),
@@ -771,6 +787,7 @@ export class Writer {
     if (!run.key) record.mark = "outdated";
     const present = await this.#o.read(page.file);
     const kept = this.#kept(record, present);
+    this.#relink(record, kept);
     const text = this.#render(page, record, new Map(written), kept);
     // only its topics' evidence is kept
     const keys = new Set(page.topics.map((t) => t.key));
@@ -853,9 +870,7 @@ export class Writer {
     const record = this.#record(page);
     if (!run.topic) record.unsupported = [];
     const text = (await this.#o.read(page.file)) ?? "";
-    const own = keptBlocks(text, record.saved?.blocks ?? [], texts.sources)
-      .filter(says)
-      .slice(run.topic);
+    const own = keptBlocks(text, oursOf(record), texts.sources).filter(says).slice(run.topic);
     if (!own.length) {
       this.#next();
       return "again";

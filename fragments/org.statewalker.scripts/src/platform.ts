@@ -16,7 +16,7 @@ import {
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
-import type { Answered, PlatformAsk } from "./harness.js";
+import type { ActAsk, Answered } from "./harness.js";
 import { Building } from "./scripts.js";
 import { askSource, notOf, type SourceAsk } from "./sources.js";
 
@@ -102,7 +102,7 @@ async function perform(
   ctx: Ctx,
   project: string,
   grant: ScriptGrant,
-  ask: PlatformAsk,
+  ask: ActAsk,
   { to, key }: Asked = {},
 ) {
   if (ask[0] === "source") {
@@ -167,7 +167,7 @@ export async function act(
   ctx: Ctx,
   uri: string,
   grant: ScriptGrant,
-  ask: PlatformAsk,
+  ask: ActAsk,
   source?: Asked,
 ): Promise<Answered> {
   try {

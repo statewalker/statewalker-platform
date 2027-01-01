@@ -41,6 +41,14 @@ it("keeps what the runtime no longer holds, across a reload, newest first", () =
   expect(reloaded.getSnapshot().every((n) => n.read)).toBe(true);
 });
 
+it("what the runtime took back goes from the list, also from one read in another page", () => {
+  const notices = of();
+  notices.update("mine", [note(1), note(2)], vi.fn());
+  notices.update("mine", [note(1)], vi.fn(), [`note-2@${note(2).at}`]);
+  expect(messages(notices)).toEqual(["Notice 1"]);
+  expect(messages(of())).toEqual(["Notice 1"]);
+});
+
 it("lets go after 30 days, and past 100", () => {
   const notices = of();
   notices.update(

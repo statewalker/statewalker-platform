@@ -128,10 +128,19 @@ export class Cells implements Running {
   }
 }
 
+/** What a cell gets that asks for an address: the frame may not (its Content-Security-Policy), and the
+ * browser would say only that it failed. */
+export const noNetwork = (): Promise<never> =>
+  Promise.reject(
+    new Error(
+      "A live cell can't ask the network, nor the project's scripts, in the editor. The page that is built from this file can.",
+    ),
+  );
+
 /** Runs the cells of the page that made this frame. */
 export function start(page: string) {
   const cells = new Cells();
-  Object.assign(window, { cells });
+  Object.assign(window, { cells, fetch: noNetwork });
   window.addEventListener("message", (event: MessageEvent<NoteMessage>) => {
     if (event.source !== notePage() || event.origin !== page) return;
     if (event.data?.type === "note") cells.note(event.data);

@@ -37,6 +37,10 @@
 @source "../../../fragments/org.statewalker.search/client";
 @source "../../../fragments/org.statewalker.sites/src";
 @source "../../../fragments/org.statewalker.sites/client";
+@source "../../../fragments/org.statewalker.collections/src";
+@source "../../../fragments/org.statewalker.collections/client";
+@source "../../../fragments/org.statewalker.reports/src";
+@source "../../../fragments/org.statewalker.reports/client";
 @source "../../../fragments/org.statewalker.typescript/src";
 @source "../../../fragments/org.statewalker.typescript/client";
 @source "../../../fragments/org.statewalker.wiki/src";

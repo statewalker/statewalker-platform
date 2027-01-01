@@ -79,3 +79,26 @@ export async function openFiles(spec: FilesSpec, ctx: BackendContext): Promise<F
     );
   return open(spec, ctx);
 }
+
+// ---- the host's free space ---------------------------------------------------------------------
+
+type Room = () => Promise<number | undefined>;
+interface Estimating {
+  estimate?(): Promise<{ quota?: number; usage?: number }>;
+}
+
+/** A browser's own answer: what this origin may still store. */
+let room: Room = async () => {
+  const { storage } = (globalThis as { navigator?: { storage?: Estimating } }).navigator ?? {};
+  const { quota, usage } = (await storage?.estimate?.()) ?? {};
+  return quota === undefined ? undefined : quota - (usage ?? 0);
+};
+
+/** A host entry says how much space is free for its Durable Objects, as it registers its
+ * storages. */
+export function registerHostRoom(free: Room): void {
+  room = free;
+}
+
+/** Free space in bytes, or undefined where the host can't tell. */
+export const hostRoom: Room = () => room().catch(() => undefined);

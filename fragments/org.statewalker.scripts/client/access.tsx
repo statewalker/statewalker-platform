@@ -29,10 +29,21 @@ interface Model {
   folder?: string | null;
   commands?: string[] | null;
   offered?: OfferedCommand[] | null;
+  /** What it says of the owner's model, none of it where they may not ask; and what was used. */
+  ai?: { tokens?: number; visitor?: number; says?: string } | null;
   /** Whether this member may change the grant. */
   grants?: boolean | null;
   error?: string | null;
   stale?: number | null;
+}
+
+/** The grant as it is typed. */
+interface Grant {
+  folder: string;
+  commands: string[];
+  asks: boolean;
+  tokens: string;
+  visitor: string;
 }
 
 const FIELD = "h-7 min-w-28 flex-1 rounded-none font-mono text-xs";
@@ -47,15 +58,22 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
   const projects = m.projects ?? [];
   const variables = m.variables ?? [];
   const offered = m.offered ?? [];
-  const granted = { folder: m.folder ?? "", commands: m.commands ?? [] };
+  const granted: Grant = {
+    folder: m.folder ?? "",
+    commands: m.commands ?? [],
+    asks: !!m.ai?.tokens,
+    tokens: String(m.ai?.tokens ?? 100_000),
+    visitor: String(m.ai?.visitor ?? ""),
+  };
   const [typed, setTyped] = useState({ name: "", value: "", secret: false });
-  const [edited, setEdited] = useState<{ of: string; folder: string; commands: string[] }>();
+  const [edited, setEdited] = useState<Grant & { of: string }>();
   const grant = edited?.of === project ? edited : granted;
-  const edit = (more: Partial<typeof granted>) => setEdited({ ...grant, ...more, of: project });
+  const edit = (more: Partial<Grant>) => setEdited({ ...grant, ...more, of: project });
   const has = ({ id }: OfferedCommand) => Number(granted.commands.includes(id));
   const grantedFirst = (a: OfferedCommand, b: OfferedCommand) => has(b) - has(a);
   const secret = useId();
   const folder = useId();
+  const model = useId();
 
   // something moved (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
@@ -215,6 +233,32 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
           ) : (
             <p className="px-2 pb-1 text-muted-foreground">{say("access.nocommands")}</p>
           )}
+          <label htmlFor={model} className="flex items-center gap-2 px-2 pt-2 pb-1">
+            <Checkbox
+              id={model}
+              checked={grant.asks}
+              disabled={!m.grants}
+              onCheckedChange={(on) => edit({ asks: on === true })}
+            />
+            {say("access.ai")}
+          </label>
+          {grant.asks
+            ? (["tokens", "visitor"] as const).map((of) => (
+                <div key={of} className="flex flex-wrap items-center gap-2 px-2 pb-1">
+                  <label htmlFor={`${model}${of}`}>{say(`access.ai.${of}`)}</label>
+                  <Input
+                    id={`${model}${of}`}
+                    className={FIELD}
+                    inputMode="numeric"
+                    placeholder={of === "visitor" ? say("access.ai.novisitor") : undefined}
+                    disabled={!m.grants}
+                    value={grant[of]}
+                    onChange={(e) => edit({ [of]: e.target.value.replace(/\D/g, "") })}
+                  />
+                </div>
+              ))
+            : null}
+          {m.ai?.says ? <p className="px-2 pb-1 text-muted-foreground">{m.ai.says}</p> : null}
           {m.grants ? (
             <div className="px-2 py-1">
               <Button
@@ -225,6 +269,12 @@ export function AccessPanel({ client, surfaceId }: ComponentProps) {
                     folder: grant.folder.trim(),
                     // one that is not offered any more would be refused
                     commands: grant.commands.filter((id) => offered.some((c) => c.id === id)),
+                    ...(grant.asks && {
+                      ai: {
+                        tokens: Number(grant.tokens),
+                        ...(grant.visitor && { visitor: Number(grant.visitor) }),
+                      },
+                    }),
                   });
                   setEdited(undefined);
                 }}

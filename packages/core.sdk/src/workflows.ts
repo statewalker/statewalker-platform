@@ -276,6 +276,9 @@ export function workflowsOf(catalog: Catalog): CatalogWorkflow[] {
   return out;
 }
 
+/** The host's name of its one Workflow of the fragments it loads at run time. */
+export const LOADED_WORKFLOW = "fragment-workflow";
+
 /** The longest instance id workerd and Cloudflare take. */
 const MAX_ID = 100;
 
@@ -383,13 +386,19 @@ export async function openWorkflowEvent<P = unknown>(
  * `workflow`: ids scoped to the runtime, params sealed with whose they are; with `job`, the
  * instances it creates are the platform's jobs (`ctx.jobs`: their run gets `env.job`), run for
  * `caller` when given; with `code`, `binding` is the host's one Workflow of loaded fragments: the
- * ids are this fragment's Workflow's own there, and the instances it creates run that code. */
+ * ids are this fragment's Workflow's own there, and the instances it creates run that code;
+ * `creating` hears the ids of the instances about to be created. */
 export function scopedWorkflow(
   binding: Workflow,
   appRuntime: string,
   fragment: string,
   workflow: string,
-  options: { job?: boolean; caller?: WorkflowCaller; code?: WorkflowCode } = {},
+  options: {
+    job?: boolean;
+    caller?: WorkflowCaller;
+    code?: WorkflowCode;
+    creating?: (ids: string[]) => void;
+  } = {},
 ): Workflow {
   const scope = options.code
     ? loadedWorkflowScopeOf(appRuntime, fragment, workflow)
@@ -425,18 +434,21 @@ export function scopedWorkflow(
     restart: () => instance.restart(),
     sendEvent: (event) => instance.sendEvent(event),
   });
+  const creating = options.creating ?? (() => {});
   const idOf = async (o: WorkflowCreateOptions) => (o.id ?? "").slice((await scope).length);
   return {
     async create(options) {
       const sealed = await seal(options);
-      return own(await binding.create(sealed), await idOf(sealed));
+      const id = await idOf(sealed);
+      creating([id]);
+      return own(await binding.create(sealed), id);
     },
     async createBatch(batch) {
       const sealed = await Promise.all(batch.map(seal));
+      const ids = await Promise.all(sealed.map(idOf));
+      creating(ids);
       const made = await binding.createBatch(sealed);
-      return Promise.all(
-        made.map(async (instance, i) => own(instance, await idOf(sealed[i] ?? {}))),
-      );
+      return made.map((instance, i) => own(instance, ids[i] ?? ""));
     },
     async get(id) {
       return own(await binding.get(await checked(id)), id);

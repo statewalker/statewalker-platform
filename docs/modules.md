@@ -247,8 +247,8 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | `org.statewalker.office` | Viewers for Word, Excel, CSV and PowerPoint files, drawn by its client half on Extend's engines; Word documents are edited there. By command, Word, Excel, CSV and PowerPoint files are changed (words, paragraphs, cells, formulas, rows) and made from Markdown. | — | `system.files`, `system.l10n`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files`, `apps/research` |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/files` |
 | `org.statewalker.charts` | A chart of a CSV, TSV or JSON file, or of rows given with the call: one command, whose answer the page draws in a text, a chat or a tab. | — | `system.files`, `system.l10n`, `system.workbench` | `apps/chat`, `apps/notes`, `apps/research` |
-| `org.statewalker.collections` | Collections of documents: files of any project chosen by paths and masks, kept as a small file; which of them the search has read, and what a chat or an agent is held to; files dropped on one, web pages and pasted text go to its own folder. | — | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.search` | `apps/chat`, `apps/research` | `apps/chat` |
-| `org.statewalker.reports` | Pages made from a collection by a recipe, as a job: summaries, questions and answers, timelines, tables, quizzes, mind maps; every statement rests on exact words of a document, checked by code. | — | `system.files`, `system.l10n`, `system.workbench`, `system.jobs`, `system.agents`, `org.statewalker.build`, `org.statewalker.collections`, `org.statewalker.sites` | `apps/chat`, `apps/research` |
+| `org.statewalker.collections` | Collections of documents: files of any project chosen by paths and masks, kept as a small file; which of them the search has read, and what a chat or an agent is held to; files dropped on one, web pages and pasted text go to its own folder. | — | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.search` | `apps/chat`, `apps/research` | `apps/chat`, `apps/code-studio`, `apps/research` |
+| `org.statewalker.reports` | Pages made from a collection by a recipe, as a job: summaries, questions and answers, timelines, tables, quizzes, mind maps; every statement rests on exact words of a document, checked by code. | — | `system.files`, `system.l10n`, `system.workbench`, `system.jobs`, `system.agents`, `org.statewalker.build`, `org.statewalker.collections`, `org.statewalker.sites` | `apps/chat`, `apps/code-studio`, `apps/research` |
 | `org.statewalker.summaries` | What each file, folder and collection is about, in a few sentences of the owner's fast model, made once for each content as a job; off until an owner turns a project on. The search finds a file by its summary, and `overview` tells an agent what there is, as its caller may read it. | — | `system.files`, `system.l10n`, `system.workbench`, `system.jobs`, `system.agents`, `org.statewalker.build`, `org.statewalker.collections`, `org.statewalker.assistant` | `apps/chat`, `apps/research` |
 | `org.statewalker.pdf` | PDF resources in a viewer on EmbedPDF, its client half. | — | `system.files`, `system.l10n`, `org.statewalker.office` (its viewers' frame), `org.statewalker.ocr` (the text of scanned pages), `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files`, `apps/notes`, `apps/research` |
 | `org.statewalker.ocr` | The text of scanned PDF pages and of pictures, recognized by Tesseract in a Worker of its own, as a job, and kept by a file's content: pictures are documents to the search, the wikis and `read-document`. Its languages are files the application ships. | `TextRecognition` | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.build` (its chain reads the files again) | `org.statewalker.pdf`, `apps/chat`, `apps/notes`, `apps/research` |
@@ -388,8 +388,8 @@ another storage.
 **Uses.** `core.sdk`, `core.host`, the three hosts, `core.shell.browser`, `devkit.app.node`,
 `system.files`, `system.explorer`, `system.l10n`, `system.workbench`, `system.help`, `system.agents`,
 `system.peers`, `org.statewalker.typescript`, `.markdown`, `.build`, `.build-bundle`,
-`.build-fragment`, `.build-modules`, `.build-notebooks`, `.build-tests`, `.preview`, `.scripts`, `.assistant`, `.chat`, `.developer`, `.git`, `.search`, `.peershare`,
-`.file-sync`, `.folder-sync`.
+`.build-fragment`, `.build-modules`, `.build-notebooks`, `.build-tests`, `.preview`, `.scripts`, `.assistant`, `.chat`, `.developer`, `.git`, `.search`,
+`.collections`, `.reports`, `.peershare`, `.file-sync`, `.folder-sync`.
 **Used by.** Nobody: an application.
 
 ### apps/file-sync
@@ -492,8 +492,8 @@ A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of i
 | `org.statewalker.compare` | `org.statewalker.compare.l10n` | `@statewalker/fragment.compare/l10n` | de, fr, ru | `apps/code-studio`, `apps/file-sync`, `apps/files` |
 | `org.statewalker.office` | `org.statewalker.office.l10n` | `@statewalker/fragment.office/l10n` | de, fr, ru | `apps/chat`, `apps/files`, `apps/research` |
 | `org.statewalker.charts` | `org.statewalker.charts.l10n` | `@statewalker/fragment.charts/l10n` | de, fr, ru | `apps/chat`, `apps/notes`, `apps/research` |
-| `org.statewalker.collections` | `org.statewalker.collections.l10n` | `@statewalker/fragment.collections/l10n` | de, fr, ru | `apps/chat`, `apps/research` |
-| `org.statewalker.reports` | `org.statewalker.reports.l10n` | `@statewalker/fragment.reports/l10n` | de, fr, ru | `apps/chat`, `apps/research` |
+| `org.statewalker.collections` | `org.statewalker.collections.l10n` | `@statewalker/fragment.collections/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/research` |
+| `org.statewalker.reports` | `org.statewalker.reports.l10n` | `@statewalker/fragment.reports/l10n` | de, fr, ru | `apps/chat`, `apps/code-studio`, `apps/research` |
 | `org.statewalker.summaries` | `org.statewalker.summaries.l10n` | `@statewalker/fragment.summaries/l10n` | de, fr, ru | `apps/chat`, `apps/research` |
 | `org.statewalker.pdf` | `org.statewalker.pdf.l10n` | `@statewalker/fragment.pdf/l10n` | de, fr, ru | `apps/chat`, `apps/files`, `apps/notes`, `apps/research` |
 | `org.statewalker.ocr` | `org.statewalker.ocr.l10n` | `@statewalker/fragment.ocr/l10n` | de, fr, ru | `apps/chat`, `apps/notes`, `apps/research` |

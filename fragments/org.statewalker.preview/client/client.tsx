@@ -851,6 +851,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         />
       </div>
     );
+  /** The pages are there, and what they ask is not answered. */
+  const unanswered = built && !m.page?.unbuilt && !m.building ? m.page?.problem : undefined;
   return (
     <div
       className={cn(
@@ -1030,6 +1032,11 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {unanswered ? (
+        <p role="note" className="border-b px-2 py-1.5 text-muted-foreground text-xs">
+          {unanswered}
+        </p>
       ) : null}
       {body}
       {session && shows && !m.page?.problem ? (

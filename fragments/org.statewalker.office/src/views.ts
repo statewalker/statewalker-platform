@@ -50,6 +50,9 @@ const VIEWERS = [
   },
 ] as const;
 
+/** What whoever may write it edits in its viewer. */
+const EDITED = /\.(docx|docm|dotx|dotm)$/i;
+
 export const views = () =>
   VIEWERS.flatMap(({ view, title, component, mime, extensions }) => [
     provide(view, {
@@ -62,7 +65,7 @@ export const views = () =>
     }),
     viewType({
       type: view.id,
-      data: ["title", "uri", "rev", "labels", "reading"],
+      data: ["title", "uri", "rev", "labels", "reading", "editable"],
       async load(object, ctx) {
         const resource = ctx.workspace.resource(object.params.uri);
         const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
@@ -70,6 +73,8 @@ export const views = () =>
         object.data.uri = resource.uri;
         // shown inside another view (`system.files/show-file`): not edited there
         object.data.reading = object.params.reading ?? "";
+        // the page tells who only reads why nothing can be typed
+        object.data.editable = !object.params.reading && EDITED.test(resource.path);
         object.data.rev = revisionOf(bytes);
         object.data.labels = Object.fromEntries(
           await Promise.all(

@@ -8,6 +8,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentType, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
 import { OfferedActions, PageControl, ZoomControl } from "../client/frame.js";
@@ -65,7 +66,19 @@ vi.mock("@extend-ai/react-xlsx", () => ({
     opened.files.push({ name: p.fileName, size: p.file.byteLength });
     return p.children;
   },
-  XlsxViewer: () => <div>grid</div>,
+  XlsxViewer: () => (
+    <>
+      <button type="button">grid</button>
+      {createPortal(
+        <div role="menu" aria-label="Cells">
+          <button type="button" role="menuitem">
+            Copy cell
+          </button>
+        </div>,
+        document.body,
+      )}
+    </>
+  ),
   useXlsxViewer: () => ({
     tabs: book.tabs,
     activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),
@@ -130,6 +143,35 @@ test("whoever types in a table is told that it only shows the file, and how to w
   });
   fireEvent.click(screen.getByRole("button", { name: LABELS["sheet.close"] }));
   expect(screen.queryByText(LABELS["sheet.readOnly"])).toBeNull();
+});
+
+test("Escape leaves the cells for the sheets, and for what comes after a table of one", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.xlsx", title: "a.xlsx", rev: "1" })} />);
+  const grid = await screen.findByText("grid");
+  act(() => grid.focus());
+  expect(fireEvent.keyDown(grid, { key: "Tab" })).toBe(true);
+  expect(document.activeElement).toBe(grid);
+  // the engine gives the keys back at a press outside its cells
+  const outside = vi.fn();
+  document.addEventListener("pointerdown", outside, true);
+  expect(fireEvent.keyDown(grid, { key: "Escape" })).toBe(false);
+  document.removeEventListener("pointerdown", outside, true);
+  expect(outside).toHaveBeenCalledOnce();
+  expect(document.activeElement?.getAttribute("role")).toBe("tab");
+  expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
+});
+
+test("Escape in a menu of the cells, drawn elsewhere on the page, is the menu's", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array(5)), write: vi.fn() } } as never);
+  const Viewer = viewers().get(SHEET_VIEWER) as ComponentType<ComponentProps>;
+  render(<Viewer {...propsFor({ uri: "resource://n/a.xlsx", title: "a.xlsx", rev: "1" })} />);
+  await screen.findByText("grid");
+  const item = screen.getByRole("menuitem", { name: "Copy cell" });
+  act(() => item.focus());
+  expect(fireEvent.keyDown(item, { key: "Escape" })).toBe(true);
+  expect(document.activeElement).toBe(item);
 });
 
 test("goes to the rows of another sheet, nowhere for a sheet there is not", async () => {

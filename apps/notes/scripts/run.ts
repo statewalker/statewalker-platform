@@ -24,6 +24,7 @@ import {
 } from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
 import { app } from "./build.ts";
+import { moveCheck } from "./move.ts";
 import { scenario } from "./scenario.ts";
 import { sessionsScenario } from "./sessions.ts";
 
@@ -346,6 +347,7 @@ if ((HOSTS as readonly string[]).includes(command)) {
     }
     await scenario(run);
     if (run.page) await attachChecks(run.page.browser);
+    if (run.page) await moveCheck(run.page.browser);
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));

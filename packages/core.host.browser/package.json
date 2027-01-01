@@ -31,6 +31,18 @@
       "import": "./dist/backends.js",
       "default": "./dist/backends.js"
     },
+    "./offline": {
+      "source": "./src/offline.ts",
+      "types": "./dist/offline.d.ts",
+      "import": "./dist/offline.js",
+      "default": "./dist/offline.js"
+    },
+    "./offline-worker": {
+      "source": "./src/offline-worker.ts",
+      "types": "./dist/offline-worker.d.ts",
+      "import": "./dist/offline-worker.js",
+      "default": "./dist/offline-worker.js"
+    },
     "./worker": {
       "source": "./src/worker.ts",
       "types": "./dist/worker.d.ts",
@@ -69,7 +81,9 @@
   },
   "sideEffects": [
     "./src/backends.ts",
-    "./dist/backends.js"
+    "./dist/backends.js",
+    "./src/offline-worker.ts",
+    "./dist/offline-worker.js"
   ],
   "publishConfig": {
     "access": "public"

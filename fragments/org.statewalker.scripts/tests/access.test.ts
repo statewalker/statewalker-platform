@@ -256,7 +256,10 @@ inWorkerd("the view: a member sets variables, an administrator the grant", async
     variables: [{ name: "LANG", value: "fr" }],
     folder: "out",
     commands: [ListProblems.id],
+    ai: { says: expect.stringMatching(/does not ask for it/) },
   });
+  await tab.act(surfaceId, "grant", { commands: [], ai: { tokens: 5000, visitor: 100 } });
+  expect(tab.model(surfaceId)).toMatchObject({ error: "", ai: { tokens: 5000, visitor: 100 } });
   await tab.act(surfaceId, "grant", { folder: "../x", commands: [] });
   expect(tab.model(surfaceId).error).toMatch(/no path in the project/);
   await tab.act(surfaceId, "remove", { name: "LANG" });

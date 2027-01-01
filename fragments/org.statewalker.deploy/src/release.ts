@@ -12,7 +12,8 @@ import { MAX_BYTES, MAX_FILES } from "./api.js";
 
 export const MANIFEST = "/.project/manifest.json";
 
-/** A project's setting of the search: a deployment repeats what its project has. */
+/** A project's setting of the search: a deployment repeats what its project has. Not of one whose
+ * scripts ask the model: they answer from its documents, which the search finds for them. */
 const NOT_SEARCHED = { "org.statewalker.search/indexed": false };
 
 /** The manifest of a deployment: what its scripts and its pages need of the project's. No builder
@@ -26,9 +27,12 @@ export async function manifestOf(ctx: Ctx, name: string, from: ProjectManifest =
     ...rest,
     name: `${name} (deployed)`,
     natures: { ...off, [BUILT_NATURE]: true },
-    settings: { ...(settings as object | undefined), ...NOT_SEARCHED },
+    settings: { ...(settings as object | undefined), ...(!asksAi(from) && NOT_SEARCHED) },
   };
 }
+
+const asksAi = ({ scripts }: ProjectManifest) =>
+  (scripts as { ai?: unknown } | undefined)?.ai === true;
 
 export class TooLarge extends Error {}
 

@@ -5,6 +5,7 @@ export default fragmentConfig(import.meta.url, {
   workerd: [
     "tests/runner.test.ts",
     "tests/access.test.ts",
+    "tests/ai.test.ts",
     "tests/data.test.ts",
     "tests/loaders.test.ts",
     "tests/page.test.ts",

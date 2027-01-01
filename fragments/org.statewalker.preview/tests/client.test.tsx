@@ -442,9 +442,9 @@ test("a built page asks the fragment that answers for the project for what the o
     await move(next);
   }
   expect(asked.mock.calls).toEqual(Array(2).fill([{ [MESSAGE]: { do: "reload" } }, origin]));
-  // while it can't answer, the output still shows
+  // while it can't answer, the output still shows, and why what it asks fails
   await move({ page: { fragment: "org.x", file: "f", version: "", problem: "Not built" } });
-  expect(screen.queryByText("Not built")).toBeNull();
+  expect(screen.getByRole("note").textContent).toBe("Not built");
   expect(frame()).toBeTruthy();
   // an address with a file of its own is asked of that file
   await move({
