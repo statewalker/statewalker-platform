@@ -603,6 +603,19 @@
         },
         "required": ["project"],
         "description": "No project \"{project}\""
+      },
+      "refused": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["project", "reason"],
+        "description": "Git refused it in {project}: {reason}"
       }
     }
   },

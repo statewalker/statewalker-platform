@@ -99,6 +99,8 @@ import {
   commandOfTool,
   compareVersions,
   contribute,
+  FailedCommands,
+  type FailedCommandsApi,
   type FilesSpec,
   Fragments,
   type FragmentsApi,
@@ -224,6 +226,7 @@ import {
 } from "./command-checks.js";
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
+import { FailedRuns } from "./failed-runs.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
@@ -1137,7 +1140,17 @@ export class RuntimeCell {
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
     // its commands run with their input, result and failures checked (command-checks.ts)
-    const registry = new CheckedRegistry(() => workspace);
+    const registry = new CheckedRegistry(
+      () => workspace,
+      (caller) => {
+        try {
+          const { level, agent } = this.principal(caller);
+          return level === "admin" && agent === undefined;
+        } catch {
+          return false; // a caller who is no member any more
+        }
+      },
+    );
     const workspace: Workspace = new Workspace({
       id: config.id,
       registry,
@@ -1523,6 +1536,7 @@ export class RuntimeCell {
 
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
+  #failedRuns = new FailedRuns();
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
@@ -3173,11 +3187,11 @@ export class RuntimeCell {
   ): Promise<EntryReply> {
     let method = asked;
     let args = given;
+    let who: { user: string; teams: string[]; agent?: string } | undefined;
     try {
       // a peer reaches only a runtime that admits it; any other is not there for it
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
-      let who: { user: string; teams: string[]; agent?: string };
       if (method === "canTake") {
         const parts = checkedParts(args[0]);
         if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
@@ -3298,8 +3312,11 @@ export class RuntimeCell {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       if (e instanceof BadRequest) return { status: 400, error: e.message };
       // a command's failure (command-checks.ts): its status, its message, and the failure itself
-      if (e instanceof CommandFailure)
+      if (e instanceof CommandFailure) {
+        if (method === "run" && who && who.agent === undefined)
+          this.#failedRuns.add(who.user, e, this.#ws.registry.command(e.command)?.title);
         return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
+      }
       throw e;
     }
   }
@@ -4893,6 +4910,19 @@ export class RuntimeCell {
       create: () => ({
         call: (spec: FilesSpec, method: string, args: unknown[]) =>
           this.#pageFiles.call(spec, method as never, args),
+      }),
+    });
+
+    // The commands that failed lately, each member's own (failed-runs.ts).
+    const mine = (o: { caller?: string }) => (o.caller ? this.principal(o.caller).user : "");
+    registry.add({
+      id: FailedCommands.id,
+      level: "workspace",
+      source: "runtime",
+      create: (): FailedCommandsApi => ({
+        list: (o) => this.#failedRuns.list(mine(o)),
+        clear: (o) => this.#failedRuns.clear(mine(o), o.id),
+        subscribe: (listener) => this.#failedRuns.subscribe(listener),
       }),
     });
 

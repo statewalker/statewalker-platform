@@ -293,3 +293,36 @@ test("the problems of the files open in editors show with the builds', saved or 
   await read(at);
   await tab.until(() => paths(model()).length === 0);
 });
+
+test("a command that fails shows in its member's Problems until they take it off", async () => {
+  const Break = declare("test.broken").command("break", {
+    title: "Break",
+    input: s.object({}),
+    output: s.object({}),
+  });
+  const broken = defineFragment({
+    id: "test.broken",
+    contributes: [
+      command(Break, async () => {
+        throw new Error("no space left");
+      }),
+    ],
+  });
+  const app = await start(["w"], [broken]);
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
+  const model = () => tab.model(surfaceId) as Json;
+  await tab.until(() => Array.isArray(model()?.failures));
+  expect(model().failures).toEqual([]);
+
+  await app.run(app.alice, Break, {});
+  await tab.until(() => (model().stale ?? 0) > 0);
+  await tab.act(surfaceId, "refresh");
+  await tab.until(() => model().failures.length === 1);
+  const [failure] = model().failures;
+  expect(failure).toMatchObject({ title: "Break", command: Break.id });
+  expect(failure.message).toContain('Something went wrong in "Break": no space left');
+
+  await tab.act(surfaceId, "dismiss", { id: failure.id });
+  await tab.until(() => model().failures.length === 0);
+});

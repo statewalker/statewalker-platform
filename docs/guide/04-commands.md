@@ -245,7 +245,9 @@ The runtime adds two codes of its own:
   runtime's text `error.invalid-input` ("Invalid arguments: {problems}").
 - **`internal`**: anything else the handler throws, a declared code whose data does not fit, or a
   result that does not fit `output`. The caller gets "Something went wrong" (the runtime's
-  `error.internal`); the details go to the log only.
+  `error.internal`) that names the command and a reference; the details go to the log under it. A
+  person who administers the runtime is told the error's first line too, without paths and keys.
+- **`storage-refused`**: a storage said no (a `StorageError`), its message the reason.
 
 Refusals are not failures: a caller who may not run the command gets `401` or `403`, not a code.
 
@@ -272,7 +274,7 @@ The gateway's interface says so (`fragments/org.statewalker.hello/src/api.ts`):
 
 A handler turns it into `fail(Token, code, data)` (`isFailed(value)` tells it apart), or `via`
 does it for a pure forward (below). A plain `throw` with no declared code reaches the caller as
-`internal`, "Something went wrong", and the details go to the log.
+`internal`, "Something went wrong in …", and the details go to the log.
 
 ## Where the checks run
 
@@ -307,7 +309,7 @@ alike:
 | a value | `200 { "value": … }` | `content` (the JSON as text) and `structuredContent` |
 | `invalid-input` | `400 { "error": { code, message, data } }` | `isError: true`, the message as text, `structuredContent: { code, data }` |
 | a declared code | `422 { "error": { code, message, data } }` | the same |
-| `internal` | `500 { "error": { code, message } }`, the message "Something went wrong" | the same, without data |
+| `internal` | `500 { "error": { code, message, data } }`, the message "Something went wrong in …", `data.ref` its reference in the log | the same |
 
 The edge answers the whole failure: its code, message and data. The responses are typed too:
 OpenAPI describes `200` from `output`, and `400`, `422` and `500` from the errors; an MCP tool's

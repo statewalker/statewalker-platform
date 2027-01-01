@@ -1,0 +1,17 @@
+import { expect, test } from "vitest";
+import { shownError } from "../src/command-checks.js";
+
+test("an error shown to who administers the runtime keeps no path, credential or key", () => {
+  const shown = (text: string) => shownError(new Error(text));
+  expect(shown("ENOENT: no such file, open '/srv/data/alice/x.db'")).toBe(
+    "ENOENT: no such file, open '…/x.db'",
+  );
+  expect(shown("GET https://bob:pw@s3.example.com/b/k?sig=abc failed")).toBe(
+    "GET https://s3.example.com failed",
+  );
+  expect(shown("bad token: abcdef123456")).toBe("bad token: …");
+  expect(shown(`key ${"a1".repeat(20)} refused`)).not.toContain("a1a1");
+  expect(shown("in C:\\Users\\bob\\x.txt")).toBe("in …/x.txt");
+  expect(shown("first\n    at secret (file.js)")).toBe("first");
+  expect(shown("No such branch: feature/a")).toBe("No such branch: feature/a");
+});

@@ -10,7 +10,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `show` | Git | read |  | `unknown-project`, `no-project` |
-| `init` | Git: Init | write | agent, mcp | `unknown-project` |
+| `init` | Git: Init | write | agent, mcp | `unknown-project`, `refused` |
 | `status` | Git: Status | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `diff` | Git: Diff | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `commit` | Git: Commit | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |

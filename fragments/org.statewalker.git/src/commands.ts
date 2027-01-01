@@ -49,7 +49,7 @@ import {
   serial,
   tellWritten,
 } from "./project.js";
-import { perform, withRepo } from "./repositories.js";
+import { perform, refusedIn, withRepo } from "./repositories.js";
 import { CONFIRM } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
@@ -222,7 +222,7 @@ export const commands = () => [
     const at = projectOf(scope, await projectNamed(scope, project));
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
-      const made = await perform(at, "init", { branch });
+      const made = await perform(at, "init", { branch }).catch(refusedIn(at));
       if (made.created) {
         // what the builds write is no source: left out from the start, unless the project says itself
         // what is left out

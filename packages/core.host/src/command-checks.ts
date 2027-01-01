@@ -9,7 +9,10 @@
 //   2. a declared error (`fail(Token, code, data)`, data fitting the code's schema) is answered
 //      `{ code, message, data }`, its message the fragment's `error.<code>` text, by default the
 //      error schema's `description`, `data`'s fields as its parameters;
-//   3. anything else is `internal`: the runtime's `error.internal` text, the details in the log;
+//   3. a storage's refusal (`StorageError`) is `storage-refused`, in its own words;
+//   3b. anything else is `internal`: the runtime's `error.internal` text names the command and a
+//      reference that finds the details in the log. A person who administers the runtime is told
+//      the error too, without paths, addresses' secrets or keys (`shownError`); nobody else is;
 //   4. its result is checked against `output`: a mismatch is `internal`, logged;
 //   5. a nested command's failure keeps its code only if this command declares it with a schema
 //      its data fits; otherwise it is `internal`.
@@ -24,6 +27,7 @@ import {
   type Command,
   CommandFailure,
   fillParams,
+  isStorageError,
   type JsonSchema,
   type Problem,
   Registry,
@@ -41,7 +45,15 @@ export const RUNTIME_TEXTS = "runtime";
  * namespace `runtime`). */
 export const RUNTIME_MESSAGES = {
   "error.invalid-input": "Invalid arguments: {problems}",
-  "error.internal": "Something went wrong",
+  "error.internal":
+    'Something went wrong in "{title}". The server\'s log has the details under {ref}',
+  "error.internal.told":
+    'Something went wrong in "{title}": {reason} (in the server\'s log: {ref})',
+  "storage.protected":
+    "The browser does not let a page write in a .git folder of your computer, so this folder can't keep a repository. Make the repository in a folder that this workspace or the browser keeps (Mount Storage: Database, Browser Storage), and synchronize this folder with it.",
+  "storage.missing": "This browser does not hold this folder: mount it here again",
+  "storage.access":
+    "The browser asks for access to this folder again: Reconnect it in the explorer",
   "slot.repeated": "Already shown above",
   "slot.deep": "Not shown here: too many views inside one another",
   "slot.full": "Not shown here: too many views in this one",
@@ -72,31 +84,66 @@ const passes = (e: unknown) =>
  * failure is told; it is read only then, so it may be made after the registry. */
 export class CheckedRegistry extends Registry {
   readonly #workspace: () => Workspace | undefined;
-  constructor(workspace: () => Workspace | undefined) {
+  readonly #administers: (caller: string) => boolean;
+  /** `administers`: whether a caller is a person who administers the runtime (no agent). */
+  constructor(
+    workspace: () => Workspace | undefined,
+    administers: (caller: string) => boolean = () => false,
+  ) {
     super();
     this.#workspace = workspace;
+    this.#administers = administers;
   }
 
   override addCommand(command: Command): () => void {
-    return super.addCommand(checked(command, this.#workspace));
+    return super.addCommand(checked(command, this.#workspace, this.#administers));
   }
 }
 
 /** `command`, run with its input, its result and its failures checked. */
-export function checked(command: Command, workspace: () => Workspace | undefined): Command {
+export function checked(
+  command: Command,
+  workspace: () => Workspace | undefined,
+  administers: (caller: string) => boolean = () => false,
+): Command {
   const t = async (namespace: string, key: string, english: string, params?: object) => {
     const texts = workspace()?.get(Texts);
     if (!texts) return fillParams(english, params);
     const translate = await texts.translator(namespace);
     return translate(key, english, params as Record<string, unknown> | undefined);
   };
-  const internal = async (why: string, error?: unknown) => {
-    console.error(`[${command.id}] ${why}`, ...(error !== undefined ? [error] : []));
-    return new CommandFailure(command.id, {
+  const title = async () =>
+    t(command.source, `commands.${command.id}`, command.title ?? command.id);
+  const internal = async (why: string, caller: string | undefined, error?: unknown) => {
+    // one that a nested command ended with is in the log already, under its own reference
+    const nested = causes.get(error as object);
+    const ref = nested?.ref ?? crypto.randomUUID().slice(0, 8);
+    console.error(`[${command.id}] (${ref}) ${why}`, ...(error !== undefined ? [error] : []));
+    const cause = nested ? nested.error : error;
+    const reason = caller && administers(caller) ? shownError(cause) : "";
+    const key = reason ? "error.internal.told" : "error.internal";
+    const failure = new CommandFailure(command.id, {
       code: "internal",
-      message: await t(RUNTIME_TEXTS, "error.internal", RUNTIME_MESSAGES["error.internal"]),
+      message: await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], {
+        title: await title(),
+        reason,
+        ref,
+      }),
+      data: { ref },
     });
+    causes.set(failure, { ref, error: cause });
+    return failure;
   };
+  const refusedStorage = async (reason: string, english: string) =>
+    new CommandFailure(command.id, {
+      code: STORAGE_REFUSED,
+      message: await t(
+        RUNTIME_TEXTS,
+        `storage.${reason}`,
+        (RUNTIME_MESSAGES as Record<string, string>)[`storage.${reason}`] ?? english,
+      ),
+      data: { reason },
+    });
   return {
     ...command,
     async run(args, caller, ask, page, at) {
@@ -123,21 +170,51 @@ export function checked(command: Command, workspace: () => Workspace | undefined
             data: e.data,
           });
         }
+        if (isStorageError(e)) throw await refusedStorage(e.reason, e.message);
+        // (a nested command's: told already)
+        if (e instanceof CommandFailure && e.code === STORAGE_REFUSED)
+          throw new CommandFailure(command.id, e.toJSON());
         throw await internal(
           e instanceof CommandFailure && e.command !== command.id
             ? `failed: ${e.command} failed with "${e.code}", which it does not declare so:`
             : "failed:",
+          caller,
           e,
         );
       }
       if (command.output) {
         const problems = await validateAsync(command.output, result);
         if (problems.length)
-          throw await internal("answered a result that does not fit its output:", problems);
+          throw await internal("answered a result that does not fit its output:", caller, problems);
       }
       return result;
     },
   };
+}
+
+/** The code of a command that a storage refused (`StorageError`). */
+const STORAGE_REFUSED = "storage-refused";
+
+/** What an `internal` failure stands for: its reference in the log, and the error itself. */
+const causes = new WeakMap<object, { ref: string; error: unknown }>();
+
+/** An error as the person who administers the runtime is shown it: its first line, without the
+ * host's paths, the addresses' queries and credentials, and what looks like a key. */
+export function shownError(error: unknown): string {
+  if (!(error instanceof Error)) return "";
+  const text = (error.message.split(/[\r\n]/)[0] ?? "")
+    .replace(
+      /\b(?!resource:)([a-z][a-z0-9+.-]*):\/\/(?:[^\s/@"']*@)?([^\s/?#"']*)[^\s"')]*/gi,
+      "$1://$2",
+    )
+    .replace(/\b(bearer|basic|token|password|secret|key)(\s*[=:]\s*|\s+)[^\s,;]{6,}/gi, "$1$2…")
+    .replace(
+      /(^|[\s"'(=:])(?:file:)?(?:[a-z]:)?[\\/](?:[^\s\\/"':)]+[\\/])+([^\s\\/"':)]*)/gi,
+      "$1…/$2",
+    )
+    .replace(/[A-Za-z0-9+_-]{24,}={0,2}/g, "…")
+    .trim();
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 /** The `invalid-input` failure of `args` against `command`'s input, if they do not fit it. */

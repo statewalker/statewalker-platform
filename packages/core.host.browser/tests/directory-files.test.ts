@@ -61,3 +61,55 @@ test("many files are asked at once; one that went away is left out", async () =>
   expect(found).toHaveLength(300);
   expect(asked.most).toBe(64);
 });
+
+/** A folder a person picked, as Chrome 159 serves it: nothing is written in a `.git`. */
+function picked(tree: Tree = {}) {
+  const refuse = () => new DOMException("security policy", "SecurityError");
+  const folder = (node: Tree, git = false): FileSystemDirectoryHandle =>
+    ({
+      kind: "directory",
+      async getDirectoryHandle(key: string, { create = false } = {}) {
+        const inGit = git || key.toLowerCase() === ".git";
+        if (create && inGit) throw refuse();
+        if (create) node[key] ??= {};
+        if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
+        if (typeof node[key] === "number") throw new DOMException("file", "TypeMismatchError");
+        return folder(node[key], inGit);
+      },
+      async getFileHandle(key: string, { create = false } = {}) {
+        if (create && (git || key.toLowerCase() === ".git")) throw refuse();
+        if (create) node[key] ??= 0;
+        if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
+        if (typeof node[key] !== "number") throw new DOMException("dir", "TypeMismatchError");
+        return {
+          getFile: async () => ({ size: node[key], lastModified: 7 }),
+          createWritable: async () => ({
+            write: async (part: Uint8Array) => {
+              node[key] = part.length;
+            },
+            close: async () => {},
+          }),
+        };
+      },
+      async removeEntry(key: string) {
+        delete node[key];
+      },
+    }) as unknown as FileSystemDirectoryHandle;
+  return new DirectoryFiles({ rootHandle: folder(tree) });
+}
+
+test("a picked folder whose .git the browser protects says so; its other files are written", async () => {
+  const tree: Tree = { old: { ".git": { HEAD: 3 } }, "a.txt": 1 };
+  const files = picked(tree);
+  const bytes = [new Uint8Array(5)];
+  const refused = { name: "StorageError", reason: "protected" };
+  await expect(files.mkdir("/.git")).rejects.toMatchObject(refused);
+  await expect(files.mkdir("/new/.git/objects")).rejects.toMatchObject(refused);
+  await expect(files.write("/.git/HEAD", bytes)).rejects.toMatchObject(refused);
+  await expect(files.write("/old/.git/HEAD", bytes)).rejects.toMatchObject(refused);
+  await expect(files.createExclusive("/old/.git/HEAD.lock", bytes)).rejects.toMatchObject(refused);
+  await expect(files.copy("/a.txt", "/old/.git/config")).rejects.toMatchObject(refused);
+  expect(tree.old).toEqual({ ".git": { HEAD: 3 } });
+  await files.write("/docs/.gitignore", bytes);
+  expect(tree.docs).toEqual({ ".gitignore": 5 });
+});
