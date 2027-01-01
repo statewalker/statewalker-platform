@@ -1052,6 +1052,7 @@ test("an answer knows what every turn before it opened by path, since the agent 
       await own.copy("/notes/private", "/notes/copied");
       await readText(own, "/notes/copied/b #1.md");
     }
+    return undefined;
   });
   await run("alice", WriteFile, { uri: "resource://notes/private/b %231.md", text: "x" });
   await app.call("setRules", [{ path: "resource://notes/private", mode: "hidden", user: "bob" }]);
@@ -1109,7 +1110,15 @@ test("files too many to name are those of their storage; dropped events leave wh
   expect(events[1].read).toEqual(["resource://notes"]);
   const keep = () => run("alice", KeepAnswer, { id, event: 1 });
   expect(await keep()).toEqual({ uri: "resource://notes/answers/one.md" });
-  await app.call("setRules", [{ path: "resource://notes/many/7.md", mode: "hidden", user: "bob" }]);
+  // one that no agent may open was not among them
+  await run("alice", WriteFile, { uri: "resource://notes/.git/HEAD", text: "x" });
+  const ours = { path: "resource://**/.git", mode: "hidden", agent: true };
+  await app.call("setRules", [ours]);
+  expect(await keep()).toEqual({ uri: "resource://notes/answers/one.md" });
+  await app.call("setRules", [
+    ours,
+    { path: "resource://notes/many/7.md", mode: "hidden", user: "bob" },
+  ]);
   await expect(keep()).rejects.toMatchObject({ code: "not-for-all" });
 
   const user = { role: "user" as const, text: "q", at: 1 };

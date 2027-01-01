@@ -18,8 +18,10 @@ import {
   mayHold,
   WITHOUT_COLLECTIONS,
 } from "@statewalker/core.sdk/access";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { BuildStatus, outputFolder } from "@statewalker/fragment.build/api";
 import { GetCollection, ListDocuments } from "@statewalker/fragment.collections/api";
+import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
@@ -87,13 +89,14 @@ export async function documentsOn(ctx: Ctx, { collection, without }: Rests): Pro
   return found.documents.filter(({ path }) => !without.includes(path)).map(({ uri }) => uri);
 }
 
-/** `uris`, with the files there are in a storage in place of its root. */
+/** `uris`, with the files that the member's agent can open in a storage in place of its root: not
+ * those that no agent may, as a repository's own. */
 export async function filesIn({ workspace, caller }: Ctx, uris: string[]): Promise<string[]> {
   const all = await Promise.all(
     uris.map(async (uri) => {
       const mount = workspace.mounts().find(({ root }) => root.replace(/\/+$/, "") === uri);
       const storage = mount?.get(ProjectFiles);
-      const files = caller ? storage?.as(caller) : storage?.files;
+      const files = caller ? storage?.as(asAgent(caller, AGENTS)) : storage?.files;
       if (!mount || !files) return [uri];
       const found: string[] = [];
       for await (const { kind, path } of files.list("/", { recursive: true }))
