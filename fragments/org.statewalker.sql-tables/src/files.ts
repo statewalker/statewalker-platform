@@ -2,9 +2,20 @@
 // has them already.
 
 import { type Ctx, isFailed } from "@statewalker/core.sdk";
+import { MadeData } from "@statewalker/fragment.scripts/api";
 import { FileContent } from "@statewalker/system.files/api";
-import { type EngineFile, type EngineProblem, MAX_BYTES, MAX_SAVED, SqlEngine } from "./api.js";
-import { kindOf } from "./engine/kinds.js";
+import {
+  type EngineFile,
+  type EngineProblem,
+  MAX_BYTES,
+  MAX_SAVED,
+  type MadeInfo,
+  NOT_MADE,
+  type SiteFile,
+  SqlEngine,
+  type TableInfo,
+} from "./api.js";
+import { kindOf, nameIn } from "./engine/kinds.js";
 import { Refused } from "./refused.js";
 import { type May, mayRead, type Source, type Sources, sourcesOf, textAt } from "./sources.js";
 
@@ -14,10 +25,13 @@ const PART = 8 * 1024 * 1024;
 export const whose = (ctx: Ctx) =>
   ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
 
-/** A data file that `may` be read, and what tells its content from another's. One that can't be read
- * is refused, unless it is a database's: its tables say so then. */
-export async function fileAt(ctx: Ctx, { uri, name, tables }: Source, may: May) {
-  const given = { uri, name, size: 0, date: 0, content: undefined, tables, problem: undefined };
+/** A file of a question: its content, or why it has none; `made`: a script's data. */
+export type Asked = SiteFile & { problem?: string | undefined; made?: MadeInfo };
+
+/** A data file that `may` be read; for a script, its file. One that can't be read is refused, unless it
+ * is a database's: its tables say so then. */
+export async function fileThere(ctx: Ctx, { uri, name, tables }: Source, may: May): Promise<Asked> {
+  const given: Asked = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
   const kind = kindOf(name);
   if (!kind || kind === "xls") {
     if (tables) return { ...given, problem: kind ? "old-excel" : "not-a-table" };
@@ -31,9 +45,53 @@ export async function fileAt(ctx: Ctx, { uri, name, tables }: Source, may: May) 
   }
   const stats = await content?.files.stats(content.path);
   if (content && stats?.kind === "file")
-    return { ...given, content, size: stats.size ?? 0, date: stats.lastModified ?? 0 };
+    return {
+      ...given,
+      read: () => content.files.read(content.path),
+      size: stats.size ?? 0,
+      date: stats.lastModified ?? 0,
+    };
   if (tables) return { ...given, problem: "not-found" };
   throw new Refused("not-found", { file: name });
+}
+
+/** The same with its data: a script's are made now where they are old and a person asks. `among`:
+ * beside other files, which are asked all the same when the script made none. */
+export async function fileAt(ctx: Ctx, source: Source, may: May, among = false): Promise<Asked> {
+  if (!source.made) return fileThere(ctx, source, may);
+  const { uri, name, tables } = source;
+  const given: Asked = { uri, name, size: 0, date: 0, ...(tables && { tables }) };
+  const its = may(uri) ? await ctx.get(MadeData).read(ctx, uri) : undefined;
+  if (!its) {
+    if (tables) return { ...given, problem: "not-found" };
+    throw new Refused("not-found", { file: nameIn(uri) });
+  }
+  if ("refused" in its) {
+    if (tables || among) return { ...given, problem: `${NOT_MADE}${its.refused}` };
+    throw new Refused("not-made", { file: nameIn(uri), reason: its.refused });
+  }
+  const { bytes, ...made } = its;
+  return {
+    ...given,
+    read: async function* () {
+      yield bytes;
+    },
+    size: bytes.length,
+    date: made.at,
+    made,
+  };
+}
+
+/** `answer` with how old the data of scripts are that it is of. */
+function dated<T extends object>(answer: T, files: readonly Asked[]): T {
+  const made = files.flatMap(({ uri, made }) => (made ? [{ file: uri, ...made }] : []));
+  if (!made.length) return answer;
+  if (!("tables" in answer)) return { ...answer, made };
+  const tables = (answer.tables as TableInfo[]).map((t) => {
+    const its = files.find((f) => f.uri === t.file)?.made;
+    return its ? { ...t, made: its } : t;
+  });
+  return { ...answer, tables };
 }
 
 const refusalOf = ({ problem, message }: EngineProblem, name: string, seconds: number): Refused =>
@@ -63,21 +121,35 @@ export async function questionOf(ctx: Ctx, uris: readonly string[], sql: string 
 
 type Engine = import("./api.js").SqlEngineApi;
 
+type Ask<T> = (engine: Engine, key: string, owner: string) => Promise<T | EngineProblem | "gone">;
+
 /** What `ask` answers of the engine over the files that `uris` ask, once it has them. */
 export async function onEngine<T extends object>(
   ctx: Ctx,
   uris: readonly string[] | Sources,
   ranges: Record<string, string> | undefined,
   seconds: number,
-  ask: (engine: Engine, key: string, owner: string) => Promise<T | EngineProblem | "gone">,
+  ask: Ask<T>,
 ): Promise<T> {
   const may = mayRead(ctx);
   const { sources } = "sources" in uris ? uris : await sourcesOf(ctx, uris, may);
-  const files = await Promise.all(sources.map((source) => fileAt(ctx, source, may)));
+  const files = await Promise.all(
+    sources.map((source) => fileAt(ctx, source, may, sources.length > 1)),
+  );
+  return askOver(ctx.get(SqlEngine) as Engine, whose(ctx), files, ranges, seconds, ask);
+}
+
+/** What `ask` answers of the engine over `files`, once it has them, for `owner`. */
+export async function askOver<T extends object>(
+  engine: Engine,
+  owner: string,
+  files: readonly Asked[],
+  ranges: Record<string, string> | undefined,
+  seconds: number,
+  ask: Ask<T>,
+): Promise<T> {
   if (files.reduce((sum, f) => sum + f.size, 0) > MAX_BYTES)
     throw new Refused("too-large", { megabytes: MAX_BYTES / 1e6 });
-  const owner = whose(ctx);
-  const engine = ctx.get(SqlEngine) as Engine;
   const key = JSON.stringify([
     owner,
     files.map(({ uri, size, date, problem, tables }) => [uri, size, date, problem, tables]),
@@ -106,9 +178,16 @@ export async function onEngine<T extends object>(
       }
     const answer = await ask(engine, key, owner);
     if (answer === "gone") continue;
-    if ("problem" in answer) throw refusalOf(answer, files[0]?.name ?? "", seconds);
+    if ("problem" in answer) {
+      // the table asked may be one that a script did not make
+      const none = files.filter((f) => f.problem?.startsWith(NOT_MADE));
+      const why = none.map((f) => `${nameIn(f.uri)}: ${f.problem}`);
+      const message =
+        answer.problem === "sql" ? [answer.message, ...why].join("\n") : answer.message;
+      throw refusalOf({ ...answer, message }, files[0]?.name ?? "", seconds);
+    }
     if (isFailed(answer)) throw new Error("The engine failed");
-    return answer as T;
+    return dated(answer as T, files);
   }
   throw new Refused("unreadable", { reason: "it changed while it was read" });
 }
@@ -117,10 +196,10 @@ async function bring(
   engine: Engine,
   key: string,
   load: number,
-  files: Awaited<ReturnType<typeof fileAt>>[],
+  files: readonly Asked[],
 ): Promise<void> {
-  for (const [i, { content, size }] of files.entries()) {
-    if (!content) continue;
+  for (const [i, { read, size }] of files.entries()) {
+    if (!read) continue;
     let at = 0;
     let part = new Uint8Array(Math.min(PART, size));
     let filled = 0;
@@ -131,7 +210,7 @@ async function bring(
       part = new Uint8Array(Math.min(PART, Math.max(size - at, 0)));
       filled = 0;
     };
-    for await (const chunk of content.files.read(content.path)) {
+    for await (const chunk of read()) {
       for (let from = 0; from < chunk.length; ) {
         // more than it had when it was looked at: what came first is taken
         if (at + filled >= size) break;

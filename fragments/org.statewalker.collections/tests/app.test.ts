@@ -245,16 +245,16 @@ test("each document says what the search has of it", async () => {
 
 test("an agent held to a collection finds and reads its documents alone", async () => {
   const { app, c } = await start([...base, ...search]);
-  const { files } = await c.makeCollection({
+  const { uri, files } = await c.makeCollection({
     title: "My Papers",
     files: ["notes/papers", "!notes/papers/drafts"],
   });
   const token = withinFiles(asAgent(await app.host.login("alice"), "assistant"), files);
-  const run = async (command: { id: string }, args: object) => {
+  const run = async (command: { id: string }, args: object, by = token) => {
     const res = await app.host.fetch(
       new Request("http://local/api/runtime/run", {
         method: "POST",
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${by}` },
         body: JSON.stringify({ name: app.runtime, args: [command.id, args] }),
       }),
     );
@@ -268,6 +268,9 @@ test("an agent held to a collection finds and reads its documents alone", async 
   ]);
   expect((await run(ReadFile, { uri: `${N}/papers/a.md` })).value.text).toContain("zebra");
   expect((await run(ReadFile, { uri: `${N}/plan.md` })).value?.text || "").toBe("");
+  // an agent that may read the collection's file finds it
+  const own = withinFiles(asAgent(await app.host.login("alice"), "assistant"), ["notes"]);
+  expect((await run(api.ListCollections, {}, own)).value.collections).toMatchObject([{ uri }]);
 }, 60_000);
 
 test("an agent held to a whole project can't choose there what it is held to", async () => {

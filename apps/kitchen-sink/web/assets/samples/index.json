@@ -1,6 +1,7 @@
 [
   "cabin/diary.md",
   "data/temperatures.csv",
+  "documents/budget.sql",
   "documents/budget.xlsx",
   "documents/cabin.png",
   "documents/plan.pptx",
@@ -13,7 +14,9 @@
   "lab/guests.md",
   "lab/index.md",
   "lab/lib/units.ts",
+  "lab/seasons.md",
   "lab/server/guests.ts",
+  "lab/weather.database.json",
   "tools/.project/manifest.json",
   "tools/visits.ts",
   "web/.project/manifest.json",

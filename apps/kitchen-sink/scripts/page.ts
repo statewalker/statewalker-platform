@@ -81,6 +81,15 @@ async function askSeveral(page: Page, run: ReturnType<typeof runIn>) {
   if (!text.startsWith("month,day,night\nJan,")) throw new Error(`Saved: ${text}`);
 }
 
+/** The budget as a page made of queries: another work is chosen, and its numbers follow. */
+async function pageOfQueries(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.sql-pages/open", { file: `${NOTES}/documents/budget.sql` });
+  await page.getByText("33,000", { exact: true }).waitFor();
+  await page.getByLabel("Work", { exact: true }).selectOption("Kitchen");
+  await page.getByText("7,800", { exact: true }).first().waitFor();
+  await page.getByText("33,000", { exact: true }).waitFor({ state: "detached" });
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -109,6 +118,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
   console.log("   two files in one SQL database: a chart, and the rows saved as a file");
+  await pageOfQueries(page, run);
+  console.log("   a page made of queries, its numbers after what is chosen");
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -156,4 +167,26 @@ export const SHOTS: PageShot[] = [
   shot("4-sql", askInSql),
   // two files in one database, a query of it as a chart
   shot("5-database", askSeveral),
+  // the budget as a page made of queries
+  shot("6-sql-page", async (page, run) => {
+    await pageOfQueries(page, run);
+    await page.getByLabel("Work", { exact: true }).selectOption("All");
+    await page.getByText("33,000", { exact: true }).waitFor();
+  }),
+  // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
+  // runs, one answered when the site was built. The build fetches the site's packages
+  shot("7-notebook", async (page, run) => {
+    await run("org.statewalker.build/build", { project: "lab" });
+    await run("system.files/open", { uri: `${NOTES}/lab/seasons.md` });
+    await run("org.statewalker.preview/show", { project: "lab" });
+    const preview = page.locator('[data-panel^="preview-"]');
+    const address = preview.getByLabel("Address in the site");
+    await address.fill("/seasons.html");
+    await address.press("Enter");
+    const site = preview.frameLocator('iframe[title="lab"]');
+    await site.getByRole("cell", { name: "Sep" }).waitFor({ timeout: 90_000 });
+    await site.getByText("7 months have 15 °C or more.").waitFor();
+    await site.getByRole("heading", { name: "Warm months" }).scrollIntoViewIfNeeded();
+    await site.locator("html").evaluate((html) => html.scrollTo(0, 260));
+  }),
 ];
