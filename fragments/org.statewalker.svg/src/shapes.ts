@@ -11,7 +11,7 @@ import {
   writeTransform,
   written,
 } from "./matrix.js";
-import { attribute, type Changes, decode, type Part } from "./source.js";
+import { attribute, type Changes, decode, encode, type Part } from "./source.js";
 
 const GROUPS = new Set(["g", "a", "svg", "switch"]);
 const SHAPES = new Set([
@@ -62,19 +62,35 @@ export function seenPaint(part: Part, name: string): string | undefined {
   return undefined;
 }
 
-/** Paints `part`, where it says it already; undefined takes it back. */
-export const painted = (part: Part, name: string, value: string | undefined): Changes =>
-  paintedAll(part, { [name]: value });
-export function paintedAll(part: Part, values: Changes): Changes {
+/** A value as a `style` takes it: a size without a unit is none there. */
+export const inStyle = (name: string, value: string): string =>
+  name === "font-size" && Number.isFinite(Number(value)) ? `${value}px` : value;
+
+/** Paints `part`, where it says it already; undefined takes it back. Its `style` says it when a rule
+ * of the file's own sheet would win over an attribute (`overruled`). */
+export const painted = (
+  part: Part,
+  name: string,
+  value: string | undefined,
+  overruled = false,
+): Changes => paintedAll(part, { [name]: value }, overruled);
+export function paintedAll(part: Part, values: Changes, overruled = false): Changes {
   const style = styleOf(part);
-  const own = new Set(style.map(([n]) => n));
-  const beside = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
-  if (!Object.keys(values).some((name) => own.has(name))) return beside;
-  const rest = style.flatMap(([n, v]) => {
-    const value = n in values ? values[n] : v;
-    return value === undefined ? [] : [`${n}:${value}`];
+  const own = new Set(style.map(([name]) => name));
+  const beside: Record<string, string | undefined> = {};
+  const added: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (own.has(name)) continue;
+    if (overruled && value !== undefined) added.push(`${name}:${inStyle(name, value)}`);
+    else beside[name] = value;
+  }
+  if (!added.length && !Object.keys(values).some((name) => own.has(name))) return beside;
+  const rest = style.flatMap(([name, was]) => {
+    if (!(name in values)) return [`${name}:${was}`];
+    const value = values[name];
+    return value === undefined ? [] : [`${name}:${inStyle(name, value)}`];
   });
-  return { ...beside, style: rest.length ? rest.join(";") : undefined };
+  return { ...beside, style: [...rest, ...added].join(";") || undefined };
 }
 
 export const isHidden = (part: Part): boolean => paintOf(part, "display") === "none";
@@ -323,9 +339,15 @@ export function shapeBetween(
   kind: NewShape,
   from: Point,
   to: Point,
-  paint: Paint,
+  given: Paint,
   prefix = "",
 ): string {
+  // a color is whatever somebody typed
+  const paint = {
+    fill: encode(given.fill),
+    stroke: encode(given.stroke),
+    width: encode(given.width),
+  };
   const { x, y, width, height } = around([from, to]);
   const at = (values: Record<string, number>) =>
     Object.entries(values)

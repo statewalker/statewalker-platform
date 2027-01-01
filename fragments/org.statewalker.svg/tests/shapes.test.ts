@@ -79,6 +79,11 @@ test("paint is said where it is said already", () => {
   expect(paintOf(styled, "fill")).toBe("url(data:a;b)");
   expect(painted(styled, "fill", "green")).toEqual({ style: "fill:green;stroke:blue" });
   expect(painted(styled, "opacity", "0.5")).toEqual({ opacity: "0.5" });
+  // where a rule of the file's own sheet would win over an attribute
+  expect(painted(styled, "opacity", "0.5", true)).toEqual({
+    style: "fill:url(data:a;b);stroke:blue;opacity:0.5",
+  });
+  expect(painted(part("<text/>"), "font-size", "12", true)).toEqual({ style: "font-size:12px" });
   expect(painted(part('<rect style="fill:red"/>'), "fill", undefined)).toEqual({
     style: undefined,
   });

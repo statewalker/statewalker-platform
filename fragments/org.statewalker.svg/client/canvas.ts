@@ -7,6 +7,7 @@ import {
   around,
   type Box,
   cornersOf,
+  inStyle,
   isLayer,
   isLocked,
   type Page,
@@ -23,6 +24,17 @@ const NEAR = [0, -3, 3];
 const matrixOf = (node: SVGGraphicsElement): Matrix | undefined => {
   const m = node.getScreenCTM?.();
   return m ? [m.a, m.b, m.c, m.d, m.e, m.f] : undefined;
+};
+
+/** A computed value as a file would say it. */
+const plain = (value: string): string => {
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value);
+  if (rgb)
+    return `#${rgb
+      .slice(1)
+      .map((n) => Number(n).toString(16).padStart(2, "0"))
+      .join("")}`;
+  return value.replace(/^([\d.]+)px$/, "$1");
 };
 
 export class Canvas {
@@ -136,6 +148,36 @@ export class Canvas {
 
   nodeOf(part: Part): SVGGraphicsElement | undefined {
     return this.#nodes[part.n] as SVGGraphicsElement | undefined;
+  }
+
+  /** How `part` is painted by all there is, in a file with a style sheet of its own; undefined in
+   * another, where its attributes tell. */
+  painted(part: Part, name: string): string | undefined {
+    const styles = this.#stylesOf(part);
+    return (styles && plain(styles.getPropertyValue(name))) || undefined;
+  }
+
+  /** Whether a rule of the file's style sheet wins over the attribute `name` of `part`. */
+  overrules(part: Part, name: string, value: string): boolean {
+    const node = this.nodeOf(part);
+    const styles = this.#stylesOf(part);
+    if (!node || !styles) return false;
+    const was = (["style", name] as const).map((n) => [n, node.getAttribute(n)] as const);
+    // the value it goes to, not one on the way there
+    node.style.setProperty("transition", "none", "important");
+    node.style.removeProperty(name);
+    node.setAttribute(name, value);
+    const byAttribute = styles.getPropertyValue(name);
+    node.style.setProperty(name, inStyle(name, value));
+    const wins = styles.getPropertyValue(name) !== byAttribute;
+    for (const [n, v] of was) v === null ? node.removeAttribute(n) : node.setAttribute(n, v);
+    return wins;
+  }
+
+  #stylesOf(part: Part): CSSStyleDeclaration | undefined {
+    const node = this.nodeOf(part);
+    if (!node || !this.#parts.some((p) => p.name === "style")) return undefined;
+    return node.ownerDocument.defaultView?.getComputedStyle(node);
   }
 
   /** A point of the screen, as one of the sheet. */
