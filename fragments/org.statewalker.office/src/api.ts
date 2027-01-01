@@ -11,13 +11,15 @@ export const DOCUMENT_VIEWER = "OfficeDocumentViewer";
 export const DOCX_EDITOR = "OfficeDocxEditor";
 export const SHEET_VIEWER = "OfficeSheetViewer";
 export const SLIDES_VIEWER = "OfficeSlidesViewer";
+export const PPTX_EDITOR = "OfficePptxEditor";
 
 const uri = s.string({
   pattern: /^resource:\/\/[^/]+\/./,
   description: "The document's URI (resource://<project>/<path>)",
 });
 
-/** Whether the caller may edit the document in its viewer: a Word document they may write. */
+/** Whether the caller may edit the document in the page: a Word document or a presentation they may
+ * write. */
 export const CanEdit = command("can-edit", {
   title: "Office: May Edit",
   categories: ["Files"],

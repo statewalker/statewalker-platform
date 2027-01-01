@@ -237,6 +237,12 @@ catalogs:
     '@portabletext/plugin-typeahead-picker':
       specifier: ^7.0.32
       version: 7.0.32
+    '@pptx-editor.dev/core':
+      specifier: 0.10.0
+      version: 0.10.0
+    '@pptx-editor.dev/react':
+      specifier: 0.10.0
+      version: 0.10.0
     '@radix-ui/react-alert-dialog':
       specifier: ^1.1.23
       version: 1.2.1
@@ -4571,6 +4577,12 @@ importers:
       '@extend-ai/react-xlsx':
         specifier: 'catalog:'
         version: 0.24.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@pptx-editor.dev/core':
+        specifier: 'catalog:'
+        version: 0.10.0
+      '@pptx-editor.dev/react':
+        specifier: 'catalog:'
+        version: 0.10.0(@pptx-editor.dev/core@0.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -9701,6 +9713,25 @@ packages:
   '@portabletext/types@4.0.3':
     resolution: {integrity: sha512-jSCKrutPWitTg6gC9uf4qBbVjPZflFvZl2rSzqtMlypmP7AChg5ZJ2u4sDf2C9d9YyeTotqfT3sHZOoX1LlZIg==}
     engines: {node: '>=20.19 <22 || >=22.12'}
+
+  '@pptx-editor.dev/core@0.10.0':
+    resolution: {integrity: sha512-fT9TtA6EpfhzAGSbZGDjwcm2Ex32RM5s7UCoGq8qiXraRbYVi4GsIkdGgvmC/1qHlExFsDOJGD9jeZ2s0v74Ww==}
+    engines: {node: ^20.16.0 || >=22.3.0}
+    peerDependencies:
+      '@napi-rs/canvas': ^1.0.9
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+
+  '@pptx-editor.dev/i18n@0.10.0':
+    resolution: {integrity: sha512-WNIigCKk8TzkZXSYNNUmLiPSsjS7DGdrfS3BUwR9UoiEOVdIZ9McDJrfimsEX3ovHARN0UZX2VS33OMb5Fawrw==}
+
+  '@pptx-editor.dev/react@0.10.0':
+    resolution: {integrity: sha512-lN3+KMekjZL9ByTFtR1HMi40Ly4KRlhjLxbzCkbFZ4x9fe49LbAfHVW6gRWa/+F8zgLdPZO5ktjyYTvuluL8Vw==}
+    peerDependencies:
+      '@pptx-editor.dev/core': ~0.10.0
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
 
   '@preact/signals-core@1.14.5':
     resolution: {integrity: sha512-vcRv7Ityz5JVmeiVqIluLFzT/PDS/AlhHUpw3/aUWqcVUs6bDGIPXE/6RSC4evBNWYvnniozg5Syfj33al3gkg==}
@@ -17706,6 +17737,24 @@ snapshots:
       '@portabletext/types': 4.0.3
 
   '@portabletext/types@4.0.3': {}
+
+  '@pptx-editor.dev/core@0.10.0':
+    dependencies:
+      '@docx-editor.dev/fonts': 2.47.0
+      '@pptx-editor.dev/i18n': 0.10.0
+      bidi-js: 1.1.0
+      emf-converter: 5.0.19
+      fast-xml-parser: 5.12.1
+      fflate: 0.8.4
+
+  '@pptx-editor.dev/i18n@0.10.0': {}
+
+  '@pptx-editor.dev/react@0.10.0(@pptx-editor.dev/core@0.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@pptx-editor.dev/core': 0.10.0
+      '@pptx-editor.dev/i18n': 0.10.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@preact/signals-core@1.14.5': {}
 

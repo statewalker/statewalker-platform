@@ -12,7 +12,14 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { DOCUMENT_VIEWER, DOCX_EDITOR, ID, SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
+import {
+  DOCUMENT_VIEWER,
+  DOCX_EDITOR,
+  ID,
+  PPTX_EDITOR,
+  SHEET_VIEWER,
+  SLIDES_VIEWER,
+} from "../src/api.js";
 import office from "../src/index.js";
 import de from "../src/l10n/de.json" with { type: "json" };
 import fr from "../src/l10n/fr.json" with { type: "json" };
@@ -74,6 +81,32 @@ test("a Word document opens in DOCX Editor when it is asked for, and no other fi
   await run(WriteFile, { uri: old, text: "x" });
   const others = await run(EditorsFor, { uri: old });
   expect(others.editors.map(({ id }: { id: string }) => id)).not.toContain(`${ID}/docx-editor`);
+}, 60_000);
+
+test("a presentation opens in PPTX Editor when it is asked for, and no older file does", async () => {
+  const { app, run } = await officeRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const uri = "resource://notes/deck.pptx";
+  await run(WriteFile, { uri, text: "x" });
+  const { editors } = await run(EditorsFor, { uri });
+  const ids = editors.map(({ id }: { id: string }) => id);
+  // after the one that opens it unasked
+  expect(ids.indexOf(`${ID}/pptx-editor`)).toBeGreaterThan(ids.indexOf(`${ID}/slides-viewer`));
+  const { surfaceId } = await run(OpenWith, { uri, editor: `${ID}/pptx-editor` });
+  await tab.until(() => tab.model(surfaceId)?.rev);
+  expect(tab.components(surfaceId)).toContainEqual({ id: "viewer", component: PPTX_EDITOR });
+  // and the viewer, which draws charts, opens all that it does
+  for (const ending of ["pptm", "ppsx", "potx"]) {
+    const other = `resource://notes/deck.${ending}`;
+    await run(WriteFile, { uri: other, text: "x" });
+    const { editors } = await run(EditorsFor, { uri: other });
+    const ids = editors.map(({ id }: { id: string }) => id);
+    expect(ids.slice(0, 2)).toEqual([`${ID}/slides-viewer`, `${ID}/pptx-editor`]);
+  }
+  const old = "resource://notes/old.odp";
+  await run(WriteFile, { uri: old, text: "x" });
+  const others = await run(EditorsFor, { uri: old });
+  expect(others.editors.map(({ id }: { id: string }) => id)).not.toContain(`${ID}/pptx-editor`);
 }, 60_000);
 
 test("a stranger opens no office file", async () => {
