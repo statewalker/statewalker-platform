@@ -223,6 +223,34 @@ test("a page that can't be cut for sure becomes a picture of itself, black boxes
   expect(Math.min(...dot(250, 20))).toBeGreaterThan(240);
 }, 60_000);
 
+test("pages that may still show a word are named: a stamped scan, letters a font doesn't name", async () => {
+  const { run, write, read } = await application({ shipped });
+  const scan = encode({ width: 6, height: 8, channels: 3, data: new Uint8Array(144).fill(200) });
+  const bytes = await pdf("Page", 4, async (document, [one, two, three, four]) => {
+    draw(one, SECRET, 300);
+    const picture = await document.embedPng(scan);
+    const { width = 0, height = 0 } = two?.getSize() ?? {};
+    two?.drawImage(picture, { x: 0, y: 0, width, height });
+    draw(two, "ACME-000002", 20);
+    // a logo is no scan
+    three?.drawImage(picture, { x: 10, y: 10, width: 30, height: 20 });
+    const { context } = document;
+    const Differences = [65, "g12", "g13", "g14"];
+    const font = {
+      ...{ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", FirstChar: 65, LastChar: 67 },
+      ...{ Widths: [600, 600, 600], Encoding: { Type: "Encoding", Differences } },
+    };
+    four?.node.setFontDictionary(name("G"), context.register(context.obj(font as never)));
+    four?.node.addContentStream(
+      context.register(context.stream("BT /G 12 Tf 20 100 Td (ABC) Tj ET")),
+    );
+  });
+  await write("a.pdf", bytes);
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, words: [SECRET] });
+  expect(made).toMatchObject({ found: 1, unread: "2, 4" });
+  await expectGone(await read(made.uri as string));
+}, 60_000);
+
 test("patterns, masks and shapes that cut others out don't keep what was black", async () => {
   const { run, write, read } = await application({ shipped });
   const bytes = await pdf("Page", 4, ({ context }, pages) => {

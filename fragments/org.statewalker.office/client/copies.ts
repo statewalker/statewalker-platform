@@ -13,6 +13,8 @@ export interface Copy {
   leave(): void;
   /** Goes on with the edits a copy kept; whether there are any. */
   take(): boolean;
+  /** Another copy saved the file as `bytes`, in place of `before`. */
+  saved(bytes: Uint8Array, before: Uint8Array): void;
 }
 
 /** The copies of the open documents, by the documents' URIs. */
@@ -60,6 +62,19 @@ export class Copies {
     const of = this.#all.get(uri);
     if (of?.writer !== copy) return;
     of.writer = undefined;
+    this.#tell();
+  }
+
+  /** `by` saved the file: the others have it at once, before its change comes back to the page. */
+  saved(uri: string, by: Copy, bytes: Uint8Array, before: Uint8Array): void {
+    for (const copy of this.#all.get(uri)?.copies ?? []) if (copy !== by) copy.saved(bytes, before);
+  }
+
+  /** The edits did not get away from `copy`. */
+  keep(uri: string, copy: Copy): void {
+    const of = this.#all.get(uri);
+    if (!of?.copies.has(copy)) return;
+    of.writer = copy;
     this.#tell();
   }
 

@@ -1,35 +1,63 @@
 # @statewalker/fragment.extractions
 
-Fills typed rows from the text of a document with a language model: you describe the tables and their fields in words, and get values with their types, each with the words of the document that prove it. Code checks what the model answers, and what can't be proved stays empty, with the reason.
+Fills typed tables from your files with a language model. A small file, `<name>.extraction.json`, names the files and describes the tables and their fields in words; the tables appear beside it as Parquet files that SQL, query pages and notebooks use by name, each value with the words of the file that prove it. Code checks what the model answers, and what can't be proved stays empty, with the reason.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
-Nothing it contributes is read from its definition.
+**Commands** (`org.statewalker.extractions/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `run` | Fill Tables from Files | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `no-model` |
+| `status` | Tables from Files: Status | read |  | `not-found`, `not-a-definition` |
+| `try` | Try a Definition on a Few Files | write |  | `not-found`, `not-a-definition`, `nothing`, `no-model` |
+| `ask` | Fill Tables… | write |  |  |
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.extractions/store` | workspace | any |  |
+| `system.files/file-actions` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
+
+**Halves**
+
+- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `use`, `used`, `drop`, `forgetFailed`, `start`.
+- Host bindings (its server part's context): `ctx.workflows`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter)
 <!-- provides:end -->
 
+- **Fill Tables…**, in the menu of an `.extraction.json` in the files panel (`ask`), tells how many files the model has to read and about how much text that is, and starts on a yes.
+- **`run`** starts at once, as a job of its caller: they can follow and stop it, and it keeps to their token limit. It answers what it will read, and how many files it leaves out.
+- **`status`** asks no model: how each file stands, what a run would read, and which files are left out. **`try`** reads up to 5 files, answers their rows with the words behind them, and keeps nothing.
 - `./extract`: functions that keep nothing.
   - `extractRows(model, { text, tables, about }, { larger })` reads one text and gives the rows of each table, the words behind each value, what is missing and why, and the tokens used.
   - `readDefinition(text)` reads a definition's file, or tells what is wrong with it and where (a JSON Pointer).
   - `tablesOf(schema, name)` takes a JSON Schema as tables and fields, or tells what no field can say and where.
   - `columnOf(field)` is the SQL type of a field's column.
-- `./api`: the types of a definition (`Definition`, `Table`, `Field`) and of what is given back (`Extracted`, `Evidence`, `ExtractionProblem`).
-- No commands or views, and nothing that reads files: the package is a library for other code. An application gains nothing by listing the fragment.
+- `./api`: the commands, and the types of a definition (`Definition`, `Table`, `Field`) and of what is given back (`Extracted`, `Evidence`, `ExtractionProblem`).
 
 ## Requires
 
-- A model: anything with the `step` of `system.agents`' `Model` adapter. The reader is asked with `use: "fast"`, the larger model with `use: "strong"`, so the owner's one adapter can be both.
-- `askData` (`@statewalker/system.agents/data`), and the comparison of words and numbers of `@statewalker/fragment.sites/checked`.
+- `Model` (`system.agents`): the owner's fast model reads, and their strong one helps where a definition says `"larger": true`.
+- `Products` (`org.statewalker.build`): the text of each file, from the same chain that the search uses. So PDF, Word, Excel, e-books and recognized scans are read where the application has the fragments that read them.
+- `L10n`; jobs (`system.jobs`), to fill tables; `FileContent` and `Access`, to write the files as their caller may.
+- `org.statewalker.sql-tables`, for the form of the `.database.json`; an application that lists it can query the tables. `org.statewalker.collections`, for the rules of `files`.
+- `hyparquet-writer` writes Parquet in plain JavaScript, so that no host needs DuckDB to fill tables.
 
 ## Use
 
-```ts
-import { Model } from "@statewalker/system.agents/api";
-import { extractRows, readDefinition } from "@statewalker/fragment.extractions/extract";
+Put this beside your files, as `suppliers.extraction.json`:
 
-const read = readDefinition(`{
+```json
+{
   "title": "Supplier invoices",
-  "files": ["house/invoices/**/*.pdf"],
+  "files": ["house/invoices/**/*.pdf", "!house/invoices/drafts"],
   "about": "Amounts without a currency are in euros.",
   "tables": {
     "invoices": {
@@ -44,11 +72,29 @@ const read = readDefinition(`{
       "fields": [{ "name": "item", "type": "text" }, { "name": "amount", "type": "decimal" }]
     }
   }
-}`);
-if (read.problems) throw new Error(read.problems.map((p) => `${p.at}: ${p.message}`).join("\n"));
+}
+```
+
+```ts
+import { Run, Status } from "@statewalker/fragment.extractions/api";
+import { QuerySql } from "@statewalker/fragment.sql-tables/api";
+
+const definition = "resource://house/suppliers.extraction.json";
+await app.run(Status, { definition }); // { files: 12, tokens: 31000, states: { waiting: 12 }, … }
+const { job } = await app.run(Run, { definition });
+// once the job has ended
+await app.run(QuerySql, {
+  files: ["resource://house/suppliers/suppliers.database.json"],
+  sql: "select supplier, sum(total) from invoices where not paid group by supplier",
+});
+```
+
+Other code can read one text, with no file and no job:
+
+```ts
+import { extractRows } from "@statewalker/fragment.extractions/extract";
 
 const model = workspace.requireFor(Model, undefined);
-const { tables, about } = read.definition;
 const got = await extractRows(model, { text, tables, about }, { larger: model });
 got.tables.invoices; // [{ supplier: "Acme Ltd", total: "1234.50", paid: true }]
 got.evidence; // [{ table: "invoices", row: 0, field: "supplier", quote: "of Acme Ltd", by: "reader" }, …]
@@ -59,7 +105,8 @@ got.problems; // what is empty for another reason than that the document does no
 
 - **`tables`** has one table or more, by name. A table with **`each`** ("one line of the table of goods") gives a row for each of these; without it, a document gives one row.
 - **A field** has a `name` (the column), a `type` and a `description`, which the model reads. It may have an `example`, `required`, `list: true` (not for a boolean), a choice's `options`, a number's `unit`, `minimum` and `maximum`, and a decimal's `digits` after the point (2).
-- **`about`** is told once, for all fields. **`files`** names the documents; the functions here do not open them.
+- **`about`** is told once, for all fields. **`files`** names the documents, as in a collection: `<project>/<path>`, a folder or a mask, and `!` leaves out.
+- **`larger`**, `true`, asks the strong model too: it confirms each yes, and is asked where an answer fails the checks. Without it the fast model reads alone.
 - Names are letters without accents, digits and `_`, and begin with a letter. A definition has 100 fields at most.
 
 | Type | Value | Column |
@@ -73,6 +120,24 @@ got.problems; // what is empty for another reason than that the document does no
 | any with `list: true` | an array | `JSON` |
 
 Every value may be `null`: the document does not say it. A `false` is there only when the document says no.
+
+## The tables
+
+They are in a folder with the definition's name, beside it:
+
+| File | Rows |
+| --- | --- |
+| `<table>.parquet` | The fields, then `_file` (`<project>/<path>`) and `_row`, the row's number in the file |
+| `_evidence.parquet` | `table`, `_file`, `_row`, `field`, `quote`, `section`, `page`, and `checked`: `quote` when the file holds the words, `larger` when the strong model gave or confirmed the value |
+| `_files.parquet` | `_file`, `state`, `problem`, `model`, `read_at`, `tokens`. The states are `waiting`, `done`, `partly`, `failed` and `no text` |
+| `<name>.database.json` | The names of the tables, for SQL. Another name that you give stays |
+
+- **Only what changed is read.** An answer is kept by the words of the file and what was asked. A copy, a new name, another order of the fields or another title asks nothing. A new or reworded field is asked alone; a table with `each` is asked whole; a new `about` asks everything.
+- What failed is asked again at the next run. A file that is gone takes its rows along.
+- **Who may read.** The words of a file go into the tables, so a file is left out when someone who can read the folder of the tables can't read it. `run` and `status` say so; the tables don't.
+- The folder of the tables, definitions and collections are never read as documents. So name a definition otherwise than the folder of the files it reads: one whose `files` name the folder of its own tables is refused.
+- A file of yours in the place of a table is never written over: `run` refuses.
+- When the model answers nothing any more, as at the token limit, the job ends with the reason, and the tables hold what was read until then.
 
 ## How a text is read
 
@@ -88,6 +153,9 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 
 ## Test
 
+- `tests/app.test.ts`, on a test application with the platform's own DuckDB and a model that follows rules: the types of the tables, also when empty; what a second run asks after each kind of change; rights; a sleep of the runtime, a stopped job, a model that fails.
+- `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
+- `tests/l10n.test.ts`: every text in German, French and Russian.
 - `tests/definition.test.ts`: a definition and the place of each error in it, the columns, a JSON Schema taken as fields.
 - `tests/values.test.ts`: what is taken of an answer for each type, the words that must stand in the document, and how a long text is cut.
 - `tests/extract.test.ts`, with models that follow rules (`tests/model.ts`): what is asked, of which model, and what becomes of each answer; long texts; a model that obeys a hostile document.
@@ -107,6 +175,6 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 pnpm exec tsx --conditions=source \
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents).
-- Used by: nothing.
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

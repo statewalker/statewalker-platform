@@ -26,6 +26,13 @@ test("words are found in any case, over lines, cut by a hyphen, and with letters
   expect(found(["", "  ", "-"], "a - b")).toEqual([]);
 });
 
+test("signs are the same as a keyboard and a printed text have them", () => {
+  expect(found(["O'Brien"], "Mr O\u2019Brien, O'Brien, O\u00b4Brien")).toHaveLength(3);
+  expect(found(["O\u2019Brien"], "Mr O'Brien")).toHaveLength(1);
+  expect(found(['"Nord"'], "the \u201eNord\u201c and \u201cNord\u201d")).toHaveLength(2);
+  expect(found(["2024-25"], "in 2024\u201325")).toHaveLength(1);
+});
+
 test("an accent may be a letter of its own, in the word or in the text", () => {
   const [one, two] = ["Ren\u00e9", "Rene\u0301"];
   for (const word of [one, two])
