@@ -6,6 +6,7 @@ export const TEXTS = {
   "view.title": "Problems",
   "view.empty": "No problems.",
   "view.noprojects": "No project here has a builder.",
+  "view.looking": "Looking at the projects…",
   // the builds
   "builds.title": "Builds",
   "builds.build": "Build",
@@ -25,16 +26,16 @@ export const TEXTS = {
 } as const;
 
 /** The notifications' and the jobs' texts (the runtime's, in the workspace's language):
- * `{builder}` the builder's title, `{count}` the errors (one, other). */
+ * `{project}` its name, `{builder}` the builder's title, `{count}` the errors (one, other). */
 export const NOTICES = {
-  "notify.failed": "{builder}: the build failed",
-  "notify.failed.one": "{builder}: the build failed (1 error)",
-  "notify.failed.other": "{builder}: the build failed ({count} errors)",
+  "notify.failed": "{project} ({builder}): the build failed",
+  "notify.failed.one": "{project} ({builder}): the build failed (1 error)",
+  "notify.failed.other": "{project} ({builder}): the build failed ({count} errors)",
   // a builder that judges the others (tests)
-  "notify.found.one": "{builder}: 1 problem",
-  "notify.found.other": "{builder}: {count} problems",
-  "notify.none": "{builder}: no problems",
-  "notify.ok": "{builder}: the build succeeded",
+  "notify.found.one": "{project} ({builder}): 1 problem",
+  "notify.found.other": "{project} ({builder}): {count} problems",
+  "notify.none": "{project} ({builder}): no problems",
+  "notify.ok": "{project} ({builder}): the build succeeded",
   "notify.problems": "Problems",
   // a build's job, as the Jobs views list it: `{project}` its name, `{builder}` its title
   "job.title": "Build {project} ({builder})",

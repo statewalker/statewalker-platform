@@ -77,6 +77,25 @@ export const browserPerson: PersonStore = {
     write((store) => (link ? store.put(link, "pending") : store.delete("pending"))),
 };
 
+/** The beginning of the names of the browser's databases that hold something of the person who uses
+ * it, such as words not saved yet: signing out deletes them. */
+export const PERSONAL_DATABASE = "statewalker-personal:";
+
+async function forgetPersonal(): Promise<void> {
+  const all = (await globalThis.indexedDB?.databases?.()) ?? [];
+  await Promise.all(
+    all.map(
+      ({ name }) =>
+        new Promise<void>((done) => {
+          if (!name?.startsWith(PERSONAL_DATABASE)) return done();
+          const req = indexedDB.deleteDatabase(name);
+          // blocked: another tab has it open for a moment, and it is deleted right after
+          req.onsuccess = req.onerror = req.onblocked = () => done();
+        }),
+    ),
+  );
+}
+
 export interface SignedIn {
   name: string;
   token: string;
@@ -240,7 +259,8 @@ export function personAt(
   return {
     /** The name this browser signs in under; undefined when it has none. */
     name: async () => (await store.get())?.name,
-    /** Signs this browser out for good: its key is deleted, and no other copy of it exists. The host
+    /** Signs this browser out for good: its key is deleted, and no other copy of it exists, and so is
+     * what fragments kept of the person here (`PERSONAL_DATABASE`). The host
      * forgets it too if it can: not the only one, whose name then waits for a recovery. */
     async forget(): Promise<void> {
       const kept = await store.get();
@@ -256,6 +276,7 @@ export function personAt(
       const channel = new BroadcastChannel(SIGNED_OUT);
       channel.postMessage(true);
       channel.close();
+      await forgetPersonal().catch(() => {});
     },
     /** Signs in with this browser's key; throws when it has none, or the host refuses it. A name it
      * was taking when the answer was lost is theirs if the host says so now; else it is who it was. */

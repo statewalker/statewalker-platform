@@ -46,7 +46,11 @@ export const RunHere = command("run-here", {
   title: "Run in This Workspace",
   description: "Asks the owner of the workspace to run a project's fragment here as it is built.",
   input: { project },
-  output: s.object({ id: s.string(), repository: s.string() }),
+  output: s.object({
+    id: s.string(),
+    repository: s.string(),
+    surfaceId: s.string({ description: "The Fragments view, where the owner agrees" }),
+  }),
   errors,
 });
 

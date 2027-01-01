@@ -79,6 +79,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
   const [typed, setTyped] = useState(model.query ?? "");
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const body = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   // the pages shown before this one; "" for the contents
   const [trail, setTrail] = useViewState<string[]>(surfaceId, "trail", []);
   const shown = useRef<{ id: string; back?: boolean }>(undefined);
@@ -92,6 +93,10 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
     shown.current = { id };
     if (last && last.id !== id && !last.back) setTrail((all) => [...all, last.id]);
     body.current?.scrollTo?.(0, 0);
+    // what was pressed went with the list it was in: the keys go to the page that opened
+    const now = document.activeElement;
+    if (last && last.id !== id && (!now || now === document.body))
+      (title.current ?? body.current)?.focus({ preventScroll: true });
   }, [id, loaded]);
   // opening a page ends the search, here or outside
   useEffect(() => {
@@ -154,7 +159,11 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
           onChange={(e) => search(e.target.value)}
         />
       </div>
-      <div ref={body} className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-2 pb-2">
+      <div
+        ref={body}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-2 pb-2 outline-none"
+      >
         {searching ? (
           <>
             {found.topics.length || found.terms.length ? null : (
@@ -172,7 +181,9 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
         ) : page ? (
           <>
             <article className="flex flex-col gap-3">
-              <h2 className="text-lg font-semibold">{page.title}</h2>
+              <h2 ref={title} tabIndex={-1} className="text-lg font-semibold outline-none">
+                {page.title}
+              </h2>
               {/* biome-ignore lint/a11y/useKeyWithClickEvents: the links in it take the keys */}
               {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears its links */}
               <div

@@ -1323,7 +1323,7 @@ export class Builds {
   }
 
   /** A notification to each member when the build starts failing for them, and when it
-   * recovers, in the workspace's language: no project name in it; its count is the errors they
+   * recovers, in the workspace's language: told to those who see the project, its name with it; its count is the errors they
    * see, and a member who sees none of the failing files is told nothing, as `BuildStatus` counts
    * for them (#373, #415). Its button opens the clicker's own Problems view. */
   #notify(entry: Entry) {
@@ -1334,7 +1334,7 @@ export class Builds {
       : Promise.resolve((_: string, english: string) => english);
     const { project, problems, key } = entry;
     const error = entry.info.error;
-    const builder = entry.info.title;
+    const names = { project: project.name, builder: entry.info.title };
     translator
       .then((t) => {
         const told = this.#failed.get(key) ?? new Set<string>();
@@ -1345,18 +1345,18 @@ export class Builds {
             ? t(
                 "notify.found",
                 count === 1 ? NOTICES["notify.found.one"] : NOTICES["notify.found.other"],
-                { builder, count },
+                { ...names, count },
               )
             : count
               ? t(
                   "notify.failed",
                   count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
-                  { builder, count },
+                  { ...names, count },
                 )
-              : t("notify.failed", NOTICES["notify.failed"], { builder });
+              : t("notify.failed", NOTICES["notify.failed"], names);
         const okText = last
-          ? t("notify.none", NOTICES["notify.none"], { builder })
-          : t("notify.ok", NOTICES["notify.ok"], { builder });
+          ? t("notify.none", NOTICES["notify.none"], names)
+          : t("notify.ok", NOTICES["notify.ok"], names);
         const failing = new Set<string>();
         // a line for each project's builder: "failed", then in its place "works again"
         const subject = `${ID}/${key}`;

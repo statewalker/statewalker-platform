@@ -167,6 +167,17 @@ async function shownNotes(notes: Record<string, string>) {
 const show = (command: string, args: object) =>
   `\`\`\`view\n${JSON.stringify({ command, args })}\n\`\`\`\n`;
 
+test("a note too long for the editor says so, and is never an empty editor (platform#1086)", async () => {
+  const { app, run } = await markdownRuntime();
+  await run(WriteFile, { uri: NOTE, text: "A line.\n".repeat(130_000) });
+  await run(ShowWorkbench);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(OpenResource, { uri: NOTE });
+  await tab.until(() => tab.model(surfaceId)?.message);
+  expect(tab.model(surfaceId).message).toBe("This file is too long to open here");
+  expect(tab.model(surfaceId).text).toBeUndefined();
+});
+
 test("a note shows other files, its own calls, and a section", async () => {
   const { run, tab, surfaceId, tree } = await shownNotes({
     "a.md": `![](b.md#costs)\n\n![](data.csv)\n\n![](gone.md)\n\n${show(WriteFile.id, { uri: NOTE, text: "x" })}`,

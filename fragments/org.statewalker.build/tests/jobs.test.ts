@@ -94,6 +94,19 @@ test("a build the change stream starts is the runtime's own job: admins see it, 
   expect(await jobs(a, a.bob)).toEqual([]);
 }, 60_000);
 
+test("a build that the page starts by itself is the runtime's own job too: its member is told nothing", async () => {
+  const a = await site();
+  const { builds } = await a.ok<{ builds: BuildInfo[] }>(a.alice, Build, {
+    project: "site",
+    unasked: true,
+  });
+  expect(builds[0]).toMatchObject({ state: "ok" });
+  expect((await jobs(a)).map((j) => j.starter)).toEqual([""]);
+  // it asks for what the caller may do, as any other
+  const held = await a.run(a.carol, Build, { project: "site", unasked: true });
+  expect(held.status).not.toBe(200);
+}, 60_000);
+
 test("a build interrupted by a host restart resumes from its last completed task", async () => {
   const data = mkdtempSync(join(tmpdir(), "build-jobs-"));
   const a = await site(400, data);

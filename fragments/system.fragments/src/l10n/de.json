@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Fragmente",
+  "keywords.system.fragments/show": "funktion, installieren, erweiterung, plugin, zusatz",
   "offer.here": "{version} ist hier",
   "offer.none": "Nichts gefunden.",
   "offer.passed": "Übergangen: {passed}",
