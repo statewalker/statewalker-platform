@@ -687,10 +687,11 @@ export class Chain {
   /** Whether the storage of a place does not answer, for whatever reason. */
   async #isAway({ files, folder }: Place): Promise<boolean> {
     const answers = files.stats(folder || "/").then(
-      () => true,
-      () => false,
+      () => ({ here: true }),
+      () => ({ here: false }),
     );
-    return !(await Promise.race([answers, sleep(LIMITS.fileMs / 6).then(() => false)]));
+    const told = await upTo({}, () => answers, LIMITS.fileMs / 6);
+    return !told?.here;
   }
 
   #batch(entry: Entry): Promise<Round> {
@@ -845,7 +846,8 @@ export class Chain {
       const late = Date.now() >= entry.batchEnd || this.#over(entry);
       const enough = reads.full || !reads.left || changed.size > 0 || late;
       if (ready.length && enough) return ready.map(({ path }) => rows.get(path) as Row);
-      if (late || !reads.left || reads.awaySince !== undefined) return [];
+      const away = reads.awaySince !== undefined && !reads.asking;
+      if (late || !reads.left || away) return [];
       await reads.next(entry.batchEnd - Date.now());
     }
   }

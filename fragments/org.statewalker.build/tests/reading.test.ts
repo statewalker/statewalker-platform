@@ -44,12 +44,22 @@ test("while the storage does not answer no file fails; they are read when it is 
     away: async () => away,
   });
   reads.want(wanted("abcde"));
-  await until(() => reads.awaySince !== undefined);
+  await until(() => reads.awaySince !== undefined && !reads.asking);
+  const before = asked;
   await sleep(100);
+  // nobody asks any more (the host was closed, say): nor does it
+  expect(asked).toBe(before);
+  for (let n = 0; n < 50; n++) {
+    reads.want(wanted("abcde"));
+    await sleep(2);
+  }
   expect([..."abcde"].some(reads.ended)).toBe(false);
   // asked now and then, by one file
+  expect(asked).toBeGreaterThan(before);
   expect(asked).toBeLessThan(12);
   away = false;
+  await sleep(limits.awayMs);
+  reads.want(wanted("abcde"));
   await until(() => [..."abcde"].every(reads.ended));
   expect(reads.awaySince).toBeUndefined();
   expect(reads.take("a", "1")).toEqual({ read: "a", size: 1 });
