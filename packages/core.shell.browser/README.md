@@ -75,6 +75,13 @@ A bar of icons at the page's start has one for each view around the documents: a
 
 An application with `places` has them at the top of the bar, each with its name; under them stand the views of the one in front. The open files stay from one place to the next, and so does whatever stands in the centre and no place names. A view opens in the place that names its command, else in the one in front. This browser remembers, for each place, its views, their sizes and the sides folded away. The View menu has a submenu per place, and All Views says which place each view is in.
 
+When a person opens a file, the Outline (`ShowOutline` of `@statewalker/system.workbench`) comes to the front of its side, without taking the keyboard from the document or the explorer. It stays away:
+
+- once the person closed it or folded its side away, in this browser, until they show it again;
+- while they use another panel of that side, the preview for example;
+- where less than 480 px would be left to the document, in the assistant's page and on a phone or a tablet;
+- for a file that an agent or another person opened, and in a place that does not name `ShowOutline`.
+
 On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has, each with its name, the places of the application, or the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
 
 Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands; after those that hold the text typed come the files, chats and other things of that name, as `FindThings` of `@statewalker/system.workbench` answers. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:

@@ -19,7 +19,7 @@ export const officeHelp: HelpContribution = {
 - Other tools go to a page, zoom, and show or hide the thumbnails.
 - **DOCX Editor**, a second editor under **Open With…** in the explorer, also changes headers, footers, footnotes, fonts, colors and the page's size, and finds and replaces words. Long documents are faster to type in there. A document with tracked changes or comments can only be read in it.
 - **Comments** and **Tracked changes** show what is in the document.
-- View › Outline lists the headings; a click goes there.
+- The Outline, in the View menu, lists the headings and, under them, small pictures of the pages; a click goes there.
 - An assistant can change a document or make one from Markdown when you ask it. You see each change before it is made, and the document as it was is kept as a version. Its changes are not marked as tracked changes.
 - The **"…"** menu holds what else can be done with the file, such as its versions.
 
@@ -57,7 +57,7 @@ The grid only shows the file; it doesn't change it. An assistant can set cells a
       id: "slides",
       group: "documents",
       title: "PowerPoint presentations",
-      text: `A presentation opens with its slides one under another. The tools under the menu bar go to a slide, zoom, and show or hide the thumbnails. View › Outline lists the slides by title.
+      text: `A presentation opens with its slides one under another. The tools under the menu bar go to a slide, zoom, and show or hide the thumbnails. The Outline, in the View menu, lists the slides by title and, under them, small pictures of them.
 
 The viewer only shows the file; it doesn't change it. An assistant can replace words on slides and in notes when you ask it, or make a presentation from its answer: each heading begins a slide.`,
       keywords: ["pptx", "ppt", "odp", "slide", "slideshow", "thumbnails"],
