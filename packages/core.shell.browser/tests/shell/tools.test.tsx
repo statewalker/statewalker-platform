@@ -86,6 +86,120 @@ it("tools without room are in the toolbox's menu", async () => {
   ]);
 });
 
+const zoomTool = (set = vi.fn()) =>
+  tool("zoom", {
+    label: "Zoom",
+    menu: "view",
+    run: undefined,
+    value: {
+      type: "choice",
+      is: "50",
+      choices: [
+        { id: "50", label: "50%" },
+        { id: "fit", label: "Fit Width" },
+      ],
+      set,
+    },
+  });
+
+it("draws a tool's value: a choice, a number held between its bounds, a text", () => {
+  const tools = new Tools();
+  const [zoom, page] = [vi.fn(), vi.fn()];
+  const number = (is?: number) =>
+    tool("page", { label: "Page", value: { type: "number", is, min: 1, max: 12, set: page } });
+  const by = {};
+  tools.publish("doc", by, [
+    zoomTool(zoom),
+    number(3),
+    tool("saved", { label: "Changes", value: { type: "text", is: "Saved" } }),
+  ]);
+  render(<Toolbox panelId="doc" tools={tools} />);
+  const select = screen.getByRole("combobox", { name: "Zoom" });
+  expect((select as HTMLSelectElement).value).toBe("50");
+  fireEvent.change(select, { target: { value: "fit" } });
+  expect(zoom).toHaveBeenCalledWith("fit");
+  const field = screen.getByRole("textbox", { name: "Page" }) as HTMLInputElement;
+  expect([field.value, field.parentElement?.textContent]).toEqual(["3", "/ 12"]);
+  fireEvent.change(field, { target: { value: "99" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(page).toHaveBeenLastCalledWith(12);
+  fireEvent.change(field, { target: { value: "x" } });
+  fireEvent.blur(field);
+  expect(page).toHaveBeenCalledTimes(1);
+  expect(field.value).toBe("3");
+  expect(screen.getByRole("status").textContent).toBe("Saved");
+  act(() => tools.publish("doc", by, [number()]));
+  expect(screen.getByRole("textbox", { name: "Page" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("without room a choice goes to the menu as a submenu, a number never", async () => {
+  const tools = new Tools();
+  const set = vi.fn();
+  const box = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(66);
+  const button = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(28);
+  tools.publish("doc", {}, [
+    tool("a"),
+    { ...zoomTool(set), menu: "format" },
+    tool("page", {
+      label: "Page",
+      menu: "view",
+      value: { type: "number", is: 1, min: 1, max: 2, set },
+    }),
+    tool("in", { menu: "view" }),
+  ]);
+  render(<Toolbox panelId="doc" tools={tools} />);
+  box.mockRestore();
+  button.mockRestore();
+  screen.getByRole("textbox", { name: "Page" });
+  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More Tools" }));
+  expect((await screen.findAllByRole("menuitem")).map((e) => e.textContent)).toEqual([
+    "a",
+    "Zoom",
+    "in",
+  ]);
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Zoom" }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Fit Width" }));
+  expect(set).toHaveBeenCalledWith("fit");
+});
+
+it("the arrows beside a field leave the toolbox together", () => {
+  const tools = new Tools();
+  const box = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(130);
+  const button = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(28);
+  const view = { menu: "view", group: "pages" };
+  tools.publish("doc", {}, [
+    tool("strip", { menu: "view", group: "strip" }),
+    tool("previous", view),
+    tool("page", { ...view, value: { type: "number", is: 2, min: 1, max: 3, set: vi.fn() } }),
+    tool("next", view),
+    tool("save"),
+  ]);
+  render(<Toolbox panelId="doc" tools={tools} />);
+  box.mockRestore();
+  button.mockRestore();
+  // there is room for one arrow
+  expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+    "More Tools",
+    "strip",
+  ]);
+});
+
+it("a choice is a submenu of its menu, a number is in no menu", async () => {
+  const menus = [{ id: "view", title: "View", items: [] }];
+  const set = vi.fn();
+  const page = tool("page", {
+    menu: "view",
+    value: { type: "number", is: 1, min: 1, max: 2, set },
+  });
+  render(<MenuBar menus={menus} tools={[zoomTool(set), page]} run={vi.fn()} />);
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "View" }), { key: "Enter" });
+  expect(screen.queryByRole("menuitem", { name: "page" })).toBeNull();
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Zoom" }), { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Fit Width" }));
+  expect(set).toHaveBeenCalledWith("fit");
+});
+
 it("a panel follows the file worked in, whether or not its editor has tools", () => {
   const tools = new Tools();
   const File = () => <p>{useWorkedFile(tools) ?? "none"}</p>;

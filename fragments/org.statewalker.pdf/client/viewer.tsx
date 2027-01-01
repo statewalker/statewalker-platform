@@ -56,18 +56,14 @@ import {
   Frame,
   Loading,
   type OfficeFile,
-  PageControl,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   useAsked,
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { RotateCwIcon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
@@ -460,7 +456,6 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         icon: "rotate-cw",
         group: "zoom",
         menu: "view",
-        menuOnly: true,
         run: () => turn.current(),
       },
     ],
@@ -511,29 +506,9 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       t={frameText(t)}
       uri={file.uri}
       bar={
-        <>
-          <ThumbnailsToggle t={frameText(t)} on={strip} onChange={setStrip} />
-          <PageControl
-            t={frameText(t)}
-            label={t("viewer.page")}
-            page={page}
-            count={pdf.pageCount}
-            onGo={(n) => go({ page: n, y: 0 })}
-          />
-          <ZoomControl t={frameText(t)} {...zooming} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("viewer.rotate")}
-            title={t("viewer.rotate")}
-            onClick={() => turn.current()}
-          >
-            <RotateCwIcon />
-          </Button>
-          {finding ? (
-            <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
-          ) : null}
-        </>
+        finding ? (
+          <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
+        ) : null
       }
     >
       {strip ? (

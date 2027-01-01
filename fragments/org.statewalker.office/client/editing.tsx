@@ -23,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  NativeSelect,
   PointMenu,
   type PointMenuEntry,
 } from "@statewalker/core.ui.view-shadcn";
@@ -405,6 +404,9 @@ export function Asked({ editing, t }: { editing: Editing; t: Translate }) {
 
 // ---- the tools ---------------------------------------------------------------------------------
 
+/** Word writes its own styles' names in lower case ("heading 1"). */
+const titleOfStyle = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
 /** The document's tools, for the page's toolbox and menus; none while it is only read. */
 export function useEditingTools(
   editor: DocxEditorController,
@@ -425,6 +427,11 @@ export function useEditingTools(
     !!style?.strike,
   ];
   const align = editor.selectedParagraph?.style?.align ?? "left";
+  // the paragraph's style, by its name in the document; the engine makes the list anew as it draws
+  const styles = JSON.stringify(
+    editor.availableParagraphStyles.map((s) => ({ id: s.id, label: titleOfStyle(s.name ?? s.id) })),
+  );
+  const styled = editor.selectedParagraphStyleId ?? "";
   const { canUndo, canRedo, hasUnorderedList: bullets, hasOrderedList: numbers } = editor;
   return useMemo(() => {
     if (!editable) return [];
@@ -454,6 +461,7 @@ export function useEditingTools(
       tool("align", "format", id, `align-${id}`, (e) => e.setAlignment(id), {
         pressed: align === id,
       });
+    const choices = JSON.parse(styles) as { id: string; label: string }[];
     return [
       tool("save", "file", "save", "save", () => void save(), {
         key: "Ctrl+S",
@@ -464,6 +472,22 @@ export function useEditingTools(
         key: "Ctrl+Shift+Z",
         enabled: canRedo,
       }),
+      ...(choices.length
+        ? [
+            {
+              id: "style",
+              label: t("edit.style"),
+              group: "style",
+              menu: "format",
+              value: {
+                type: "choice",
+                is: styled,
+                choices,
+                set: (id) => live.current.setParagraphStyle(id || undefined),
+              },
+            } satisfies EditorTool,
+          ]
+        : []),
       text("bold", "bold", bold, (e) => e.toggleBold()),
       text("italic", "italic", italic, (e) => e.toggleItalic()),
       text("underline", "underline", underline, (e) => e.toggleUnderline()),
@@ -496,44 +520,19 @@ export function useEditingTools(
     bullets,
     numbers,
     align,
+    styles,
+    styled,
     t,
   ]);
 }
 
-/** Word writes its own styles' names in lower case ("heading 1"). */
-const titleOfStyle = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
-
-/** The paragraph's style, by its name in the document. */
-export function StyleControl({ editor, t }: { editor: DocxEditorController; t: Translate }) {
-  const styles = editor.availableParagraphStyles;
-  if (!styles.length) return null;
-  const current = editor.selectedParagraphStyleId ?? "";
-  return (
-    <NativeSelect
-      aria-label={t("edit.style")}
-      title={t("edit.style")}
-      className="h-7 w-36 py-0 text-sm"
-      value={current}
-      onChange={(e) => editor.setParagraphStyle(e.target.value || undefined)}
-    >
-      {styles.some((s) => s.id === current) ? null : <option value={current} />}
-      {styles.map((s) => (
-        <option key={s.id} value={s.id}>
-          {titleOfStyle(s.name ?? s.id)}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-}
-
 /** Whether the edits are saved, in a word. */
-export function Saved({ editing, t }: { editing: Editing; t: Translate }) {
-  if (!editing.editable) return null;
-  return (
-    <span role="status" className="text-xs text-muted-foreground">
-      {t(editing.saving ? "edit.saving" : editing.unsaved ? "edit.unsaved" : "edit.saved")}
-    </span>
-  );
+export function useSavedTool({ editable, saving, unsaved }: Editing, t: Translate) {
+  return useMemo<readonly EditorTool[]>(() => {
+    if (!editable) return [];
+    const is = t(saving ? "edit.saving" : unsaved ? "edit.unsaved" : "edit.saved");
+    return [{ id: "saved", label: is, group: "saved", menu: "view", value: { type: "text", is } }];
+  }, [editable, saving, unsaved, t]);
 }
 
 /** The address of a link on the selected text. */

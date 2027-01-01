@@ -430,7 +430,7 @@ export function SelectionBar({
             aria-pressed={!!tool.pressed}
             title={[labelOf(tool), tool.key].filter(Boolean).join(" · ")}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void tool.run()}
+            onClick={() => void tool.run?.()}
           >
             <Icon name={tool.icon ?? "file"} className="size-4" />
           </Button>

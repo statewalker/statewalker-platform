@@ -13,16 +13,13 @@ import {
   isZoom,
   Loading,
   type OfficeFile,
-  PageControl,
   THUMBNAIL,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   useAsked,
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
 
 /** The engine's layout, in the page's colours (its own stylesheet is for its own bar and strip). */
@@ -105,18 +102,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   useDocument(surfaceId, { tools, outline, goTo: count && drawn === file ? goTo : undefined });
   if (refused === file) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (
-    <Frame
-      surfaceId={surfaceId}
-      t={t}
-      uri={file.uri}
-      bar={
-        <>
-          <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
-          <PageControl t={t} label={t("viewer.slide")} page={slide} count={count} onGo={go} />
-          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
-        </>
-      }
-    >
+    <Frame surfaceId={surfaceId} t={t} uri={file.uri}>
       {strip && count ? (
         <Thumbnails
           label={t("viewer.thumbnails")}

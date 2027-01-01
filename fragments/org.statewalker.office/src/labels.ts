@@ -16,8 +16,6 @@ export const LABELS = {
   "viewer.fitPage": "Fit page",
   "viewer.page": "Page",
   "viewer.slide": "Slide",
-  "viewer.previous": "Previous",
-  "viewer.next": "Next",
   "viewer.previousPage": "Previous page",
   "viewer.nextPage": "Next page",
   "viewer.previousSlide": "Previous slide",
