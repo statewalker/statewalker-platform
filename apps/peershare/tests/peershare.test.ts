@@ -18,7 +18,7 @@ import {
   sharerView,
   ToggleService,
 } from "@statewalker/fragment.peershare/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -93,6 +93,13 @@ test("no command is an agent's tool", async () => {
   expect(tools.filter((t) => t.includes("peershare"))).toEqual([]);
 });
 
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
+
 test("the Sharer view gives the page the Services, the relay and the Invite page; its actions change them", async () => {
   const { h, run } = await peershareRuntime();
   await run(SetSetting, {
@@ -126,7 +133,10 @@ test("the Sharer view gives the page the Services, the relay and the Invite page
   expect(tab.model(surfaceId).status).toBe("");
   await tab.act(surfaceId, "toggle", { id: "app", enabled: false });
   await tab.until(() => tab.model(surfaceId).services[0].enabled === false);
-  await tab.act(surfaceId, "remove", { id: "app" });
+  await run(ShowWorkbench);
+  const removed = tab.act(surfaceId, "remove", { id: "app" });
+  await yes(tab, "Remove the service App?");
+  await removed;
   await tab.until(() => tab.model(surfaceId).services.length === 0);
   h.sleep();
 });

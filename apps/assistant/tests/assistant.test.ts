@@ -25,7 +25,7 @@ import {
   ShowTodos,
   TODOS_VIEW,
 } from "@statewalker/fragment.todos/api";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -65,6 +65,13 @@ test("agents list and add todos, never clear them (A1)", async () => {
   expect(tools).not.toContain("org_statewalker_todos__clear");
 });
 
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
+
 test("the Todos view adds the text typed and clears for the user (A1)", async () => {
   const { h, run } = await assistantRuntime();
   const tab = new Subscriber("tab", h.connect(RT));
@@ -77,7 +84,10 @@ test("the Todos view adds the text typed and clears for the user (A1)", async ()
   expect(tab.model(surfaceId).items).toEqual(["eggs"]);
   await run(AddTodo, { text: "jam" }); // an agent's: the view follows
   await tab.until(() => tab.model(surfaceId).items.length === 2);
-  await tab.act(surfaceId, "clear");
+  await run(ShowWorkbench);
+  const cleared = tab.act(surfaceId, "clear");
+  await yes(tab, "Clear all todos?");
+  await cleared;
   await tab.until(() => tab.model(surfaceId).items.length === 0);
   h.sleep();
 });

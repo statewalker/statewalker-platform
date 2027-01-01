@@ -440,11 +440,11 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   // deleting closes its view
   await run(ShowWorkbench);
   const kept = tab.act(list, "delete", { id });
-  await answer(tab, "test", "Delete “New chat”?", "cancel");
+  await answer(tab, "test", "Delete “hello”?", "cancel");
   await kept;
   expect((await run(ListSessions)).sessions).toHaveLength(1);
   const gone = tab.act(list, "delete", { id });
-  await answer(tab, "test", "Delete “New chat”?");
+  await answer(tab, "test", "Delete “hello”?");
   await gone;
   await tab.until(() => tab.model(list).sessions.length === 0);
   expect(await app.run("org.statewalker.chat/list")).toEqual({ sessions: [] });

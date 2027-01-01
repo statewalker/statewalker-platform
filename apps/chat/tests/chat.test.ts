@@ -17,7 +17,7 @@ import {
   sessionsView,
   sessionView,
 } from "@statewalker/fragment.chat/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -65,6 +65,13 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   expect(tools).toContain("system_files__read");
 });
 
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
+
 test("the sessions view lists the sessions; a session's view shows why a turn cannot run", async () => {
   const { h, run } = await chatRuntime();
   const tab = new Subscriber("tab", h.connect(RT));
@@ -83,7 +90,10 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
   expect(tab.model(surfaceId).events).toEqual([]);
   // deleting closes its view
-  await tab.act(list, "delete", { id });
+  await run(ShowWorkbench);
+  const gone = tab.act(list, "delete", { id });
+  await yes(tab, "Delete “hello”?");
+  await gone;
   await tab.until(() => tab.model(list).sessions.length === 0);
   expect(await h.api("runtime", RT, "run", "org.statewalker.chat/list", {})).toEqual({
     sessions: [],

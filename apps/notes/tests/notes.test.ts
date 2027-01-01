@@ -20,6 +20,7 @@ import {
   SetSetting,
   ShowWorkbench,
   STATUSBAR,
+  WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
@@ -58,6 +59,13 @@ test("notes are added, listed in the order added, removed, and kept across a sle
   expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
 });
 
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
+
 test("the notes view lists them as the settings say, and follows every change", async () => {
   const { h, run } = await notesRuntime();
   await run(AddNote, { text: "pears" });
@@ -87,7 +95,10 @@ test("the notes view lists them as the settings say, and follows every change", 
   expect(shown()).toEqual(["apples", "cherries", "pears"]);
   // removed from the view itself
   const cherries = tab.model(surfaceId).notes.find((n: Json) => n.text === "cherries");
-  expect(await tab.act(surfaceId, "remove", { id: cherries.id })).toEqual({ ok: true });
+  await run(ShowWorkbench);
+  const removed = tab.act(surfaceId, "remove", { id: cherries.id });
+  await yes(tab, "Remove the note “cherries”?");
+  expect(await removed).toEqual({ ok: true });
   await tab.until(() => shown().length === 2);
   h.sleep();
 });
