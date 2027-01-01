@@ -20,6 +20,7 @@ import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadc
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   type ComponentProps as PropsOf,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -150,11 +151,14 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
   /** How many presentations the engine has loaded, the edits made in this one, and whether the
    * engine can write it. */
   const [loaded, setLoaded] = useState({ documents: 0, edits: 0, damaged: false });
+  /** The edits at this moment: a save writes these, though more are typed before they are drawn. */
+  const edits = useRef(0);
   const [view, setView] = useState<HTMLElement | null>(null);
   const editing = useSaving(
     {
       id: "pptx-editor",
       model: loaded.edits,
+      now: () => edits.current,
       canUndo: loaded.edits > 0,
       viewOnlyReason: loaded.damaged,
       async edited() {
@@ -186,7 +190,11 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
       popups={POPUPS}
       onReady={setEditor}
     >
-      <Changes onChange={setLoaded} onLoaded={() => given.current && onImported(given.current)} />
+      <Changes
+        edits={edits}
+        onChange={setLoaded}
+        onLoaded={() => given.current && onImported(given.current)}
+      />
       <Presentation
         surfaceId={surfaceId}
         file={file}
@@ -204,13 +212,19 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
 
 type Loaded = { documents: number; edits: number; damaged: boolean };
 /** Counts what the engine loads, and each edit. */
-function Changes(p: { onChange(next: (was: Loaded) => Loaded): void; onLoaded(): void }) {
+function Changes(p: {
+  edits: RefObject<number>;
+  onChange(next: (was: Loaded) => Loaded): void;
+  onLoaded(): void;
+}) {
   useEditorEvent("change", ({ status, readOnlyReason }, { source }) => {
     const damaged = !!readOnlyReason;
+    const edits = source ? 0 : p.edits.current + 1;
+    p.edits.current = edits;
     p.onChange((was) =>
       source
-        ? { documents: was.documents + (status === "ready" ? 1 : 0), edits: 0, damaged }
-        : { ...was, edits: was.edits + 1, damaged },
+        ? { documents: was.documents + (status === "ready" ? 1 : 0), edits, damaged }
+        : { ...was, edits, damaged },
     );
     if (source && status === "ready") p.onLoaded();
   });
