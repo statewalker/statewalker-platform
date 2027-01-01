@@ -87,15 +87,14 @@ test("the tree shows the mounts and reveals a file, selected, its folders open",
   expect(await run(Reveal, { uri: "resource://notes/docs/todo.txt" })).toEqual({ ok: true });
   // its row comes selected, its folders open
   const todo = () =>
-    tab
-      .model(surfaceId)
-      .rows?.find((r: Json) => r.uri === "resource://notes/docs/todo.txt" && r.selected);
+    tab.model(surfaceId).selected === "resource://notes/docs/todo.txt" &&
+    tab.model(surfaceId).rows?.find((r: Json) => r.uri === tab.model(surfaceId).selected);
   await tab.until(() => todo());
   expect(todo()).toMatchObject({ kind: "file", depth: 2 });
   expect(names(tab.model(surfaceId).rows)).toEqual(
     expect.arrayContaining(["notes", "docs", "plan.md", "todo.txt"]),
   );
-  expect(tab.model(surfaceId).rows.filter((r: Json) => r.selected)).toHaveLength(1);
+  expect(tab.model(surfaceId).selection).toEqual(["resource://notes/docs/todo.txt"]);
 }, 60_000);
 
 test("a file's properties, and a file panel on a folder", async () => {

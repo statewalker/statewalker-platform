@@ -57,6 +57,19 @@ const forget = (data: Record<string, unknown>, id: unknown): boolean => {
   return unsentOf(data).length < all.length;
 };
 
+/** What answers in this application while no model does; nothing where nothing would. */
+async function withoutModel(ctx: Ctx): Promise<string | undefined> {
+  // (by their ids: the chat works in an application without them)
+  const has = (id: string) => !!ctx.workspace.registry.command(id);
+  if (!has("org.statewalker.search/show")) return undefined;
+  return has("org.statewalker.wiki/show")
+    ? ctx.t(
+        "session.withoutBoth",
+        "The search and the wiki answer without a model too, with the words of your files.",
+      )
+    : ctx.t("session.withoutSearch", "The search finds what is in your files without a model too.");
+}
+
 /** The texts of a list of changes to review. */
 const reviewLabels = async (ctx: Ctx) => ({
   review: await ctx.t("session.review", "Waiting for your review: {count}"),
@@ -417,8 +430,13 @@ export const views = () => [
         notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
       // why nobody would answer a message here, told before one is sent
+      const missing = await missingModel(ctx, String(object.params?.user ?? "")).catch(
+        () => undefined,
+      );
+      const meanwhile = missing && (await withoutModel(ctx));
       object.data.silent =
-        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
+        (missing && { ...missing, why: [missing.why, meanwhile].filter(Boolean).join(" ") }) ??
+        null;
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;

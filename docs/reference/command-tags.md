@@ -47,7 +47,7 @@ A fragment of ours takes its words from this list, kept in `scripts/command-word
 
 | Category | About | Subjects |
 | --- | --- | --- |
-| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
+| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`extractions`: tables filled from files by a model<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
 | **Notes** | what a person writes down | `notes`: notes<br>`todos`: todos |
 | **Assistant** | the assistant, and what it makes from documents | `assistant`: the assistant's session and its approvals<br>`chats`: chats<br>`collections`: collections of documents that a chat rests on<br>`commands`: the commands themselves, and skills<br>`models`: the model, its key and its usage<br>`reports`: reports<br>`servers`: outside servers that bring tools<br>`sites`: sites written from files<br>`wikis`: wikis, and answers from them |
 | **Development** | making programs | `build`: builders, builds and their problems<br>`code`: source code as its language sees it<br>`deploy`: deployments and their releases<br>`git`: git repositories<br>`preview`: the page of a project, running<br>`scripts`: scripts, their runs, data and rights<br>`tests`: tests of a project<br>`workers`: the Worker of a project |
@@ -142,6 +142,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `deploy.read` | `org.statewalker.deploy/list` |  |
 | `deploy.share` | `org.statewalker.deploy/deploy`<br>`org.statewalker.deploy/use-release` | `org.statewalker.deploy/visitors` (admin) |
 | `deploy.write` |  | `org.statewalker.deploy/export` (admin) |
+| `extractions.read` |  | `org.statewalker.extractions/status` |
+| `extractions.run` |  | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/run`<br>`org.statewalker.extractions/try` |
 | `files.manage` |  | `system.files/configure-default-editor` |
 | `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `system.files/baseline`<br>`system.files/download` |
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |

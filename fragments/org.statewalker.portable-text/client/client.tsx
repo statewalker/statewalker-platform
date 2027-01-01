@@ -32,8 +32,8 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ID, PAGE_SLOT, RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { BlockMenu, BlockMenus, dragging, type MenuAt, SelectionBar } from "./block-tools.js";
-import { focusCode, startUnder, typing, writeAtEnd } from "./blocks.js";
+import { BlockMenu, BlockMenus, dragging, type MenuAt, menuOf } from "./block-tools.js";
+import { focusCode, pathAtCursor, startUnder, typing, writeAtEnd } from "./blocks.js";
 import { CellsOfNote, type CellsState, type Tell } from "./cells/page.js";
 import { drawCells } from "./cells/preview.js";
 import {
@@ -338,6 +338,16 @@ function RichText({
         addEventListener("pointerup", () => (pressed.current = false), { once: true });
       }}
       onKeyDownCapture={(e) => {
+        // the tools of the block with the cursor, as in the page's other editors
+        if (e.altKey && e.key === "F10" && !reading && editor.current) {
+          const path = pathAtCursor(editor.current);
+          const { anchorNode: at } = document.getSelection() ?? {};
+          const element = at instanceof Element ? at : at?.parentElement;
+          if (!path || !element || !root.current?.contains(element)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          return setMenu(menuOf(editor.current, path, element));
+        }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
         if (!where || !keys.press?.(e.nativeEvent, where)) return;
@@ -391,7 +401,9 @@ function RichText({
                 <BehaviorPlugin behaviors={behaviors} />
                 <MarkdownShortcutsPlugin {...shortcuts} />
                 {reading ? null : <Suggestions links={links} root={root} />}
-                {menu && !reading ? <BlockMenu menu={menu} root={root} close={closeMenu} /> : null}
+                {menu && !reading ? (
+                  <BlockMenu menu={menu} tools={tools} root={root} close={closeMenu} />
+                ) : null}
                 {edited ? (
                   <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
                 ) : null}
@@ -416,7 +428,6 @@ function RichText({
                   onTools={setTools}
                 />
                 <BlockMenus.Provider value={setMenu}>
-                  {reading || menu || edited ? null : <SelectionBar tools={tools} root={root} />}
                   <div className="min-h-0 flex-1 overflow-auto">
                     <CellsOfNote ask={shown.ask} tell={tell} codes={codes} onState={setCells}>
                       <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">

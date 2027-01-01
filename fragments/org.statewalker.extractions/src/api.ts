@@ -1,9 +1,11 @@
-// What an extraction is asked for, and what it gives: the definition file (`*.extraction.json`), and
-// the rows with the words behind each value.
+// What an extraction is asked for, and what it gives: the definition file (`*.extraction.json`), the
+// rows with the words behind each value, and the commands that fill tables from the files it names.
 
-import type { ModelUse } from "@statewalker/system.agents/api";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { type ModelUse, NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.extractions";
+const { adapter, command } = declare(ID);
 
 /** How a definition's file is named. */
 export const SUFFIX = ".extraction.json";
@@ -55,6 +57,9 @@ export interface Definition {
   files: string[];
   /** Told to the model once, for all fields: the domain, the units, what to assume. */
   about?: string;
+  /** The owner's strong model confirms each "yes" of the fast one, and is asked where its answers
+   * fail the checks. Without it, the fast one reads alone. */
+  larger?: boolean;
   tables: Tables;
 }
 
@@ -102,3 +107,229 @@ export interface Extracted {
   /** What the requests read and wrote, by who was asked. */
   used: { reader: ModelUse; larger: ModelUse };
 }
+
+// ---- the commands ----------------------------------------------------------------------------------
+
+/** How a file of a definition stands:
+ * - `done`: read, all it says is there;
+ * - `partly`: read, but something is missing (`problem`);
+ * - `no text`: it holds none that can be read;
+ * - `failed`: the model gave no usable answer on it. The next run asks again;
+ * - `waiting`: not read yet. */
+export const STATES = ["done", "partly", "no text", "failed", "waiting"] as const;
+export type FileState = (typeof STATES)[number];
+
+const Uri = s.string({
+  description: "The definition's file (resource://…/<name>.extraction.json)",
+});
+const NotFound = s.object({ definition: s.string() }, { description: "There is no {definition}" });
+const NotOne = s.object(
+  { definition: s.string(), problems: s.array(s.object({ at: s.string(), message: s.string() })) },
+  { description: "{definition} can't be used: its problems say where and why" },
+);
+const Nothing = s.object(
+  { leftOut: s.integer() },
+  {
+    description:
+      "Its `files` choose no file with text that the readers of its results may read ({leftOut} left out)",
+  },
+);
+const Busy = s.object({ job: s.string() }, { description: "Its tables are being filled already" });
+const InTheWay = s.object(
+  { file: s.string() },
+  { description: "{file} is in the place of a table, and was not made from a definition" },
+);
+
+const OutOfReach = s.object(
+  { projects: s.string() },
+  { description: "{projects} can't be read now, and the tables need its files: try again later" },
+);
+
+const Cost = {
+  files: s.integer({ minimum: 0, description: "The files with text that the model has to read" }),
+  tokens: s.integer({ minimum: 0, description: "About how many tokens of text these are at most" }),
+};
+const Left = s.integer({
+  minimum: 0,
+  description: "Files left out, as some who may read the results may not read them",
+});
+
+/** Fills the tables of a definition: a job that reads the files the model has not read yet. */
+export const Run = command("run", {
+  title: "Fill Tables from Files",
+  description:
+    "Reads the files that an .extraction.json names with the owner's fast model and fills its tables, as a job: Parquet files in a folder beside it, with a database that names them. Nothing is asked twice for the same text and field.",
+  categories: ["Files"],
+  tags: ["extractions.run"],
+  keywords: ["extract", "extraction", "table", "fields", "structured data", "parquet"],
+  input: { definition: Uri },
+  output: s.object({
+    job: s.string(),
+    folder: s.string({ description: "Where the tables are" }),
+    ...Cost,
+    leftOut: Left,
+  }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-definition": NotOne,
+    nothing: Nothing,
+    busy: Busy,
+    "in-the-way": InTheWay,
+    "out-of-reach": OutOfReach,
+    "no-model": NoModel,
+  },
+});
+
+/** The same, once its person has seen what the model would read. */
+export const Ask = command("ask", {
+  title: "Fill Tables…",
+  description:
+    "Tells how much the model would read for a definition, and fills its tables on a yes.",
+  categories: ["Files"],
+  tags: ["extractions.run"],
+  input: { definition: Uri },
+  output: s.object({ job: s.optional(s.string()), cancelled: s.optional(s.literal(true)) }),
+  errors: { "out-of-reach": OutOfReach },
+});
+
+const ValueSchema = s.json<Value | Value[] | null>({
+  type: ["string", "number", "boolean", "array", "null"],
+});
+const ProblemSchema = s.object({
+  kind: s.enum(["wrong", "unconfirmed", "disagree", "required", "unread"]),
+  table: s.string(),
+  row: s.optional(s.integer()),
+  field: s.optional(s.string()),
+  message: s.string(),
+});
+
+/** The most files that are tried at once. */
+export const MAX_TRIED = 5;
+
+/** Reads a few files as a definition asks, and keeps nothing. */
+export const Try = command("try", {
+  title: "Try a Definition on a Few Files",
+  description: `Reads a few of the files that an .extraction.json names (the first 3 when none are given, ${MAX_TRIED} at most) and answers their rows with the words behind each value. It asks the model each time, and keeps nothing.`,
+  categories: ["Files"],
+  tags: ["extractions.run"],
+  keywords: ["extract", "extraction", "test", "sample"],
+  input: {
+    definition: Uri,
+    files: s.optional(
+      s.array(s.string(), { minItems: 1, maxItems: MAX_TRIED, description: "Their addresses" }),
+    ),
+  },
+  output: s.object({
+    files: s.array(
+      s.object({
+        uri: s.string(),
+        tables: s.record(s.array(s.record(ValueSchema)), { description: "The rows, by table" }),
+        evidence: s.array(
+          s.object({
+            table: s.string(),
+            row: s.integer(),
+            field: s.string(),
+            quote: s.string(),
+            by: s.enum(["reader", "larger"]),
+            confirmed: s.optional(s.literal(true)),
+          }),
+        ),
+        problems: s.array(ProblemSchema),
+      }),
+    ),
+    tokens: s.integer({ description: "What the model read and wrote for it" }),
+  }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-definition": NotOne,
+    nothing: Nothing,
+    "no-model": NoModel,
+  },
+});
+
+const FileSchema = s.object({
+  uri: s.string(),
+  state: s.enum(STATES),
+  problem: s.optional(s.string()),
+});
+
+/** The most files that `status` tells by name. */
+export const MAX_TOLD = 200;
+
+/** How the files of a definition stand, and what a run would read. */
+export const Status = command("status", {
+  title: "Tables from Files: Status",
+  description:
+    "Tells how the files of an .extraction.json stand, and how much the model would read if its tables were filled now. It asks no model.",
+  categories: ["Files"],
+  tags: ["extractions.read"],
+  access: "read",
+  input: { definition: Uri },
+  output: s.object({
+    folder: s.string({ description: "Where the tables are" }),
+    states: s.record(s.integer(), { description: "How many files are in each state" }),
+    ...Cost,
+    job: s.optional(s.string({ description: "The job that fills them now" })),
+    incomplete: s.array(FileSchema, { description: "The files that are not done" }),
+    leftOut: s.array(s.string(), {
+      description: "Files left out, as some who may read the results may not read them",
+    }),
+    more: s.optional(
+      s.boolean({ description: "A project has more files than are looked at: some are not seen" }),
+    ),
+    unreachable: s.optional(
+      s.array(s.string(), {
+        description:
+          "Projects that may hold some of the files and can't be read now: no run starts",
+      }),
+    ),
+  }),
+  errors: { "not-found": NotFound, "not-a-definition": NotOne },
+});
+export type Standing = Infer<typeof Status.output>;
+
+// ---- what is kept ----------------------------------------------------------------------------------
+
+/** What was answered on one text for one unit: a field of a table of one row, or a table with `each`. */
+export interface Kept {
+  rows: Row[];
+  evidence: Placed[];
+  problems: ExtractionProblem[];
+  /** When (ms), by which models, and its share of what they read and wrote. */
+  at: number;
+  model: string;
+  tokens: number;
+  /** The model gave no usable answer on the text, or on a part of it: the next run asks again. */
+  failed?: true;
+}
+/** The words behind a value, with their section in the file. */
+export interface Placed extends Evidence {
+  section?: string;
+  page?: number;
+}
+
+/** The answers by the fingerprint of a text and of a unit. Internal to the fragment. */
+export interface StoreApi {
+  /** Of each text, the units (their places in `units`) with no answer. */
+  missing(texts: string[], units: string[]): Promise<number[][]>;
+  get(texts: string[], units: string[]): Promise<(Kept | null)[][]>;
+  put(text: string, kept: [unit: string, value: Kept][]): Promise<null>;
+  /** The fingerprint of the words alone behind each stored text, as known. The chain's own
+   * fingerprint of a file with no heading holds its name too. */
+  words(stored: string[]): Promise<(string | null)[]>;
+  keepWords(known: [stored: string, words: string][]): Promise<null>;
+  /** A definition uses these; what it used before, and nobody else does, is dropped at `ended`. */
+  use(definition: string, texts: string[], units: string[]): Promise<null>;
+  /** The definitions that are in use. */
+  used(): Promise<string[]>;
+  /** Drops these definitions, and then every answer that none uses. */
+  drop(definitions: string[]): Promise<null>;
+  /** Forgets what failed on these texts: they are asked again. */
+  forgetFailed(texts: string[], units: string[]): Promise<null>;
+  /** Starts the job of its caller. */
+  start(title: string, params: RunParams): Promise<string>;
+}
+export const Store = adapter<StoreApi>("store");
+
+/** What the job is given. */
+export type RunParams = { definition: string };

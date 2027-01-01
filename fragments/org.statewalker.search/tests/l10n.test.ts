@@ -35,6 +35,7 @@ const KEYS = [
     "settingsGroups.search.title",
     "settings.meaning.title",
     "settings.meaning.description",
+    "settings.meaning.lacks",
     "help.search.title",
     "help.search.text",
     "help.search.keywords",

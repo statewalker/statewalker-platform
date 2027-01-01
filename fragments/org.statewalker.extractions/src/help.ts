@@ -1,0 +1,23 @@
+// What the help says of the tables made from files. English here; the other languages are the
+// sidecar's.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+
+export const extractionsHelp: HelpContribution = {
+  topics: [
+    {
+      id: "extractions",
+      group: "files",
+      title: "Tables from files",
+      text: `A file whose name ends with .extraction.json names some files and describes what to find in them: tables, and their fields with a type and a description. Right-click it and choose Fill Tables…: you are told first how many files the model has to read, and about how much text that is.
+
+The tables appear in a folder beside it, as Parquet files with a database that names them, so a query, a query page or a notebook can use them by name. Each row says which file it comes from, _evidence holds the exact words behind each value, and _files says how each file stands.
+
+The fast model reads each text once. Fill the tables again after a change: only files with another text are read, and only for the fields that were added or reworded. With "larger": true the strong model also confirms each yes and helps where an answer fails the checks.
+
+A value the file does not say stays empty. A right quote can still come with a wrong value, so look at a few rows before you rely on them.`,
+      keywords: ["extract", "extraction", "table", "fields", "parquet", "structured data"],
+      order: 78,
+    },
+  ],
+};

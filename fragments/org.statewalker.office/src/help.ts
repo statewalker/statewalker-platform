@@ -17,6 +17,7 @@ export const officeHelp: HelpContribution = {
 - If the file changed elsewhere meanwhile, you choose between your version and theirs. If a save could not keep something in the document, it names it and asks first.
 - A document closed with unsaved changes has them again when you reopen it in the same browser, also after a reload, for 30 days. Signing out of the browser deletes them.
 - Other tools go to a page, zoom, and show or hide the thumbnails.
+- **DOCX Editor**, a second editor under **Open With…** in the explorer, also changes headers, footers, footnotes, fonts, colors and the page's size, and finds and replaces words. Long documents are faster to type in there. A document with tracked changes or comments can only be read in it.
 - **Comments** and **Tracked changes** show what is in the document.
 - View › Outline lists the headings; a click goes there.
 - An assistant can change a document or make one from Markdown when you ask it. You see each change before it is made, and the document as it was is kept as a version. Its changes are not marked as tracked changes.
@@ -36,7 +37,7 @@ OpenDocument texts (.odt) and old Word files (.doc) can be read but not changed 
         "save",
         "assistant",
       ],
-      views: [`${ID}/document-viewer`],
+      views: [`${ID}/document-viewer`, `${ID}/docx-editor`],
       related: ["sheets", "slides"],
     },
     {
@@ -58,9 +59,18 @@ The grid only shows the file; it doesn't change it. An assistant can set cells a
       title: "PowerPoint presentations",
       text: `A presentation opens with its slides one under another. The tools under the menu bar go to a slide, zoom, and show or hide the thumbnails. View › Outline lists the slides by title.
 
-The viewer only shows the file; it doesn't change it. An assistant can replace words on slides and in notes when you ask it, or make a presentation from its answer: each heading begins a slide.`,
-      keywords: ["pptx", "ppt", "odp", "slide", "slideshow", "thumbnails"],
-      views: [`${ID}/slides-viewer`],
+**PPTX Editor**, under **Open With…** in the explorer, changes a .pptx file if you may write it:
+
+- The tools and the Edit, Insert and Format menus add, move, hide and delete slides, and add text boxes, shapes, lines, pictures and tables. Right-click a slide at the side, or a thing on the slide, for more.
+- The tools of a selected shape stand beside it. Those of a text open from the handle before it.
+- The **Format** menu also sets how a slide comes in and how a shape on it is animated.
+- Type the speaker notes under the slide. **Present** shows the slides on the whole screen; Escape ends it. It doesn't play transitions and animations; PowerPoint does.
+- **Save** (Ctrl+S) writes your changes, and unsaved ones are kept as in Word documents.
+- Charts and some other objects show as a box there and stay in the file as they are.
+
+The Presentation Viewer, which opens a file unasked, only shows it. An assistant can replace words on slides and in notes when you ask it, or make a presentation from its answer: each heading begins a slide.`,
+      keywords: ["pptx", "ppt", "odp", "slide", "slideshow", "thumbnails", "edit", "notes"],
+      views: [`${ID}/slides-viewer`, `${ID}/pptx-editor`],
       related: ["documents"],
     },
   ],

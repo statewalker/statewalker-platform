@@ -61,8 +61,12 @@ const fact = (quote: string): Fact => ({
   section: "",
   place: {},
 });
-const body = (draft: Draft, failed: number[] = draft.failed) =>
-  bodyOf("T", draft, new Set(failed), () => "", { answers: "Answers", sources: "Sources" });
+const body = (draft: Draft, failed: number[] = draft.failed.map((f) => f.unit)) =>
+  bodyOf("T", draft, new Set(failed), () => "", {
+    answers: "Answers",
+    sources: "Sources",
+    leftOut: "left out",
+  });
 
 test("a cell a spreadsheet would run is text; a number is not", () => {
   const facts = [fact('=1+1 -5 a, "b"')];
@@ -70,6 +74,23 @@ test("a cell a spreadsheet would run is text; a number is not", () => {
   expect(body(draftOf("table", { columns: ["A", "B", "C"], rows: [cells] }, facts), []).csv).toBe(
     'A,B,C\r\n\'=1+1,-5,"a, ""b"""\r\n',
   );
+});
+
+test("a cell's number may stand in its document's heading; a total names what it is made of", () => {
+  const facts = [
+    { ...fact("The price is 200 euros, the scaffolding 50."), heads: ["Offer of 3 May"] },
+  ];
+  const cells = [
+    { text: "Offer", facts: [1] },
+    { text: "3 May", facts: [1] },
+    { text: "250", facts: [1], computed: { op: "sum", of: ["200", "50"], result: "250" } },
+    { text: "260", facts: [1] },
+  ];
+  const draft = draftOf("table", { columns: ["Who", "Date", "All", "Tax"], rows: [cells] }, facts);
+  expect(draft.failed).toEqual([{ unit: 3, reason: "260 does not stand in its sources." }]);
+  const { body: page, csv } = body(draft);
+  expect(page).toContain("| Offer | 3 May | 250 | *left out* |");
+  expect(csv).toBe("Who,Date,All,Tax\r\nOffer,3 May,250,\r\n");
 });
 
 test("what is under a node left out stands in its place; no words end the diagram", () => {
@@ -108,7 +129,7 @@ test("a report says what it was made of on a line of its own, whatever its words
   const page = pageOf({
     made,
     draft: draftOf("text", { sections: [{ title: "", paragraphs }] }, facts),
-    failed: new Set(),
+    failed: new Map(),
     facts,
     addresses: new Map([["notes/a.md", "resource://other/a b.md"]]),
     at: { project: "resource://notes", folder: "reports" },

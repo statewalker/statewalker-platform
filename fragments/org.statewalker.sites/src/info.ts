@@ -191,7 +191,7 @@ export const fileActions = () =>
           };
           const check = {
             title: say(file === HEALTH ? "action.check.again" : "action.check"),
-            icon: "heart-pulse",
+            icon: "activity",
             group: "project" as const,
             command: CheckSite.id,
             args: { uri },

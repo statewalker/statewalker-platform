@@ -55,6 +55,8 @@ export interface SearchIndexApi {
     pattern: string,
     options: { limit: number; ignoreCase?: boolean; extensions?: string[] },
   ): Promise<{ lines: LineFound[]; partial: boolean }>;
+  /** Whether the application ships a model for search by meaning. */
+  hasModel(): Promise<boolean>;
   /** The indexes of `scopes`, counting only what the caller may read. */
   status(scopes: Scope[]): Promise<IndexStatus[]>;
   /** Takes the choice for a project that its manifest holds now: what it leaves out is dropped,
@@ -231,6 +233,7 @@ export const searchIndex = () =>
       }));
     };
     return {
+      hasModel: async () => !!(await f.asRuntime().server.model()),
       visible: (uris) => f.server.visible(uris),
       search: async (scopes, query, { text, size, ...options }) =>
         filled(

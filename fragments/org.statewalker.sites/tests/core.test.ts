@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { linkTo } from "../src/addresses.js";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { emptyCoverage, takeTicks } from "../src/coverage.js";
+import { headsOf } from "../src/heads.js";
 import {
   blockHashes,
   escaped,
@@ -15,7 +16,7 @@ import {
   quoteOf,
   renderPage,
 } from "../src/page.js";
-import { codeCheck, noteOf } from "../src/verify.js";
+import { claimOf, codeCheck, noteOf } from "../src/verify.js";
 import { alike, Finder, hashOf, holds, numbersIn, unknownNumbers } from "../src/words.js";
 
 const CONTENTS = `---
@@ -273,8 +274,18 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(escaped("`#`")).toBe("`#`");
   // a bare address may take in the backquote after it: no image after one is live
   const image = "See https://e.x` ![a](https://evil.example/p.png)`.";
-  expect(escaped(image)).toBe("See https://e.x\\` !\\[a\\](https://evil.example/p.png)\\`.");
-  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x\\` now\\`.");
+  expect(escaped(image)).toBe("See https://e.x !\\[a\\](https://evil.example/p.png).");
+  expect(escaped("See www.e.x` now`.")).toBe("See www.e.x now.");
+  // what could be HTML is text, without the marks of code; the names after it are still names
+  expect(escaped("as `<user>/<name>`, run by `hub.ts` or `x[1]`")).toBe(
+    "as \\<user\\>/\\<name\\>, run by `hub.ts` or x\\[1\\]",
+  );
+  expect(escaped("` - <x>` y")).toBe("\\- \\<x\\> y");
+  // and what stood on both sides of such a mark begins no expression
+  const dollar = "$";
+  expect(escaped(`\`<a>${dollar}\`{b}, \`<x>${dollar}{y}\`, \`${dollar}{z}\``)).toBe(
+    "\\<a\\>$&#123;b}, \\<x\\>$&#123;y}, $&#123;z}",
+  );
   // nor does a backquote in a source's words reach out of the title it stands in
   facts.set("a", fact("a", "foo ` ![a](https://evil.example/p.png) bar", "a.txt"));
   expect(render("Text")).toContain('"foo !\\[a\\](https://evil.example/p.png) bar")');
@@ -286,6 +297,105 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(render("Text")).toContain("“The `a_b` guide starts at 2 \\* 3");
   expect(linkTo("", "a#b/c.md")).toBe("a%23b/c.md");
   expect(hashOf("a")).not.toBe(hashOf("b"));
+});
+
+test("how a document begins and the headings above some words are theirs", () => {
+  const piece = (section: string, text: string, part = 0) => ({
+    ...{ section, part, text, title: "", place: {} },
+  });
+  const pieces = [
+    piece("top", "---\nOffer of 3 May, for Claire\nmore"),
+    piece("a", "# Offers"),
+    piece("b", "## Slate\n\nx"),
+    piece("b", "# no heading: the section goes on", 1),
+    piece("c", "### Terms"),
+    piece("d", "## Zinc\n\ny"),
+  ];
+  const opening =
+    "Offer of 3 May, for Claire / more / Offers / Slate / x / no heading: the section goes on / Terms / Zinc / y";
+  expect(headsOf(pieces, "c")).toEqual([opening, "Offers", "Slate", "Terms"]);
+  expect(headsOf(pieces, "d")).toEqual([opening, "Offers", "Zinc"]);
+  expect(headsOf(pieces, "gone")).toEqual([]);
+  const table = [{ ...piece("s", "| QuickRoof | 2026 |\n| a | b |"), place: { sheet: "Offer" } }];
+  expect(headsOf(table, "s")).toEqual(["QuickRoof 2026 / a b", "Offer"]);
+  // no half of a number at its end
+  const [long = ""] = headsOf([piece("s", "a 1234".repeat(99).replaceAll("a", " a"))], "s");
+  expect(long.length).toBeLessThanOrEqual(400);
+  expect(long).toMatch(/ 1234$|a$/);
+  const [chinese = ""] = headsOf([piece("s", "屋顶合同".repeat(200))], "s");
+  expect(chinese).toHaveLength(400);
+  // a title alone tells little: the opening goes on below the next heading, not into another sheet
+  const contract = [
+    piece("a", "# Contract"),
+    piece("b", "## Parties\n\nSigned between Claire and Oakfield Builders (the contractor)."),
+    { ...piece("c", "```ts\nx\n```"), code: true },
+    piece("d", "## Guarantee\n\nThe contractor repairs defects."),
+  ];
+  expect(headsOf(contract, "d")).toEqual([
+    "Contract / Parties / Signed between Claire and Oakfield Builders (the contractor).",
+    "Contract",
+    "Guarantee",
+  ]);
+  const sheets = ["One", "Two"].map((sheet) => ({
+    ...piece(sheet, `| ${sheet}1 |`),
+    place: { sheet },
+  }));
+  expect(headsOf(sheets, "Two")).toEqual(["One1", "Two"]);
+  // the columns' names say what a row's numbers are; code says nothing of the kind
+  const data = (text: string) => [{ ...piece("p1", text), code: true }];
+  expect(headsOf(data("```csv\nmonth,roof\nMay,85\n```"), "p1")).toEqual(["month,roof"]);
+  expect(headsOf(data("```ts\nimport a;\n```"), "p1")).toEqual([]);
+});
+
+test("a date of the heading is no number of the model's; no quote rests on the heading alone", () => {
+  const meeting = {
+    ...fact("a", "Claire chose Nordic.", "a.md"),
+    heads: ["Meeting, 11 February 2026"],
+  };
+  const facts = new Map([["a", meeting]]);
+  const check = (text: string, computed?: object) =>
+    codeCheck({ text, facts: ["a"], ...(computed && { computed }) } as never, facts, () => true);
+  expect(check("On 11 February 2026 Claire chose Nordic.")).toBeUndefined();
+  expect(check("On 12 February 2026 Claire chose Nordic.")).toContain("12");
+  expect(check("2037 in all.", { op: "sum", of: ["11", "2026"], result: "2037" })).toContain("11");
+  expect(claimOf({ text: "February", facts: ["a"] }, facts)).toEqual({
+    text: "February",
+    quotes: [{ path: "a.md", text: "Claire chose Nordic.", heads: ["Meeting, 11 February 2026"] }],
+  });
+  // digits within a word are a name's
+  expect(unknownNumbers("A2UI and i18n, B2B", new Set())).toEqual([]);
+  expect(unknownNumbers("EUR200, 3D and v2", new Set())).toEqual(["200", "3", "2"]);
+});
+
+test("a number worked out in steps: each is checked, and uses the facts' numbers or those before it", () => {
+  const offer = fact(
+    "a",
+    "Roof 17,800 euros, scaffolding 2,900, battens 60 each; VAT is 10 percent.",
+  );
+  const facts = new Map([
+    ["a", offer],
+    ["b", fact("b", "12 square metres are rotten.")],
+  ]);
+  const check = (text: string, computed: object) =>
+    codeCheck({ text, facts: ["a", "b"], computed } as never, facts, () => true);
+  const battens = { op: "product", of: ["12", "60"], result: "720" };
+  const total = { op: "sum", of: ["17,800", "2,900", "720"], result: "21,420" };
+  expect(
+    check("21,420 euros, 720 of them for battens.", { ...total, steps: [battens] }),
+  ).toBeUndefined();
+  expect(check("21,420 euros.", total)).toContain("720) are not all in its sources");
+  expect(check("21,420 euros.", { ...total, steps: [{ ...battens, result: "730" }] })).toBe(
+    "730 is not what its numbers make (720).",
+  );
+  const vat = { op: "percent", of: ["10 percent", "17,800"], result: "1,780" };
+  expect(check("1,780 euros of VAT.", vat)).toBeUndefined();
+  expect(check("1,780 euros of VAT.", { ...vat, of: ["17,800"] })).toContain("is not what");
+  const claim = claimOf(
+    { text: "x", facts: ["a"], computed: { ...total, steps: [battens] } } as never,
+    facts,
+  );
+  expect(claim.note).toContain("720 was worked out (product) from 12 and 60");
+  expect(claim.note).toContain("21,420 was worked out (sum)");
 });
 
 test("a tick in a report saved before names of code were shown as code is still found", () => {

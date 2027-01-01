@@ -204,3 +204,38 @@ test("a comparison that is refused says so", async () => {
   fireEvent.click(screen.getByText("Sent"));
   expect((await screen.findByRole("alert")).textContent).toBe("Not allowed");
 });
+
+test("the document as it is now is saved before it is compared", async () => {
+  const { props, run } = clientWith(model);
+  const page = { run: vi.fn().mockResolvedValue({}) };
+  start(page as never);
+  const order: string[] = [];
+  page.run.mockImplementation(async (id: string) => void order.push(id));
+  const free = unsavedEdits.hold(model.uri, async () => {
+    order.push("saved");
+    return true;
+  });
+  render(<DocVersionsPanel {...props} />);
+  fireEvent.click(screen.getByText("Sent"));
+  await waitFor(() => expect(order).toEqual(["saved", ShowBeside.id]));
+  // two versions need nothing of the document
+  menuOf("Sent")("Compare with the version before");
+  expect(order.slice(2)).toEqual([ShowBeside.id]);
+  expect(run).not.toHaveBeenCalled();
+  free();
+});
+
+test("edits a closed document was left with are told, and it is opened again for them", async () => {
+  const { props } = clientWith({ ...model, changed: false });
+  const page = { run: vi.fn().mockResolvedValue({}) };
+  start(page as never);
+  const back = unsavedEdits.leave(model.uri);
+  render(<DocVersionsPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toContain("it is closed");
+  expect(screen.getByRole("button", { name: "Open the Document" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Sent"));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("it is closed"));
+  expect(page.run).not.toHaveBeenCalled();
+  act(back);
+  expect(screen.getByRole("status").textContent).toBe("Nothing changed since the last version.");
+});

@@ -23,7 +23,7 @@ export function useEditorMenu(panelId: string): {
         ...(tool.icon ? { icon: tool.icon } : {}),
         ...(tool.key ? { hint: tool.key } : {}),
         disabled: tool.enabled === false,
-        onSelect: () => tool.run(),
+        onSelect: () => tool.run?.(),
       })),
     ...textEntries(text, t).map(({ group: _, ...entry }, i) => ({ ...entry, separator: i === 0 })),
   ];

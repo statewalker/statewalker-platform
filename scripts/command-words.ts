@@ -13,6 +13,7 @@ export const CATEGORIES: Record<string, { about: string; subjects: Record<string
     about: "files, and what is found and read in them",
     subjects: {
       charts: "charts made of tables",
+      extractions: "tables filled from files by a model",
       files: "files and folders",
       indexes: "the indexes that searches use",
       links: "links, mentions and tags between notes",

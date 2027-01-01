@@ -34,6 +34,8 @@ export async function moveCheck(browser: Browser) {
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const open = async (query: string) => {
       await page.goto(`${origin}/?${query}`);
+      // it may have gone on to another page by itself, whose script has not run yet
+      await page.waitForFunction(() => (window as Json).pm);
       return page.evaluate(() =>
         (window as Json).pm.booted.then(
           () => "",
