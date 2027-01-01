@@ -57,6 +57,7 @@ import {
   OpenViewStates,
   OUTLINE_VIEW_PREFIX,
   PLACE_VIEW,
+  PROPERTIES_VIEW_PREFIX,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -181,6 +182,8 @@ import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
+import { pagePalettes } from "./palettes.js";
+import { DocumentArea, HandStrip } from "./palettes-view.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, phonePlace } from "./phone.js";
@@ -538,17 +541,22 @@ function SurfacePanel({ api, params }: IDockviewPanelProps<{ surfaceId: string }
     <div dir={dir} className="flex h-full flex-col bg-background" onContextMenu={onContextMenu}>
       {menu}
       <Toolbox panelId={api.id} />
-      <div
-        ref={root}
-        // a file has nearly the whole of its tab
-        className={cn("min-h-0 flex-1 overflow-auto", isEditor(params.surfaceId) ? "p-2" : "p-4")}
-        data-panel={params.surfaceId}
-        data-panel-id={api.id}
-      >
-        {mirror ? (
-          <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} />
-        ) : null}
-      </div>
+      <DocumentArea panelId={api.id}>
+        <div
+          ref={root}
+          // a file has nearly the whole of its tab
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-auto",
+            isEditor(params.surfaceId) ? "p-2" : "p-4",
+          )}
+          data-panel={params.surfaceId}
+          data-panel-id={api.id}
+        >
+          {mirror ? (
+            <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} />
+          ) : null}
+        </div>
+      </DocumentArea>
     </div>
   );
 }
@@ -1916,6 +1924,10 @@ function Stack({
   }, [went]);
   // the view in an open drawer is the one in front: its tools are shown, then the file's again
   const over = drawer ? drawn : undefined;
+  // what tells of the file leaves it in sight, with its tools
+  const sheet =
+    !!over && (over.startsWith(OUTLINE_VIEW_PREFIX) || over.startsWith(PROPERTIES_VIEW_PREFIX));
+  const worked = sheet ? active : (over ?? active);
   useEffect(() => {
     const at = over ?? active;
     if (at) pageTools.inFront(at, false);
@@ -2068,6 +2080,7 @@ function Stack({
         {drawer && drawn ? (
           <Drawer
             side={drawer}
+            sheet={sheet}
             title={nameOf(drawn)}
             leave={drawn === home ? undefined : { label: closing(drawn), run: () => leave(drawn) }}
             closeLabel={t("tab.closeView", "Close")}
@@ -2093,8 +2106,10 @@ function Stack({
           </Drawer>
         ) : null}
       </main>
+      <HandStrip foot panelId={worked} />
       <Toolbox
-        panelId={over ?? active}
+        fixed
+        panelId={worked}
         className="flex-nowrap overflow-x-auto border-t border-b-0 [scrollbar-width:none]"
       />
       {assistant ? (
@@ -2492,6 +2507,7 @@ function Workspace({ client, registry }: AppProps) {
       // drawn anew: nothing of how it stood is kept as the dock goes
       flushSync(() => setDockKey(-1));
       layouts.forget(RUNTIME, mode, dir);
+      pagePalettes.reset();
       appPlaces.reset();
       setDockKey(Date.now());
       const [first] = appPlaces.commands();

@@ -58,7 +58,9 @@ export const outlineView = (user: string) => `${OUTLINE_VIEW_PREFIX}${encodeURIC
 export const PROPERTIES_TYPE = key("properties");
 /** A member's Properties panel, filled by the page as the Outline is: the values of what is
  * selected in the document they work in. */
-export const propertiesView = (user: string) => `properties-${encodeURIComponent(user)}`;
+export const PROPERTIES_VIEW_PREFIX = "properties-";
+export const propertiesView = (user: string) =>
+  `${PROPERTIES_VIEW_PREFIX}${encodeURIComponent(user)}`;
 
 export interface DialogInput {
   name: string;

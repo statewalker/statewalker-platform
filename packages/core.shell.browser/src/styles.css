@@ -1082,6 +1082,17 @@ header > [data-surface] {
   button {
     min-width: 44px;
   }
+  /* a checkbox stays a box; what is around it is hit too */
+  button[data-slot="checkbox"] {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  button[data-slot="checkbox"]::after {
+    position: absolute;
+    inset: -14px;
+    content: "";
+  }
   [data-slot="dropdown-menu-shortcut"],
   [data-slot="menubar-shortcut"] {
     display: none;

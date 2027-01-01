@@ -179,6 +179,15 @@ these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes 
 (`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
 own over a selection.
 
+A tool that stays in the hand (`inHand`: select, draw a rectangle) is not in the toolbox: such tools
+stand in a strip at the edge of the document, on a phone in a bar at its foot, one of them `pressed`.
+An editor draws no strip of its own.
+
+A person can pull a `group` of tools out of the toolbox or the strip, by dragging one of them or from
+the menu of its right button (`Shift+F10`): the group then floats over the document until it is put
+back. Where it floats is kept in the browser for each kind of document, and **Reset Layout** puts
+all back. An editor does nothing for it, but gives its tools a `group` that makes sense alone.
+
 Two panels beside the documents show more of the one worked in, for every editor:
 
 - **Outline**: the parts of the document, from `context.outline({ entries, active, go })`. An editor

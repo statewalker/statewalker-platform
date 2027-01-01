@@ -3,7 +3,7 @@
 // the words by itself.
 
 import { act, fireEvent, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { opened } from "./opened.js";
 
 const point = (block: { _key: string; children?: unknown }, offset: number) => ({
@@ -38,4 +38,28 @@ test("with nothing selected in the block, the mark is for all of it", async () =
   await openMenu(note.page, 1);
   await press("Italic");
   await note.becomes("one two\n\n_three_\n");
+});
+
+test("where there is no room for a handle, the block's tools are behind one among the others", async () => {
+  const listeners = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("coarse"),
+    ...listeners,
+  }));
+  try {
+    const note = await opened("one two\n\nthree\n");
+    const [, second] = note.value() as never as [unknown, { _key: string }];
+    const at = point(second, 2);
+    await note.send({ type: "select", at: { anchor: at, focus: at } });
+    vi.spyOn(document, "getSelection").mockReturnValue({
+      anchorNode: screen.getByText("three").firstChild,
+    } as unknown as Selection);
+    await act(async () => note.tool("of-paragraph")?.run?.());
+    expect(screen.getByRole("menu", { name: "Block" })).toBeTruthy();
+    await press("Italic");
+    await note.becomes("one two\n\n_three_\n");
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

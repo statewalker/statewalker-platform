@@ -53,6 +53,7 @@ Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says C
       text: `The tools of a document are in the row above it. Those that find no room are behind its **…** button, and all of them are in the menus.
 
 - In a text, a small handle stands in the margin beside the paragraph with the cursor. Click it, or press \`Alt+F10\`, for the tools of that paragraph. \`Escape\` closes them.
+- To have some tools beside your work, drag one of them out of the row, or choose **Float These Tools** in the menu of its right button (\`Shift+F10\`). Its whole group then floats over the document: move it by its handle, or with the arrow keys. Its **×**, or dropping it on the row, puts it back.
 - **Outline**, in the View menu, lists the headings or other parts of the document. Click one to go there. For a drawing it is called **Layers**, where a part can be hidden, locked or moved.
 - **Properties**, in the View menu, shows the values of what is selected, or of the document itself, and lets you change them.`,
       keywords: ["toolbar", "toolbox", "outline", "headings", "layers", "properties", "paragraph"],

@@ -193,6 +193,10 @@ export interface EditorTool {
   /** A value in place of a button. A choice is a submenu in its menu; a number and a text are in the
    * toolbox alone, which always has room for them. */
   value?: ToolValue;
+  /** A tool of the hand, as a drawing program's: what the pointer does on the canvas until another is
+   * taken (select, draw a rectangle). One at a time is `pressed`; `run` takes it. They stand in a
+   * strip at the canvas's edge, not in the toolbox; a `key` of one letter ("R") suits them. */
+  inHand?: boolean;
   /** It acts on the paragraph or the shape selected: it is also beside that (`SelectionPlace`). */
   atSelection?: boolean;
   /** What it does; nothing for a tool with a value, which has its `set`. */
