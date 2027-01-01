@@ -268,7 +268,7 @@ export default defineFragment({
           throw e;
         }
       },
-      { menu: [{ menu: "run", group: "build", order: 6, icon: "server" }] },
+      { menu: [{ menu: "run", group: "build", order: 6, icon: "rocket" }] },
     ),
     command(ListDeployments, async (ctx) => ({
       deployments: await list(ctx, seenBy(ctx, ctx.caller)),
@@ -370,7 +370,7 @@ export default defineFragment({
       return ctx.command(ShowPreview)({ project: mount.root });
     }),
     command(ShowDeployments, async (ctx) => ({ surfaceId: await openView(ctx) }), {
-      menu: [{ menu: "view", group: "development", order: 6, icon: "server" }],
+      menu: [{ menu: "view", group: "development", order: 6, icon: "rocket" }],
     }),
     adapter<DeploymentsApi>(Deployments, (f) => ({
       list: ({ caller } = {}) => list(f, seenBy(f, caller)),

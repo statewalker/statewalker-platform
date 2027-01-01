@@ -35,6 +35,7 @@ the reference table at the end of each is the quickest way back in.
 | [Testing and demos](09-testing-and-demos.md) | test a fragment through its commands and run it on every host |
 | [For AI agents](10-for-agents.md) | hand the work to an agent: the rules, the file templates and a checklist |
 | [Look and brand](11-look-and-brand.md) | give an application a customer's brand, a style and a page layout, and write views that follow them |
+| [One application](12-one-application.md) | write a fragment that behaves as its neighbours do: the seven rules and their checks |
 
 In a hurry? [Build a fragment](../../site/content/build-a-fragment.md) goes from an empty folder to
 a running fragment. [Loading fragments at run time](../reference/run-time-loading.md) and the other

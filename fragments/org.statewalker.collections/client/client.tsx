@@ -28,6 +28,7 @@ import {
   ListDocuments,
   MakeCollection,
   OwnFolder,
+  RemoveCollection,
 } from "../src/api.js";
 
 type Labels = Record<string, string>;
@@ -183,6 +184,16 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
     reload();
     await openFile(made.uri);
   };
+  const [refused, setRefused] = useState("");
+  const remove = async (collection: string) => {
+    try {
+      await run?.(RemoveCollection.id, { collection });
+      setRefused("");
+      reload();
+    } catch (e) {
+      setRefused(messageOf(e));
+    }
+  };
   return (
     <ScrollArea className="h-full [&>div>div]:!block">
       <div className="flex flex-col gap-3 p-1">
@@ -208,23 +219,35 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
               {labels.new}
             </Button>
           ))}
-        <Alert>{failed}</Alert>
+        <Alert>{failed || refused}</Alert>
         {!answer && !failed && <p className="text-sm text-muted-foreground">{labels.loading}</p>}
         {answer && !answer.collections.length && !draft && (
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         <ul className="flex flex-col">
           {answer?.collections.map(({ uri, title, files }) => (
-            <li key={uri}>
+            <li key={uri} className="flex items-center gap-1">
               <button
                 type="button"
                 title={uri}
-                className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                className="flex min-w-0 flex-1 flex-col rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 onClick={(e) => void openFile(uri, { newTab: e.ctrlKey || e.metaKey })}
               >
                 <span className="truncate font-medium">{title}</span>
                 <span className="truncate text-muted-foreground text-xs">{files.join(", ")}</span>
               </button>
+              {model.reader !== true && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  title={labels.delete}
+                  aria-label={`${labels.delete}: ${title}`}
+                  onClick={() => void remove(uri)}
+                >
+                  <Icon name="trash-2" plain />
+                </Button>
+              )}
             </li>
           ))}
         </ul>

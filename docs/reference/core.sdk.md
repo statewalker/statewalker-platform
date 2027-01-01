@@ -226,6 +226,7 @@ Reached with `ctx.get(Token)`:
 | `branding` | `title`, `accent`, `logo`, `favicon`, `tokens: { light, dark }`, `fonts`, `runtimeBadge`, `greeting`, `personal` |
 | `frame` | How the page is arranged: `workbench` (the default: menus, an icon bar, views around the documents) or `assistant` (a column of names, a conversation in the middle, what it opens beside it) |
 | `layout` | The views the page opens, in order, each with its area. `column` lists a view in the assistant's column |
+| `places` | The places that group its views, each with its name, icon and views; the page shows one at a time. Without them all views stand together |
 | `messages` | Texts of the `system.*` fragments, reworded. Texts about the vault, consent, access, grants and permissions are protected: they can be translated, not reworded |
 | `hosting` | `crossOriginIsolated`, for pages that need shared memory. `hostingHeaders` gives the headers a host sends |
 

@@ -150,7 +150,7 @@ test("notes puts New Note in the status bar, the notes view in the activity bar 
   const { status, activity, context } = tab.model(bench).menus;
   expect(status).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ command: NewNote.id, title: "New Note", align: "start" }),
+      expect.objectContaining({ command: NewNote.id, title: "New Note…", align: "start" }),
     ]),
   );
   expect(activity).toEqual([
@@ -161,7 +161,7 @@ test("notes puts New Note in the status bar, the notes view in the activity bar 
   // in the interface language
   await run(SetLanguage, { locale: "fr", scope: "workspace" });
   await tab.until(() =>
-    tab.model(bench).menus.status.some((i: Json) => i.title === "Nouvelle note"),
+    tab.model(bench).menus.status.some((i: Json) => i.title === "Nouvelle note…"),
   );
   h.sleep();
 });

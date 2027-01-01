@@ -18,6 +18,7 @@ import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { Workbench } from "@statewalker/system.workbench/api";
 import * as api from "../src/api.js";
 import { Building } from "../src/scripts.js";
 
@@ -30,6 +31,13 @@ export const KeptCommits = declare(TESTS).command("kept-commits", {
   access: "read",
   input: {},
   output: s.object({ commits: s.array(s.string()) }),
+});
+/** Makes `project` the one `user` works in, as a view of another fragment does; answers it. */
+export const WorkOn = declare(TESTS).command("work-on", {
+  title: "Work On",
+  access: "read",
+  input: { user: s.string(), project: s.optional(s.string()) },
+  output: s.object({ project: s.optional(s.string()) }),
 });
 /** The data that a script makes, as another fragment gets it. */
 export const ReadMade = declare(TESTS).command("read-made", {
@@ -61,6 +69,11 @@ export const Visit = declare(TESTS).command("visit", {
 const probe = defineFragment({
   id: TESTS,
   contributes: [
+    command(WorkOn, async (ctx, { user, project }) => {
+      const bench = ctx.workspace.require(Workbench);
+      if (project) bench.workOn(project, user);
+      return { project: bench.projectOf(user) };
+    }),
     command(ReadMade, async (ctx, { uri }) => {
       const its = await ctx.get(api.MadeData).read(ctx, uri);
       if (!its) return { none: true };

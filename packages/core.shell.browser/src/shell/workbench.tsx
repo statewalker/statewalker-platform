@@ -43,7 +43,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { moving, RUNTIME, runPageItem } from "../connection/index.js";
+import { moving, RUNTIME, rt, runPageItem } from "../connection/index.js";
+import { appPlaces, inLocale, menuOfPlaces } from "./app-places.js";
 import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
@@ -82,14 +83,23 @@ export interface MenuItem {
   submenu?: { title: string; icon?: string };
 }
 
-/** The groups of the submenus that offered items name, and the items in them. */
-function offeredMenus(items: readonly MenuItem[]) {
+/** How long a context menu waits for the items asked for before it opens without them (ms). */
+const OFFERS_WAIT = 200;
+
+/** The group of the offered items that name none, or one the menu does not have: at its end. */
+const OFFERED = "offered";
+
+/** The groups of the submenus that offered items name, and the items in them, each in the group of
+ * the menu it names. */
+function offeredMenus(items: readonly MenuItem[], known: readonly MenuGroupModel[] = []) {
   const groups = new Map<string, MenuGroupModel>();
-  const placed = items.map(({ submenu, ...item }) => {
+  const placed = items.map(({ submenu, ...offered }) => {
+    const at = known.some((g) => g.id === offered.group) ? (offered.group as string) : OFFERED;
+    const item = { ...offered, group: at };
     if (!submenu) return item;
     const { title, icon } = submenu;
     const group = groups.get(title) ?? {
-      id: `offered-${groups.size}`,
+      id: `${at}.offered-${groups.size}`,
       title,
       submenu: true,
       ...(icon ? { icon } : {}),
@@ -180,18 +190,46 @@ export const askOn = (client: ClientStub, surfaceId: string, name: string, conte
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */
 const TOGGLE_THEME = "system.workbench/toggle-theme";
-export function runCommand(client: ClientStub, surfaceId: string, context: Json): void {
+export function runCommand(client: ClientStub, surfaceId: string, context: Json): Promise<unknown> {
   const { view, level } = memberOf(client);
   // as the system's, the theme is known to this page alone
   const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
-  runOn(client, view && level === "read" ? view : surfaceId, "run", asked);
+  return askOn(client, view && level === "read" ? view : surfaceId, "run", asked);
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */
 export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
   void askOn(client, surfaceId, name, context);
 };
+
+/** How long a key waits for what was picked just before it (ms). */
+const PICK_WAIT = 2000;
+/** What was picked and the runtime has not taken yet. */
+const picks = new Set<Promise<unknown>>();
+
+/** `runOn` for an action that picks what commands act on (a click on a file, the cursor's keys): a
+ * key pressed right after it runs its command once the runtime knows of it, not on what was picked
+ * before. */
+export function pickOn(client: ClientStub, surfaceId: string, name: string, context: Json = {}) {
+  const asked = Promise.resolve(askOn(client, surfaceId, name, context));
+  const taken: Promise<void> = asked.then(
+    () => void picks.delete(taken),
+    () => void picks.delete(taken),
+  );
+  picks.add(taken);
+  return asked;
+}
+
+/** Runs `then` once what was picked is taken: at once when nothing waits. */
+function afterPicks(then: () => void): void {
+  if (!picks.size) {
+    then();
+    return;
+  }
+  const late = new Promise((r) => setTimeout(r, PICK_WAIT));
+  void Promise.race([Promise.all(picks), late]).then(then);
+}
 
 /** The workbench object's menus, without what the page's member may not run. */
 export function useMenus(client: ClientStub, menus: Json): Json {
@@ -277,7 +315,9 @@ export const menuEntries = (
 
 /** A context menu of a view object's `/menu` items that apply to `kind`, in its `/menuGroups`: each runs the object's
  * `run` action with the item's command and the entry's URI. `more` gives items asked for when the
- * menu opens: they come after the others once it answers, and run with their own arguments. `own`
+ * menu opens, which run with their own arguments: the menu waits a moment for them and shows each
+ * in the group it names; those that come later stand after the others, so that nothing moves under
+ * the pointer. `own`
  * does an item in the page instead: whether it did. */
 export function useContextMenu(
   p: Pick<ComponentProps, "client" | "surfaceId">,
@@ -287,14 +327,26 @@ export function useContextMenu(
   const t = useT();
   const narrow = useNarrow();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
-  const [offered, setOffered] = useState<{ at: object; items: MenuItem[] }>();
+  /** The items `more` gave for the menu at `at`, and whether they were there when it opened. */
+  const [offered, setOffered] = useState<{ at: object; items: MenuItem[]; intime: boolean }>();
+  /** The menu last asked for: an answer for an earlier one opens nothing. */
+  const asked = useRef<object | null>(null);
   /** What had the keys before the menu. */
   const before = useRef<HTMLElement | null>(null);
   const model = p.client.model(p.surfaceId) as Json;
   const level = useLevel(p.client);
   const menu = allowed((model?.menu ?? []) as MenuItem[], level);
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
-  const late = offeredMenus(offered?.items ?? []);
+  const groups: MenuGroupModel[] = model?.menuGroups ?? [];
+  const given = offered && offered.at === open ? offered : undefined;
+  const others = offeredMenus(given?.items ?? [], given?.intime ? groups : []);
+  const unfold = (all: MenuGroupModel[]) => (narrow ? unfolded(all) : all);
+  const theirs = new Set<MenuItem>(others.items);
+  const select = (item: MenuItem) => {
+    if (theirs.has(item)) return act(item, {});
+    const uri = open?.uri ?? "";
+    own?.(item, uri) || runPageItem(item, uri) || act(item, { uri });
+  };
   const act = (item: MenuItem, { uri }: { uri?: string }) => {
     const args = item.args ?? {};
     // their own view has no selection to follow: the entry is an argument there
@@ -312,16 +364,12 @@ export function useContextMenu(
       at={open}
       items={[
         ...menuEntries(
-          shown,
-          narrow ? unfolded(model?.menuGroups) : model?.menuGroups,
-          (item) =>
-            own?.(item, open.uri) || runPageItem(item, open.uri) || act(item, { uri: open.uri }),
+          given?.intime ? [...shown, ...others.items] : shown,
+          unfold(given?.intime ? [...groups, ...others.groups] : groups),
+          select,
         ),
-        // at the end, as they come late: nothing moves under the pointer
-        ...(offered?.at === open
-          ? menuEntries(late.items, narrow ? unfolded(late.groups) : late.groups, (item) =>
-              act(item, {}),
-            )
+        ...(given && !given.intime
+          ? menuEntries(others.items, unfold(others.groups), select)
           : []
         ).map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
       ]}
@@ -345,11 +393,26 @@ export function useContextMenu(
       e.preventDefault();
       before.current = document.activeElement as HTMLElement | null;
       const at = { x: e.clientX, y: e.clientY, uri, kind };
-      setOpen(at);
-      more?.(uri, kind).then(
-        (items) => setOffered({ at, items }),
-        () => {}, // the menu stays as it is
-      );
+      asked.current = at;
+      if (!more) return setOpen(at);
+      let opened = false;
+      const appear = () => {
+        if (opened || asked.current !== at) return;
+        opened = true;
+        setOpen(at);
+      };
+      const timer = setTimeout(appear, OFFERS_WAIT);
+      more(uri, kind)
+        .then(
+          (items) => {
+            if (asked.current === at) setOffered({ at, items, intime: !opened });
+          },
+          () => {}, // the menu without them
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          appear();
+        });
     },
   };
 }
@@ -821,6 +884,27 @@ export function StatusBar({
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
 const COMMANDS_KEY = "Ctrl+P";
 
+/** What the fragments find by the text typed (files, chats, todos), as items of the picker. */
+async function thingsFound(query: string): Promise<PickerItem[]> {
+  const { found } = (await rt("run", "system.workbench/find-things", { query })) as {
+    found: {
+      title: string;
+      kind: string;
+      icon?: string;
+      detail?: string;
+      command: string;
+      args?: Record<string, unknown>;
+    }[];
+  };
+  return found.map(({ title, kind, icon, detail, command, args }, i) => ({
+    id: `found:${i}:${command}`,
+    label: title,
+    detail: [kind, detail].filter(Boolean).join(" · "),
+    ...(icon && { icon }),
+    choose: { command, ...(args && { args }) },
+  }));
+}
+
 /** Every item of the menu bar, to find by its name: what the document worked in can do now, the
  * runtime's and the page's; then the runtime's commands that only this list has (`others`). */
 function commandPicker(
@@ -871,21 +955,30 @@ function commandPicker(
   ]);
   return {
     title: ["picker.commands", "Commands"] as const,
-    placeholder: ["picker.findCommand", "Find a command"] as const,
+    placeholder: ["picker.findCommand", "Find a command, a file, a chat…"] as const,
     items: () => items,
+    more: thingsFound,
   };
 }
 
-/** The View menu's commands that open something, to find by name; beside each, its group. */
-function viewPicker(menu: Json, run: (item: MenuItem) => void) {
+/** The View menu's commands that open something, to find by name; beside each, its place in the
+ * application and in their order, else its group. */
+function viewPicker(menu: Json, run: (item: MenuItem) => void, locale: string) {
   const groups = (menu?.groups ?? []) as MenuGroupModel[];
   const rank = (item: MenuItem) => groups.findIndex((g) => g.id === item.group);
   // how the page looks is no view
   const views = ((menu?.items ?? []) as MenuItem[])
     .filter((item) => item.group !== "appearance")
     .sort((a, b) => rank(a) - rank(b));
+  const places = appPlaces.list();
+  const order = places.flatMap((p) => appPlaces.commands(p));
+  const at = (item: MenuItem) => order.indexOf(item.command) >>> 0;
+  views.sort((a, b) => at(a) - at(b));
   const items = views.map((item, i): PickerItem => {
-    const detail = groups.find((g) => g.id === item.group)?.title;
+    const named = places.filter((p) => appPlaces.commands(p).includes(item.command));
+    const detail = named.length
+      ? named.map((p) => inLocale(p.title, locale)).join(", ")
+      : groups.find((g) => g.id === item.group)?.title;
     return {
       id: `${item.command}:${i}`,
       label: item.title,
@@ -928,11 +1021,14 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const dialog = model.dialog;
   const t = useT();
   const narrow = useNarrow();
+  const { locale } = useContext(PageTexts);
   const given = useContext(PageItems);
   // a menu left with nothing goes, unless the page has something for it, or the document (Edit)
-  const bar: Json[] = menus.bar.filter(
-    (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
-  );
+  const bar: Json[] = menus.bar
+    .filter(
+      (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
+    )
+    .map((m: Json) => (m.id === "view" ? menuOfPlaces(m, appPlaces.list(), locale) : m));
   const page: Record<string, Placed[]> = {
     ...given,
     view: [
@@ -952,6 +1048,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         viewPicker(
           bar.find((m) => m.id === "view"),
           run,
+          locale,
         ),
       );
     commandList.open = () => page.view?.at(-1)?.onSelect();
@@ -1001,7 +1098,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       const item = (inDocument ? everywhere : keyed).find((i) => i.key && matches(i.key, e));
       if (!item) return;
       e.preventDefault();
-      run(item);
+      afterPicks(() => run(item));
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);

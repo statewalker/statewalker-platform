@@ -6,7 +6,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, FindThings, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AddTodo,
@@ -136,5 +136,21 @@ test("Clear Finished leaves what is still to do; Undo puts the finished back", a
   const { command, args } = notes()[0].actions[0];
   await tab.act(dialogsView("alice"), "run", { command, args });
   expect(await app.run(ListTodos)).toEqual({ items: ["milk"], done: ["bread"] });
+  app.sleep();
+});
+
+test("todos are found by their words, the finished too, each opening the list", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  for (const text of ["Buy milk", "Call Ada", "Return the milk bottle"])
+    await app.run(AddTodo, { text });
+  await app.run(FinishTodo, { text: "Buy milk" });
+  const todo = { kind: "Todo", icon: "list-todo", command: ShowTodos.id };
+  expect(await app.run(FindThings, { query: "MILK" })).toEqual({
+    found: [
+      { title: "Return the milk bottle", ...todo },
+      { title: "✓ Buy milk", ...todo },
+    ],
+  });
+  await expect(app.run(FindThings, { query: " " })).rejects.toThrow();
   app.sleep();
 });

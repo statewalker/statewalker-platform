@@ -28,11 +28,13 @@ import {
   Transcripts,
   UndoRun,
   WaitingCalls,
+  waitingFiles,
 } from "@statewalker/fragment.assistant/api";
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AskAbout,
   type ChatSession,
@@ -56,6 +58,7 @@ import {
   REVIEWS_TYPE,
   RenameSession,
   RestOn,
+  RestoreSession,
   ReviewChanges,
   reviewsView,
   SESSION_TYPE,
@@ -185,6 +188,18 @@ type OnOne =
 /** The caller's session `id`: fails `not-found` for none of theirs. */
 const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
   (await ctx.get(Chats).find(whose(ctx), id)) ?? fail(token, "not-found", { id });
+
+/** Whether something goes with a session that no Undo brings back: what its agent wanted to change
+ * and waits for a decision, or what the assistant remembers of its own one. */
+export async function goesForGood(ctx: Ctx, session: ChatSession): Promise<boolean> {
+  if (session.own) return true;
+  const { thread = "" } = inThread(session);
+  const [calls, files] = await Promise.all([
+    ctx.get(WaitingCalls).calls(whose(ctx), thread),
+    ctx.get(Drafts).entries(whose(ctx), thread),
+  ]);
+  return calls.length > 0 || waitingFiles(files).length > 0;
+}
 
 /** The first questions about a collection, by its file, last told to each member (an open view keeps
  * the parameters it was opened with). */
@@ -526,16 +541,31 @@ export const commands = () => [
   }),
   command(DeleteSession, async (ctx, { id }) => {
     const session = await theirs(ctx, DeleteSession, id);
-    await ctx.get(Chats).remove(whose(ctx), id);
-    // its harness session is forgotten (it stays in the harness, as the assistant's do)
-    if (ctx.workspace.registry.has(Agents.id))
+    const forGood = await goesForGood(ctx, session);
+    await ctx.get(Chats).remove(whose(ctx), id, forGood);
+    // its harness session waits for it, to go on with when it comes back; but the assistant's own,
+    // which the next chat there would go on with, is forgotten (it stays in the harness)
+    if (session.own && ctx.workspace.registry.has(Agents.id))
       await ctx.get(Agents).clear(whose(ctx), inThread(session).thread);
     // what its agent wanted to change goes with it
     await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
     await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
+    if (forGood) return { ok: true as const };
+    const title = session.title || (await ctx.t("session.untitled", "New chat"));
+    await offerUndo(
+      ctx,
+      await ctx.t("session.deleted", "Chat deleted: {title}", { title }),
+      RestoreSession,
+      { id },
+    );
     return { ok: true as const };
   }),
+  command(
+    RestoreSession,
+    async (ctx, { id }) =>
+      (await ctx.get(Chats).restore(whose(ctx), id)) ?? fail(RestoreSession, "not-found", { id }),
+  ),
   command(OpenSession, async (ctx, { id }) => {
     await theirs(ctx, OpenSession, id);
     return openSession(ctx, id);

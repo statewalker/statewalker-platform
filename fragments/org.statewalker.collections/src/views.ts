@@ -60,6 +60,7 @@ export const views = () => [
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
       object.data.labels = {
         ...(await formLabels(ctx)),
+        delete: await ctx.t("view.delete", "Delete"),
         new: await ctx.t("view.new", "New collection"),
         none: await ctx.t(
           "view.none",

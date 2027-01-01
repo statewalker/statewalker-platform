@@ -35,10 +35,16 @@ import { BELOW_FILE, OpenResource, ReadFile, WriteFile } from "@statewalker/syst
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  FindThings,
+  SetSetting,
+  ShowWorkbench,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AskAbout,
+  Chats,
   DeleteSession,
   DRAFT,
   FindFiles,
@@ -54,6 +60,7 @@ import {
   PointAt,
   RenameSession,
   RestOn,
+  RestoreSession,
   ReviewChanges,
   SendMessage,
   SessionHistory,
@@ -103,6 +110,12 @@ test("sessions are created, kept apart, and survive a sleep; where no agents run
   await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toMatchObject({ code: "empty" });
 });
 
+/** Keeps what was said in a session, as a turn does. */
+const Said = commandToken("test.said/keep", {
+  title: "Keep",
+  input: { id: s.string(), text: s.string() },
+  output: s.unknown(),
+});
 /** Says something to the assistant itself, as its simple view and its `Send` keep it. */
 const Say = commandToken("test.said/say", {
   title: "Say",
@@ -254,6 +267,62 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   expect(tools.filter((t) => t.startsWith("org_statewalker_chat"))).toEqual([]);
 });
 
+test("a deleted chat comes back by its notice's Undo, with what was said; to its member alone", async () => {
+  const { app, run } = await chatRuntime(
+    agents,
+    defineFragment({
+      id: "test.said",
+      contributes: [
+        command(Said, async (ctx, { id, text }) => {
+          const { user = "" } = ctx.runtime.principal();
+          await ctx
+            .get(Chats)
+            .append(user, `${id}`, [{ role: "user", text: `${text}`, at: 1 }], `${text}`, 1);
+          return {};
+        }),
+      ],
+    }),
+  );
+  await app.call("share", "bob", "editor");
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowWorkbench);
+  const { id } = await run(NewSession);
+  await run(Said, { id, text: "plan the trip" });
+  const kept = (await run(ListSessions)).sessions;
+  await run(DeleteSession, { id });
+  expect((await run(ListSessions)).sessions).toEqual([]);
+  const notice = () => tab.model(dialogsView("test"))?.notifications?.[0] as Json;
+  await tab.until(() => notice());
+  expect(notice().message).toBe("Chat deleted: plan the trip");
+  const [{ label, command: undo, args }] = notice().actions;
+  expect([label, undo]).toEqual(["Undo", RestoreSession.id]);
+  await expect(app.runAs("bob", RestoreSession, args)).rejects.toMatchObject({ code: "not-found" });
+  await tab.act(dialogsView("test"), "run", { command: undo, args });
+  await expect.poll(async () => (await run(ListSessions)).sessions).toEqual(kept);
+  expect((await run(SessionHistory, { id })).events).toMatchObject([{ text: "plan the trip" }]);
+  // once
+  await expect(run(RestoreSession, { id })).rejects.toMatchObject({ code: "not-found" });
+});
+
+test("the chats are found with everything else, each with what opens it; each member's own", async () => {
+  const { app, run } = await chatRuntime();
+  await app.call("share", "bob", "editor");
+  const { id } = await run(NewSession, { title: "Réunion Dupont" });
+  const found = [
+    {
+      title: "Réunion Dupont",
+      kind: "Chat",
+      icon: "messages-square",
+      command: OpenSession.id,
+      args: { id },
+    },
+  ];
+  expect(await run(FindThings, { query: "reunion" })).toEqual({ found });
+  expect(await app.runAs("bob", FindThings, { query: "reunion" })).toEqual({ found: [] });
+  const without = ["org.statewalker.chat/chats"];
+  expect(await run(FindThings, { query: "reunion", without })).toEqual({ found: [] });
+});
+
 test("the sessions view lists the sessions; a session's view shows why a turn cannot run", async () => {
   const { app, run } = await chatRuntime();
   const tab = new Subscriber("tab", await app.connect());
@@ -271,8 +340,7 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   // and it says so before anything is sent
   await tab.until(() => tab.model(surfaceId).silent?.why);
   expect(tab.model(surfaceId).silent).toEqual({
-    why: "No agent answers here: this server does not run them.",
-    settings: false,
+    why: "No model answers here: this server does not run agents.",
   });
   await tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
@@ -1145,8 +1213,26 @@ test("files of a draft are accepted in their session, which has their Undo; one 
     { role: "tool", text: "", changes: { by: "test.keeps", ...changes } },
   ]);
   await tab.until(() => !tab.model(surfaceId).waitingFiles.length);
-  // a deleted session's draft goes with it
+  // a deleted session's draft goes with it, for good: the list asks first, and no Undo is offered
   await run(Drafted, { thread });
-  await run(DeleteSession, { id });
+  const { surfaceId: list } = await run(ShowSessions);
+  await run(ShowWorkbench);
+  await tab.until(() => tab.model(list)?.sessions?.length);
+  const ids = async () => (await run(ListSessions)).sessions.map((s: Json) => s.id);
+  const answer = async (choice: string) => {
+    const deleting = tab.act(list, "delete", { id });
+    const dialog = () => tab.model(dialogsView("test"))?.dialog as Json;
+    await tab.until(() => dialog());
+    expect(dialog().title).toBe("Delete “New chat”?");
+    await tab.act(dialogsView("test"), "answer", { id: dialog().id, choice });
+    await deleting;
+    await tab.until(() => !dialog());
+  };
+  await answer("cancel");
+  expect(await ids()).toEqual([id]);
+  await answer("delete");
+  expect(await ids()).toEqual([]);
+  expect(tab.model(dialogsView("test"))?.notifications ?? []).toEqual([]);
+  await expect(run(RestoreSession, { id })).rejects.toMatchObject({ code: "not-found" });
   expect((await run({ id: "org.statewalker.assistant/waiting-calls" })).files).toEqual([]);
 });

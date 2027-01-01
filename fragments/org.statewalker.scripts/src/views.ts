@@ -6,6 +6,7 @@
 import {
   type Contribution,
   type Ctx,
+  changeWhen,
   type ProjectData,
   Views,
   viewType,
@@ -13,7 +14,7 @@ import {
 } from "@statewalker/core.sdk";
 import { Build, BuildStatus, NewProject } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
   ID,
   ListRuns,
@@ -56,6 +57,35 @@ interface Shown {
   project?: string;
   file?: string;
   run?: string;
+}
+
+/** Whose view it is. */
+export const memberOf = ({ params }: { params?: unknown }): string =>
+  String((params as { user?: string } | undefined)?.user ?? "");
+
+/** The member of a view turned to another project. */
+export const mineChosen = changeWhen(ProjectChosen, ({ user }, p) => user === (p.user ?? ""));
+
+/** The project a view's member works in, which their view follows; "" when none is known. */
+export const currentOf = (ctx: Ctx, user: string): string =>
+  ctx.workspace.require(Workbench).projectOf(user) ?? "";
+
+/** The project a view turns to for `input`: the one its member picked in it, which is from then on
+ * the one they work in, the one they turned to elsewhere (`follow`), or the one it shows. */
+export async function turned(
+  ctx: Ctx,
+  user: string,
+  { project, follow }: Record<string, unknown>,
+  shown: unknown,
+): Promise<string | undefined> {
+  const has = async (uri: string) => (await scriptProjects(ctx)).some((p) => p.uri === uri);
+  const picked = word(project);
+  if (picked && picked !== shown && (await has(picked)))
+    ctx.workspace.require(Workbench).workOn(picked, user);
+  if (picked || !follow) return picked ?? word(shown);
+  const current = currentOf(ctx, user);
+  // one without scripts: the view stays where it is
+  return current && (await has(current)) ? current : word(shown);
 }
 
 export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
@@ -121,7 +151,7 @@ export async function showScripts(
   const id = scriptsView(user);
   const surfaceId = await views.open({ id, type: SCRIPTS_TYPE, params: user ? { user } : {} });
   const shown = { project: project?.uri, file, run };
-  await views.update(id, { ...(await dataOf(ctx, shown)), error });
+  await views.update(id, { ...(await dataOf(ctx, shown)), error, seen: currentOf(ctx, user) });
   return surfaceId;
 }
 
@@ -152,7 +182,7 @@ export const views = (): Contribution[] => {
       const { data } = object;
       const given = (input ?? {}) as Record<string, unknown>;
       let shown: Shown = {
-        project: word(given.project) ?? word(data.project),
+        project: await turned(ctx, memberOf(object), given, data.project),
         file: word(given.file) ?? word(data.file),
         run: word(given.run) ?? word((data.run as { id?: string } | null)?.id),
       };
@@ -163,14 +193,15 @@ export const views = (): Contribution[] => {
       } catch (e) {
         error = String((e as Error)?.message ?? e);
       }
-      Object.assign(data, await dataOf(ctx, shown), { error });
+      const seen = currentOf(ctx, memberOf(object));
+      Object.assign(data, await dataOf(ctx, shown), { error, seen });
     };
   return [
     viewType({
       type: SCRIPTS_TYPE,
       title: "Scripts",
       icon: "square-terminal",
-      on: [ScriptsChanged],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",
@@ -189,16 +220,20 @@ export const views = (): Contribution[] => {
         "run",
         "error",
         "stale",
+        "current",
+        "seen",
       ],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
         object.data.stale = movesOf(ctx.workspace);
+        object.data.current = currentOf(ctx, memberOf(object));
       },
       components: () => [{ id: "root", component: SCRIPTS_PANEL }],
       actions: {
-        /** Reads the view again, on the project, the script or the run given. */
+        /** Reads the view again, on the project, the script or the run given, or (`follow`) the
+         * project worked in now. */
         show: acting(async (_, shown) => shown),
         run: acting(async (ctx, shown, { input }) => {
           const file = shown.file ?? "";

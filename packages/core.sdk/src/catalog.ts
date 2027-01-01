@@ -25,6 +25,38 @@ export interface LayoutView {
   place?: ViewPlace | readonly ViewPlace[];
 }
 
+/** A view of a place: the command that shows it; or several that belong together, by their commands,
+ * which open as tabs under one name. `place`: where they open (`LayoutView.place`), in place of where
+ * their types say. */
+export type PlaceView =
+  | string
+  | { command: string; place?: ViewPlace | readonly ViewPlace[] }
+  | {
+      /** One text, or one per language, as the place's. */
+      title: string | Record<string, string>;
+      icon: string;
+      tabs: readonly string[];
+      place?: ViewPlace | readonly ViewPlace[];
+    };
+
+/** The commands of a view of a place. */
+export const placeCommands = (view: PlaceView): readonly string[] =>
+  typeof view === "string" ? [view] : "tabs" in view ? view.tabs : [view.command];
+
+/** One of the places an application groups its views into: the page shows one at a time, its views
+ * around the documents, which stay open from one place to the next. */
+export interface ApplicationPlace {
+  /** Unique in the application (`notes`). */
+  id: string;
+  /** Its name in the bar: one text, or one per language (`{ en, fr }`). */
+  title: string | Record<string, string>;
+  /** One the page draws by name. */
+  icon: string;
+  /** Its views, in the order of the bar. The first opens when somebody enters the place and nothing of
+   * it is open. Several places may name one. */
+  views: readonly PlaceView[];
+}
+
 /**
  * An application's brand (statewalker-root ADR rtl-and-white-labelling, decision 5): the
  * application's own, never a fragment's. Its page applies it from `describe()`: the title in the
@@ -144,6 +176,9 @@ export interface Application {
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
    * fragment the runtime does not run (removed, or excluded by an overlay) is skipped. */
   layout?: LayoutView[];
+  /** Its places, the first in front at the start. A view that none names opens in the one in front,
+   * and every view is found under All Views. Without places, all views stand together. */
+  places?: readonly ApplicationPlace[];
   /** What every host serving its page must give it (statewalker/statewalker-root#859). */
   hosting?: Hosting;
 }
@@ -239,6 +274,9 @@ export const newCatalog = (
   const newest = new Map<string, Application>();
   for (const a of applications) {
     applicationBundles(a); // its messages reword only what they may
+    const places = (a.places ?? []).map((p) => p.id);
+    const twice = places.find((id, i) => places.indexOf(id) !== i);
+    if (twice) throw new Error(`Application "${a.id}": two places are called "${twice}"`);
     const current = newest.get(a.id);
     if (!current || compareVersions(a.version, current.version) > 0) newest.set(a.id, a);
   }

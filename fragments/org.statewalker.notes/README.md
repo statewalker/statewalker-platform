@@ -34,7 +34,7 @@ Quick notes, and the links between Markdown notes: a Notes view where people wri
 **Menu items and keys**
 
 - File: New Note… (`new-note`, key `Ctrl+Alt+N`); Today's Note (`daily-note`)
-- `system.workbench/statusbar`: New Note (`new-note`)
+- `system.workbench/statusbar`: New Note… (`new-note`)
 - View: Notes (`show`); Links (`show-links`); Tags (`show-tags`); Map of Links (`show-map`)
 - `system.workbench/activitybar`: Notes (`show`)
 

@@ -22,7 +22,7 @@ What each file, folder and collection of documents is about, in a few sentences 
 
 **Menu items and keys**
 
-- View: Summaries (`show`)
+- the settings dialog: Summaries (`show`)
 
 **Adapters and resource views**
 

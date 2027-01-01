@@ -108,7 +108,7 @@ export const views = [
   viewType({
     type: GUEST_TYPE,
     title: "PeerShare Invite",
-    icon: "link",
+    icon: "user-plus",
     data: ["mesh", "labels"],
     async load(object, ctx) {
       object.data.mesh = await meshOf(ctx);

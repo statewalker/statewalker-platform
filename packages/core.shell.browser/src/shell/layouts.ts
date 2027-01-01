@@ -8,6 +8,7 @@
 // 2) the zones are mirrored, and the arrangement is kept apart (`…:<mode>:rtl`): nothing migrates.
 
 import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.sdk/client";
+import { appPlaces } from "./app-places.js";
 import type { TextDirection } from "./direction.js";
 import { CHOSEN_ZONES, type ChosenZone } from "./view-place.js";
 
@@ -21,23 +22,40 @@ export const deviceMode = ({ narrow, coarse }: { narrow: boolean; coarse: boolea
 const keyOf = (runtime: string, mode: DeviceMode, dir: TextDirection) =>
   `statewalker.layout:${runtime}:${mode}${dir === "rtl" ? ":rtl" : ""}`;
 
+/** In an application with places the arrangement is one place's, kept apart: one kept before there
+ * were places is that of the first, and stays as it was for when there are none. */
+const ofPlaces = (key: string) => `${key}:places`;
+
 /** This browser's layouts, per runtime, mode and direction; nothing when storage is refused (a private
  * window), and the page then opens the default arrangement. */
 export const layouts = {
-  load(runtime: string, mode: DeviceMode, dir: TextDirection = "ltr"): unknown {
+  load(
+    runtime: string,
+    mode: DeviceMode,
+    dir: TextDirection = "ltr",
+    places = appPlaces.on,
+  ): unknown {
     try {
       const key = keyOf(runtime, mode, dir);
-      const text = sessionStorage.getItem(key) ?? localStorage.getItem(key);
+      const kept = (at: string) => sessionStorage.getItem(at) ?? localStorage.getItem(at);
+      const text = (places ? kept(ofPlaces(key)) : null) ?? kept(key);
       return text ? JSON.parse(text) : undefined;
     } catch {
       return undefined;
     }
   },
-  save(runtime: string, mode: DeviceMode, layout: unknown, dir: TextDirection = "ltr"): void {
+  save(
+    runtime: string,
+    mode: DeviceMode,
+    layout: unknown,
+    dir: TextDirection = "ltr",
+    places = appPlaces.on,
+  ): void {
     const text = JSON.stringify(layout);
+    const key = keyOf(runtime, mode, dir);
     for (const storage of ["sessionStorage", "localStorage"] as const)
       try {
-        globalThis[storage].setItem(keyOf(runtime, mode, dir), text);
+        globalThis[storage].setItem(places ? ofPlaces(key) : key, text);
       } catch {
         // storage refused or full: the layout is not remembered
       }

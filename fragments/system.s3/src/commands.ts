@@ -298,7 +298,7 @@ export const commands = () => [
       surfaceId: await ctx.get(Views).open({ id: STORAGES_VIEW, type: STORAGES_TYPE }),
     }),
     {
-      menu: { menu: "view", group: "files", order: 4 },
+      menu: { menu: "settings", icon: "cloud" },
     },
   ),
 ];

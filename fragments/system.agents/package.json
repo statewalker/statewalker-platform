@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./no-model": {
+      "source": "./src/no-model.ts",
+      "types": "./dist/no-model.d.ts",
+      "import": "./dist/no-model.js",
+      "default": "./dist/no-model.js"
+    },
     "./data": {
       "source": "./src/data.ts",
       "types": "./dist/data.d.ts",

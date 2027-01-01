@@ -33,17 +33,29 @@
     "system.s3/show-storages",
     "system.workbench/outline"
   ],
-  "an icon of the View menu names one thing": [
-    "database: org.statewalker.scripts/show-data, org.statewalker.search/show-indexes",
-    "library: org.statewalker.collections/show, org.statewalker.sites/show, org.statewalker.wiki/show",
-    "link: org.statewalker.notes/show-links, org.statewalker.peershare/guest",
-    "list: org.statewalker.fsm-process/show-runs, org.statewalker.todos/show, system.jobs/show",
-    "messages-square: org.statewalker.chat/sessions, org.statewalker.matrix/show",
-    "refresh-cw: org.statewalker.file-sync/show, org.statewalker.folder-sync/show",
-    "server: org.statewalker.deploy/show, org.statewalker.mcp-servers/show"
+  "an icon of the View menu names one thing": [],
+  "a command has one name, its own title and in every menu": [
+    "org.statewalker.preview/show: Preview | Run Project",
+    "system.explorer/new-explorer: New Explorer | Open in New Explorer"
   ],
+  "a place of an application names commands that there are": [],
   "a menu item is in Title Case": [
     "org.statewalker.file-sync/show: File sync",
     "org.statewalker.mcp-servers/show: MCP servers"
+  ],
+  "an icon that a menu names is drawn": [],
+  "what a command removes can come back, or it asks first": [
+    "org.statewalker.assistant/clear",
+    "org.statewalker.mcp-servers/remove",
+    "org.statewalker.peershare/remove-service",
+    "org.statewalker.scripts/remove-schedule",
+    "org.statewalker.scripts/remove-source",
+    "org.statewalker.scripts/remove-variable",
+    "org.statewalker.search/remove-index",
+    "org.statewalker.workers/clear-log",
+    "org.statewalker.workers/remove-variable",
+    "system.agents/clear-key",
+    "system.fragments/remove-repository",
+    "system.peers/unexpose"
   ]
 }

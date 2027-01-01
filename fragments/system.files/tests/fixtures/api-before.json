@@ -3058,7 +3058,7 @@
   "Unmount": {
     "kind": "command",
     "id": "system.files/unmount",
-    "title": "Unmount",
+    "title": "Unmount…",
     "input": {
       "type": "object",
       "properties": {
@@ -3450,6 +3450,9 @@
               },
               "destructive": {
                 "type": "boolean"
+              },
+              "group": {
+                "type": "string"
               },
               "submenu": {
                 "type": "object",

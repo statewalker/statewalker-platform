@@ -92,7 +92,7 @@ test("its commands carry their menu items; adding one is the explorer's Mount", 
     c.kind === "command" ? (c.menus ?? []) : c.kind === "menu" ? [c] : [],
   );
   expect(items.map(({ menu, command, title, group }) => ({ menu, command, title, group }))).toEqual(
-    [{ menu: "view", command: api.ShowStorages.id, title: "S3 Storages", group: "files" }],
+    [{ menu: "settings", command: api.ShowStorages.id, title: "S3 Storages", group: undefined }],
   );
 });
 

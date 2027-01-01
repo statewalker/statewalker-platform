@@ -11,5 +11,6 @@
   "editor.newName": "Nouveau nom",
   "settings.package-types.title": "Récupérer les types des paquets npm",
   "settings.package-types.description": "Prend les types des paquets qu’un projet importe et ne contient pas dans le registre npm, qui apprend ainsi leurs noms",
-  "settingsGroups.org.statewalker.typescript.title": "TypeScript"
+  "settingsGroups.org.statewalker.typescript.title": "TypeScript",
+  "editor.rename": "Renommer"
 }

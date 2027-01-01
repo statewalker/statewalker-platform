@@ -27,7 +27,7 @@
   "viewer.none": "Pas encore de wiki : chaque dossier de premier niveau d'un projet en est un.",
   "viewer.open": "Ouvrir",
   "viewer.question": "Interroger les wikis",
-  "viewer.quoted": "Cité des wikis : aucun fournisseur de modèle n'est configuré.",
+  "viewer.quoted": "Cité des wikis, sans réponse.",
   "viewer.noSource": "Aucune source : cette réponse ne cite aucun de vos documents ; vérifiez-la avant de l’utiliser. Elle ne peut pas être enregistrée.",
   "viewer.reindex": "Réindexer",
   "viewer.report": "Rapport",
@@ -56,5 +56,7 @@
   "viewer.notCovered": "Documents non lus : {count}. La réponse n’en tient pas compte.",
   "viewer.nothing": "Aucun résultat.",
   "views.ask-result": "Réponse des wikis",
-  "views.search-result": "Recherche dans les wikis"
+  "views.search-result": "Recherche dans les wikis",
+  "viewer.deleted": "Réponse enregistrée supprimée : {title}",
+  "found.kind": "Réponse enregistrée"
 }

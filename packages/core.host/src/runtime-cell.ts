@@ -87,6 +87,7 @@ import type {
 import {
   Access,
   AgentGate,
+  type ApplicationPlace,
   type AskCaller,
   adapterToken,
   applicationBundles,
@@ -127,6 +128,7 @@ import {
   type Principal,
   PublicAddresses,
   type PublicAddressesApi,
+  placeCommands,
   providedIds,
   type Question,
   type QuestionAnswer,
@@ -1359,6 +1361,10 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      hub.inPlace = (command) =>
+        !!this.#resolve(this.config).application.places?.some((p) =>
+          p.views.some((view) => placeCommands(view).includes(command)),
+        );
       hub.onServed = () => this.#membersChanged();
       await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
@@ -4575,6 +4581,19 @@ export class RuntimeCell {
     return this.#handle(uri).require(Settings).set(key, value);
   }
 
+  /** The application's places with the views of the fragments that run; one left with none goes. */
+  #places(places: readonly ApplicationPlace[]): ApplicationPlace[] {
+    const { registry } = this.#ws;
+    return places.flatMap((place) => {
+      const views = place.views.flatMap((view) => {
+        const shown = placeCommands(view).filter((command) => registry.command(command));
+        if (!shown.length) return [];
+        return [typeof view === "object" && "tabs" in view ? { ...view, tabs: shown } : view];
+      });
+      return views.length ? [{ ...place, views }] : [];
+    });
+  }
+
   async describe() {
     await this.#ready();
     const config = this.config;
@@ -4597,6 +4616,8 @@ export class RuntimeCell {
           (id) => this.#catalog.fragments.get(id)?.application?.layout ?? [],
         ),
       ],
+      // the places its views are grouped in, with those this runtime can show
+      ...(app.places ? { places: this.#places(app.places) } : {}),
       mounts: this.#allMounts(),
       projects: config.projects ?? [],
       fragments: this.fragmentIds(config),
@@ -4777,6 +4798,7 @@ export class RuntimeCell {
       source: "runtime",
       create: () => ({
         open: async (ref: ViewRef, at?: CallPlace) => this.#hubNow().openAt(ref, at),
+        shown: (id: string, command: string) => this.#hubNow().shownBy(id, command),
         admit: async (
           target: ViewTarget,
           { command, args, caller }: { command: string; args: unknown; caller?: string },

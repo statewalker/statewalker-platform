@@ -226,7 +226,7 @@ export async function filesPageChecks(
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
   await menu("File", "New", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
-  await dialog.getByRole("button", { name: "OK" }).click();
+  await dialog.getByRole("button", { name: /^(Create|Rename)$/ }).click();
   await row("ideas.md").waitFor();
   await tab("ideas.md").waitFor();
   console.log("   File > New > New File…, answered in the dialog: ideas.md listed and opened");
@@ -337,6 +337,13 @@ export async function filesPageChecks(
   await at.fill("2");
   await at.press("Enter");
   await read("Part 2").waitFor();
+  // a zoom at the same moment keeps the page gone to, not the one before
+  await at.fill("3");
+  await at.evaluate((field) => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.querySelector<HTMLElement>('button[aria-label="Zoom in"]')?.click();
+  });
+  await read("Part 3").waitFor();
   console.log("   its outline marks the page read, gone to by a bookmark or by its number");
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
@@ -528,7 +535,8 @@ export async function filesPageChecks(
       to: "resource://team-bucket",
     });
     await tree.locator('[data-uri="resource://team-bucket/docs"]').waitFor();
-    await menu("View", "S3 Storages");
+    await menu("File", "Settings");
+    await page.getByRole("dialog").getByRole("button", { name: "S3 Storages" }).click();
     await panel("storages").getByText("Mounted").waitFor();
     await shot("8-s3-mounted");
     if ((await s3.object(`${s3.prefix}/docs/plan.md`))?.startsWith("# Plan") !== true)

@@ -146,6 +146,28 @@ it("draws the blocks found; one opens its document, at its place", () => {
   expect(opened.mock.lastCall?.[1]).toMatchObject({ newTab: true });
 });
 
+it("lists what was found that is no file before the files' parts; one opens by its own command", () => {
+  const things = [
+    {
+      title: "Trip",
+      kind: "Chat",
+      detail: "the vector of",
+      command: "chat/open",
+      args: { id: "s1" },
+    },
+  ];
+  const all = { ...labels, things: "Chats, todos and more", inFiles: "In the files" };
+  const { props, run } = clientWith({ labels: all, results: [hit], things, query: "vector" });
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("In the files")).toBeTruthy();
+  expect(screen.getByText("Chat · the vector of")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open Chat: Trip" }));
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "chat/open", args: { id: "s1" } }),
+  });
+});
+
 it("says where each is in its file: a page, a slide, the rows of a sheet", () => {
   const { startLine: _s, endLine: _e, ...other } = hit;
   const { props } = clientWith({

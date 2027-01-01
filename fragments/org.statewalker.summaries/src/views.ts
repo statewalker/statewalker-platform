@@ -4,6 +4,9 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type ProjectSummaries,
   Status,
@@ -51,8 +54,8 @@ export const summariesType = viewType({
   type: SUMMARIES_TYPE,
   title: "Summaries",
   icon: "align-left",
-  on: [SummariesChanged],
-  data: ["labels", "intro", "on", "off", "standing", "again", "status"],
+  on: [SummariesChanged, ...modelMoves()],
+  data: ["labels", "intro", "on", "off", "idle", "standing", "choose", "again", "status"],
   async load({ data, params }, ctx) {
     const may = owns(ctx, String(params?.user ?? ""));
     data.labels = {
@@ -68,29 +71,39 @@ export const summariesType = viewType({
         )
       : await ctx.t("view.refused", "Only an owner can see this.");
     const now = may ? await ctx.command(Status)({}) : undefined;
+    const missing =
+      now && !now.model ? await missingModel(ctx, String(params?.user ?? "")) : undefined;
     const lines = await Promise.all(
       (now?.projects ?? []).map(async (p) => ({ on: p.on, line: await lineOf(ctx, p) })),
     );
     data.on = lines.flatMap(({ on, line }) => (on ? [line] : []));
-    data.off = lines.flatMap(({ on, line }) => (on ? [] : [line]));
-    const missing = now?.projects.some((p) => p.on && (p.waiting || p.failed)) ?? false;
+    const off = lines.flatMap(({ on, line }) => (on ? [] : [line]));
+    // nothing can be turned on before there is a model: they are only told
+    data.off = missing ? [] : off;
+    data.idle = missing ? off : [];
+    const left = now?.projects.some((p) => p.on && (p.waiting || p.failed)) ?? false;
     data.standing = !now
       ? ""
       : now.working
         ? await ctx.t("view.working", "Working now.")
-        : now.stopped && missing
+        : now.stopped && left
           ? await ctx.t("view.stopped", "It stopped: {why}", { why: now.stopped })
-          : now.model
-            ? ""
-            : await ctx.t("view.noModel", "No model is chosen: choose one in the settings.");
-    data.again = now && !now.working && now.model && missing ? [{}] : [];
+          : (missing?.why ?? "");
+    data.choose = (missing?.actions ?? []).slice(0, 1).map(({ label }) => ({ label }));
+    data.again = now && !now.working && now.model && left ? [{}] : [];
     data.status ??= "";
   },
   components: () => [
-    column("root", ["title", "intro", "standing", "again", "on", "off", "status", "doRefresh"]),
+    column("root", [
+      ...["title", "intro", "standing", "choose", "again", "on", "off", "idle", "status"],
+      "doRefresh",
+    ]),
     text("title", bind("/title"), "h4"),
     text("intro", bind("/intro"), "caption"),
     text("standing", bind("/standing")),
+    list("choose", "chooseRow", "/choose"),
+    row("chooseRow", ["doChoose"]),
+    ...act("doChoose", bind("label"), "choose"),
     list("again", "againRow", "/again"),
     row("againRow", ["doAgain"]),
     ...act("doAgain", bind("/labels/again"), "again"),
@@ -105,6 +118,10 @@ export const summariesType = viewType({
         on: id === "off",
       }),
     ]),
+    list("idle", "idleRow", "/idle"),
+    column("idleRow", ["idleName", "idleDetail"]),
+    text("idleName", bind("name")),
+    text("idleDetail", bind("detail"), "caption"),
     text("status", bind("/status"), "caption"),
     ...act("doRefresh", bind("/labels/refresh"), "refresh"),
   ],
@@ -115,6 +132,10 @@ export const summariesType = viewType({
         ? await ctx.command(TurnOn).settle({ project })
         : await ctx.command(TurnOff).settle({ project });
       object.data.status = "value" in r ? "" : r.error.message;
+    },
+    /** The settings, where the owner chooses the model. */
+    async choose({ ctx }) {
+      await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
     },
     async again({ object, ctx }) {
       const r = await ctx.command(Update).settle({});

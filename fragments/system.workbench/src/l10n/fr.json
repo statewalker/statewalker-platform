@@ -34,12 +34,13 @@
   "page.menu.commands": "Rechercher une commande…",
   "page.menu.openFile": "Ouvrir un fichier…",
   "page.picker.commands": "Commandes",
-  "page.picker.findCommand": "Rechercher une commande",
+  "page.picker.findCommand": "Rechercher une commande, un fichier, une discussion…",
   "page.picker.files": "Fichiers",
   "page.picker.findFile": "Rechercher un fichier",
   "page.picker.none": "Aucun résultat",
   "page.picker.loading": "Chargement…",
   "page.picker.moreFiles": "Un projet a trop de fichiers : les plus profonds ne sont pas listés",
+  "page.places": "Espaces",
   "page.views": "Vues",
   "page.views.all": "Toutes les vues",
   "page.views.find": "Rechercher une vue",
@@ -355,5 +356,6 @@
   "views.browser-data": "Données gardées dans ce navigateur",
   "views.you": "Vous",
   "menus.view.system.workbench/outline": "Plan",
-  "views.appearance": "Apparence"
+  "views.appearance": "Apparence",
+  "notice.undo": "Annuler"
 }

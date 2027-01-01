@@ -134,7 +134,7 @@ export const Reveal = command("reveal", {
 });
 
 export const Properties = command("properties", {
-  title: "Properties",
+  title: "File Properties",
   access: "read",
   input: At("The entry to show; the selection's when absent"),
   output: Shown,

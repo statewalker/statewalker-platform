@@ -25,7 +25,7 @@ export const agentsHelp: HelpContribution = {
 3. Give the **Endpoint** and the **Model** where the provider needs them. The Claude API works with both left empty.
 4. Press the button beside **Key** and paste the key the provider gave you. It is kept in your vault, and nobody here can read it.
 
-The provider counts what the model reads and writes in tokens, and asks money for them. **Monthly limit** stops the agents when a month's tokens reach it. **View › Model Usage** tells who used how many, and for what.`,
+The provider counts what the model reads and writes in tokens, and asks money for them. **Monthly limit** stops the agents when a month's tokens reach it. **Settings › Model Usage** tells who used how many, and for what.`,
       keywords: [
         "api key",
         "model key",

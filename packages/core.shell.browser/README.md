@@ -73,9 +73,11 @@ export const notes = {
 
 A bar of icons at the page's start has one for each view around the documents: at the start, at the end and below. An icon shows its view, one at a time on each side, and a second press closes the side. What the application's layout opens at the end and below starts closed. The bar's foot has All Views, which finds and opens any other view, and the settings. A button at each end of the header folds a side away and brings it back as wide as it was; the View menu has the same under Appearance, and a view asked for in a folded side opens it. A file's tab has its name, with its folder or project only where two are alike; the tools of the document are over it, in its own tab. A file's editor fills its tab, without padding. The setting `system.workbench/menu-bar` replaces the menu bar with one button that opens the same menus.
 
-On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has, each with its name, the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
+An application with `places` has them at the top of the bar, each with its name; under them stand the views of the one in front. The open files stay from one place to the next, and so does whatever stands in the centre and no place names. A view opens in the place that names its command, else in the one in front. This browser remembers, for each place, its views, their sizes and the sides folded away. The View menu has a submenu per place, and All Views says which place each view is in.
 
-Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
+On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has, each with its name, the places of the application, or the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
+
+Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands; after those that hold the text typed come the files, chats and other things of that name, as `FindThings` of `@statewalker/system.workbench` answers. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
 
 ```ts
 import { openPicker } from "@statewalker/core.shell.browser";
