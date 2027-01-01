@@ -65,6 +65,7 @@
   "page.side.right": "الجانب الأيمن",
   "page.side.below": "الأسفل",
   "page.side.more": "المزيد",
+  "page.side.hide": "إخفاء هذه اللوحات",
   "page.tab.closeView": "إغلاق",
   "page.tab.closeNamed": "إغلاق {title}",
   "page.menu.all": "القائمة",
