@@ -4,7 +4,7 @@ import { Access, parentUri, provide } from "@statewalker/core.sdk";
 import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, Transcribe } from "./api.js";
-import { RECORDINGS } from "./commands.js";
+import { RECORDINGS } from "./listening.js";
 import { Transcriber } from "./tokens.js";
 
 export const fileActions = () =>

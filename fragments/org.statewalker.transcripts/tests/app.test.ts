@@ -4,7 +4,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FileActionsFor } from "@statewalker/system.files/api";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { ID, LISTEN } from "../src/api.js";
 import { AT, application, IN_WORKERD } from "./application.js";
 
 const SPEECH = join(
@@ -120,13 +121,99 @@ describe.skipIf(IN_WORKERD)("with a speech model", () => {
     expect(await offered([`${AT}/speech.mp3`])).toEqual(["Transkribieren…"]);
     expect(await offered([`${AT}/notes.md`])).toEqual([]);
   });
+
+  /** What the recording is as a document, once it is heard. */
+  const heardAs = (document: (name: string) => Promise<unknown>, name: string) =>
+    vi.waitFor(
+      async () => {
+        const its = await document(name);
+        expect(its).not.toBe("recognizing");
+        return its as { markdown: string; sections: { title: string; place: object }[] };
+      },
+      { timeout: 60_000, interval: 200 },
+    );
+
+  test("a recording is a document in sections with their times; a copy is known at once, and its text is not made twice", async () => {
+    let calls = 0;
+    const dies = () => {
+      calls++;
+      return false;
+    };
+    const { run, write, read, ended, document, told } = await speaking({ dies });
+    const { pcm, wav } = await threeTimes();
+    await write("long.wav", wav(pcm));
+    expect(await document("long.wav")).toBe("recognizing");
+    const its = await heardAs(document, "long.wav");
+    expect(its.sections.length).toBeGreaterThan(0);
+    expect(its.sections[0]).toMatchObject({ title: "0:00", place: { time: 0 } });
+    expect(its.markdown).toMatch(/^## 0:00\n\n/);
+    expect(plain(its.markdown).split(ASK)).toHaveLength(4);
+    // what reads it as a document is told
+    await vi.waitFor(() => expect(told).toEqual(["talks/long.wav"]));
+
+    const heard = calls;
+    await write("copy.wav", wav(pcm));
+    expect(await document("copy.wav")).toEqual(its);
+    const { job } = await run.transcribe({ file: `${AT}/copy.wav`, format: "srt" });
+    await ended(job);
+    expect(await read("copy.srt")).toContain("-->");
+    expect(calls).toBe(heard);
+    expect(told).toHaveLength(1);
+
+    // in a language a person chose, it is another text: who reads the document is told
+    const again = await run.transcribe({ file: `${AT}/copy.wav`, language: "en", name: "again" });
+    await ended(again.job);
+    await vi.waitFor(() =>
+      expect(told.slice(1).sort()).toEqual(["talks/copy.wav", "talks/long.wav"]),
+    );
+  }, 120_000);
+
+  test("one a person transcribes is heard before those that wait for the search", async () => {
+    const { run, write, ended, document } = await speaking();
+    const { pcm, wav } = await threeTimes();
+    for (const [n, name] of ["a.wav", "b.wav", "mine.wav"].entries())
+      await write(name, wav(pcm.slice(0, (42 + n) * 16_000)));
+    for (const name of ["a.wav", "b.wav"]) expect(await document(name)).toBe("recognizing");
+    const { job } = await run.transcribe({ file: `${AT}/mine.wav` });
+    await ended(job);
+    expect(await document("b.wav")).toBe("recognizing");
+    // without waiting for the job: it is heard already
+    expect(await document("mine.wav")).toMatchObject({ sections: expect.anything() });
+    for (const name of ["a.wav", "b.wav"])
+      expect(plain((await heardAs(document, name)).markdown)).toContain(ASK);
+  }, 120_000);
+
+  test("one whose Worker always ends is given up, until a person has it heard", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let dead = true;
+    const { run, write, ended, document } = await speaking({ dies: () => dead });
+    await write("speech.mp3", await fixture("speech.mp3"));
+    expect(await heardAs(document, "speech.mp3")).toBe("not-on-this-host");
+    dead = false;
+    const { job } = await run.transcribe({ file: `${AT}/speech.mp3` });
+    await ended(job);
+    expect(plain((await heardAs(document, "speech.mp3")).markdown)).toContain("what you can do");
+  }, 120_000);
+
+  test("what holds no speech, or is turned off, is no document", async () => {
+    const quiet = (await threeTimes()).wav(new Float32Array(5 * 16_000));
+    const on = await speaking();
+    await on.write("quiet.wav", quiet);
+    await on.write("text.mp3", new TextEncoder().encode("no sound at all, only some words"));
+    expect(await heardAs(on.document, "quiet.wav")).toBe("not-text");
+    expect(await heardAs(on.document, "text.mp3")).toBe("not-text");
+    const off = await speaking({ settings: { [`${ID}/${LISTEN}`]: false } });
+    await off.write("speech.mp3", await fixture("speech.mp3"));
+    expect(await off.document("speech.mp3")).toBe("not-text");
+  }, 60_000);
 });
 
 test("an application without a model says so, and offers nothing", async () => {
-  const { app, run, write } = await application();
+  const { app, run, write, document } = await application();
   await write("speech.mp3", new Uint8Array([1, 2, 3]));
   const file = `${AT}/speech.mp3`;
   await expect(run.transcribe({ file })).rejects.toMatchObject({ code: "no-model" });
+  expect(await document("speech.mp3")).toBe("not-text");
   const { actions } = await app.run(FileActionsFor, { uris: [file] });
   expect(
     actions.filter((its: { command: string }) =>

@@ -25,6 +25,8 @@ const KEYS = [
     "trouble.damaged",
     "trouble.no-sound",
     "trouble.unknown-sound",
+    "settings.listen.title",
+    "settings.listen.description",
     "help.transcripts.title",
     "help.transcripts.text",
     "help.transcripts.keywords",

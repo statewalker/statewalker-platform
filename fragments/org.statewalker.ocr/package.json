@@ -49,6 +49,18 @@
       "import": "./dist/ranges-worker.js",
       "default": "./dist/ranges-worker.js"
     },
+    "./background": {
+      "source": "./src/background.ts",
+      "types": "./dist/background.d.ts",
+      "import": "./dist/background.js",
+      "default": "./dist/background.js"
+    },
+    "./background-server": {
+      "source": "./src/background-server.ts",
+      "types": "./dist/background-server.d.ts",
+      "import": "./dist/background-server.js",
+      "default": "./dist/background-server.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

@@ -1,7 +1,7 @@
 // What the search fragment's panels share: how they ask the runtime as the page's member, their texts
 // filled in, where a section is in its file, and the files an index left out.
 
-import type { ClientContext } from "@statewalker/core.sdk/client";
+import { type ClientContext, clock } from "@statewalker/core.sdk/client";
 import {
   Button,
   Collapsible,
@@ -57,10 +57,12 @@ export function readyPatterns(language?: string): Record<"date" | "amount" | "em
   };
 }
 
-/** Where a section is in its file: its lines, its page, its slide, or its sheet and rows. */
+/** Where a section is in its file: its lines, its page, its slide, its time in a recording,
+ * or its sheet and rows. */
 export function placeOf(hit: Block, labels: Labels): string[] {
   if (hit.page) return [fill(labels.page, { page: hit.page })];
   if (hit.slide) return [fill(labels.slide, { slide: hit.slide })];
+  if (hit.time !== undefined) return [fill(labels.time, { time: clock(hit.time) })];
   if (hit.sheet !== undefined)
     return hit.startRow
       ? [fill(labels.rows, { sheet: hit.sheet, start: hit.startRow, end: hit.endRow })]

@@ -78,6 +78,10 @@
             "summary": {
               "type": "boolean",
               "description": "A model wrote it: no source to cite"
+            },
+            "time": {
+              "type": "number",
+              "minimum": 0
             }
           },
           "required": ["key", "title", "uri", "project", "path", "text"]
@@ -305,6 +309,10 @@
               "summary": {
                 "type": "boolean",
                 "description": "It is not the document's own words but a summary a model wrote of it: look in the document, and cite that"
+              },
+              "time": {
+                "type": "number",
+                "minimum": 0
               }
             },
             "required": ["key", "title", "uri", "project", "path", "score", "by", "snippet"]

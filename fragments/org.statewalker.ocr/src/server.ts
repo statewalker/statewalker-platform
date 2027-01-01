@@ -10,8 +10,9 @@ import {
   type ShippedFiles,
   type SqlStorage,
 } from "@statewalker/core.sdk";
-import { s } from "@statewalker/core.sdk/schema";
 import type { PlacedPage, RecognizedPage } from "./api.js";
+import type { Turn, Waiting } from "./background.js";
+import { startOnce, state } from "./background-server.js";
 import { type Answer, type Extract, LIMITS, type Limits } from "./limits.js";
 import type { Gray } from "./pixels.js";
 import { type PlacedLine, placed } from "./places.js";
@@ -34,29 +35,14 @@ export interface Wanted {
 }
 /** What there is of it. `job`: the one that was started for the files that wait. */
 export type Found = { pages: RecognizedPage[]; pending: boolean; job?: string } | undefined;
-/** The file whose turn it is, by any of its addresses; `read`: all its pages are, and it is to be
- * told of. `left`: the pages that wait, of all files. */
-export interface Turn {
-  key: string;
-  uris: string[];
-  read: boolean;
-  left: number;
-}
-
 /** The server part as the fragment's runtime half calls it. */
-export interface RecognizerApi {
+export interface RecognizerApi extends Waiting {
   find(wanted: Wanted): Promise<Found>;
   /** As `find`, with the places of the lines: pages read before they were kept are read again. */
   prepare(wanted: Wanted): Promise<{ waiting: number; job?: string } | undefined>;
   places(wanted: Wanted): Promise<PlacedPage[]>;
-  start(title: string, ended?: string): Promise<null>;
-  turn(): Promise<Turn | null>;
   /** `away`: the file's storage failed. */
   read(key: string, file: LentFile, limits?: Partial<Limits>): Promise<number | "away">;
-  told(key: string): Promise<null>;
-  later(key: string): Promise<null>;
-  waits(): Promise<{ job?: string } | null>;
-  forget(uri: string, key: string): Promise<null>;
 }
 
 /** What a lane does: it keeps nothing. */
@@ -180,10 +166,6 @@ function waits(sql: Sql, key: string, pages: number[]) {
     sql("INSERT OR IGNORE INTO page (key, page) VALUES (?, ?)", key, page);
 }
 
-/** Its stored state: the job started last for the files that wait, until it finds none. */
-const state = { job: s.string() };
-/** The jobs being started: several files are read at once, and one job is for all. */
-const starting = new WeakMap<SqlStorage, Promise<null>>();
 type Ctx = ServerContext<typeof state>;
 
 const methods = {
@@ -224,22 +206,7 @@ const methods = {
   },
 
   /** Starts the job for the files that wait, unless one runs: `ended` is one that does not. */
-  async start({ jobs, state, storage }: Ctx, title: string, ended?: string): Promise<null> {
-    const under = starting.get(storage);
-    if (under) return under;
-    const job = state.get("job");
-    if (!jobs || (job && job !== ended)) return null;
-    const start = jobs.start(RecognizeFlow, { title, params: null }).then((id) => {
-      state.put("job", id);
-      return null;
-    });
-    starting.set(storage, start);
-    try {
-      return await start;
-    } finally {
-      starting.delete(storage);
-    }
-  },
+  start: (ctx: Ctx, title: string, ended?: string) => startOnce(ctx, RecognizeFlow, title, ended),
 
   /** Whether files wait, and the job started last for them. */
   waits({ storage, state }: Ctx): { job?: string } | null {

@@ -49,6 +49,7 @@ const hitLabels = async (ctx: Ctx) => ({
   lines: await ctx.t("view.lines", "lines {start}–{end}"),
   page: await ctx.t("view.page", "page {page}"),
   slide: await ctx.t("view.slide", "slide {slide}"),
+  time: await ctx.t("view.time", "at {time}"),
   rows: await ctx.t("view.rows", "{sheet}, rows {start}–{end}"),
   open: await ctx.t("view.open", "Open"),
   byWords: await ctx.t("view.byWords", "Words"),

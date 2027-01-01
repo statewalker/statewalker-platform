@@ -186,8 +186,8 @@ async function answerFrom(
       const [name, folder] = Object.entries(sources).find(([, at]) => isIn(uri, at)) ?? [];
       const inside = isIn(uri, project);
       const path = decodeURIComponent(uri.slice((inside ? project : (folder ?? "")).length + 1));
-      const { startLine, endLine, page, sheet, startRow, endRow, slide } = its;
-      const place = { startLine, endLine, page, sheet, startRow, endRow, slide };
+      const { startLine, endLine, page, sheet, startRow, endRow, slide, time } = its;
+      const place = { startLine, endLine, page, sheet, startRow, endRow, slide, time };
       return {
         ...(!inside && name && { source: name }),
         path,

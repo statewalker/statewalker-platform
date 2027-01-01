@@ -3,8 +3,9 @@
 
 import { Jobs, type Workspace } from "@statewalker/core.sdk";
 import { expect, test, vi } from "vitest";
-import { part, resume } from "../src/recognition.js";
-import type { RecognizerApi, Turn } from "../src/server.js";
+import { part, resume, type Turn } from "../src/background.js";
+import { waiting } from "../src/recognition.js";
+import type { RecognizerApi } from "../src/server.js";
 
 const BYTES = new TextEncoder().encode("abc");
 /** The SHA-256 of `BYTES`. */
@@ -48,7 +49,7 @@ const fails = () => Promise.reject(new Error("the storage is away"));
 function step(turn: Partial<Turn>, files: Files, read: number | "away" = 1) {
   const { ws, server } = standIns(turn, files, fails);
   server.read.mockResolvedValue(read);
-  return { server, part: part(ws, server as unknown as RecognizerApi) };
+  return { server, part: part(ws, waiting(ws, server as unknown as RecognizerApi)) };
 }
 
 test("a file whose storage fails is put off, and stays", async () => {
@@ -82,7 +83,7 @@ test("once the runtime wakes, what was read and not told of is told without the 
   const files = { "resource://m/a.png": async () => BYTES };
   const { ws, server } = standIns({ read: true }, files, async () => {});
   server.waits.mockResolvedValueOnce({}).mockResolvedValueOnce({});
-  await resume(ws, server as unknown as RecognizerApi);
+  await resume(ws, waiting(ws, server as unknown as RecognizerApi));
   expect(server.start).toHaveBeenCalled();
   expect(server.told).toHaveBeenCalledWith(KEY);
   expect(server.turn).toHaveBeenCalledTimes(1);

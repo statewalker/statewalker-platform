@@ -80,6 +80,7 @@
   "view.searching": "Поиск…",
   "view.size": "слишком большой",
   "view.slide": "слайд {slide}",
+  "view.time": "на {time}",
   "view.summary": "Краткое содержание",
   "view.under": "В папке, например /notes/docs; пусто: везде",
   "view.unread": "Не прочитано файлов: {count}",

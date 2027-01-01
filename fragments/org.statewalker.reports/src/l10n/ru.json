@@ -24,6 +24,7 @@
   "place.page": "страница {page}",
   "place.sheet": "{sheet}, строки {from}–{to}",
   "place.slide": "слайд {slide}",
+  "place.time": "на {time}",
   "recipe.map": "Карта понятий",
   "recipe.map.about": "Темы документов и связи между ними",
   "recipe.questions": "Вопросы и ответы",

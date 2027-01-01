@@ -71,9 +71,11 @@ async function hashOf(...parts: BlobPart[]): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What tells a file's content from another's, and its size; undefined when it is not there. */
+/** What tells a file's content from another's, and its size; undefined when it is not there.
+ * `dated`: false where a copy of a large file, with a date of its own, is to be known as the same. */
 export async function identify(
   content: FileContent,
+  dated = true,
 ): Promise<{ size: number; hash: string } | undefined> {
   const stats = await content.files.stats(content.path);
   if (stats?.kind !== "file") return undefined;
@@ -82,7 +84,9 @@ export async function identify(
     const bytes = await content.bytes();
     return bytes && { size: bytes.length, hash: await hashOf(bytes as BlobPart) };
   }
-  const parts: Uint8Array[] = [new TextEncoder().encode(`${size} ${lastModified}`)];
+  const parts: Uint8Array[] = [
+    new TextEncoder().encode(dated ? `${size} ${lastModified}` : `${size}`),
+  ];
   for (let i = 0; i < SAMPLES; i++)
     parts.push(await readRange(content, Math.floor(((size - SAMPLE) * i) / (SAMPLES - 1)), SAMPLE));
   return { size, hash: await hashOf(...(parts as BlobPart[])) };

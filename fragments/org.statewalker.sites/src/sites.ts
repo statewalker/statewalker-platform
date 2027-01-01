@@ -4,6 +4,7 @@
 
 import {
   Access,
+  clock,
   type JobInfo,
   Jobs,
   Members,
@@ -113,6 +114,7 @@ export const pageTexts = (say: Say): PageTexts => ({
   place(p) {
     if (p.page !== undefined) return say("place.page", { page: p.page });
     if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
+    if (p.time !== undefined) return say("place.time", { time: clock(p.time) });
     if (p.sheet !== undefined)
       return p.startRow === undefined
         ? p.sheet

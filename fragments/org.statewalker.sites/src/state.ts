@@ -197,7 +197,7 @@ const pageShape = has({
       section: str,
       place: has({
         ...Object.fromEntries(
-          ["startLine", "endLine", "page", "startRow", "endRow", "slide"].map((k) => [
+          ["startLine", "endLine", "page", "startRow", "endRow", "slide", "time"].map((k) => [
             k,
             maybe(num),
           ]),

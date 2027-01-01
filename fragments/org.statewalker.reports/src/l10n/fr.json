@@ -24,6 +24,7 @@
   "place.page": "page {page}",
   "place.sheet": "{sheet}, lignes {from} à {to}",
   "place.slide": "diapositive {slide}",
+  "place.time": "à {time}",
   "recipe.map": "Carte mentale",
   "recipe.map.about": "Les sujets des documents et leurs liens",
   "recipe.questions": "Questions et réponses",

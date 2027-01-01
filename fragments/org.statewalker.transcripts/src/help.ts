@@ -20,6 +20,8 @@ MP3, M4A, AAC, WAV, Ogg, Opus and FLAC recordings can be heard, and MP4, MOV, We
 
 A machine makes mistakes, mostly with names, numbers and noise, and it doesn't say who speaks. Listen again to what matters.
 
+The search finds what is said too, and the assistant can read it, with the times: recordings and videos are heard for that in the background, one after the other. What you transcribe yourself comes first. It can be turned off in the settings, under "Search".
+
 The assistant can do the same: "transcribe the interview", "make subtitles for this video".`,
       keywords: [
         "transcript",

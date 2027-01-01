@@ -9,9 +9,10 @@ import { blocksToMarkdown, documentOf, Unreadable } from "@statewalker/system.fi
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PICTURES, RECOGNIZE, TextRecognition, type TextRecognitionApi } from "./api.js";
+import { part, resume } from "./background.js";
 import { ocrHelp } from "./help.js";
 import { answerRange } from "./ranges.js";
-import { part, places, prepare, recognize, resume } from "./recognition.js";
+import { places, prepare, recognize, waiting } from "./recognition.js";
 import type { RecognizerApi, server } from "./server.js";
 import { Recognizer } from "./tokens.js";
 
@@ -25,7 +26,7 @@ export default defineFragment({
     // only the runtime starts the job: it reads files whoever asked for them may not see
     part: ({ workspace, caller }) => {
       if (caller) throw new Error("Text is recognized by the runtime's own job");
-      return part(workspace, workspace.requireFor(Recognizer, undefined));
+      return part(workspace, waiting(workspace, workspace.requireFor(Recognizer, undefined)));
     },
   },
   contributes: [
@@ -103,8 +104,8 @@ export default defineFragment({
   answer: answerRange,
   // files that wait when the runtime wakes: their job goes on, or another is started
   start: ({ workspace }) => {
-    void resume(workspace, workspace.requireFor(Recognizer, undefined)).catch((e) =>
-      console.error(`${ID}: the files that wait were not looked at:`, e),
+    void resume(workspace, waiting(workspace, workspace.requireFor(Recognizer, undefined))).catch(
+      (e) => console.error(`${ID}: the files that wait were not looked at:`, e),
     );
   },
 });

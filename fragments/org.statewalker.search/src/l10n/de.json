@@ -80,6 +80,7 @@
   "view.searching": "Suche läuft…",
   "view.size": "zu groß",
   "view.slide": "Folie {slide}",
+  "view.time": "bei {time}",
   "view.summary": "Zusammenfassung",
   "view.under": "In einem Ordner, etwa /notes/docs; leer: überall",
   "view.unread": "Nicht gelesene Dateien: {count}",

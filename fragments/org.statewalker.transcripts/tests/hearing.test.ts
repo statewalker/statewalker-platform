@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { loops, nextToken, phrasesOf, pictured, TOKENS } from "../src/hearing.js";
 import { LANGUAGES } from "../src/languages.js";
-import { asMarkdown, asSrt, asVtt, clock, paragraphsOf } from "../src/written.js";
+import { asMarkdown, asSrt, asVtt, paragraphsOf, sectionsOf } from "../src/written.js";
 
 const { time, end } = TOKENS;
 /** Scores in which some tokens are likely, and the others are not. */
@@ -69,7 +69,6 @@ test("a text has paragraphs with their times, and nothing in it is taken for a m
   expect(asMarkdown(PHRASES.slice(0, 2), "My [talk]", "In talk.mp3")).toBe(
     "# My \\[talk\\]\n\n*In talk.mp3*\n\n**0:00** Good morning, \\*everyone\\*. We begin.\n",
   );
-  expect([clock(59.9), clock(61), clock(3723)]).toEqual(["0:59", "1:01", "1:02:03"]);
 });
 
 test("subtitles have two lines at most, for as long as they are said", () => {
@@ -88,4 +87,14 @@ test("subtitles have two lines at most, for as long as they are said", () => {
   const vtt = asVtt([{ start: 3599.9996, end: 3601, text: "a <b> & c" }]);
   expect(vtt).toBe("WEBVTT\n\n01:00:00.000 --> 01:00:01.000\na &lt;b&gt; &amp; c\n");
   expect(asSrt([{ start: 0, end: 1, text: "字".repeat(90) }]).match(/字+/g)?.[0]).toHaveLength(42);
+});
+
+test("a recording as a document has a section for each minute or so, at its paragraphs", () => {
+  const said = [0, 20, 50, 61, 90, 200].map((start) => ({ start, end: start + 5, text: "Yes." }));
+  expect(sectionsOf(said).map((its) => [its.start, its.paragraphs.length])).toEqual([
+    [0, 3],
+    [61, 2],
+    [200, 1],
+  ]);
+  expect(sectionsOf([])).toEqual([]);
 });

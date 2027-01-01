@@ -1,17 +1,10 @@
 // What was said, as a text with times, or as subtitles.
 
+import { clock } from "@statewalker/core.sdk";
 import type { Phrase } from "./hearing.js";
 
 export const FORMATS = ["md", "srt", "vtt"] as const;
 export type Format = (typeof FORMATS)[number];
-
-/** 1:02:03, or 2:03 in a recording of less than an hour. */
-export function clock(seconds: number): string {
-  const all = Math.floor(seconds);
-  const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
-  const two = (n: number) => String(n).padStart(2, "0");
-  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
-}
 
 /** A pause that begins a new paragraph, in seconds; and so long one is, before a sentence ends it. */
 const PAUSE = 2;
@@ -46,6 +39,19 @@ export const asMarkdown = (phrases: readonly Phrase[], title: string, about: str
   `# ${plain(title)}\n\n*${plain(about)}*\n\n${paragraphsOf(phrases)
     .map(({ start, text }) => `**${clock(start)}** ${plain(text)}\n`)
     .join("\n")}`;
+
+/** So long is a section of what is said, in seconds: a place the search can lead to. */
+const SECTION = 60;
+/** The paragraphs in sections of about a minute, each with the time it begins. */
+export function sectionsOf(phrases: readonly Phrase[]): { start: number; paragraphs: string[] }[] {
+  const out: { start: number; paragraphs: string[] }[] = [];
+  for (const { start, text } of paragraphsOf(phrases)) {
+    const last = out.at(-1);
+    if (last && start - last.start < SECTION) last.paragraphs.push(text);
+    else out.push({ start, paragraphs: [text] });
+  }
+  return out;
+}
 
 /** The letters of a line of subtitles, and the lines shown at once. */
 const LINE = 42;

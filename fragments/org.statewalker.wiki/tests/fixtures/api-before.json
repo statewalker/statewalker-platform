@@ -88,6 +88,9 @@
               },
               "cite": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite"]
@@ -642,6 +645,9 @@
               },
               "text": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]

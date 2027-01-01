@@ -171,6 +171,7 @@
   "place.page": "page {page}",
   "place.sheet": "{sheet}, lignes {from}–{to}",
   "place.slide": "diapositive {slide}",
+  "place.time": "à {time}",
   "problem.bad-file": "Ligne {line} : « {text} » ne mène pas à un fichier Markdown du dossier du site",
   "problem.no-page": "Ligne {line} : « {text} » n’est sous aucune page ; une page est un sujet avec un lien",
   "problem.same-file": "Ligne {line} : « {text} » mène au même fichier qu’un autre sujet",

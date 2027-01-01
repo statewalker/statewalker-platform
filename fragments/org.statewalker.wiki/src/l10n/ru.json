@@ -23,6 +23,7 @@
   "viewer.page": "страница {page}",
   "viewer.rows": "{sheet}, строки {start}–{end}",
   "viewer.slide": "слайд {slide}",
+  "viewer.time": "на {time}",
   "viewer.noSaved": "Нет сохранённых ответов и отчётов",
   "viewer.none": "Вики пока нет: каждая папка верхнего уровня проекта — это вики.",
   "viewer.open": "Открыть",

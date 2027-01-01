@@ -1,6 +1,6 @@
 // A report's page: its body, the exact words of its sources, and what it was made of.
 
-import { plainUri } from "@statewalker/core.sdk";
+import { clock, plainUri } from "@statewalker/core.sdk";
 import { escaped, type Fact, hashOf, linkTo, quoteOf } from "@statewalker/fragment.sites/checked";
 import { addressOf } from "@statewalker/system.files/addresses";
 import type { SectionPlace } from "@statewalker/system.files/api";
@@ -64,6 +64,7 @@ export function madeOf(text: string): (Made & { edited: boolean }) | undefined {
 const placeOf = (p: SectionPlace, say: Say): string => {
   if (p.page !== undefined) return say("place.page", { page: p.page });
   if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
+  if (p.time !== undefined) return say("place.time", { time: clock(p.time) });
   if (p.sheet !== undefined)
     return p.startRow === undefined
       ? p.sheet

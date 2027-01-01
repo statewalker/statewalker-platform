@@ -4,6 +4,9 @@
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.transcripts";
+/** The setting: whether recordings are heard for the search and the assistant. */
+export const LISTEN = "listen";
+
 const { command } = declare(ID);
 
 const optional = <S extends Parameters<typeof s.describe>[0]>(schema: S, description: string) =>

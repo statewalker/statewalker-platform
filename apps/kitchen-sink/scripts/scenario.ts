@@ -217,6 +217,23 @@ export async function kitchenSinkSteps({
     const words = said.toLowerCase().replace(/[^a-z ]/g, "");
     same("what is said", /ask not what your country can do for you/.test(words), true);
     same("the same as subtitles", /^1\n00:00:0/.test(await made("srt")), true);
+
+    console.log("\nAnother one, which nobody transcribes: the search hears it in the background");
+    const other = `${NOTES}/documents/address.mp3`;
+    const mp3 = "../../../fragments/org.statewalker.transcripts/tests/fixtures/speech.mp3";
+    await run("system.files/write", {
+      uri: other,
+      base64: readFileSync(new URL(mp3, import.meta.url)).toString("base64"),
+    });
+    let hit: Json;
+    for (let n = 0; !hit && n < 120; n++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const { results } = await run("org.statewalker.search/search", { query: "fellow Americans" });
+      hit = results.find((its: Json) => its.uri === other);
+    }
+    same("a word said in it is found, at its time", [hit?.title, hit?.time], ["0:00", 0]);
+    const read = (await run("system.files/read-document", { uri: other })).markdown;
+    same("and it is read in sections", read.startsWith("## 0:00\n"), true);
   }
 
   console.log("\nA project: tested, built, committed");

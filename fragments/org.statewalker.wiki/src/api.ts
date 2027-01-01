@@ -118,6 +118,7 @@ const CitationShape = {
   startRow: s.optional(s.number()),
   endRow: s.optional(s.number()),
   slide: s.optional(s.number()),
+  time: s.optional(s.number()),
   snippet: s.string(),
   cite: s.string(),
 };

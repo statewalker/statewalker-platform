@@ -4,11 +4,12 @@
 // chips and its sources (show the section, open the document), a cited section's text, and the
 // saved answers and reports.
 
-import type {
-  ClientContext,
-  ClientRenderer,
-  EditorTool,
-  OutlineEntry,
+import {
+  type ClientContext,
+  type ClientRenderer,
+  clock,
+  type EditorTool,
+  type OutlineEntry,
 } from "@statewalker/core.sdk/client";
 import {
   type Missing,
@@ -81,19 +82,22 @@ const fill = (label: string | undefined, params: Record<string, unknown>) =>
     name in params ? String(params[name]) : whole,
   );
 
-/** A document and the section's place in it: its lines, its page, its slide, or its sheet and rows. */
+/** A document and the section's place in it: its lines, its page, its slide, its time in a
+ * recording, or its sheet and rows. */
 function whereOf(c: Citation, labels: Labels): string {
   const place = c.page
     ? fill(labels.page, { page: c.page })
     : c.slide
       ? fill(labels.slide, { slide: c.slide })
-      : c.sheet !== undefined
-        ? c.startRow
-          ? fill(labels.rows, { sheet: c.sheet, start: c.startRow, end: c.endRow })
-          : c.sheet
-        : c.startLine
-          ? fill(labels.lines, { start: c.startLine, end: c.endLine })
-          : "";
+      : c.time !== undefined
+        ? fill(labels.time, { time: clock(c.time) })
+        : c.sheet !== undefined
+          ? c.startRow
+            ? fill(labels.rows, { sheet: c.sheet, start: c.startRow, end: c.endRow })
+            : c.sheet
+          : c.startLine
+            ? fill(labels.lines, { start: c.startLine, end: c.endLine })
+            : "";
   return place ? `${c.path} · ${place}` : c.path;
 }
 

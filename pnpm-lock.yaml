@@ -6358,6 +6358,9 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs

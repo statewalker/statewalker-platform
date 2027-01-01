@@ -133,7 +133,7 @@ option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the te
 blocks makes its entries from its headings with `headingEntries`.
 
 It says how to go to a place of its document with `context.places((place) => …)`, once it can: a
-`DocumentPlace` names a page, a slide, rows of a sheet, lines, or a section by its key, and each
+`DocumentPlace` names a page, a slide, a time of a recording, rows of a sheet, lines, or a section by its key, and each
 editor reads the fields it knows (`headingAt` of `@statewalker/system.files/addresses` finds a
 section's heading; `createCodeEditor` has a `places` option for lines). A panel opens a file there
 with `openFile(uri, { place })`: a search result, say. The page keeps the place until the document

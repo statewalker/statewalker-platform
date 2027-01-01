@@ -7,6 +7,7 @@ export * from "./base64.js";
 export * from "./calls.js";
 export * from "./catalog.js";
 export * from "./client.js";
+export * from "./clock.js";
 export * from "./contract.js";
 export * from "./errors.js";
 export * from "./fragment.js";

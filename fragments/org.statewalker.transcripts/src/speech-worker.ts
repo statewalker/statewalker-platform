@@ -35,13 +35,27 @@ async function whole(parts: Part[], read: (file: string) => Promise<Uint8Array>)
   return all;
 }
 
+type Listener = Awaited<ReturnType<typeof listener>>;
+/** The model as it is loaded: a host that can't end a Worker gives the same one again, where a second
+ * model beside the first would take more memory than it has. */
+let loaded: { name: string; hear: Promise<Listener> } | undefined;
+
+async function load(model: Manifest, read: (file: string) => Promise<Uint8Array>) {
+  const words = JSON.parse(new TextDecoder().decode(await read(model.words)));
+  return listener(wasm, {
+    encoder: () => whole(model.encoder, read),
+    decoder: () => whole(model.decoder, read),
+    words,
+  });
+}
+
 export default class extends WorkerEntrypoint implements SpeechWorker {
   async listen(...[model, read, next]: Parameters<SpeechWorker["listen"]>): Promise<void> {
-    const words = JSON.parse(new TextDecoder().decode(await read(model.words)));
-    const hear = await listener(wasm, {
-      encoder: () => whole(model.encoder, read),
-      decoder: () => whole(model.decoder, read),
-      words,
+    if (loaded?.name !== model.model) loaded = { name: model.model, hear: load(model, read) };
+    const its = loaded as { hear: Promise<Listener> };
+    const hear = await its.hear.catch((e) => {
+      if (loaded === its) loaded = undefined;
+      throw e;
     });
     let heard: Heard | null = null;
     for (;;) {

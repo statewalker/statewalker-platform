@@ -8,6 +8,7 @@
 import type { Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
+export { clock } from "./clock.js";
 export { mergeTexts, type TextEdit, textEdits } from "./text-merge.js";
 
 export interface ClientContext extends RuntimeLink {
@@ -119,6 +120,8 @@ export interface DocumentPlace {
   page?: number;
   /** A slide, from 1. */
   slide?: number;
+  /** A time of a recording or a video, in seconds from its start. */
+  time?: number;
   /** A sheet of a workbook, by its name, and rows of it, from 1. */
   sheet?: string;
   startRow?: number;

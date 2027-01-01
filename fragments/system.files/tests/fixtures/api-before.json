@@ -2199,6 +2199,10 @@
             "slide": {
               "type": "integer",
               "minimum": 1
+            },
+            "time": {
+              "type": "number",
+              "minimum": 0
             }
           },
           "required": []
@@ -3911,6 +3915,10 @@
                   "slide": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "time": {
+                    "type": "number",
+                    "minimum": 0
                   }
                 },
                 "required": []

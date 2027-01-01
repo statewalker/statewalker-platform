@@ -47,6 +47,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 | `src/server.ts` | The server part: keeps the texts and what waits, and hands each picture to a lane |
 | `src/workflow.ts` | The job, a Workflow: one step for each half minute of pages |
 | `src/workers.ts`, `src/turns.ts` | The two Workers as the server part loads them, and how many run at once |
+| `src/background.ts`, `src/background-server.ts` | Files that wait, read a part at a time by one job, and read again by the chain once their text is known; `org.statewalker.transcripts` hears recordings with them |
 | `src/ranges.ts`, `src/ranges-worker.ts` | A file read by ranges by a Worker that has no access to it, and a PDF opened that way; `org.statewalker.pdf` reads its text with them |
 | `src/extractor.ts`, `src/pdf-pictures.ts` | The first Worker: takes the pictures out of the file with PDF.js, one after the other, and makes them gray |
 | `src/worker.ts`, `src/recognize.ts` | The second Worker: runs Tesseract on one picture |

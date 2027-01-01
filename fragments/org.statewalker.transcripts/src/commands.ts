@@ -4,6 +4,7 @@ import {
   Access,
   type ArgsOf,
   type Ctx,
+  clock,
   command,
   fail,
   Jobs,
@@ -11,7 +12,8 @@ import {
   type StepScope,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { identify, lending } from "@statewalker/fragment.ocr/ranges";
+import { type Part, part } from "@statewalker/fragment.ocr/background";
+import { lending } from "@statewalker/fragment.ocr/ranges";
 import {
   answering,
   asking,
@@ -30,12 +32,9 @@ import { ID, Transcribe } from "./api.js";
 import type { Transcribed, TranscribeParams } from "./job.js";
 import { LANGUAGES } from "./languages.js";
 import { LIMITS } from "./limits.js";
+import { background, changed, identified, listens, RECORDINGS } from "./listening.js";
 import { type Sound, type State, Transcriber, TranscriptJobs } from "./tokens.js";
-import { asMarkdown, asSrt, asVtt, clock, type Format } from "./written.js";
-
-/** The files that hold sound, by their names. */
-export const RECORDINGS =
-  /\.(mp3|m4a|m4b|aac|wav|ogg|oga|opus|flac|mp4|m4v|mov|webm|mkv|mka|weba)$/i;
+import { asMarkdown, asSrt, asVtt, type Format } from "./written.js";
 
 const userOf = (ctx: Ctx) => {
   const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
@@ -93,7 +92,7 @@ interface Wanted {
 async function start(ctx: Ctx, file: Chosen, folder: string, { format, language, name }: Wanted) {
   if (language && !LANGUAGES.includes(language))
     throw new Refusing("no-such-language", { language });
-  const its = await identify(file.content);
+  const its = await identified(file.content);
   if (!its) throw new Refusing("not-found", { uri: file.uri });
   const stem =
     name
@@ -188,7 +187,7 @@ const transcribe = command(
 async function still({ workspace: ws, caller }: StepScope, params: TranscribeParams) {
   if (caller) ws.require(Access).assert(params.uri, "read", { caller });
   const content = ws.resource(params.uri).require(FileContent);
-  const its = await identify(content);
+  const its = await identified(content);
   if (its?.hash === params.hash) return { content, size: its.size };
   const t = await textsOf(ws);
   throw new Error(
@@ -203,6 +202,15 @@ const TROUBLE: Record<Exclude<NonNullable<State["trouble"]>, "too-long">, string
 };
 
 export const steps = {
+  /** Hears a part of what waits for the search. Only the runtime starts that job: it reads files
+   * whoever asked for them may not see. */
+  async part({ workspace, caller }: StepScope): Promise<Part> {
+    if (caller) throw new Error("Recordings are heard for the search by the runtime's own job");
+    // turned off meanwhile: what waits stays, and is heard once it is asked for again
+    if (!(await listens(workspace))) return { done: true, count: 0, left: 0 };
+    return part(workspace, background(workspace));
+  },
+
   /** Hears a part of it. */
   async hear(scope: StepScope, params: TranscribeParams): Promise<State> {
     const { workspace: ws } = scope;
@@ -210,6 +218,7 @@ export const steps = {
     const state = await lending(content, size, (file) =>
       ws.requireFor(Transcriber, undefined).hear(soundOf(params), file),
     );
+    if (state.done) await changed(ws, params.hash);
     const { trouble } = state;
     if (trouble && trouble !== "too-long") {
       const t = await textsOf(ws);

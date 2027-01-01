@@ -17,6 +17,7 @@ export const TEXTS: Record<string, string> = {
     "Documents left out, because not everyone who can read this page may read them: {count}.",
   "place.page": "page {page}",
   "place.slide": "slide {slide}",
+  "place.time": "at {time}",
   "place.sheet": "{sheet}, rows {from} to {to}",
   "place.lines": "lines {from} to {to}",
   "job.make": "{recipe}: {collection}",

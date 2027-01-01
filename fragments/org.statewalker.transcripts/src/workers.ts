@@ -44,6 +44,29 @@ const WAIT = 20_000;
 export const inTurn = <T>(limits: Limits, work: () => Promise<T>) =>
   hearing(1, limits.share + 2 * (limits.sound + limits.speech), work, WAIT);
 
+/** The recordings being heard for a person, and until when the next part of one is awaited. */
+let people = 0;
+let awaited = 0;
+/** Between two parts a job takes a moment. */
+const MOMENT = 3000;
+export async function forPerson<T>(work: () => Promise<T>): Promise<T> {
+  people++;
+  try {
+    return await work();
+  } finally {
+    people--;
+    awaited = Date.now() + MOMENT;
+  }
+}
+/** Whether a person waits for a recording: what waits for the search is heard after it. */
+export const personWaits = () => people > 0 || Date.now() < awaited;
+/** Waits while a person does, for some time: false when one still does. */
+export async function afterPeople(): Promise<boolean> {
+  const end = Date.now() + WAIT;
+  while (personWaits() && Date.now() < end) await new Promise((next) => setTimeout(next, 250));
+  return !personWaits();
+}
+
 /** Gives `take` the pieces of the recording's sound until it answers false. "late": its Worker said
  * nothing in all its time. Throws `StorageFailed`. */
 export async function sounds(

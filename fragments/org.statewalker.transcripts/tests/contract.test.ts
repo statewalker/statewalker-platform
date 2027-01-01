@@ -23,8 +23,8 @@ test("the runtime half stands alone: no version, no server part, its contributio
   expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
 });
 
-test('its work is a job: the Workflow "transcribe" and its steps, once its halves are paired', () => {
+test('its work is jobs: the Workflows "transcribe" and "listen" and their steps, once its halves are paired', () => {
   // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
-  expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["transcribe"]);
-  expect(Object.keys(runtimeHalf.steps ?? {})).toEqual(["hear", "write"]);
+  expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["transcribe", "listen"]);
+  expect(Object.keys(runtimeHalf.steps ?? {})).toEqual(["part", "hear", "write"]);
 });

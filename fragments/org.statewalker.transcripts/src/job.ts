@@ -8,6 +8,7 @@ import {
   type WorkflowStep,
   type WorkflowStepConfig,
 } from "@statewalker/core.sdk";
+import { PartsFlow } from "@statewalker/fragment.ocr/background-server";
 import type { State } from "./tokens.js";
 import type { Format } from "./written.js";
 
@@ -26,6 +27,9 @@ const AGAIN: WorkflowStepConfig = {
   timeout: "10 minutes",
   retries: { limit: 4, delay: "2 seconds", backoff: "exponential" },
 };
+
+/** The recordings that wait to be heard, for the search (listening.ts). */
+export class ListenFlow extends PartsFlow {}
 
 export class TranscribeFlow extends WorkflowEntrypoint<TranscribeParams> {
   async run(event: WorkflowEvent<TranscribeParams>, step: WorkflowStep): Promise<Transcribed> {

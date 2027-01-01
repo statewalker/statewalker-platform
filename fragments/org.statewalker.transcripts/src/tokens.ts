@@ -1,6 +1,7 @@
 // The fragment's gateway to its own server part.
 
 import { declare } from "@statewalker/core.sdk";
+import type { Waiting } from "@statewalker/fragment.ocr/background";
 import type { LentFile } from "@statewalker/fragment.ocr/ranges";
 import { ID } from "./api.js";
 import type { Trouble } from "./containers/track.js";
@@ -36,6 +37,25 @@ export interface TranscriberApi {
 }
 /** As the runtime: what it is lent was read as the caller. */
 export const Transcriber = adapter<TranscriberApi>("transcriber");
+
+/** What there is of a recording that is read as a document. `failed`: this host can't hear it. */
+export type Found =
+  | { is: "heard"; phrases: Phrase[]; trouble?: State["trouble"] }
+  | { is: "waiting"; job?: string }
+  | { is: "failed" };
+/** The recordings that wait to be heard, for the search. */
+export interface ListenerApi extends Waiting {
+  /** The recording `hash` at `uri`: one not heard yet waits from now on. Undefined where none can be
+   * heard. */
+  find(uri: string, hash: string): Promise<Found | undefined>;
+  /** Hears a part of the one that waits as `key`, while no person waits for another. */
+  listen(key: string, file: LentFile, limits?: Partial<Limits>): Promise<number | "away">;
+  /** The recording was heard: null when nobody is to be told of its text. */
+  changed(hash: string): Promise<{ job?: string } | null>;
+}
+export const Listener = adapter<ListenerApi>("listener");
+/** Whether recordings are heard for the search (the setting `LISTEN`). */
+export const Listening = adapter<{ on(): Promise<boolean> }>("listening");
 
 /** Its jobs, each its caller's. */
 export interface TranscriptJobsApi {

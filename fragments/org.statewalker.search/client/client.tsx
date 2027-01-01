@@ -183,7 +183,8 @@ function Hits({
                 {[
                   // the project only where the results are of several
                   several ? hit.uri.replace(/^resource:\/\//, "") : hit.path,
-                  ...placeOf(hit, labels),
+                  // a part of a recording is called by its time
+                  ...(hit.time === undefined ? placeOf(hit, labels) : []),
                   // said only where there are several ways to find
                   ...(ways
                     ? [

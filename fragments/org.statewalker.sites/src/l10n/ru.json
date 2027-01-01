@@ -171,6 +171,7 @@
   "place.page": "страница {page}",
   "place.sheet": "{sheet}, строки {from}–{to}",
   "place.slide": "слайд {slide}",
+  "place.time": "на {time}",
   "problem.bad-file": "Строка {line}: «{text}» не ведёт к файлу Markdown в папке сайта",
   "problem.no-page": "Строка {line}: «{text}» не относится ни к одной странице; страница — это тема со ссылкой",
   "problem.same-file": "Строка {line}: «{text}» ведёт к тому же файлу, что и другая тема",
