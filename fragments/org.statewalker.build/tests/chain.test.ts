@@ -11,6 +11,7 @@ import { Delete, Rename } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
 import { FilesKV } from "@statewalker/webrun-builder";
+import { FilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   type Again,
@@ -246,6 +247,39 @@ test("a step of the job ends in time, whatever it waits for, and the job goes on
   await until(async () => (await jobs())[0]?.status === "complete", 20_000);
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(5);
 });
+
+test("a storage that does not answer fails no file, and the job reads them when it is back", async () => {
+  Object.assign(LIMITS, { stepMs: 100, awayMs: 50 });
+  let away = false;
+  const { stats } = FilesRpcClient.prototype;
+  const asked = vi.spyOn(FilesRpcClient.prototype, "stats").mockImplementation(function (
+    this: FilesRpcClient,
+    ...args
+  ) {
+    if (away) return Promise.reject(new Error("The computer is gone"));
+    return stats.apply(this, args);
+  });
+  try {
+    many.takes = 50;
+    const files = Object.keys(par(20));
+    const a = await site(par(20));
+    void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
+    await until(async () => many.started.length >= 4);
+    away = true;
+    for (const name of files) many.fails.add(name);
+    const jobs = async () => (await a.ok<{ jobs: JobInfo[] }>(a.alice, ListJobs, {})).jobs;
+    await until(async () => (await jobs()).some((j) => j.status === "running"));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(Object.keys(await rows(a, CONTENT)).length).toBeLessThan(20);
+    many.fails.clear();
+    away = false;
+    await until(async () => (await jobs())[0]?.status === "complete", 20_000);
+    expect(Object.keys(await rows(a, CONTENT))).toHaveLength(20);
+    expect(await failed(a)).toEqual([]);
+  } finally {
+    asked.mockRestore();
+  }
+}, 60_000);
 
 test("a file that ends the host is found, tried alone, and set aside; a change tries it again", async () => {
   many.hangs.add("f12.par");

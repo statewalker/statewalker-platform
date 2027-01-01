@@ -193,7 +193,9 @@ export class Reads<T> {
   #listeners = new Set<() => void>();
   /** Since when the storage does not answer. */
   awaySince: number | undefined;
-  #resting = false;
+  /** Until when none is read, as the storage did not answer. Nothing wakes at that time: who still
+   * wants files says so again (`want`), and nobody does after the host or the work has ended. */
+  #restsUntil = 0;
 
   constructor(options: ReadsOptions<T>) {
     this.#o = options;
@@ -226,6 +228,10 @@ export class Reads<T> {
   /** Whether a file is being read, and whether it is one that may end the host. */
   get busy(): boolean {
     return this.#active.size > 0;
+  }
+  /** Whether a storage that did not answer is being asked again. */
+  get asking(): boolean {
+    return this.#filling || this.#active.size > 0;
   }
   get alone(): boolean {
     return this.#alone;
@@ -301,7 +307,7 @@ export class Reads<T> {
   #pick(): Wanted | undefined {
     if (this.#stopped || this.#alone || this.full) return undefined;
     const { parallel } = this.#o.limits();
-    if (this.#resting) return undefined;
+    if (Date.now() < this.#restsUntil) return undefined;
     // one is enough to see that a storage is back
     if (this.awaySince !== undefined && this.#active.size) return undefined;
     for (const file of this.#next()) {
@@ -336,10 +342,7 @@ export class Reads<T> {
     } catch (e) {
       // nothing is read that was not written as being read
       console.error("The files being read were not written down:", e);
-      this.#resting = true;
-      this.#after(1000, () => {
-        this.#resting = false;
-      });
+      this.#restsUntil = Date.now() + 1000;
     } finally {
       this.#filling = false;
     }
@@ -356,13 +359,6 @@ export class Reads<T> {
     }
     await this.#o.starting(paths);
     this.#announced = new Set(paths);
-  }
-
-  #after(ms: number, then: () => void): void {
-    setTimeout(() => {
-      then();
-      void this.#fill();
-    }, ms);
   }
 
   #start({ path, of, tries }: Wanted): void {
@@ -416,10 +412,7 @@ export class Reads<T> {
         // no fault of the file's
         putBack();
         this.awaySince ??= Date.now();
-        this.#resting = true;
-        this.#after(awayMs, () => {
-          this.#resting = false;
-        });
+        this.#restsUntil = Date.now() + awayMs;
         return;
       }
       this.awaySince = undefined;
