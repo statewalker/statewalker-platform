@@ -263,8 +263,8 @@ const inWords = async (ctx: Ctx, error: Listing["error"]) =>
 type NewRow = Omit<Row, "index" | "selected">;
 
 /** An entry's row. */
-function rowOf({ workspace }: Ctx, e: Entry, depth: number, expanded: boolean): NewRow {
-  const storage = e.mount && storageOf(workspace, e.mount);
+async function rowOf(ctx: Ctx, e: Entry, depth: number, expanded: boolean): Promise<NewRow> {
+  const storage = e.mount && (await storageOf(ctx, e.mount));
   return {
     uri: e.uri,
     kind: e.kind,
@@ -299,7 +299,7 @@ async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
     if (error) push(errorRow(folder, error, depth));
     for (const e of entries) {
       const open = isFolder(e.kind) && isOpen(e.uri);
-      push(rowOf(ctx, e, depth, open));
+      push(await rowOf(ctx, e, depth, open));
       if (open) await walk(e.uri, depth + 1);
     }
   };
@@ -317,12 +317,12 @@ async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
     // a folder that leads to a mount, or gone: its name alone
   }
   push({
-    ...rowOf(
+    ...(await rowOf(
       ctx,
       { uri: top, name, kind: mount ? "mount" : "directory", ...(mount ? { mount } : {}) },
       0,
       open,
-    ),
+    )),
     root: true,
   });
   if (open) await walk(top, 1);
@@ -349,7 +349,7 @@ async function listRows(ctx: Ctx, object: View): Promise<Row[]> {
     });
   const { entries, error } = await shownIn(ctx, object, folder);
   if (error) push(errorRow(folder, error, 0));
-  for (const e of entries) push(rowOf(ctx, e, 0, false));
+  for (const e of entries) push(await rowOf(ctx, e, 0, false));
   return out;
 }
 
@@ -624,7 +624,7 @@ const folderList = {
       ...(await Promise.all(
         entries.map(async (e) => {
           const { uri } = e;
-          const storage = e.mount && storageOf(workspace, e.mount);
+          const storage = e.mount && (await storageOf(ctx, e.mount));
           return {
             uri,
             name: e.name,
@@ -1032,14 +1032,16 @@ export const views = () => [
       const { workspace, runtime } = ctx;
       const state = ctx.get(State);
       void state.check(() => silent(ctx), true);
-      object.data.mounts = workspace.mounts().map((m) => {
-        const error = state.silent[m.root];
-        const { icon, text } = storageOf(workspace, m);
-        return {
-          ...{ name: m.name, title: m.title, uri: m.root, mountPoint: `/${m.mountPoint}` },
-          ...{ storage: text, icon, ...(error ? { error } : {}) },
-        };
-      });
+      object.data.mounts = await Promise.all(
+        workspace.mounts().map(async (m) => {
+          const error = state.silent[m.root];
+          const { icon, text } = await storageOf(ctx, m);
+          return {
+            ...{ name: m.name, title: m.title, uri: m.root, mountPoint: `/${m.mountPoint}` },
+            ...{ storage: text, icon, ...(error ? { error } : {}) },
+          };
+        }),
+      );
       object.data.types = (await runtime.run(ListStorageTypes, {})).types.map(
         ({ id, title, icon }) => ({ id, title, icon }),
       );
@@ -1145,7 +1147,7 @@ export const views = () => [
         await ctx.t("properties.uri", "URI: {uri}", { uri: at.uri }),
         await ctx.t("properties.kind", "Kind: {kind}", { kind }),
         await ctx.t("properties.storage", "Storage: {storage}", {
-          storage: storageOf(workspace, at.resource.mount).text,
+          storage: (await storageOf(ctx, at.resource.mount)).text,
         }),
       ];
       if (stats.kind === "file") {

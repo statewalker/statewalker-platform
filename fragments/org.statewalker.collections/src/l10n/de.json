@@ -50,5 +50,6 @@
   "views.collections": "Sammlungen",
   "view.ask": "Zu diesen Dokumenten fragen",
   "view.delete": "Löschen",
-  "removed": "Sammlung gelöscht: {title}"
+  "removed": "Sammlung gelöscht: {title}",
+  "providers.org.statewalker.collections/editor": "Sammlung"
 }

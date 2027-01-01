@@ -102,5 +102,8 @@
   "help.sheets.keywords": "xlsx, xls, csv, tsv, tableur, tableau, formule, feuille, graphique",
   "help.slides.title": "Présentations PowerPoint",
   "help.slides.text": "Une présentation s’ouvre avec ses diapositives l’une sous l’autre. Les outils sous la barre de menus vont à une diapositive, zooment, et affichent ou cachent les vignettes. Le plan, dans le menu Affichage, liste les diapositives par titre.\n\nLa visionneuse montre le fichier sans le modifier. Un assistant peut, à votre demande, remplacer des mots sur les diapositives et dans les commentaires, ou faire une présentation de sa réponse : chaque titre commence une diapositive.",
-  "help.slides.keywords": "pptx, ppt, odp, diapositive, diaporama, vignettes"
+  "help.slides.keywords": "pptx, ppt, odp, diapositive, diaporama, vignettes",
+  "providers.org.statewalker.office/document-viewer": "Documents",
+  "providers.org.statewalker.office/sheet-viewer": "Feuilles de calcul",
+  "providers.org.statewalker.office/slides-viewer": "Présentations"
 }

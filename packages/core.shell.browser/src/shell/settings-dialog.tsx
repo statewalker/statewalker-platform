@@ -410,6 +410,7 @@ function SettingRow({ s, scope, set }: { s: Json; scope: Scope; set(value: unkno
           {s.title}
         </p>
         {s.description ? <p className="text-sm text-muted-foreground">{s.description}</p> : null}
+        {s.lacks ? <p className="text-sm">{s.lacks}</p> : null}
         {note ? <p className="text-xs text-muted-foreground italic">{note}</p> : null}
       </div>
       {modified ? (

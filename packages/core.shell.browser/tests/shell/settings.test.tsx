@@ -30,7 +30,11 @@ const MODEL = {
   ],
   settings: [
     setting("w/dark", "look", "Dark"),
-    setting("e/hidden", "files.tree", "Hidden files", { description: "Show them", user: true }),
+    setting("e/hidden", "files.tree", "Hidden files", {
+      description: "Show them",
+      user: true,
+      lacks: "No files here",
+    }),
     setting("g/save", "git", "Checkpoints", { workspace: true }),
     setting("m/model", "model", "Model", {
       type: "string",
@@ -82,6 +86,8 @@ it("shows one group at a time, under its parent's name", () => {
   fireEvent.click(within(list).getByRole("button", { name: "Tree" }));
   expect(screen.getByRole("heading", { name: "Files › Tree" })).toBeTruthy();
   expect(screen.getByText("You have your own too, which this one replaces here")).toBeTruthy();
+  // what the application lacks for it (platform#1109)
+  expect(screen.getByText("No files here")).toBeTruthy();
   expect(screen.queryByText("Dark")).toBeNull();
   expect(screen.getByRole("switch", { name: "Hidden files" }).getAttribute("aria-checked")).toBe(
     "true",

@@ -50,5 +50,6 @@
   "views.collections": "Подборки",
   "view.ask": "Спросить об этих документах",
   "view.delete": "Удалить",
-  "removed": "Коллекция удалена: {title}"
+  "removed": "Коллекция удалена: {title}",
+  "providers.org.statewalker.collections/editor": "Подборка"
 }

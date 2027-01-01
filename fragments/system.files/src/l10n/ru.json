@@ -166,5 +166,8 @@
   "dialog.create": "Создать",
   "dialog.rename": "Переименовать",
   "openAsProject.do": "Открыть как проект",
-  "found.kind": "Файл"
+  "found.kind": "Файл",
+  "providers.system.files/text-editor": "Текстовый редактор",
+  "storages.database.name": "база данных",
+  "storages.folder.name": "локальная папка"
 }

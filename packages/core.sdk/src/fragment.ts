@@ -899,6 +899,9 @@ export interface SettingSpec {
   scope?: "user";
   /** Lower first within its group; then by contribution order. */
   order?: number;
+  /** What an application may lack that the setting needs: `text` says so under its description,
+   * while `when` holds. Translated as `settings.<key>.lacks`. */
+  lacks?: { text: string; when(workspace: Workspace): Promise<boolean> };
   /** The keys it was stored under before a rename (local, like `key`): a scope with no value
    * under `key` reads the first of them that has one, and the next write there moves it. */
   was?: readonly string[];

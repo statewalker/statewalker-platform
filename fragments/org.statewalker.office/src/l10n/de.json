@@ -102,5 +102,8 @@
   "help.sheets.keywords": "xlsx, xls, csv, tsv, Tabelle, Tabellenkalkulation, Formel, Blatt, Diagramm",
   "help.slides.title": "PowerPoint-Präsentationen",
   "help.slides.text": "Eine Präsentation öffnet sich mit ihren Folien untereinander. Die Werkzeuge unter der Menüleiste springen zu einer Folie, zoomen und zeigen oder verbergen die Miniaturen. Die Gliederung im Menü Ansicht listet die Folien nach Titel.\n\nDer Betrachter zeigt die Datei nur, er ändert sie nicht. Ein Assistent kann auf Ihre Bitte Wörter auf Folien und in Notizen ersetzen oder aus seiner Antwort eine Präsentation erstellen: Jede Überschrift beginnt eine Folie.",
-  "help.slides.keywords": "pptx, ppt, odp, Folie, Miniaturen"
+  "help.slides.keywords": "pptx, ppt, odp, Folie, Miniaturen",
+  "providers.org.statewalker.office/document-viewer": "Dokumente",
+  "providers.org.statewalker.office/sheet-viewer": "Tabellen",
+  "providers.org.statewalker.office/slides-viewer": "Präsentationen"
 }

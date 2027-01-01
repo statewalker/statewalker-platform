@@ -172,12 +172,17 @@ function kindOfMount(workspace: Workspace, mount: Mount) {
 }
 
 /** How a mount's storage looks: its kind's icon and what the kind says of it ("s3: photos"). A
- * storage of no kind known here is named by its backend. */
-export function storageOf(workspace: Workspace, mount: Mount): { icon: string; text: string } {
-  const { spec, kind } = kindOfMount(workspace, mount);
+ * storage of no kind known here is named by its backend. A kind whose storages are all called the same
+ * ("database") has that in other languages, as `storages.<id>.name`. */
+export async function storageOf(ctx: Ctx, mount: Mount): Promise<{ icon: string; text: string }> {
+  const { spec, kind, source } = kindOfMount(ctx.workspace, mount);
+  const text = described(kind, spec) ?? `${spec.backend}${spec.root ? `: ${spec.root}` : ""}`;
   return {
     icon: kind?.icon ?? "folder",
-    text: described(kind, spec) ?? `${spec.backend}${spec.root ? `: ${spec.root}` : ""}`,
+    text:
+      kind && source
+        ? (await ctx.get(L10n).translator(source))(`storages.${kind.id}.name`, text)
+        : text,
   };
 }
 

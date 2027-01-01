@@ -158,5 +158,8 @@
   "dialog.create": "Créer",
   "dialog.rename": "Renommer",
   "openAsProject.do": "Ouvrir comme projet",
-  "found.kind": "Fichier"
+  "found.kind": "Fichier",
+  "providers.system.files/text-editor": "Éditeur de texte",
+  "storages.database.name": "base de données",
+  "storages.folder.name": "dossier local"
 }

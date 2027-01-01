@@ -102,5 +102,8 @@
   "help.sheets.keywords": "xlsx, xls, csv, tsv, таблица, формула, лист, диаграмма",
   "help.slides.title": "Презентации PowerPoint",
   "help.slides.text": "Презентация открывается слайдами один под другим. Инструменты под строкой меню переходят к слайду, меняют масштаб, показывают и скрывают миниатюры. Структура в меню «Вид» перечисляет слайды по заголовкам.\n\nПросмотрщик только показывает файл и не изменяет его. По вашей просьбе ассистент может заменить слова на слайдах и в заметках или сделать презентацию из своего ответа: каждый заголовок начинает слайд.",
-  "help.slides.keywords": "pptx, ppt, odp, слайд, миниатюры"
+  "help.slides.keywords": "pptx, ppt, odp, слайд, миниатюры",
+  "providers.org.statewalker.office/document-viewer": "Документы",
+  "providers.org.statewalker.office/sheet-viewer": "Таблицы",
+  "providers.org.statewalker.office/slides-viewer": "Презентации"
 }
