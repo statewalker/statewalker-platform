@@ -365,8 +365,7 @@ export class ProfileCell {
   hostClaim = (name: string, person: string) => this.#host.claim(name, person);
   hostStanding = (name: string) => this.#host.standing(name);
   hostSeen = (name: string) => this.#host.seen(name);
-  hostMayJoin = (name: string, invite: Pick<Joining, "id" | "keeper">) =>
-    this.#host.mayJoin(name, invite);
+  hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);
   hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
   hostInviteOf = (id: string) => this.#host.inviteOf(id);
   hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);

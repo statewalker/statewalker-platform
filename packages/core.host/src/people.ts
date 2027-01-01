@@ -110,7 +110,8 @@ export class People {
   /** Makes the first visitor the host's keeper; false when they may not (`mayClaim`). */
   claim(name: string, person: string, now = Date.now()): boolean {
     if (!this.mayClaim(name, person)) return false;
-    if (this.kv.get("people/claim")) return true;
+    // again: what an end in the middle left out is made now
+    if (this.kv.get("people/claim") && this.#person(name)) return true;
     this.kv.put("people/claim", { name, person } satisfies Claim);
     this.#keep({ name, keeper: true, added: now });
     return true;
@@ -131,12 +132,12 @@ export class People {
     return person;
   }
 
-  /** Whether `invite` may be taken for `name`: not one that was ended, and not for who is blocked,
-   * unless it makes them a keeper again. */
-  mayJoin(name: string, { id, keeper }: Pick<Joining, "id" | "keeper">): boolean {
+  /** Whether the invite `id` may be taken for `name`: not one that was ended, and none for who is
+   * blocked: only a keeper lets them in again. */
+  mayJoin(name: string, id: string): boolean {
     if (this.kv.get(`people/ended/${id}`) !== undefined && !this.kv.get(`people/taken/${id}`))
       return false;
-    return !this.#person(name)?.blocked || (keeper && !this.kv.get(`people/taken/${id}`));
+    return !this.#person(name)?.blocked;
   }
 
   /** `name` took an invite. What it gives beside the name, it gives once. */
@@ -146,13 +147,10 @@ export class People {
     if (this.kv.get(`people/taken/${id}`) !== undefined) return;
     this.kv.put(`people/taken/${id}`, expires);
     this.#end((i) => i.name === name, now); // the one taken, and any other to the name
-    const known = anew ? undefined : this.#person(name);
-    const { blocked, ...person } = known ?? { name, added: now };
-    this.#keep({
-      ...person,
-      ...(keeper ? { keeper } : {}),
-      ...(blocked && !keeper ? { blocked } : {}),
-    });
+    const before = this.#person(name);
+    // blocked meanwhile, they stay so; a first visitor who never got in leaves nothing of theirs
+    const known = before?.blocked || (before?.seen && !anew) ? before : undefined;
+    this.#keep({ ...(known ?? { name, added: now }), ...(keeper ? { keeper } : {}) });
   }
 
   /** An invite a keeper made that waits; undefined for any other. */
@@ -176,6 +174,8 @@ export class People {
       const leaves = act.do === "block" ? act.yes : !act.yes;
       if (leaves && keepers.length === 1 && keepers[0]?.name === act.name) return "last";
       const { keeper, blocked, ...rest } = person;
+      // the links they made would bring them back
+      if (leaves) this.#end((i) => i.by === act.name, now);
       if (act.do === "keeper")
         this.#keep({
           ...rest,
@@ -185,8 +185,7 @@ export class People {
       else {
         // somebody let in again is no keeper until one says so
         this.#keep({ ...rest, ...(act.yes ? { blocked: now } : {}) });
-        // no way back by a link made for them, or by them
-        if (act.yes) this.#end((i) => i.name === act.name || i.by === act.name, now);
+        if (act.yes) this.#end((i) => i.name === act.name, now);
       }
     }
     return {

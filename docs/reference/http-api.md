@@ -94,7 +94,7 @@ Keepers see the people of the host in Settings > People. They invite others, as 
 
 `ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block` and `unblock`, `about` a name, or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
 
-- **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, end at once. Nobody comes back with a passkey, another device or a recovery link until a keeper lets them in again.
+- **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, stop working at once. Nobody comes back with a passkey, another device or any link, one of `statewalker-invite` included, until a keeper lets them in again. The links a keeper made end too when they are no keeper any more.
 - **The last keeper** cannot be blocked nor lose the role (409).
 - **A keeper opens nobody's workspace** by being one. But a new link for a name lets whoever opens it in as that person, so a keeper could use one, as whoever runs the server could. The person would notice: their own browsers stop working.
 - **On a host that had people before**, each comes on the list with their next sign-in.

@@ -68,6 +68,12 @@ export function forNames(
       return reply;
     }
     if (!isUserName(name) || names.has(name)) return on();
+    // nobody is listed yet: the first visitor may have come just before the server ended
+    if (!names.size && pathname === "/auth/sign-in") {
+      const reply = await on();
+      if (reply.ok) add(name);
+      return reply;
+    }
     return BY_TICKET.test(pathname)
       ? Response.json({ error: "This link no longer works. Make a new one." }, { status: 410 })
       : Response.json({ error: "This key does not open that name here" }, { status: 401 });

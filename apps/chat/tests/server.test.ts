@@ -131,6 +131,12 @@ test("installed, copied and restored: the same person asks the same question", {
   writeFileSync(join(home, "names.txt"), "");
   at = await start(home);
   const { token, keeper } = await setUp();
+  // ended before it listed her: she signs in all the same
+  await at.stop();
+  writeFileSync(join(home, "names.txt"), "");
+  at = await start(home);
+  await at.post("/auth/sign-in", { name: "ann", ...(await proof(at, "sign-in", "ann")) });
+  expect(readFileSync(join(home, "names.txt"), "utf8")).toBe("ann\n");
   expect(keeper).toBe(true);
   await expect(
     at.post("/auth/setup", { name: "zoe", ...(await proof(at, "enroll", setupSubject("zoe"))) }),

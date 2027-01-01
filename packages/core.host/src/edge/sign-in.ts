@@ -106,9 +106,24 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
   return { value: { id, name, expires, invite } };
 }
 
-/** What the runtime of an invite keeps of it; undefined when it has none, or is gone. */
-const recordOf = async (env: Env, { id, runtime }: Invite) =>
-  runtime === undefined ? undefined : env.RUNTIME.getByName(runtime).call("inviteOf", [id]);
+/** What the runtime of an invite keeps of it; undefined when it has none, or is gone, or when it
+ * waits and who made it is blocked: they bring nobody in. */
+const recordOf = async (env: Env, { id, runtime }: Invite) => {
+  if (runtime === undefined) return undefined;
+  const kept = await env.RUNTIME.getByName(runtime).call("inviteOf", [id]);
+  if (kept?.state !== "waiting") return kept;
+  const by = await env.PROFILE.getByName(PEOPLE).call("hostStanding", [kept.by]);
+  return by === "blocked" ? undefined : kept;
+};
+
+/** The profile that answers for every name nobody has: always empty. No person's name has a colon. */
+const NOBODY = "host:nobody";
+
+/** `env` where `name`'s profile is `NOBODY`'s: the same answers, and no profile made by asking. */
+const without = (env: Env, name: string): Env => ({
+  ...env,
+  PROFILE: { getByName: (n) => env.PROFILE.getByName(n === name ? NOBODY : n) },
+});
 
 /** The page then makes another key, and asks again. */
 const STALE = "This key belongs to somebody already: a new one is needed";
@@ -152,7 +167,7 @@ export async function signIn(
     if (route === "/auth/invited") {
       const invite = readInvite(text("invite"), publicKey);
       if (!invite.runtime) {
-        if (!(await hosts.call("hostMayJoin", [invite.name, invite])))
+        if (!(await hosts.call("hostMayJoin", [invite.name, invite.id])))
           return { error: ENDED, status: 410 };
         const by = (await hosts.call("hostInviteOf", [invite.id]))?.by;
         return { value: { name: invite.name, ...(by ? { by } : {}), state: "waiting" } };
@@ -195,12 +210,10 @@ export async function signIn(
     return { value: { name, token, ...(seen.keeper ? { keeper: true } : {}), ...more } };
   };
   try {
-    // where the list of people is whole, asking for another name makes nothing (../people)
+    // where the list of people is whole, another name is nobody's (../people)
     if (route !== "/auth/setup" && isUserName(body?.name))
       if ((await hosts.call("hostStanding", [body.name])) === "unknown")
-        return route === "/auth/link/state" || (route === "/auth/link/answer" && !person)
-          ? { error: "This link no longer works. Make a new one.", status: 410 }
-          : { error: REFUSED, status: 401 };
+        env = without(env, body.name);
     const kept = await people(route, body ?? {}, env, person, proven);
     if (kept) return kept;
     const answer = await devices(route, body ?? {}, env, person, proven, host, (given) =>
@@ -243,7 +256,7 @@ export async function signIn(
         const state = (await recordOf(env, invite))?.state;
         if (state !== "waiting" && state !== "accepted") return { error: ENDED, status: 410 };
       }
-      if (!(await hosts.call("hostMayJoin", [invite.name, invite])))
+      if (!(await hosts.call("hostMayJoin", [invite.name, invite.id])))
         return { error: ENDED, status: 410 };
       const profile = env.PROFILE.getByName(invite.name);
       if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);

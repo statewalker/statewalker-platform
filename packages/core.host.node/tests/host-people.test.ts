@@ -196,6 +196,69 @@ it("obeys keepers only, and only their own key", async () => {
   expect((await asks("ann", ann, "people")).status).toBe(403);
 });
 
+it("ends the links of who is no keeper any more", async () => {
+  const { ann, bob } = await both();
+  await asks("ann", ann, "make-keeper", "bob");
+  const zoe = (await asks("bob", bob, "invite-keeper", "zoe")).body.invite;
+  const hers = (await asks("bob", bob, "renew-person", "ann")).body.invite;
+  await asks("ann", ann, "unmake-keeper", "bob");
+  for (const invite of [zoe, hers]) expect((await enroll(await key(), invite)).status).toBe(410);
+  expect((await signIn("ann", ann)).status).toBe(200);
+});
+
+it("lets nobody in by a workspace's invite while who made it is blocked", async () => {
+  await host.close();
+  open({ AUTH_SETUP: "1", AUTH_INVITES: "1" });
+  const { ann, bob } = await both();
+  const { token } = (await signIn("bob", bob)).body;
+  const RT = "bob/home";
+  const create = [{ id: RT, owner: "bob", application: app.id }];
+  await post("/api/runtime/create/bob/home", { name: RT, args: create }, token);
+  const to = { runtime: RT, name: "zoe", role: "owner" };
+  const made = await post("/auth/invite", to, token);
+  expect(made.status).toBe(200);
+  const { invite } = made.body;
+  await asks("ann", ann, "block", "bob");
+  expect((await post("/auth/invited", { invite })).status).toBe(410);
+  expect((await enroll(await key(), invite)).status).toBe(410);
+  await asks("ann", ann, "unblock", "bob");
+  expect((await enroll(await key(), invite)).status).toBe(200);
+});
+
+it("lets nobody in who is blocked, by a keeper's link of the command either", async () => {
+  const { ann, bob } = await both();
+  const link = issueInvite(secret, "bob", { keeper: true });
+  await asks("ann", ann, "block", "bob");
+  expect((await enroll(bob, link)).status).toBe(410);
+});
+
+it("gives the place of a first visitor who never got in to nobody by a plain invite", async () => {
+  await host.api("profile", PEOPLE, "hostClaim", "ann", (await key()).id);
+  const plain = await enroll(await key(), issueInvite(secret, "ann"));
+  expect(plain.status).toBe(200);
+  expect(plain.body.keeper).toBeUndefined();
+});
+
+it("answers for a name nobody has as for one that somebody has", async () => {
+  const { bob } = await both();
+  for (const [path, more] of [
+    ["sign-in", {}],
+    ["devices", {}],
+    ["people", { ask: "people" }],
+    ["link/open", { link: "x" }],
+    ["link/state", { ticket: "x" }],
+    ["link/answer", { ticket: "x", yes: false }],
+  ] as const) {
+    const told = [];
+    for (const name of ["ann", "nobody"]) {
+      told.push(await post(`/auth/${path}`, { name, ...more }));
+      told.push(await prove(`/auth/${path}`, bob, "sign-in", name, { name, ...more }));
+    }
+    expect(told.slice(0, 2), path).toEqual(told.slice(2));
+  }
+  expect(await host.api("profile", "nobody", "dump")).toEqual({});
+});
+
 it("keeps its last keeper", async () => {
   const { ann } = await both();
   expect((await asks("ann", ann, "unmake-keeper", "ann")).status).toBe(409);
