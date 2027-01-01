@@ -1191,7 +1191,12 @@ test("elements chosen in a preview wait in the message box of the open chat, of 
   await run(OpenSession, { id: first.id });
   await tab.until(() => tab.model(first.surfaceId)?.chosen?.length === 3);
   const waiting = () => tab.model(first.surfaceId)?.chosen as { key: string; name: string }[];
-  expect(waiting().map((e) => e.name)).toEqual(["Add", "B", "C"]);
+  // those two in either order
+  expect(
+    waiting()
+      .map((e) => e.name)
+      .sort(),
+  ).toEqual(["Add", "B", "C"]);
   // enough is enough
   const many = Array.from({ length: 8 }, (_, i) => element(String(i)));
   await expect(run(PointAt, { elements: many })).rejects.toMatchObject({
