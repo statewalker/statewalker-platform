@@ -36,7 +36,7 @@ export const TEXTS = {
   // the dialog
   "with.title": "Synchronize “{folder}”",
   "with.message":
-    "The files of both folders are kept the same from now on, both ways. Nothing is overwritten now: files that differ are yours to choose from.",
+    "The files of both folders are kept the same from now on, both ways. Nothing is overwritten now: files that differ are yours to choose from. The versions of a document stay with the document they were saved for: its copy starts its own.",
   "with.storage": "Storage",
   "with.folder": "Folder in it",
   "with.folder.help": "It is made if it is missing. Empty: the whole storage.",
