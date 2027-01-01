@@ -30,6 +30,7 @@ import {
   SUFFIX,
 } from "./api.js";
 import { definitionAt, folderOf } from "./fill.js";
+import { TEXTS } from "./texts.js";
 
 /** What opens a definition's file. */
 const DefinitionEditor = declare(ID).adapter<View<ViewRef>>("editor");
@@ -143,7 +144,7 @@ export const views = () => [
     title: "Tables from files",
     icon: "table",
     on: [ExtractionsChanged, ...modelMoves()],
-    data: ["title", "name", "files", "cost", "auto", "used", "labels", "may", "status"],
+    data: ["title", "name", "files", "cost", "to", "auto", "used", "labels", "may", "status"],
     async load({ data, params }, ctx) {
       const uri = String(params.uri);
       data.title = ctx.workspace.resource(uri).path;
@@ -163,13 +164,19 @@ export const views = () => [
       if (broken) {
         data.name = await ctx.t("view.broken", "This definition can't be used yet");
         data.files = broken.join("\n");
-        Object.assign(data, { cost: "", auto: "", used: "", may: {} });
+        Object.assign(data, { cost: "", to: "", auto: "", used: "", may: {} });
         return;
       }
       const now = await ctx.command(Status)({ definition: uri });
       data.name = (found && !found.problems && found.definition.title) || "";
       [data.files, data.cost] = await statesOf(ctx, now);
       [data.auto, data.used] = await autoLines(ctx, now.auto);
+      const { to: name, unsent: why } = now;
+      data.to = !name
+        ? ""
+        : why
+          ? await ctx.t("problem.unsent", TEXTS["problem.unsent"], { name, why })
+          : await ctx.t("view.to", "The rows are also written to the database “{name}”.", { name });
       data.may = {
         allow: !!now.auto?.asked && now.auto.tokens === undefined,
         change: now.auto?.tokens !== undefined,
@@ -179,11 +186,22 @@ export const views = () => [
     components: ({ data }) => {
       const may = (data.may ?? {}) as { allow?: boolean; change?: boolean };
       return [
-        column("root", ["head", "name", "files", "cost", "auto", "used", "status", "does"]),
+        column("root", [
+          "head",
+          "name",
+          "files",
+          "cost",
+          ...(data.to ? ["to"] : []),
+          "auto",
+          "used",
+          "status",
+          "does",
+        ]),
         ...editorHead(bind("/title")),
         text("name", bind("/name"), "h4"),
         text("files", bind("/files")),
         text("cost", bind("/cost"), "caption"),
+        ...(data.to ? [text("to", bind("/to"))] : []),
         text("auto", bind("/auto")),
         text("used", bind("/used"), "caption"),
         text("status", bind("/status"), "caption"),

@@ -4,7 +4,7 @@
 import { type JsonSchema, type Problem, validate } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { pathOf } from "@statewalker/fragment.collections/collection";
-import { type Definition, FIELD_TYPES, type Field, type Table, type Tables } from "./api.js";
+import { type Definition, FIELD_TYPES, type Field, SAVES, type Table, type Tables } from "./api.js";
 
 /** The most fields of a definition, all tables together: each has its room in one answer. */
 export const MAX_FIELDS = 100;
@@ -57,6 +57,15 @@ export const DEFINITION = s.strict({
       description:
         "auto: the tables are filled again by themselves as files change, once an administrator allows it",
     }),
+  ),
+  save: s.optional(
+    s.enum(SAVES, {
+      description:
+        "What the files of the tables are: parquet keeps the types, csv and jsonl read well in git",
+    }),
+  ),
+  to: s.optional(
+    text("A SQL database that is a data source of the project: it gets the rows too", 64),
   ),
   larger: s.optional(
     s.boolean({

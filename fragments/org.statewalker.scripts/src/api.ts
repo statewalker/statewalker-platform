@@ -103,6 +103,26 @@ export interface RowsFromFilesApi {
 }
 export const RowsFromFiles = adapter<RowsFromFilesApi>("rows-from-files");
 
+// ---- the databases of a project, for other fragments -------------------------------------------------
+
+/** A statement in its parts: a value stands between each two. */
+export interface Statement {
+  sql: readonly string[];
+  values: readonly unknown[];
+}
+export interface ProjectDatabase {
+  dialect: "sqlite" | "postgres";
+  /** Runs all of them or none, and answers the rows of each. */
+  transaction(statements: readonly Statement[]): Promise<Record<string, unknown>[][]>;
+}
+/** The databases that an administrator connected to a project, for its fragments' own work. It works
+ * as the runtime: who asks says first what its caller may do. */
+export interface ProjectDatabasesApi {
+  /** The one that the project at `uri` names so; `refused`: why there is none. */
+  of(uri: string, name: string): Promise<ProjectDatabase | { refused: string }>;
+}
+export const ProjectDatabases = adapter<ProjectDatabasesApi>("databases");
+
 // ---- what a script is given ----------------------------------------------------------------------
 
 /** A script's second argument: `export default async (input, { sql, blobs, files, vars }: ScriptContext) => …`. */

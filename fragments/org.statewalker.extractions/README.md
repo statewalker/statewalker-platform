@@ -1,6 +1,6 @@
 # @statewalker/fragment.extractions
 
-Fills typed tables from your files with a language model. A small file, `<name>.extraction.json`, names the files and describes the tables and their fields in words; the tables appear beside it as Parquet files that SQL, query pages and notebooks use by name, each value with the words of the file that prove it. Code checks what the model answers, and what can't be proved stays empty, with the reason.
+Fills typed tables from your files with a language model. A small file, `<name>.extraction.json`, names the files and describes the tables and their fields in words; the tables appear beside it as Parquet files that SQL, query pages and notebooks use by name (or as CSV or JSON lines, and in a SQL database of the project), each value with the words of the file that prove it. Code checks what the model answers, and what can't be proved stays empty, with the reason.
 
 ## Provides
 
@@ -9,7 +9,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Fill Tables from Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `held`, `no-model` |
+| `run` | Fill Tables from Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `held`, `no-database`, `no-model` |
 | `status` | Tables from Files: Status | read | agent, mcp | `not-found`, `not-a-definition` |
 | `try` | Try a Definition on a Few Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `no-model` |
 | `suggest` | Suggest Fields for Tables from Files | write | agent, mcp | `nothing`, `no-model`, `no-answer` |
@@ -64,6 +64,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 - `Model` (`system.agents`): the owner's fast model reads, and their strong one helps where a definition says `"larger": true`.
 - `Products` and `ProblemSource` (`org.statewalker.build`): the text of each file, and the place for its problems. The text is from the same chain that the search uses, so PDF, Word, Excel, e-books and recognized scans are read where the application has the fragments that read them.
 - `L10n`; jobs (`system.jobs`), to fill tables; `FileContent` and `Access`, to write the files as their caller may.
+- `ProjectDatabases` (`org.statewalker.scripts`), where a definition names a database; an application without it can't write to one.
 - `org.statewalker.sql-tables`, for the form of the `.database.json`; an application that lists it can query the tables. `org.statewalker.collections`, for the rules of `files`.
 - `hyparquet-writer` writes Parquet in plain JavaScript, so that no host needs DuckDB to fill tables.
 
@@ -148,6 +149,7 @@ It keeps to the grant of the project's scripts ([the model](../org.statewalker.s
 - **`about`** is told once, for all fields. **`files`** names the documents, as in a collection: `<project>/<path>`, a folder or a mask, and `!` leaves out.
 - **`larger`**, `true`, asks the strong model too: it confirms each yes, and is asked where an answer fails the checks. Without it the fast model reads alone.
 - **`update`**, `"auto"`: the tables are to follow their files.
+- **`save`** and **`to`**: [what the tables are saved as, and a database](#other-formats-and-databases).
 - Names are letters without accents, digits and `_`, and begin with a letter. A definition has 100 fields at most.
 
 | Type | Value | Column |
@@ -181,6 +183,17 @@ They are in a folder with the definition's name, beside it:
 - When a project that may hold some of the files can't be read now (another browser's folder, a storage that does not answer), `run` refuses, and the tables and answers stay as they are; `status` names it in `unreachable`.
 - When the model answers nothing any more, as at the token limit, the job ends with the reason, and the tables hold what was read until then.
 
+## Other formats and databases
+
+- **`"save": "csv"` or `"jsonl"`** saves each table as a text that reads well in git. Rows stand in the order of the files, so a changed document changes only its own lines. Another format asks no model; the files of the old one are removed, and a name that you gave a table in the `.database.json` stays. A text has no types: SQL guesses them from the values, so an amount may come as a `DOUBLE`, and a JSON lines file with no row has no columns. Parquet, the default, keeps them.
+- **`"to": "shop"`** also writes the rows to the SQL database that is the data source `shop` of the project (Turso, Cloudflare D1 or Neon Postgres). An administrator connects it in the view "Variables and grant" of the project's [scripts](../org.statewalker.scripts), and its key stays in the owner's vault: no definition, table, message or model holds it.
+  - The tables have the definition's names and columns, `_file` and `_row`. Postgres has the types of the fields. SQLite has amounts as numbers, of which it keeps about 15 digits, and lists as JSON.
+  - **For each changed file, one transaction** removes its rows and writes the new ones. The database itself keeps which rows it has, in `_extraction_files`, so nothing is sent twice, and one that was restored or replaced gets what it lacks.
+  - **A database that can't be reached** loses nothing: the files of the tables are written, the job ends with the reason, and the next one sends what is missing with no model asked. Tables with automatic updates try again within the hour.
+  - **Only its own tables** are changed (`_extraction_tables` names them). A table of yours with the same name, or one of another definition, is never touched: the job says so. When a field is added, removed or gets another type, the table is made again; a table that the definition names no more is dropped. So add nothing by hand to these tables. Without `to`, they stay as they are.
+  - The statements were run on a PostgreSQL 16 and a SQLite, and the requests against stand-ins for the three services, not against a live account.
+  - All members of the project can read its database with a script, so a file that some of them may not read is left out. An agent that is held to a part of the project can't fill such tables.
+
 ## Tables that follow their files
 
 - **Nothing runs by itself without an administrator.** `"update": "auto"` only asks for it, as whoever writes the definition would spend the owner's tokens. `allow` is never offered to agents. The permission is of one file: a definition that is moved, or deleted and made again, needs a new one.
@@ -208,6 +221,7 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 - `tests/app.test.ts`, on a test application with the platform's own DuckDB and a model that follows rules: the types of the tables, also when empty; what a second run asks after each kind of change; rights; a sleep of the runtime, a stopped job, a model that fails.
 - `tests/follow.test.ts`: what needs the permission, the month's limit, the rest of a file, what is asked after a change, open queries, a sleep.
 - `tests/agents.test.ts`: agents, one held to some files, a proposed definition, a script's rows. The script's own side is in `org.statewalker.scripts` (`tests/ai.test.ts`).
+- `tests/targets.test.ts`: CSV and JSON lines, and a database: what is written after each change, one that is out of reach, tables of somebody else.
 - `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
 - `tests/l10n.test.ts`: every text in German, French and Russian.
 - `tests/definition.test.ts`: a definition and the place of each error in it, the columns, a JSON Schema taken as fields.

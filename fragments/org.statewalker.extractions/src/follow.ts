@@ -86,6 +86,8 @@ async function concerns(scope: Scope, uri: string, changed: readonly string[]): 
 export function follow(scope: Scope): () => void {
   const { workspace: ws } = scope;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // one look at a time: two of them would each start a job, and the model would be asked twice
+  const looking = new Set<string>();
   let over = false;
   const failed = (e: unknown) => {
     if (!over) console.error(`${ID}: a change was not followed:`, e);
@@ -94,8 +96,11 @@ export function follow(scope: Scope): () => void {
     clearTimeout(timers.get(uri));
     if (over) return;
     const timer = setTimeout(async () => {
+      if (looking.has(uri)) return lookIn(uri, FOLLOWS.lookMs);
       lookIn(uri, FOLLOWS.againMs);
+      looking.add(uri);
       await look(scope, uri).catch(failed);
+      looking.delete(uri);
     }, ms);
     // it keeps no process awake
     (timer as { unref?: () => void }).unref?.();
@@ -221,6 +226,9 @@ export async function problemsOf(scope: Scope, project: string): Promise<Problem
       const files = await readFiles(scope, plan);
       const count = files.filter((f) => f.state === "failed" || f.state === "partly").length;
       if (count) add("warning", say("problem.files", { count }));
+      const unsent = (await store(ws).followed())[uri]?.unsent;
+      if (read.definition.to !== undefined && unsent)
+        add("error", say("problem.unsent", { name: read.definition.to, why: unsent }));
       const auto = await autoOf(
         scope,
         uri,
@@ -228,7 +236,8 @@ export async function problemsOf(scope: Scope, project: string): Promise<Problem
         await missingOf(scope, plan),
       );
       if (auto?.waits && auto.asked) add("warning", say(`problem.${auto.waits}`));
-      else if (auto?.stopped) add("error", say("problem.stopped", { why: auto.stopped }));
+      else if (auto?.stopped && auto.stopped !== unsent)
+        add("error", say("problem.stopped", { why: auto.stopped }));
     } catch (e) {
       add("error", e instanceof Error ? e.message : String(e));
     }

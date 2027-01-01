@@ -67,6 +67,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.scripts/made-data` | workspace | any |  |
+| `org.statewalker.scripts/databases` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -280,6 +281,7 @@ export default async (city: string, { sources }: ScriptContext) => {
 - **Where it is kept.** The project's manifest has names and kinds alone (`scripts.sources`), so they go with it to git and to a copy. The addresses and the keys stay here: a copied project names its sources and has none connected. Another address takes its key anew.
 - Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
 - A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
+- **For other fragments** the adapter `ProjectDatabases` runs statements on a database of the project, all or none. `org.statewalker.extractions` writes its tables so.
 
 **Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders. `Releases.standalone`
 gives a project's scripts as the modules, configuration and data of a Worker that runs them with no

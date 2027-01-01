@@ -83,6 +83,13 @@ export const Visit = declare(TESTS).command("visit", {
   },
   output: s.object({ status: s.number(), text: s.string() }),
 });
+/** What a database of the project answers another fragment, all statements in one transaction. */
+export const AskDatabase = declare(TESTS).command("ask-database", {
+  title: "Ask Database",
+  access: "read",
+  input: { name: s.string(), statements: s.array(s.string()) },
+  output: s.object({ rows: s.optional(s.string()), why: s.optional(s.string()) }),
+});
 const probe = defineFragment({
   id: TESTS,
   contributes: [
@@ -102,6 +109,16 @@ const probe = defineFragment({
     command(AgentWrites, async ({ workspace, caller = "" }, { path, text }) => {
       const files = workspace.mount("w").require(ProjectFiles).as(asAgent(caller, "assistant"));
       await files.write(`/tools/${path}`, [new TextEncoder().encode(text)]);
+    }),
+    command(AskDatabase, async (ctx, { name, statements }) => {
+      const its = await ctx.workspace.requireFor(api.ProjectDatabases, undefined).of(SITE, name);
+      if ("refused" in its) return { why: its.refused };
+      try {
+        const rows = await its.transaction(statements.map((sql) => ({ sql: [sql], values: [] })));
+        return { rows: JSON.stringify(rows) };
+      } catch (e) {
+        return { why: (e as Error).message };
+      }
     }),
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);

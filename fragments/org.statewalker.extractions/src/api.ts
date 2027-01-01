@@ -44,6 +44,10 @@ export interface Field {
   list?: boolean;
 }
 
+/** How the files of the tables are saved. */
+export const SAVES = ["parquet", "csv", "jsonl"] as const;
+export type Save = (typeof SAVES)[number];
+
 export interface Table {
   /** What one row is. Without it, a document gives one row. */
   each?: string;
@@ -62,6 +66,10 @@ export interface Definition {
   larger?: boolean;
   /** `auto`: the tables follow their files, where an administrator allows it. */
   update?: "auto";
+  /** What the files of the tables are; `parquet` when absent. */
+  save?: Save;
+  /** A SQL database of the project, by the name of its data source: it gets the rows too. */
+  to?: string;
   tables: Tables;
 }
 
@@ -154,6 +162,11 @@ const Held = s.object(
   },
 );
 
+const NoDatabase = s.object(
+  { name: s.string(), reason: s.string() },
+  { description: "The rows can't go to the database {name}: {reason}" },
+);
+
 const Cost = {
   files: s.integer({ minimum: 0, description: "The files with text that the model has to read" }),
   tokens: s.integer({ minimum: 0, description: "About how many tokens of text these are at most" }),
@@ -167,7 +180,7 @@ const Left = s.integer({
 export const Run = command("run", {
   title: "Fill Tables from Files",
   description:
-    "Reads the files that an .extraction.json names with the owner's fast model and fills its tables, as a job: Parquet files in a folder beside it, with a database that names them. Nothing is asked twice for the same text and field.",
+    "Reads the files that an .extraction.json names with the owner's fast model and fills its tables, as a job: Parquet files in a folder beside it, with a database that names them, and rows in a SQL database where the definition names one. Nothing is asked twice for the same text and field.",
   categories: ["Files"],
   tags: ["extractions.run"],
   expose: ["agent", "mcp"],
@@ -187,6 +200,7 @@ export const Run = command("run", {
     "in-the-way": InTheWay,
     "out-of-reach": OutOfReach,
     held: Held,
+    "no-database": NoDatabase,
     "no-model": NoModel,
   },
 });
@@ -378,6 +392,8 @@ const StandingSchema = s.object({
   ...Cost,
   job: s.optional(s.string({ description: "The job that fills them now" })),
   auto: s.optional(AutoSchema),
+  to: s.optional(s.string({ description: "The SQL database that gets the rows too" })),
+  unsent: s.optional(s.string({ description: "Why rows wait to be written to it" })),
   incomplete: s.array(FileSchema, { description: "The files that are not done" }),
   leftOut: s.array(s.string(), {
     description: "Files left out, as some who may read the results may not read them",
@@ -477,4 +493,8 @@ export interface Followed {
   looked?: number;
   /** The fingerprint of what the tables were written from. */
   written?: string;
+  /** The names of the tables' files that were written and can hold no mark. */
+  made?: string[];
+  /** Why the rows did not all reach the database. */
+  unsent?: string;
 }

@@ -10,7 +10,7 @@ import {
   type Workspace,
   within,
 } from "@statewalker/core.sdk";
-import { chosen, mayHold } from "@statewalker/core.sdk/access";
+import { chosen, heldToPart, mayHold } from "@statewalker/core.sdk/access";
 import {
   CONTENT,
   type ContentRow,
@@ -22,9 +22,10 @@ import {
   type StoredSection,
 } from "@statewalker/fragment.build/api";
 import { SUFFIX as COLLECTION } from "@statewalker/fragment.collections/api";
+import { ProjectDatabases } from "@statewalker/fragment.scripts/api";
 import { hashOf, holds } from "@statewalker/fragment.sites/checked";
 import { OpenSql } from "@statewalker/fragment.sql-tables/api";
-import { parsed, pathOf, written } from "@statewalker/fragment.sql-tables/sources";
+import { parsed, pathOf, uriOf, written } from "@statewalker/fragment.sql-tables/sources";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { projectPaths } from "@statewalker/system.files/project-paths";
@@ -45,8 +46,18 @@ import {
   type Table,
   type Tables,
 } from "./api.js";
+import { sendRows, Unfit } from "./database.js";
 import { type Asked, extractRows, readDefinition } from "./extract.js";
-import { evidenceOf, filesOf, isOurs, type ReadFile, rowsOf, tableOf } from "./parquet.js";
+import { bytesOf, isSaved, madeHere } from "./formats.js";
+import {
+  type Column,
+  evidenceOf,
+  filesOf,
+  isOurs,
+  type ReadFile,
+  rowsOf,
+  tableOf,
+} from "./parquet.js";
 import { sayIn } from "./texts.js";
 import type { Worked } from "./workflow.js";
 
@@ -62,6 +73,8 @@ export const LIMITS = {
   looks: 5,
   /** How long a file rests after a change before it is read with nobody asking (ms). */
   restMs: 120_000,
+  /** How long one step writes to a database (ms). */
+  sendMs: 20_000,
 };
 /** About how many tokens a piece of a text is: its most letters, four a token. */
 const PIECE_TOKENS = 500;
@@ -95,7 +108,7 @@ export function rightsOf({ workspace: ws, caller }: Scope) {
 /** The folder of the tables: beside the definition, with its name. */
 export const folderOf = (uri: string) => uri.slice(0, -SUFFIX.length);
 /** The database that names the tables of the definition at `uri`. */
-const databaseOf = (uri: string) =>
+const databaseAt = (uri: string) =>
   childUri(folderOf(uri), `${nameOf(folderOf(uri))}.database.json`);
 const nameOf = (uri: string) => plainUri(uri.slice(uri.lastIndexOf("/") + 1));
 
@@ -230,6 +243,9 @@ function placeOf(ws: Workspace, uri: string): { project: string; path: string } 
   return { project, path: plainUri(uri).slice(project.length + 1) };
 }
 
+/** The project that a definition is in, whose data sources it may name. */
+export const projectAt = (ws: Workspace, uri: string) => uriOf(pathOf(placeOf(ws, uri).project));
+
 /** The files a definition chooses, as the one asking may read them, with the text each holds now. */
 export async function planOf(
   scope: Scope,
@@ -255,6 +271,8 @@ async function listed(
   const { workspace: ws } = scope;
   const rights = rightsOf(scope);
   const folder = folderOf(uri);
+  // the scripts of the project read its databases, and all its members what those tell
+  const places = definition.to === undefined ? [folder] : [folder, projectAt(ws, uri)];
   const products = ws.requireFor(Products, undefined);
   const documents: Document[] = [];
   const leftOut: string[] = [];
@@ -293,7 +311,7 @@ async function listed(
       // what is made from it is never read for it: that would have no end
       if (within(plainUri(file), plainUri(folder))) continue;
       if (!rights.reads(file)) continue;
-      if (!(taken ? taken(file) : rights.shown(file, folder))) {
+      if (!(taken ? taken(file) : places.every((place) => rights.shown(file, place)))) {
         leftOut.push(full);
         continue;
       }
@@ -694,23 +712,49 @@ export const steps = {
   },
 
   /** The tables of what is known now, and what nobody uses any more dropped. */
-  async write(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
+  async write(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
     const { plan } = await planFor(scope, uri, true);
-    const files = await readFiles(scope, plan);
-    await writeTables(scope, uri, plan, files);
-    await store(scope).note(uri, { written: printOf(plan) });
+    await writeTables(scope, uri, plan, await readFiles(scope, plan));
+    // with a database, they are written once that has them too
+    if (plan.definition.to === undefined)
+      await store(scope).note(uri, { written: printOf(plan), unsent: null });
     await tidy(scope);
-    // one that was stopped before its end is told as a job that failed, and an update nobody asked for
-    // is not told
-    if (!auto && !(await missingOf(scope, plan)).length) await tellDone(scope, uri, plan, files);
     tell(scope, uri);
     return progressOf(plan, 0);
+  },
+
+  /** What the database named by `to` lacks, for a while: it is called until nothing is left. */
+  async send(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
+    const { plan } = await planFor(scope, uri);
+    const { to, tables } = plan.definition;
+    const nothing = { done: true, made: 0, total: 0 };
+    if (to === undefined) return nothing;
+    try {
+      const { agent } = scope.caller ? scope.runtime.principal({ caller: scope.caller }) : {};
+      const project = projectAt(scope.workspace, uri);
+      if (heldToPart(agent, project)) throw new Unfit("You may use only a part of this project");
+      const database = await databaseOf(scope.workspace, project, to);
+      if ("refused" in database) throw new Unfit(database.refused);
+      const files = await readFiles(scope, plan);
+      const until = Date.now() + LIMITS.sendMs;
+      const left = await sendRows(database, pathOf(uri), tables, files, () => Date.now() > until);
+      if (left) return { done: false, made: files.length - left, total: files.length };
+      await store(scope).note(uri, { written: printOf(plan), unsent: null });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      await store(scope).note(uri, { unsent: why });
+      if (e instanceof Unfit) return { ...nothing, stop: why };
+      throw e;
+    } finally {
+      tell(scope, uri, "problems");
+    }
+    return nothing;
   },
 
   /** It ended; `why`: before its end. */
   async finish(
     scope: StepScope,
-    { definition: uri }: RunParams,
+    { definition: uri, auto }: RunParams,
     why: string | null,
   ): Promise<Worked> {
     jobsIn(scope.workspace).delete(scope.job.id);
@@ -720,6 +764,11 @@ export const steps = {
       ...(known?.job === scope.job.id ? { job: null } : {}),
     });
     tell(scope, uri, "problems");
+    // one that was stopped is told as a job that failed, and an update that nobody asked for is not told
+    if (why === null && !auto) {
+      const { plan } = await planFor(scope, uri);
+      await tellDone(scope, uri, plan, await readFiles(scope, plan));
+    }
     return { done: true, made: 0, total: 0 };
   },
 };
@@ -765,7 +814,7 @@ async function tellDone(
     ...(unread ? [say("told.unread", { count: unread })] : []),
   ];
   const { starter: user = "", id: job } = scope.job;
-  const open = { uri: databaseOf(uri), label: say("told.open") };
+  const open = { uri: databaseAt(uri), label: say("told.open") };
   await inform(scope, { user, job }, said.join(" "), open);
 }
 
@@ -779,8 +828,10 @@ export function tell({ workspace }: Scope, uri: string, problems?: "problems"): 
 // ---- with nobody asking --------------------------------------------------------------------------------
 
 /** What the tables are made from: with the same, and no answer missing, they would be the same. */
-export const printOf = ({ definition: { tables, about }, documents }: Plan) =>
-  hashOf(JSON.stringify([tables, about, documents.map((d) => [d.path, d.text?.key ?? d.why])]));
+export const printOf = ({ definition: { tables, about, save, to }, documents }: Plan) =>
+  hashOf(
+    JSON.stringify([tables, about, save, to, documents.map((d) => [d.path, d.text?.key ?? d.why])]),
+  );
 
 const monthNow = () => new Date().toISOString().slice(0, 7);
 
@@ -855,13 +906,20 @@ async function tidy(scope: Scope): Promise<void> {
 // ---- the tables' files -----------------------------------------------------------------------------------
 
 /** The files the tables are written to, by table. */
-const targets = (uri: string, { tables }: Pick<Definition, "tables">) =>
+const targets = (uri: string, { tables, save = "parquet" }: Pick<Definition, "tables" | "save">) =>
   new Map(
     [...Object.keys(tables), "_evidence", "_files"].map((name) => [
       name,
-      childUri(folderOf(uri), `${name}.parquet`),
+      childUri(folderOf(uri), `${name}.${save}`),
     ]),
   );
+
+/** What the file of a table holds. */
+function columnsOf({ tables }: Definition, name: string, files: readonly ReadFile[]): Column[] {
+  const table = tables[name];
+  if (table) return tableOf(name, table, files);
+  return name === "_files" ? filesOf(files) : evidenceOf(files);
+}
 
 const contentAt = ({ workspace }: Scope, uri: string) =>
   workspace.resource(uri).require(FileContent);
@@ -872,11 +930,21 @@ export async function inTheWay(
   uri: string,
   definition: Definition,
 ): Promise<string | undefined> {
+  const { made = [] } = (await store(scope).followed())[uri] ?? {};
+  const { save = "parquet" } = definition;
   for (const [name, file] of targets(uri, definition)) {
     const bytes = await contentAt(scope, file).bytes();
-    if (bytes && !isOurs(bytes, name)) return file;
+    const columns = columnsOf(definition, name, []);
+    if (bytes && !madeHere(save, name, bytes, columns, made.includes(nameOf(file)))) return file;
   }
   return undefined;
+}
+
+/** The database of the project that `to` names, or why there is none. */
+export async function databaseOf(ws: Workspace, project: string, to: string) {
+  if (!ws.registry.has(ProjectDatabases.id))
+    return { refused: "This application has no data sources" };
+  return ws.requireFor(ProjectDatabases, undefined).of(project, to);
 }
 
 const same = (a: Uint8Array, b: Uint8Array) =>
@@ -888,7 +956,7 @@ async function writeTables(
   plan: Plan,
   files: readonly ReadFile[],
 ): Promise<void> {
-  const { tables } = plan.definition;
+  const { save = "parquet" } = plan.definition;
   const rights = rightsOf(scope);
   const folder = folderOf(uri);
   rights.assert(folder, "write");
@@ -897,34 +965,36 @@ async function writeTables(
   const all = targets(uri, plan.definition);
   for (const [name, file] of all) {
     rights.assert(file, "write");
-    const table = tables[name];
-    const bytes = table
-      ? tableOf(name, table, files)
-      : name === "_files"
-        ? filesOf(files)
-        : evidenceOf(files);
+    const bytes = bytesOf(save, name, columnsOf(plan.definition, name, files));
     const content = contentAt(scope, file);
     const before = await content.bytes();
     // written only when it says something else: whoever follows the file is not woken for nothing
     if (!before || !same(before, bytes)) await content.write(bytes);
   }
-  // tables that the definition names no more; a copy that a person made of one is theirs
+  // tables that the definition names no more, or saves otherwise now; a copy that a person made of one
+  // is theirs
+  const { made = [] } = (await store(scope).followed())[uri] ?? {};
   const { files: at, path } = contentAt(scope, folder);
   const kept = new Set([...all.values()].map(nameOf));
   const old: string[] = [];
   for await (const { kind, name } of at.list(path))
-    if (kind === "file" && name.endsWith(".parquet") && !kept.has(name)) old.push(name);
-  const gone = new Set<string>();
+    if (kind === "file" && isSaved(name) && !kept.has(name)) old.push(name);
+  const gone = new Map<string, FileContent>();
   for (const name of old) {
     const file = childUri(folder, name);
     const content = contentAt(scope, file);
     const bytes = await content.bytes();
-    if (!bytes || !isOurs(bytes, name.slice(0, -".parquet".length))) continue;
+    // a text with the same columns may be somebody's export
+    const ours = name.endsWith(".parquet")
+      ? bytes && isOurs(bytes, name.slice(0, -".parquet".length))
+      : made.includes(name);
+    if (!bytes || !ours) continue;
     rights.assert(file, "write");
-    await content.remove();
-    gone.add(pathOf(file));
+    gone.set(pathOf(file), content);
   }
   await writeDatabase(scope, uri, all, gone);
+  for (const content of gone.values()) await content.remove();
+  await store(scope).note(uri, { made: save === "parquet" ? null : [...kept] });
 }
 
 /** The database that names the tables: what a person changed in it (other names, other files) stays. */
@@ -932,9 +1002,9 @@ async function writeDatabase(
   scope: Scope,
   uri: string,
   all: ReadonlyMap<string, string>,
-  gone: ReadonlySet<string>,
+  gone: ReadonlyMap<string, unknown>,
 ): Promise<void> {
-  const file = databaseOf(uri);
+  const file = databaseAt(uri);
   rightsOf(scope).assert(file, "write");
   const content = contentAt(scope, file);
   const before = (await content.exists()) ? await content.text() : undefined;
@@ -943,7 +1013,12 @@ async function writeDatabase(
   if (typeof entries === "string") return;
   const files = new Map([...all].map(([name, at]) => [pathOf(at), name]));
   const next = Object.fromEntries(
-    Object.entries(entries).filter(([, { file }]) => !gone.has(file)),
+    Object.entries(entries).flatMap(([name, entry]) => {
+      if (!gone.has(entry.file)) return [[name, entry]];
+      // the same table in another format keeps the name that a person gave it
+      const own = all.get(plainUri(entry.file.replace(/^.*\/|\.\w+$/g, "")));
+      return own ? [[name, { file: pathOf(own) }]] : [];
+    }),
   );
   const named = new Set(Object.values(next).map((e) => e.file));
   for (const [path, name] of files)

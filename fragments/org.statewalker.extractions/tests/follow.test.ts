@@ -178,6 +178,20 @@ test("only a changed file is asked, and open queries are told of the tables", as
   expect((await app.run(ListJobs, {})).jobs).toHaveLength(jobs);
 }, 60_000);
 
+test("changes that come one after another start one job, and a text is asked once", async () => {
+  const { c, write, rows, quiet, fill } = await start();
+  await fill();
+  await c.allow({ definition: D, tokens: 100_000 });
+  await quiet();
+  FOLLOWS.lookMs = 0;
+  const asked = model.asked.length;
+  await write("in/c.md", bill("Cord", 5));
+  for (let n = 0; n < 15; n++) await write("in/c.md", bill("Cord", 5));
+  await soon(async () => expect(await rows()).toContainEqual(["Cord", "5.00"]));
+  await quiet();
+  expect(model.asked).toHaveLength(asked + 1);
+}, 60_000);
+
 test("a model that fails stops the updates, and the next look goes on", async () => {
   const { c, write, status, rows, quiet, problems, fill } = await start();
   await fill();

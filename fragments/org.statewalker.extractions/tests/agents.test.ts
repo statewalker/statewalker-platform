@@ -64,6 +64,10 @@ test("an agent held to a part neither reads nor extracts from the rest", async (
   // one that holds all that is read, and the place of the tables, fills them
   await define({ ...BILLS, files: ["notes/in/*.md"] });
   const whole = withinFiles(alice, ["notes/in", "notes/bills", "notes/bills.extraction.json"]);
+  // a database of the project is for an agent that holds all of it
+  await define({ ...BILLS, files: ["notes/in/*.md"], to: "shop" });
+  await expect(as(whole, api.Run, { definition: D })).rejects.toThrow("only a part");
+  await define({ ...BILLS, files: ["notes/in/*.md"] });
   const { job } = (await as(whole, api.Run, { definition: D })) as { job: string };
   expect((await ended(job)).error).toBeUndefined();
   expect((await c.status({ definition: D })).states).toEqual({ done: 2 });

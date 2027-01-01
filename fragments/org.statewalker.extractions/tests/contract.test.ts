@@ -23,7 +23,13 @@ test("the fragment is org.statewalker.extractions, with its commands and its ser
   expect(paired.server).toBeDefined();
   // running jobs store these names
   expect(paired.bindings?.workflows?.map((w) => w.name)).toEqual(["fill"]);
-  expect(Object.keys(paired.steps ?? {}).sort()).toEqual(["begin", "finish", "read", "write"]);
+  expect(Object.keys(paired.steps ?? {}).sort()).toEqual([
+    "begin",
+    "finish",
+    "read",
+    "send",
+    "write",
+  ]);
   expect(contractProblems(api)).toEqual([]);
   expect(paired.version).toBe("0.0.0");
 });

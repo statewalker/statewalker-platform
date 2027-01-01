@@ -59,6 +59,17 @@ export class FillFlow extends WorkflowEntrypoint<RunParams> {
     } catch (e) {
       stopped ??= e;
     }
+    try {
+      for (let n = 1, sent = false; !sent; n++) {
+        const worked = await call(`send ${n}`, "send");
+        if (worked.stop) throw new Error(worked.stop);
+        sent = worked.done;
+        if (!sent) await job?.progress({ done: worked.made, total: worked.total });
+      }
+    } catch (e) {
+      // a database that is out of reach: the files of the tables are written, and the next job sends
+      stopped ??= e;
+    }
     const why = stopped instanceof Error ? stopped.message : stopped ? String(stopped) : null;
     await call("finish", "finish", why);
     if (stopped) throw stopped;

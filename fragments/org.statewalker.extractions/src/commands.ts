@@ -37,6 +37,7 @@ import {
 } from "./api.js";
 import {
   costOf,
+  databaseOf,
   definitionAt,
   folderOf,
   inform,
@@ -44,6 +45,7 @@ import {
   missingOf,
   modelOf,
   planOf,
+  projectAt,
   readFiles,
   readOne,
   rightsOf,
@@ -71,9 +73,12 @@ async function read(
 
 /** The first place a definition reads, or the folder of its tables, that an agent held to chosen files
  * reaches only in part. */
-function beyond(ctx: Ctx, uri: string, { files }: Definition): string | undefined {
+function beyond(ctx: Ctx, uri: string, { files, to }: Definition): string | undefined {
   const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
   if (agent === undefined || !agentOf(agent).within.length) return undefined;
+  // its scripts read the databases of a project, and they are for all of it
+  const project = projectAt(ctx.workspace, uri);
+  if (to !== undefined && heldToPart(agent, project)) return plainUri(project);
   for (const file of files) {
     if (file.startsWith("!")) continue;
     const names = file.split("/").filter(Boolean);
@@ -100,6 +105,13 @@ export const commands = () => [
     const folder = folderOf(uri);
     const rights = rightsOf(ctx);
     rights.assert(folder, "write");
+    const { to } = definition;
+    if (to !== undefined) {
+      const project = projectAt(ctx.workspace, uri);
+      const database = await databaseOf(ctx.workspace, project, to);
+      if ("refused" in database)
+        return fail(Run, "no-database", { name: to, reason: database.refused });
+    }
     const taken = await inTheWay(ctx, uri, definition);
     if (taken) return fail(Run, "in-the-way", { file: taken });
     const plan = await planOf(ctx, uri, definition);
@@ -130,6 +142,7 @@ export const commands = () => [
       states[state as FileState] = (states[state as FileState] ?? 0) + 1;
     const job = await jobOf(ctx.workspace, uri);
     const missing = await missingOf(ctx, plan);
+    const unsent = (await ctx.get(Store).followed())[uri]?.unsent;
     const auto = await autoOf(ctx, uri, definition.update === "auto", missing);
     return {
       folder: folderOf(uri),
@@ -137,6 +150,7 @@ export const commands = () => [
       ...costOf(missing),
       ...(job ? { job } : {}),
       ...(auto ? { auto } : {}),
+      ...(definition.to === undefined ? {} : { to: definition.to, ...(unsent ? { unsent } : {}) }),
       incomplete: files
         .flatMap(({ state, problem }, i) => {
           const uri = plan.documents[i]?.uri;
@@ -219,7 +233,7 @@ export const commands = () => [
 
   command(Ask, async (ctx, { definition: uri }) => {
     const now = await ctx.command(Status)({ definition: uri });
-    const { files, tokens, leftOut, unreachable } = now;
+    const { files, tokens, leftOut, to, unreachable } = now;
     if (unreachable) return fail(Ask, "out-of-reach", { projects: unreachable.join(", ") });
     const user = whose(ctx);
     const answer = await ctx.get(Workbench).ask({
@@ -233,6 +247,15 @@ export const commands = () => [
               { files, tokens },
             )
           : await ctx.t("ask.none", "Nothing new has to be read: the tables are written again."),
+        ...(to
+          ? [
+              await ctx.t(
+                "ask.to",
+                "The rows are also written to the database “{name}”: the tables it has from this definition are changed, and no others.",
+                { name: to },
+              ),
+            ]
+          : []),
         ...(leftOut.length
           ? [
               await ctx.t(

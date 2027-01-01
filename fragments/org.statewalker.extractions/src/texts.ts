@@ -18,6 +18,7 @@ export const TEXTS = {
   "problem.limit":
     "The tables do not follow their files: the tokens allowed for this month are used up",
   "problem.model": "The tables do not follow their files: no model is ready",
+  "problem.unsent": "Rows wait to be written to the database “{name}”: {why}",
   "problem.stopped": "The last automatic update stopped: {why}",
 } as const;
 
