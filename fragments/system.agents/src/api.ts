@@ -212,8 +212,6 @@ export const Agents = adapter<AgentsApi>("agents");
 /** The longest model provider key the owner keeps, in characters. */
 export const MAX_KEY = 4096;
 
-const Ok = s.object({ ok: s.literal(true) });
-
 /** Where the agents stand here: available (the host runs the harness), configured (the owner's
  * model). Read by anyone; no secret is in it. */
 export const GetAgentsStatus = command("status", {
@@ -286,8 +284,8 @@ export const SetProviderKey = command("set-key", {
 export const ClearProviderKey = command("clear-key", {
   title: "Forget the Model's Key",
   access: "admin",
-  input: {},
-  output: Ok,
+  input: { confirm: s.optional(s.boolean({ description: "false: without asking the person" })) },
+  output: s.object({ ok: s.boolean({ description: "false when the person kept it" }) }),
 });
 
 /** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the

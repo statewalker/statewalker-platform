@@ -52,7 +52,7 @@ import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { ShowWorker, ID as WORKERS } from "@statewalker/fragment.workers/api";
 import { ID as AGENTS } from "@statewalker/system.agents/api";
 import { ID as EXPLORER, EXPLORER_TYPE, ShowExplorer } from "@statewalker/system.explorer/api";
-import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as FILES, ShowTrash } from "@statewalker/system.files/api";
 import { ID as FRAGMENTS } from "@statewalker/system.fragments/api";
 import { ID as HELP } from "@statewalker/system.help/api";
 import { ID as JOBS, ShowJobs } from "@statewalker/system.jobs/api";
@@ -143,7 +143,7 @@ export const kitchenSinkApp: Application = {
   places: [
     {
       ...STANDARD_PLACES.files,
-      views: [ShowExplorer.id, ShowSearch.id, VIEW_GROUPS.aboutFile],
+      views: [ShowExplorer.id, ShowSearch.id, ShowTrash.id, VIEW_GROUPS.aboutFile],
     },
     {
       ...STANDARD_PLACES.notes,

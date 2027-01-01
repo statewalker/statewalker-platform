@@ -217,6 +217,10 @@ test("a repository is cloned into an empty folder, on its branch, and only there
   expect(refused.code).toBe("needs-token");
   // a clone that failed leaves nothing
   expect(readdirSync(dir)).toEqual([]);
+  // what was deleted, and can come back, does not make the folder taken
+  const old = "resource://p/old.md";
+  await t.ok(t.alice, { id: "system.files/write" }, { uri: old, text: "old" });
+  await t.ok(t.alice, { id: "system.files/delete" }, { uri: old });
   expect(await t.ok(t.alice, Clone, { ...clone, token: "s3cret" })).toEqual({ branch: "trunk" });
   expect(git(dir, "status", "--short", "--branch").trim()).toBe("## trunk...origin/trunk");
   expect(git(dir, "log", "--format=%s").trim()).toBe("first");

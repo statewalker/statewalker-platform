@@ -643,6 +643,7 @@
     "kind": "command",
     "id": "org.statewalker.wiki/show",
     "title": "Wiki",
+    "tags": ["wikis", "assistant"],
     "access": "read",
     "input": {
       "type": "object",

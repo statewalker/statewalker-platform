@@ -1424,6 +1424,7 @@
     "kind": "command",
     "id": "org.statewalker.git/show",
     "title": "Git",
+    "tags": ["git", "development"],
     "access": "read",
     "input": {
       "type": "object",

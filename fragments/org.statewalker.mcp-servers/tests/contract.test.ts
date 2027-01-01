@@ -14,7 +14,7 @@ test("every command is under the fragment's id, and people's alone", () => {
   const commands = Object.values(api).filter(
     (v) => typeof v === "object" && (v as { kind?: unknown }).kind === "command",
   ) as { id: string; expose?: string[] }[];
-  expect(commands).toHaveLength(5);
+  expect(commands).toHaveLength(6);
   for (const c of commands) {
     expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
     expect(c.expose, c.id).toBeUndefined();
@@ -40,6 +40,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "command",
     "command",
     "command",
+    "command",
     "viewType",
   ]);
   expect(Object.keys(fragment.server ?? {})).toEqual([
@@ -48,6 +49,8 @@ test("the runtime half stands alone; the package pairs it with its server part",
     "add",
     "refresh",
     "remove",
+    "restore",
+    "alarm",
     "call",
   ]);
 });

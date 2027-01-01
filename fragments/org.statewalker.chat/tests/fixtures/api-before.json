@@ -616,6 +616,7 @@
     "kind": "command",
     "id": "org.statewalker.chat/sessions",
     "title": "Chats",
+    "tags": ["chats", "assistant"],
     "access": "read",
     "output": {
       "type": "object",

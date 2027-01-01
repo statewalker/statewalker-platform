@@ -29,6 +29,7 @@ import {
 } from "./api.js";
 import { refusing, resourceAt } from "./failures.js";
 import { scanner } from "./scan.js";
+import { inTrash } from "./trash-paths.js";
 
 /** How many batches a stream keeps for `since`. */
 export const KEPT = 1000;
@@ -126,6 +127,7 @@ class Stream implements ProjectChangesApi {
   #outside(project: Mount, paths: string[]) {
     const now = Date.now();
     for (const path of paths) {
+      if (inTrash(path)) continue;
       const uri = uriOf(project, path);
       const written = this.#written.get(uri);
       if (written !== undefined && now - written < ECHO_MS) continue; // the runtime's own write

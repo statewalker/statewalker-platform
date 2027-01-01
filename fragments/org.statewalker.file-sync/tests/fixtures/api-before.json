@@ -458,6 +458,7 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/show",
     "title": "File sync",
+    "tags": ["sync", "sharing"],
     "access": "read",
     "input": {
       "type": "object",

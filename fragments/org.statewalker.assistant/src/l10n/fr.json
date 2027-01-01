@@ -41,5 +41,8 @@
   "settings.tools.title": "Commandes données à l’assistant",
   "settings.tools.description": "Il cherche les commandes nécessaires à chaque demande, ou les reçoit toutes à chaque fois, ce qui alourdit chaque demande. S’il y en a peu, il les reçoit toujours toutes.",
   "settings.tools.choices.find": "Celles qu’il trouve",
-  "settings.tools.choices.all": "Toutes"
+  "settings.tools.choices.all": "Toutes",
+  "clear.title": "Commencer une nouvelle session ?",
+  "clear.message": "Ce qui a été dit dans celle-ci ne sera plus affiché. Cette action est irréversible.",
+  "clear.yes": "Commencer une nouvelle session"
 }

@@ -354,7 +354,8 @@
         "description": "\"{uri}\" is in no mount of this workspace"
       }
     },
-    "access": "read"
+    "access": "read",
+    "tags": ["about", "files"]
   },
   "Refresh": {
     "kind": "command",
@@ -433,7 +434,8 @@
       },
       "required": ["surfaceId"]
     },
-    "access": "read"
+    "access": "read",
+    "tags": ["files"]
   },
   "ShownChanged": {
     "kind": "change",

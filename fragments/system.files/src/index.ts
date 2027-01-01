@@ -22,7 +22,7 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
-import { CODE_EDITOR, DOWNLOAD_BUTTON, ID as FILES } from "./api.js";
+import { CODE_EDITOR, DOWNLOAD_BUTTON, ID as FILES, TRASH } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { documents } from "./documents.js";
@@ -34,10 +34,11 @@ import { operations } from "./operations.js";
 import { projects } from "./projects.js";
 import { storageTypes } from "./storage-types.js";
 import { storages } from "./storages.js";
+import { answer, start, trash } from "./trash.js";
 import { views } from "./views.js";
 
 const defaults = {
-  "confirm-delete": true,
+  "confirm-delete": false,
   associations: "",
   // the rich text, where the application has it; the best of the others elsewhere
   "markdown-editor": "org.statewalker.portable-text/editor",
@@ -64,7 +65,7 @@ const settings = () => [
     was: ["confirmDelete"],
     group: "files",
     title: "Confirm delete",
-    description: "Ask before deleting",
+    description: "Ask before a file goes to the trash, from where it can come back",
     type: "boolean",
   }),
   own({
@@ -101,6 +102,10 @@ export default defineFragment({
   title: "Files",
   settings: defaults,
   requires: [L10n, Settings, Views, Workbench],
+  // what was deleted is told of by the commands of the trash alone, by the rules of where it was
+  rules: [{ path: `resource://**/${TRASH}`, mode: "hidden" }],
+  answer,
+  start,
   client: { source: "client.ts", components: [CODE_EDITOR, DOWNLOAD_BUTTON] },
   // its contributions as data (an array), read without running anything; its server part is the
   // package's `./server` entry (src/server.ts), paired by the host
@@ -112,6 +117,7 @@ export default defineFragment({
     ...commands(),
     ...documents(),
     ...operations(),
+    ...trash(),
     ...storages(),
     ...storageTypes(),
     ...fileInfo(),

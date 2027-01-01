@@ -9,7 +9,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AddService,
@@ -152,4 +152,36 @@ test("each member has their own Sharer", async () => {
   expect((await run(bob, GetSharer)).services).toEqual([]);
   await expect(run(bob, RemoveService, { id: "mine" })).rejects.toThrow("No such Service");
   expect((await run(alice, GetSharer)).services).toHaveLength(1);
+});
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+test("a Service removed comes back by Undo as it was: paused, and the Default", async () => {
+  const { app, run } = await peershareRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowWorkbench);
+  const add = (name: string) =>
+    run(AddService, { name, kind: "direct", target: `https://${name}.example.org` });
+  await add("one");
+  await add("two");
+  await run(ToggleService, { id: "one", enabled: false });
+  await run(RemoveService, { id: "one" });
+  await undo(tab, "test", "Service removed: one");
+  await expect
+    .poll(async () =>
+      (await run(GetSharer)).services.map((s: Json) => [s.id, s.isDefault, s.enabled]),
+    )
+    .toEqual([
+      ["two", false, true],
+      ["one", true, false],
+    ]);
 });

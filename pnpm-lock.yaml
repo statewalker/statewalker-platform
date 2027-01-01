@@ -6965,6 +6965,9 @@ importers:
       '@statewalker/httpeers-libp2p':
         specifier: 'catalog:'
         version: 0.8.1
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
     devDependencies:
       '@chainsafe/libp2p-noise':
         specifier: 'catalog:'
@@ -6981,6 +6984,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

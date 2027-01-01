@@ -6,6 +6,7 @@
 
 import { fail } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
+import { TRASH } from "@statewalker/system.files/api";
 import {
   ChangeType,
   CheckoutStage,
@@ -247,12 +248,15 @@ export async function changedBetween(git: Git, from?: string, to?: string): Prom
   );
 }
 
-/** The files of a project's folder, `.git` aside. */
+/** Folders that hold no file of the project: the repository, and what was deleted. */
+const ASIDE = new Set([".git", TRASH]);
+
+/** The files of a project's folder, `.git` and the trash aside. */
 export async function filesOf(files: FilesApi): Promise<string[]> {
   const paths: string[] = [];
   for await (const e of files.list("/", { recursive: true })) {
     const path = e.path.replace(/^\/+/, "");
-    if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
+    if (e.kind === "file" && !ASIDE.has(path.split("/", 1)[0] ?? "")) paths.push(path);
   }
   return paths;
 }
@@ -878,7 +882,8 @@ export const making = {
     { project, options }: { project: string; options: GitOptions },
   ) => {
     assertRemoteUrl(url);
-    for await (const _ of files.list("/")) fail(Clone, "not-empty", { project });
+    for await (const { name } of files.list("/"))
+      if (name !== TRASH) fail(Clone, "not-empty", { project });
     try {
       await making.init(files, {});
       const git = await openRepository(files, project, options);
