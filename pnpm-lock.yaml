@@ -2916,6 +2916,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
       '@statewalker/fragment.collections':
         specifier: workspace:^
         version: link:../org.statewalker.collections

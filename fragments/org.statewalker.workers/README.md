@@ -82,7 +82,7 @@ without an end, and each has at most 25 MB. An answer takes at most 60 seconds.
 
 **Who may do what.** Whoever may read the project opens its preview, and whoever may write in it sends it
 more than `GET`, clears the log, sets variables and erases the data. An agent reads the state and the log, and sends
-the Worker nothing. A static file that a path rule hides from some who see the project is not served.
+the Worker nothing; one held to a part of the project reads neither, since the Worker is made of all of it. A static file that a path rule hides from some who see the project is not served.
 
 **Where it runs:** workerd, Cloudflare, and CellB, also in a browser tab. On CellB in Node or Bun a loaded
 Worker can read the server's files and environment, so Workers are off there until the operator sets

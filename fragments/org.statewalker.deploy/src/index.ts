@@ -16,6 +16,7 @@ import {
   Views,
   Visited,
 } from "@statewalker/core.sdk";
+import { notHeldToPart } from "@statewalker/core.sdk/access";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { ProjectFiles, StorageTypes } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -241,7 +242,9 @@ export default defineFragment({
     command(
       Deploy,
       async (ctx, { project: wanted, name, stable = false }) => {
-        const all = (await ctx.get(Projects).list(as(ctx))).filter((p) => !isDeployed(p));
+        const all = notHeldToPart(ctx, await ctx.get(Projects).list(as(ctx))).filter(
+          (p) => !isDeployed(p),
+        );
         const at = wanted?.replace(/\/+$/, "") ?? ctx.get(Workbench).projectOf(whose(ctx));
         const project =
           all.find((p) => p.uri === at) ??
