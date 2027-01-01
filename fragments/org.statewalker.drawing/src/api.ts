@@ -269,14 +269,14 @@ export type Step = Infer<typeof StepSchema>;
 
 const File = s.string({
   description:
-    "The drawing's file, by its URI: resource://…/plan.drawing, or a GeoJSON file, …/roads.geojson",
+    "The drawing's file, by its URI: resource://…/plan.drawing, a GeoJSON file, …/roads.geojson, or an SVG picture, …/logo.svg",
 });
 const Count = s.integer({ minimum: 0 });
 
 const NotFound = s.object({ file: s.string() }, { description: 'No drawing "{file}"' });
 const NotADrawing = s.object(
   { file: s.string() },
-  { description: '"{file}" is no drawing: its name has to end with .drawing or .geojson' },
+  { description: '"{file}" is no drawing: its name has to end with .drawing, .geojson or .svg' },
 );
 const Unreadable = s.object(
   { file: s.string(), line: s.number(), reason: s.string() },
@@ -328,7 +328,7 @@ export type Edited = Infer<typeof Made>;
 export const NewDrawing = command("new", {
   title: "New Drawing",
   description:
-    "Makes a drawing: a .drawing file of shapes, texts and arrows, empty or with what `steps` make. It overwrites no file.",
+    "Makes a drawing: a .drawing or .svg file of shapes, texts and arrows, empty or with what `steps` make. It overwrites no file.",
   categories: ["Files"],
   tags: ["drawings.write"],
   keywords: ["draw", "diagram", "sketch", "shape", "picture", "vector", "create"],
@@ -497,6 +497,8 @@ export interface Opened {
   /** How many slots its layers are in: `f0`, `l0`, `g0`, `t0`, `f1`, … */
   slots: number;
   box?: Infer<typeof BoxSchema>;
+  /** The part of it that its file is a picture of, when it is one. */
+  page?: Infer<typeof BoxSchema>;
   /** Grows with each change. */
   rev: number;
   /** The last changes, by the tiles each made wrong: whoever saw the one before the first of them
@@ -578,6 +580,55 @@ export interface ObjectKindsApi {
  * out is in the file too, so an application without that fragment still shows its objects, and moves
  * them. */
 export const ObjectKinds = adapter<ObjectKindsApi>("object-kinds");
+
+// ---- files of other fragments ----------------------------------------------------------------------
+
+/** An object as a file of another format says it: its place among those beside it is where it is in
+ * the list. */
+export type FormatObject = Omit<DrawingObject, "order">;
+export interface FormatRead {
+  /** Each after what it is in, and after what it is above. */
+  objects: FormatObject[];
+  /** What the format has to know again when it writes the file: which of its parts is which object. */
+  known: string;
+  /** The part of the drawing that the file is a picture of. */
+  page?: Infer<typeof BoxSchema>;
+}
+/** What a format may ask of the drawing. */
+export interface FormatHelp {
+  /** How wide a line of text is drawn. */
+  widthOf(text: string, size: number, weight?: number): number;
+}
+/** And when it writes: what an object that it has no words for looks like, as SVG, in its own
+ * coordinates. */
+export interface FormatDraft extends FormatHelp {
+  markup(id: string): string;
+}
+export interface DrawingFormatApi {
+  /** What the names of its files end with, such as `.svg`. */
+  extension: string;
+  /** The text of a new one. */
+  empty: string;
+  /** `known`: what the last writing answered, while nobody else changed the file. */
+  read(
+    text: string,
+    help: FormatHelp,
+    known?: string,
+  ): FormatRead | { line: number; reason: string };
+  /** `text`, which `known` is of, with what differs in `objects`. */
+  write(
+    text: string,
+    known: string,
+    objects: readonly FormatObject[],
+    draft: FormatDraft,
+  ): { text: string; known: string };
+}
+/** Provided by any number of fragments on the workspace: files of theirs that the drawing editor and
+ * the commands here open and change, each written in its fragment's own way. */
+export const DrawingFormats = adapter<DrawingFormatApi>("formats");
+
+/** The editor as a view: another fragment's `.svg` opens in it with `editorRef(EDITOR, uri)`. */
+export const EDITOR: string = adapter<unknown>("editor").id;
 
 const ChangedSchema = s.object({
   file: s.string(),

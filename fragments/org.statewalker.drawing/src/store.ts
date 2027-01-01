@@ -4,7 +4,16 @@
 
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import { type Completed, MAX_UNDO, type Query, ROWS, type Step } from "./api.js";
+import { generateNKeysBetween } from "fractional-indexing";
+import {
+  type Completed,
+  type FormatObject,
+  type FormatRead,
+  MAX_UNDO,
+  type Query,
+  ROWS,
+  type Step,
+} from "./api.js";
 import {
   type Drop,
   dropped,
@@ -40,6 +49,11 @@ export const state = {
   /** In a drawing's: how its file was when it was read or written last. */
   stamp: s.nullable(s.string(), { default: null }),
   frame: s.json<Frame>({ type: "object" }, { default: FRAME }),
+  /** Of a file of another fragment's format: what that one knows of it, and its page. */
+  known: s.string({ default: "" }),
+  /** The text that this is of (`digestOf`, formats.ts). */
+  digest: s.string({ default: "" }),
+  page: s.nullable(s.json<Box>({ type: "object" }), { default: null }),
   rev: s.integer({ default: 0 }),
   /** It is a file of very many shapes, and what is known of them (src/shapes/store.ts). */
   many: s.boolean({ default: false }),
@@ -206,6 +220,62 @@ export class Store {
     return this.#now(changed, next);
   }
 
+  /** The same of a file of another format. An object that was here keeps its place, where its
+   * neighbors leave it that. */
+  bring({ objects, known, page }: FormatRead, stamp: string, digest: string): Answer {
+    const lines = new Map<string, string>();
+    const inside = new Map<string | null, FormatObject[]>();
+    for (const object of objects) {
+      const its = inside.get(object.parent) ?? [];
+      inside.set(object.parent, its);
+      its.push(object);
+    }
+    const orders = new Map<string, string>();
+    for (const [parent, its] of inside)
+      for (const [id, order] of this.#ordered(parent, its)) orders.set(id, order);
+    for (const object of objects)
+      lines.set(object.id, lineOf({ ...object, order: orders.get(object.id) } as Node));
+    const { state } = this.ctx;
+    state.put("known", known);
+    state.put("digest", digest);
+    state.put("page", page ?? null);
+    return this.take({ frame: FRAME, lines }, stamp);
+  }
+  #ordered(parent: string | null, its: readonly FormatObject[]): [id: string, order: string][] {
+    const own = its.map(({ id }) => {
+      const was = this.#scene.get(id);
+      return was?.parent === parent ? was.order : undefined;
+    });
+    let last: string | null = null;
+    const out: [string, string][] = [];
+    for (let i = 0; i < its.length; ) {
+      const order = own[i];
+      if (order && (last === null || order > last)) {
+        out.push([(its[i] as FormatObject).id, order]);
+        last = order;
+        i++;
+        continue;
+      }
+      let end = i + 1;
+      while (end < its.length && !((own[end] ?? "") > (last ?? ""))) end++;
+      const keys = generateNKeysBetween(last, own[end] ?? null, end - i);
+      for (const [k, key] of keys.entries()) out.push([(its[i + k] as FormatObject).id, key]);
+      last = keys.at(-1) ?? last;
+      i = end;
+    }
+    return out;
+  }
+  /** What is to be written into a file of another format: each after what it is in, and after what it
+   * is above. */
+  objects(): { objects: FormatObject[]; known: string; rev: number } {
+    const objects = Array.from(this.#scene.under(null), ({ order: _, ...object }) => object);
+    return {
+      objects: objects as FormatObject[],
+      known: this.ctx.state.get("known"),
+      rev: this.rev,
+    };
+  }
+
   /** The file's text with all that changed here, and until which change that is. */
   text(): { text: string; rev: number } {
     const rows = this.#sql("SELECT text FROM objects WHERE text IS NOT NULL ORDER BY line, id");
@@ -217,6 +287,25 @@ export class Store {
     this.#sql("DELETE FROM objects WHERE text IS NULL AND rev <= ?", rev);
     this.#sql("UPDATE objects SET filed = text WHERE rev <= ? AND filed IS NOT text", rev);
     this.ctx.state.put("stamp", stamp);
+  }
+
+  /** The same of a file of another format, and how it says each object, which may be another way
+   * than ours: when it is read again, who changed what is told by it. */
+  patched(rev: number, stamp: string, its: FormatRead, digest: string): void {
+    this.filed(rev, stamp);
+    this.ctx.state.put("known", its.known);
+    this.ctx.state.put("digest", digest);
+    const lines = its.objects.flatMap((object) => {
+      const order = this.#scene.get(object.id)?.order;
+      return order === undefined ? [] : [[object.id, lineOf({ ...object, order } as Node)]];
+    });
+    for (const batch of batches(lines))
+      this.#sql(
+        `UPDATE objects SET filed = its.line FROM
+         (SELECT value->>0 AS id, value->>1 AS line FROM json_each(?)) AS its
+         WHERE objects.id = its.id AND objects.filed IS NOT its.line`,
+        batch,
+      );
   }
 
   #write(rows: readonly Row[], rev: number): void {

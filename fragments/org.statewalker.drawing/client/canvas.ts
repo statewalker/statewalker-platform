@@ -9,6 +9,7 @@ import {
   at,
   type Box,
   inverse,
+  joined,
   type Matrix,
   moved,
   type Point,
@@ -240,8 +241,13 @@ export class Canvas {
     const zoom = Math.min(room(width) / (box.w || 1), room(height) / (box.h || 1), 1);
     return { x: box.x + box.w / 2, y: box.y + box.h / 2, zoom: Math.max(LEAST, zoom) };
   }
+  /** Where all of it is seen, its page too. */
+  get all(): Camera {
+    const { box, page } = this.options.shared();
+    return this.fit(box && page ? joined([box, page]) : (box ?? page));
+  }
   fitAll(): void {
-    this.#go(this.fit(this.options.shared().box));
+    this.#go(this.all);
   }
   /** Nearer or farther; `to` stays where it is seen, else the middle. */
   zoomTo(zoom: number, to?: Point): void {
@@ -315,6 +321,7 @@ export class Canvas {
       m,
       width,
       height,
+      page: this.options.shared().page,
       ...(!makes && { frame, ends }),
       ...(preview && { held: preview.held }),
       ...(grips && { grips }),

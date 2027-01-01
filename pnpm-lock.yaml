@@ -6350,6 +6350,9 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.drawing':
+        specifier: workspace:^
+        version: link:../org.statewalker.drawing
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -6366,6 +6369,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/devkit.app.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app.node
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4

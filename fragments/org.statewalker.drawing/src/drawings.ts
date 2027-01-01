@@ -19,6 +19,7 @@ import {
 } from "@statewalker/system.files/api";
 import {
   DrawingChanged,
+  type DrawingFormatApi,
   Drawings,
   type DrawingsApi,
   type Edited,
@@ -39,6 +40,7 @@ import {
   TILES,
   type TooManyAtOnce,
 } from "./api.js";
+import { digestOf, draftOf, formatOf, help } from "./formats.js";
 import type { Drop, Lifted, Look, Made, Press, Taken } from "./hand.js";
 import { HEAD } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
@@ -175,6 +177,23 @@ async function writeFrom(drawing: Drawing, content: Content, changed: () => void
   if (its) await drawing.filed(edits, its.stamp);
 }
 
+/** What the name of a file that holds a drawing ends with; undefined for another file. */
+const endingOf = (workspace: Workspace, file: string) =>
+  [EXTENSION, SHAPES].find((ending) => file.toLowerCase().endsWith(ending)) ??
+  formatOf(workspace, file)?.extension;
+
+/** Writes what changed into a file of another format. */
+async function patch(format: DrawingFormatApi, drawing: Drawing, content: Content): Promise<void> {
+  const { objects, known, rev } = await drawing.objects();
+  const was = (await content.text()) ?? "";
+  const now = format.write(was, known, objects, draftOf(objects));
+  if (now.text !== was) await content.write(now.text);
+  const its = await stampOf(content);
+  const read = format.read(now.text, help, now.known);
+  if (its && "objects" in read)
+    await drawing.patched(rev, its.stamp, read, await digestOf(now.text));
+}
+
 /** The drawings by their files, for whoever calls. */
 function filed(f: AdapterLink<typeof server>) {
   const { workspace, caller } = f;
@@ -182,7 +201,7 @@ function filed(f: AdapterLink<typeof server>) {
     if (caller) workspace.require(Access).assert(file, what, { caller });
   };
   const contentOf = (file: string) => workspace.resource(file).require(FileContent);
-  const isDrawing = (file: string) => file.toLowerCase().endsWith(EXTENSION) || hasShapes(file);
+  const isDrawing = (file: string) => !!endingOf(workspace, file);
 
   const others = othersOf(workspace);
   /** Asks the fragments whose objects changed what became of them: the change that this is. */
@@ -237,7 +256,14 @@ function filed(f: AdapterLink<typeof server>) {
     if (now?.problem) return failed("unreadable", { file: name, ...now.problem });
     if (!now) {
       const text = (await content.text()) ?? "";
-      const problem = await drawing.take(file, text, its.stamp);
+      const format = formatOf(workspace, file);
+      let problem: { line: number; reason: string } | undefined;
+      if (format) {
+        const digest = await digestOf(text);
+        const read = format.read(text, help, await drawing.known(digest));
+        if ("objects" in read) await drawing.bring(file, read, its.stamp, digest);
+        else problem = read;
+      } else problem = await drawing.take(file, text, its.stamp);
       if (problem) return failed("unreadable", { file: name, ...problem });
       now = await drawing.at(its.stamp, others.kinds);
     }
@@ -274,6 +300,11 @@ function filed(f: AdapterLink<typeof server>) {
       }
       if (hasShapes(file)) {
         if ((await drawing.toWrite()) <= AT_ONCE) await written(file, drawing, content);
+        return answer as unknown as T;
+      }
+      const format = formatOf(workspace, file);
+      if (format) {
+        await patch(format, drawing, content);
         return answer as unknown as T;
       }
       const { text, rev } = await drawing.text();
@@ -380,7 +411,7 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
         return failed("not-svg", { file: nameOf(to) });
       const svg = await readable(file, ({ drawing }) => drawing.svg());
       if (isFailed(svg)) return svg as NotOpened;
-      const stem = file.slice(0, -(hasShapes(file) ? SHAPES : EXTENSION).length);
+      const stem = file.slice(0, -(endingOf(workspace, file) as string).length);
       for (let i = 1; ; i++) {
         const own = to ?? `${stem}${i > 1 ? `-${i}` : ""}${PICTURE}`;
         may(own, "write");
@@ -402,7 +433,8 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
         if (await content.exists()) return failed("exists", { file: nameOf(file) });
         // one that was here before is another drawing
         await f.server.forget(file);
-        await content.write(hasShapes(file) ? `${OPENS}\n${CLOSES}\n` : `${HEAD}\n`);
+        const empty = hasShapes(file) ? `${OPENS}\n${CLOSES}\n` : `${HEAD}\n`;
+        await content.write(formatOf(workspace, file)?.empty ?? empty);
         return undefined;
       });
       if (made) return made;

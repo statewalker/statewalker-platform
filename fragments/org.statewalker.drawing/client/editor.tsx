@@ -106,7 +106,7 @@ export default function VectorMap({
       changed: tell,
     });
     const kept = state.get("camera");
-    canvas.look(isCamera(kept) ? kept : canvas.fit(shared().box));
+    canvas.look(isCamera(kept) ? kept : canvas.all);
     const unkeep = state.keep("camera", () => canvas.camera);
     const looks = state.get("looks");
     if (looks && typeof looks === "object") canvas.looks = { ...canvas.looks, ...looks };

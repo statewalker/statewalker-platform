@@ -18,7 +18,7 @@ import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Completed,
   DrawingChanged,
-  hasShapes,
+  type FormatRead,
   type NotMade,
   PICTURES,
   type Query,
@@ -132,6 +132,9 @@ function piece(work: () => { again?: true }): { again?: true } | { line: number;
   }
 }
 
+/** What tells how a file is read. */
+const ending = (file: string) => /\.[^./]*$/.exec(file)?.[0].toLowerCase();
+
 const methods = {
   // ---- the main instance's ----------------------------------------------------------------------
   keyOf({ state }, file: string): string {
@@ -154,7 +157,7 @@ const methods = {
         if (there) files.delete(there);
         keys.delete(file);
         // what is held of it is of another kind
-        if (hasShapes(file) !== hasShapes(now)) {
+        if (ending(file) !== ending(now)) {
           files.delete(key);
           await ctx.instances.delete(key);
           continue;
@@ -224,10 +227,12 @@ const methods = {
     if (store instanceof Store) store.kinds = kinds;
     const unasked = (store instanceof Store && kinds.length && store.unasked) || [];
     const { slots, box, rev, recent } = store;
+    const page = ctx.state.get("page");
     const { problem } = store instanceof Shapes ? store : {};
     return {
       ...{ slots, rev, recent: [...recent] },
       ...(box && { box }),
+      ...(page && { page }),
       ...(problem && { problem }),
       ...(unasked.length && { unasked }),
     };
@@ -255,6 +260,18 @@ const methods = {
     if (answer.changed) tell(ctx, file, answer);
     return undefined;
   },
+  /** What a file of another fragment's format says. */
+  bring(ctx, file: string, its: FormatRead, stamp: string, digest: string): void {
+    const answer = drawingOf(ctx).bring(its, stamp, digest);
+    if (answer.changed) tell(ctx, file, answer);
+  },
+  objects: (ctx) => drawingOf(ctx).objects(),
+  /** What its format knows of the text `digest`. */
+  known: ({ state }, digest: string): string | undefined =>
+    state.get("digest") === digest ? state.get("known") : undefined,
+  /** What was changed until `rev` is in the file, which says `its` now. */
+  patched: (ctx, rev: number, stamp: string, its: FormatRead, digest: string): void =>
+    drawingOf(ctx).patched(rev, stamp, its, digest),
   text: (ctx) => drawingOf(ctx).text(),
   /** What was changed until `rev`, or until the change that `page` told of, is in the file. */
   filed: (ctx, rev: number, stamp: string): void => storeOf(ctx).filed(rev, stamp),

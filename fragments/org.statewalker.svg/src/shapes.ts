@@ -35,7 +35,8 @@ export const drawnIn = (part: Part): Part[] => (isGroup(part) ? part.children.fi
 
 /** A layer, as Inkscape writes one: a click goes through it, to what is on it. */
 export const isLayer = (part: Part): boolean =>
-  part.name === "g" && attribute(part, "inkscape:groupmode") === "layer";
+  part.name === "g" &&
+  (attribute(part, "inkscape:groupmode") === "layer" || attribute(part, "data-layer") === "true");
 
 /** The declarations of a `style`, in their order. */
 const styleOf = (part: Part): [name: string, value: string][] =>
@@ -60,13 +61,18 @@ export function seenPaint(part: Part, name: string): string | undefined {
 }
 
 /** Paints `part`, where it says it already; undefined takes it back. */
-export function painted(part: Part, name: string, value: string | undefined): Changes {
+export const painted = (part: Part, name: string, value: string | undefined): Changes =>
+  paintedAll(part, { [name]: value });
+export function paintedAll(part: Part, values: Changes): Changes {
   const style = styleOf(part);
-  if (!style.some(([n]) => n === name)) return { [name]: value };
-  const rest = style.flatMap(([n, v]) =>
-    n !== name ? [`${n}:${v}`] : value === undefined ? [] : [`${n}:${value}`],
-  );
-  return { style: rest.length ? rest.join(";") : undefined };
+  const own = new Set(style.map(([n]) => n));
+  const beside = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
+  if (!Object.keys(values).some((name) => own.has(name))) return beside;
+  const rest = style.flatMap(([n, v]) => {
+    const value = n in values ? values[n] : v;
+    return value === undefined ? [] : [`${n}:${value}`];
+  });
+  return { ...beside, style: rest.length ? rest.join(";") : undefined };
 }
 
 export const isHidden = (part: Part): boolean => paintOf(part, "display") === "none";
@@ -96,6 +102,7 @@ export function nameOf(text: string, part: Part): string | undefined {
       .trim();
   return (
     attribute(part, "inkscape:label") ||
+    attribute(part, "data-name") ||
     words(part.children.find((c) => c.name === "title")) ||
     (part.name === "text" && words(part)) ||
     attribute(part, "id") ||
@@ -140,7 +147,8 @@ export const cornersOf = ({ x, y, width, height }: Box): Point[] => [
   { x, y: y + height },
 ];
 
-const number = (part: Part, name: string): number | undefined => {
+/** A number in the drawing's own units, 0 when nothing is said; undefined for any other. */
+export const number = (part: Part, name: string): number | undefined => {
   const text = attribute(part, name);
   if (text === undefined) return 0;
   return /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?\s*$/i.test(text)

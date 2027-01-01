@@ -3,7 +3,7 @@
 
 import type { Ends } from "../src/hand.js";
 import type { Handle } from "../src/model/gestures.js";
-import { at, corners, type Matrix, type Point } from "../src/model/matrix.js";
+import { at, type Box, corners, type Matrix, type Point } from "../src/model/matrix.js";
 import type { Piece } from "../src/model/outline.js";
 import type { Frame } from "../src/model/pick.js";
 import { gripAt, type Spot } from "../src/model/points.js";
@@ -26,6 +26,8 @@ export interface Over {
   handles: boolean;
   /** How large a handle is for a finger or a pointer. */
   reach: number;
+  /** The page of a picture. */
+  page?: Box | null | undefined;
   lines?: Found["lines"];
   says?: string;
   marquee?: readonly [Point, Point] | undefined;
@@ -75,6 +77,15 @@ export function drawOver(svg: SVGSVGElement, over: Over): void {
     svg.append(e);
   };
   const { m, width, height, frame, reach } = over;
+  if (over.page) {
+    const { x, y, w, h } = over.page;
+    const [a, b] = [at(m, x, y), at(m, x + w, y + h)];
+    add("rect", {
+      ...{ x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y },
+      class: "pointer-events-none fill-none stroke-neutral-400 [stroke-dasharray:4_4]",
+      "data-page": "",
+    });
+  }
   for (const { x, y } of over.lines ?? []) {
     const p = at(m, x ?? 0, y ?? 0);
     add("line", {

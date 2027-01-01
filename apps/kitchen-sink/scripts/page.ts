@@ -317,6 +317,59 @@ async function mapOfVillage(page: Page, run: ReturnType<typeof runIn>): Promise<
   await page.locator("[data-selected]").waitFor();
 }
 
+/** The cabin with walls and doors, drawn and as a model. */
+async function houseIn3d(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  const file = `${NOTES}/cabin/house.drawing`;
+  const wall = (x: number, y: number, dx: number, dy: number) => ({
+    ...{ do: "create", kind: "wall", x, y },
+    props: { from: { x: 0, y: 0 }, to: { x: dx, y: dy } },
+  });
+  const door = (x: number, y: number) => ({ do: "create", kind: "door", x, y });
+  await run("org.statewalker.drawing/new", {
+    file,
+    steps: [
+      wall(0, 0, 780, 0),
+      wall(780, 0, 0, 460),
+      wall(780, 460, -780, 0),
+      wall(0, 460, 0, -460),
+      wall(470, 0, 0, 460),
+      wall(470, 250, 310, 0),
+      door(200, 460),
+      door(470, 130),
+      door(470, 350),
+    ],
+  });
+  await run("org.statewalker.floor-plan/show", { file });
+  await page.locator("canvas").first().waitFor();
+}
+
+const SIGN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="400" height="240">
+  <!-- for the gate -->
+  <rect x="20" y="20" width="360" height="200" rx="16" fill="#fff3df" stroke="#8b5a2b" stroke-width="2"/>
+  <g id="house" transform="translate(60 60)">
+    <polygon points="0,50 60,0 120,50" fill="#b0413e"/>
+    <rect x="12" y="50" width="96" height="70" fill="#e8c9a0"/>
+    <path d="M50 120V85a10 10 0 0 1 20 0v35z" fill="#5b3a1e"/>
+  </g>
+  <circle cx="320" cy="70" r="24" fill="#f5c542"/>
+  <text x="290" y="160" font-size="28" font-family="Arial" text-anchor="middle" fill="#5b3a1e">The Cabin</text>
+  <text x="290" y="190" font-size="14" font-family="Arial" text-anchor="middle">open all year</text>
+</svg>
+`;
+/** An SVG picture in the same editor, its house selected. */
+async function signInSvg(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  const uri = `${NOTES}/cabin/sign.svg`;
+  await run("system.files/write", { uri, text: SIGN });
+  await run("system.files/open", { uri });
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  await page.mouse.click(at.x + at.width / 2 - 90, at.y + at.height / 2 + 40);
+  await page.locator("[data-selected]").waitFor();
+}
+
 /** The plan in a note, a ring written around its stove with the pen. */
 async function planInNote(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
   await planned(run);
@@ -406,6 +459,10 @@ export const SHOTS: PageShot[] = [
   // the same plan worked in inside a note
   shot("11-drawing-in-a-note", planInNote),
   shot("12-map-of-a-village", mapOfVillage),
+  // walls and doors, which another fragment adds to drawings, as a model
+  shot("13-house-in-3d", houseIn3d),
+  // an SVG picture in the editor of drawings
+  shot("14-svg", signInSvg),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

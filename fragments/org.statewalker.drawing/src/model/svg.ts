@@ -61,16 +61,20 @@ function wordsOf({ lines, size, weight, height, align, width }: Lines, more: Val
   );
 }
 
-function drawn(scene: Scene, node: Node, boxes: Box[]): string {
-  if (node.hidden) return "";
+/** What `node` looks like in its own coordinates, without its name: for a file that says those itself. */
+export const markupOf = (scene: Scene, node: Node): string => drawn(scene, node, [], true);
+
+/** `bare`: see `markupOf`. */
+function drawn(scene: Scene, node: Node, boxes: Box[], bare = false): string {
+  if (node.hidden && !bare) return "";
   const kind = kindOf(node);
   const { width = 1, opacity, dash, ...style } = node.style ?? {};
   const [fill, stroke] = [style.fill, style.stroke].map((c) => c && paint(c));
   const own = {
-    transform: placed(node.m),
+    transform: bare ? undefined : placed(node.m),
     opacity: opacity === undefined || opacity === 1 ? undefined : opacity,
   };
-  const title = node.name ? tag("title", {}, escaped(node.name)) : "";
+  const title = node.name && !bare ? tag("title", {}, escaped(node.name)) : "";
   if (kind.holds) {
     const inner = scene.children(node.id).map((child) => drawn(scene, child, boxes));
     return inner.some(Boolean) ? tag("g", own, title + inner.join("")) : "";

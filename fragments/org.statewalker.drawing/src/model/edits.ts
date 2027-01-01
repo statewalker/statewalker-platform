@@ -117,6 +117,16 @@ function withEnds(scene: Scene, node: Node, end: (its: Ends["from"], at: "from" 
   scene.patch(node.id, { props: { ...node.props, from: end(from, "from"), to: end(to, "to") } });
 }
 
+/** Where a text is put when it changes: one that is as wide as its words keeps its middle, or its
+ * right side, when it is aligned to that. */
+function anchored(was: Node, now: Node): Matrix {
+  const by = ({ center: 0.5, right: 1 } as Record<string, number>)[now.props.align];
+  const free = (node: Node) => node.kind === "text" && node.props.w === undefined;
+  if (!by || !free(was) || !free(now) || was.props.align !== now.props.align) return now.m;
+  const wide = (node: Node) => KINDS.text?.box?.(node).w ?? 0;
+  return times(now.m, moved((wide(was) - wide(now)) * by, 0));
+}
+
 type Run<D extends Step["do"]> = (scene: Scene, step: Extract<Step, { do: D }>) => string[];
 const RUNS: { [D in Step["do"]]: Run<D> } = {
   create(scene, { id = newId(), kind, x = 0, y = 0, m, parent = null, name, style, props = {} }) {
@@ -212,6 +222,7 @@ const RUNS: { [D in Step["do"]]: Run<D> } = {
       if (props) {
         if (scene.is("locked", scene.get(id))) throw wrong(`"${id}" is locked`);
         checked(scene, node.kind, next.props);
+        next.m = anchored(node as Node, next as Node);
       }
       const [called, hide, lock] = [
         name === undefined ? was : name,

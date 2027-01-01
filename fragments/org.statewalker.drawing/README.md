@@ -1,6 +1,6 @@
 # @statewalker/fragment.drawing
 
-Drawings of shapes, texts and arrows that people and agents change together. A drawing is a file, `<name>.drawing`, with one object a line, so two people's changes of two objects are changes of two lines. Everyone takes back their own changes, and what others did stays. What is drawn comes as vector tiles, cut on the server, so a page loads only what it shows. A Markdown note shows a drawing in its text, and a click changes it there. A GeoJSON file opens in the same editor, with a hundred thousand or a million shapes too.
+Drawings of shapes, texts and arrows that people and agents change together. A drawing is a file, `<name>.drawing`, with one object a line, so two people's changes of two objects are changes of two lines. Everyone takes back their own changes, and what others did stays. What is drawn comes as vector tiles, cut on the server, so a page loads only what it shows. A Markdown note shows a drawing in its text, and a click changes it there. A GeoJSON file opens in the same editor, with a hundred thousand or a million shapes too, and so do files of other fragments, such as SVG pictures. Other fragments add kinds of objects with tools of their own.
 
 ## Provides
 
@@ -34,7 +34,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `fileOf`, `forget`, `fetch`, `at`, `take`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `fileOf`, `forget`, `fetch`, `at`, `others`, `complete`, `take`, `bring`, `objects`, `known`, `patched`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
 - Client half (`../client/client.tsx`): the components `VectorMap`, `VectorNote`.
 
 **Requires**
@@ -58,7 +58,9 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 - **An arrow's end holds on to the shape it is put on**, unless Ctrl is held or the shape is around the other end too. It lets go where the end is pulled away.
 - **A path and a text are made in the page** and told when they are done. While a text is written, the drawing draws it, so that its lines break where they will be broken; the field over it has the caret. Escape ends writing and keeps the words. A double click opens the words of a text and the points of a path; of one longer than 60,000 characters it doesn't.
 - **Ink is drawn by the page as it is written**, and waits for no answer: several strokes may be on their way, each seen until the tiles have it. A stylus gives its pressure; without one the line is thinner where the hand is fast. Its other end erases, the hand that holds it does nothing, and a finger moves the view from then on. The eraser takes whole strokes, all that its way comes over in one change, and no other shape.
-- **The kinds of objects**: `rectangle`, `ellipse`, `ink` (a stroke: its `points` packed in a short text, drawn as one area in the color of its line), `path` (lines and curves), `text` (its lines broken to its width, if it has one), `arrow` (its ends may follow objects), `group` and `layer`. An object of another kind stays in the file as it is, and nothing of it is drawn.
+- **The kinds of objects**: `rectangle`, `ellipse`, `ink` (a stroke: its `points` packed in a short text, drawn as one area in the color of its line), `path` (lines and curves), `text` (its lines broken to its width, if it has one), `arrow` (its ends may follow objects), `group` and `layer`. Other fragments add kinds of their own (see below). An object of a kind that nobody knows stays in the file, and is drawn and moved as its `drawn` says.
+- **Kinds of other fragments.** A fragment provides `ObjectKinds` on the workspace: for each kind a title, the schema of its `props` and a tool, and `complete(objects, changed)`, which is asked after each change of its objects. It answers where they are now and what they look like: `drawn`, a few rectangles, ellipses, paths and texts. The answer is a part of the same change, in the file and when it is taken back. So a door goes with its wall, and both are seen in an application without that fragment too. [floor-plan](../org.statewalker.floor-plan) is the example.
+- **Files of other fragments.** A fragment provides `DrawingFormats`: what the names of its files end with, `read`, which makes objects of a text, and `write`, which puts what differs into the text. The commands, the editor and the undo work on such a file as on a drawing. [svg](../org.statewalker.svg) is the one for SVG pictures; `editorRef(EDITOR, uri)` opens the editor.
 - **Tiles**: `GET <runtime>/fragments/org.statewalker.drawing/tiles/<key>/<z>/<x>/<y>` answers a vector tile (MVT) to whoever may read the file. `Drawings.open(file)` tells the key and how many slots there are.
   - The drawing lies in the middle of a flat square, 1,048,576 units wide. At zoom 11 a unit is a pixel, in tiles of 512 pixels; zoom 18 is the last with tiles of its own. What lies outside of the square is not drawn.
   - The layers of slot 0 are `f0` (areas), `l0` (lines), `g0` (areas over lines) and `t0` (words), then come those of slot 1. Drawn in this order, they keep the order of the objects.
@@ -119,6 +121,7 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 - `tests/model.test.ts`: lines of text, outlines that cross themselves, slots, and arrows that follow each other.
 - `tests/gestures.test.ts`: where a hand can go, and the change it makes there.
 - `tests/views.test.ts` (Node and workerd): the two surfaces, and each of their actions, by two people at once; the drawing in a note, and who gets its picture.
+- `tests/others.test.ts`: kinds of another fragment: drawn, moved, saved and taken back with what follows them, without that fragment too, and when it fails.
 - `tests/making.test.ts`: shapes drawn by hand, what arrows hold on to, the points of paths, and the SVG.
 - `tests/ink.test.ts`: how strokes are packed, their areas where they cross themselves, far and near, and what the eraser takes.
 - `tests/canvas.test.ts` (jsdom): each tool, the pointer, fingers, the wheel and the keys, and what is drawn while a shape moves.
@@ -131,5 +134,5 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.floor-plan`](../org.statewalker.floor-plan), [`org.statewalker.svg`](../org.statewalker.svg), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

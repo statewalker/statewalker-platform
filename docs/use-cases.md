@@ -153,9 +153,10 @@ She wants to show Bob where the stove goes.
 1. Draw the room: the walls, the door, the stove and an arrow to it with a word, by hand or by asking the assistant.
 2. Have the stove moved and turned, then take that back.
 3. Bob colours the door meanwhile. Take back your own last change once more.
+4. Make a second plan of walls and doors as objects, a door in one of the walls. Look at it in 3D, and move the wall with the door in it.
 
-**Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour.
-Fragments: `org.statewalker.drawing`.
+**Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour. In the second plan the door went with its wall, in the drawing and in 3D.
+Fragments: `org.statewalker.drawing`, `org.statewalker.floor-plan`.
 
 ### Find and ask
 
@@ -386,6 +387,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.drawing`](../fragments/org.statewalker.drawing) | D6 |
 | [`org.statewalker.extractions`](../fragments/org.statewalker.extractions) | F2 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
+| [`org.statewalker.floor-plan`](../fragments/org.statewalker.floor-plan) | D6 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |

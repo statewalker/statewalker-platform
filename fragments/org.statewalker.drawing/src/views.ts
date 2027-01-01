@@ -31,6 +31,7 @@ import { OpenResource, Picture, ProjectFiles } from "@statewalker/system.files/a
 import {
   DrawingChanged,
   Drawings,
+  EDITOR,
   EditDrawing,
   EXTENSION,
   hasShapes,
@@ -57,7 +58,8 @@ const { adapter } = declare(ID);
 const Drawing = adapter<View<ViewRef>>("editor");
 const InNote = adapter<View<ViewRef>>("note");
 const AsPicture = adapter<View<Rendition & { body: string }>>("picture");
-export const EDITOR = Drawing.id;
+
+export { EDITOR };
 export const NOTE = InNote.id;
 export const HAND = `${EDITOR}-hand`;
 
@@ -90,6 +92,8 @@ export interface EditorModel {
   layers: readonly SlotLayer[];
   slots: number;
   box?: Box;
+  /** The page of a file that is a picture: what is beside it isn't seen elsewhere. */
+  page?: Box;
   changed: { rev: number; recent: { rev: number; tiles: string[] }[] };
 }
 
@@ -146,6 +150,7 @@ const shownBy = (type: string, component: string) =>
       "layers",
       "slots",
       "box",
+      "page",
       "changed",
     ],
     on: [changeWhen(DrawingChanged, ({ file }, { uri }) => file === uri)],
@@ -173,7 +178,7 @@ const shownBy = (type: string, component: string) =>
         changed: { rev: 0, recent: [] },
       };
       if (!isFailed(opened)) {
-        const { tiles, picture, slots, box, rev, recent } = opened as Exclude<
+        const { tiles, picture, slots, box, page, rev, recent } = opened as Exclude<
           typeof opened,
           NotOpened
         >;
@@ -183,10 +188,11 @@ const shownBy = (type: string, component: string) =>
           // never fewer than a page has: it would take layers away and add them again
           slots: Math.max(slots, object.data.slots ?? 1),
           box,
+          page,
           changed: { rev, recent },
         });
       }
-      Object.assign(object.data, { tiles: null, picture: null, box: null }, model);
+      Object.assign(object.data, { tiles: null, picture: null, box: null, page: null }, model);
     },
     components: () => [
       // in a note, its text says what it is
