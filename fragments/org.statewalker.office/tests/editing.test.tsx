@@ -625,15 +625,26 @@ test("a tab has what another one saved at once, and no question about it (platfo
   await b.load();
   await waitFor(() => expect(b.now).toMatchObject({ editable: true, unsaved: false }));
   b.edit("Hello there, both");
-  // only now the change comes back
-  b.file(saved);
-  a.file(saved);
-  await act(async () => {});
-  expect(b.now.question).toBeUndefined();
   await b.save();
-  expect(textOf(b.write.mock.calls[1]?.[1] as Uint8Array)).toBe("Hello there, both");
+  const again = b.write.mock.calls[1]?.[1] as Uint8Array;
+  expect(textOf(again)).toBe("Hello there, both");
+  // nor when they go back to the first, after two saves the page has not heard of
+  b.edit("Hello there, all");
+  await front(a, b);
+  await waitFor(() => expect(openedText(a)).toBe("Hello there, all"));
+  await a.load();
+  await waitFor(() => expect(a.now.unsaved).toBe(true));
+  expect(a.now.question).toBeUndefined();
+  // only now the changes come back
+  for (const d of [a, b]) {
+    d.file(saved);
+    d.file(again);
+  }
+  await act(async () => {});
+  expect([a.now.question?.ask, b.now.question?.ask]).toEqual([undefined, "elsewhere"]);
+  await a.save();
   // an older version put back is news
-  b.file(word("Hello there"));
+  b.file(saved);
   await b.load();
   expect(openedText(b)).toBe("Hello there");
 });

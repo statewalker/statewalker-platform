@@ -178,8 +178,8 @@ export function useSaving(
   // text being typed joins the model a while later
   const [typed, setTyped] = useState(false);
   const busy = useRef(false);
-  const fileNow = useRef(file);
-  fileNow.current = file;
+  /** The file as it is now: as it came, or as a tab of this page saved it since. */
+  const known = useRef<Uint8Array>(bytesOf(file.bytes));
 
   // one document in several tabs: only one of them has edits
   const moves = useRef<Pick<Copy, "leave" | "take" | "saved">>({
@@ -250,7 +250,7 @@ export function useSaving(
   /** The file as somebody else changed it since it was read or written here. What this page just
    * saved may not have come back yet: that is no change. */
   const changed = useCallback(() => {
-    const bytes = bytesOf(fileNow.current.bytes);
+    const bytes = known.current;
     const { disk, before } = baseline.current;
     return equal(bytes, disk) || (before && equal(bytes, before)) ? undefined : bytes;
   }, []);
@@ -289,7 +289,7 @@ export function useSaving(
           // they could not be kept: the copy that had them has them still, or is closed
           if (move.current !== coming) return;
           setMove(undefined);
-          if (!now.current.opened) openOnly(bytesOf(fileNow.current.bytes));
+          if (!now.current.opened) openOnly(known.current);
         },
       );
     },
@@ -356,6 +356,7 @@ export function useSaving(
       return true;
     },
     saved(bytes, before) {
+      known.current = bytes;
       if (now.current.unsaved || move.current) return;
       openOnly(bytes);
       baseline.current.before = before;
@@ -387,6 +388,7 @@ export function useSaving(
   useEffect(() => {
     let live = true;
     const bytes = bytesOf(file.bytes);
+    known.current = bytes;
     const elsewhere = () => !readOnly && copies.heldFrom(uri, copy);
     // edits left unsaved are for the editor, and for one tab of it
     const goneOn = () => {
@@ -552,6 +554,7 @@ export function useSaving(
           baseline.current = base;
           throw e;
         }
+        known.current = bytes;
         copies.saved(uri, copy, bytes, before);
         setClean(saved);
         setQuestion(undefined);
