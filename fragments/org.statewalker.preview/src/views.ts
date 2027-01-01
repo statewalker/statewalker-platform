@@ -18,7 +18,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import {
   Build,
   BuildStatus,
@@ -52,11 +52,12 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   return Object.fromEntries(entries.map(([k], i) => [k, texts[i] as string]));
 }
 
-/** The projects the caller sees. */
+/** The projects the caller sees. None of an agent held to a part of it: a page is made of the whole
+ * project. */
 async function visible(ctx: Ctx): Promise<ProjectData[]> {
   const { workspace, caller } = ctx;
   if (!workspace.registry.has(Projects.id)) return [];
-  return ctx.get(Projects).list(caller ? { caller } : {});
+  return notHeldToPart(ctx, await ctx.get(Projects).list(caller ? { caller } : {}));
 }
 
 /** The project a name or URI names among those the caller sees (a 404 else); none named, the

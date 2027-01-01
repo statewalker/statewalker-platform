@@ -2,8 +2,9 @@
 // those its member unchecked. The collection's file is read again at each turn, as the member, and
 // the turn's agent is held to it by its token: no instruction to the agent holds it.
 
-import { type Ctx, fail, isFail, type Workspace } from "@statewalker/core.sdk";
-import { MAX_WITHIN, MAX_WITHIN_LETTERS } from "@statewalker/core.sdk/access";
+import { type Ctx, fail, isFail, Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
+import { holdsAll, MAX_WITHIN, MAX_WITHIN_LETTERS, mayHold } from "@statewalker/core.sdk/access";
+import { BuildStatus, outputFolder } from "@statewalker/fragment.build/api";
 import { GetCollection, ListDocuments, SUFFIX } from "@statewalker/fragment.collections/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
@@ -19,6 +20,29 @@ const refuse = (token: OfDocuments, collection?: string): never =>
     ? fail(token as typeof RestOn, "too-many", {})
     : fail(token as typeof RestOn, "no-collection", { collection });
 
+/** What builds write in the projects that `files` take a part of: made of the whole project, it may
+ * hold what they leave out. So does the folder of the manifest, which says where the output goes.
+ * An output that one of `files` names itself stays. */
+async function builtFrom(ctx: Ctx, files: readonly string[]): Promise<string[]> {
+  const { registry } = ctx.workspace;
+  if (!registry.command(BuildStatus.id) || !registry.has(Projects.id)) return [];
+  const projects = await ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {});
+  return projects.flatMap((project) => {
+    const at = plainUri(project.uri.slice("resource://".length));
+    if (!mayHold(files, at) || holdsAll(files, at)) return [];
+    let output: string;
+    try {
+      output = `${at}/${outputFolder(project)}`;
+    } catch {
+      return []; // it escapes the project: nothing is built
+    }
+    const named = files.some((file) => file === output || file.startsWith(`${output}/`));
+    return [`${at}/.project`, ...(named ? [] : [output])]
+      .filter((folder) => mayHold(files, folder))
+      .map((folder) => `!${folder}`);
+  });
+}
+
 /** The collection `rests` names as it is now, and the files a turn on it is held to. */
 export async function heldOn(
   ctx: Ctx,
@@ -28,7 +52,8 @@ export async function heldOn(
   if (!ctx.workspace.registry.command(GetCollection.id)) return refuse(token, collection);
   try {
     const { title, files } = await ctx.runtime.run(GetCollection, { collection });
-    const within = [...files, ...without.map((path) => `!${path}`), NO_COLLECTIONS];
+    const taken = [...files, ...without.map((path) => `!${path}`)];
+    const within = [...taken, ...(await builtFrom(ctx, taken)), NO_COLLECTIONS];
     if (within.length > MAX_WITHIN || JSON.stringify(within).length > MAX_WITHIN_LETTERS)
       return refuse(token);
     return { title, within };

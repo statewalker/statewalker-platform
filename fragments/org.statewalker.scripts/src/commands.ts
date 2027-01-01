@@ -18,7 +18,7 @@ import {
   Vault,
   Views,
 } from "@statewalker/core.sdk";
-import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -92,9 +92,7 @@ export const hasScripts = ({ natures }: Pick<ProjectData, "natures">) =>
  * there: a script reads all of the project, and what it answered or kept may tell of the rest. */
 export async function scriptProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
-  const all = await ctx.get(Projects).list(as(ctx));
-  const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
-  return all.filter((project) => hasScripts(project) && !heldToPart(agent, project.uri));
+  return notHeldToPart(ctx, (await ctx.get(Projects).list(as(ctx))).filter(hasScripts));
 }
 
 /** The project a command is about: the one it names, else the one the caller works in, else the

@@ -22,6 +22,8 @@ import {
   WaitingCalls,
 } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
+import buildRuntime from "@statewalker/fragment.build";
+import { server as buildServer } from "@statewalker/fragment.build/server";
 import collections from "@statewalker/fragment.collections";
 import { ChangeCollection, MakeCollection } from "@statewalker/fragment.collections/api";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -595,8 +597,9 @@ async function pageRuntime(text: string, answers: (() => string)[] = []) {
     ],
   });
   const markdown = withServer(markdownRuntime, markdownServer);
+  const build = withServer(buildRuntime, buildServer);
   const app = await testApplication(
-    [l10n, workbench, files, markdown, collections, harness, assistant, chat] as never,
+    [l10n, workbench, files, markdown, build, collections, harness, assistant, chat] as never,
     { owner: "alice" },
   );
   await app.call("share", "bob", "write");
@@ -799,6 +802,44 @@ const overviewOf = (questions: string[]) =>
       ),
     ],
   });
+
+test("a chat that leaves out a part of a project reads none of what is built from all of it", async () => {
+  const { run, turns } = await pageRuntime("The lamp.\n");
+  const write = (path: string, text = "x") =>
+    run("alice", WriteFile, { uri: `resource://notes/${path}`, text });
+  await write("roof/.project/manifest.json", JSON.stringify({ name: "roof", output: "out" }));
+  for (const path of ["roof/a.md", "roof/b.md", "roof/out/b.html"]) await write(path);
+  const heldTo = async (files: string[], without: string[] = []) => {
+    const { uri: collection } = await run("alice", MakeCollection, {
+      title: `Roof ${turns.length}`,
+      files,
+    });
+    const { id } = await run("alice", NewSession, { collection });
+    await run("alice", RestOn, { id, collection, without });
+    await run("alice", SendMessage, { id, text: "one" });
+    return turns.at(-1)?.within;
+  };
+  const left = ["notes/roof/b.md"];
+  const LEFT = "!notes/roof/b.md";
+  const SETTINGS = "!notes/roof/.project";
+  expect(await heldTo(["notes/roof"], left)).toEqual([
+    "notes/roof",
+    LEFT,
+    SETTINGS,
+    "!notes/roof/out",
+    NO_COLLECTIONS,
+  ]);
+  // all of the project; documents of it that hold no output; the output chosen by its name
+  expect(await heldTo(["notes/roof"])).toEqual(["notes/roof", NO_COLLECTIONS]);
+  expect(await heldTo(["notes/roof/a.md"])).toEqual(["notes/roof/a.md", NO_COLLECTIONS]);
+  expect(await heldTo(["notes/roof", "notes/roof/out"], left)).toEqual([
+    "notes/roof",
+    "notes/roof/out",
+    LEFT,
+    SETTINGS,
+    NO_COLLECTIONS,
+  ]);
+}, 60_000);
 
 test("an empty chat on a collection offers the first questions of its documents", async () => {
   const { app, run } = await chatRuntime(

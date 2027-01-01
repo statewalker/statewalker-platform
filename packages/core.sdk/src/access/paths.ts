@@ -298,6 +298,19 @@ export function heldToPart(agent: string | undefined, uri: string): boolean {
   return !within.every((files) => holdsAll(files, path));
 }
 
+/** Of `folders` (projects), those of which the caller of `scope` is not an agent held to a part: what
+ * a command reads or does with the whole folder, and tells of it, is for these only. */
+export function notHeldToPart<T extends { uri: string }>(
+  scope: {
+    caller?: string;
+    runtime: { principal(options: { caller: string }): { agent?: string } };
+  },
+  folders: readonly T[],
+): T[] {
+  const { agent } = scope.caller ? scope.runtime.principal({ caller: scope.caller }) : {};
+  return folders.filter(({ uri }) => !heldToPart(agent, uri));
+}
+
 /** A mount that shows other folders' files (`MountDeclaration.shows`), at `root`. */
 export interface ShownAt {
   root: string;
