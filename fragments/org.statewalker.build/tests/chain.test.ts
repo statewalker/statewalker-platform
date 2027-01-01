@@ -378,7 +378,7 @@ test("each caller reads what they see, and a project hidden from them does not e
   // whatever is asked of it
   const refusal = async (project: string, command: { id: string }, args: object) => {
     const r = await a.run(a.bob, command, { project, ...args });
-    return [r.status, r.error?.replaceAll(project, "…")];
+    return [r.status, r.error?.replaceAll(project, "…").replace(/\b[0-9a-f]{8}$/, "…")];
   };
   for (const [command, args] of [
     [Rows, { collection: CONTENT }],

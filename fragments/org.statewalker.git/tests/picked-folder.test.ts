@@ -43,7 +43,7 @@ test("git init that the host's file system refuses keeps the host's paths to its
   writeFileSync(join(dir, ".git"), "not a folder");
   const app = await start([{ name: "p", files: { backend: "node", root: dir } }]);
   const reply = await app.run(app.bob, Init, { project: "p" });
-  expect(reply.status).not.toBe(200);
+  expect(reply).toMatchObject({ status: 422, code: "refused" });
   expect(JSON.stringify(reply)).not.toContain(dir);
 }, 60_000);
 
