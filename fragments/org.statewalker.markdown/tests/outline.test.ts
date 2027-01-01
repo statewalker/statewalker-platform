@@ -2,7 +2,12 @@
 // The editor's outline: going to a heading moves the source's cursor there and shows the same
 // heading in the preview, also below a front matter.
 
-import type { DocumentOutline, GoToPlace } from "@statewalker/core.sdk/client";
+import {
+  type DocumentOutline,
+  FOUND_HIGHLIGHT,
+  FOUND_NEAREST_HIGHLIGHT,
+  type GoToPlace,
+} from "@statewalker/core.sdk/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { MARKDOWN_EDITOR } from "../src/api.js";
 import { activate } from "../src/client.js";
@@ -76,5 +81,20 @@ test("goes to a section in the source and in the preview, once its text came", a
   expect(shown.at(-1)?.closest("blockquote")).toBeNull();
   expect(shown.at(-1)?.textContent).toBe("Goals");
   expect(line()).toBe("## Goals");
+  // what a search found there is marked in the source and in the preview, which stays as it is
+  const marks = new Map<string, Set<Range>>();
+  vi.stubGlobal("CSS", { ...globalThis.CSS, highlights: marks });
+  vi.stubGlobal("Highlight", Set);
+  const preview = editor.element.querySelector(".sw-markdown")?.innerHTML;
+  const found = { pattern: "guide|goals", flags: "iu" };
+  places.mock.lastCall?.[0]({ startLine: 7, endLine: 7, section: "see-the-guideguidemd", found });
+  await vi.waitFor(() =>
+    expect([...(marks.get(FOUND_NEAREST_HIGHLIGHT) ?? [])].map(String)).toEqual(["guide"]),
+  );
+  expect(marks.get(FOUND_HIGHLIGHT)?.size ?? 0).toBe(0);
+  expect(editor.element.querySelector(".cm-found-nearest")?.textContent).toBe("guide");
+  expect(editor.element.querySelector(".sw-markdown")?.innerHTML).toBe(preview);
   editor.dispose();
+  expect(marks.get(FOUND_NEAREST_HIGHLIGHT)?.size ?? 0).toBe(0);
+  vi.unstubAllGlobals();
 });

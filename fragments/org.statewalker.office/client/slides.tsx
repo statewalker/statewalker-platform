@@ -2,11 +2,11 @@
 // slides one under another, drawn as they come into view.
 
 import { ReactPptxViewer, usePptxViewer, usePptxViewerThumbnails } from "@extend-ai/react-pptx";
-import type { DocumentPlace } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, FoundMarks } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ComponentProps as ComponentPropsOf } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Failed,
   Frame,
@@ -75,7 +75,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   const go = useCallback(
     (to: number) => {
       ask(to);
-      void controller?.goToSlide(to - 1, { behavior: "auto", block: "start" });
+      return controller?.goToSlide(to - 1, { behavior: "auto", block: "start" });
     },
     [controller, ask],
   );
@@ -86,17 +86,38 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
         label: title ? `${i + 1}. ${title}` : String(i + 1),
       })),
       active: String(slide),
-      go: (id: string) => go(Number(id)),
+      go: (id: string) => void go(Number(id)),
     }),
     [titles, slide, go],
   );
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const marks = useMemo(() => stage && new FoundMarks(stage), [stage]);
+  useEffect(() => () => marks?.clear(), [marks]);
+  /** The place asked for last: one that comes late is not marked any more. */
+  const latest = useRef<DocumentPlace | undefined>(undefined);
   const goTo = useCallback(
-    ({ slide: to }: DocumentPlace) => to && go(Math.min(to, count)),
-    [go, count],
+    (place: DocumentPlace) => {
+      const { slide: to, found } = place;
+      if (!to) return;
+      marks?.clear();
+      latest.current = place;
+      const mark = () => {
+        if (to > count || latest.current !== place) return;
+        marks?.show(found, () => {
+          const slide = stage?.querySelector(`[data-rpv-slide-index="${to - 1}"]`);
+          const range = document.createRange();
+          // not drawn yet: nothing of the others
+          if (slide) range.selectNodeContents(slide);
+          return range;
+        });
+      };
+      void Promise.resolve(go(Math.min(to, count))).then(mark);
+    },
+    [go, count, marks, stage],
   );
   const tools = useViewTools(t, {
     strip: { on: strip, onChange: setStrip },
-    pages: { of: "slide", page: slide, count, onGo: go },
+    pages: { of: "slide", page: slide, count, onGo: (to) => void go(to) },
     zoom: { zoom, percent, fits: true, onZoom: setZoom },
   });
   useDocument(surfaceId, { tools, outline, goTo: count && drawn === file ? goTo : undefined });
@@ -110,7 +131,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           heights={thumbnails.map((s) => s.height)}
           active={slide}
           onWindow={setInSight}
-          onGo={go}
+          onGo={(to) => void go(to)}
         >
           {(i) => {
             const s = thumbnails[i];
@@ -124,7 +145,7 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           }}
         </Thumbnails>
       ) : null}
-      <div className="min-w-0 flex-1 bg-muted/40" {...moves}>
+      <div ref={setStage} className="min-w-0 flex-1 bg-muted/40" {...moves}>
         <ReactPptxViewer
           ref={ref}
           source={file.bytes}

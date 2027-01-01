@@ -5,7 +5,7 @@ import { openFile, useModel } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ReactNode } from "react";
 import type { LineFound } from "../src/api.js";
-import { fill, type Labels, placeOf } from "./shared.js";
+import { fill, foundAs, type Labels, placeOf } from "./shared.js";
 
 /** `text` without the spaces around it, each part that `pattern` matches marked. */
 export function marked(text: string, pattern: RegExp | undefined): ReactNode[] {
@@ -92,6 +92,7 @@ export function Lines({
                           place: {
                             ...found,
                             section: key,
+                            ...foundAs(regexp, text),
                             ...(line === undefined ? {} : { startLine: line, endLine: line }),
                           },
                           newTab: e.ctrlKey || e.metaKey,

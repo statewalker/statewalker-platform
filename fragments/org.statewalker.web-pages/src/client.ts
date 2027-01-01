@@ -2,7 +2,13 @@
 // preview draws a text, read with `read-document` as the page's member; a citation opens at its
 // chapter. The view's data holds the chapters' titles, never their text.
 
-import type { ClientElement, ClientRenderer, InstanceContext } from "@statewalker/core.sdk/client";
+import {
+  type ClientElement,
+  type ClientRenderer,
+  FoundMarks,
+  type FoundText,
+  type InstanceContext,
+} from "@statewalker/core.sdk/client";
 import { createRenderer } from "@statewalker/fragment.markdown/render";
 import { ReadDocument } from "@statewalker/system.files/api";
 import { EBOOK_READER, type Ebook, type EbookReaderProps } from "./api.js";
@@ -44,7 +50,8 @@ function reader(first: EbookReaderProps, context: InstanceContext): ClientElemen
       0,
       (book.sections ?? []).findIndex(({ key }) => key === shown),
     );
-  const read = async (toTop: boolean) => {
+  const marks = new FoundMarks(text);
+  const read = async (toTop: boolean, found?: FoundText) => {
     const { sections = [], labels = {}, problem } = book;
     const chapter = sections[at()];
     bar.hidden = !chapter;
@@ -71,12 +78,14 @@ function reader(first: EbookReaderProps, context: InstanceContext): ClientElemen
     said.textContent = answer ? "" : (labels.failed ?? "");
     text.innerHTML = answer ? html(answer.markdown) : "";
     if (toTop) element.scrollIntoView({ block: "start" });
+    // the same chapter drawn again (its book was written) keeps its marks
+    if (toTop) marks.show(found);
   };
-  const go = (key: string | undefined) => {
+  const go = (key: string | undefined, found?: FoundText) => {
     if (key === undefined || !book.sections?.some((s) => s.key === key)) return;
     shown = key;
     context.state?.changed();
-    void read(true);
+    void read(true, found);
   };
   const step = (by: number) => go(book.sections?.[at() + by]?.key);
   back.addEventListener("click", () => step(-1));
@@ -98,7 +107,7 @@ function reader(first: EbookReaderProps, context: InstanceContext): ClientElemen
       ),
     );
     void read(false);
-    context.places?.(sections.length ? ({ section }) => go(section) : undefined);
+    context.places?.(sections.length ? ({ section, found }) => go(section, found) : undefined);
   };
   draw();
   const stop = context.state?.keep("chapter", () => shown);
@@ -110,6 +119,7 @@ function reader(first: EbookReaderProps, context: InstanceContext): ClientElemen
     },
     dispose() {
       reading++;
+      marks.clear();
       stop?.();
       context.places?.(undefined);
     },

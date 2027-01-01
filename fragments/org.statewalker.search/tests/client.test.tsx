@@ -139,7 +139,12 @@ it("draws the blocks found; one opens its document, at its place", () => {
   expect(within(item).getByText(/persists embeddings/)).toBeTruthy();
   fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md: Vector index" }));
   expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
-    place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
+    place: expect.objectContaining({
+      section: "vector-index",
+      startLine: 4,
+      // the document marks what is marked here
+      found: { pattern: expect.stringContaining("vector"), flags: "iu", near: hit.snippet },
+    }),
     newTab: false,
   });
   fireEvent.click(within(item).getByRole("button", { name: /^Open/ }), { ctrlKey: true });
@@ -298,7 +303,12 @@ it("draws the lines found by file, what matches marked; one opens its file at th
     screen.getByRole("button", { name: "Open guide/setup.md, line 9: a TODO, and a todo" }),
   );
   expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
-    place: expect.objectContaining({ section: "vector-index", startLine: 9, endLine: 9 }),
+    place: expect.objectContaining({
+      section: "vector-index",
+      startLine: 9,
+      endLine: 9,
+      found: { pattern: "TODO|FIXME", flags: "i", near: expect.stringContaining("a TODO") },
+    }),
     newTab: false,
   });
   fireEvent.click(screen.getByRole("button", { name: /^Open b.pdf/ }), { ctrlKey: true });

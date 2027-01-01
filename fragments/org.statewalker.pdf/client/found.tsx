@@ -1,0 +1,131 @@
+// What a search found on a page of a PDF: its words found again in the page's own text, and boxes
+// over them, drawn by this page alone. A scanned page with no text has none: it is shown, unmarked.
+
+import { useDocumentState } from "@embedpdf/core/react";
+import type { PdfDocumentObject, PdfPageGeometry } from "@embedpdf/models";
+import {
+  type FoundMatch,
+  type FoundText,
+  foundIn,
+  nearestFound,
+  untilMovedOn,
+} from "@statewalker/core.sdk/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Engine } from "./engine.js";
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface FoundOnPage {
+  /** From 1. */
+  page: number;
+  /** The boxes of each match: one for each line it is on. */
+  matches: Box[][];
+  /** The match the reader was shown. */
+  nearest: number;
+}
+
+/** The boxes of a match, a line each, from those of its letters. */
+export function boxesOf({ runs }: PdfPageGeometry, { from, to }: FoundMatch): Box[] {
+  const boxes: Box[] = [];
+  for (const { charStart, glyphs } of runs) {
+    if (charStart >= to || charStart + glyphs.length <= from) continue;
+    for (const { x, y, width, height } of glyphs.slice(
+      Math.max(0, from - charStart),
+      to - charStart,
+    )) {
+      // a space or a line's end made up by the engine has no size
+      if (!(width > 0 && height > 0)) continue;
+      const line = boxes.at(-1);
+      const middle = y + height / 2;
+      if (line && middle > line.y && middle < line.y + line.height) {
+        const [right, foot] = [
+          Math.max(line.x + line.width, x + width),
+          Math.max(line.y + line.height, y + height),
+        ];
+        line.x = Math.min(line.x, x);
+        line.y = Math.min(line.y, y);
+        line.width = right - line.x;
+        line.height = foot - line.y;
+      } else boxes.push({ x, y, width, height });
+    }
+  }
+  return boxes;
+}
+
+/** What is marked in the document, and how to mark it. */
+export function useFound(engine: Engine, pdf: PdfDocumentObject) {
+  const [shown, setShown] = useState<FoundOnPage>();
+  const turn = useRef(0);
+  const clear = useCallback(() => {
+    turn.current++;
+    setShown(undefined);
+  }, []);
+  /** Marks `found` on `page`; `then` hears where the match is that the reader was shown. */
+  const show = useCallback(
+    (page: number, found: FoundText | undefined, then: (y: number) => void) => {
+      clear();
+      const at = pdf.pages[page - 1];
+      if (!found || !at) return;
+      const mine = turn.current;
+      const nothing = () => {}; // the page is shown all the same
+      engine.getPageGeometry(pdf, at).wait((geometry) => {
+        const last = geometry.runs.at(-1);
+        const charCount = last ? last.charStart + last.glyphs.length : 0;
+        if (!charCount || mine !== turn.current) return;
+        engine
+          .getTextSlices(pdf, [{ pageIndex: page - 1, charIndex: 0, charCount }])
+          .wait(([text = ""]) => {
+            if (mine !== turn.current) return;
+            const matches = foundIn(text, found);
+            const nearest = nearestFound(text, matches, found.near);
+            const boxes = matches.map((match) => boxesOf(geometry, match));
+            setShown({ page, matches: boxes, nearest });
+            const first = boxes[nearest]?.[0];
+            if (first) then(first.y);
+          }, nothing);
+      }, nothing);
+    },
+    [engine, pdf, clear],
+  );
+  return useMemo(() => ({ shown, show, clear }), [shown, show, clear]);
+}
+
+/** The boxes of one page, over it. */
+export function FoundLayer(p: {
+  found: ReturnType<typeof useFound>;
+  documentId: string;
+  page: number;
+}) {
+  const { shown, clear } = p.found;
+  const scale = useDocumentState(p.documentId)?.scale ?? 1;
+  const layer = useRef<HTMLDivElement>(null);
+  const here = shown?.page === p.page ? shown : undefined;
+  useEffect(() => {
+    const view = here && layer.current?.closest<HTMLElement>("[data-keeps-scroll]");
+    return view ? untilMovedOn(view, clear) : undefined;
+  }, [here, clear]);
+  if (!here) return null;
+  return (
+    <div ref={layer} data-found="" className="pointer-events-none absolute inset-0">
+      {here.matches.flatMap((boxes, i) =>
+        boxes.map(({ x, y, width, height }, line) => (
+          <div
+            key={`${i} ${line}`}
+            className="absolute rounded-xs mix-blend-multiply"
+            style={{
+              left: x * scale,
+              top: y * scale,
+              width: width * scale,
+              height: height * scale,
+              backgroundColor: `var(--sw-found${i === here.nearest ? "-nearest" : ""})`,
+            }}
+          />
+        )),
+      )}
+    </div>
+  );
+}

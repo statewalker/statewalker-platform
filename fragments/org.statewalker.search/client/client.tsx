@@ -35,6 +35,7 @@ import { Lines, marked, SearchLines } from "./lines.js";
 import {
   asMember,
   fill,
+  foundAs,
   type Labels,
   LeftOut,
   placeOf,
@@ -171,7 +172,9 @@ function Hits({
               onClick={(e) =>
                 void openFile(hit.uri, {
                   // a summary is of all of it
-                  ...(hit.summary ? {} : { place: { ...hit, section: hit.key } }),
+                  ...(hit.summary
+                    ? {}
+                    : { place: { ...hit, section: hit.key, ...foundAs(words, hit.snippet) } }),
                   newTab: e.ctrlKey || e.metaKey,
                 })
               }

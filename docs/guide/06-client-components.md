@@ -137,7 +137,9 @@ It says how to go to a place of its document with `context.places((place) => …
 editor reads the fields it knows (`headingAt` of `@statewalker/system.files/addresses` finds a
 section's heading; `createCodeEditor` has a `places` option for lines). A panel opens a file there
 with `openFile(uri, { place })`: a search result, say. The page keeps the place until the document
-is ready.
+is ready. A place may have `found`, the words a search found there, which the editor marks until the
+reader moves on, without changing the document: `FoundMarks` does it for a text drawn as elements,
+and `createCodeEditor` by itself ([what each kind of file marks](../reference/found-text.md)).
 
 It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is

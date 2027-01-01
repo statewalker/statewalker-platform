@@ -8,6 +8,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { markFound } from "../client/docx-found.js";
 import { PageSetupDialog } from "../client/docx-panels.js";
 import { useDocxTools } from "../client/docx-tools.js";
 import type { Editing } from "../client/saving.js";
@@ -244,4 +245,34 @@ test.each<[string, Record<string, string>, number[][]]>([
 test("whoever may only read has no tools", async () => {
   const d = await open(OFFER, { editable: false });
   expect(d.ids()).toEqual([]);
+});
+
+test("marks what a search found in a section, and leaves the document as it is", async () => {
+  const d = await open(`${OFFER}\n# Later\n\nOther tiles.\n\nThe tiles of the roof.\n`);
+  const before = await d.part();
+  const set = vi.spyOn(d.editor, "setHighlights");
+  const shown = vi.spyOn(d.editor, "scrollToBlock");
+  const [, , later] = d.editor.getParagraphs();
+  const found = { pattern: "tiles", flags: "i", near: "tiles of the roof" };
+  const clear = markFound(d.editor, found, later?.blockId, undefined);
+  const [name, ranges, options] = set.mock.lastCall ?? [];
+  expect(ranges).toEqual([
+    { blockId: "/word/document.xml#0.0.3", start: 6, length: 5 },
+    { blockId: "/word/document.xml#0.0.4", start: 4, length: 5 },
+  ]);
+  expect(options?.activeIndex).toBe(1);
+  expect(set.mock.results.at(-1)?.value).toMatchObject({ applied: 2 });
+  expect(shown.mock.lastCall?.[0]).toBe("/word/document.xml#0.0.4");
+  clear();
+  expect(set.mock.lastCall).toEqual([name, []]);
+  // its first section ends where the next one starts
+  markFound(d.editor, found, undefined, later?.blockId);
+  expect(set.mock.lastCall?.[1]).toEqual([
+    { blockId: "/word/document.xml#0.0.1", start: 4, length: 5 },
+  ]);
+  set.mockClear();
+  markFound(d.editor, { pattern: "slates" }, undefined, undefined);
+  expect(set).not.toHaveBeenCalled();
+  expect(await d.part()).toBe(before);
+  expect(d.editor.can({ type: "undo" }).ok ?? false).toBe(false);
 });
