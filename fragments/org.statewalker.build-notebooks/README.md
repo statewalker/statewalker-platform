@@ -171,5 +171,5 @@ An application includes it by listing `org.statewalker.build-notebooks` in `Appl
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.files`](../system.files), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.sites`](../org.statewalker.sites), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->
