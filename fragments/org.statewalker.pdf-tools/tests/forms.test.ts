@@ -110,6 +110,42 @@ test("the fields of a form, and a copy filled in that can be filled again", asyn
   expect((await run.readForm({ file })).fields).toEqual(fields);
 }, 60_000);
 
+test("options that have a value and words: the words are shown, and the value is held", async () => {
+  const { run, write, read } = await desk();
+  const countries = await pdf("Countries", 1, (d, [page]) => {
+    const form = d.getForm();
+    const at = (y: number) => ({ x: 100, y, width: 120, height: 40 });
+    const pairs = [
+      ["DE", "Germany"],
+      ["FR", "France"],
+      ["IT", "Italy"],
+    ].map((its) => its.map((text) => PDFHexString.fromText(text)));
+    for (const [i, field] of [form.createDropdown("to"), form.createOptionList("via")].entries()) {
+      field.addToPage(page as never, at(300 - i * 60));
+      field.acroField.dict.set(name("Opt"), d.context.obj(pairs));
+      field.acroField.dict.set(name("V"), PDFHexString.fromText("DE"));
+    }
+    form.getOptionList("via").enableMultiselect();
+    form.acroForm.dict.set(name("NeedAppearances"), d.context.obj(true));
+  });
+  await write("countries.pdf", countries);
+  const file = `${AT}/countries.pdf`;
+  const values = async (file: string) =>
+    (await run.readForm({ file })).fields.map(({ value }) => value);
+  expect(await values(file)).toEqual(["Germany", ["Germany"]]);
+  const answers = { to: "France", via: ["Italy", "Germany"] };
+  const made = (await run.fillForm({ file, answers })).uri as string;
+  expect(await values(made)).toEqual(["France", ["Italy", "Germany"]]);
+  const form = (await PDFDocument.load(await read(made))).getForm();
+  expect(form.getDropdown("to").acroField.getValues()[0]?.decodeText()).toBe("FR");
+  const via = form.getOptionList("via").acroField;
+  expect(via.getValues().map((v) => v.decodeText())).toEqual(["IT", "DE"]);
+  expect(String(via.dict.get(name("I")))).toBe("[ 0 2 ]");
+  // what is drawn are the words, also of the field that nobody answered
+  const { uri } = await run.fillForm({ file, answers: { via: ["Italy"] }, fixed: true });
+  expect((await textsOf(await read(uri as string)))[0]).toContain("Germany");
+}, 60_000);
+
 test("answers made a part of the pages are text there, and no field is left", async () => {
   const { run, read, file } = await desk();
   const answers = { who: "Ольга", notes: "two\nlines", size: "large", gift: true };
@@ -300,6 +336,9 @@ test("the picture is chosen among those beside the PDF", async () => {
   await expect(run.signPdf({ file, choose: true })).rejects.toThrow("No PNG or JPEG picture");
   await write("house.jpg", PICTURE);
   await write("my signature.png", PICTURE);
+  // one that the person may not see is not named
+  await write("secret.png", PICTURE);
+  await app.call("setRules", [{ path: `${AT}/secret.png`, mode: "hidden", user: "alice" }]);
   const made = run.signPdf({ file, choose: true });
   await tab.until(() => dialog()?.title === "Place a Signature");
   expect(dialog().message).toContain("It is a picture, not a digital signature.");

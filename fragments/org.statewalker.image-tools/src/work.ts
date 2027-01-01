@@ -3,7 +3,7 @@
 import { type Modules, readJpeg, readWebp, writeJpeg, writeWebp } from "./codecs.js";
 import type { Area, Format, Made, Task } from "./job.js";
 import { type Limits, SIDE } from "./limits.js";
-import { cleaned, formatOf, type Said, saidOf } from "./parts.js";
+import { cleaned, formatOf, lossless, type Said, saidOf } from "./parts.js";
 import {
   blacken,
   both,
@@ -131,12 +131,6 @@ export async function work(
 }
 /** A result is given when it is at least this much smaller. */
 const WORTH = 0.97;
-
-const lossless = (bytes: Uint8Array) => {
-  // the first of its parts that is one of pixels
-  const text = String.fromCharCode(...bytes.subarray(12, 4096));
-  return /VP8[ L]/.exec(text)?.[0] === "VP8L";
-};
 
 /** What a file is, when it is a picture that can be worked on. */
 async function known(
