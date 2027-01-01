@@ -36,6 +36,12 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./testing-worker": {
+      "source": "./src/testing-worker.ts",
+      "types": "./dist/testing-worker.d.ts",
+      "import": "./dist/testing-worker.js",
+      "default": "./dist/testing-worker.js"
     }
   },
   "files": [
@@ -53,6 +59,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/cellb": "catalog:platform",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",

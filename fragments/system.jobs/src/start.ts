@@ -26,13 +26,17 @@ export function start(ctx: Ctx): (() => void) | undefined {
     !waited.has(job.id) && (job.ended ?? Date.now()) - job.created < TOLD.after;
   const notify = async ({ job }: JobEvent) => {
     if (!job.starter || !workspace.registry.has(Workbench.id)) return;
-    const level = LEVEL[job.status as keyof typeof LEVEL];
+    const { outcome } = job;
+    // what its own words say of it may be a refusal: no sign of success
+    const told = job.status === "complete" && !!outcome;
+    const level = told ? "info" : LEVEL[job.status as keyof typeof LEVEL];
     if (!level) return;
     if (job.status === "complete" && brief(job)) return;
-    const key = `notify.${job.status}`;
+    const key = `notify.${told ? "outcome" : job.status}`;
     const message = await ctx.t(key, ENDED[key] ?? "{title}", {
       title: job.title,
       error: job.error ?? "",
+      outcome: outcome ?? "",
     });
     ctx.get(Workbench).notify(level, message, {
       user: job.starter,

@@ -15,7 +15,7 @@ import {
   type ProjectData,
   Projects,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -28,6 +28,7 @@ import {
   ConfigureBuilder,
   ListBuilders,
   ListProblems,
+  ListTemplates,
   NewProject,
   outputFolder,
   RebuildProject,
@@ -35,17 +36,18 @@ import {
 } from "./api.js";
 import { buildsOf, configured, entryIn } from "./builds.js";
 import { chainOf } from "./chain.js";
-import { newProject } from "./new-project.js";
+import { listTemplates, newProject } from "./new-project.js";
 import { showProblems } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
 export const whose = (scope: CommandScope) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
-/** The projects the caller sees. */
+/** The projects the caller sees. None of an agent held to a part of it: a build reads the whole
+ * project, and its problems and its output tell of the rest. */
 export async function visibleProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
-  return ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {});
+  return notHeldToPart(ctx, await ctx.get(Projects).list(ctx.caller ? { caller: ctx.caller } : {}));
 }
 
 /** The project a build is of when none is named: the one the caller works in, else the first of
@@ -249,6 +251,7 @@ export const commands = () => [
     const now = await ctx.get(Projects).of(p.uri, as);
     return { builder: await buildsWith(ctx, spec, now ?? p) };
   }),
+  command(ListTemplates, listTemplates),
   command(NewProject, newProject, {
     menu: { menu: "file", group: "new", order: 3, icon: "folder-plus" },
   }),

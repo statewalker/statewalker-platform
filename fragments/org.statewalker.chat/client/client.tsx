@@ -3,25 +3,25 @@
 // object's whole data model with the shadcn kit. ChatSession: a session's events (the user's, the
 // agent's, tool calls) and a composer; ChatSessions: the list, with New, Rename and Delete.
 
+import { shownPath } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
   DRAG_TYPE,
   Embed,
+  type Missing,
+  MissingNote,
   openFile,
+  pageFrame,
+  pageGreeting,
   runOn,
   Slot,
+  useInColumn,
   useInSlot,
+  useListedInFront,
   useModel,
   useViewState,
 } from "@statewalker/core.shell.browser";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Collapsible,
@@ -37,42 +37,76 @@ import {
   Input,
   ScrollArea,
   Textarea,
+  ToggleGroup,
+  ToggleGroupItem,
 } from "@statewalker/core.ui.view-shadcn";
 import {
   answerOf,
   argsOf,
   denied,
+  type RunChanges,
   type SessionStep,
+  ShowRunChange,
   stepsOf,
+  type WaitingCall,
+  type WaitingFile,
+  waits,
 } from "@statewalker/fragment.assistant/api";
 import { createRenderer, placesOf } from "@statewalker/fragment.markdown/render";
 import { NewNote } from "@statewalker/fragment.notes/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { Fragment, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
+  CHAT_REVIEWS,
   CHAT_SESSION,
   CHAT_SESSIONS,
+  type ChosenElement,
   DRAFT,
+  elementName,
   FindFiles,
   type FoundSession,
   KeepAnswer,
+  LetGo,
+  type Mode,
   NameFiles,
   type Rests as OnThese,
+  type ReviewedChange,
+  type ReviewGroup,
+  SESSION_VIEW_PREFIX,
   SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
+  SetMode,
   ShowAnswer,
+  ShowReviews,
   StopSession,
+  sessionView,
+  UndoTurn,
   type Unsent,
+  type WaitingElement,
 } from "../src/api.js";
+import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
 import { Rests } from "./rests.js";
+import { Review, Reviews } from "./review.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
 
 type Labels = Record<string, string>;
+
+/** A session of the list; `fresh`: nobody used it yet; `waiting`: how many changes wait for review
+ * there. */
+type ListedSession = Session & { fresh?: boolean; waiting?: number };
 
 /** A tool call's event (`<command> <json arguments>`), split. */
 const toolCall = (text: string) => {
@@ -153,6 +187,11 @@ function ToolCall({
         {answer?.tool?.ok === false && (
           <Badge variant={denied(step) ? "outline" : "destructive"} className="shrink-0">
             {denied(step) ? labels.refused : labels.failed}
+          </Badge>
+        )}
+        {waits(step) && (
+          <Badge variant="outline" className="shrink-0">
+            {labels.forReview}
           </Badge>
         )}
       </CollapsibleTrigger>
@@ -247,12 +286,148 @@ function SaveAsNote({ text, labels }: { text: string; labels: Labels }) {
   );
 }
 
+/** The elements of a previewed page that a message is about: each opens the file it is written in. */
+function Chosen<E extends ChosenElement>({
+  elements,
+  labels,
+  letGo,
+}: {
+  elements: readonly E[];
+  labels: Labels;
+  /** Takes one out of the message; none: it is sent. */
+  letGo?: (element: E) => void;
+}) {
+  return (
+    <ul aria-label={labels.chosen} className="flex flex-wrap gap-1">
+      {elements.map((element, i) => {
+        const name = elementName(element);
+        const [place] = element.places;
+        const file = place && `${shownPath(place.uri)}${place.line ? `:${place.line}` : ""}`;
+        return (
+          <li
+            key={(element as { key?: string }).key ?? i}
+            className="flex max-w-full items-center rounded-md border bg-background text-foreground text-xs"
+          >
+            <button
+              type="button"
+              disabled={!place}
+              title={file}
+              className="flex min-w-0 items-center gap-1 px-2 py-1 enabled:cursor-pointer enabled:hover:underline"
+              onClick={() =>
+                place &&
+                void openFile(place.uri, place.line ? { place: { startLine: place.line } } : {})
+              }
+            >
+              <Icon name="mouse-pointer-click" plain />
+              <span className="truncate">{name}</span>
+            </button>
+            {letGo && (
+              <button
+                type="button"
+                aria-label={labels.letGo?.replace("{name}", name)}
+                className="cursor-pointer rounded-sm px-1 py-1 text-muted-foreground hover:text-foreground"
+                onClick={() => letGo(element)}
+              >
+                <Icon name="x" plain />
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A message of the user's: their words, and what they pointed at. */
+function Mine({ text: message, labels }: { text: string; labels: Labels }) {
+  const { text, chosen } = splitChosen(message);
+  return (
+    <>
+      {text}
+      {chosen.length > 0 && (
+        <div className="mt-2 whitespace-normal">
+          <Chosen elements={chosen} labels={labels} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What can be done with a plan: `edited`, its text as its reader changes it. */
+interface PlanToBuild {
+  edited?: string;
+  edit: (text: string | undefined) => void;
+  build: (text: string) => void;
+  /** A turn is running. */
+  disabled: boolean;
+}
+
+/** Has a plan carried out, as it is or as its reader changed it. */
+function PlanActions({ plan, text, labels }: { plan: PlanToBuild; text: string; labels: Labels }) {
+  const { edited, edit, build, disabled } = plan;
+  const changed = edited !== undefined && edited.trim() !== text.trim();
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-2">
+      <Button
+        size="sm"
+        disabled={disabled || edited?.trim() === ""}
+        onClick={() =>
+          // as it is, the agent knows it: it need not be said again
+          build(changed ? `${labels.carryOutEdited}\n\n${edited}` : (labels.carryOut ?? ""))
+        }
+      >
+        <Icon name="hammer" plain />
+        {labels.buildThis}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => edit(edited === undefined ? text : undefined)}
+      >
+        {edited === undefined ? labels.editPlan : labels.cancelEdit}
+      </Button>
+    </div>
+  );
+}
+
+/** What the next message is for: the work, or a plan of it. */
+function ModeSwitch({
+  mode,
+  labels,
+  choose,
+}: {
+  mode: Mode;
+  labels: Labels;
+  choose: (mode: Mode) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <ToggleGroup
+        type="single"
+        size="sm"
+        variant="outline"
+        aria-label={labels.mode}
+        value={mode}
+        onValueChange={(m) => m && choose(m as Mode)}
+      >
+        {(["build", "plan"] as const).map((m) => (
+          <ToggleGroupItem key={m} value={m} className="h-7 px-2 text-xs">
+            {labels[m]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {mode === "plan" && <span className="text-muted-foreground">{labels.planning}</span>}
+    </div>
+  );
+}
+
 function Message({
   event,
   labels,
   view,
   keep,
   noting,
+  plan,
 }: {
   event: SessionEvent;
   labels: Labels;
@@ -261,6 +436,8 @@ function Message({
   keep?: () => void;
   /** It can be kept as a note: an answer that is whole. */
   noting?: boolean;
+  /** It is a plan to carry out: the last word of its conversation. */
+  plan?: PlanToBuild;
 }) {
   const mine = event.role === "user";
   return (
@@ -273,7 +450,20 @@ function Message({
       )}
     >
       <span className="sr-only">{mine ? labels.you : labels.agent}: </span>
-      {mine ? event.text : <Words text={event.text} view={view} />}
+      {mine ? (
+        <Mine text={event.text} labels={labels} />
+      ) : plan?.edited !== undefined ? (
+        <Textarea
+          autoFocus
+          value={plan.edited}
+          aria-label={labels.editPlan}
+          className="max-h-[60dvh] min-h-40"
+          onChange={(e) => plan.edit(e.target.value)}
+        />
+      ) : (
+        <Words text={event.text} view={view} />
+      )}
+      {plan && <PlanActions plan={plan} text={event.text} labels={labels} />}
       {noting && !mine ? (
         <SaveAsNote text={event.text} labels={labels} />
       ) : keep ? (
@@ -291,13 +481,136 @@ function Message({
   );
 }
 
+/** The files a turn changed: how many, which ones (each opens its change), and Undo. Undone, the way
+ * back. */
+function Changed({
+  changes,
+  labels,
+  session,
+  disabled,
+}: {
+  changes: RunChanges;
+  labels: Labels;
+  session: string;
+  /** A turn is running, and may be writing. */
+  disabled: boolean;
+}) {
+  const { by, mark, count, files, undone } = changes;
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [since, setSince] = useState<string[]>([]);
+  const [failed, setFailed] = useState("");
+  const list = useId();
+  // another change of the same turn: what was asked about the last one is over
+  useEffect(() => setSince([]), [mark]);
+  const undo = (answer: { over?: string[]; leave?: string[] } = {}) => {
+    setWorking(true);
+    setFailed("");
+    Promise.resolve(page?.run(UndoTurn.id, { id: session, mark, ...answer }))
+      .then((done) => setSince((done as { since?: string[] } | undefined)?.since ?? []))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)))
+      .finally(() => setWorking(false));
+  };
+  const show = (uri: string) => {
+    setFailed("");
+    Promise.resolve(page?.run(ShowRunChange.id, { by, mark, uri }))
+      // where nothing compares two versions, the file as it is now
+      .catch(() => openFile(uri))
+      .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
+  const say = (label: string | undefined, n: number) => label?.replace("{count}", String(n));
+  return (
+    <div className="flex flex-col gap-1 self-stretch px-1 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ms-2"
+          aria-expanded={open}
+          aria-controls={open ? list : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron-down" : "chevron-right"} plain />
+          {say(undone ? labels.undone : labels.changed, count)}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled || working || since.length > 0}
+          onClick={() => undo()}
+        >
+          <Icon name={undone ? "redo-2" : "undo-2"} plain />
+          {undone ? labels.redo : labels.undo}
+        </Button>
+      </div>
+      {open && (
+        <div id={list}>
+          <ul>
+            {files.map((uri) => (
+              <li key={uri}>
+                <Button
+                  size="sm"
+                  variant="link"
+                  className="h-auto max-w-full justify-start whitespace-normal break-all py-0.5 text-start"
+                  onClick={() => show(uri)}
+                >
+                  {shownPath(uri)}
+                </Button>
+              </li>
+            ))}
+            {count > files.length && (
+              <li className="px-3">{say(labels.moreFiles, count - files.length)}</li>
+            )}
+          </ul>
+          <p className="px-3 text-xs">{labels.notUndone}</p>
+        </div>
+      )}
+      {since.length > 0 && (
+        <div role="alert" className="flex flex-col items-start gap-2 text-foreground">
+          <p>{labels.since}</p>
+          <ul className="list-disc break-all ps-6">
+            {since.map((uri) => (
+              <li key={uri}>{shownPath(uri)}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ over: since })}
+            >
+              {labels.over}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || working}
+              onClick={() => undo({ leave: since })}
+            >
+              {labels.leave}
+            </Button>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-destructive">
+          {failed}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** A message of the user's that is not in the conversation (queued, or not answered): why, and
  * what can be done with it. */
 function Waiting({
+  labels,
   text,
   note,
   actions,
 }: {
+  labels: Labels;
   text: string;
   note?: string;
   actions: { label?: string; disabled?: boolean; run: () => void }[];
@@ -305,7 +618,7 @@ function Waiting({
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
       <div className="whitespace-pre-wrap break-words rounded-message bg-message px-3 py-2 text-sm text-message-foreground opacity-60 ring-1 ring-message-border ring-inset">
-        {text}
+        <Mine text={text} labels={labels} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         {note}
@@ -402,12 +715,19 @@ export function ChatSession(view: ComponentProps) {
   const answering = current.some((e) => e.role !== "user" && e.text);
   const streamed = current.map((e) => e.text).join("\n").length;
   const stopped = model.stopped === true;
+  const pointed = (model.chosen ?? []) as WaitingElement[];
+  const letGo = (elements: readonly WaitingElement[]) => {
+    if (!elements.length) return;
+    Promise.resolve(
+      page?.run(LetGo.id, { view: surfaceId, keys: elements.map(({ key }) => key) }),
+    ).catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
+  };
   const unsent = (model.unsent ?? []) as Unsent[];
+  // what its agent wants to change, until the member said
+  const waiting = (model.waiting ?? []) as WaitingCall[];
+  const waitingFiles = (model.waitingFiles ?? []) as WaitingFile[];
   // nobody would answer here (yet): why, and whether the settings change it
-  const silent = model.silent as
-    | { why: string; settings: boolean; set?: string }
-    | null
-    | undefined;
+  const silent = model.silent as Missing | null | undefined;
   // what is typed and not sent; and, for a view drawn again, what waited to be: it is not sent by
   // itself then, as another page of its member may start from it too
   const [draft, keepDraft] = useViewState(surfaceId, DRAFT, "");
@@ -447,14 +767,35 @@ export function ChatSession(view: ComponentProps) {
       })
       .catch((e: unknown) => setFailed(String((e as Error)?.message ?? e)));
   };
+  // what the next message is for: as chosen here, until the session says so
+  const kept: Mode = model.mode === "plan" ? "plan" : "build";
+  const [picked, setPicked] = useState<Mode>();
+  const mode = picked ?? kept;
+  useEffect(() => setPicked((now) => (now === kept ? undefined : now)), [kept]);
+  const choose = (mode: Mode) => {
+    setPicked(mode);
+    // one about a page is not there before its first message, which says it
+    const id = String(model.session ?? "");
+    if (!id) return;
+    Promise.resolve(page?.run(SetMode.id, { id, mode })).catch((e: unknown) => {
+      setPicked(undefined);
+      setFailed(String((e as Error)?.message ?? e));
+    });
+  };
+  // the plan as its reader changes it, and which one that is
+  const [edited, setEdited] = useViewState<{ at: number; text: string } | null>(
+    surfaceId,
+    "plan",
+    null,
+  );
   // what was sent while a turn runs waits here, in the page, so that it can still be taken back
-  const [queue, setQueue] = useState<{ id: number; text: string }[]>([]);
+  const [queue, setQueue] = useState<{ id: number; text: string; mode: Mode }[]>([]);
   const nextId = useRef(0);
   // a message on its way, until its turn ends
   const [sending, setSending] = useState(false);
   // what the runtime did not take: refused, or (`since`: the last event then) the connection was
   // lost before its outcome came, and it may have been sent
-  const [lost, setLost] = useState<{ id: number; text: string; since?: number }[]>([]);
+  const [lost, setLost] = useState<{ id: number; text: string; mode: Mode; since?: number }[]>([]);
   useEffect(() => {
     const refused = lost.filter((m) => m.since === undefined);
     keepDraft([...[...refused, ...queue].map((m) => m.text), text].filter(Boolean).join("\n\n"));
@@ -478,7 +819,16 @@ export function ChatSession(view: ComponentProps) {
     // the conversation's own area alone: a page it is in stays where its reader is
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (area) area.scrollTop = area.scrollHeight;
-  }, [events.length, busy, streamed, queue.length, unsent.length, lost.length]);
+  }, [
+    events.length,
+    busy,
+    streamed,
+    queue.length,
+    unsent.length,
+    lost.length,
+    waiting.length,
+    waitingFiles.length,
+  ]);
   // what an answer shows comes later than its words: whoever reads the end stays there
   useEffect(() => {
     const area = content.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
@@ -492,7 +842,7 @@ export function ChatSession(view: ComponentProps) {
     grown.observe(content.current);
     return () => grown.disconnect();
   }, []);
-  const post = (context: { text: string; retry?: string }) => {
+  const post = (context: { text: string; mode: Mode; retry?: string }) => {
     setFailed("");
     setSending(true);
     const since = events.at(-1)?.at ?? 0;
@@ -505,14 +855,25 @@ export function ChatSession(view: ComponentProps) {
       if (interrupted || context.retry === undefined)
         setLost((all) => [
           ...all,
-          { id: nextId.current++, text: context.text, ...(interrupted ? { since } : {}) },
+          {
+            id: nextId.current++,
+            text: context.text,
+            mode: context.mode,
+            ...(interrupted ? { since } : {}),
+          },
         ]);
     });
   };
   const send = () => {
     if (!text.trim()) return;
-    if (busy || sending || queue.length) setQueue((q) => [...q, { id: nextId.current++, text }]);
-    else post({ text });
+    const message = withChosen(
+      text,
+      pointed.map(({ key: _, ...element }) => element),
+    );
+    letGo(pointed);
+    if (busy || sending || queue.length)
+      setQueue((q) => [...q, { id: nextId.current++, text: message, mode }]);
+    else post({ text: message, mode });
     setText("");
     setCaret(0);
     setClosed(undefined);
@@ -536,18 +897,31 @@ export function ChatSession(view: ComponentProps) {
       setFailed(String((e as Error)?.message ?? e));
     }
   };
+  /** What was accepted for review after an answer: its files alone, no words and no call. */
+  const accepted = ({ role, text, changes }: SessionEvent) => role === "tool" && !text && !!changes;
   // the last words of a turn that ended are its answer
   const isAnswer = (i: number) => {
     const { event } = steps[i] as SessionStep;
-    const next = steps[i + 1]?.event;
+    const next = steps.slice(i + 1).find((step) => !accepted(step.event))?.event;
     return event.role === "agent" && events.includes(event) && (!next || next.role === "user");
   };
+  /** What the reader of a plan does with it. */
+  const planOf = ({ at }: SessionEvent): PlanToBuild => ({
+    ...(edited?.at === at ? { edited: edited.text } : {}),
+    edit: (text) => setEdited(text === undefined ? null : { at, text }),
+    build: (text) => {
+      setEdited(null);
+      if (mode !== "build") choose("build");
+      post({ text, mode: "build" });
+    },
+    disabled: busy || sending || queue.length > 0,
+  });
   // the next in the queue once the turn ends; one not answered holds the rest back
   const [next] = queue;
   useEffect(() => {
     if (busy || sending || unsent.length || lost.length || !next) return;
     setQueue((q) => q.filter((m) => m.id !== next.id));
-    post({ text: next.text });
+    post({ text: next.text, mode: next.mode });
   });
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mention && e.key === "Escape") {
@@ -578,14 +952,46 @@ export function ChatSession(view: ComponentProps) {
     !busy && !(events.length + current.length + unsent.length + lost.length + queue.length);
   // in a page it is as high as what was said, up to a point: only where to write, at first
   const inPage = !!model.about && !!(model.surface as { in?: unknown } | undefined)?.in;
+  // the assistant's page starts with where to write in its middle, what to ask under it
+  const starts = nothing && !inPage && pageFrame() === "assistant";
+  const suggestions = (
+    <Suggestions questions={questions} disabled={sending} ask={(text) => post({ text, mode })} />
+  );
+  const notice = silent?.why ? (
+    <MissingNote missing={silent} onAct={() => void runOn(client, surfaceId, "choose", {})} />
+  ) : failed || model.status ? (
+    <p role="alert" className="text-sm text-destructive">
+      {failed || String(model.status)}
+    </p>
+  ) : null;
+  const rests = model.choosing === true && page && (
+    <Rests
+      session={String(model.session)}
+      rests={(model.rests ?? null) as OnThese | null}
+      labels={labels}
+      run={page.run}
+    />
+  );
   return (
-    <div className={cn("flex flex-col gap-2", !inPage && "sw-chat sw-fill min-h-64")}>
+    <div
+      className={cn(
+        "flex flex-col gap-2",
+        !inPage && "sw-chat sw-fill min-h-64",
+        starts && "justify-center pb-[12vh]",
+      )}
+      data-chat-start={starts ? (model.fresh ? "new" : "named") : undefined}
+    >
+      {starts ? (
+        <h1 className="sw-greeting whitespace-pre-line pb-5 text-center text-3xl text-balance">
+          {pageGreeting(document.documentElement.lang) ?? labels.greeting}
+        </h1>
+      ) : null}
       {/* a scroll area lays its content out as a table, as wide as its longest line */}
       <ScrollArea
         className={cn(
           "min-h-0 flex-1 [&>div>div]:!block",
           inPage && "[&>[data-radix-scroll-area-viewport]]:max-h-[min(24rem,50dvh)]",
-          inPage && nothing && "hidden",
+          (starts || (inPage && nothing)) && "hidden",
         )}
       >
         <div ref={content} className="flex flex-col gap-3 py-1 pe-3">
@@ -598,48 +1004,58 @@ export function ChatSession(view: ComponentProps) {
                 <p className="text-muted-foreground">
                   {questions.length ? labels.suggest : labels.empty}
                 </p>
-                {questions.map((question) => (
-                  <Button
-                    key={question}
-                    size="sm"
-                    variant="outline"
-                    className="h-auto max-w-full whitespace-normal py-1.5"
-                    disabled={sending}
-                    onClick={() => post({ text: question })}
-                  >
-                    {question}
-                  </Button>
-                ))}
+                {suggestions}
               </div>
             )}
-          {steps.map((step, i) =>
-            step.event.role === "tool" ? (
-              <ToolCall
-                key={step.call ?? `tool-${i}`}
-                step={step}
+          {steps.flatMap((step, i) => {
+            const changes = step.event.changes ?? step.answer?.changes;
+            const drawn =
+              step.event.role === "tool" ? (
+                <ToolCall
+                  key={step.call ?? `tool-${i}`}
+                  step={step}
+                  labels={labels}
+                  chosen={unfolded[step.call ?? `tool-${i}`]}
+                  toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
+                  view={view}
+                />
+              ) : (
+                <Message
+                  key={`${step.event.at}-${i}`}
+                  event={step.event}
+                  labels={labels}
+                  view={view}
+                  noting={
+                    model.noting === true &&
+                    !!step.event.text.trim() &&
+                    !current.includes(step.event)
+                  }
+                  {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
+                  {...(step.event.plan && isAnswer(i) && i === steps.length - 1
+                    ? { plan: planOf(step.event) }
+                    : {})}
+                />
+              );
+            if (!changes) return [drawn];
+            return [
+              // what was accepted for review says nothing itself
+              ...(accepted(step.event) ? [] : [drawn]),
+              <Changed
+                // the row stays while its changes are undone and made again
+                key={`changed-${step.event.at}-${i}`}
+                changes={changes}
                 labels={labels}
-                chosen={unfolded[step.call ?? `tool-${i}`]}
-                toggle={(open) => unfold(step.call ?? `tool-${i}`, open)}
-                view={view}
-              />
-            ) : (
-              <Message
-                key={`${step.event.at}-${i}`}
-                event={step.event}
-                labels={labels}
-                view={view}
-                noting={
-                  model.noting === true && !!step.event.text.trim() && !current.includes(step.event)
-                }
-                {...(isAnswer(i) ? { keep: () => void keep(step.event) } : {})}
-              />
-            ),
-          )}
+                session={String(model.session ?? "")}
+                disabled={busy || sending}
+              />,
+            ];
+          })}
           {stopped && !busy && (
             <p className="self-start text-xs text-muted-foreground">{labels.stopped}</p>
           )}
           {unsent.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.unsent}
@@ -647,7 +1063,7 @@ export function ChatSession(view: ComponentProps) {
                 {
                   label: labels.retry,
                   disabled: busy || sending,
-                  run: () => post({ text: m.text, retry: m.id }),
+                  run: () => post({ text: m.text, mode: m.mode ?? mode, retry: m.id }),
                 },
                 {
                   label: labels.remove,
@@ -663,6 +1079,7 @@ export function ChatSession(view: ComponentProps) {
               const drop = () => setLost((all) => all.filter((other) => other.id !== m.id));
               return (
                 <Waiting
+                  labels={labels}
                   key={m.id}
                   text={m.text}
                   note={labels.unsent}
@@ -672,7 +1089,7 @@ export function ChatSession(view: ComponentProps) {
                       disabled: sending,
                       run: () => {
                         drop();
-                        post({ text: m.text });
+                        post({ text: m.text, mode: m.mode });
                       },
                     },
                     { label: labels.remove, run: drop },
@@ -687,6 +1104,7 @@ export function ChatSession(view: ComponentProps) {
           )}
           {queue.map((m) => (
             <Waiting
+              labels={labels}
               key={m.id}
               text={m.text}
               note={labels.queued}
@@ -700,32 +1118,21 @@ export function ChatSession(view: ComponentProps) {
           ))}
         </div>
       </ScrollArea>
-      {silent?.why ? (
-        <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{silent.why}</span>
-          {silent.settings ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => runOn(client, surfaceId, "choose", {})}
-            >
-              {silent.set ?? labels.choose}
-            </Button>
-          ) : null}
-        </div>
-      ) : failed || model.status ? (
-        <p role="alert" className="text-sm text-destructive">
-          {failed || String(model.status)}
-        </p>
-      ) : null}
-      {model.choosing === true && page && (
-        <Rests
-          session={String(model.session)}
-          rests={(model.rests ?? null) as OnThese | null}
+      {starts ? null : notice}
+      {page && (
+        <Review
+          session={String(model.session ?? "")}
+          calls={waiting}
+          files={waitingFiles}
           labels={labels}
           run={page.run}
         />
       )}
+      {starts ? null : rests}
+      {pointed.length > 0 && (
+        <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
+      )}
+      <ModeSwitch mode={mode} labels={labels} choose={choose} />
       <div className="sw-composer relative flex items-end gap-2">
         {files && (
           <Files
@@ -762,7 +1169,7 @@ export function ChatSession(view: ComponentProps) {
           }}
           onFocus={() => {
             // a model may be chosen by now
-            if (silent?.settings) runOn(client, surfaceId, "look", {});
+            if (silent?.actions?.length) runOn(client, surfaceId, "look", {});
           }}
           onChange={(e) => {
             setText(e.target.value);
@@ -782,8 +1189,41 @@ export function ChatSession(view: ComponentProps) {
           <Icon name="send" plain />
         </Button>
       </div>
+      {starts ? (
+        <>
+          {rests}
+          {notice}
+          {questions.length ? (
+            <div className="flex flex-wrap justify-center gap-2 pt-2">{suggestions}</div>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
+}
+
+/** Questions to start with, each sent by its button. */
+function Suggestions({
+  questions,
+  disabled,
+  ask,
+}: {
+  questions: readonly string[];
+  disabled: boolean;
+  ask(question: string): void;
+}) {
+  return questions.map((question) => (
+    <Button
+      key={question}
+      size="sm"
+      variant="outline"
+      className="h-auto max-w-full whitespace-normal py-1.5"
+      disabled={disabled}
+      onClick={() => ask(question)}
+    >
+      {question}
+    </Button>
+  ));
 }
 
 function SessionRow({
@@ -791,8 +1231,14 @@ function SessionRow({
   passage,
   labels,
   run,
+  name,
+  shown,
 }: {
-  session: Session;
+  /** Its name alone, the buttons once it is pointed at. */
+  name: boolean;
+  /** Whether it is the chat on show. */
+  shown: boolean;
+  session: ListedSession;
   /** What was said there, where the list is narrowed to a search. */
   passage?: string;
   labels: Labels;
@@ -800,7 +1246,11 @@ function SessionRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(session.title);
-  const [confirm, setConfirm] = useState(false);
+  // in a list of names a row's buttons take their room as it is pointed at or used by the keys;
+  // a touch screen has them at once
+  const quiet = name
+    ? "size-7 overflow-hidden text-muted-foreground [@media(hover:hover)]:not-group-hover:not-group-focus-within:w-0"
+    : undefined;
   const save = () => {
     setEditing(false);
     if (title.trim() && title !== session.title) run("rename", { id: session.id, title });
@@ -825,23 +1275,51 @@ function SessionRow({
       </li>
     );
   return (
-    <li className="group flex items-center gap-1">
+    <li
+      className={cn(
+        "group flex items-center",
+        name ? "rounded-row hover:bg-accent" : "gap-1",
+        name && shown && "bg-selected hover:bg-selected",
+      )}
+    >
       <Button
         variant="ghost"
-        className="h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal px-2 py-1.5 text-start"
-        aria-label={session.title}
+        className={cn(
+          "h-auto min-w-0 flex-1 flex-col items-stretch gap-0 whitespace-normal py-1.5 text-start",
+          name ? "rounded-row px-2.5 font-normal hover:bg-transparent" : "px-2",
+        )}
+        aria-label={[
+          session.title,
+          session.waiting && labels.review?.replace("{count}", String(session.waiting)),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        aria-current={shown || undefined}
         onClick={() => run("open", { id: session.id })}
       >
         <span className="flex items-baseline gap-2">
-          <span dir="auto" className="min-w-0 flex-1 truncate">
+          <span dir="auto" className="min-w-0 truncate">
             {session.title}
           </span>
-          <time
-            dateTime={new Date(session.updated).toISOString()}
-            className="shrink-0 text-xs font-normal text-muted-foreground"
-          >
-            {when(session.updated)}
-          </time>
+          {session.waiting ? (
+            <Badge
+              className="ms-auto"
+              title={labels.review?.replace("{count}", String(session.waiting))}
+            >
+              {session.waiting}
+            </Badge>
+          ) : null}
+          {name ? null : (
+            <time
+              dateTime={new Date(session.updated).toISOString()}
+              className={cn(
+                "shrink-0 text-xs font-normal text-muted-foreground",
+                !session.waiting && "ms-auto",
+              )}
+            >
+              {when(session.updated)}
+            </time>
+          )}
         </span>
         {passage ? (
           <span dir="auto" className="line-clamp-2 text-xs font-normal text-muted-foreground">
@@ -852,6 +1330,7 @@ function SessionRow({
       <Button
         size="icon"
         variant="ghost"
+        className={quiet}
         aria-label={`${labels.rename} ${session.title}`}
         onClick={() => {
           setTitle(session.title);
@@ -863,26 +1342,12 @@ function SessionRow({
       <Button
         size="icon"
         variant="ghost"
+        className={quiet}
         aria-label={`${labels.delete} ${session.title}`}
-        onClick={() => setConfirm(true)}
+        onClick={() => run("delete", { id: session.id })}
       >
         <Icon name="trash-2" plain />
       </Button>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {labels.delete} «{session.title}»
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run("delete", { id: session.id })}>
-              {labels.delete}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </li>
   );
 }
@@ -919,7 +1384,7 @@ const TYPING_MS = 200;
 export function ChatSessions({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
-  const sessions = (model.sessions ?? []) as Session[];
+  const sessions = (model.sessions ?? []) as ListedSession[];
   const run = (name: string, context: object = {}) => runOn(client, surfaceId, name, context);
   const [typed, setTyped] = useViewState(surfaceId, "find", "");
   const query = typed.trim();
@@ -938,13 +1403,27 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   else if (answer?.query === query) kept.current = answer.sessions;
   const found = kept.current;
   const passages = new Map(found?.map((f) => [f.id, f.passage]));
-  const listed = found ? sessions.filter((s) => passages.has(s.id)) : sessions;
+  // in the page's column New Chat stands above it, and one where nothing was said is behind that
+  const inColumn = useInColumn();
+  const user = surfaceId.slice(SESSIONS_VIEW_PREFIX.length);
+  const shown = useListedInFront();
+  const own = inColumn ? sessions.filter((s) => !s.fresh) : sessions;
+  const listed = found ? own.filter((s) => passages.has(s.id)) : own;
+  if (inColumn && !own.length && !Number(model.waiting)) return null;
   return (
     <div className="flex flex-col gap-2">
-      <Button size="sm" variant="outline" onClick={() => run("new")}>
-        <Icon name="messages-square" plain />
-        {labels.new}
-      </Button>
+      {inColumn ? null : (
+        <Button size="sm" variant="outline" onClick={() => run("new")}>
+          <Icon name="messages-square" plain />
+          {labels.new}
+        </Button>
+      )}
+      {Number(model.waiting) > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => void page?.run(ShowReviews.id, {})}>
+          <Icon name="shield-check" plain />
+          {labels.review?.replace("{count}", String(model.waiting))}
+        </Button>
+      )}
       {sessions.length === 0 ? (
         <p className="text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
@@ -971,7 +1450,14 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
                       {labels[group ?? ""]}
                     </li>
                   )}
-                  <SessionRow session={s} passage={passages.get(s.id)} labels={labels} run={run} />
+                  <SessionRow
+                    session={s}
+                    passage={passages.get(s.id)}
+                    labels={labels}
+                    run={run}
+                    name={inColumn}
+                    shown={sessionView(user, s.id) === shown}
+                  />
                 </Fragment>
               );
             })}
@@ -987,9 +1473,23 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** What waits for the member's review in all their chats. */
+export function ChatReviews({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  return page ? (
+    <Reviews
+      groups={(model.groups ?? []) as ReviewGroup[]}
+      lately={(model.lately ?? []) as ReviewedChange[]}
+      labels={(model.labels ?? {}) as Labels}
+      run={page.run}
+    />
+  ) : null;
+}
+
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
+  renderer.component?.(CHAT_REVIEWS, ChatReviews);
   // the Sessions view's place: the aside column (its title and icon are its view type's too)
   renderer.surface?.({
     match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),
@@ -998,7 +1498,13 @@ export function activate(renderer: ClientRenderer): void {
     zone: "aside",
     width: 280,
   });
-  // each session's tab is its view type's: its title (the session's, as its load says) and icon
+  // each session's tab is its view type's: its title (the session's, as its load says) and icon;
+  // the Sessions view lists them
+  renderer.surface?.({
+    match: (id) =>
+      id.startsWith(SESSION_VIEW_PREFIX) && !id.startsWith(`${SESSION_VIEW_PREFIX}about-`),
+    listed: true,
+  });
 }
 
 export function start(context: ClientContext): void {

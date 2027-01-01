@@ -3,7 +3,8 @@
 //            scenario (scripts/scenario.ts: the platform's model on notes runtimes, from creating
 //            them from the application to export and import); in the browser, first that its page
 //            opens on the views of its layout, the explorer and the notes (statewalker-platform#340),
-//            then the notes application in two tabs of one server runtime (attach)
+//            then the notes application in two tabs of one server runtime (attach), a move to a server
+//            and back (scripts/move.ts) and a sign-in with a passkey (scripts/passkeys.ts)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person: node and cellb
 //            answer /api on this server; browser serves only files, the tab runs CellB
 //   `node scripts/run.ts sessions <host> [sessions] [rounds]`  100 sessions of four users with
@@ -24,6 +25,8 @@ import {
 } from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
 import { app } from "./build.ts";
+import { moveCheck } from "./move.ts";
+import { passkeyCheck } from "./passkeys.ts";
 import { scenario } from "./scenario.ts";
 import { sessionsScenario } from "./sessions.ts";
 
@@ -346,6 +349,8 @@ if ((HOSTS as readonly string[]).includes(command)) {
     }
     await scenario(run);
     if (run.page) await attachChecks(run.page.browser);
+    if (run.page) await moveCheck(run.page.browser);
+    if (run.page) await passkeyCheck(run.page.browser);
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));

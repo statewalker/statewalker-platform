@@ -18,7 +18,7 @@ const KEYS = [
     ...[DrawChart, MakeChart].flatMap(({ errors }) =>
       Object.keys(errors ?? {}).map((code) => `error.${code}`),
     ),
-    `menus.view.${MakeChart.id}`,
+    `menus.file.${MakeChart.id}`,
     "views.chart-result",
     "help.charts.title",
     "help.charts.text",

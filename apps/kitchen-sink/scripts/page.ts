@@ -28,17 +28,28 @@ const show = (page: Page, title: RegExp) =>
     .and(page.getByRole("button", { name: title }))
     .click();
 
+/** Goes to one of the application's places, by its button. */
+const goTo = (page: Page, title: string) =>
+  page.locator("[data-app-place]", { hasText: title }).click();
+
 /** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
- * the preview, which its icon shows beside it where there is room (`beside`). */
+ * the preview, which the place where things are built shows beside it where there is room (`beside`);
+ * then the files again. */
 export async function welcomed(page: Page, beside = true) {
   await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
   if (!beside) return;
+  await goTo(page, "Build");
   await show(page, /^Preview/);
   await page
     .frameLocator('iframe[title="web"]')
     .getByRole("heading", { name: "Hello, Alice!" })
     .waitFor({ timeout: 60_000 });
+  await goTo(page, "Files");
 }
+
+/** What is shown to compare the styles: the page of welcome with its chart. */
+export const inStyle = (page: Page) =>
+  page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
 
 /** Opens the budget's tabs as tables and writes a query, its names completed. */
 async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
@@ -77,6 +88,31 @@ async function askSeveral(page: Page, run: ReturnType<typeof runIn>) {
   if (!text.startsWith("month,day,night\nJan,")) throw new Error(`Saved: ${text}`);
 }
 
+/** The budget as a page made of queries: another work is chosen, and its numbers follow. */
+async function pageOfQueries(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.sql-pages/open", { file: `${NOTES}/documents/budget.sql` });
+  await page.getByText("33,000", { exact: true }).waitFor();
+  await page.getByLabel("Work", { exact: true }).selectOption("Kitchen");
+  await page.getByText("7,800", { exact: true }).first().waitFor();
+  await page.getByText("33,000", { exact: true }).waitFor({ state: "detached" });
+}
+
+/** The supplies as a page: a search, a row added by its form, and the page shows it by itself. */
+async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
+  await run("org.statewalker.build/build", { project: "tools" });
+  await run("org.statewalker.sql-pages/open", { file: `${NOTES}/tools/supplies.sql` });
+  await page.getByText("Page 1 of 3").waitFor({ timeout: 60_000 });
+  await page.getByRole("searchbox", { name: "Search", exact: true }).fill("nails");
+  await page.getByText("Page 1 of 1").waitFor();
+  const form = page.getByRole("form", { name: "Something is missing" });
+  await form.getByLabel("What").fill("Brass nails");
+  await form.getByLabel("How many").fill("30");
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("cell", { name: "Brass nails" }).waitFor({ timeout: 30_000 });
+  // what the action said stays beside the changed rows
+  await form.getByText("Brass nails: added.").waitFor();
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -105,6 +141,10 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
   console.log("   two files in one SQL database: a chart, and the rows saved as a file");
+  await pageOfQueries(page, run);
+  console.log("   a page made of queries, its numbers after what is chosen");
+  await pageWithForms(page, run);
+  console.log("   a page with a search and a form, which shows the row that it added");
 }
 
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
@@ -152,4 +192,28 @@ export const SHOTS: PageShot[] = [
   shot("4-sql", askInSql),
   // two files in one database, a query of it as a chart
   shot("5-database", askSeveral),
+  // the budget as a page made of queries
+  shot("6-sql-page", async (page, run) => {
+    await pageOfQueries(page, run);
+    await page.getByLabel("Work", { exact: true }).selectOption("All");
+    await page.getByText("33,000", { exact: true }).waitFor();
+  }),
+  // a page with a search, and forms that change what scripts keep
+  shot("8-sql-form", pageWithForms),
+  // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
+  // runs, one answered when the site was built. The build fetches the site's packages
+  shot("7-notebook", async (page, run) => {
+    await run("org.statewalker.build/build", { project: "lab" });
+    await run("system.files/open", { uri: `${NOTES}/lab/seasons.md` });
+    await run("org.statewalker.preview/show", { project: "lab" });
+    const preview = page.locator('[data-panel^="preview-"]');
+    const address = preview.getByLabel("Address in the site");
+    await address.fill("/seasons.html");
+    await address.press("Enter");
+    const site = preview.frameLocator('iframe[title="lab"]');
+    await site.getByRole("cell", { name: "Sep" }).waitFor({ timeout: 90_000 });
+    await site.getByText("7 months have 15 °C or more.").waitFor();
+    await site.getByRole("heading", { name: "Warm months" }).scrollIntoViewIfNeeded();
+    await site.locator("html").evaluate((html) => html.scrollTo(0, 260));
+  }),
 ];

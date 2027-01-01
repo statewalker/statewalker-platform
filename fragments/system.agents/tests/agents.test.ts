@@ -10,9 +10,9 @@ import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/s
 import { runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { ClearSession, History, Send } from "@statewalker/fragment.assistant/api";
 import { WriteFile } from "@statewalker/system.files/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowSettings } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { GetAgentsStatus, GetModelUsage, ID } from "../src/api.ts";
+import { GetAgentsStatus, GetMissingModel, GetModelUsage, ID } from "../src/api.ts";
 import { agentsApp } from "./app/application.ts";
 import { app } from "./app/build.ts";
 import { PLUGIN_RULE } from "./app/probe/index.ts";
@@ -70,6 +70,18 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
       available: true,
       configured: false,
     });
+    // told in one wording, its button only for who may choose it
+    expect(await run(alice, GetMissingModel)).toEqual({
+      missing: {
+        why: "No model answers here yet: none is chosen.",
+        actions: [
+          { label: "Choose a model", command: ShowSettings.id, args: { group: `${ID}/model` } },
+        ],
+      },
+    });
+    expect(await run(bob, GetMissingModel)).toEqual({
+      missing: { why: "No model answers here yet: the owner has to set it up." },
+    });
 
     // an editor's settings never choose the model: only the owner's own (their user scope)
     for (const [key, value] of Object.entries({
@@ -87,6 +99,7 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     // the key goes to alice's vault, sealed by a page holding her password; her own settings
     await ownerModel(h, RT, endpoint.base);
     expect(await run(alice, GetAgentsStatus)).toMatchObject({ available: true, configured: true });
+    expect(await run(bob, GetMissingModel)).toEqual({});
 
     // the project's AGENTS.md, and a folder hidden from agents
     await run(alice, WriteFile, {

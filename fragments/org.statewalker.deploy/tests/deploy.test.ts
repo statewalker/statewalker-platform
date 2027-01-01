@@ -6,7 +6,7 @@ import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { Commit, Init, Stage } from "@statewalker/fragment.git/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import * as scriptsApi from "@statewalker/fragment.scripts/api";
-import { Delete, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { Delete, FindFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { COUNT, LIVE, SITE, start } from "./app.js";
@@ -53,6 +53,11 @@ inWorkerd("what runs stays as it was deployed, with data and variables of its ow
   await expect(
     app.run(WriteFile, { uri: `${LIVE}/build/index.html`, text: "x" }),
   ).rejects.toThrow();
+  // who chooses a file is told which one is the copy
+  const { projects } = await app.run(FindFiles, {});
+  const copies = projects.map(({ uri, copy }: { uri: string; copy?: string }) => [uri, copy]);
+  expect(copies).toContainEqual([LIVE, "Deployment"]);
+  expect(copies.filter(([, copy]: unknown[]) => copy)).toHaveLength(1);
 
   // deployed again: the new code, the same data
   expect((await on.deploy({ project: "tools" })).deployment.release).toBe("2");
@@ -132,7 +137,15 @@ inWorkerd("its page answers; what is kept is told and erased with it", async () 
   await scripts.setVariable({ project: uri, name: "A", value: "1" });
   expect(await on.removeDeployment({ deployment: "guests", confirm: false })).toEqual({
     removed: true,
-    erased: { releases: 1, tables: 1, blobs: 0, variables: 1, sources: 0, schedules: 0 },
+    erased: {
+      releases: 1,
+      tables: 1,
+      blobs: 0,
+      objects: 0,
+      variables: 1,
+      sources: 0,
+      schedules: 0,
+    },
   });
   expect((await on.listDeployments({})).deployments).toEqual([]);
   // one of that name again starts with nothing
@@ -281,3 +294,16 @@ inWorkerd("the view: what is deployed, and its buttons", async () => {
   expect(await tab.act(surfaceId, "go", { go: "use", uri: LIVE, at: "1" })).toEqual({ ok: true });
   await tab.until(() => row()?.detail.startsWith("Release 1"));
 });
+
+test.runIf(testHost === "node")(
+  "a server that runs no scripts says so beside what has some",
+  async () => {
+    const { app, on } = await start({ "count.ts": COUNT("one") });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await on.showDeployments({});
+    await on.deploy({});
+    const row = () =>
+      (tab.model(surfaceId)?.deployments as { title: string; off: string }[] | undefined)?.[0];
+    await tab.until(() => row()?.off.startsWith("Its scripts do not run on this server"));
+  },
+);

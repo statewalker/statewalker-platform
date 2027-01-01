@@ -16,14 +16,14 @@ A person signs in with a key, not a password. Their browser makes the key pair a
 2. The person opens the link. Their browser makes a key and takes the name with it.
 3. From then on, the page signs in by itself with that key.
 
-A person who lost their only browser needs a new link, made with `--recover`: the new key then replaces all the old ones. A person creates runtimes only under their own name.
+A person who lost their only browser needs a new link, made with `--recover`: the new key then replaces all the old ones, and what others shared with them stays theirs. To give a name to somebody else, use `--reassign`: they get nothing that was shared with the person before. A person creates runtimes only under their own name.
 
 The page does this with three requests. Another client can do the same with [`@statewalker/httpeers-person`](https://github.com/statewalker/httpeers/tree/main/packages/httpeers-person) for the key and `proofOf` of `@statewalker/core.sdk/access/sign-in` for the signature:
 
 | Request | Body | Reply |
 | --- | --- | --- |
 | `POST /auth/challenge` | none | `{ challenge }`, good for one minute and one use |
-| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }` |
+| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }`; a 422 when the key is, or was, another person's: ask again with a new key |
 | `POST /auth/sign-in` | `{ name, person, challenge, signature }` | `{ name, token }` |
 
 `person` is the public key, in base64url. A refusal is a 401 that does not tell whether the name exists; an invite already used, or a name already taken, is a 409. The browser needs `https:`, or an address on the same machine. A session token lasts one hour.
@@ -46,8 +46,8 @@ If a second device opens the same link, the link ends and nobody is added. A bro
 
 | Request | Body | Reply |
 | --- | --- | --- |
-| `POST /auth/devices` | `{ name }` and a proof | `{ devices: [{ key, label, added?, seen? }] }` |
-| `POST /auth/devices/remove` | `{ name, device }` and a proof | the devices left; a 409 for the only one |
+| `POST /auth/devices` | `{ name }` and a proof | `{ devices: [{ key, label, added?, seen? }], passkeys: [{ id, label, added, used? }] }` |
+| `POST /auth/devices/remove` | `{ name, device }` and a proof | what `/auth/devices` gives; a 409 for the only device, unless a passkey is left |
 | `POST /auth/link` | `{ name }` and a proof | `{ link, ticket, expires }` |
 | `POST /auth/link/open` | `{ name, link, device, label? }` and the new key's proof | `{ ticket }` |
 | `POST /auth/link/state` | `{ name, ticket }` | `{ state, code?, device?, confirmed? }` |
@@ -57,6 +57,27 @@ A proof is `{ person, challenge, signature }`, made as for signing in, with the 
 
 - **Access lists do not change.** A person is known by their first key, whichever device they use.
 - **A removed device** cannot sign in again. A session it has open lasts until its token ends, one hour at most.
+
+### Passkeys
+
+A passkey lets a person sign in on a new browser, without an invite and without another device at hand. They add one in Settings > You. Their phone or password manager keeps it, and the sign-in page offers it.
+
+The browser's own key still signs it in each time. The passkey vouches for that key once:
+
+1. The new browser makes a key and asks the host for a challenge.
+2. The person chooses a passkey. It signs `passkeyChallenge` of `@statewalker/core.sdk/access/passkey`: the host, the new key and the challenge. So what it signed lets no other browser in.
+3. The host checks it and adds the new key to the person's devices. The browser signs in with that key.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/passkeys/add` | `{ name, id, publicKey, algorithm, label? }` and a device's proof | what `/auth/devices` gives |
+| `POST /auth/passkeys/remove` | `{ name, passkey }` and a device's proof | what `/auth/devices` gives |
+| `POST /auth/passkeys/open` | `{ name, id, device, label?, challenge, clientData, authenticatorData, signature }` | `{ name }`; a 401 for anything that does not match |
+
+- **One address.** A passkey belongs to the host's name, `AUTH_HOST` without its port. On another address it does not work, and an address made of numbers has none. It needs https, except on `localhost`.
+- **Removing one** ends its use. The browsers it let in stay signed in: remove them under Your devices.
+- **A recovery** removes every passkey of the name.
+- **Twenty devices** may open a name. When a passkey lets one more in, the one not used for longest leaves.
 
 ### Inviting people to a runtime
 
@@ -79,7 +100,9 @@ With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in
 An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
 
 - **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
-- **After a recovery**, the person keeps their own runtimes. What others shared with them ends with the lost key: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **After a recovery** (`--recover`), nothing changes: the name stands for the same person, with another key. A session of the lost browser lasts until its token ends, one hour at most.
+- **After a name was given to somebody else** (`--reassign`), they have the runtimes under that name. What others shared with it ends: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person. For a name made in an earlier version, this holds from its next sign-in. So when such a person has lost their browser, recover their name before you invite anybody new.
 - **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
 
 On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
@@ -92,13 +115,15 @@ All are under `/runtimes/<user>/<name>/`.
 | --- | --- |
 | `POST api/<method>` | Calls a public method of the runtime. Body `{ "args": […] }`, reply `{ "value": … }` |
 | `POST attach` | What a client needs to attach: its workspace as data |
-| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes |
+| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes, 100 MB at most in one request |
 | `POST commands/<id>` | Runs a command exposed to `"http"`. The body is its arguments, the reply `{ "value": … }` |
 | `<method> http/<fragment id>/<path>` | A command's own route. Its arguments come from the path, the query and the body; the reply is the value itself |
 | `<method> fragments/<fragment id>/<path>` | A fragment's own `fetch`. Reading is enough for GET and HEAD, other methods need the right to write |
 | `POST mcp` | The runtime as an MCP server |
 | `GET .well-known/openapi.json` | The OpenAPI document of the commands this caller may run |
 | `GET ws/runtime`, `ws/events`, `ws/storage` | WebSockets: views; the runtime's events; storages the page lends |
+
+A request that is too long is answered with a 413, `{ error: { code: "too-long", message } }`: more than 32 MB of JSON (64 MB for `importRuntime`), or 100 MB of bytes.
 
 A fragment's `fetch` never receives the caller's token or cookies, and cannot set cookies.
 
@@ -109,6 +134,7 @@ A fragment's `fetch` never receives the caller's token or cookies, and cannot se
 | Commands | `run`, `commands`, `tools`, `tool`, `httpCommand`, `httpRoute`, `forward`, `openapi` |
 | Reading the runtime | `describe`, `card`, `attach`, `clientModules`, `clientHalf`, `readContent`, `writeContent` |
 | Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
+| Before a move to another host | `parts`, `canTake` ([what they answer](core.host.md#moving-to-another-host)) |
 | Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
 | Who has access | `share`, `revoke`, `setRules` |
 
@@ -125,6 +151,9 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
+| `POST /auth/passkeys/add`, `/auth/passkeys/remove`, `/auth/passkeys/open` | Adds and removes a passkey, and lets a new browser in with one |
+| `POST /moves/<runtime>/<move id>/receive`, `/open`, `/cancel` | Brings a running application from a browser. Needs `AUTH_ARRIVALS`, unless it was taken from this server; answered on CellB servers only |
+| `POST /moves/<runtime>/<move id>/send`, `/hand-over`, `/state`, `/take-back` | Takes a running application into a browser, says who has it, and opens the server's copy again. For its owner; answered on CellB servers only |
 | `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
@@ -135,6 +164,7 @@ What a fragment opens to people who have no account here, such as a [deployment]
 
 - **Nothing of the platform answers there.** Every path is the site's, those of this page included, and a session token is worth nothing there. The site's own cookies and `Authorization` reach it unchanged, and a cookie it sets is kept to its own host name.
 - **An address stays.** It is kept over releases and restarts. A name belongs to the runtime that took it until that runtime is erased, so nobody else gets it. A runtime has at most 100.
+- **Where a visitor comes from** is the last address of `X-Forwarded-For`. The server in front writes it: one on the same machine or its private network, or one of `TRUSTED_PROXIES`: name there the networks of a service such as Cloudflare when it connects to the server with nothing between. With none in front it is the address of the connection, whatever the visitor wrote. So whoever connects from the private network itself is believed, and `wrangler dev` believes everybody.
 - **Limits.** A request's body has at most 10 MB (413 above it), and there are no WebSockets (426).
 - **A failure** says nothing of its reason. The host's log has it.
 

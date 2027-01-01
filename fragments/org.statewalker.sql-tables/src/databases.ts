@@ -21,7 +21,7 @@ import { projectPaths } from "@statewalker/system.files/project-paths";
 import { ChangeDatabase, MAX_TABLES, MakeDatabase } from "./api.js";
 import { isDatabase, nameIn } from "./engine/kinds.js";
 import { sheetsOf } from "./engine/sheets.js";
-import { fileAt } from "./files.js";
+import { fileAt, fileThere } from "./files.js";
 import { Refused, refusing } from "./refused.js";
 import {
   type Entries,
@@ -30,6 +30,7 @@ import {
   mayRead,
   parsed,
   pathOf,
+  sourceOf,
   uriOf,
   written,
 } from "./sources.js";
@@ -47,13 +48,19 @@ async function withFiles(ctx: Ctx, tables: Entries, uris: readonly string[]): Pr
     all[name] = entry;
   };
   for (const uri of new Set(uris)) {
-    const { name, content } = await fileAt(ctx, { uri, name: nameIn(uri) }, mayRead(ctx));
+    const source = await sourceOf(ctx, { uri, name: nameIn(uri) });
+    // (a script runs for the names of its tabs alone)
+    const at = /\.xls[xm]$/i.test(source.name) ? fileAt : fileThere;
+    const { name, read } = await at(ctx, source, mayRead(ctx));
     const file = pathOf(uri);
     if (!/\.xls[xm]$/i.test(name)) {
       add(name.replace(/\.\w+$/, ""), { file });
       continue;
     }
-    const bytes = (await content?.bytes()) ?? new Uint8Array();
+    // (a script's data, not its code)
+    const chunks: BlobPart[] = [];
+    if (read) for await (const chunk of read()) chunks.push(chunk as Uint8Array<ArrayBuffer>);
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
     if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new Refused("old-excel", { file: name });
     let tabs: Awaited<ReturnType<typeof sheetsOf>>;
     try {

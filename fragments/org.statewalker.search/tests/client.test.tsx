@@ -146,6 +146,28 @@ it("draws the blocks found; one opens its document, at its place", () => {
   expect(opened.mock.lastCall?.[1]).toMatchObject({ newTab: true });
 });
 
+it("lists what was found that is no file before the files' parts; one opens by its own command", () => {
+  const things = [
+    {
+      title: "Trip",
+      kind: "Chat",
+      detail: "the vector of",
+      command: "chat/open",
+      args: { id: "s1" },
+    },
+  ];
+  const all = { ...labels, things: "Chats, todos and more", inFiles: "In the files" };
+  const { props, run } = clientWith({ labels: all, results: [hit], things, query: "vector" });
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("In the files")).toBeTruthy();
+  expect(screen.getByText("Chat · the vector of")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open Chat: Trip" }));
+  expect(run).toHaveBeenLastCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining({ command: "chat/open", args: { id: "s1" } }),
+  });
+});
+
 it("says where each is in its file: a page, a slide, the rows of a sheet", () => {
   const { startLine: _s, endLine: _e, ...other } = hit;
   const { props } = clientWith({
@@ -412,6 +434,19 @@ it("searches the project worked in alone, or everywhere again", () => {
   });
   expect((screen.getByLabelText("Under a folder") as HTMLInputElement).value).toBe("/notes/web");
   fireEvent.click(screen.getByText("Only in web"));
+  expect(run).toHaveBeenLastCalledWith(VIEW, {
+    name: "search",
+    context: { query: "plan", under: "" },
+  });
+});
+
+it("says that one folder alone was searched when nothing is found, and searches everywhere", () => {
+  const texts = { ...labels, noneUnder: "Only {folder} was searched.", everywhere: "Everywhere" };
+  const model = { labels: texts, query: "plan", under: "/notes/web", results: [] };
+  const { props, run } = clientWith(model);
+  render(<SearchPanel {...props} />);
+  expect(screen.getByText("Only /notes/web was searched.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Everywhere" }));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
     context: { query: "plan", under: "" },

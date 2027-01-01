@@ -78,6 +78,14 @@ export function typeOf(at: Pick<Ctx, "workspace">, mount: Mount): Known | undefi
   );
 }
 
+/** What the storage at `root` is a copy of files as, when it is of a kind that only its fragment
+ * mounts: a deployment, a version. */
+export async function copyOf(ctx: Ctx, root: string): Promise<{ copy?: string }> {
+  const mount = ctx.workspace.storages().find((m) => m.root === root);
+  const k = mount && typeOf(ctx, mount);
+  return k?.type.offered === false ? { copy: (await told(ctx, k)).title } : {};
+}
+
 /** The texts of the fragment that contributes the kind. */
 async function inTexts(ctx: Ctx, { source }: Known): Promise<StorageTexts> {
   const say = await ctx.get(L10n).translator(source);

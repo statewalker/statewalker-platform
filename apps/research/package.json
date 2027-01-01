@@ -31,6 +31,7 @@
     "@statewalker/fragment.charts": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.collections": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.ocr": "workspace:^",

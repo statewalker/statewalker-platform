@@ -18,7 +18,7 @@ A chart of a table: a CSV, TSV or JSON file of a project, or a few rows given wi
 
 **Menu items and keys**
 
-- View: Chart from a Table… (`make`)
+- File: Chart from a Table… (`make`)
 
 **Adapters and resource views**
 
@@ -33,7 +33,7 @@ A chart of a table: a CSV, TSV or JSON file of a project, or a few rows given wi
 <!-- provides:end -->
 
 - `DrawChart` (`chart`) reads the rows as its caller and answers what is drawn: `{ rows, kind?, x?, y?, by?, stack?, title? }`, core.sdk's `ChartSpec`, with only the columns it draws. Its result view is the page's `Chart`, so the answer is a chart wherever a call's answer is shown: the slot of a `view` block, a call in a chat, a target of `runtime.run`.
-- `MakeChart` (`make`) needs no code: **Show as a Chart…** in the menu of a CSV, TSV or JSON file, or **Chart from a Table…** in the View menu, opens the table as a chart. The person chooses its kind and columns, and **Put into a Page…** adds the `view` block at the end of a page. The view is one per member and table, and reads and writes with that member's rights.
+- `MakeChart` (`make`) needs no code: **Show as a Chart…** in the menu of a CSV, TSV or JSON file, or **New › Chart from a Table…** in the File menu, opens the table as a chart. The person chooses its kind and columns, and **Put into a Page…** adds the `view` block at the end of a page. The view is one per member and table, and reads and writes with that member's rights.
 - Only `file` or `rows` is needed. `file` is a whole address, or one from the page the block stands in (`embedIn`). Without `x`, the first column; without `y`, the first column of numbers beside it; `y` may be a list, each column a series. `by` names the column whose values are the series. Names get bars and dates or numbers a line, unless `kind` says otherwise.
 - Rows with the same `x` are added up, except as dots. Numbers may have a decimal comma. Dates are ISO's (`2027-03`, `2027-03-14`).
 - It refuses with a declared error what can't be drawn: no such file (it names the folder it looked in, and the one other file of that name when there is one, as the page would name it), no such column (it names those there are), a column that holds more than numbers, more than 8 series, more than 5,000 rows or 200 columns, a file over 2 MB, more than 250,000 characters in the columns drawn (the host draws no larger answer).

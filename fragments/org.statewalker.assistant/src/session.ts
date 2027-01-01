@@ -23,8 +23,15 @@ import { agentOf } from "@statewalker/core.sdk/access";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
+import { DRAFT_MODE } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CallPreview, type CallPreviewApi, Workbench } from "@statewalker/system.workbench/api";
+import {
+  CallPreview,
+  type CallPreviewApi,
+  CallStop,
+  type CallStopApi,
+  Workbench,
+} from "@statewalker/system.workbench/api";
 import {
   AGENT,
   AgentCommands,
@@ -37,11 +44,20 @@ import {
   argsOf,
   type Decision,
   ID,
+  linesOf,
+  MAX_CALL,
+  MAX_WAITING,
   OUTSIDE,
   ReadSkill,
+  type RunChanges,
   type SessionEvent,
   TurnStreams,
+  WAITS,
+  WaitingCalls,
 } from "./api.js";
+import { draftFiles } from "./drafts.js";
+import { type Outcomes, outcomes } from "./outcomes.js";
+import { readsOf, watched } from "./reads.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
@@ -75,15 +91,27 @@ const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSID
 
 /** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
  * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
- * answers with outside text: it answers from those files. */
+ * answers with outside text: it answers from those files. One that plans gets those that read. */
 export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
   const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
-  const held = agentOf(agent).within.length > 0;
+  const { within, reads } = agentOf(agent);
+  const held = within.length > 0;
   return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    return c?.expose.includes("agent") && !(held && isOutside(c)) ? [c] : [];
+    if (!c?.expose.includes("agent") || (held && isOutside(c))) return [];
+    return reads && c.access !== "read" ? [] : [c];
   });
 }
+
+/** Whether the turn's agent only reads (`RunTurn`'s `plan`): its token says so. */
+const isPlanning = ({ runtime, caller }: Turn): boolean =>
+  !!caller && !!agentOf(runtime?.principal({ caller }).agent ?? "").reads;
+/** Why nothing is changed in such a turn, as its agent is told. */
+const PLANNING =
+  "This turn is a plan: nothing is changed in it. Say in your plan what is to be done instead.";
+/** What the agent of such a turn is asked for. */
+const PLAN = `The user chose "Plan": they want to read what you would do before anything is done. You can read files and run the commands that read; whatever would change something is refused.
+Look at what is there first. Then answer with the plan alone: what will be there when it is done, the steps in order, each with the files it changes and how, and how to check that it works. Say what you are not sure of, and ask with the command that asks the user when the answer changes the plan. Write it so that somebody who has not read this conversation can carry it out: the user may edit it, and it is then sent to you as a message, with the right to change things.`;
 
 /** Waits for the commands that fragments add while the runtime runs. A fragment that fails to add its
  * own leaves the turn the others. */
@@ -97,9 +125,8 @@ async function commandsReady({ workspace }: Turn): Promise<void> {
   );
 }
 
-const STRICTNESS: Decision[] = ["allow", "ask", "block"];
-const asDecision = (v: unknown): Decision | undefined =>
-  v === "allow" || v === "ask" || v === "block" ? v : undefined;
+const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
+const asDecision = (v: unknown): Decision | undefined => STRICTNESS.find((d) => d === v);
 
 /** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
 export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
@@ -107,8 +134,14 @@ export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/
 /** The policy for a call: what is chosen for its command (`id`), else for its level, and at least Ask
  * for a command that asks first (`ASK_FIRST`). The owner's
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
- * an editor of the runtime writes it (gate of #302). */
-async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
+ * an editor of the runtime writes it (gate of #302). A read is not kept for review: its answer is all
+ * there is to it, so it asks. */
+export async function decide(scope: CommandScope, level: string, id?: string): Promise<Decision> {
+  if (level !== "read" && isPlanning(scope)) return "block";
+  return chosenPolicy(scope, level, id);
+}
+/** The same, whether the turn plans or not. */
+async function chosenPolicy(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
   const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
@@ -117,9 +150,10 @@ async function decide(scope: CommandScope, level: string, id?: string): Promise<
   const own = chosen ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
   const asks = id && scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST);
-  return [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
+  const decided = [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
     .filter((d): d is Decision => !!d)
     .reduce((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a));
+  return decided === "review" && level === "read" ? "ask" : decided;
 }
 
 /** Who answers an approval: the user whose turn it is (none for the runtime's own). */
@@ -130,7 +164,7 @@ const turnsUser = (scope: CommandScope) =>
 const CHANGES = "\n\nThe changes:\n";
 
 /** What tells the changes a call of the command `id` would make. */
-const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
+export const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
   ws.registry
     .match(ws, CallPreview.id)
     .map((p) => p.create(ws) as CallPreviewApi)
@@ -138,19 +172,6 @@ const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
 
 /** This fragment's texts in the interface language: a gate's scope and a turn's have no `t`. */
 const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
-
-/** A call's arguments as a person reads them, a line each. The further lines of a value are indented:
- * no value looks like another argument, nor like the changes a preview tells. */
-const given = (args: unknown): string =>
-  Object.entries((args ?? {}) as object)
-    .filter(([, v]) => v !== undefined)
-    .map(([name, v]) =>
-      `${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`.replace(
-        /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g,
-        "\n    ",
-      ),
-    )
-    .join("\n");
 
 /** What a command is called, to a person. */
 const titleOf = ({ workspace: { registry } }: CommandScope, id: string) =>
@@ -169,7 +190,7 @@ async function question(scope: CommandScope, id: string, args: unknown): Promise
     id,
   });
   if (changes) return `${asks}${CHANGES}${changes}`;
-  const values = given(args);
+  const values = linesOf(args);
   return values ? `${asks}\n\n${values}` : asks;
 }
 /** Told when what a call changes is no longer what its approval showed. */
@@ -192,7 +213,7 @@ const ALLOWED_FOR = 60_000;
 const allowedKey = (user: string, id: string, args: unknown) => JSON.stringify([user, id, args]);
 
 /** Lets a call of an `ASK_FIRST` command run, right after the policy passed it. */
-function allow(scope: CommandScope, id: string, args: unknown) {
+export function allow(scope: CommandScope, id: string, args: unknown) {
   if (!scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST)) return;
   const now = Date.now();
   const calls = allowed.get(scope.workspace) ?? new Map<string, number>();
@@ -268,9 +289,12 @@ export async function gate(
   if (decision === "block")
     throw refuse(
       "blocked",
-      `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
+      isPlanning(scope)
+        ? PLANNING
+        : `${id} is blocked by the policy in the assistant's settings. Nothing ran.`,
     );
-  if (decision === "ask") {
+  // an outside agent has no conversation here that could show a list: Review asks, as Ask does
+  if (decision !== "allow") {
     if (!reachable(scope))
       throw refuse(
         "nobody-to-ask",
@@ -282,12 +306,53 @@ export async function gate(
   allow(scope, id, args);
 }
 
-/** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
-async function beforeRun(scope: CommandScope, text: string) {
-  const ws = scope.workspace;
+/** The `AgentRunHooks` of the runtime's fragments, in order, with the fragment of each. */
+const runHooks = ({ workspace: ws }: CommandScope) =>
+  ws.registry
+    .match(ws, AgentRunHooks.id)
+    .map((p) => ({ by: p.source, hook: p.create(ws) as AgentRunHook }));
+
+/** The hook of the fragment `by`, which kept what a turn changed. */
+export const hookOf = (scope: CommandScope, by: string): AgentRunHook | undefined =>
+  runHooks(scope).find((h) => h.by === by && h.hook.undo)?.hook;
+
+type Told = () => Promise<RunChanges | undefined>;
+/** Runs every hook before a run's first tool call: what tells, once it ended, what it changed. */
+export async function beforeRun(scope: CommandScope, text: string): Promise<Told[]> {
   const user = turnsUser(scope);
-  for (const p of ws.registry.match(ws, AgentRunHooks.id))
-    await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
+  const { caller } = scope;
+  const told: Told[] = [];
+  for (const { by, hook } of runHooks(scope)) {
+    const after = await hook.before({
+      text,
+      ...(user ? { user } : {}),
+      ...(caller ? { caller } : {}),
+    });
+    if (after)
+      told.push(async () => {
+        const changes = await after();
+        return changes && { by, ...changes };
+      });
+  }
+  return told;
+}
+
+/** What was changed since `beforeRun`, by the first hook that knows it. */
+export async function changesOf(told: readonly Told[]): Promise<RunChanges | undefined> {
+  for (const tell of told) {
+    // the work is done, whatever can be told of it
+    const changes = await tell().catch((e: unknown) => {
+      console.error("What the turn changed is not known:", e);
+      return undefined;
+    });
+    if (changes) return changes;
+  }
+  return undefined;
+}
+
+/** Tells the hooks of a run that failed that it is over. */
+export async function overOf(told: readonly Told[]): Promise<void> {
+  for (const tell of told) await tell().catch(() => {});
 }
 
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
@@ -436,19 +501,95 @@ export async function instructions(scope: CommandScope): Promise<string> {
   return [OUTSIDE_AGENT, ...(skills ? [skills] : []), ...plugins].join("\n\n");
 }
 
+/** What an agent is told of its files under Review. */
+const DRAFTED = `Your file tools and the shell write to a draft of this conversation: you read your own changes back, and the person's files stay as they are until they accept them. The application's commands do not see the draft: they work on the files as they are. Go on with your work, and say in your answer which files wait for the person's review.`;
+
+/** The same, where the turn is a plan. */
+const DRAFT_READ = `What you changed before with your file tools and the shell waits in a draft of this conversation until the person accepts it: you read it with these tools as if it were done. The application's commands do not see the draft. Do not plan again what is there already.`;
+
+/** The calls that run now for the agents of a workspace's members, to end them with their turn. */
+interface RunningCall {
+  user: string;
+  /** Not known where the turn goes on from an approval answered alone. */
+  thread: string | undefined | null;
+  command: string;
+  args: Record<string, unknown>;
+}
+const running = new WeakMap<object, Set<RunningCall>>();
+/** The turns being stopped now. */
+const stopping = new WeakMap<object, Set<Pick<RunningCall, "user" | "thread">>>();
+/** Has `stop` stop the turn of `user` in `thread`, and ends its calls, where their fragment can
+ * (`CallStop`): the harness ends the turn alone, and a call goes on. Until it has, the turn's next
+ * calls are refused. */
+export async function stopTurn<T>(
+  { workspace: ws }: CommandScope,
+  { user, thread }: { user: string; thread?: string },
+  stop: () => Promise<T>,
+): Promise<T> {
+  const turns = stopping.get(ws) ?? new Set();
+  stopping.set(ws, turns);
+  const turn = { user, thread };
+  turns.add(turn);
+  const stops = ws.registry.match(ws, CallStop.id).map((p) => p.create(ws) as CallStopApi);
+  for (const call of running.get(ws) ?? [])
+    if (call.user === user && (call.thread === null || call.thread === thread))
+      for (const s of stops) if (s.command === call.command) s.stop(call.args, { user });
+  try {
+    return await stop();
+  } finally {
+    turns.delete(turn);
+  }
+}
+
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
- * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
-export function turnHost(scope: CommandScope, text: string, thread?: string): AgentTurnHost {
+ * first tool call; the agent plugins' instructions; and its approvals asked of the member. `answering`:
+ * the turn goes on from an approval answered alone, in a conversation that is not known here. */
+export function turnHost(
+  scope: CommandScope,
+  text: string,
+  thread?: string,
+  { answering = false } = {},
+): AgentTurnHost & {
+  /** The harness mode of the turn: file changes run without asking when the policy allows writes,
+   * and go to the draft under Review; else they wait on the member's approval. */
+  modeNow(): Promise<string>;
+  /** The turn's events once it ended, the last with the files it changed. */
+  ended(events: SessionEvent[]): Promise<SessionEvent[]>;
+  /** The turn failed: the hooks are told that it is over. */
+  failed(): Promise<void>;
+} {
+  /** The policy for a call of this turn. What waits for review is told in its conversation: a turn that
+   * goes on from an approval alone does not say which one it is in, so it asks. */
+  const policy = async (level: string, id?: string): Promise<Decision> => {
+    const decision = await decide(scope, level, id);
+    return answering && decision === "review" ? "ask" : decision;
+  };
+  /** What the turn's file changes do: decided once, for its mode and its files must agree. */
+  let writes: Promise<Decision> | undefined;
+  const writesAre = () => (writes ??= policy("write"));
+  /** Whether the agent's files are its draft over the person's. A plan reads the draft that its
+   * conversation has, and adds nothing to it: its token writes no file. */
+  let drafts: Promise<boolean> | undefined;
+  const isDrafting = () =>
+    (drafts ??= (async () =>
+      (isPlanning(scope) ? await chosenPolicy(scope, "write") : await writesAre()) === "review")());
+  /** What the hooks made ready, once for the turn: the harness asks again after each approval. */
+  let told: Promise<Told[]> | undefined;
+  /** The files its agent opens. */
+  const reads = readsOf(scope.workspace, turnsUser(scope) ?? "", thread);
+  /** What became of the calls the member reviewed since the last turn: read once a turn, and
+   * forgotten when it ended with the agent told. */
+  let decided: Promise<Outcomes> | undefined;
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
   const plugins = () => pluginInstructions(scope, thread);
-  let told: Promise<string | undefined> | undefined;
+  let known: Promise<string | undefined> | undefined;
   /** What the agent is told of its skills, the same for the whole turn. */
   const skills = () => {
-    told ??= skillsInstructions(scope);
-    return told;
+    known ??= skillsInstructions(scope);
+    return known;
   };
   const offered = async () => {
     await commandsReady(scope);
@@ -470,12 +611,39 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
   const askedOf = new Map<string, Command>();
   /** The scope of the member's agent. */
   const acting = () => withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+  /** Keeps a call for the member's review: nothing runs, and the agent goes on. */
+  const review = async (c: Command, args: Record<string, unknown>) => {
+    const refused = (output: string) => ({ output, isError: true });
+    const as = acting();
+    // throws when the call would fail
+    const changes = await previewOf(scope, c.id)?.changes(args, { caller: as.caller });
+    const text = JSON.stringify(args);
+    if (text.length > MAX_CALL || (changes?.length ?? 0) > MAX_CALL)
+      return refused(`${c.id} was not run: the call is too large to wait for review. Split it.`);
+    const { agent = "" } = (as.caller && scope.runtime.principal({ caller: as.caller })) || {};
+    const kept = await use(scope, WaitingCalls).keep(turnsUser(scope) ?? "", {
+      thread: thread ?? "",
+      command: c.id,
+      args: text,
+      within: agentOf(agent).within.map((files) => [...files]),
+      ...(changes ? { changes } : {}),
+      at: Date.now(),
+    });
+    if (!kept)
+      return refused(
+        `${c.id} was not run: ${MAX_WAITING} changes wait for the person's review already. Stop, and ask them to review those first.`,
+      );
+    return {
+      output: `${WAITS} ${c.id} has not run and nothing changed yet. The person accepts or discards it later, and you are told then. Go on without its result, do not call it again for the same thing, and say in your answer that it waits for their review.`,
+    };
+  };
   const run = async (c: Command, args: Record<string, unknown>) => {
     const invalid = wrong(c, args);
     if (invalid) return { output: invalid, isError: true };
     try {
+      if ((await policy(c.access ?? "write", c.id)) === "review") return await review(c, args);
       // a call that waited on the user runs only as it was shown
-      if (previewOf(scope, c.id) && (await decide(scope, c.access ?? "write", c.id)) === "ask") {
+      if (previewOf(scope, c.id) && (await policy(c.access ?? "write", c.id)) === "ask") {
         const asked = waitingOf(scope);
         const shown = asked.get(callKey(c.id, args));
         asked.delete(callKey(c.id, args));
@@ -483,10 +651,20 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
           return { output: changedSince(c.id), isError: true };
       }
       allow(scope, c.id, args);
-      const result = await acting().runtime.run(
-        commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
-        args,
-      );
+      const calls = running.get(scope.workspace) ?? new Set<RunningCall>();
+      running.set(scope.workspace, calls);
+      const conversation = answering ? null : thread;
+      const now = { user: turnsUser(scope) ?? "", thread: conversation, command: c.id, args };
+      for (const turn of stopping.get(scope.workspace) ?? [])
+        if (turn.user === now.user && (conversation === null || turn.thread === conversation))
+          return { output: `${c.id} was not run: the person stopped this turn.`, isError: true };
+      calls.add(now);
+      const result = await acting()
+        .runtime.run(
+          commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
+          args,
+        )
+        .finally(() => calls.delete(now));
       return { output: JSON.stringify(result ?? null) };
     } catch (e) {
       return { output: String((e as Error).message ?? e), isError: true };
@@ -512,8 +690,10 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
       return shellCommands({
         commands: scripted(),
         async refused({ id, access }) {
-          const decision = await decide(scope, access ?? "write", id);
+          const decision = await policy(access ?? "write", id);
           if (decision === "block") return `${id} is blocked by your policy.`;
+          if (decision === "review")
+            return `${id} waits for the user's review before it runs, and a line of the shell cannot go on without it: call it as a tool.`;
           if (decision === "ask")
             return `the user is asked before ${id} runs, and a line of the shell cannot wait for the answer: call it as a tool.`;
           return undefined;
@@ -545,14 +725,19 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         if (!c)
           return {
             decision: "deny",
-            reason: inner ? noCommand(inner.id) : `${call.tool} is no longer a tool here.`,
+            reason: isPlanning(scope)
+              ? PLANNING
+              : inner
+                ? noCommand(inner.id)
+                : `${call.tool} is no longer a tool here.`,
           };
         const args = inner ? inner.args : call.args;
         const invalid = inner && wrong(c, args);
         if (invalid) return { decision: "deny", reason: invalid };
-        const decision = await decide(scope, c.access ?? "write", c.id);
+        const decision = await policy(c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
+        // `run` keeps it for review
         if (decision === "ask")
           try {
             const reason = await question(acting(), c.id, args);
@@ -576,7 +761,7 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         // allows them (Ask refuses them); a change the policy does not block waits on the
         // harness's own approvals (unless writes are allowed: the mode). The shell and any other
         // tool may read and write: both decide.
-        const reads = await decide(scope, "read");
+        const reads = await policy("read");
         if (reads !== "allow")
           return {
             decision: "deny",
@@ -585,19 +770,73 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
                 ? "Reading files is blocked by your policy."
                 : "Your policy asks before reading files, and an agent cannot read files unasked.",
           };
-        if (!FILE_READS.has(call.tool) && (await decide(scope, "write")) === "block")
+        // in a plan the shell reads: what it would write, its files refuse
+        if (isPlanning(scope))
+          return FILE_READS.has(call.tool) || call.tool === SHELL
+            ? undefined
+            : { decision: "deny", reason: PLANNING };
+        if (!FILE_READS.has(call.tool) && (await policy("write")) === "block")
           return { decision: "deny", reason: "Changing files is blocked by your policy." };
       }
       return undefined;
     },
-    beforeTools: () => beforeRun(scope, text),
+    async modeNow() {
+      // a plan asks nobody: its files refuse what it would write
+      if (isPlanning(scope)) return "acceptEdits";
+      const decision = await writesAre();
+      return decision === "allow" ? "acceptEdits" : decision === "review" ? DRAFT_MODE : "default";
+    },
+    async files(base) {
+      const files = (await isDrafting())
+        ? await draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
+        : base;
+      return watched(files, reads.add);
+    },
+    async beforeTools() {
+      // a plan changes nothing that would have to be kept first
+      if (isPlanning(scope)) return;
+      told ??= beforeRun(scope, text);
+      // one that fails stops these calls, and is tried again for the next
+      await told.catch((e) => {
+        told = undefined;
+        throw e;
+      });
+    },
+    async failed() {
+      await overOf((await told?.catch(() => [])) ?? []);
+    },
+    async ended(given) {
+      const read = given.length ? reads.take() : [];
+      const events = read.length
+        ? [...given.slice(0, -1), { ...(given.at(-1) as SessionEvent), read }]
+        : given;
+      const last = events.at(-1);
+      if (last?.role === "agent" && isPlanning(scope)) {
+        await (await decided)?.told();
+        return [...events.slice(0, -1), { ...last, plan: true }];
+      }
+      const changes = told && (await changesOf(await told));
+      await (await decided)?.told();
+      return last && changes ? [...events.slice(0, -1), { ...last, changes }] : events;
+    },
     async instructions() {
       const finding = toolsInstructions((await offered()).others, toolName);
       const shell = shellInstructions(scripted());
-      const all = [finding, shell, await skills(), ...(await plugins())].filter((x) => !!x);
+      if (!answering) decided ??= outcomes(scope, turnsUser(scope) ?? "", thread);
+      const all = [
+        isPlanning(scope) ? PLAN : "",
+        finding,
+        shell,
+        await skills(),
+        ...(await plugins()),
+        (await decided)?.text,
+        (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",
+      ].filter((x) => !!x);
       return all.length ? all.join("\n\n") : undefined;
     },
     async approve(approval) {
+      // nobody is asked to allow what a plan would not do
+      if (isPlanning(scope)) return false;
       const method = approval.action?.method;
       // the reason names the command that `RUN` runs
       const c =
@@ -618,16 +857,13 @@ export function turnHost(scope: CommandScope, text: string, thread?: string): Ag
         what
           ? t("approve.title", 'Allow "{command}"?', { command: c?.title ?? what })
           : t("approve.call", "Allow the agent's call?"),
-        approval.reason || t("approve.go", "An agent asks to go on."),
+        // a file tool's reason is the mode's, the same for every file: the file is named before it
+        [c || method === RUN ? "" : approval.action?.path, approval.reason]
+          .filter((x) => !!x)
+          .join("\n\n") || t("approve.go", "An agent asks to go on."),
         // a command's question is this fragment's text; a file tool's is the harness's, shown as it is
         { own: !!c || method === RUN, ...(lasting ? { forAll: lasting } : {}) },
       );
     },
   };
-}
-
-/** The harness mode for the member's turns: file changes run without asking when their policy
- * allows writes, else they wait on the member's approval. */
-export async function modeOf(scope: CommandScope): Promise<string> {
-  return (await decide(scope, "write")) === "allow" ? "acceptEdits" : "default";
 }

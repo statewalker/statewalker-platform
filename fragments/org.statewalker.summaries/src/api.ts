@@ -4,6 +4,7 @@
 // model, which they pay for.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.summaries";
 const { adapter, change, command, key } = declare(ID);
@@ -118,10 +119,6 @@ export const Status = command("status", {
 
 const Project = s.string({ description: "The project's folder (resource://…)" });
 const NoProject = s.object({}, { description: "There is no such project" });
-const NoModel = s.object(
-  {},
-  { description: "No model is chosen: its owner chooses one in the settings" },
-);
 
 /** Has the summaries of a project made, and kept as its files change. */
 export const TurnOn = command("turn-on", {

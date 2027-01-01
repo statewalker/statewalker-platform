@@ -9,7 +9,6 @@
   "settings.associations.title": "Связи с редакторами",
   "settings.associations.description": "Редакторы по умолчанию: *.md=system.files/text-editor, image/*=…",
   "dialog.name": "Имя",
-  "dialog.ok": "ОК",
   "dialog.cancel": "Отмена",
   "error.not-text": "{uri}: это не текст в UTF-8. Документ Word меняют командой `edit-document`",
   "error.not-there": "Ничего не изменено: в {uri} нет текста правки {edit}. Прочитайте файл снова: важен каждый пробел и конец строки",
@@ -40,7 +39,7 @@
   "newFolder.title": "Новая папка",
   "error.rename-root": "Корень проекта не переименовывается",
   "rename.title": "Переименовать {name}",
-  "rename.ending": "Без расширения «{ending}» этот файл откроется как простой текст. Нажмите OK ещё раз, чтобы так его назвать.",
+  "rename.ending": "Без расширения «{ending}» этот файл откроется как простой текст. Нажмите «Переименовать» ещё раз, чтобы назвать его так.",
   "delete.title": "Удалить {name}?",
   "delete.titleMany.one": "Удалить {count} элемент?",
   "delete.titleMany.few": "Удалить {count} элемента?",
@@ -67,6 +66,8 @@
   "clash.keep": "Оставить оба",
   "upload.clash.title": "Уже есть: {count}",
   "upload.clash.message": "В {folder} уже есть: {names}. Заменить, оставить оба или пропустить?",
+  "upload.too-large": "Файл «{name}» не загружен: его размер {size} МБ, а один файл может иметь не больше {max} МБ.",
+  "error.too-large": "Размер файла «{name}»: {size} МБ. Файл больше {max} МБ нельзя скачать отсюда",
   "clash.skip": "Пропустить",
   "editor.conflict": "Этот файл изменили в другом месте, пока вы печатали. Оставить вашу версию или взять другую?",
   "editor.keepMine": "Оставить мою",
@@ -157,5 +158,9 @@
   "noViewer.download": "Скачать",
   "settings.markdown-editor.title": "Редактор Markdown",
   "settings.markdown-editor.description": "Чем открывается файл Markdown (остальные есть в «Открыть с помощью»)",
-  "name.in": "В папке {folder}"
+  "name.in": "В папке {folder}",
+  "dialog.create": "Создать",
+  "dialog.rename": "Переименовать",
+  "openAsProject.do": "Открыть как проект",
+  "found.kind": "Файл"
 }

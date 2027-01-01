@@ -106,12 +106,14 @@ export const fileActions = () =>
         const save = {
           title: t("files.save", FILES["files.save"]),
           icon: "save",
+          group: "versions" as const,
           command: ShowVersions.id,
           args: { uri },
         };
         const show = {
           title: t("files.show", FILES["files.show"]),
           icon: "history",
+          group: "versions" as const,
           command: ShowVersions.id,
           args: { uri },
         };

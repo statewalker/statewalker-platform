@@ -89,6 +89,7 @@ const LeftOut = s.object(
   },
 );
 
+const Exists = s.object({ uri: s.string() }, { description: "{uri} exists: choose another title" });
 /** Makes a collection: a file in the project of its first path, or in `folder`. One that is given no
  * paths takes its own folder (`own-folder`), empty at first, in the first project its maker writes to. */
 export const MakeCollection = command("make", {
@@ -111,7 +112,7 @@ export const MakeCollection = command("make", {
   output: CollectionSchema,
   errors: {
     "not-a-path": NotAPath,
-    exists: s.object({ uri: s.string() }, { description: "{uri} exists: choose another title" }),
+    exists: Exists,
   },
 });
 
@@ -180,6 +181,21 @@ export const ChangeCollection = command("change", {
     "not-a-path": NotAPath,
     "too-many": TooMany,
   },
+});
+
+/** Removes a collection: the file that names its documents, not the documents. Its notice offers Undo. */
+export const RemoveCollection = command("remove", {
+  title: "Delete Collection",
+  input: { collection: Uri },
+  output: s.object({ collection: Uri }),
+  errors: { "not-found": NotFound, "not-a-collection": NotOne },
+});
+/** Brings a removed collection back as it was (the Undo of its notice). */
+export const RestoreCollection = command("restore", {
+  title: "Bring a Deleted Collection Back",
+  input: { collection: Uri, text: s.string({ description: "Its file's text, as it was" }) },
+  output: CollectionSchema,
+  errors: { exists: Exists, "not-a-collection": NotOne },
 });
 
 /** Asks which collection takes these files and folders, or makes one of them. */

@@ -89,7 +89,10 @@ test("a failed run shows its error, a way to its place, and its log", () => {
   expect(screen.getByText("careful")).toBeTruthy();
   expect(screen.getByText("Lines not kept: 2")).toBeTruthy();
   fireEvent.click(screen.getByText("lib/b.ts:3"));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, { place: { startLine: 3 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, {
+    ownTab: true,
+    place: { startLine: 3 },
+  });
   fireEvent.click(screen.getByLabelText("Exécuter: c.ts"));
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"file":"c.ts"');
 });
@@ -112,7 +115,9 @@ test("a view opened before its data came draws no script", () => {
 
 test("where scripts are off, Run is disabled and the reason is told; a stale view is read again", () => {
   const run = draw({ ...model, host: "off", run: null, runs: null, stale: 4 });
-  expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");
+  const [note, schedule] = screen.getAllByRole("note");
+  expect(note?.textContent).toContain("STATEWALKER_SCRIPTS=on");
+  expect(schedule?.textContent).toContain("does not start by itself");
   expect((screen.getByLabelText("Exécuter: a.ts") as HTMLButtonElement).disabled).toBe(true);
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
 });
@@ -191,6 +196,12 @@ test("the project's page: a script made it, opened, and taken away; a request na
   expect(last()).toContain('"open"');
   fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
   expect(last()).toContain('"on":false');
+  // another answers: the list marks it, and choosing this one says what it takes over
+  document.body.innerHTML = "";
+  const [first] = model.scripts;
+  draw({ ...model, page: "b.ts", scripts: [first, { file: "b.ts", uri: `${SITE}/b.ts` }] });
+  expect(screen.getByText("answers requests").closest("button")?.textContent).toContain("b.ts");
+  expect(screen.getByText(/^b\.ts answers them now: it stops/)).toBeTruthy();
 });
 
 test("a script that makes a data file says which, how old it is, and that it failed since", () => {
@@ -281,6 +292,14 @@ test("the variables and the grant: a secret is typed unseen, set, and forgotten 
   fireEvent.click(screen.getByLabelText(/^Add ?a\.b/));
   fireEvent.click(save);
   expect(last()).toContain('"folder":"out","commands":["a.b/list","a.b/add"]');
+  expect(last()).not.toContain('"ai"');
+
+  // the owner's model, with its limits
+  fireEvent.click(screen.getByLabelText("Ask the owner's model"));
+  fireEvent.change(screen.getByLabelText(/^Tokens a month/), { target: { value: "50 000" } });
+  fireEvent.change(screen.getByLabelText(/^Tokens a day/), { target: { value: "2000" } });
+  fireEvent.click(save);
+  expect(last()).toContain('"ai":{"tokens":50000,"visitor":2000}');
 });
 
 test("who is no administrator sees the grant, and changes variables alone", () => {
@@ -342,4 +361,15 @@ test("the data sources: an administrator connects one, its key unseen; others se
   draw({ ...access, sources, grants: false }, AccessPanel);
   expect(screen.queryByText("Connect")).toBeNull();
   expect(screen.getByText("media")).toBeTruthy();
+});
+
+test("each view asks for the project its member turned to elsewhere, and only then", () => {
+  for (const Panel of [ScriptsPanel, DataPanel, AccessPanel]) {
+    const still = draw({ ...model, current: SITE, seen: SITE }, Panel as typeof ScriptsPanel);
+    expect(still.mock.calls).toEqual([]);
+    document.body.innerHTML = "";
+    const moved = draw({ ...model, current: "resource://w/b", seen: SITE }, Panel as never);
+    expect(JSON.stringify(moved.mock.calls)).toContain('"follow":true');
+    document.body.innerHTML = "";
+  }
 });

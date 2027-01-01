@@ -15,6 +15,8 @@ Pages the assistant makes from a collection of documents: a summary, questions a
 | `save-as` | Save a Report as an Office File | write | agent, mcp | `not-a-report`, `no-format`, `not-for-all` |
 | `retry` | Try a Failed Report Again | write |  | `not-failed`, `not-found`, `no-recipe`, `no-model`, `nothing`, `not-for-all`, `busy` |
 | `forget` | Remove a Failed Report | write |  | `not-failed` |
+| `remove` | Delete Report | write |  | `not-a-report` |
+| `restore` | Bring a Deleted Report Back | write |  | `not-a-report`, `exists` |
 | `list` | Reports | read | agent, mcp |  |
 | `show` | Reports | read |  |  |
 
@@ -108,5 +110,5 @@ The model does part of the check and can be wrong: the numbers on the page are t
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.sites`](../org.statewalker.sites), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

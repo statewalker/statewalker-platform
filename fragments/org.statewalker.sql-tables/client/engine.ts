@@ -2,7 +2,7 @@
 // beside the page's other files, and loaded when the first file is opened.
 
 import type { SqlAnswer, TableInfo } from "../src/api.js";
-import type { Format, TableFile } from "../src/engine/database.js";
+import type { Format, Params, TableFile } from "../src/engine/database.js";
 import type { Asked, Told } from "../src/engine/page-worker.js";
 
 /** The engine's files, as the page's build names them. */
@@ -38,6 +38,8 @@ export class PageEngine {
   #turn = 0;
   #querying: Promise<unknown> | undefined;
   #given: readonly GivenFile[] | undefined;
+  /** DuckDB ended while it ran, for want of memory: the next question opens the files again. */
+  #broken = false;
 
   /** The tables of `files`. */
   open(files: readonly GivenFile[]): Promise<Opened> {
@@ -45,20 +47,24 @@ export class PageEngine {
     this.close();
     const worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
     this.#worker = worker;
+    this.#broken = false;
     worker.onmessage = ({ data }: MessageEvent<Told>) => {
       const waits = this.#waiting.get(data.id);
       this.#waiting.delete(data.id);
-      if ("problem" in data)
+      if ("problem" in data) {
+        this.#broken ||= !!data.problem.broken;
         waits?.failed(new EngineProblem(data.problem.code, data.problem.message));
-      else waits?.done(data.value);
+      } else waits?.done(data.value);
     };
     worker.onerror = (e) => this.#fail(new EngineProblem("engine", e.message || "worker"));
     return this.#ask({ open: { files: [...files], urls: URLS } }) as Promise<Opened>;
   }
 
-  /** The rows of a query; one that still runs is ended for it. */
-  query(sql: string, rows: number): Promise<SqlAnswer> {
-    return this.#one({ query: { sql, rows } }) as Promise<SqlAnswer>;
+  /** The rows of a query, with values for its `$name`s; one that still runs is ended for it. */
+  query(sql: string, rows: number, params?: Params): Promise<SqlAnswer> {
+    return this.#one({
+      query: { sql, rows, ...(params && { params }) },
+    }) as Promise<SqlAnswer>;
   }
   /** All rows of a query as a file's bytes; what runs is ended for it. */
   save(sql: string, format: Format): Promise<Uint8Array> {
@@ -68,6 +74,7 @@ export class PageEngine {
   async #one(question: Question): Promise<unknown> {
     const turn = ++this.#turn;
     await this.stop();
+    if (turn === this.#turn && this.#broken && this.#given) await this.open(this.#given);
     // another was asked meanwhile
     if (turn !== this.#turn) throw new EngineProblem("stopped", "");
     const answer = this.#ask(question);

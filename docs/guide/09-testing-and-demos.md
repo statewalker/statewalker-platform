@@ -237,7 +237,7 @@ Each prints `OK` when every step passed:
 | files | a file manager over every storage, S3 buckets among them, and its editors | `node scripts/run.ts node` |
 | code-studio | a TypeScript project edited, built, previewed, kept in git | `node scripts/run.ts node` |
 | file-sync | a folder shared with another peer, both copies kept in sync | `node scripts/run.ts node` |
-| assistant | todos, a tally and an agent under the user's Allow/Ask/Block policy | `node scripts/run.ts browser` |
+| assistant | todos, a tally and an agent under the user's Allow/Review/Ask/Block policy | `node scripts/run.ts browser` |
 | chat | an agent that answers from your files and wikis, with citations | `node scripts/run.ts browser` |
 | sandbox | an untrusted script in an iframe, reaching only what you grant | `node scripts/run.ts browser` |
 | peershare | local HTTP services shared with invited people | `node scripts/run.ts browser` |
@@ -254,7 +254,7 @@ reader's tab on CellB.
 | `testApplication(fragments, { owner, settings, offered, messages })` | a minimal application, in process | `packages/core.host.node/src/testing.ts` | today |
 | `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | today |
 | `upgradeKeeps(fragments, { from, write, read, view })` | fails when an upgrade loses data | `packages/core.host.node/src/testing.ts` | today |
-| `fragmentConfig(url, { workerd, node, testTimeout })` | the Vitest projects `node`, `workerd`, `archive` | `@statewalker/devkit.app.node/vitest` | today |
+| `fragmentConfig(url, { workerd, archive, node, testTimeout })` | the Vitest projects `node`, `workerd`, `archive` (`archive: false` leaves the last out) | `@statewalker/devkit.app.node/vitest` | today |
 | `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.host/testing` | today |
 | `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.sdk/src/contract.ts` | today |
 | `scripts/run.ts <host>` | an app's scenario on a host | each app's `scripts/run.ts` | today |

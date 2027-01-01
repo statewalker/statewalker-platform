@@ -8,15 +8,21 @@
 //   `node scripts/run.ts serve [node|workerd|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots [name]`  its views on the browser host, or the named one, at
 //            deviceScaleFactor 2, into tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts use-page [folder]`  an agent (a stand-in for a model) uses the page of an
+//            app, on the browser host: finds an error in it, corrects it and tries again; its
+//            pictures into the folder. It needs the network (React from its CDN)
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
+import { newFragment } from "@statewalker/fragment.build-fragment/new-fragment";
+import { webApp } from "@statewalker/fragment.workers/web-app";
 import type { FrameLocator, Page } from "playwright-core";
 import { app } from "./build.ts";
 import {
+  beside,
   COPY,
   codeStudioScenario,
   FILES,
@@ -29,7 +35,9 @@ import {
   TESTS,
   withGuests,
 } from "./code-studio.ts";
+import { fromSentence } from "./from-sentence.ts";
 import { serveGit } from "./git-server.ts";
+import { usePage } from "./use-page.ts";
 
 /** The tabs of its layout, exactly. */
 export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems", "Tests"];
@@ -163,6 +171,66 @@ const commandOn =
       id,
       args,
     ] as const) as Promise<Json>;
+
+/** The web app of the template: its page signed twice, and its Worker's view. */
+async function webAppRuns(page: Page, phone = false) {
+  const run = commandOn(page);
+  const at = "resource://notes/guests";
+  for (const [path, text] of Object.entries(webApp("guests")).reverse())
+    await run("system.files/write", { uri: `${at}/${path}`, text });
+  await run("org.statewalker.build/build", { project: at });
+  await run("system.files/open", { uri: `${at}/server/guest-book.ts` });
+  await run("org.statewalker.preview/show", { project: at });
+  const side = page.getByRole("button", { name: "Right Side" }).last();
+  if (phone) await side.click();
+  else await beside(page, "Preview");
+  const site = page.locator('[data-panel^="preview-"]').frameLocator("iframe:visible");
+  // each build that ends loads the page again: wait until it has read the messages for the last time
+  for (let seen = -1, now = 0; !now || now !== seen; await page.waitForTimeout(2000)) {
+    seen = now;
+    now = (await run("org.statewalker.workers/log", { project: at })).lines.length;
+  }
+  for (const text of ["Lovely place!", "We will come back"]) {
+    await site.getByLabel("Your message").fill(text);
+    await site.getByLabel("Your message").press("Enter");
+    await site.getByRole("listitem").filter({ hasText: text }).waitFor({ timeout: 60_000 });
+  }
+  if (phone) await side.click();
+  await run("org.statewalker.workers/show", { project: at });
+  await page.getByText("signed We will come back").waitFor();
+  await page.waitForTimeout(1000);
+}
+
+/** The fragment of the template: built here, installed in this workspace, its tests run. */
+async function fragmentRuns(page: Page) {
+  const run = commandOn(page);
+  const at = "resource://notes/list";
+  for (const [path, text] of Object.entries(newFragment("Shopping list")).reverse())
+    await run("system.files/write", { uri: `${at}/${path}`, text });
+  await run("org.statewalker.build/build", { project: at });
+  await run("org.statewalker.build-fragment/run-here", { project: at });
+  await run("system.fragments/show");
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  const id = "org.example.shopping-list";
+  // its commands answer once the runtime runs with it
+  const answers = () =>
+    run(`${id}/list`).then(
+      () => true,
+      () => false,
+    );
+  for (const end = Date.now() + 60_000; !(await answers()); await page.waitForTimeout(500))
+    if (Date.now() > end) throw new Error(`${id} was not installed`);
+  for (const text of ["Bread", "Milk", "Two lemons"]) await run(`${id}/add`, { text });
+  await run(`${id}/set-done`, { id: 1, done: true });
+  await run("org.statewalker.build-tests/run", { project: at });
+  await run("system.files/open", { uri: `${at}/tests/app.test.ts` });
+  await run("org.statewalker.build-tests/show");
+  await run(`${id}/show`);
+  await page.getByText("1 of 3 done").waitFor();
+  await beside(page, "Tests");
+  await page.waitForTimeout(1000);
+}
 
 /** The project's tests run in this tab after each edit (statewalker/statewalker-root#1104): only
  * the files it reaches, a failure in the Tests view opens its line, and the page still reloads. */
@@ -357,14 +425,6 @@ async function onThePage(page: Page, preview: string) {
     "   a dashboard from its template, deployed, then changed: the deployment is as it was",
   );
 }
-
-/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
-const beside = async (page: Page, title: string) => {
-  const icon = page
-    .locator("[data-rail]")
-    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
-  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
-};
 
 /** The web app written, built, committed and previewed, with its `src/main.ts` open. */
 const inUse = async (page: Page) => {
@@ -836,6 +896,11 @@ else if (command === "browser" || command === "node") {
         await page.waitForTimeout(1000);
       },
     },
+    // a web app from its template: its page in the preview, its Worker's log beside it
+    {
+      name: "20-web-app",
+      act: (page) => webAppRuns(page),
+    },
     // the project's folder kept the same in another storage: the icon on both, and its box
     {
       name: "5-folder-sync",
@@ -902,12 +967,33 @@ else if (command === "browser" || command === "node") {
       },
     },
     { name: "16-deployed-phone", viewport: PHONE, act: deployedOnPhone },
+    // a fragment made here, installed in this workspace, with its tests
+    { name: "21-fragment", act: fragmentRuns },
+    // the web app's Worker and its deployment on a phone
+    { name: "22-worker-phone", viewport: PHONE, act: (page) => webAppRuns(page, true) },
+    {
+      name: "23-deployments-phone",
+      viewport: PHONE,
+      act: async (page) => {
+        await webAppRuns(page, true);
+        const run = commandOn(page);
+        await run("org.statewalker.deploy/deploy", { project: "resource://notes/guests" });
+        await run("org.statewalker.deploy/show");
+        await page.getByRole("button", { name: "Export…" }).waitFor();
+        await page.waitForTimeout(1000);
+      },
+    },
   ];
   await pageScreenshots(
     app,
     shots.filter(({ name }) => !process.argv[3] || name === process.argv[3]),
   );
-} else throw new Error(`Unknown command "${command}": browser, node, serve or screenshots`);
+} else if (command === "use-page") await usePage(process.argv[3]);
+else if (command === "from-sentence") await fromSentence(process.argv[3]);
+else
+  throw new Error(
+    `Unknown command "${command}": browser, node, serve, screenshots, use-page or from-sentence`,
+  );
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window
 type Json = any;

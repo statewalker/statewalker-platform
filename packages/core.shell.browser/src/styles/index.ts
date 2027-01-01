@@ -3,7 +3,13 @@
 // over them. No React, no document: the build reads the fonts' names here (devkit.app.node).
 // Every pair of text and ground is at least 4.5:1 (tests/styles/styles.test.ts).
 
-import type { Branding, BrandShape, BrandTokens, StyleName } from "@statewalker/core.sdk";
+import {
+  type Branding,
+  type BrandShape,
+  type BrandTokens,
+  STYLE_NAMES,
+  type StyleName,
+} from "@statewalker/core.sdk";
 
 /** A named style. */
 export interface Style {
@@ -431,3 +437,82 @@ export function lookOf(brand: Partial<Branding>): Look {
 /** The entries that have a value: one given as undefined does not hide the style's. */
 const given = <T extends object>(of: T): Partial<T> =>
   Object.fromEntries(Object.entries(of).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+/** The styles a person may choose in an application of this brand. */
+export const offeredStyles = (brand: Partial<Branding> | undefined): readonly StyleName[] => {
+  const styles = brand?.personal?.styles;
+  return styles === true ? STYLE_NAMES : (styles ?? []);
+};
+
+/** What a person chose for themselves, as the settings keep it: "" (or anything the application does
+ * not offer) is the application's own. */
+export interface OwnLook {
+  style?: unknown;
+  accent?: unknown;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** The tokens of a brand that show its accent. */
+const ACCENTED = /^(?:sidebar-)?(?:primary|ring)(?:-foreground)?$|^selected$|^message/;
+const plain = (tokens: BrandTokens = {}): BrandTokens =>
+  Object.fromEntries(Object.entries(named(tokens)).filter(([name]) => !ACCENTED.test(name)));
+
+/** The application's brand with what the person chose, where it lets them: a style takes the place of
+ * its colours, fonts and shapes, a colour that of its accent. Its name, logo and icon stay. */
+export function personalBrand(
+  brand: Partial<Branding>,
+  { style, accent }: OwnLook,
+): Partial<Branding> {
+  const chosen = offeredStyles(brand).find((name) => name === style);
+  const colour =
+    brand.personal?.accent && typeof accent === "string" && HEX.test(accent) ? accent : undefined;
+  const { accent: _accent, tokens, fonts: _fonts, shape: _shape, ...rest } = brand;
+  const base: Partial<Branding> = chosen ? { ...rest, style: chosen } : brand;
+  if (!colour) return base;
+  return {
+    ...base,
+    accent: colour,
+    ...(!chosen && tokens
+      ? { tokens: { light: plain(tokens.light), dark: plain(tokens.dark) } }
+      : {}),
+  };
+}
+
+/** How light an accent is drawn, and how strong at most (styles.css, `--sw-accent`): the text on it is
+ * white in the light theme, dark in the dark one, and it is itself a text on the documents. */
+export const ACCENT_LIMITS = {
+  light: { min: 0.3, max: 0.52, chroma: 0.19 },
+  dark: { min: 0.7, max: 0.82, chroma: 0.15 },
+} as const;
+
+/** Lightness and chroma of a `#rrggbb` colour, in OKLCH. */
+function lightnessOf(hex: string): { l: number; c: number } {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5]
+    .map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const medium = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const short = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return {
+    l: 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short,
+    c: Math.hypot(
+      1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short,
+      0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short,
+    ),
+  };
+}
+
+/** Whether an accent is drawn as another colour than the one given, so that text on it and in it can be
+ * read: `darker`, `lighter`, or paler (`softer`). */
+export function accentCorrection(
+  hex: string,
+  theme: "light" | "dark",
+): "darker" | "lighter" | "softer" | undefined {
+  if (!HEX.test(hex)) return undefined;
+  const { min, max, chroma } = ACCENT_LIMITS[theme];
+  const { l, c } = lightnessOf(hex);
+  // a difference nobody sees is none
+  if (l > max + 0.01) return "darker";
+  if (l < min - 0.01) return "lighter";
+  return c > chroma + 0.02 ? "softer" : undefined;
+}

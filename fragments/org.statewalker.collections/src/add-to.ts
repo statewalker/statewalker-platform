@@ -85,6 +85,7 @@ export const addTo = () => [
           {
             title: t("action.add", "Add to Collection…"),
             icon: "library",
+            group: "transfer",
             command: AddTo.id,
             args: { uris: [...uris] },
           },

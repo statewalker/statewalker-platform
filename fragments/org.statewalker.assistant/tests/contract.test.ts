@@ -22,7 +22,7 @@ test("the fragment is org.statewalker.assistant; its commands are under it, only
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(12); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941)
+  expect(commands.length).toBe(17); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941); undo-run and show-run-change (#1236); waiting-calls and decide-calls (#1242); show-waiting-file (#1243); read-skill (#1192)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands
@@ -73,7 +73,26 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   expect(fragment.version).toBe(pkg.version);
-  expect(Object.keys(fragment.server ?? {})).toEqual(["events", "append", "drop", "clear"]);
+  expect(Object.keys(fragment.server ?? {})).toEqual([
+    "lately",
+    "entries",
+    "content",
+    "put",
+    "undraft",
+    "decide",
+    "told",
+    "dropDraft",
+    "events",
+    "append",
+    "drop",
+    "clear",
+    "keep",
+    "calls",
+    "take",
+    "settle",
+    "forget",
+    "dropCalls",
+  ]);
 });
 
 test("its settings declare the policy's defaults, those the gate falls back to", () => {

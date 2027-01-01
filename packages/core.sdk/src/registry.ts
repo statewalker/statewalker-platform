@@ -187,13 +187,16 @@ export class Registry {
 
   /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order;
    * `source` (who contributed it) is whose texts translate its title, `access` what its command
-   * asks of who runs it. */
-  menus(menu?: string): (MenuItem & { source: string; access: CommandAccess })[] {
+   * asks of who runs it, `keywords` the command's: other words it is looked for by. */
+  menus(
+    menu?: string,
+  ): (MenuItem & { source: string; access: CommandAccess; keywords?: readonly string[] })[] {
     return this.#menus.flatMap((m) => {
       const command = this.#commands.get(m.command);
       if (!command || (menu && m.menu !== menu)) return [];
       const { kind: _, ...item } = m as MenuItem & { source: string; kind?: string };
-      return [{ ...item, access: command.access }];
+      const { access, keywords } = command;
+      return [{ ...item, access, ...(keywords?.length ? { keywords } : {}) }];
     });
   }
 

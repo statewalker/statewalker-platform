@@ -10,9 +10,11 @@ import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { ReadSkill, Send } from "@statewalker/fragment.assistant/api";
 import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
+import { RunScript, ID as SCRIPTS, SetGrant } from "@statewalker/fragment.scripts/api";
 import {
   AddPage,
   BuildSite,
+  CheckSite,
   ListSites,
   NewSite,
   ReadSite,
@@ -157,10 +159,12 @@ test.each(HOSTS)(
         })),
       };
       const { job } = await run(WriteSite, { uri: SITE });
-      const ended = await until(async () => {
-        const j = await run(GetJob, { job });
-        return j.ended !== undefined && j;
-      }, "the site written");
+      const endOf = (id: string, what: string) =>
+        until(async () => {
+          const j = await run(GetJob, { job: id });
+          return j.ended !== undefined && j;
+        }, what);
+      const ended = await endOf(job, "the site written");
       expect(ended.error).toBeUndefined();
       const page = await read("About/budget.md");
       expect(page).toContain("The budget agreed is 1200 euros. [1](../docs/contract.md");
@@ -180,6 +184,40 @@ test.each(HOSTS)(
         async () => (await read("About/build/what-was-agreed.html")).includes("were agreed"),
         "the answer built",
       );
+      // a script, which a schedule runs as well, has its health checked once it is granted: what it
+      // proposes waits for a person
+      rules.places = { "docs/garden.md": { title: "Garden", description: "What is planted" } };
+      await run(WriteFile, { uri: `${WORKS}/docs/garden.md`, text: "Ten apple trees.\n" });
+      const keep = `${WORKS}/keep`;
+      await run(WriteFile, {
+        uri: `${keep}/.project/manifest.json`,
+        text: JSON.stringify({ name: "keep", natures: [SCRIPTS] }),
+      });
+      await run(WriteFile, {
+        uri: `${keep}/check.ts`,
+        text: `export default (_: unknown, { call }) => call("${CheckSite.id}", { uri: "${SITE}" });\n`,
+      });
+      await run(SetGrant, { project: keep, commands: [CheckSite.id] });
+      // CellB on Node runs no scripts, unless its operator lets it
+      const checking =
+        host === "cellb"
+          ? await run(CheckSite, { uri: SITE })
+          : JSON.parse((await run(RunScript, { project: keep, file: "check.ts" })).answer);
+      await until(
+        async () => (await run(GetJob, { job: checking.job })).ended !== undefined,
+        "its health checked",
+      );
+      const { proposals } = await run(SiteStatus, { uri: SITE });
+      // what the check did is told when it proposes nothing
+      const checked = JSON.stringify(await run(GetJob, { job: checking.job }));
+      expect(
+        proposals.map((p: Json) => p.text),
+        checked,
+      ).toEqual(["Add a page “Garden”: What is planted"]);
+      expect(await read("About/contents.md")).not.toContain("Garden");
+      expect(await read("About/_log.md")).toContain(
+        `${host === "cellb" ? "alice" : "the site itself"}: Its health was checked.`,
+      );
       if (h.page) await seen(h.page.page, run);
 
       // deployed, it stays as it is when a file changes, which the agent is told of
@@ -190,8 +228,13 @@ test.each(HOSTS)(
         uri: `${WORKS}/docs/contract.md`,
         text: "# Contract\n\nThe budget agreed is 1500 euros.\n",
       });
-      expect(await agent(WriteSite, { uri: SITE })).toContain("RESULT");
-      await until(async () => (await read("About/budget.md")).includes("1500"), "written again");
+      // a refusal (the site is being written) is a RESULT too: the job it started, and how it ended
+      const again = await agent(WriteSite, { uri: SITE });
+      const jobAgain = /RESULT: \{"job":"([^"]+)"/.exec(again)?.[1];
+      expect(jobAgain, again).toBeTruthy();
+      expect((await endOf(jobAgain as string, "the site written again")).error).toBeUndefined();
+      const told = JSON.stringify(await run(SiteStatus, { uri: SITE }));
+      expect(await read("About/budget.md"), told).toContain("1500");
       await until(
         async () => (await read("About/build/budget.html")).includes("1500"),
         "built again",

@@ -19,6 +19,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { type BlobInfo, ReadBlob, type Rows, type Table } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
+import { useFollowing } from "./following.js";
 import { ROW, TEXT, TITLE } from "./styles.js";
 
 interface Model {
@@ -30,6 +31,9 @@ interface Model {
   answer?: Rows | null;
   error?: string | null;
   stale?: number | null;
+  /** The project the member works in, and the one they did when this was read. */
+  current?: string | null;
+  seen?: string | null;
 }
 
 /** The page's context, once the page shows its runtime. */
@@ -127,6 +131,7 @@ export function DataPanel({ client, surfaceId }: ComponentProps) {
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "show", {});
   }, [m.stale, client, surfaceId]);
+  useFollowing(client, surfaceId, m);
 
   const open = (table: string) => {
     const text = `select * from "${table.replaceAll('"', '""')}" limit 100`;
@@ -253,6 +258,7 @@ export function DataPanel({ client, surfaceId }: ComponentProps) {
             </div>
           ) : others.length ? (
             <div className="flex flex-wrap items-center gap-1 px-2 py-2">
+              <span aria-hidden="true">{say("data.from")}</span>
               <NativeSelect
                 size="sm"
                 aria-label={say("data.from")}

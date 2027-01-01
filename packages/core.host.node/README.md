@@ -7,6 +7,7 @@ Runs an application inside one Node process: for its tests, for a development se
 | Entry | What you use it for |
 | --- | --- |
 | `./testing` | `testApplication(fragments, options?)`: a small application of the fragments you name, running and ready to call. `fragmentPackage(dir)`: a fragment package's two halves, paired as they are published. `upgradeKeeps(fragments, options)`: fails when an upgrade loses the fragment's data |
+| `./testing-worker` | The same as `./testing` in a Worker without Node, a browser tab's included: its SQLite is WebAssembly (`useSqlite(module)`), in memory, and a bundler gives the package's modules (`packageOf`). [`org.statewalker.build-tests`](../../fragments/org.statewalker.build-tests/README.md) runs a project's tests with it |
 | `.` | `localHost(catalog, options?)`: the host itself, for an application's own tests and servers |
 | `./backends` | Importing it lets projects live in a directory of this machine: `{ backend: "node", root: "/absolute/path" }`. Files changed by other programs are noticed |
 

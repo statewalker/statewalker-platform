@@ -5,14 +5,15 @@
 import { type Ctx, command, provide, type Resource, Views, viewType } from "@statewalker/core.sdk";
 import { Editor } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
+import { DataMade } from "@statewalker/fragment.scripts/api";
 import { FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, MakeDatabase, OpenSql, SQL_PANEL, SQL_TYPE } from "./api.js";
 import { SqlEditor } from "./editor.js";
-import { DATABASE, isDatabase, isQuery, kindOf, nameIn } from "./engine/kinds.js";
-import { fileAt, whose } from "./files.js";
+import { DATABASE, isDatabase, isQuery, isTable, madeName, nameIn } from "./engine/kinds.js";
+import { fileThere, whose } from "./files.js";
 import { Refused, refusing } from "./refused.js";
-import { mayRead, type Sources, sourcesOf } from "./sources.js";
+import { mayRead, type Sources, sourceOf, sourcesOf } from "./sources.js";
 import { labelsOf, TEXTS, type TextKey } from "./texts.js";
 
 export const refOf = (uri: string, user: string): ViewRef => ({
@@ -28,7 +29,7 @@ export const openSql = command(OpenSql, (ctx, { file }) =>
   refusing(OpenSql, async () => {
     const may = mayRead(ctx);
     const { sources, database, query } = await sourcesOf(ctx, [file], may);
-    if (!database && !query) for (const source of sources) await fileAt(ctx, source, may);
+    if (!database && !query) for (const source of sources) await fileThere(ctx, source, may);
     return { surfaceId: await showSql(ctx, file) };
   }),
 );
@@ -36,6 +37,8 @@ export const openSql = command(OpenSql, (ctx, { file }) =>
 export const sqlView = viewType({
   type: SQL_TYPE,
   icon: "database",
+  // a script's data is another one: the page asks for it again
+  on: [DataMade],
   data: ["title", "uri", "sources", "database", "query", "rev", "problem", "labels"],
   async load({ data, params }, ctx) {
     const uri = String(params.uri);
@@ -85,28 +88,31 @@ export const fileActions = provide(FileActions, {
       const [uri, ...others] = uris;
       if (!uri) return [];
       const names = uris.map(nameIn);
-      const isData = (name: string) => {
-        const kind = kindOf(name);
-        return !!kind && kind !== "xls";
+      const isData = async (at: string) => {
+        const name = nameIn(at);
+        if (isTable(name)) return true;
+        return !!madeName(name) && !!(await sourceOf({ workspace }, { uri: at, name })).made;
       };
       const t = await workspace.require(L10n).translator(ID);
       if (others.length)
-        return names.every(isData)
+        return (await Promise.all(uris.map(isData))).every(Boolean)
           ? [
               {
                 title: t("action.make", "New SQL Database from These Files"),
                 icon: "database",
+                group: "new" as const,
                 command: MakeDatabase.id,
                 args: { files: [...uris], open: true },
               },
             ]
           : [];
       const name = names[0] as string;
-      if (!isData(name) && !isDatabase(name) && !isQuery(name)) return [];
+      if (!isDatabase(name) && !isQuery(name) && !(await isData(uri))) return [];
       return [
         {
           title: t("action.query", "Query with SQL"),
           icon: "database",
+          group: "open" as const,
           command: OpenSql.id,
           args: { file: uri },
         },

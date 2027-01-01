@@ -35,7 +35,7 @@ made.
 
 **Menu items and keys**
 
-- View: Fragments (`show`)
+- the settings dialog: Fragments (`show`)
 
 **Adapters and resource views**
 
@@ -125,7 +125,7 @@ await app.run(InstallFragments, {
 ```
 
 An application includes it by listing `system.fragments` in `Application.fragments`, with
-`system.files` and `system.workbench`. Its view opens from the View menu. The repositories the
+`system.files` and `system.workbench`. Its view opens from the settings. The repositories the
 application comes with are the default of its setting:
 
 ```ts

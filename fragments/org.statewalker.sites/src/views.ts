@@ -61,7 +61,7 @@ const detailOf = (say: Say, site: SiteLine) =>
 
 /** The one button of a site's row: the member's next step. */
 function buttonOf(say: Say, site: SiteLine): { label: string; go: string; at: string }[] {
-  if (["writing", "measuring"].includes(site.state))
+  if (["writing", "measuring", "checking"].includes(site.state))
     return site.job ? [{ label: say("view.stop"), go: "stop", at: site.job }] : [];
   if (site.writable && (site.failed || site.waiting))
     return [{ label: say(site.failed ? "view.again" : "view.write"), go: "write", at: site.uri }];
@@ -71,7 +71,7 @@ function buttonOf(say: Say, site: SiteLine): { label: string; go: string; at: st
 export const sitesType = viewType({
   type: SITES_TYPE,
   title: "Sites",
-  icon: "library",
+  icon: "globe",
   place: { zone: "side" },
   on: [SitesChanged],
   data: ["labels", "make", "sites", "none", "status"],

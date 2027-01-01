@@ -21,8 +21,8 @@ import {
 import { AgentPlugin, RunTurn, StopTurn } from "@statewalker/fragment.assistant/api";
 import { BELOW_FILE } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { HelpSource } from "@statewalker/system.workbench/api";
-import { Chats, ID, PageChat } from "./api.js";
+import { Findable, HelpSource } from "@statewalker/system.workbench/api";
+import { Chats, FindSessions, ID, ListSessions, OpenSession, PageChat } from "./api.js";
 import { commands, pageOf, threadOf } from "./commands.js";
 import { chatHelp } from "./help.js";
 import { toldOf } from "./rests.js";
@@ -78,7 +78,10 @@ export default defineFragment({
   title: "Chat",
   settings: { [UNDER_PAGES]: false },
   requires: [L10n, Views, RunTurn, StopTurn],
-  client: { source: "../client/client.tsx", components: ["ChatSession", "ChatSessions"] },
+  client: {
+    source: "../client/client.tsx",
+    components: ["ChatSession", "ChatSessions", "ChatReviews"],
+  },
   contributes: [
     // each member's sessions, as the caller
     adapter(
@@ -90,10 +93,13 @@ export default defineFragment({
         "find",
         "rename",
         "rest",
+        "mode",
         "remove",
+        "restore",
         "events",
         "append",
         "adopt",
+        "turned",
       ),
     ),
     // how the agent shows a view among its words: in this fragment's sessions, which draw them
@@ -144,6 +150,28 @@ export default defineFragment({
     }),
     ...views(),
     ...commands(),
+    // found by the search and by Ctrl+P
+    provide(Findable, {
+      level: "workspace",
+      create: () => ({
+        id: `${ID}/chats`,
+        find: async ({ run, texts }, query, limit) => {
+          const { found } = await run(FindSessions, { query });
+          if (!found.length) return [];
+          const { sessions } = await run(ListSessions, {});
+          const titles = new Map(sessions.map((s) => [s.id, s.title]));
+          const t = await texts(ID);
+          return found.slice(0, limit).map(({ id, passage }) => ({
+            title: titles.get(id) || t("session.untitled", "New chat"),
+            kind: t("found.kind", "Chat"),
+            icon: "messages-square",
+            ...(passage && { detail: passage }),
+            command: OpenSession.id,
+            args: { id },
+          }));
+        },
+      }),
+    }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => chatHelp }) }),
   ],
 });

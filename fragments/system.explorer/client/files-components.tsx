@@ -25,6 +25,7 @@ import {
   type MenuItem,
   menuEntries,
   openOpposite,
+  pickOn,
   runCommand,
   runOn,
   showOpposite,
@@ -57,6 +58,7 @@ import {
   CopyTo,
   MountStorage,
   MoveTo,
+  OpenResource,
   Reconnect,
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -227,6 +229,8 @@ export function FilesTree(p: ComponentProps) {
   const [touch] = useState(longPress);
   const t = useT();
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
+  /** `act` for what moves the cursor or the selection: the next key's command is about it. */
+  const pick = (name: string, context: Json = {}) => void pickOn(client, surfaceId, name, context);
 
   // What the scroll container shows of the list, on scroll and resize.
   useEffect(() => {
@@ -295,17 +299,20 @@ export function FilesTree(p: ComponentProps) {
     // Left and Right swap under right-to-left (statewalker-root#914)
     const k = inlineKey(e.key, e.currentTarget);
     if (k === "ArrowDown" || k === "ArrowUp")
-      act("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
+      pick("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
     else if (k === "PageDown" || k === "PageUp")
-      act("move", { by: k === "PageDown" ? page : -page, extend: e.shiftKey });
+      pick("move", { by: k === "PageDown" ? page : -page, extend: e.shiftKey });
     else if (k === "Home" || k === "End")
-      act("move", { by: k === "Home" ? "first" : "last", extend: e.shiftKey });
-    else if (k === "ArrowRight") act("right");
-    else if (k === "ArrowLeft" || (k === "Backspace" && list)) act("left");
-    else if (k === " ") act("toggle");
-    else if (k === "Enter" && cursor) act("click", { uri: cursor.uri, kind: cursor.kind });
-    else if (k.toLowerCase() === "a" && mod) act("select");
-    else if (k === "Escape") act("select", { uris: [] });
+      pick("move", { by: k === "Home" ? "first" : "last", extend: e.shiftKey });
+    else if (k === "ArrowRight") pick("right");
+    else if (k === "ArrowLeft" || (k === "Backspace" && list)) pick("left");
+    else if (k === " ") pick("toggle");
+    // the file it opens takes the keys, as one opened from a menu does
+    else if (k === "Enter" && cursor?.kind === "file")
+      act("run", { command: OpenResource.id, uri: cursor.uri, args: { reveal: false } });
+    else if (k === "Enter" && cursor) pick("click", { uri: cursor.uri, kind: cursor.kind });
+    else if (k.toLowerCase() === "a" && mod) pick("select");
+    else if (k === "Escape") pick("select", { uris: [] });
     else if (k === "F2" && cursor && !cursor.root && cursor.kind !== "up") setEditing(cursor.uri);
     else return;
     e.preventDefault();
@@ -751,17 +758,17 @@ function TreeItem({
       onClick={(e) => {
         if (touch.consumeClick()) return; // the release of a long press: its menu is open
         if (kind !== "up" && (e.ctrlKey || e.metaKey))
-          runOn(p.client, p.surfaceId, "toggle", { uri });
+          pickOn(p.client, p.surfaceId, "toggle", { uri });
         else if (kind !== "up" && e.shiftKey)
-          runOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
-        else runOn(p.client, p.surfaceId, "click", { uri, kind });
+          pickOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
+        else pickOn(p.client, p.surfaceId, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}
       // A finger held on the row: it is selected, then its menu opens there (#635).
       {...(kind === "up"
         ? {}
         : touch.row((at) => {
-            runOn(p.client, p.surfaceId, "select", { uris: [uri] });
+            pickOn(p.client, p.surfaceId, "select", { uris: [uri] });
             onMenu({ ...at, preventDefault: () => {} }, uri, kind);
           }))}
       {...(row.root || kind === "up" ? {} : dragProps(drag))}
@@ -1079,7 +1086,7 @@ function useSelection(
   const select = (uris: string[], action = { name: "select", context: { uris } as Json }) => {
     const mine = { uris };
     setAsked(mine);
-    client.run(surfaceId, action).then(
+    pickOn(client, surfaceId, action.name, action.context).then(
       () => setAsked((now) => (now === mine ? { uris, taken: true } : now)),
       () => setAsked((now) => (now === mine ? undefined : now)),
     );

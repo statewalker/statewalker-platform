@@ -12,7 +12,16 @@ import {
 } from "@statewalker/core.sdk";
 import { ListDocuments } from "@statewalker/fragment.collections/api";
 import { Model } from "@statewalker/system.agents/api";
-import { DocumentEditor, NewDocument, ReadFile, StatFile } from "@statewalker/system.files/api";
+import { noModel } from "@statewalker/system.agents/no-model";
+import {
+  Delete,
+  DocumentEditor,
+  NewDocument,
+  ReadFile,
+  StatFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ForgetReport,
   ID,
@@ -22,8 +31,10 @@ import {
   MakeReport,
   REPORTS_TYPE,
   RemakeReport,
+  RemoveReport,
   type Report,
   ReportJobs,
+  RestoreReport,
   RetryReport,
   reportsView,
   SaveReportAs,
@@ -31,6 +42,7 @@ import {
 } from "./api.js";
 import { documentsFor, documentsOf, freeFor, nothingSeen, rightsOf, tableOf } from "./make.js";
 import { textFor } from "./office.js";
+import { madeOf } from "./page.js";
 import { allRecipes, allReports, findRecipe, pageFor, reportAt, titleOf } from "./reports.js";
 import { sayIn } from "./texts.js";
 
@@ -75,7 +87,7 @@ async function start(
   if (!recipe) return fail(token, "no-recipe", { recipe: asked.recipe });
   const { registry } = ctx.workspace;
   if (!registry.has(Model.id) || !(await ctx.workspace.requireFor(Model, undefined).ready()))
-    return fail(token, "no-model", {});
+    return fail(token, "no-model", await noModel(ctx));
   const params = { ...asked, uri: asked.uri ?? pageFor(ctx, asked) };
   const table = recipe.shape === "table" ? true : undefined;
   params.uri = await freeFor(ctx, params, table);
@@ -149,6 +161,28 @@ export const commands = () => [
     if (!failed) return fail(ForgetReport, "not-failed", {});
     await ctx.get(ReportJobs).forget([job]);
     return { job };
+  }),
+
+  command(RemoveReport, async (ctx, { report }) => {
+    const made = await reportAt(ctx, report);
+    if (!made) return fail(RemoveReport, "not-a-report", { report });
+    const { text = "" } = await ctx.runtime.run(ReadFile, { uri: report });
+    await ctx.runtime.run(Delete, { uri: report, confirm: false });
+    await offerUndo(
+      ctx,
+      await ctx.t("removed", "Report deleted: {title}", { title: made.title }),
+      RestoreReport,
+      { report, text },
+    );
+    return { report };
+  }),
+  command(RestoreReport, async (ctx, { report, text }) => {
+    if (!report.endsWith(".md") || !madeOf(text))
+      return fail(RestoreReport, "not-a-report", { report });
+    if ((await ctx.runtime.run(StatFile, { uri: report })).exists)
+      return fail(RestoreReport, "exists", { report });
+    await ctx.runtime.run(WriteFile, { uri: report, text });
+    return { report };
   }),
 
   command(ListReports, async (ctx, { collection }) => {

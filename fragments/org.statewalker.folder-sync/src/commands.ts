@@ -271,7 +271,7 @@ export const commands = () => [
     async (ctx) => {
       return { surfaceId: await opened(ctx) };
     },
-    { menu: { menu: "view", group: "files", order: 3, icon: "refresh-cw" } },
+    { menu: { menu: "view", group: "files", order: 3, icon: "folder-sync" } },
   ),
 ];
 

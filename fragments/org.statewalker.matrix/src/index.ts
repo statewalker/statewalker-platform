@@ -56,7 +56,7 @@ export default defineFragment({
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: MATRIX_VIEW, type: MATRIX_TYPE }),
       }),
-      { menu: { menu: "view", group: "sharing", order: 4, icon: "messages-square" } },
+      { menu: { menu: "view", group: "sharing", order: 4, icon: "message-circle" } },
     ),
 
     // the Matrix view: the client's address and the homeserver's, read from the settings at each
@@ -65,7 +65,7 @@ export default defineFragment({
     viewType({
       type: MATRIX_TYPE,
       title: "Matrix",
-      icon: "messages-square",
+      icon: "message-circle",
       data: ["labels", "client", "homeserver", "frame", "command", "checks"],
       async load(object, ctx) {
         object.data.labels = await labels(ctx);
@@ -87,7 +87,7 @@ export default defineFragment({
     }),
 
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => matrixHelp }) }),
-    settingsGroup({ id: `${ID}/matrix`, title: "Matrix", icon: "messages-square", order: 60 }),
+    settingsGroup({ id: `${ID}/matrix`, title: "Matrix", icon: "message-circle", order: 60 }),
     setting({
       key: CLIENT_SETTING,
       group: `${ID}/matrix`,

@@ -11,6 +11,7 @@ import { choices, type DeviceMode, edgeOf, placeOf } from "./layouts.js";
 import { CENTRE } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
 import { type ChosenZone, chosenPlace, type MetPlace, meetPlace } from "./view-place.js";
+import { writtenIn } from "./writing.js";
 
 /** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
  * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
@@ -214,14 +215,19 @@ export function sizeTo(
 }
 
 /** Whether a view opens behind those of the group it joins: the application's layout made it a tab
- * of one that opens with it (`fresh`), which stays in front. */
+ * of one that opens with it (`fresh`), which stays in front, or the person writes in this group. */
 export function opensBehind(
   api: DockviewApi,
   surfaceId: string,
-  { position }: Pick<Spot, "position">,
+  { position, floating }: Pick<Spot, "position" | "floating">,
   fresh: readonly string[],
 ): boolean {
-  if (!position || !("referencePanel" in position) || position.direction !== "within") return false;
+  if (floating) return false;
+  const writes = api.getPanel(writtenIn() ?? "")?.group;
+  // a panel without a position joins the group in front
+  if (!position) return !!writes && writes === api.activeGroup;
+  if (!("referencePanel" in position) || position.direction !== "within") return false;
+  if (writes && writes === api.getPanel(position.referencePanel)?.group) return true;
   const wished = pageSurfaces.layoutPlaces(surfaceId)?.some((p) => "beside" in p);
   return (
     !!wished && !!api.getPanel(position.referencePanel) && fresh.includes(position.referencePanel)
@@ -352,4 +358,27 @@ export function moveEntries(
       : [{ text: ["tab.float", "Float"] as [string, string], zone: "floating" as const }]),
     { text: ["tab.reset", "Reset location"], zone: undefined },
   ];
+}
+
+/** Where a view of the centre opens in the assistant's page: a chat (one `listed` by another view) in
+ * the middle, over the chat that is there; everything else beside it, over what is there. Undefined
+ * where nothing of the centre is open yet. `recent`: the panels, the last in front first. */
+export function assistantSpot(
+  api: DockviewApi,
+  surfaceId: string,
+  recent: readonly string[],
+  dir: TextDirection,
+): NonNullable<Spot["position"]> | undefined {
+  const isListed = (id: string) => !!pageSurfaces.info(id)?.listed;
+  const listed = isListed(surfaceId);
+  const at = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
+  const centre = api.panels
+    .filter((p) => p.id !== CENTRE && zoneOf(p) === "main" && p.group.api.location.type === "grid")
+    .sort((a, b) => at(a.id) - at(b.id));
+  const alike = centre.find((p) => isListed(viewIn(p)) === listed);
+  if (alike) return { referencePanel: alike.id, direction: "within" };
+  const [other] = centre;
+  if (!other) return undefined;
+  // the chat first, as one reads
+  return { referencePanel: other.id, direction: listed === (dir === "ltr") ? "left" : "right" };
 }

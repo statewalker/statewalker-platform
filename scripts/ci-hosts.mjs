@@ -268,6 +268,23 @@ export const HOST_RUNS = [
     package: "@statewalker/kitchen-sink.app",
     script: "scripts/run.ts users",
   },
+  // two accounts at once, each in the notes, the code studio and the kitchen sink, side by side on one
+  // server: nothing of one application reaches another, of the same account or not, but what is the
+  // account's (its model, its folders on the server's disk)
+  {
+    app: "two accounts",
+    host: "cellb",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts accounts",
+  },
+  {
+    app: "two accounts",
+    host: "workerd",
+    dir: "apps/kitchen-sink",
+    package: "@statewalker/kitchen-sink.app",
+    script: "scripts/run.ts accounts",
+  },
   // scanned PDF pages and pictures found by their text, on the hosts that load Workers
   {
     app: "scans",
@@ -381,6 +398,40 @@ export const HOST_RUNS = [
     host: "browser",
     dir: "fragments/org.statewalker.sql-tables",
     package: "@statewalker/fragment.sql-tables",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  // a project's Worker and its Durable Objects behind the preview (statewalker-platform#381), on the
+  // hosts that load Workers; a tab's are in the code studio's scenario
+  {
+    app: "workers",
+    host: "workerd",
+    dir: "fragments/org.statewalker.workers",
+    package: "@statewalker/fragment.workers",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "workers",
+    host: "cellb",
+    dir: "fragments/org.statewalker.workers",
+    package: "@statewalker/fragment.workers",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "workers",
+    host: "bun",
+    dir: "fragments/org.statewalker.workers",
+    package: "@statewalker/fragment.workers",
+    self: true,
+    script: "tests/hosts/run.ts",
+  },
+  {
+    app: "workers",
+    host: "cloudflare",
+    dir: "fragments/org.statewalker.workers",
+    package: "@statewalker/fragment.workers",
     self: true,
     script: "tests/hosts/run.ts",
   },

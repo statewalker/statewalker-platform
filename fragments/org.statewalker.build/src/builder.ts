@@ -6,6 +6,7 @@
 // which the browser host test uses.
 
 import { defineServer } from "@statewalker/core.sdk";
+import { chosen, WITHOUT_COLLECTIONS } from "@statewalker/core.sdk/access";
 import {
   type BuildEngine,
   type BuilderDef,
@@ -218,11 +219,12 @@ export function hashOf(bytes: Uint8Array | string): string {
 // ---- one engine per (builder, project) ----------------------------------------------------------
 
 /** Which project paths are no sources: dot folders and files, node_modules, the output folder,
- * and what the project's `.projectignore` ignores. */
+ * collections of documents (lists for their chats, hidden from the chats' agents), and what the project's `.projectignore` ignores. */
 export async function ignoreOf(files: FilesApi, outputPath: string) {
   const own = makeProjectIgnore(await readText(files, ".projectignore"));
   const out = outputPath.replace(/^\/+|\/+$/g, "");
   return (path: string) =>
+    !chosen(["**", WITHOUT_COLLECTIONS], path) ||
     path.split("/").some((s) => s.startsWith(".") || s === "node_modules") ||
     (!!out && (path === out || path.startsWith(`${out}/`))) ||
     own(path);

@@ -14,6 +14,10 @@ import type { MountDeclaration, MountPatch } from "./workspace.js";
  * declaration's). */
 export type SettingScope = "user" | "workspace" | "mount" | "project";
 
+/** How the key of a workspace setting starts, after its fragment's id, that holds something of each
+ * member (`<fragment id>/members.<name>`): the runtime's export, which names nobody, leaves it out. */
+export const OF_MEMBERS = "members.";
+
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
  * server-side only. Without it, such a write is refused. */
 export interface CallerOptions {
@@ -114,6 +118,9 @@ export interface CallPlace {
   /** The calls this one is embedded in: the runtime's own record, which stops a view from being
    * shown inside itself. Fragments pass it on, never make one. */
   within?: unknown;
+  /** The command that opens the view: a page shows it in the application's place that names it
+   * (`Application.places`). */
+  by?: string;
 }
 
 /** The place of a call the hub admitted (`ViewsApi.admit`). */
@@ -133,6 +140,8 @@ export interface ViewsApi {
    * a copy of its own, whose id is the one returned; what the call then does by the `ref`'s id is
    * done to that copy. What outlives the call (a subscription) uses `workspace.require(Views)`. */
   open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  /** A command answered that it shows the view `id`, whoever opened it (`CallPlace.by`). */
+  shown?(id: string, command: string): void;
   /** Checks a call that asks for a target before it runs: where it shows its result, or undefined
    * when it is not to run (it would show a view inside itself, or too many), a link standing in
    * its place. `at` is the place of the call that runs it. The runtime's `run` calls it. Absent
@@ -174,9 +183,8 @@ export interface ViewsApi {
     options?: { copies?: boolean },
   ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
-   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
-   * may act on it, their own that do not only read and the runtime's in-process ones
-   * (statewalker-platform#328). */
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`):
+   * their own, a reader's too, and the runtime's in-process ones (statewalker-platform#328). */
   connections(user?: string): number;
   /** The members the hub serves now (its live connections served as a user, those that only
    * read included), each with whether they may see a URI under every token their connections

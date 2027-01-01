@@ -1,0 +1,109 @@
+// A person's passkey in a real browser (statewalker/statewalker-platform#1074): added in the
+// settings, it lets a new browser in as the same person; a browser that is the only way into the
+// name says so once; and once the passkey is removed, it opens nothing. Chromium's virtual
+// authenticator answers in place of the person's phone.
+
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { localHost } from "@statewalker/core.host.node";
+import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
+import { issueInvite } from "@statewalker/core.sdk/access/tokens";
+import { servePage } from "@statewalker/devkit.app.node/hosts";
+import { catalog } from "../catalog.ts";
+import { app } from "./build.ts";
+
+type Browser = Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>;
+
+export async function passkeyCheck(browser: Browser) {
+  console.log("\nA passkey signs a person in on a new browser (platform#1074)");
+  const h = localHost(catalog, {
+    data: mkdtempSync(`${tmpdir()}/notes-passkeys-`),
+    env: { AUTH_DEV: "0" },
+  });
+  const server = await servePage(app, 0, h.fetch, async (name, kind, token) => {
+    const port = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port, close: () => port.close() };
+  });
+  const contexts: { close(): Promise<void> }[] = [];
+  /** A browser of its own, with an authenticator; what the page answers it with is `page`. */
+  const person = async () => {
+    const context = await browser.newContext({ deviceScaleFactor: 2 });
+    contexts.push(context);
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    return { page, cdp, authenticatorId };
+  };
+  type Page = Awaited<ReturnType<typeof person>>["page"];
+  const shot = async (page: Page, name: string) => {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  };
+  try {
+    // a passkey belongs to a name: localhost, not 127.0.0.1
+    const origin = `http://localhost:${(server.address() as AddressInfo).port}/`;
+    const laptop = await person();
+    const invite = issueInvite(h.env.AUTH_SECRET_KEY as string, "ann");
+    await laptop.page.goto(inviteLink(origin, "ann", invite));
+    await laptop.page.getByRole("button", { name: "Continue" }).click();
+    const told = laptop.page.getByText(/Only this browser opens your name here\. Add/);
+    await told.waitFor();
+    await shot(laptop.page, "only-key");
+    await laptop.page.getByRole("button", { name: "Add One…" }).click();
+    await laptop.page.getByText(/Link a second device or add a passkey/).waitFor();
+    await laptop.page.getByRole("button", { name: "Add a Passkey…" }).click();
+    await laptop.page.getByText(/^Added in /).waitFor();
+    assert.equal(await laptop.page.getByText(/Link a second device or add/).count(), 0);
+    await shot(laptop.page, "you");
+    console.log("   told that this browser is the only way in, then a passkey added");
+
+    // the phone holds the passkey: the new browser asks it
+    const { credentials } = await laptop.cdp.send("WebAuthn.getCredentials", {
+      authenticatorId: laptop.authenticatorId,
+    });
+    assert.equal(credentials.length, 1);
+    const withPasskey = async () => {
+      const fresh = await person();
+      for (const credential of credentials)
+        await fresh.cdp.send("WebAuthn.addCredential", {
+          authenticatorId: fresh.authenticatorId,
+          credential,
+        });
+      await fresh.page.goto(origin);
+      const button = fresh.page.getByRole("button", { name: "Sign In with a Passkey" });
+      await button.waitFor();
+      return { ...fresh, button };
+    };
+    const fresh = await withPasskey();
+    await shot(fresh.page, "sign-in");
+    await fresh.button.click();
+    await fresh.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    await fresh.page.reload(); // its own key signs it in now
+    await fresh.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    assert.equal(await fresh.page.getByText(/Only this browser opens/).count(), 0);
+    console.log("   a new browser signed in with it, and by its own key from then on");
+
+    await laptop.page.getByRole("button", { name: /^Remove the passkey/ }).click();
+    await laptop.page.getByRole("button", { name: "Remove the Passkey", exact: true }).click();
+    await laptop.page.getByText(/^Added in /).waitFor({ state: "detached" });
+    const late = await withPasskey();
+    await late.button.click();
+    await late.page.getByText("This passkey does not open that name here").waitFor();
+    console.log("   once removed, it opens nothing");
+  } finally {
+    for (const context of contexts) await context.close();
+    server.close();
+    h.close();
+  }
+}

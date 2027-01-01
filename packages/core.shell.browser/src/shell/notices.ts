@@ -83,11 +83,13 @@ export class Notices {
     return this.list;
   };
 
-  /** What `source` (a view object) holds now: new ones are kept, and the buttons are theirs. */
+  /** What `source` (a view object) holds now: new ones are kept, and the buttons are theirs. Those
+   * of `withdrawn` (their keys) are over, and go from the list. */
   update(
     source: string,
     notes: readonly Note[],
     act: (note: Note, action: { command: string; args: object }) => void,
+    withdrawn: readonly string[] = [],
   ): void {
     this.live.set(
       source,
@@ -101,7 +103,8 @@ export class Notices {
         ]),
       ),
     );
-    const list = this.merged();
+    const all = this.merged();
+    const list = all.filter((n) => !withdrawn.includes(n.key));
     const known = new Set(list.map((n) => n.key));
     const added = notes
       .filter((note) => !known.has(noticeKey(note)) && !(note.at && note.at <= this.clearedAt))
@@ -112,7 +115,7 @@ export class Notices {
         at: note.at ?? this.now(),
       }));
     // the buttons may have changed too: a new list, so that it is drawn again
-    this.set([...added, ...list], added.length > 0);
+    this.set([...added, ...list], added.length > 0 || list.length < all.length);
   }
 
   actions(key: string): NoticeAction[] {

@@ -63,6 +63,7 @@ import {
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   dialogsView,
+  PageTabs,
   SetLanguage,
   SetSetting,
   ShowSettings,
@@ -370,7 +371,8 @@ export async function scenario({
     ],
   );
   const day = await rt(A, "run", DailyNote.id, { date: "2026-12-25" });
-  assert.deepEqual(day, { uri: "resource://notes/Daily/2026-12-25.md", created: true });
+  const christmas = "resource://notes/Daily/2026-12-25.md";
+  assert.deepEqual(day, { uri: christmas, created: true, surfaceId: `editor:${christmas}` });
 
   step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
   const snapshot = await rt(A, "attach");
@@ -629,6 +631,7 @@ export async function scenario({
       "notes",
       "search",
       "you",
+      "place",
       "browser-data",
     ],
   );
@@ -763,16 +766,18 @@ export async function scenario({
     panel: tab.model(PANEL).status,
     explorer: tab.model(EXP).labels.title,
   });
-  // The theme is a user setting too; the page applies it from the workbench object.
+  // The theme is a user setting too; the page applies it from its member's own view.
+  await run(PageTabs, { page: "scenario", open: [] });
+  const look = () => tab.model(dialogsView("alice"))?.look;
   assert.deepEqual(await run(ToggleTheme, {}), { theme: "dark" });
-  await tab.until(() => tab.model(WB).theme === "dark");
+  await tab.until(() => look()?.theme === "dark");
   assert.equal((await rt(R, "setting", `workspace://${R}`, THEME_SETTING)).value, "dark");
   show("alice's preferences in her profile", await api("profile", "alice", "settings"));
   // Reset both: back to English and light.
   await run(SetSetting, { key: LOCALE_SETTING, value: null, scope: "user" });
   await run(SetSetting, { key: THEME_SETTING, value: null, scope: "user" });
   await tab.until(
-    () => barTitles(tab).join() === "File,Edit,View,Run,Help" && tab.model(WB).theme === "light",
+    () => barTitles(tab).join() === "File,Edit,View,Run,Help" && look()?.theme === "light",
   );
 
   if (edge) {

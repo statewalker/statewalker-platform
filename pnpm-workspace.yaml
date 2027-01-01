@@ -127,6 +127,8 @@ catalog:
   "@observablehq/plot": ^0.6.19
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
+  # its version is the editor's own
+  "@portabletext/patches": ^4.0.0
   "@portabletext/plugin-markdown-shortcuts": ^9.0.35
   "@portabletext/plugin-table": ^2.0.31
   "@portabletext/plugin-typeahead-picker": ^7.0.32
@@ -204,8 +206,8 @@ catalog:
   # The agent harness (statewalker/statewalker-root#926, #940): statewalker-ai's Durable Objects,
   # bound in the application's Worker by system.agents, with the scripted model for its tests. Flue
   # and pi-ai are pinned as statewalker-ai pins them (ai-flue, ai-environment).
-  "@statewalker/ai-host-do": ^0.9.0
-  "@statewalker/ai-environment": ^0.6.0
+  "@statewalker/ai-host-do": ^0.11.0
+  "@statewalker/ai-environment": ^0.7.0
   "@flue/runtime": 2.3.0
   "@earendil-works/pi-ai": ~1.4.0
   "@statewalker/webrun-files-sqlite": ^0.13.1
@@ -249,6 +251,8 @@ catalog:
   "@statewalker/webrun-builder": ^0.5.1
   "@statewalker/webrun-bundler": ^0.4.2
   "@statewalker/webrun-modules": ^0.5.2
+  # Tailwind compiled with the classes a page uses, on every host (build-modules).
+  "@statewalker/webrun-tailwind": ^0.5.2
   "esbuild-wasm": ^0.28.2
   # CellB's Node half (`@statewalker/cellb/node`) loads it, an optional peer: core.host.node and the
   # devkit declare it, so a clean install has it.
@@ -284,6 +288,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.33.0
+    "@statewalker/cellb": ^0.34.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5

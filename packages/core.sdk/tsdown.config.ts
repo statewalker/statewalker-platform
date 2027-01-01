@@ -12,6 +12,7 @@ export default defineConfig({
     "src/access/tokens.ts",
     "src/access/peer.ts",
     "src/access/sign-in.ts",
+    "src/access/passkey.ts",
     "src/files/index.ts",
   ],
   unbundle: true,

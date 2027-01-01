@@ -10,7 +10,8 @@ import { readInvite } from "@statewalker/core.sdk/access/tokens";
 type Fetch = (request: Request) => Promise<Response>;
 
 /** The sign-in routes that ask about the name in their body (core.host's edge). */
-const BY_NAME = /^\/auth\/(sign-in|devices(\/remove)?|link(\/(open|state|answer))?)$/;
+const BY_NAME =
+  /^\/auth\/(sign-in|devices(\/remove)?|passkeys\/(add|remove|open)|link(\/(open|state|answer))?)$/;
 /** Of those, the ones that answer "gone" for a ticket they do not know. */
 const BY_TICKET = /^\/auth\/link\/(state|answer)$/;
 

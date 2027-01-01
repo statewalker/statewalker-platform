@@ -79,7 +79,10 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
               className="flex w-full cursor-pointer items-start gap-2 px-2 py-1 text-start hover:bg-accent disabled:cursor-default"
               disabled={!p.path && !p.line}
               onClick={() =>
-                void openFile(p.uri, p.line ? { place: { startLine: p.line } } : undefined)
+                void openFile(p.uri, {
+                  ownTab: true,
+                  ...(p.line ? { place: { startLine: p.line } } : {}),
+                })
               }
             >
               <span title={t(`severity.${p.severity}`, p.severity)}>

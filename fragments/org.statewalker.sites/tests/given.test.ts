@@ -31,6 +31,7 @@ test("a text's own marks stay few: no link, no HTML, no cell of code", () => {
     place: () => "",
     data: (f: string) => f,
     modules: "",
+    also: (p: string) => `See also: ${p}`,
     flow: (f: string) => f,
   };
   const given = (text: string) => renderGiven({ title: "T", text, folder: "about", facts, texts });

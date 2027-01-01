@@ -304,3 +304,36 @@ test("a table's empty header and its empty rows are rows as the others", () => {
   if (span) span.text = "Lamp";
   expect(writeDocument(doc, [edited as never])).toBe("| Lamp |  |\n| --- | --- |\n|  |  |\n");
 });
+
+// a space that somebody else just typed stands at a line's end until their next word
+// (statewalker-platform#1034)
+test("the spaces at the ends of the lines nobody edited stay", () => {
+  const list = readDocument("- [ ] because larch \n- [ ] windows\n\nend\n");
+  expect(writeDocument(list, edit(list, "windows", "Bbb windows"))).toBe(
+    "- [ ] because larch \n- [ ] Bbb windows\n\nend\n",
+  );
+  expect(writeDocument(list, edit(list, "because", "only because"))).toBe(
+    "- [ ] only because larch \n- [ ] windows\n\nend\n",
+  );
+  const last = readDocument("* one\n\n* two ");
+  expect(writeDocument(last, edit(last, "one", "once"))).toMatch(/two $/m);
+  const above = readDocument("because larch \n\nwindows\n");
+  expect(writeDocument(above, edit(above, "windows", "Bbb windows"))).toBe(
+    "because larch \n\nBbb windows\n",
+  );
+});
+
+test("they stay in a numbered list whose numbers change", () => {
+  const list = readDocument("1. ladder\n2. because larch \n3. nails\n\nend\n");
+  const [first, ...rest] = structuredClone(list.blocks);
+  const roof = structuredClone(first) as Block;
+  Object.assign(roof, { _key: "roof", children: [{ ...roof.children?.[0], text: "roof" }] });
+  const added = writeDocument(list, [roof as never, first as never, ...rest]);
+  expect(added).toBe("1. roof\n2. ladder\n3. because larch \n4. nails\n\nend\n");
+  expect(writeDocument(list, rest)).toBe("1. because larch \n2. nails\n\nend\n");
+});
+
+test("a line's own edit takes no space back", () => {
+  const doc = readDocument("- one \n- two\n");
+  expect(writeDocument(doc, edit(doc, "one", "one."))).toBe("- one.\n- two\n");
+});

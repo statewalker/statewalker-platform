@@ -38,6 +38,7 @@ import {
 import { TEXTS } from "../src/texts.js";
 import { AccessPanel } from "./access.js";
 import { DataPanel, usePage } from "./data.js";
+import { useFollowing } from "./following.js";
 import { ScheduleOf } from "./schedule.js";
 import { ROW, TEXT, TITLE, timeOf } from "./styles.js";
 
@@ -60,6 +61,9 @@ interface Model {
   run?: ScriptRunDetails | null;
   error?: string;
   stale?: number;
+  /** The project the member works in, and the one they did when this was read. */
+  current?: string | null;
+  seen?: string | null;
 }
 type Say = (key: keyof typeof TEXTS, params?: Record<string, unknown>) => string;
 
@@ -107,10 +111,10 @@ function Run({ run, project, say }: { run: ScriptRunDetails; project: string; sa
               type="button"
               className="cursor-pointer underline [overflow-wrap:anywhere]"
               onClick={() =>
-                void openFile(
-                  `${project}/${place.split("/").map(encodeURIComponent).join("/")}`,
-                  error.line ? { place: { startLine: error.line } } : undefined,
-                )
+                void openFile(`${project}/${place.split("/").map(encodeURIComponent).join("/")}`, {
+                  ownTab: true,
+                  ...(error.line ? { place: { startLine: error.line } } : {}),
+                })
               }
             >
               {place}
@@ -247,6 +251,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
   useEffect(() => {
     if (m.stale) runOn(client, surfaceId, "show", {});
   }, [m.stale, client, surfaceId]);
+  useFollowing(client, surfaceId, m);
 
   const start = (of: string) =>
     act("run", { project, file: of, input: inputs[`${project}/${of}`] ?? "" });
@@ -326,6 +331,9 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                 <span className="min-w-0 flex-1 truncate" title={name}>
                   {name}
                 </span>
+                {name === m.page ? (
+                  <span className="truncate text-muted-foreground">{say("page.mark")}</span>
+                ) : null}
                 {next(name) ? (
                   <span className="truncate text-muted-foreground">
                     {say("schedule.next", { at: timeOf(next(name) as number) })}
@@ -424,6 +432,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
             of={key}
             surfaceId={surfaceId}
             schedule={schedules.find((s) => s.file === file)}
+            runs={host === "on"}
             say={say}
             act={act}
           />
@@ -460,6 +469,11 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                   </Button>
                 ) : null}
               </div>
+              {m.page && m.page !== file ? (
+                <p className="px-2 pb-1 text-muted-foreground">
+                  {say("page.other", { file: m.page })}
+                </p>
+              ) : null}
             </>
           )}
           <h3 className={TITLE}>{say("runs.title")}</h3>

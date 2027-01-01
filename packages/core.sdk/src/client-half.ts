@@ -69,9 +69,10 @@ export interface InstanceContext extends ClientContext {
    * here, or in a new tab; at `place`, when its editor knows how to go there. The page says a failure in a notification. Optional: a page without tabs
    * has none. */
   open?(uri: string, options?: { newTab?: boolean; place?: DocumentPlace }): Promise<void>;
-  /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
-   * also when a change may have been missed. Optional: a page without it tells of none. */
-  watch?(uri: string, changed: () => void): () => void;
+  /** Hears each change of the file at `uri`, or of any file under it when it ends with "/", whoever
+   * made it, until the returned function is called; also when a change may have been missed.
+   * `changed` is given the file's URI. Optional: a page without it tells of none. */
+  watch?(uri: string, changed: (uri: string) => void): () => void;
   /** Draws in `element` what the slot `name` of the component's view shows, and has the slot's own
    * call run (`ViewSlot.call`), its text there while nothing is shown, until the returned function is called. Optional: a page without
    * slots has none. */
@@ -285,6 +286,9 @@ export interface SurfaceInfo {
   /** It shows an embedded page (an `<iframe>`): the page keeps it in place in the document, so it
    * isn't loaded again when its tab is hidden, floated or docked elsewhere. */
   embeds?: boolean;
+  /** Another view lists it (a chat, in the list of chats): in the assistant's page it is the one
+   * thing in the middle, without a tab while another one is in front. */
+  listed?: boolean;
 }
 
 /** A menu item a page runs itself. */

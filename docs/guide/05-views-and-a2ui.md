@@ -278,7 +278,7 @@ file is written from anywhere, and `autosave` saves after a pause. From
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "labels", "options"],
+    data: ["uri", "title", "status", "labels", "options", "locked"],
     // …
     watches: watchesOwn,
     autosave: "save",

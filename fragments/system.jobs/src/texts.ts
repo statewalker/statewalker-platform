@@ -46,6 +46,7 @@ export const ASKED: Record<string, string> = {
 /** The starter's notification when a job ends, by how it ended. */
 export const ENDED: Record<string, string> = {
   "notify.complete": "Job “{title}” is done",
+  "notify.outcome": "“{title}” has ended: {outcome}",
   "notify.errored": "Job “{title}” failed: {error}",
   "notify.cancelled": "Job “{title}” was cancelled",
   "notify.open": "Open",

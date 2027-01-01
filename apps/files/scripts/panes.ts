@@ -31,7 +31,7 @@ export async function panesChecks(page: Page, open: (query: string) => Promise<u
       surface,
     );
 
-  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Two File Panes" }).click();
   await row(1, "docs").dblclick();
   await row(2, "src").dblclick();

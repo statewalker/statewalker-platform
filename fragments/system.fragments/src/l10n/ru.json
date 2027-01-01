@@ -1,5 +1,5 @@
 {
-  "menus.view.system.fragments/show": "Фрагменты",
+  "menus.settings.system.fragments/show": "Фрагменты",
   "offer.here": "здесь {version}",
   "offer.none": "Ничего не найдено.",
   "offer.passed": "Пропущены: {passed}",

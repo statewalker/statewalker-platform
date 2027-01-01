@@ -8,8 +8,8 @@ import type { TestsServerApi } from "./api.js";
 import { runTest } from "./run.js";
 
 const methods = {
-  run: ({ ask, loader }, files, path, config) =>
-    runTest(loader, lentFiles(ask, files), path, config),
+  run: ({ ask, loader, shipped }, files, path, config) =>
+    runTest(loader, lentFiles(ask, files), path, config, shipped),
 } satisfies ServerOf<TestsServerApi>;
 
 export const server = { ...stateServer, ...defineServer(methods) };

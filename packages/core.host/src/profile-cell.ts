@@ -11,6 +11,7 @@
 // (core.shell.browser). So nothing here can read a secret, before or after eviction.
 
 import type { Kv } from "@statewalker/core.sdk";
+import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { sqlKv } from "./kv.js";
@@ -24,6 +25,15 @@ export interface Device {
    * kept. */
   added?: number;
   seen?: number;
+}
+
+/** A passkey that lets a new browser open a name. */
+export interface KeptPasskey extends Passkey {
+  /** The browser it was added in. */
+  label: string;
+  added: number;
+  /** When it last let a browser in. */
+  used?: number;
 }
 
 /** Where linking a device stands. Both screens show `code`; the device is added once both said yes. */
@@ -53,6 +63,7 @@ interface StoredLink {
 /** How long a device's link works, and how many devices may open a name. */
 const LINK_MS = 10 * 60_000;
 const MAX_DEVICES = 20;
+const MAX_PASSKEYS = 20;
 const MAX_LABEL = 80;
 
 const secret = () => `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
@@ -82,6 +93,22 @@ export class ProfileCell {
     else this.kv.put(`setting/${key}`, value);
   }
 
+  /** Changes one item of a setting that is a list of named things (the user's mounts), in one step:
+   * their runtimes, each an object of its own, may change it at the same time. `change`: with a
+   * `name`, a new item, refused when its name is taken; else the fields that change of the one there
+   * is; null removes it. */
+  setNamed(key: string, name: string, change: object | null) {
+    const items = (this.getSetting(key) ?? []) as { name: string }[];
+    const at = items.findIndex((i) => i.name === name);
+    if (change && "name" in change) {
+      if (at >= 0) throw new Error(`There is a "${name}" already, in ${key}`);
+      items.push({ ...change, name });
+    } else if (at < 0) return;
+    else if (change) items[at] = { ...(items[at] as { name: string }), ...change };
+    else items.splice(at, 1);
+    this.setSetting(key, items.length ? items : null);
+  }
+
   /** The runtimes this user (or team) may reach: theirs, and those shared with them
    * (statewalker/statewalker-root#834, host.json). An index only: each runtime decides again. */
   runtimes(): string[] {
@@ -94,6 +121,35 @@ export class ProfileCell {
 
   unlistRuntime(id: string) {
     this.kv.delete(`runtime/${id}`);
+  }
+
+  /** The addresses under this name whose runtimes are owned by someone else: a team's members'.
+   * No list to show: only what `canTake` asks. */
+  addresses(): string[] {
+    return this.kv.list("address/").map(([k]) => k.slice("address/".length));
+  }
+
+  /** App runtime `id` is on loan: another place runs it, and may bring it back (moving.ts). */
+  lendRuntime(id: string) {
+    this.unlistRuntime(id);
+    this.kv.put(`lent/${id}`, true);
+  }
+
+  /** It is here again. */
+  returnRuntime(id: string) {
+    this.kv.delete(`lent/${id}`);
+  }
+
+  isLent(id: string): boolean {
+    return !!this.kv.get(`lent/${id}`);
+  }
+
+  takeAddress(id: string) {
+    this.kv.put(`address/${id}`, true);
+  }
+
+  freeAddress(id: string) {
+    this.kv.delete(`address/${id}`);
   }
 
   settings() {
@@ -119,7 +175,8 @@ export class ProfileCell {
     const kept = this.kv.list("identity/device/").map(([, d]) => d as Device);
     const person = this.person();
     // a name taken before devices were kept has one: the key itself
-    if (!kept.length && person) return [{ key: person, label: "" }];
+    if (!kept.length && person && !this.kv.get("identity/devices"))
+      return [{ key: person, label: "" }];
     return kept.sort((a, b) => (a.added ?? 0) - (b.added ?? 0));
   }
 
@@ -139,12 +196,54 @@ export class ProfileCell {
     return this.person();
   }
 
-  /** Takes the name away from the device `key`. The last one stays: without it nobody could sign
-   * in, nor add another. */
+  /** The passkeys that let a new browser open this name, the first added first. */
+  passkeys(): KeptPasskey[] {
+    const kept = this.kv.list("identity/passkey/").map(([, p]) => p as KeptPasskey);
+    return kept.sort((a, b) => a.added - b.added);
+  }
+
+  /** One of them, by its id. */
+  passkey(id: string): KeptPasskey | undefined {
+    return this.kv.get<KeptPasskey>(`identity/passkey/${id}`);
+  }
+
+  addPasskey(passkey: Passkey, label: unknown, now = Date.now()): "added" | "full" {
+    const { id, publicKey, algorithm } = passkey;
+    if (!this.passkey(id) && this.passkeys().length >= MAX_PASSKEYS) return "full";
+    const kept: KeptPasskey = { id, publicKey, algorithm, label: labelOf(label), added: now };
+    this.kv.put(`identity/passkey/${id}`, kept);
+    return "added";
+  }
+
+  removePasskey(id: string) {
+    this.kv.delete(`identity/passkey/${id}`);
+  }
+
+  /** The passkey `id` let in the browser whose key is `device`, calling itself `label`: it opens the
+   * name from now on. Where too many do, the one that was not here for longest leaves: the person may
+   * have none of them left. False when the passkey was removed meanwhile. */
+  openWithPasskey(id: string, device: string, label: unknown, now = Date.now()): boolean {
+    const passkey = this.passkey(id);
+    if (!passkey) return false;
+    this.kv.put(`identity/passkey/${id}`, { ...passkey, used: now });
+    const devices = this.devices();
+    if (devices.some((d) => d.key === device)) return true;
+    this.#keepDevice({ key: device, label: labelOf(label), added: now });
+    const last = (d: Device) => d.seen ?? d.added ?? 0;
+    const leaving = devices.sort((a, b) => last(a) - last(b));
+    for (const d of leaving.slice(0, Math.max(0, leaving.length + 1 - MAX_DEVICES)))
+      this.kv.delete(`identity/device/${d.key}`);
+    return true;
+  }
+
+  /** Takes the name away from the device `key`. The last one stays while there is no passkey:
+   * without either nobody could sign in, nor add another. */
   removeDevice(key: string): "removed" | "last" | "unknown" {
     const devices = this.devices();
     if (!devices.some((d) => d.key === key)) return "unknown";
-    if (devices.length === 1) return "last";
+    if (devices.length === 1 && !this.passkeys().length) return "last";
+    // with no device kept, the name's own key would count as one again
+    this.kv.put("identity/devices", true);
     this.kv.delete(`identity/device/${key}`);
     return "removed";
   }
@@ -245,33 +344,48 @@ export class ProfileCell {
     return this.linkState(ticket, now);
   }
 
-  /** Gives this name to `person`, once per `invite`. A name already taken stays with its person,
-   * unless the invite recovers it: then the new key replaces the old one and its devices. The same
-   * person asking again (the first answer was lost) keeps it, and uses the invite up for anybody
-   * else. */
+  /** In the object named after a key: the name whose person it is (./edge/person-keys). */
+  keyOf(): string | undefined {
+    return this.kv.get<string>("identity/key-of");
+  }
+
+  /** Keeps `name` as that name, unless there is one; answers with the one it has. */
+  keepKeyOf(name: string): string {
+    const kept = this.keyOf();
+    if (kept === undefined) this.kv.put("identity/key-of", name);
+    return kept ?? name;
+  }
+
+  /** Gives this name to whoever has `key`, once per `invite`. A name already taken stays with its
+   * person, unless the invite recovers it: then `key` opens it in place of every device and passkey
+   * before, and its person stays who access lists name. One that reassigns it makes `key` its person.
+   * Asking again (the first answer was lost) changes nothing, and uses the invite up for anybody
+   * else. `held` (./edge/person-keys): `key` cannot be this name's person (`key`), or this name's
+   * first key is another name's (`person`), which a recovery then replaces. "stale": the name needs
+   * a key that is nobody's, and the invite waits for it. */
   enroll(
-    person: string,
-    invite: { id: string; expires: number; recover: boolean },
+    key: string,
+    invite: { id: string; expires: number; recover: boolean; reassign?: boolean },
     label?: unknown,
+    held: { key?: boolean; person?: boolean } = {},
     now = Date.now(),
-  ): "enrolled" | "used" | "taken" {
+  ): "enrolled" | "used" | "taken" | "stale" {
     const known = this.person();
-    if (this.personOf(person) !== undefined) {
+    const spent = this.kv.get(`identity/spent/${invite.id}`) !== undefined;
+    if (this.personOf(key) !== undefined && (spent || !invite.recover)) {
       this.spend(invite.id, invite.expires, now);
       return "enrolled";
     }
-    if (this.kv.get(`identity/spent/${invite.id}`) !== undefined) return "used";
+    if (spent) return "used";
     if (known !== undefined && !invite.recover) return "taken";
+    const anew = known === undefined || !!invite.reassign || !!held.person;
+    if (anew && (held.key || key === known)) return "stale";
     this.spend(invite.id, invite.expires, now);
     for (const [k] of this.kv.list("identity/device/")) this.kv.delete(k);
+    for (const [k] of this.kv.list("identity/passkey/")) this.kv.delete(k);
     this.kv.delete("identity/link");
-    this.kv.put("identity/person", person);
-    this.kv.put(`identity/device/${person}`, {
-      key: person,
-      label: labelOf(label),
-      added: now,
-      seen: now,
-    });
+    if (anew) this.kv.put("identity/person", key);
+    this.kv.put(`identity/device/${key}`, { key, label: labelOf(label), added: now, seen: now });
     return "enrolled";
   }
 

@@ -44,7 +44,7 @@ export default defineFragment({
     ...commands(),
     ...fileInfo(),
     pairsType,
-    settingsGroup({ id: ID, title: "Synchronized Folders", icon: "refresh-cw", order: 58 }),
+    settingsGroup({ id: ID, title: "Synchronized Folders", icon: "folder-sync", order: 58 }),
     setting({
       key: EVERY.key,
       group: ID,

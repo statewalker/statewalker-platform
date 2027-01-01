@@ -37,6 +37,7 @@ import { asCall, changedLines, changeLines, inTurn, same } from "./documents.js"
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
 import { projectPaths } from "./project-paths.js";
+import { copyOf } from "./storages.js";
 
 /** A text file as `edits` would leave it, for whoever may write it, and what changes in it. */
 async function replaced(
@@ -249,7 +250,11 @@ export const commands = () => [
     }),
   ),
 
-  command(FindFiles, async (ctx) => ({ projects: await projectPaths(ctx) })),
+  command(FindFiles, async (ctx) => ({
+    projects: await Promise.all(
+      (await projectPaths(ctx)).map(async (p) => ({ ...p, ...(await copyOf(ctx, p.uri)) })),
+    ),
+  })),
 
   command(
     MimeType,

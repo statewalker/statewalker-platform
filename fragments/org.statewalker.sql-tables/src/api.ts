@@ -16,9 +16,8 @@ export const MAX_ROWS = 10_000;
 export const COMMAND_ROWS = 1000;
 /** The most characters an answer of a command takes, as JSON. */
 export const MAX_ANSWER = 250_000;
-/** The most bytes of files a command reads, and the page. */
+/** The most bytes of files a command reads; the page reads more (`PAGE_BYTES` of engine/kinds.ts). */
 export const MAX_BYTES = 200_000_000;
-export const PAGE_BYTES = 1_000_000_000;
 /** The seconds a command's query runs, when it does not say, and at the most. */
 export const SECONDS = 20;
 export const MAX_SECONDS = 120;
@@ -35,7 +34,7 @@ const Files = s.array(s.string(), {
   minItems: 1,
   maxItems: MAX_FILES,
   description:
-    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab. Or a database of several files (.database.json), or a query kept in a file (.sql), which asks the database of its folder, else the folder's data files",
+    "The files' resource URIs (resource://…/sales.csv): .csv, .tsv, .parquet, .json, .jsonl, .arrow, .feather or .xlsx. Each is a table named as the file without its extension, or, for .xlsx, one table per tab named as the tab. Or a script named after the data file it makes (data/weather.json.ts, of org.statewalker.scripts): its data, as that file. Or a database of several files (.database.json), or a query kept in a file (.sql), which asks the database of its folder, else the folder's data files",
 });
 const Ranges = s.optional(
   s.describe(
@@ -43,6 +42,20 @@ const Ranges = s.optional(
     'For Excel tabs whose table was not found right: its cells by the tab\'s name, { "Costs": "A3:F120" }',
   ),
 );
+const Made = {
+  at: s.number({ description: "When a script made the data (ms since 1970)" }),
+  old: s.boolean({
+    description:
+      "Whether the script, or a file it is made of, changed since. A person's question makes it anew; an agent runs the script (org.statewalker.scripts/run)",
+  }),
+  failed: s.optional(
+    s.string({ description: "Why the script failed since: this is the data before" }),
+  ),
+};
+/** How the problem of a table begins whose script did not make its data; why follows. */
+export const NOT_MADE = "not-made: ";
+const MadeSchema = s.object(Made);
+export type MadeInfo = Infer<typeof MadeSchema>;
 const Column = s.object({ name: s.string(), type: s.string() });
 const TableSchema = s.object({
   name: s.string(),
@@ -63,6 +76,7 @@ const TableSchema = s.object({
     }),
   ),
   problem: s.optional(s.string()),
+  made: s.optional(MadeSchema),
 });
 export type TableInfo = Infer<typeof TableSchema>;
 
@@ -71,6 +85,11 @@ const AnswerSchema = s.object({
   rows: s.array(s.array(s.json<unknown>({}))),
   more: s.boolean(),
   took: s.integer(),
+  made: s.optional(
+    s.array(s.object({ file: s.string({ description: "The script" }), ...Made }), {
+      description: "Of the files that are data made by scripts: how old it is",
+    }),
+  ),
   sql: s.optional(s.string({ description: "The query, when a .sql file held it" })),
 });
 export type SqlAnswer = Infer<typeof AnswerSchema>;
@@ -99,6 +118,10 @@ const reading = {
   "too-large": s.object(
     { megabytes: s.integer() },
     { description: "Too large: the files of a query have at most {megabytes} MB together" },
+  ),
+  "not-made": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: "The script {file} did not make its data: {reason}" },
   ),
   "no-engine": s.object(
     {},
@@ -134,6 +157,12 @@ const Sql = s.optional(
       'One statement in DuckDB\'s SQL: select city, sum(amount) from sales group by city. A table or column named otherwise than one word stands in double quotes: "Budget 2026". When absent, the text of the .sql file among the files',
   }),
 );
+const Params = s.optional(
+  s.describe(
+    s.record(s.nullable(s.union([s.string(), s.number(), s.boolean()]))),
+    'Values for the names a query leaves open, { "room": "Kitchen" } for: where room = $room',
+  ),
+);
 const Seconds = s.optional(
   s.integer({
     minimum: 1,
@@ -166,6 +195,7 @@ export const QuerySql = command("query", {
   input: s.strict({
     files: Files,
     sql: Sql,
+    params: Params,
     ranges: Ranges,
     rows: s.optional(
       s.integer({
@@ -406,6 +436,7 @@ export interface SqlEngineApi {
     owner: string,
     sql: string,
     limits: { rows: number; size: number; time: number },
+    params?: Readonly<Record<string, string | number | boolean | null>>,
   ): Promise<SqlAnswer | EngineProblem | "gone">;
   save(
     key: string,
@@ -415,5 +446,50 @@ export interface SqlEngineApi {
     time: number,
   ): Promise<{ bytes: Uint8Array } | EngineProblem | "gone">;
   stop(owner: string): Promise<number>;
+  /** A file that the application ships for sites. */
+  shipped(name: string): Promise<Uint8Array | undefined>;
 }
 export const SqlEngine = adapter<SqlEngineApi>("engine");
+
+/** A file whose tables a site asks, as its build reads it. */
+export interface SiteFile {
+  uri: string;
+  name: string;
+  /** Its size and when it changed, by which the engine knows it again. */
+  size: number;
+  date: number;
+  /** The tables wanted of it (a database's); all it has when absent. */
+  tables?: SiteTable[];
+  /** Its content; absent for one that is not there. */
+  read?: () => AsyncIterable<Uint8Array>;
+}
+/** A table a database names: its name, the tab it is, and its cells there. */
+export type SiteTable = { name: string; sheet?: string; range?: string };
+
+/** What a site's builder uses of this fragment: a site's pages ask the same tables. */
+export interface SqlSitesApi {
+  /** What a file is to a query in its folder; undefined for one that is asked only by a database
+   * that names it, or never. */
+  kind(name: string): "database" | "table" | undefined;
+  /** The files that the text of a database's file names, by their URIs, with their tables; a text:
+   * why there are none. */
+  tables(text: string): { uri: string; name: string; tables: SiteTable[] }[] | string;
+  /** All rows of a query, asked on the host as the runtime: the builder gives the files' content,
+   * and reads it as whoever may. An Error says why there is no answer. */
+  answer(files: readonly SiteFile[], sql: string): Promise<SqlAnswer>;
+  /** A file of the engine as a site serves it (`SITE_FILES`); undefined where the application does
+   * not ship them. */
+  file(name: string): Promise<Uint8Array | undefined>;
+}
+export const SqlSites = adapter<SqlSitesApi>("sites");
+
+/** What a page of a site imports: `database`, `saved` and `DuckDBClient` (src/site/sql.ts). */
+export const SITE_CODE = "sql.js";
+/** The engine that `SITE_CODE` starts when a page asks its first query: its worker, and DuckDB. */
+export const SITE_FILES = [
+  "engine.js",
+  ...["duckdb", "trampolines", "parquet", "excel", "json"].map((name) => `${name}.wasm.gzip`),
+];
+/** The most rows and characters of an answer that a site keeps. */
+export const SITE_ROWS = 100_000;
+export const SITE_ANSWER = 10_000_000;

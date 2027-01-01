@@ -157,3 +157,15 @@ export function headingAt(key: string, titles: readonly string[]): number {
   const keyOf = sectionKeys();
   return titles.findIndex((title) => keyOf(title) === key);
 }
+
+/** A line of Markdown in the words its page shows: no marks of a heading, a bullet or a quote, links and
+ * pictures by their texts, nothing around what is bold or code. For lists of places in notes. */
+export const plainLine = (line: string): string =>
+  line
+    .replace(/^\s*(?:(?:>|#{1,6}|[-*+])\s+)*(\d+[.)]\s+)?(?:\[[ xX]\]\s+)?/, "$1")
+    .replace(/!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, to, as) => as || to)
+    // one cut at its end has no bracket that closes it
+    .replace(/!?\[([^\]]*)\]\((?:<[^>]*>|[^()\s<]|\([^()]*\)|\s+["'][^"']*["'])*(?:\)|…?$)/g, "$1")
+    .replace(/(`+)(.+?)\1/g, "$2")
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)\1/g, "$2")
+    .replace(/(^|[^\p{L}\p{N}*_])([*_])(?=\S)([^*_]+?)\2(?![\p{L}\p{N}])/gu, "$1$3");

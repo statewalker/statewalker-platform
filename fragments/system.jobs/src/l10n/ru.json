@@ -25,6 +25,7 @@
   "waits.ask-user": "Ждёт ответа",
   "waits.approval": "Ждёт одобрения",
   "notify.complete": "Задание «{title}» выполнено",
+  "notify.outcome": "«{title}» завершено: {outcome}",
   "notify.errored": "Задание «{title}» завершилось ошибкой: {error}",
   "notify.cancelled": "Задание «{title}» отменено",
   "notify.open": "Открыть",

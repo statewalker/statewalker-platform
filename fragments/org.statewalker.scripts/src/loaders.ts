@@ -47,6 +47,10 @@ export function madeBy(path: string): string | undefined {
 export const typeOf = (path: string): string =>
   TYPES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
 
+/** Whether the script `path` is a DataAction, by its name: `add-cost.action.ts` is what a form of a
+ * page may run, to change data that the loaders above make (statewalker/statewalker-root#1253). */
+export const isAction = (path: string): boolean => /(^|\/)[^/]+\.action\.[cm]?[jt]sx?$/i.test(path);
+
 /** The key of the blob that holds the data file `path`. */
 export const madeKey = (path: string): string => `made/${path}`;
 
@@ -60,13 +64,23 @@ export interface Made {
   reads?: string[];
   /** Those it wrote itself, which make nothing of it old. */
   writes?: string[];
+  /** Whether that run asked neither what the project keeps nor a source: no action makes it old. */
+  apart?: boolean;
   /** Since when one of them is another one (ms): the data is made again when it is asked for. */
   stale?: number;
   /** When somebody else than the project's scripts changed one of them last (ms): the pages that show
    * the data load it again. */
   moved?: number;
-  /** The last run since, which failed: the data is the one before it. */
-  failed?: { at: number; code: string; message: string; path?: string; line?: number };
+  /** The last run since, which failed: the data is the one before it. `who`: it failed for that one
+   * alone (ai-limits.ts), so another has it made again. */
+  failed?: {
+    at: number;
+    code: string;
+    message: string;
+    path?: string;
+    line?: number;
+    who?: string;
+  };
 }
 
 /** Whether one of `paths`, files of the project that changed, is among what a run read. */

@@ -179,6 +179,8 @@ test("the host's fetch sees every request header and sends every response header
     headers: { accept: "text/html", "if-none-match": '"0"' },
   });
   expect(seen?.get("accept")).toBe("text/html");
+  // who connects, where nobody in front says
+  expect(seen?.get("x-forwarded-for")).toBe("127.0.0.1");
   expect(seen?.get("if-none-match")).toBe('"0"');
   expect(res.status).toBe(302);
   expect(res.headers.get("location")).toBe("/elsewhere");
@@ -430,9 +432,9 @@ test("a large body is held for a known caller only", async () => {
     },
   });
   closing.push(server);
-  const send = async (size: number, authorization?: string) => {
+  const send = async (size: number, authorization?: string, path = "/api/x") => {
     held = 0;
-    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/x`, {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
       method: "POST",
       body: new Uint8Array(size),
       ...(authorization ? { headers: { authorization } } : {}),
@@ -444,6 +446,10 @@ test("a large body is held for a known caller only", async () => {
   expect(await send(large)).toEqual([413, 0]);
   expect(await send(large, "Bearer bad")).toEqual([413, 0]);
   expect(await send(large, "Bearer good")).toEqual([200, large]);
+  // nobody's is held when it is longer than the host takes; an application that is moved may be
+  const longer = 101 * 1024 * 1024;
+  expect(await send(longer, "Bearer good")).toEqual([413, 0]);
+  expect(await send(longer, "Bearer good", "/moves/alice/x")).toEqual([200, longer]);
 });
 
 test("clients that ask for a large file and do not read hold none of it (gate of #715)", async () => {

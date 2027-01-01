@@ -5,11 +5,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { STEP_TEXTS } from "../src/steps.js";
 import { TEXTS } from "../src/texts.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
-  ...Object.keys(TEXTS),
+  ...Object.keys({ ...TEXTS, ...STEP_TEXTS }),
   "views.preview",
   "menus.view.org.statewalker.preview/show",
   "menus.run.org.statewalker.preview/show",

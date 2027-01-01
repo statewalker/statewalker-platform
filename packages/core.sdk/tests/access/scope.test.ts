@@ -3,12 +3,23 @@
 
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { describe, expect, test } from "vitest";
-import { type Access, agentOf, type PathRule, pathAccess } from "../../src/access/index.js";
+import {
+  type Access,
+  agentOf,
+  heldToPart,
+  notHeldToPart,
+  type PathRule,
+  pathAccess,
+  WITHOUT_COLLECTIONS,
+} from "../../src/access/index.js";
 import {
   asAgent,
   attenuate,
+  authorize,
+  authorizeProfileWrite,
   hex,
   issueToken,
+  onlyReading,
   verifyToken,
   withinFiles,
 } from "../../src/access/tokens.js";
@@ -97,6 +108,43 @@ describe("an agent held to files", () => {
     expect(agentOf("assistant")).toEqual({ name: "assistant", within: [] });
   });
 
+  test("whether it is held to a part of a folder only", () => {
+    const part = (token: string, uri = "resource://notes/roof") =>
+      heldToPart(verifyToken(token, PUBLIC).agent, uri);
+    expect(part(alice)).toBe(false);
+    expect(part(asAgent(alice, "assistant"))).toBe(false);
+    for (const whole of [["notes"], ["notes/roof"], ["notes/r*/**"], ["notes", "!notes/other"]])
+      expect(part(withinFiles(alice, whole)), whole.join()).toBe(false);
+    for (const some of [
+      [],
+      ["notes/roof/docs"],
+      ["notes/roof/*"],
+      ["notes/roof/**/*.md"],
+      ["notes/roof", "!notes/roof/secret/pin.md"],
+      ["notes", "!**/*.key"],
+      ["notes", "!notes/roof"],
+    ])
+      expect(part(withinFiles(alice, some)), some.join()).toBe(true);
+    // lacking the files that say what it is held to, it holds the folder for what only reads it
+    const left = (within: string[]) =>
+      notHeldToPart(
+        {
+          caller: withinFiles(alice, within),
+          runtime: { principal: ({ caller }) => verifyToken(caller, PUBLIC) },
+        },
+        [{ uri: "resource://notes/roof" }, { uri: "resource://notes/shed" }],
+      ).map(({ uri }) => uri);
+    expect(part(withinFiles(alice, ["notes", WITHOUT_COLLECTIONS]))).toBe(true);
+    expect(left(["notes/roof", WITHOUT_COLLECTIONS])).toEqual(["resource://notes/roof"]);
+    expect(left(["notes", "!notes/roof/secret", WITHOUT_COLLECTIONS])).toEqual([
+      "resource://notes/shed",
+    ]);
+    // held twice: to the part that both choose
+    expect(part(withinFiles(withinFiles(alice, ["notes/roof/docs"]), ["notes"]))).toBe(true);
+    const spaced = withinFiles(alice, ["notes/Mes idées"]);
+    expect(part(spaced, "resource://notes/Mes%20id%C3%A9es")).toBe(false);
+  });
+
   test("names with spaces, accents and signs are the names they are", () => {
     const at = reach(withinFiles(alice, ["notes/Mes idées/50% & plus.md"]));
     expect(at("notes/Mes%20id%C3%A9es/50%25%20&%20plus.md")).toBe("write");
@@ -106,5 +154,51 @@ describe("an agent held to files", () => {
   test("too many are refused, in words that help", () => {
     expect(() => withinFiles(alice, Array(201).fill("notes/a.md"))).toThrow(/name the folders/);
     expect(() => withinFiles(alice, ["x".repeat(30_000)])).toThrow(/name the folders/);
+  });
+});
+
+describe("an agent that only reads", () => {
+  const facts = (access: "read" | "write") => ({
+    runtime: "alice/app",
+    owner: "alice",
+    operation: "run",
+    needs: access,
+    command: { id: "org.example/x", access, expose: ["agent"] },
+    rights: {},
+  });
+
+  test("runs what reads, and nothing that writes, though its user is the owner", () => {
+    for (const token of [
+      onlyReading(asAgent(alice, "assistant")),
+      asAgent(onlyReading(alice), "a"),
+    ]) {
+      expect(authorize(token, PUBLIC, facts("read"))).toBe("alice");
+      expect(() => authorize(token, PUBLIC, facts("write"))).toThrow("may not run org.example/x");
+      expect(() => authorizeProfileWrite(token, PUBLIC, "alice")).toThrow("may not write");
+      expect(agentOf(verifyToken(token, PUBLIC).agent ?? "").reads).toBe(true);
+    }
+    expect(authorize(asAgent(alice, "assistant"), PUBLIC, facts("write"))).toBe("alice");
+  });
+
+  test("writes no file, also those it is held to, and what is added later gives nothing back", () => {
+    const rules: PathRule[] = [{ path: "resource://notes/secret", mode: "hidden" }];
+    const at = reach(onlyReading(withinFiles(alice, ["notes"])), rules);
+    expect([at("notes/a.md"), at("notes/secret/a.md"), at("work/a.md")]).toEqual([
+      "read",
+      "hidden",
+      "hidden",
+    ]);
+    const later = attenuate(onlyReading(alice), "reads(false); agent({name});", { name: "b" });
+    expect(reach(later)("notes/a.md")).toBe("read");
+    expect(() => authorize(later, PUBLIC, facts("write"))).toThrow();
+  });
+
+  test("its name says so wherever it goes", () => {
+    const { agent = "" } = verifyToken(
+      onlyReading(withinFiles(asAgent(alice, "x"), ["a"])),
+      PUBLIC,
+    );
+    expect(agentOf(agent)).toEqual({ name: "x", within: [["a"]], reads: true });
+    expect(agentOf("x")).toEqual({ name: "x", within: [] });
   });
 });

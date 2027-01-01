@@ -1,5 +1,5 @@
 // The deployments' public contract (statewalker/statewalker-root#1164): a release of a project, its
-// built pages and its scripts, runs apart from the project it was made in, in a read-only folder of
+// built pages, its Worker and its scripts, runs apart from the project it was made in, in a read-only folder of
 // its own (`resource://deployed/<name>`) with data, variables, a grant and schedules of its own.
 
 import { PUBLIC_NAME } from "@statewalker/core.sdk";
@@ -69,7 +69,7 @@ const surface = s.object({ surfaceId: s.string({ description: "The view's id" })
 export const Deploy = command("deploy", {
   title: "Deploy Project",
   description:
-    "Runs a project's pages and scripts apart from it, as a new release. Changing the project afterwards changes nothing there.",
+    "Runs a project's pages, Worker and scripts apart from it, as a new release. Changing the project afterwards changes nothing there.",
   categories: ["Deploy"],
   tags: ["deploy.release", ASK_FIRST],
   expose: ["agent", "mcp"],
@@ -101,7 +101,10 @@ export const Deploy = command("deploy", {
           "{project} was not deployed: what it is built with failed ({builders}). The Problems view says why",
       },
     ),
-    nothing: s.object({}, { description: "The project has no built page and no script" }),
+    nothing: s.object(
+      {},
+      { description: "The project has no built page, no Worker and no script" },
+    ),
     uncommitted: s.object(
       {},
       { description: "A stable release needs every source committed in git" },
@@ -151,6 +154,8 @@ const kept = {
   releases: s.number(),
   tables: s.number(),
   blobs: s.number(),
+  /** The Durable Objects of its Worker. */
+  objects: s.number(),
   variables: s.number(),
   sources: s.number(),
   schedules: s.number(),
@@ -235,7 +240,7 @@ export const OpenDeployment = command("open", {
 export const ExportDeployment = command("export", {
   title: "Export a Deployment",
   description:
-    "Writes the release in use as a folder that wrangler and CellB start: a Worker, its Durable Object and its pages.",
+    "Writes the release in use as a folder that wrangler and CellB start: a Worker, its Durable Objects and its pages.",
   categories: ["Deploy"],
   access: "admin",
   input: {
@@ -247,7 +252,10 @@ export const ExportDeployment = command("export", {
       }),
     ),
     data: s.optional(
-      s.boolean({ description: "With what its scripts keep: the tables and the blobs" }),
+      s.boolean({
+        description:
+          "With what its scripts keep: the tables and the blobs; what the Durable Objects of its Worker keep never comes along",
+      }),
     ),
   },
   output: s.object({
@@ -256,7 +264,8 @@ export const ExportDeployment = command("export", {
     files: s.number(),
     /** The secrets to set for it, by name. */
     secrets: s.array(s.string()),
-    /** What its scripts miss there: commands of the platform, sources that are its folders. */
+    /** What its scripts miss there: commands of the platform, sources that are its folders; "scripts" when a Worker
+     * goes without them. */
     without: s.array(s.string()),
   }),
   errors: {

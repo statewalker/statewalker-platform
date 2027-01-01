@@ -196,13 +196,13 @@ test("a member's Jobs list goes stale as their run moves on; its starter is told
     () => b.model(surfaceId).jobs.find((j: Json) => j.id === job(r))?.status === "complete",
   );
   // (beside the notification of the run's request, #788)
-  const ended = () => notes(b, "bob").filter((n) => n.level === "success");
+  const ended = () => notes(b, "bob").filter((n) => n.message.includes("has ended"));
   await b.until(() => ended().length === 1);
   expect(ended()[0]).toMatchObject({
-    level: "success",
+    level: "info",
     actions: [{ command: OpenJob.id, args: { job: job(r) } }],
   });
-  expect(ended()[0].message).toContain(`review ${r}`);
+  expect(ended()[0].message).toBe(`“review ${r}” has ended: Approve this? Approved. (bob)`);
   expect(notes(a, "alice")).toEqual([]);
 }, 60_000);
 

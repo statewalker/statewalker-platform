@@ -81,6 +81,48 @@ test("a collection is made as a file, listed, changed, and gone with its file", 
   expect(await c.listCollections({})).toEqual({ collections: [] });
 }, 60_000);
 
+test("a collection is deleted without a question; its notice's Undo brings it back as it was", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const made = await c.makeCollection({ title: "My Papers", files: ["notes/papers"] });
+  await c.removeCollection({ collection: PAPERS });
+  expect(await c.listCollections({})).toEqual({ collections: [] });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  expect(notice().message).toBe("Collection deleted: My Papers");
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect.poll(() => c.listCollections({})).toEqual({ collections: [made] });
+  // one there already is not written over
+  await expect(c.restoreCollection(args)).rejects.toMatchObject({ code: "exists" });
+  await expect(c.removeCollection({ collection: `${N}/plan.md` })).rejects.toMatchObject({
+    code: "not-a-collection",
+  });
+}, 60_000);
+
+test("one written by hand comes back as it was, whatever its title and what else it holds", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const text = JSON.stringify({ title: "", files: ["notes/papers"], color: "green" });
+  await app.run(WriteFile, { uri: PAPERS, text } as never);
+  await c.removeCollection({ collection: PAPERS });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect
+    // biome-ignore lint/suspicious/noExplicitAny: what a command answers is any JSON here
+    .poll(async () => ((await app.run(ReadFile, { uri: PAPERS } as never)) as any)?.text)
+    .toBe(text);
+  await expect(c.restoreCollection({ collection: PAPERS, text: "no" })).rejects.toMatchObject({
+    code: "not-a-collection",
+  });
+}, 60_000);
+
 test("a line that finds nothing is told, with the file it may have meant", async () => {
   const { c } = await start();
   const files = ["notes/plan.md", "a.md", "notes/typo.docx", "notes/**/*.xlsx", "!notes/none"];

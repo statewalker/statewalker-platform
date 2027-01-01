@@ -81,6 +81,8 @@ test("after ![ the pictures and the other notes, and the headings of one", async
   const { links } = linksOf();
   expect(hrefs(await links.shown("lamp"))).toEqual(["../Pictures/lamp.png", "Lamp%20room.md"]);
   expect(hrefs(await links.shown("lamp#wire"))).toEqual(["Lamp%20room.md#wire"]);
+  // with nothing typed yet, the pictures alone
+  expect(hrefs(await links.shown("")).every((href) => href.endsWith(".png"))).toBe(true);
   expect(await links.shown("#doors")).toEqual([]);
 });
 

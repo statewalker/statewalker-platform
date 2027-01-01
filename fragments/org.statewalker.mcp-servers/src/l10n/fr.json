@@ -1,5 +1,6 @@
 {
   "add.address": "Adresse",
+  "add.do": "Ajouter",
   "add.everyone": "Pour tout le monde ici",
   "add.everyone.help": "Les agents de tous les membres utilisent ses outils, avec cette clé.",
   "add.header": "En-tête de la clé",
@@ -12,6 +13,7 @@
   "add.name.help": "Son nom ici. Vide : l'hôte de l'adresse.",
   "add.no-address": "Donnez l'adresse du serveur.",
   "add.title": "Ajouter un serveur MCP",
+  "dialog.cancel": "Annuler",
   "error.address": "Cette adresse ne peut pas être utilisée : {reason}",
   "error.header": "Une clé ne peut pas être envoyée dans « {header} »",
   "error.no-answer": "Le serveur n'a pas répondu : {reason}",
@@ -20,7 +22,7 @@
   "error.owner-only": "Seul le propriétaire de l'espace de travail ajoute, actualise ou retire un serveur pour tout le monde",
   "error.too-many": "Pas plus de {most} serveurs",
   "error.vault": "Le coffre avec la clé ne peut pas être utilisé : {reason}",
-  "menus.view.org.statewalker.mcp-servers/show": "Serveurs MCP",
+  "menus.settings.org.statewalker.mcp-servers/show": "Serveurs MCP",
   "view.add": "Ajouter un serveur MCP…",
   "view.empty": "Pas encore de serveur MCP.",
   "view.everyone": "Pour tout le monde ici",

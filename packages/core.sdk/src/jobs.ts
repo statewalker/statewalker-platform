@@ -87,6 +87,9 @@ export interface JobInfo {
   waitsOn?: JobWaitsOn;
   /** Its error, once errored. */
   error?: string;
+  /** What came of it, in its own words, once complete (an approval: what was asked, and the answer).
+   * Its starter is told it. */
+  outcome?: string;
   /** When it was started, last changed and ended (ms). */
   created: number;
   updated: number;

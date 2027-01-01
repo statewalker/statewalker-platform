@@ -71,6 +71,7 @@
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
@@ -86,7 +87,6 @@
     "@statewalker/fragment.build": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files-mem": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/react": "catalog:",

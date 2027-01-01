@@ -58,7 +58,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { noticeOf, Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTEXT_MENU,
   Drop,
@@ -462,23 +462,32 @@ function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: un
   void ctx.runtime
     .run(token, args)
     .then((output) => workbench.focusOutput(output, { user, page }))
-    .catch((e) =>
-      workbench.notify("error", String((e as Error)?.message ?? e), user ? { user } : {}),
-    );
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      workbench.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** A menu item's command, on `uri` (a context menu's entry) when given; the view it shows comes
- * to the front on the page that ran it (`page`). */
-const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
+ * to the front on the page that ran it (`page`). One that takes several entries takes all of
+ * `selection`, where `uri` is one of them: what is marked is what it is for. */
+const runItem = (ctx: Ctx, input: Record<string, unknown>, selection: string[] = []) => {
+  const { properties } = (ctx.workspace.registry.command(String(input.command))?.input ?? {}) as {
+    properties?: object;
+  };
+  const several =
+    selection.length > 1 && selection.includes(String(input.uri)) && "uris" in (properties ?? {});
   detach(
     ctx,
     { kind: "command", id: String(input.command) } as CommandToken<object, unknown>,
     {
       ...((input.args as object) ?? {}),
       ...(input.uri ? { uri: String(input.uri) } : {}),
+      ...(several ? { uris: selection } : {}),
     },
     input.page,
   );
+};
 
 /** Opens the folders down to `uri`. */
 function openTo(object: View, uri: string) {
@@ -706,7 +715,7 @@ const folderList = {
       deskOf(ctx).lastView = object.id;
       if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
         object.fields.selection = [String(input.uri)];
-      runItem(ctx, input);
+      runItem(ctx, input, object.fields.selection as string[]);
     },
     async drop({ input, ctx }) {
       detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
@@ -820,6 +829,7 @@ export const views = () => [
         object.fields.selected = uri;
         object.fields.selection = [uri];
         object.fields.anchor = uri;
+        ctx.get(State).steered.delete(object.id);
         if (isFolder(String(input.kind))) void workOn(ctx, uri);
         if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else if (object.fields.mode === "list") enter(object, uri);
@@ -843,6 +853,7 @@ export const views = () => [
               ? all.length - 1
               : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0))));
         const uri = (all[to] as Row).uri;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (input.extend) {
           const a = all.findIndex((r) => r.uri === object.fields.anchor);
@@ -867,7 +878,10 @@ export const views = () => [
         if (object.fields.mode === "list") return enter(object, row.uri);
         if (!row.expanded) return toggle(object, row.uri);
         const child = all[i + 1];
-        if (child && child.depth > row.depth && child.kind !== "error") select(object, child.uri);
+        if (child && child.depth > row.depth && child.kind !== "error") {
+          ctx.get(State).steered.add(object.id);
+          select(object, child.uri);
+        }
       },
       /** Left: in the tree an open folder closes, else the cursor goes to the folder above; in
        * the list, the folder above is entered. */
@@ -883,13 +897,17 @@ export const views = () => [
         if (!row) return;
         if (isFolder(row.kind) && row.expanded) return toggle(object, row.uri);
         const parent = all.find((r) => r.uri === above(row.uri));
-        if (parent && row.depth > 0) select(object, parent.uri);
+        if (parent && row.depth > 0) {
+          ctx.get(State).steered.add(object.id);
+          select(object, parent.uri);
+        }
       },
       /** Space (the cursor's row) or Ctrl+click (`uri`): in or out of the selection; the
        * cursor goes there. */
       async toggle({ object, input, ctx }) {
         await activate(ctx, object);
         const uri: string = input.uri ? String(input.uri) : object.fields.selected;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (!uri) return;
         const set = new Set<string>(object.fields.selection);
@@ -962,7 +980,7 @@ export const views = () => [
         await activate(ctx, object);
         if (input.uri && !(object.fields.selection ?? []).includes(String(input.uri)))
           select(object, String(input.uri));
-        runItem(ctx, input);
+        runItem(ctx, input, object.fields.selection as string[]);
       },
       async drop({ input, ctx }) {
         detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });

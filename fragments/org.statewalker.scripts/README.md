@@ -64,6 +64,9 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `system.files/nature` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.build/project-template` | workspace | any |  |
+| `org.statewalker.scripts/made-data` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -80,7 +83,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
+- Server part (its fragment instance): `rpc`, `fetch`, `answer`, `load`, `made`, `touched`, `notMade`, `tables`, `blobs`, `query`, `getBlob`, `deleteBlob`, `asked`, `eraseAll`, `eraseOf`, `tablesOf`, `copyOf`, `keyOf`, `moved`, `used`, `export`, `import`, `stopAll`, `take`, `portable`, `install`, `build`, `follow`, `told`, `turn`, `alarm`, `toldWaiting`, `resumeNow`, `resume`, `variables`, `setVariable`, `removeVariable`, `sources`, `setSource`, `grant`, `aiUsed`, `setGrant`, `committed`, `versions`, `use`, `state`, `start`, `wait`, `runs`, `run`, `stop`.
 - Client half (`../client/client.tsx`): the components `ScriptsPanel`, `ScriptsDataPanel`, `ScriptsAccessPanel`.
 - Host bindings (its server part's context): `ctx.loader`.
 
@@ -165,6 +168,23 @@ export default async ({ lastRunAt }: { lastRunAt: number | null }) =>
 - **Where it is:** a blob of the project's data, `made/data/weather.json`, never a file of the project. So a refresh is no change in git and builds nothing, and other scripts read it with `blobs.get`. The script's source is not among what a build publishes.
 - **A file of the project goes first:** where `data/weather.json` exists, the script is not used, and Problems says so. Of two scripts for one file the first by name is used, and Problems names the other.
 - **Who is answered** is as for the page: a member who may read the project and the script.
+- **For other fragments** the adapter `MadeData` reads it as their caller, and `@statewalker/fragment.scripts/made` in a page; the change `DataMade` tells that it is another one. `org.statewalker.sql-tables` asks it in SQL. An agent, and the runtime's own work, get what is there and start no script.
+
+**Data actions.** A script named `<name>.action.ts` (or `.js` …) changes data, the pair of a script that makes a data file. A form of a page made of queries ([`org.statewalker.sql-pages`](../org.statewalker.sql-pages)) runs it:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async ({ item, amount }: { item: string; amount: number | null }, { sql }: ScriptContext) => {
+  if (!amount) throw new Error("How many?"); // shown at the form, which keeps what was entered
+  await sql`insert into supplies (item, amount) values (${item}, ${amount})`;
+  return `${item} is on the list.`;
+};
+```
+
+- **The name is its consent:** a form may come out of data, so it can name no other script. What it is given comes from a page, its hidden fields too: the action checks it.
+- **What it may change** is what any script may: the project's database and blobs, files in the granted folder, what the data sources let it. **Who may run it** is who may run any script: write access to the project.
+- **When it has run,** also when it failed, the data files that scripts make from the project's database, its blobs or a data source are old, and so are those made from a file that it wrote: the pages that show them ask for them again. Data that a script fetches from an address of its own, with no data source, stays until it is made again in another way.
 
 **What scripts keep.** A script's second argument is the project's own database and blobs, shared by all its scripts:
 
@@ -204,13 +224,39 @@ export default async (_: unknown, { files, call, vars }: ScriptContext) => {
 };
 ```
 
-- **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, nor to an import, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log.
-- **The grant** lets the scripts of a project write and delete files in one folder of it, and run the commands it names. An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's, the scripts' own, and those that ask an agent's user first (a deployment). Taking it back holds at once, also for a run in progress.
+- **Without a grant** a script reads the files of its project and nothing more. No name that begins with a dot is open to it, nor to an import, so neither the manifest, `.git` nor `.env`; nor is a file that a path rule hides from some member or agent of the project, since whoever reads the project reads what its scripts log. An agent held to a part of a project (a chat on a collection) sees none of its scripts, since they read all of it.
+- **The grant** lets the scripts of a project write and delete files in one folder of it, run the commands it names, and ask the owner's model (below). An administrator sets it, in the view "Variables and grant" or with `set-grant`; never an agent. The commands offered are those agents may run, without the administrators', the system fragments', the sandbox's, the scripts' own, and those that ask an agent's user first (a deployment). Taking it back holds at once, also for a run in progress.
 - **Whose act it is.** A run acts under the grant, not as the person who pressed Run. A command it runs is the runtime's own work: it names no person, and path rules do not narrow it, so grant one only where all it can reach may be reached. A command that needs a person refuses. The run's log keeps each file written or deleted and each command run or refused, also beyond its 1000 lines; a run has at most 1000 of them.
 - **Variables** are set in the same view or with `set-variable`, and read as `vars.NAME`. They are kept beside the scripts, not in the project, so a copied project has none.
 - **A secret** is a variable whose value is in the owner's vault: only the owner sets one, on their page. Its value is not in the project, the instance, the log, the answer or the error, where it shows as `•••`. It is given only to a script that writes its name in its own files. What a script writes in its data, in a file or in a page's answer is its own doing.
 - **A locked secret.** The vault opens on the owner's page alone. A run by hand is then refused, with the reason. A scheduled run waits (`waiting`): the owner is told once, on their open page, with a button that unlocks the vault and runs what waits. It also goes on at its next time once the vault is open.
 - **Whoever may change a project's scripts uses its grant and its variables, secrets included.** Give them to a project whose writers you trust with them.
+
+**The owner's language model: `ai`.** A script can write, sort out or answer with the model that the workspace's owner chose:
+
+```ts
+import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (question: string, { ai }: ScriptContext) => {
+  const { text, sources } = await ai.ask("docs", question); // "It opens at nine [1]."
+  const { urgent } = await ai.data<{ urgent: boolean }>(question, {
+    type: "object",
+    properties: { urgent: { type: "boolean" } },
+    required: ["urgent"],
+  });
+  const title = await ai.text(question, { system: "Give it a title of five words", use: "fast" });
+  return { title, text, urgent, from: sources.map(({ path }) => path) };
+};
+```
+
+- **Two have to say yes.** The project asks for it in its manifest, `"scripts": { "ai": true }`, and an administrator allows it in the view "Variables and grant" or with `set-grant`, with the most tokens of a month. Never an agent. `read-grant` tells what was used.
+- **Visitors.** The administrator also says how many tokens a day each who opens the project's page may use. Without that, a visitor who has no account gets no answer of the model. Visitors are told apart by their network address, which the connection or the web server in front gives and a visitor from the internet can't write ([Public addresses](../../docs/reference/http-api.md#public-addresses)), so someone with many addresses counts as many. A data file that a visitor's request has made counts as theirs. No address is kept, only a digest of it, for its day.
+- **A deployment** has a grant of its own, which starts empty: what was allowed to the project is not allowed to it.
+- **`ai.ask`** answers from the documents of a folder or a file of the project, of a collection in it, or of a data source that is a folder (`{ source: "papers" }`), and cites them by number. It needs the wiki in the application. Documents that a path rule hides from a member of the project are left out. A collection that names other projects' files is refused until an administrator connects their folder as a data source.
+- **`ai.data`** checks the answer against the schema, which has plain keywords alone: no `pattern`, no `$ref`.
+- The key, the address and the name of the model never enter the script's Worker. A run asks one thing at a time; each request is in its log with its tokens. The owner's own monthly limit (`system.agents/monthly-tokens`) holds over all.
+- **A notebook** has it through its project's page: a cell asks `fetch("/api/…")`, and the script answers. An application exported to run alone has no `ai`.
+- **New Project…** has two to start from: **Answers from Documents** and **Nightly Digest**.
 
 **Data sources: a service, a database, a folder, by name.** A project names what its scripts read, and an administrator says in each place what the name stands for:
 
@@ -257,7 +303,7 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 | Cloudflare | on | ended after a billion steps, about a second | Cloudflare's own limit |
 | CellB on Node | off until the operator turns them on | ended at the time limit | `limits.memory_mb` |
 | CellB on Bun | off until the operator turns them on | ended at the time limit | no limit |
-| Node, in process | none: it loads no Worker | | |
+| Node, in process | none: the host loads no Worker | | |
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
 
@@ -303,6 +349,7 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 - `tests/runner.test.ts` (inside workerd): a run stopped or over its time does nothing more.
 - `tests/data.test.ts` (inside workerd): rows and blobs through scripts and commands; a batch applied whole or not at all; the platform's names refused; who may read and change; the export, the import and the erasure. `tests/statements.test.ts`: what a statement names and whether it only reads.
 - `tests/access.test.ts` (inside workerd): what is refused without a grant and with one, dot names, paths that leave the project, a hidden file; who changes the grant; a secret that is told nowhere. `tests/waiting.test.ts`: a scheduled run that waits for a locked secret, and how it goes on; `tests/told.test.ts`: who is told.
+- `tests/ai.test.ts` (inside workerd): who may ask the model, what it is told, answers from documents that nobody is kept from, the limits of a month and of a visitor, the two templates.
 - `tests/sources.test.ts`: what each kind of data source is asked, and inside workerd, scripts that use the three by name; the key told nowhere; who connects one; a copied project.
 - `tests/versions.test.ts` (inside workerd): going back, deploying by hand, a run that finishes on its version, how many are kept, the git commit.
 - `tests/scheduled.test.ts` (inside workerd, on a clock the test sets): a schedule due, missed, still running, failing, paused and removed. `tests/schedules.test.ts`: when it comes next, in summer and winter time.
@@ -320,6 +367,6 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

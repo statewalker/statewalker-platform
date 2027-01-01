@@ -200,7 +200,7 @@ const tools = { expose: ["agent", "mcp"] as const };
  * `builder`), and waits for the builds; `full`
  * runs every task again. From now on, its changes build it again by themselves. */
 export const Build = command("build", {
-  title: "Build: Build a Project",
+  title: "Build Project",
   description: "Builds a project now and waits for the result.",
   categories: ["Build"],
   tags: ["build.run"],
@@ -216,7 +216,7 @@ export const Build = command("build", {
 });
 /** Builds the project its caller works in again from nothing: `Build` with `full`, for the menu. */
 export const RebuildProject = command("rebuild", {
-  title: "Build: Rebuild the Project",
+  title: "Rebuild Project",
   input: {},
   output: Builds,
   errors: { "not-found": notFound },
@@ -255,7 +255,7 @@ export const ListProblems = command("problems", {
 });
 /** Forgets a project's build state and empties its output folder; the next build is full. */
 export const CleanBuild = command("clean", {
-  title: "Build: Clean",
+  title: "Clean Project",
   description: "Empties a project's build output, so that the next build starts from nothing.",
   categories: ["Build"],
   tags: ["build.run"],
@@ -366,6 +366,24 @@ export interface ProjectTemplateSpec {
   files(name: string): Record<string, string>;
 }
 export const ProjectTemplate = adapter<ProjectTemplateSpec>("project-template");
+
+/** What a new project can start from here, in the caller's language. */
+export const ListTemplates = command("templates", {
+  title: "Templates of Projects",
+  description: "Lists what a new project can start from, the first being the usual one.",
+  categories: ["Build", "Projects"],
+  access: "read",
+  ...tools,
+  output: s.object({
+    templates: s.array(
+      s.object({
+        id: s.string(),
+        title: s.string(),
+        description: s.string({ description: "A few words on it" }),
+      }),
+    ),
+  }),
+});
 
 /** Makes a project that works, from one of the templates that fragments provide. */
 export const NewProject = command("new-project", {

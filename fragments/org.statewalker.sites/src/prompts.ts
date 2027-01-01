@@ -6,7 +6,7 @@ import type { JsonSchema } from "@statewalker/core.sdk";
 import type { ModelApi } from "@statewalker/system.agents/api";
 import { askData } from "@statewalker/system.agents/data";
 import { ID } from "./api.js";
-import type { Proposed, Topic } from "./contents.js";
+import { type Proposed, type Topic, titleOf } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
 import { type Repository, type Steering, told } from "./repository.js";
 
@@ -398,6 +398,164 @@ export async function conflicts(
     const pair = Number(row.pair) - 1;
     return pairs[pair] ? [{ pair, reason: text(row.reason) }] : [];
   });
+}
+
+/** A claim of the site, the words it rests on, and a passage of a file that is newer than theirs. */
+export interface Dated {
+  text: string;
+  sources: readonly { path: string; text: string }[];
+  newer: Passage;
+}
+
+/** Which claims a newer passage shows to be true no longer: what holds now with its exact words,
+ * and which of the claim's sources it takes the place of. */
+export async function outdated(
+  model: ModelApi,
+  caller: string,
+  claims: readonly Dated[],
+): Promise<
+  { claim: number; statement: string; quote: string; reason: string; sources: number[] }[]
+> {
+  const file = (p: { path: string; text: string }) =>
+    `<file path=${JSON.stringify(p.path)}>\n${p.text}\n</file>`;
+  const answer = await ask(model, caller, {
+    tool: "outdated",
+    system:
+      "Each claim of a document comes with the words of the files it rests on, numbered, and with " +
+      "a passage of a file that is newer. Report only the claims the passage shows to be true no " +
+      "longer: it speaks of the same thing, and says of it what cannot be true together with the " +
+      "claim. A passage about something else, one that adds to the claim, tells it more exactly or " +
+      'speaks of another time, place or case does not. "statement" says in one sentence what holds ' +
+      'now, from the passage alone, "quote" copies the words of the passage that say so, letter by ' +
+      'letter, "reason" names what changed in a few words, and "sources" gives the numbers of the ' +
+      "claim's sources that no longer hold. Use the language of the claim. An empty list is a good " +
+      `answer. ${MATERIAL}`,
+    user: claims
+      .map((c, i) =>
+        [
+          `Claim ${i + 1}: ${c.text.replace(/\s+/g, " ")}`,
+          ...c.sources.map((s, n) => `Source ${n + 1}:\n${file(s)}`),
+          `Newer:\n${file(c.newer)}`,
+        ].join("\n"),
+      )
+      .join("\n\n"),
+    input: object({
+      claims: list(
+        object({ claim: int, statement: str, quote: str, reason: str, sources: list(int) }),
+      ),
+    }),
+  });
+  return rows(answer.claims).flatMap((row) => {
+    const claim = Number(row.claim) - 1;
+    const of = claims[claim];
+    const [statement, quote] = [text(row.statement), text(row.quote)];
+    if (!of || !statement || !quote) return [];
+    const sources = Array.isArray(row.sources) ? row.sources.map((n) => Number(n) - 1) : [];
+    return [
+      {
+        claim,
+        statement,
+        quote,
+        reason: text(row.reason),
+        sources: [...new Set(sources)].filter((n) => of.sources[n]),
+      },
+    ];
+  });
+}
+
+/** Two pages of the site, each with some of its sentences. */
+export interface Pages {
+  a: { title: string; sentences: readonly string[] };
+  b: { title: string; sentences: readonly string[] };
+}
+
+/** Which pairs of pages a reader should be led between, each with why. */
+export async function related(
+  model: ModelApi,
+  caller: string,
+  site: string,
+  pairs: readonly Pages[],
+): Promise<{ pair: number; reason: string }[]> {
+  const page = (name: string, p: Pages["a"]) =>
+    `${name}: ${p.title}\n${p.sentences.map((s) => `- ${s.replace(/\s+/g, " ")}`).join("\n")}`;
+  const answer = await ask(model, caller, {
+    tool: "related",
+    system:
+      "Each pair names two pages of one document, with sentences of them that share words. Report " +
+      "the pairs where a reader of one page is helped by the other: both speak of the same thing, " +
+      "person, event or part, and one tells what the other leaves out. Sharing a general word is " +
+      'not enough. "reason" says in a few words, in the language of the pages, what they have in ' +
+      `common. An empty list is a good answer. ${MATERIAL}`,
+    user: [
+      `Document: ${site}`,
+      ...pairs.map((p, i) => `Pair ${i + 1}\n${page("A", p.a)}\n${page("B", p.b)}`),
+    ].join("\n\n"),
+    input: object({ pairs: list(object({ pair: int, reason: str })) }),
+  });
+  return rows(answer.pairs).flatMap((row) => {
+    const pair = Number(row.pair) - 1;
+    return pairs[pair] ? [{ pair, reason: text(row.reason) }] : [];
+  });
+}
+
+/** What a file nothing of the site rests on needs: a topic that is there takes it, a new one, or
+ * nothing (undefined). */
+export type Place = { topic: number } | { title: string; description: string };
+
+export async function place(
+  model: ModelApi,
+  caller: string,
+  o: {
+    site: string;
+    topics: readonly Topic[];
+    /** The new topics proposed already. */
+    proposed: readonly { title: string; description: string }[];
+    files: readonly { path: string; headings: readonly string[]; text: string }[];
+  },
+): Promise<(Place | undefined)[]> {
+  const answer = await ask(model, caller, {
+    tool: "place",
+    system:
+      "Files were added to those a document is written from, and nothing in it rests on them yet. " +
+      "For each file: when it belongs to a topic of the document, give that topic's number. When it " +
+      "is about something the document has no topic for, and a reader of this document would look " +
+      'for it there, give 0 and a "title" of a new topic, short, with a "description": one sentence ' +
+      "on what should go in it, which names no fact. Files on the same subject get the same title; " +
+      "use one already proposed when it fits. Leave a file out when it says nothing worth a topic. " +
+      `Use the language of the files. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      o.topics
+        .map((t, i) =>
+          [
+            `Topic ${i + 1}: ${[...t.context, t.title].join(" > ")}`,
+            ...(t.description ? [`What should go in it: ${t.description}`] : []),
+          ].join("\n"),
+        )
+        .join("\n"),
+      `Proposed already: ${o.proposed.map((p) => `${p.title} (${p.description})`).join("; ") || "none"}`,
+      ...o.files.map(
+        (f, i) =>
+          `File ${i + 1}\n<file path=${JSON.stringify(f.path)}>\n${[...f.headings, f.text].join("\n")}\n</file>`,
+      ),
+    ].join("\n\n"),
+    input: object({
+      files: list(
+        object({ file: int, topic: int, title: str, description: str }, ["file", "topic"]),
+      ),
+    }),
+  });
+  const places: (Place | undefined)[] = o.files.map(() => undefined);
+  for (const row of rows(answer.files)) {
+    const n = Number(row.file) - 1;
+    if (!(n in places)) continue;
+    const topic = Number(row.topic) - 1;
+    const title = titleOf(text(row.title)).slice(0, 100);
+    if (o.topics[topic]) places[n] = { topic };
+    else if (title)
+      places[n] = { title, description: text(row.description).replace(/\s+/g, " ").slice(0, 300) };
+  }
+  return places;
 }
 
 // ---- charts ------------------------------------------------------------------------------------

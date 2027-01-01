@@ -12,7 +12,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { connectionOf, type Port, publicNameAt } from "@statewalker/core.host";
+import {
+  connectionOf,
+  MAX_BYTES,
+  type Port,
+  publicNameAt,
+  tellVisitor,
+} from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
@@ -29,7 +35,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths the host's `fetch` answers. */
-const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/"];
+const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/", "/moves/"];
 
 /** The origins untrusted code runs on, one for each frame (`sandboxOrigin` of fragment.sandbox). */
 const APART = /^sbx-[^.]*\.localhost$/;
@@ -39,6 +45,10 @@ const APART_POLICY =
 
 /** The longest body of a request whose caller is not known (`ServePageOptions.known`). */
 const UNKNOWN_BODY = 1024 * 1024;
+/** The longest body of any other request: what the edge takes, and of an application that is moved
+ * here what the host takes. A longer one would be held in memory only to be refused there. */
+const longestOf = ({ pathname }: URL) =>
+  pathname.startsWith("/moves/") ? 512 * 1024 * 1024 : MAX_BYTES;
 
 /** A request's address, at the host that its `Host` names; undefined for one that is none. Its target
  * is only ever a path: `//other/api/x`, taken as a link is, would name another host than the one whose
@@ -72,6 +82,9 @@ export interface ServePageOptions {
   /** Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is
    * refused before it is held in memory: for a server on the internet. */
   known?(authorization: string | undefined): boolean;
+  /** The host's `TRUSTED_PROXIES`: proxies in front, elsewhere than on this machine and its private
+   * network, whose word on a visitor's address is taken. */
+  proxies?: string;
   /** Hosts served from a folder of their own, at their root: a request whose `Host` names one
    * (`match`, the host name without its port) gets that folder's file at its path, else the
    * folder's `index.html`. A fragment's session origins on the loopback
@@ -101,6 +114,7 @@ export async function servePage({
   connect,
   known,
   sites,
+  proxies,
   hosts = [],
   hosting = {},
   sessionZone,
@@ -133,12 +147,14 @@ export async function servePage({
       if (routed) return void res.writeHead(404).end();
     }
     if (routed && fetch) {
-      const longest = !known || known(req.headers.authorization) ? Infinity : UNKNOWN_BODY;
+      const longest = !known || known(req.headers.authorization) ? longestOf(url) : UNKNOWN_BODY;
+      const tooLong = () => void res.writeHead(413, { connection: "close" }).end();
+      if (Number(req.headers["content-length"]) > longest) return tooLong();
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const c of req) {
         size += (c as Buffer).length;
-        if (size > longest) return void res.writeHead(413, { connection: "close" }).end();
+        if (size > longest) return tooLong();
         chunks.push(c as Buffer);
       }
       // every request header goes to the host (the edge keeps the credentials), and every
@@ -147,6 +163,7 @@ export async function servePage({
       for (const [key, value] of Object.entries(req.headers))
         if (typeof value === "string") headers.set(key, value);
         else if (Array.isArray(value)) for (const v of value) headers.append(key, v);
+      tellVisitor(headers, req.socket.remoteAddress, proxies);
       let response: Response;
       try {
         response = await fetch(
@@ -189,6 +206,8 @@ export async function servePage({
     }
     const file = resolve(web, `.${path === "/" ? "/index.html" : path}`);
     if (!file.startsWith(`${web}${sep}`)) return void res.writeHead(404).end();
+    // it keeps the page, not only the build it is in (core.host.browser offline.ts)
+    if (file === resolve(web, "build/offline.js")) res.setHeader("service-worker-allowed", "/");
     if (zone && file === resolve(web, "index.html")) return sendPage(file, zone, res);
     await sendFile(file, res);
   };

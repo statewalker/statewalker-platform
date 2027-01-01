@@ -19,6 +19,7 @@ import { servePageFiles } from "@statewalker/core.host/page";
 import "@statewalker/core.host.node/backends";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { Build } from "@statewalker/fragment.build/api";
+import { webApp } from "@statewalker/fragment.workers/web-app";
 import { Mount } from "@statewalker/system.files/api";
 import { afterAll, expect, test } from "vitest";
 import { LIVE, SITE, start } from "./app.js";
@@ -165,29 +166,9 @@ const freePort = () =>
     });
   });
 
-test("an exported deployment runs under wrangler and CellB, with its data", async () => {
-  const { on, told, folder } = await exported();
-  expect(told).toMatchObject({
-    uri: "resource://out/site",
-    secrets: ["TOKEN", "SOURCE_KEY_weather"],
-    without: ["team"],
-  });
-  const text = readdirSync(folder, { recursive: true, encoding: "utf8" })
-    .filter((f) => statSync(join(folder, f)).isFile())
-    .map((f) => readFileSync(join(folder, f), "utf8"));
-  for (const secret of [TOKEN, KEY]) expect(text.filter((t) => t.includes(secret))).toEqual([]);
-  expect(readFileSync(join(folder, "README.md"), "utf8")).toMatch("npx wrangler dev");
-  expect(existsSync(join(folder, "assets/_statewalker/files/notes.md"))).toBe(true);
-  await expect(
-    on.exportDeployment({ deployment: "tools", to: "resource://out/site" }),
-  ).rejects.toMatchObject({ code: "not-empty" });
-  await expect(
-    on.exportDeployment({ deployment: "tools", to: `${LIVE}/copy` }),
-  ).rejects.toMatchObject({ code: "bad-folder" });
-
-  writeFileSync(join(folder, ".dev.vars"), `TOKEN="${TOKEN}"\nSOURCE_KEY_weather="${KEY}"\n`);
-
-  // as the README says; CellB is the repository's, and may reach the service on this machine
+/** Runs the folder as its README says, under CellB, then under wrangler. */
+async function bothRun(folder: string, behaves: (ask: Ask) => Promise<void>) {
+  // CellB is the repository's, and may reach the service on this machine
   const program = readFileSync(join(folder, "serve.mjs"), "utf8");
   const cellb = import.meta.resolve("@statewalker/cellb/node");
   writeFileSync(
@@ -237,4 +218,77 @@ test("an exported deployment runs under wrangler and CellB, with its data", asyn
   const wrangler = join(import.meta.dirname, "../node_modules/.bin/wrangler");
   const local = ["dev", "--ip", "127.0.0.1", "--inspector-port", "0", "--port"];
   await under(wrangler, (port) => [...local, port]);
+}
+
+test("an exported deployment runs under wrangler and CellB, with its data", async () => {
+  const { on, told, folder } = await exported();
+  expect(told).toMatchObject({
+    uri: "resource://out/site",
+    secrets: ["TOKEN", "SOURCE_KEY_weather"],
+    without: ["team"],
+  });
+  const text = readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((f) => statSync(join(folder, f)).isFile())
+    .map((f) => readFileSync(join(folder, f), "utf8"));
+  for (const secret of [TOKEN, KEY]) expect(text.filter((t) => t.includes(secret))).toEqual([]);
+  expect(readFileSync(join(folder, "README.md"), "utf8")).toMatch("npx wrangler dev");
+  expect(existsSync(join(folder, "assets/_statewalker/files/notes.md"))).toBe(true);
+  await expect(
+    on.exportDeployment({ deployment: "tools", to: "resource://out/site" }),
+  ).rejects.toMatchObject({ code: "not-empty" });
+  await expect(
+    on.exportDeployment({ deployment: "tools", to: `${LIVE}/copy` }),
+  ).rejects.toMatchObject({ code: "bad-folder" });
+
+  writeFileSync(join(folder, ".dev.vars"), `TOKEN="${TOKEN}"\nSOURCE_KEY_weather="${KEY}"\n`);
+
+  await bothRun(folder, behaves);
+});
+
+test("an exported web app runs under wrangler and CellB, with its Durable Objects", async () => {
+  const its = webApp("tools");
+  const { app, on, workers } = await start({
+    ...its,
+    ".dev.vars": "TOKEN=mine\n",
+    "public/robots.txt": "none",
+    "wrangler.json": JSON.stringify({
+      ...JSON.parse(its["wrangler.json"] ?? ""),
+      ...{ assets: { directory: "./public" }, vars: { CITY: "Oslo" }, env: { test: {} } },
+    }),
+    "server/worker.ts": (its["server/worker.ts"] ?? "").replace(
+      "const { pathname }",
+      `if (request.url.endsWith("/env")) return Response.json(env);
+    const { pathname }`,
+    ),
+  });
+  await app.run(Build, { project: SITE });
+  await on.deploy({ project: SITE });
+  await workers.setVariable({ project: LIVE, name: "CITY", value: "Bergen", secret: false });
+  const root = mkdtempSync(join(tmpdir(), "deployed-"));
+  folders.push(root);
+  await app.run(Mount, { name: "out", backend: "node", root });
+  expect(
+    await on.exportDeployment({ deployment: "tools", to: "resource://out/site" }),
+  ).toMatchObject({ secrets: ["TOKEN"], without: [] });
+  const folder = join(root, "site");
+  const all = readdirSync(folder, { recursive: true, encoding: "utf8" });
+  expect(all.filter((f) => f.startsWith("assets/")).sort()).toEqual([
+    ...["index.html", "main.js", "main.js.map", "robots.txt", "style.css"].map(
+      (f) => `assets/${f}`,
+    ),
+  ]);
+  expect(readFileSync(join(folder, "README.md"), "utf8")).toMatch("`TOKEN`");
+  writeFileSync(join(folder, ".dev.vars"), `TOKEN="${TOKEN}"\n`);
+  await bothRun(folder, async (ask) => {
+    expect(await (await ask("/")).text()).toMatch("Guest book");
+    expect(await (await ask("/robots.txt")).text()).toBe("none");
+    expect(await (await ask("/env")).json()).toMatchObject({ CITY: "Bergen", TOKEN });
+    const sign = (text: string) =>
+      ask("/api/messages", { method: "POST", body: new URLSearchParams({ text }) });
+    expect((await sign(" ")).status).toBe(400);
+    await sign("Ada");
+    expect(await (await sign("Bob")).json()).toMatchObject([{ text: "Bob" }, { text: "Ada" }]);
+    for (const path of ["/server/worker.js", "/worker.js", "/.project/worker.js"])
+      expect((await ask(path)).status).toBe(404);
+  });
 });

@@ -1,6 +1,6 @@
 {
-  "menus.file.org.statewalker.web-pages/add-page": "Page web…",
-  "menus.file.org.statewalker.web-pages/add-text": "Texte collé…",
+  "menus.file.org.statewalker.web-pages/add-page": "Ajouter une page web…",
+  "menus.file.org.statewalker.web-pages/add-text": "Ajouter un texte collé…",
   "action.page": "Ajouter une page web…",
   "action.text": "Ajouter un texte collé…",
   "action.again": "Relire la page",

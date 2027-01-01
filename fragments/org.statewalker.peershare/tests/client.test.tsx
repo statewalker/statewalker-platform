@@ -102,7 +102,7 @@ it("registers its components, and leaves the tabs to its view types", () => {
     types.map((t) => [(t as { title?: string }).title, (t as { icon?: string }).icon]),
   ).toEqual([
     ["PeerShare", "globe"],
-    ["PeerShare Invite", "link"],
+    ["PeerShare Invite", "user-plus"],
   ]);
 });
 

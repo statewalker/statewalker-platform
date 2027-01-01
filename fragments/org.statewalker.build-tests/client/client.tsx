@@ -113,10 +113,10 @@ export function TestsPanel({ client, surfaceId }: ComponentProps) {
                           type="button"
                           className={cn(link, "ps-8")}
                           onClick={() =>
-                            void openFile(
-                              childUri(project, e.path ?? f.path),
-                              e.line ? { place: { startLine: e.line } } : undefined,
-                            )
+                            void openFile(childUri(project, e.path ?? f.path), {
+                              ownTab: true,
+                              ...(e.line ? { place: { startLine: e.line } } : {}),
+                            })
                           }
                         >
                           <span className="min-w-0 flex-1">

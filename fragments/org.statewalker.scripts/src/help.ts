@@ -57,6 +57,7 @@ export default async (input, { files, sql, blobs, vars }: ScriptContext) => {
 - **blobs**: files kept for the scripts alone: \`get\`, \`put\`, \`delete\` and \`list\`, by a key.
 - **vars**: \`vars.NAME\` is a variable of the project, or a secret.
 - **sources**: \`sources.NAME\` is a data source. A web service has \`fetch(path)\`, a database \`sql\`, a folder \`read\`, \`list\`, \`write\` and \`delete\`.
+- **ai**: the owner's language model. \`ai.text(prompt)\` answers a text, \`ai.data(prompt, schema)\` data of a JSON Schema, and \`ai.ask("docs", question)\` answers from the documents of a folder or a collection, with its sources. It needs the grant, and \`"ai": true\` under \`"scripts"\` in the project's manifest.
 - **call**: \`call(command, input)\` runs a command of the application that the grant names.
 - **fetch** reaches public addresses, **console.log** writes in the run's log, and packages of npm are imported by their names.
 
@@ -68,6 +69,8 @@ What the function returns is the run's answer. Nothing else stays between two ru
         "blobs",
         "vars",
         "sources",
+        "ai",
+        "language model",
         "example",
         "reference",
         "read a file",
@@ -109,7 +112,9 @@ The members of this workspace open the page, and nobody else: it has no public a
       title: "A script as a data file",
       text: `A script named after a data file makes that file: \`data/weather.json.ts\` makes \`data/weather.json\`. A notebook reads it as any other file, with \`FileAttachment("data/weather.json")\`.
 
-What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.`,
+What the function returns is the file: a text, bytes or a \`Response\` as they are, anything else as JSON. It runs when a page asks for data that is not there or that older code made, when you run it, and by its schedule. When it fails, pages keep the last good data and Problems tells why.
+
+A script named \`supplies.action.ts\` is a data action: a form of a page made of queries runs it, with what was entered, to add rows or change them. Afterwards the data that scripts make from the project's database is made again, and the open pages show it.`,
       keywords: ["data loader", "notebook", "json", "csv", "FileAttachment", "refresh"],
       views: [SCRIPTS_TYPE],
       commands: [ShowScripts.id],
@@ -137,6 +142,7 @@ What the function returns is the file: a text, bytes or a \`Response\` as they a
 
 - **Variables** are read as \`vars.NAME\`. A **secret** is kept in the owner's vault, never in the project.
 - An administrator can let the scripts write in one folder, and run the commands ticked.
+- **Ask the owner's model** lets them ask the language model, up to so many tokens a month. What it answers visitors of the project's page takes a limit for each of them too: without one, a visitor who has no account gets no answer. A deployment has a permission of its own, and starts with none. The model's key reaches no script.
 - A **data source** is a web service, a SQL database or a folder of a storage, which scripts use as \`sources.NAME\`. An administrator connects it, and its key reaches no script.
 
 Whoever may change the scripts uses all of this, secrets included. An agent can write and run scripts, but it can't change the variables, the data sources or the grant, and it asks before it sets a schedule.`,

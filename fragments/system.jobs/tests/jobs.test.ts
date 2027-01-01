@@ -5,7 +5,7 @@
 // and no step starts after it; a failed step errors the job. A job and its log are seen by their
 // starter and admins only; an agent's job is marked with it, and an agent cancels only its own.
 
-import { issueToken } from "@statewalker/core.sdk/access/tokens";
+import { issueToken, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { afterEach, expect, test } from "vitest";
 import { CancelJob, GetJob, type JobDetail, type JobInfo, ListJobs } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -176,6 +176,20 @@ test("an agent's job is marked with it; an agent sees its user's jobs and cancel
   // its user cancels her own
   expect((await ok<JobInfo>(alice, CancelJob, { job: mine })).status).toBe("cancelled");
 }, 60_000);
+
+test("an agent held to chosen files sees the jobs started under the same files alone", async () => {
+  const { alice, agent, run, list, work } = await jobsApp();
+  const held = withinFiles(agent, ["notes/a.md"]);
+  const elsewhere = withinFiles(agent, ["notes/b.md"]);
+  const mine = await work(alice, { title: "Alice's" });
+  const free = await work(agent, { title: "The assistant's" });
+  const its = await work(held, { title: "On chosen files" });
+  // what the others read, their titles, logs and errors tell
+  expect((await list(held)).map((j) => j.id)).toEqual([its]);
+  expect(await list(elsewhere)).toEqual([]);
+  for (const job of [mine, free]) expect((await run(held, GetJob, { job })).status).toBe(404);
+  for (const token of [alice, agent]) expect(await list(token)).toHaveLength(3);
+});
 
 test("a job's run acts as its starter: their access, their agent", async () => {
   const { h, alice, bob, agent, ok, get, work, status } = await jobsApp();

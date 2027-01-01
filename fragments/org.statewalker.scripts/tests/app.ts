@@ -18,6 +18,7 @@ import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { Workbench } from "@statewalker/system.workbench/api";
 import * as api from "../src/api.js";
 import { Building } from "../src/scripts.js";
 
@@ -31,12 +32,73 @@ export const KeptCommits = declare(TESTS).command("kept-commits", {
   input: {},
   output: s.object({ commits: s.array(s.string()) }),
 });
+/** Makes `project` the one `user` works in, as a view of another fragment does; answers it. */
+export const WorkOn = declare(TESTS).command("work-on", {
+  title: "Work On",
+  access: "read",
+  input: { user: s.string(), project: s.optional(s.string()) },
+  output: s.object({ project: s.optional(s.string()) }),
+});
+/** The data that a script makes, as another fragment gets it. */
+export const ReadMade = declare(TESTS).command("read-made", {
+  title: "Read Made Data",
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { uri: s.string() },
+  output: s.object({
+    text: s.optional(s.string()),
+    at: s.optional(s.number()),
+    old: s.optional(s.boolean()),
+    failed: s.optional(s.string()),
+    refused: s.optional(s.string()),
+    none: s.optional(s.boolean()),
+  }),
+});
+/** What the project's page answers a visitor with no account who comes from `from`. */
+export const Visit = declare(TESTS).command("visit", {
+  title: "Visit",
+  access: "read",
+  /** `question`: posts it as a form does. */
+  input: {
+    from: s.optional(s.string()),
+    question: s.optional(s.string()),
+    path: s.optional(s.string()),
+  },
+  output: s.object({ status: s.number(), text: s.string() }),
+});
 const probe = defineFragment({
   id: TESTS,
   contributes: [
+    command(WorkOn, async (ctx, { user, project }) => {
+      const bench = ctx.workspace.require(Workbench);
+      if (project) bench.workOn(project, user);
+      return { project: bench.projectOf(user) };
+    }),
+    command(ReadMade, async (ctx, { uri }) => {
+      const its = await ctx.get(api.MadeData).read(ctx, uri);
+      if (!its) return { none: true };
+      if ("refused" in its) return its;
+      const { bytes, ...told } = its;
+      return { ...told, text: new TextDecoder().decode(bytes) };
+    }),
     command(KeptCommits, async (ctx) => {
       const versions = await ctx.workspace.requireFor(Building, undefined).versions(SITE);
       return { commits: versions.map((v) => v.commit ?? "") };
+    }),
+    command(Visit, async (ctx, { from, question, path = "/" }) => {
+      const form = question === undefined ? undefined : new URLSearchParams({ question });
+      const answer = await ctx.workspace.requireFor(api.Releases, undefined).answer(SITE, {
+        url: `https://tools.sites.example.org${path}`,
+        method: form ? "POST" : "GET",
+        headers: [
+          ...(from ? [["x-forwarded-for", from] as [string, string]] : []),
+          ...(form
+            ? [["content-type", "application/x-www-form-urlencoded"] as [string, string]]
+            : []),
+        ],
+        ...(form && { body: new TextEncoder().encode(form.toString()) }),
+      });
+      return { status: answer?.status ?? 404, text: new TextDecoder().decode(answer?.body) };
     }),
   ],
 });
@@ -48,7 +110,15 @@ if (testHost !== "node") {
 
 export async function start(
   sources: Record<string, string>,
-  { settings = {} }: { settings?: Record<string, unknown> } = {},
+  {
+    settings = {},
+    more = [],
+    manifest = {},
+  }: {
+    settings?: Record<string, unknown>;
+    more?: Parameters<typeof testApplication>[0];
+    manifest?: Record<string, unknown>;
+  } = {},
 ) {
   const scripts = await fragmentPackage(new URL("..", import.meta.url));
   const app = await testApplication(
@@ -61,6 +131,7 @@ export async function start(
       preview,
       scripts,
       probe,
+      ...more,
     ],
     // created here, with a mount
     { owner: "alice", again: true, settings },
@@ -69,7 +140,10 @@ export async function start(
   await app.call("create", { id, owner: "alice", application: application.id, mounts: ["w"] });
   const write = (path: string, text: string) =>
     app.run(WriteFile, { uri: `${SITE}/${path}`, text });
-  await write(".project/manifest.json", JSON.stringify({ name: "tools", natures: [api.ID] }));
+  await write(
+    ".project/manifest.json",
+    JSON.stringify({ name: "tools", natures: [api.ID], ...manifest }),
+  );
   for (const [path, text] of Object.entries(sources)) await write(path, text);
   const make = async () => {
     await app.run(Build, { project: "tools" });

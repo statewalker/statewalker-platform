@@ -5,6 +5,7 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { beforeEach, expect, it } from "vitest";
 import {
   addBeside,
+  assistantSpot,
   lastPane,
   opensBehind,
   oppositeOf,
@@ -14,6 +15,7 @@ import {
   workedIn,
 } from "../../src/shell/dock.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
+import { followWriting } from "../../src/shell/writing.js";
 
 // jsdom has none; the dock is laid out by hand
 globalThis.ResizeObserver ??= class {
@@ -24,6 +26,7 @@ globalThis.ResizeObserver ??= class {
 
 pageSurfaces.add({ match: "half-side", zone: "side" });
 pageSurfaces.add({ match: "half-placed", zone: "side" });
+pageSurfaces.add({ match: (id) => id.startsWith("chat-"), listed: true });
 const type = (type: string, place?: unknown[]) => ({
   surface: { type, ...(place ? { place } : {}) },
 });
@@ -196,6 +199,55 @@ it("a layout's tab beside a view opened with it goes behind that one, and its co
   expect(opensBehind(api, "n2", spot("n2"), ["n1", "n2"])).toBe(false);
 });
 
+it("opens behind the view the person writes in, and in front of any other", () => {
+  const off = followWriting();
+  open("n1");
+  const at = { position: { referencePanel: "n1", direction: "within" as const } };
+  const behind = () => opensBehind(api, "n2", at, ["n2"]);
+  const view = document.body.appendChild(document.createElement("div"));
+  Object.assign(view.dataset, { panel: "n1", panelId: "n1" });
+  const text = view.appendChild(document.createElement("textarea"));
+  const key = (key: string, more = {}) =>
+    text.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...more }));
+  const type = () => text.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  text.focus();
+  expect(behind()).toBe(false);
+  key("a");
+  type();
+  expect(behind()).toBe(true);
+  expect(opensBehind(api, "n2", {}, ["n2"])).toBe(true);
+  // a window over the page, and a place of its own, cover nothing that is written
+  expect(opensBehind(api, "n2", { floating: {} } as never, ["n2"])).toBe(false);
+  // what a key or a click does may open a view: it comes to the front
+  for (const act of [
+    () => key("Enter"),
+    () => key("k", { ctrlKey: true }),
+    () => text.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+  ]) {
+    type();
+    act();
+    expect(behind()).toBe(false);
+  }
+  // the editor of a page writes a letter or a new line itself: no `input` tells it
+  const before = (inputType: string, on: HTMLElement = text) =>
+    on.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, inputType }));
+  for (const how of ["insertText", "insertParagraph"]) {
+    key("Enter");
+    before(how);
+    expect(behind()).toBe(true);
+  }
+  // Enter in a field of one line sends it
+  const field = view.appendChild(document.createElement("input"));
+  key("Enter");
+  before("insertLineBreak", field);
+  expect(behind()).toBe(false);
+  type();
+  text.blur();
+  expect(behind()).toBe(false);
+  view.remove();
+  off();
+});
+
 it("a column added later takes its room from the centre: the one at the other side stays as wide", () => {
   open("n1");
   open("nav");
@@ -208,4 +260,29 @@ it("a column added later takes its room from the centre: the one at the other si
   const props = addBeside(api, add, { width: 300 }, "ltr");
   expect(props.group.api.width).toBe(300);
   expect(nav?.group.api.width).toBe(200);
+});
+
+it("keeps the assistant's chat in the middle and what it opens beside it", () => {
+  const at = (id: string, recent: string[] = [], dir: "ltr" | "rtl" = "ltr") =>
+    assistantSpot(api, id, recent, dir);
+  expect(at("chat-1")).toBeUndefined();
+  open("chat-1");
+  expect(at("chat-2")).toEqual({ referencePanel: "chat-1", direction: "within" });
+  expect(at("n1")).toEqual({ referencePanel: "chat-1", direction: "right" });
+  expect(at("n1", [], "rtl")).toEqual({ referencePanel: "chat-1", direction: "left" });
+  api.addPanel({
+    id: "n1",
+    component: "view",
+    params: { surfaceId: "n1" },
+    position: at("n1") as never,
+  });
+  // a file goes over the file, a chat over the chat, whatever was last in front
+  expect(at("n2", ["chat-1", "n1"])).toEqual({ referencePanel: "n1", direction: "within" });
+  expect(at("chat-2", ["n1", "chat-1"])).toEqual({
+    referencePanel: "chat-1",
+    direction: "within",
+  });
+  // the chats all closed, one opened again stands before the file
+  api.removePanel(api.panels.find((p) => p.id === "chat-1") as never);
+  expect(at("chat-2")).toEqual({ referencePanel: "n1", direction: "left" });
 });

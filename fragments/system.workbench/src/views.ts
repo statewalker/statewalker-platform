@@ -6,7 +6,7 @@
 //            them), the dialog on show, notifications, focus
 //            (the view last brought to the front: { id, n }, n counting requests), and
 //            the user's preferences the page applies: locale, texts (the page's own, in it),
-//            theme. Every title is in the interface language (fragments/l10n).
+//            the workspace's theme, style and accent. Every title is in the interface language (fragments/l10n).
 //            actions: run {command, args}  runs a command WITHOUT waiting for it (a command may
 //                                          ask a dialog, answered by this object's own action);
 //                                          its failure becomes an error notification; the view
@@ -19,7 +19,8 @@
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
 //            oldest waiting for them), notifications (their own, #415), focus (the
 //            view last brought to the front on one of their pages, `page`), level (what they may
-//            do here: the page leaves out the menu items above it); actions: answer {id,
+//            do here: the page leaves out the menu items above it), look (their theme, style and
+//            accent; `chosen`: those of their own); actions: answer {id,
 //            choice, values}, run {command, args}, dismiss {id}. The page draws it as a modal
 //            (`WorkbenchDialog`) and toasts, not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
@@ -48,24 +49,30 @@ import type {
 import { declare, Projects, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
+  ACCENT_SETTING,
   ACTIVITYBAR,
   type ComputedSetting,
   DialogsChanged,
   MENU_BAR_SETTING,
   MoreSettings,
   type MoreSettingsApi,
+  noticeOf,
   OUTLINE_TYPE,
   SetSetting,
+  STARTBAR,
   STATUSBAR,
-  THEME_SETTING,
+  STYLE_SETTING,
   ID as WORKBENCH,
   Workbench,
   WorkbenchChanged,
 } from "./api.js";
+import { chooseLook, ownLook, sharedLook } from "./look.js";
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
+export const APPEARANCE_TYPE = declare(WORKBENCH).key("appearance");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
+export const PLACE_TYPE = declare(WORKBENCH).key("place");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
@@ -114,8 +121,6 @@ const stateOf = (ctx: Ctx) => ctx.workspace.require(Workbench) as WorkbenchState
 /** The command a menu item or a button names, by its id: the runtime runs it as the caller. */
 const byId = (id: string) => ({ kind: "command", id }) as CommandToken<object, unknown>;
 
-const message = (e: unknown) => String((e as Error)?.message ?? e);
-
 /** The caller works in the project of the file the view `id` shows, if it shows one: a file of no
  * project, or a view of none, leaves the project they worked in. */
 async function workOnFile(ctx: Ctx, id: string): Promise<void> {
@@ -154,7 +159,10 @@ function start(input: Record<string, unknown>, ctx: Ctx): void {
     .run(byId(command), args)
     .then(shown)
     .then((output) => state.focusOutput(output, { user, page: input.page }))
-    .catch((e) => state.notify("error", message(e), user ? { user } : {}));
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      state.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** The user an action runs as (none: the runtime's own). */
@@ -199,7 +207,11 @@ export const views = () => [
       "locale",
       "texts",
       "theme",
+      "style",
+      "accent",
       "menuBar",
+      // the views the settings' groups show: drawn in the dialog, never as tabs
+      "settingsViews",
     ],
     async load(object, ctx) {
       const { workspace } = ctx;
@@ -224,12 +236,14 @@ export const views = () => [
             })),
           )
         ).filter((m) => m.items.length),
-        commands: items.filter((m) => m.menu === "commands"),
+        // found by their names: a page of the settings too
+        commands: items.filter((m) => ["commands", "settings"].includes(m.menu)),
         context: items.filter(
-          (m) => m.menu.includes("/") && m.menu !== STATUSBAR && m.menu !== ACTIVITYBAR,
+          (m) => m.menu.includes("/") && ![STATUSBAR, ACTIVITYBAR, STARTBAR].includes(m.menu),
         ),
         status: items.filter((m) => m.menu === STATUSBAR).map((m) => ({ align: "start", ...m })),
         activity: items.filter((m) => m.menu === ACTIVITYBAR),
+        start: items.filter((m) => m.menu === STARTBAR),
       };
       const state = stateOf(ctx);
       object.data.dialog = state.current();
@@ -245,7 +259,14 @@ export const views = () => [
           return text ? [[key, text]] : [];
         }),
       );
-      object.data.theme = (await ctx.get(Settings).get(THEME_SETTING)) ?? "light";
+      // the workspace's: what a member chose is in their own view (`dialogs`)
+      const look = await sharedLook(ctx);
+      object.data.theme = look.theme ?? "light";
+      object.data.style = look.style ?? "";
+      object.data.accent = look.accent ?? "";
+      object.data.settingsViews = workspace.registry
+        .settings()
+        .groups.flatMap((g) => (g.view ? [g.view.id] : []));
       object.data.menuBar = (await ctx.get(Settings).get(MENU_BAR_SETTING)) !== false;
     },
     components: () => [{ id: "root", component: "Workbench" }],
@@ -271,7 +292,17 @@ export const views = () => [
   viewType({
     type: DIALOGS_TYPE,
     on: [DialogsChanged],
-    data: ["dialog", "onPages", "notifications", "focus", "moves", "level"],
+    data: [
+      "dialog",
+      "onPages",
+      "notifications",
+      "withdrawn",
+      "focus",
+      "moves",
+      "level",
+      "look",
+      "chosen",
+    ],
     async load(object, ctx) {
       const user = object.params.user;
       const state = stateOf(ctx);
@@ -279,9 +310,13 @@ export const views = () => [
       object.data.dialog = member ? state.current(member) : null;
       object.data.onPages = member ? state.currentOn(member) : {};
       object.data.notifications = member ? state.notificationsOf(member) : [];
+      object.data.withdrawn = member ? state.withdrawnOf(member) : [];
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
+      // how the page looks to them, and what of it they chose themselves
+      object.data.chosen = member ? await ownLook(ctx, member) : {};
+      object.data.look = { ...(await sharedLook(ctx)), ...(object.data.chosen as object) };
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     // for those who only read too: what a text shows is drawn (`fill` runs reading commands
@@ -388,9 +423,24 @@ export const views = () => [
         start({ command: input.command, page: input.page }, ctx);
       },
       /** The dialog closes on the page that says so (`page`); the last one closes the view. */
-      async leave({ object, input, ctx }) {
-        if (stateOf(ctx).closeSettings(input.page ? String(input.page) : undefined))
-          ctx.get(Views).close(object.id);
+      async leave({ input, ctx }) {
+        const state = stateOf(ctx);
+        if (state.closeSettings(input.page ? String(input.page) : undefined)) state.endSettings();
+      },
+    },
+  }),
+  viewType({
+    type: APPEARANCE_TYPE,
+    title: "Appearance",
+    data: [],
+    components: () => [{ id: "root", component: "Appearance" }],
+    actions: {
+      /** The person's own style or accent; "" is the application's. */
+      async choose({ input, ctx }) {
+        const key = { style: STYLE_SETTING, accent: ACCENT_SETTING }[String(input.key)];
+        if (!key) return;
+        const value = String(input.value ?? "") || null;
+        await chooseLook(ctx, callerOf(ctx), key, value);
       },
     },
   }),
@@ -399,6 +449,12 @@ export const views = () => [
     title: "Data kept in this browser",
     data: [],
     components: () => [{ id: "root", component: "BrowserData" }],
+  }),
+  viewType({
+    type: PLACE_TYPE,
+    title: "Where it runs",
+    data: [],
+    components: () => [{ id: "root", component: "Place" }],
   }),
   viewType({
     type: YOU_TYPE,

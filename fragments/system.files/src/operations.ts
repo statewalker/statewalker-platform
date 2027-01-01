@@ -37,6 +37,7 @@ import {
   FileDeletes,
   type FileDeletesApi,
   FileSelection,
+  LARGEST_FILE,
   MarkdownAdapter,
   Mount,
   Move,
@@ -72,7 +73,7 @@ import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 import { changeMount, secretsOf } from "./storages.js";
-import { incomingOf, place, writeAll } from "./uploads.js";
+import { fitting, INLINE_BYTES, incomingOf, inMB, place, writeAll } from "./uploads.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -97,9 +98,9 @@ function keep(ctx: Ctx, clipboard: Clipboard | undefined) {
 }
 
 /** Tells the caller alone, or everyone for the runtime itself. */
-const tell = (ctx: Ctx, message: string) => {
+const tell = (ctx: Ctx, message: string, level: "info" | "error" = "info") => {
   const user = userOf(ctx);
-  ctx.get(Workbench).notify("info", message, user ? { user } : {});
+  ctx.get(Workbench).notify(level, message, user ? { user } : {});
 };
 
 /** Whoever shows files to the caller, if anything does (the explorer). */
@@ -163,6 +164,8 @@ async function nameFor(
   folder: string | undefined,
   given: string | undefined,
   title: string,
+  /** What the button says it does. */
+  button: string,
   value: string,
   taken: (name: string) => Promise<boolean>,
   /** A new file's: the name typed, with the ending it gets when it has none. */
@@ -202,7 +205,7 @@ async function nameFor(
         },
       ],
       choices: [
-        { id: "ok", label: await ctx.t("dialog.ok", "OK"), variant: "primary" },
+        { id: "ok", label: button, variant: "primary" },
         { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
       ],
     });
@@ -500,6 +503,7 @@ export const operations = () => [
         folder,
         name,
         title,
+        await ctx.t("dialog.create", "Create"),
         await ctx.t("newFile.untitled", "Untitled"),
         takenIn(ctx, folder),
         newFileName,
@@ -520,7 +524,15 @@ export const operations = () => [
     refusing(NewFolder, async (ctx, { uri, name }) => {
       const folder = await folderOf(ctx, uri);
       const title = await ctx.t("newFolder.title", "New Folder");
-      const picked = await nameFor(ctx, folder, name, title, "folder", takenIn(ctx, folder));
+      const picked = await nameFor(
+        ctx,
+        folder,
+        name,
+        title,
+        await ctx.t("dialog.create", "Create"),
+        "folder",
+        takenIn(ctx, folder),
+      );
       if (!picked) return cancelled;
       const at = locate(ctx, childUri(folder, picked));
       if (await at.files.exists(at.path)) return fail(NewFolder, "exists", { uri: at.uri });
@@ -543,6 +555,7 @@ export const operations = () => [
         undefined,
         name,
         title,
+        await ctx.t("dialog.rename", "Rename"),
         from.name,
         async (other) => other !== from.name && (await takenIn(ctx, parentUri(from.uri))(other)),
         undefined,
@@ -552,7 +565,7 @@ export const operations = () => [
             return undefined;
           return ctx.t(
             "rename.ending",
-            'Without its ending "{ending}", this file opens as plain text. Choose OK again to rename it so.',
+            'Without its ending "{ending}", this file opens as plain text. Choose Rename again to rename it so.',
             { ending },
           );
         },
@@ -731,16 +744,17 @@ export const operations = () => [
     Upload,
     refusing(Upload, async (ctx, { uri, files, folders = [], onClash }) => {
       const folder = await folderOf(ctx, uri);
+      const taken = await fitting(ctx, files, (message) => tell(ctx, message, "error"));
       const incoming = incomingOf(
-        files.map((f) => f.name),
+        taken.map((f) => f.name),
         folders,
       );
       const names = await place(ctx, folder, incoming, onClash);
-      const uris = await writeAll(ctx, folder, files, folders, names);
+      const { uris, waiting } = await writeAll(ctx, folder, taken, folders, names);
       // the first of them in the folder: a file, or the folder it came in
       const first = Object.values(names)[0];
       if (first) await reveal(ctx, locate(ctx, childUri(folder, first)).uri);
-      return { uris };
+      return { uris, ...(waiting.length ? { waiting } : {}) };
     }),
   ),
 
@@ -758,6 +772,15 @@ export const operations = () => [
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
       if ((await kindOf(at)) !== "file") return fail(Download, "not-a-file", { uri: target });
+      const stats = await at.files.stats(at.path);
+      const size = stats?.kind === "file" ? stats.size : 0;
+      if (size > LARGEST_FILE)
+        return fail(Download, "too-large", {
+          name: nameOf(target),
+          size: inMB(size),
+          max: inMB(LARGEST_FILE),
+        });
+      if (size > INLINE_BYTES) return { name: nameOf(target), uri: target };
       const bytes = await at.resource.require(FileContent).bytes();
       return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
     }),

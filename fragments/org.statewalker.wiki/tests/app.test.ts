@@ -24,7 +24,7 @@ import { textDocument, Unreadable } from "@statewalker/system.files/content";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, FindThings, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   Ask,
@@ -33,6 +33,7 @@ import {
   ListSnapshots,
   ListWikis,
   Reindex,
+  RestoreSnapshot,
   SaveAnswer,
   SearchWiki,
   ShowWiki,
@@ -323,6 +324,29 @@ test("the wiki viewer asks, shows the answer's citations and their sections, sav
   await tab.act(surfaceId, "ask", { question: " " });
   await tab.until(() => /nothing/i.test(tab.model(surfaceId).status ?? ""));
   app.sleep();
+});
+
+test("a saved answer is found by its question and opened; deleted, it comes back by Undo", async () => {
+  const { app, run } = await wikiRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { id } = await run(SaveAnswer, { answer: await run(Ask, { question: "vector index" }) });
+  const { found } = await run(FindThings, { query: "VECTOR", without: ["system.files/files"] });
+  expect(found).toMatchObject([{ title: "vector index", kind: "Saved answer" }]);
+  const { surfaceId } = await run({ id: found[0].command }, found[0].args);
+  await tab.until(() => tab.model(surfaceId)?.snapshot?.id === id);
+  await run(ShowWorkbench);
+  await run(DeleteSnapshot, { id });
+  expect((await run(ListSnapshots)).snapshots).toEqual([]);
+  const notice = () => tab.model(dialogsView("test"))?.notifications?.[0] as Json;
+  await tab.until(() => notice());
+  expect(notice().message).toBe("Saved answer deleted: vector index");
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("test"), "run", { command, args });
+  await expect
+    .poll(async () => (await run(ListSnapshots)).snapshots)
+    .toMatchObject([{ id, title: "vector index" }]);
+  await expect(run(RestoreSnapshot, { id })).rejects.toMatchObject({ code: "no-snapshot" });
+  await expect(run(ShowWiki, { snapshot: "a99" })).rejects.toMatchObject({ code: "no-snapshot" });
 });
 
 test("a viewer asks and reads sections in their own view, and does nothing else there", async () => {

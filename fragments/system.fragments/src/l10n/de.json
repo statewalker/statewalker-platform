@@ -1,5 +1,5 @@
 {
-  "menus.view.system.fragments/show": "Fragmente",
+  "menus.settings.system.fragments/show": "Fragmente",
   "offer.here": "{version} ist hier",
   "offer.none": "Nichts gefunden.",
   "offer.passed": "Übergangen: {passed}",

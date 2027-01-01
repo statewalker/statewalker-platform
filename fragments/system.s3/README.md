@@ -22,7 +22,7 @@ S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under a
 
 **Menu items and keys**
 
-- View: S3 Storages (`show-storages`)
+- the settings dialog: S3 Storages (`show-storages`)
 
 **Adapters and resource views**
 

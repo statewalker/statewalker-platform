@@ -1,5 +1,5 @@
 {
-  "menus.view.system.s3/show-storages": "S3-Speicher",
+  "menus.settings.system.s3/show-storages": "S3-Speicher",
   "form.cancel": "Abbrechen",
   "note.mounted": "S3-Speicher „{id}“ eingehängt",
   "note.unavailable": "S3-Speicher „{id}“ ist nicht verfügbar: {error}",
