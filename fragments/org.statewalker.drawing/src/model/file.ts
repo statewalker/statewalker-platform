@@ -66,7 +66,7 @@ export interface Read {
 function problemOf({ kind, style, props = {} }: Record<string, unknown>): string | undefined {
   const check = (name: string, schema: Schema, value: unknown) => {
     const [problem] = validate(schema, value);
-    return problem && `${name}: ${problem}`;
+    return problem && `${name}${problem.at}: ${problem.message}`;
   };
   const own = Object.hasOwn(KINDS, kind as string) ? KINDS[kind as string] : undefined;
   return (

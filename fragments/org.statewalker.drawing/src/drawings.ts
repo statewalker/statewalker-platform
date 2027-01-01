@@ -141,9 +141,14 @@ type Drawing = ReturnType<AdapterLink<typeof server>["instance"]>["server"];
 
 /** Files that are read while nobody waits for them, and how far that is, in percent. */
 const readings = new WeakMap<Workspace, Map<string, number>>();
-/** Why the storage did not give one: told for so long, in ms, then it is read again. */
+/** Why the storage did not give one: told for so long, in ms, then it is read again. Each time that
+ * fails it is twice as long, up to `SELDOM`. */
 const TOLD = 5000;
-const failures = new WeakMap<Workspace, Map<string, { reason: string; until: number }>>();
+const SELDOM = 300_000;
+const failures = new WeakMap<
+  Workspace,
+  Map<string, { reason: string; until: number; n: number }>
+>();
 
 /** Gives a GeoJSON file to its instance, piece by piece. */
 async function readInto(
@@ -285,16 +290,25 @@ function filed(f: AdapterLink<typeof server>) {
       if (its.size > WAITED) {
         all.set(key, 0);
         void readInto(drawing, content, file, its, (done) => all.set(key, done))
+          .then(() => failures.get(workspace)?.delete(key))
           .catch((e) => {
             console.error(`${ID}: a file was not read:`, e);
             // the storage failed, not the file: it is tried again
-            const all = failures.get(workspace) ?? new Map();
-            failures.set(workspace, all);
-            all.set(key, { reason: String(e?.message ?? e), until: Date.now() + TOLD });
+            const failed = failures.get(workspace) ?? new Map();
+            failures.set(workspace, failed);
+            const n = (failure?.n ?? 0) + 1;
+            const wait = Math.min(SELDOM, TOLD * 2 ** (n - 1));
+            failed.set(key, { reason: String(e?.message ?? e), until: Date.now() + wait, n });
+            // a page that shows it says why, and asks again when it may
+            const again = () =>
+              workspace.publish(DrawingChanged, { file, rev: 0, slots: 1, tiles: [] });
+            setTimeout(again, wait + 10);
+            return again;
           })
-          .then(async () => {
+          .then(async (failed) => {
             all.delete(key);
-            await told();
+            if (typeof failed === "function") failed();
+            else await told();
           })
           .catch(() => {});
         return failed("reading", { file: name, done: 0 });

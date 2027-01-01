@@ -120,6 +120,16 @@ function placeOf(id: string | undefined, scene: Scene): Box | undefined {
   if (!scene.boxes.has(node.id)) scene.boxes.set(node.id, boundsOf(node, scene));
   return scene.boxes.get(node.id);
 }
+type Look = Parameters<typeof getArrow>[4];
+function arrowOf(a: Box, b: Box, look: Look): number[] {
+  if (a.w || b.w)
+    try {
+      return getBoxToBoxArrow(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h, look);
+    } catch {
+      // for some boxes it finds no place on their edges, and throws: then from middle to middle
+    }
+  return getArrow(a.x + a.w / 2, a.y + a.h / 2, b.x + b.w / 2, b.y + b.h / 2, look);
+}
 /** An arrow's way in its own coordinates: from, by, to, and its angle at the end. */
 function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angle: number } {
   const back = inverse(scene.world(scene.get(n.parent)));
@@ -145,9 +155,7 @@ function wayOf(n: Node, scene: Scene): { from: Point; by: Point; to: Point; angl
     padStart: 6,
     padEnd: 14,
   };
-  const [sx, sy, cx, cy, ex, ey, angle] = (a.w || b.w
-    ? getBoxToBoxArrow(a.x, a.y, a.w, a.h, b.x, b.y, b.w, b.h, look)
-    : getArrow(a.x, a.y, b.x, b.y, look)) as number[] as [
+  const [sx, sy, cx, cy, ex, ey, angle] = arrowOf(a, b, look) as [
     number,
     number,
     number,

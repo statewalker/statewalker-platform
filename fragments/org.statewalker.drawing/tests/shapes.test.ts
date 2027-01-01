@@ -1,7 +1,10 @@
 // A GeoJSON file: read piece by piece into its instance's tables, shown by tiles cut from them, and
 // written again with what was changed.
 
+import { Subscriber } from "@statewalker/core.host/testing";
+import { OpenResource } from "@statewalker/system.files/api";
 import { describe, expect, it, vi } from "vitest";
+import type { EditorModel } from "../src/views.js";
 import { application } from "./application.js";
 
 const MAP = "resource://notes/map.geojson";
@@ -254,13 +257,19 @@ describe("a file of shapes", () => {
     );
     await its.write(file(...many), MAP);
     await its.failing(MAP);
-    await expect(run.readDrawing({ file: MAP })).rejects.toMatchObject({ code: "reading" });
+    // the storage failed, and not the file: a page that shows it says so, and it is read again
+    const tab = new Subscriber("tab", await its.app.connect());
+    const { surfaceId } = (await its.app.run(OpenResource, { uri: MAP })) as { surfaceId: string };
+    const shown = () => tab.model(surfaceId) as EditorModel | undefined;
+    await vi.waitFor(() => expect(shown()?.problem).toContain("fetch failed"), 10_000);
     await expect(run.readDrawing({ file: MAP })).rejects.toMatchObject({
       code: "unreadable",
       data: { reason: "fetch failed" },
     });
-    // the storage failed, and not the file: it is read again a while later
-    await new Promise((over) => setTimeout(over, 5100));
+    await vi.waitFor(() => expect(shown()?.tiles).toBeTruthy(), { timeout: 40_000, interval: 300 });
+    // another one is read anew
+    await its.write(file(...many, square(3, 48, 0.001)), MAP);
+    many.push(square(3, 48, 0.001));
     const first = await run.readDrawing({ file: MAP, rows: 1 }).catch((e) => e);
     expect(first).toMatchObject({ code: "reading", data: { file: "map.geojson" } });
     const total = () =>
@@ -268,7 +277,7 @@ describe("a file of shapes", () => {
         (its) => its.total,
         () => 0,
       );
-    await vi.waitFor(async () => expect(await total()).toBe(36_000), {
+    await vi.waitFor(async () => expect(await total()).toBe(36_001), {
       timeout: 40_000,
       interval: 300,
     });
@@ -277,10 +286,10 @@ describe("a file of shapes", () => {
     expect((await its.seen(`${at}/6/32/31`)).length).toBeGreaterThan(100);
     await run.editDrawing({ file: MAP, steps: [{ do: "remove", ids: ["5"] }] });
     const written = async () => JSON.parse(await its.read(MAP)).features.length;
-    await vi.waitFor(async () => expect(await written()).toBe(35_999), {
+    await vi.waitFor(async () => expect(await written()).toBe(36_000), {
       timeout: 40_000,
       interval: 1000,
     });
-    expect(await total()).toBe(35_999);
+    expect(await total()).toBe(36_000);
   }, 120_000);
 });

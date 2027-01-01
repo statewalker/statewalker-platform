@@ -134,11 +134,21 @@ export class Store {
       ? [...this.#scene.nodes.values()].filter((n) => this.#kinds.has(n.kind))
       : [];
   }
+  /** What `work` changes, and how all is drawn then: when that can't be worked out, nothing is
+   * changed, and nothing of it is stored. */
+  #changed(work: () => void): { changes: Change[]; dealt: Dealt } {
+    let dealt = this.#dealt;
+    const changes = this.#scene.change(() => {
+      work();
+      dealt = deal(this.#scene);
+    });
+    return { changes, dealt };
+  }
   /** What other fragments say that their objects are now. Of `who`'s last change it is a part. */
   complete(done: readonly Completed[], who?: string): Answer {
     this.unasked = [];
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    const changes = this.#scene.change(() => {
+    const { changes, dealt } = this.#changed(() => {
       for (const { id, ...now } of done) {
         const node = this.#scene.get(id);
         if (!isOther(node)) continue;
@@ -156,7 +166,7 @@ export class Store {
             who,
           );
     if (step) this.#add(step.n as number, changes, lines);
-    return this.#now(changes.length);
+    return this.#now(changes.length, dealt);
   }
   get rev(): number {
     return this.ctx.state.get("rev");
@@ -219,7 +229,7 @@ export class Store {
     state.put("stamp", stamp);
     if (!changed) return this.#answer(0, []);
     this.unasked = [...scene.values()].filter(isOther).map(touched);
-    return this.#now(changed, next, dealt);
+    return this.#now(changed, dealt, next);
   }
 
   /** The same of a file of another format. An object that was here keeps its place, where its
@@ -325,7 +335,7 @@ export class Store {
   /** Makes `steps`, all or none, as one change of `who`. */
   edit(who: string, steps: readonly Step[]): { ids: string[][]; answer: Answer } {
     const ids: string[][] = [];
-    const changes = this.#scene.change(() => {
+    const { changes, dealt } = this.#changed(() => {
       for (const [i, step] of steps.entries())
         try {
           ids.push(runStep(this.#scene, step));
@@ -336,7 +346,7 @@ export class Store {
     const lines = this.#record(changes);
     if (changes.length) this.#remember(who, changes, lines);
     if (!changes.length) return { ids, answer: this.#answer(0, []) };
-    return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
+    return { ids, answer: { ...this.#now(changes.length, dealt), others: othersIn(changes) } };
   }
 
   /** Takes back the last change of `who` that is still there, or makes the last one again. */
@@ -357,13 +367,15 @@ export class Store {
           ...(after !== null && { after: JSON.parse(after as string) as Node }),
         }),
       );
-      const changes = this.#scene.change(() => takeBack(this.#scene, again ? reversed(all) : all));
+      const { changes, dealt } = this.#changed(() =>
+        takeBack(this.#scene, again ? reversed(all) : all),
+      );
       this.#sql("UPDATE steps SET undone = ? WHERE n = ?", again ? 0 : 1, step.n);
       // others changed all of it since: the one before it is next
       if (!changes.length) continue;
       this.#record(changes, new Map(rows.map((r) => [r.id as string, r.line as number])));
       const ids = changes.filter((c) => c.after).map((c) => c.id);
-      return { ids, answer: { ...this.#now(changes.length), others: othersIn(changes) } };
+      return { ids, answer: { ...this.#now(changes.length, dealt), others: othersIn(changes) } };
     }
   }
 
@@ -436,8 +448,8 @@ export class Store {
       );
   }
 
-  /** The scene changed: deals it anew, and forgets the tiles that showed what differs. */
-  #now(changed: number, scene = this.#scene, dealt = deal(scene)): Answer {
+  /** The scene changed, and is drawn as `dealt` says: forgets the tiles that showed what differs. */
+  #now(changed: number, dealt: Dealt, scene = this.#scene): Answer {
     const before = this.#dealt;
     this.#scene = scene;
     this.#dealt = dealt;

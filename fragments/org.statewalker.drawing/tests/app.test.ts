@@ -113,6 +113,7 @@ test(
       ).toMatchObject({
         code: "unreadable",
         line: 2,
+        reason: expect.stringMatching(/^(props|style)[^:]*: [^[]/),
       });
     // what has no end, or is in itself, is shown at the top and breaks nothing
     expect(
@@ -337,6 +338,32 @@ test(
       code: "not-svg",
     });
     await expect(as("mallory").saveSvg({ file: PLAN })).rejects.toThrow();
+  },
+  LONG,
+);
+
+test(
+  "an arrow between any two boxes leaves the drawing as it can be read",
+  async () => {
+    const { run } = await application();
+    const at = (id: string, x: number, y: number, w: number, h: number): Step => ({
+      ...{ do: "create", id, kind: "rectangle", x, y, props: { w, h } },
+    });
+    // for these two perfect-arrows throws once the second one is moved
+    const props = { from: { node: "a" }, to: { node: "b" } };
+    await run.newDrawing({
+      file: PLAN,
+      steps: [
+        at("a", 197, 859, 454, 6),
+        at("b", 681, 1200, 144, 353),
+        { do: "create", id: "arrow", kind: "arrow", props },
+      ],
+    });
+    const move = (by: number): Step => ({ do: "transform", ids: ["b"], move: [0, by] });
+    await run.editDrawing({ file: PLAN, steps: [move(-552)] });
+    const { objects } = await run.readDrawing({ file: PLAN });
+    expect(objects.find(({ object }) => object.id === "arrow")?.box?.w).toBeGreaterThan(100);
+    expect((await run.undoDrawing({ file: PLAN })).changed).toBe(1);
   },
   LONG,
 );
