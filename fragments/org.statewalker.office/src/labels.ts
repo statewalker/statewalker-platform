@@ -147,6 +147,7 @@ export const LABELS = {
   "slides.showEnded": "End of the slide show. Click to leave.",
   "slides.notDrawn":
     "A chart or another object on this slide is not drawn in this editor. It stays in the file as it is.",
+  "slides.thing": "{kind} (not shown here)",
   "slides.openViewer": "Open in the Presentation Viewer",
   "shape.rect": "Rectangle",
   "shape.roundRect": "Rounded rectangle",
@@ -190,6 +191,7 @@ export const LABELS = {
   "find.none": "No results",
   "color.automatic": "Automatic",
   "color.none": "None",
+  "color.other": "Other",
   "color.black": "Black",
   "color.gray": "Gray",
   "color.red": "Red",

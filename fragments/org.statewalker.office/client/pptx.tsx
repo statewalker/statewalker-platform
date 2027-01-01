@@ -64,6 +64,7 @@ const textsIn = (t: Translate) => ({
   notes: { title: t("edit.notes"), placeholder: t("slides.addNotes") },
   canvas: {
     ariaLabel: `${t("viewer.slide")} {index} / {total}`,
+    placeholderObject: t("slides.thing"),
     prompts: {
       title: t("slides.addTitle"),
       subtitle: t("slides.addSubtitle"),
@@ -82,8 +83,10 @@ const textsIn = (t: Translate) => ({
 });
 
 /** The engine's panes as parts of the page, without frames of their own. */
-const PANES =
-  "[&_.pptx-rail]:rounded-none! [&_.pptx-rail]:border-e [&_.pptx-rail]:border-border [&_.pptx-rail]:shadow-none! [&_.pptx-rail__actions]:hidden! [&_.pptx-notes]:m-0! [&_.pptx-notes]:rounded-none! [&_.pptx-notes]:border-t [&_.pptx-notes]:border-border [&_.pptx-notes]:shadow-none! [&_.pptx-notes\\_\\_head>button]:hidden!";
+const PANES = String.raw`[&_.pptx-rail]:rounded-none! [&_.pptx-rail]:border-e [&_.pptx-rail]:border-(--doc-border) [&_.pptx-rail]:shadow-none! [&_.pptx-rail\_\_actions]:hidden! [&_.pptx-notes]:m-0! [&_.pptx-notes]:rounded-none! [&_.pptx-notes]:border-t [&_.pptx-notes]:border-(--doc-border) [&_.pptx-notes]:shadow-none! [&_.pptx-notes\_\_head>button]:hidden!`;
+
+/** The pane takes typed notes to the presentation once a click leaves it: this is that click. */
+const keepNotes = () => document.dispatchEvent(new PointerEvent("pointerdown"));
 
 /** Where what is selected on the slide stands, for its tools. */
 function useSelected(view: HTMLElement | null, editor: PptxEditorInstance | null) {
@@ -227,6 +230,9 @@ function Presentation(p: {
   const picture = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
   const [finding, setFinding] = useState(false);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const save = useRef(editing.save);
+  save.current = editing.save;
   const [menu, setMenu] = useState<{ x: number; y: number; slides: boolean }>();
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "fit-page", isZoom);
   const [strip, setStrip] = useViewState(surfaceId, "strip", true);
@@ -365,13 +371,21 @@ function Presentation(p: {
             slides: !!(e.target as Element).closest(".pptx-rail"),
           });
         }}
+        onInput={(e) => {
+          if (!(e.target as Element).closest(".pptx-notes")) return;
+          clearTimeout(typing.current);
+          typing.current = setTimeout(keepNotes, 500);
+        }}
         onKeyDownCapture={(e) => {
           // the page leaves the keys of a text typed in to its editor
           if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
           const key = e.key.toLowerCase();
           if (key === "f") setFinding(true);
-          else if (key === "s" && editable) void editing.save();
-          else if (key === "k" && editable) setLinking(true);
+          else if (key === "s" && editable) {
+            keepNotes();
+            // the notes count as an edit from the next drawing on
+            setTimeout(() => void save.current());
+          } else if (key === "k" && editable) setLinking(true);
           else return;
           e.preventDefault();
           e.stopPropagation();

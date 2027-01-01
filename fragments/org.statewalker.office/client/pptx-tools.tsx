@@ -154,7 +154,12 @@ const PLACES: Named = [
 const WIDTHS = [0.5, 1, 1.5, 2.25, 3, 4.5, 6];
 const NONE = "none";
 
+const OTHER = "other";
+
 const hex = (color: string | undefined) => color?.replace("#", "").toLowerCase();
+/** A fill or a line: one colour, none, or what no choice here sets (the theme's, a gradient). */
+const filling = (color: string | undefined) =>
+  color === NONE || color?.startsWith("#") ? (hex(color) ?? OTHER) : OTHER;
 /** What the selection has, of what a choice sets. */
 const valuesOf = ({ format: f, geometry: g, slides, currentSlide, selection }: EditorSnapshot) => ({
   font: f?.fontFamily ?? "",
@@ -162,8 +167,8 @@ const valuesOf = ({ format: f, geometry: g, slides, currentSlide, selection }: E
   color: hex(f?.color) ?? "",
   spacing: "",
   layout: slides[currentSlide]?.layoutId ?? "",
-  fill: g ? (hex(g.fill) ?? NONE) : "",
-  lineColor: g ? (hex(g.lineColor) ?? NONE) : "",
+  fill: g ? filling(g.fill) : "",
+  lineColor: g ? filling(g.lineColor) : "",
   lineWidth: g?.lineWidth ? String(g.lineWidth) : "",
   align: f?.align ?? "",
   kind: selection.kind,
@@ -275,7 +280,13 @@ export function usePptxTools(
       (id: string) =>
         commandForSlotValue(slot, to(id), editor);
     const color = (id: string) => (id === NONE ? null : `#${id}`);
-    const filled = [[NONE, t("color.none")] as const, ...named(COLORS)];
+    const filled = (value: string) => [
+      ...(value === OTHER ? [[OTHER, t("color.other")] as const] : []),
+      [NONE, t("color.none")] as const,
+      ...named(COLORS),
+    ];
+    const fill = (slot: ChromeSlotId) => (id: string) =>
+      id === OTHER ? null : commandForSlotValue(slot, color(id), editor);
     const { slide } = is;
     return [
       tool("save", "file", "file", "save", () => void save(), {
@@ -325,8 +336,7 @@ export function usePptxTools(
       ...some("textBox"),
       tool("picture", "insert", "insert", "picture", () => asked.current.picture()),
       tool("table", "insert", "insert", "table", () => {
-        runToolbarCommand(editor, "table.insert");
-        editor.focus();
+        act(editor, { type: "insertTable", rows: 3, cols: 3 });
       }),
       choice("shape", "insert", "insert", "", named(SHAPES), slot("insert.shape")),
       choice("line", "insert", "insert", "", named(LINES), slot("insert.line")),
@@ -341,10 +351,12 @@ export function usePptxTools(
         is.font,
         fonts.split("\n").map((name) => [name, name] as const),
         slot("font.family"),
+        { menuOnly: true, ...beside(["text"]) },
       ),
       choice("size", "font", "format", is.size, numbers(SIZES), slot("font.size", Number), {
         menuOnly: true,
         label: t("edit.fontSize"),
+        ...beside(["text"]),
       }),
       ...some("bold", "italic", "underline", "strike", "superscript", "subscript", "clear"),
       choice("color", "color", "format", is.color, named(COLORS), slot("text.color", color)),
@@ -368,8 +380,18 @@ export function usePptxTools(
         slot("list.lineSpacing", Number),
         { menuOnly: true, label: t("edit.lineSpacing") },
       ),
-      choice("fill", "shape", "format", is.fill, filled, slot("shape.fill", color)),
-      choice("lineColor", "shape", "format", is.lineColor, filled, slot("shape.lineColor", color)),
+      choice("fill", "shape", "format", is.fill, filled(is.fill), fill("shape.fill"), {
+        menuOnly: true,
+        ...beside(["shape"]),
+      }),
+      choice(
+        "lineColor",
+        "shape",
+        "format",
+        is.lineColor,
+        filled(is.lineColor),
+        fill("shape.lineColor"),
+      ),
       choice(
         "lineWidth",
         "shape",
