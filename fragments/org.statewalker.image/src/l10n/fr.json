@@ -1,9 +1,12 @@
 {
-  "viewer.infoSized": "Image {format}, {width} × {height}",
-  "viewer.info": "Image {format}",
-  "viewer.thumbnail": "Miniature : {thumb}",
-  "viewer.loading": "Chargement de l’image…",
-  "viewer.failed": "L’image n’a pas pu être lue.",
+  "files.dimensions": "Dimensions",
   "files.format": "Format",
-  "files.dimensions": "Dimensions"
+  "viewer.clear": "Effacer",
+  "viewer.failed": "L’image n’a pas pu être lue.",
+  "viewer.info": "Image {format}",
+  "viewer.infoSized": "Image {format}, {width} × {height}",
+  "viewer.loading": "Chargement de l’image…",
+  "viewer.mark": "Marquer des zones",
+  "viewer.markHint": "Tracez des cadres sur l’image. Un clic en retire un.",
+  "viewer.thumbnail": "Miniature : {thumb}"
 }

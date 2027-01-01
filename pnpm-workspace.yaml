@@ -28,6 +28,7 @@ catalog:
   "@cantoo/fontkit": 2.0.12
   # Its JPEG codec: MozJPEG as WebAssembly.
   "@jsquash/jpeg": 2.1.0
+  "@jsquash/webp": 2.1.0
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0

@@ -91,6 +91,12 @@ import { server as gitServer } from "@statewalker/fragment.git/server";
 import household from "@statewalker/fragment.household";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
+import imageToolsRuntime from "@statewalker/fragment.image-tools";
+import imageToolsTexts from "@statewalker/fragment.image-tools/l10n";
+import imageToolsPackage from "@statewalker/fragment.image-tools/package.json" with {
+  type: "json",
+};
+import { server as imageToolsServer } from "@statewalker/fragment.image-tools/server";
 import javascript from "@statewalker/fragment.javascript";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
@@ -224,6 +230,9 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const imageTools = withServer(imageToolsRuntime, imageToolsServer, {
+  version: imageToolsPackage.version,
+});
 const pdfTools = withServer(pdfToolsRuntime, pdfToolsServer, { version: pdfToolsPackage.version });
 const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
@@ -304,6 +313,7 @@ export const catalog = newCatalog(
     image,
     office,
     pdf,
+    imageTools,
     pdfTools,
     ocr,
     charts,
@@ -360,6 +370,7 @@ export const catalog = newCatalog(
     imageTexts,
     officeTexts,
     pdfTexts,
+    imageToolsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,

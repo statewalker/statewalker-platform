@@ -25,6 +25,3 @@ export const UNPACKED = { one: 64 * MB, all: 192 * MB };
 
 /** The most pixels of a picture that is read or drawn: in memory each takes eight bytes and more. */
 export const PIXELS = 30_000_000;
-
-/** The most bytes of one call between a host's parts, which carry 32 MB at most. */
-export const PIECE = 8 * MB;

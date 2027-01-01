@@ -25,6 +25,7 @@ import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as HOUSEHOLD } from "@statewalker/fragment.household/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
+import { ID as IMAGE_TOOLS } from "@statewalker/fragment.image-tools/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MATRIX, ShowMatrix } from "@statewalker/fragment.matrix/api";
@@ -85,6 +86,7 @@ export const kitchenSinkApp: Application = {
     TYPESCRIPT,
     JAVASCRIPT,
     IMAGE,
+    IMAGE_TOOLS,
     OFFICE,
     PDF,
     PDF_TOOLS,

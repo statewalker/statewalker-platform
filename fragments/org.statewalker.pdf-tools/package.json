@@ -43,6 +43,24 @@
       "import": "./dist/l10n/index.js",
       "default": "./dist/l10n/index.js"
     },
+    "./tools": {
+      "source": "./src/tools.ts",
+      "types": "./dist/tools.d.ts",
+      "import": "./dist/tools.js",
+      "default": "./dist/tools.js"
+    },
+    "./tools-server": {
+      "source": "./src/run-in.ts",
+      "types": "./dist/run-in.d.ts",
+      "import": "./dist/run-in.js",
+      "default": "./dist/run-in.js"
+    },
+    "./tools-worker": {
+      "source": "./src/serving.ts",
+      "types": "./dist/serving.d.ts",
+      "import": "./dist/serving.js",
+      "default": "./dist/serving.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -1,10 +1,11 @@
 // The commands on a form's fields, and the one that puts a picture of a signature on a page.
 
-import { type ArgsOf, type Ctx, childUri, command, nameOf, parentUri } from "@statewalker/core.sdk";
+import { type ArgsOf, type Ctx, command, nameOf } from "@statewalker/core.sdk";
 import type { DialogInput } from "@statewalker/system.workbench/api";
 import { FillForm, ReadForm, SignPdf } from "./api.js";
 import { folderFor, type Pdf, pdfsAt, Refusing, run } from "./files.js";
 import { type Answer, CORNERS, type Corner, type Field, type Task } from "./job.js";
+import { filesBeside } from "./lend.js";
 import { answering, asking, cancelled, makeFile, selected, stemOf } from "./making.js";
 
 /** The most fields a dialog asks for. */
@@ -188,7 +189,7 @@ const sign = command(
         stemOf(name),
       );
 
-    const beside = strokes ? [] : await picturesBeside(pdf);
+    const beside = strokes ? [] : await filesBeside(pdf, /\.(png|jpe?g)$/i);
     if (!strokes && !picture && !beside.length) throw new Refusing("no-picture");
     if (picture && !beside.includes(picture)) beside.unshift(picture);
     let held: { fields: Field[]; signed?: boolean; count: number } | undefined;
@@ -274,17 +275,5 @@ const sign = command(
     return made ?? cancelled;
   }),
 );
-
-/** The pictures in the PDF's folder that the caller may read. */
-async function picturesBeside(pdf: Pdf): Promise<string[]> {
-  const folder = parentUri(pdf.uri).replace(/\/+$/, "");
-  const { files } = pdf.content;
-  const found: string[] = [];
-  const path = pdf.content.path.replace(/[^/]*$/, "");
-  for await (const { name, kind } of files.list(path || "/"))
-    if (kind === "file" && /\.(png|jpe?g)$/i.test(name) && found.length < 200)
-      found.push(childUri(folder, name));
-  return found.sort();
-}
 
 export const formCommands = () => [read, fill, sign];

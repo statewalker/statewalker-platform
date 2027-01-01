@@ -1,9 +1,12 @@
 {
-  "viewer.infoSized": "Изображение {format}, {width} × {height}",
-  "viewer.info": "Изображение {format}",
-  "viewer.thumbnail": "Миниатюра: {thumb}",
-  "viewer.loading": "Изображение загружается…",
-  "viewer.failed": "Не удалось прочитать изображение.",
+  "files.dimensions": "Размеры",
   "files.format": "Формат",
-  "files.dimensions": "Размеры"
+  "viewer.clear": "Очистить",
+  "viewer.failed": "Не удалось прочитать изображение.",
+  "viewer.info": "Изображение {format}",
+  "viewer.infoSized": "Изображение {format}, {width} × {height}",
+  "viewer.loading": "Изображение загружается…",
+  "viewer.mark": "Отметить области",
+  "viewer.markHint": "Рисуйте рамки на изображении. Щелчок убирает рамку.",
+  "viewer.thumbnail": "Миниатюра: {thumb}"
 }

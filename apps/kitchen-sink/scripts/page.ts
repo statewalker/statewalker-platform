@@ -152,6 +152,27 @@ async function signed(page: Page, run: ReturnType<typeof runIn>) {
   await run("system.files/open", { uri: `${NOTES}/documents/sweep-order, signed.pdf` });
   await tab(page, "sweep-order, signed.pdf").waitFor();
 }
+/** Draws a box on the picture of the cabin. */
+async function markPicture(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/cabin.png` });
+  const view = page
+    .locator("[data-panel]")
+    .filter({ has: page.getByAltText("cabin.png") })
+    .last();
+  await view.getByRole("button", { name: "Mark areas" }).click();
+  const box = await view.locator("[data-marking]").boundingBox();
+  if (!box) throw new Error("The picture is not shown");
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+}
+async function hidden(page: Page, run: ReturnType<typeof runIn>) {
+  await markPicture(page, run);
+  await page.getByRole("button", { name: "Hide… (1)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hide Them" }).click();
+  await page.getByText("cabin, covered.png is made").first().waitFor();
+}
 async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
   await blackOut(page, run);
   await page.getByRole("button", { name: "Black Out… (1)" }).click();
@@ -191,6 +212,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a part of a PDF marked in its viewer, and blacked out with a word of its text");
   await signed(page, run);
   console.log("   a form signed by hand in its viewer");
+  await hidden(page, run);
+  console.log("   a part of a picture marked in its viewer, and hidden");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
@@ -258,6 +281,8 @@ export const SHOTS: PageShot[] = [
   shot("9-black-out", blackOut),
   // a form signed by hand, before the copy is made
   shot("9-sign", signByHand),
+  // a box drawn on a picture, before it is hidden
+  shot("9-hide", markPicture),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

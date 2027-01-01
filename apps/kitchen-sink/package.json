@@ -54,6 +54,7 @@
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.household": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
+    "@statewalker/fragment.image-tools": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.matrix": "workspace:^",

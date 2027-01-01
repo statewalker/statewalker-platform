@@ -141,6 +141,23 @@ export async function kitchenSinkSteps({
   same("its copy without the password is", again.markdown, markdown);
   same("the manual is as it was", await size(), before);
 
+  console.log("\nPicture tools: converted, cut, a part hidden, marked, the picture as it was");
+  const cabin = `${NOTES}/documents/cabin.png`;
+  const bytes = async (uri: string) => (await run("system.files/stat", { uri })).size;
+  const was = await bytes(cabin);
+  const tool = (name: string, args: object) => run(`org.statewalker.image-tools/${name}`, args);
+  const web = await tool("convert", { files: [cabin], format: "webp", width: 64 });
+  const square = await tool("edit", { file: cabin, shape: "1:1", turn: 90 });
+  same("a square of it", square.width, square.height);
+  const areas = [{ left: 0, top: 0, width: 20, height: 20 }];
+  const hidden = await tool("hide", { file: square.uri, areas });
+  const all = await tool("watermark", { files: [web.files[0].uri, hidden.uri], text: "© Ольга" });
+  same("each marked, in a folder", [all.files.length, all.left], [2, undefined]);
+  const photos = await tool("convert", { files: [cabin, hidden.uri], format: "jpeg" });
+  const plain = await tool("clean", { files: photos.files.map((f: Json) => f.uri) });
+  same("photos of them, without the camera's words", plain.files.length, 2);
+  same("the picture is as it was", await bytes(cabin), was);
+
   console.log("\nA project: tested, built, committed");
   const project = `${NOTES}/web`;
   const tests = await run("org.statewalker.build-tests/run", { project: "web" });

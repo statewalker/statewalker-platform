@@ -6,10 +6,11 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription } from "@statewalker/core.ui.view-shadcn";
+import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useState } from "react";
-import { IMAGE_VIEWER } from "../src/api.js";
+import { useEffect, useRef, useState } from "react";
+import { IMAGE_VIEWER, type ImageTool } from "../src/api.js";
+import { type Box, Boxes } from "./boxes.js";
 
 interface Model {
   uri?: string;
@@ -18,6 +19,8 @@ interface Model {
   rev?: string;
   title?: string;
   labels?: Record<string, string>;
+  /** What other fragments do with parts of the image. */
+  tools?: ImageTool[];
 }
 
 /** The page's context (its content route, as its member), once the page shows its runtime. */
@@ -70,11 +73,86 @@ export function ImageViewer({ client, surfaceId }: ComponentProps) {
       </p>
     );
   }
+  const { url } = state;
   return (
-    // its own size, at most the view's width (a column stretches its children; the box does not)
-    <div className="flex">
-      <img src={state.url} alt={m.title ?? ""} className="h-auto max-w-full rounded-md" />
-    </div>
+    <Shown
+      // the boxes are on this image, and no other
+      key={url}
+      url={url}
+      name={m.title ?? ""}
+      t={t}
+      tools={m.tools ?? []}
+      onMarked={(context) => client.run(surfaceId, { name: "marked", context })}
+    />
+  );
+}
+
+interface ShownProps {
+  url: string;
+  name: string;
+  t: (key: string, english: string) => string;
+  tools: ImageTool[];
+  onMarked(what: Record<string, unknown>): Promise<unknown>;
+}
+/** The image, and the boxes a person draws on it for a tool. */
+function Shown({ url, name, t, tools, onMarked }: ShownProps) {
+  const image = useRef<HTMLImageElement>(null);
+  const [marking, setMarking] = useState(false);
+  const [areas, setAreas] = useState<Box[]>([]);
+  const mark = t("viewer.mark", "Mark areas");
+  return (
+    <>
+      {tools.length ? (
+        <div className="flex min-h-8 flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant={marking ? "secondary" : "outline"}
+            aria-pressed={marking}
+            onClick={() => setMarking(!marking)}
+          >
+            {mark}
+          </Button>
+          {marking && !areas.length ? (
+            <span className="text-muted-foreground text-xs">
+              {t("viewer.markHint", "Draw boxes on the picture. A click removes one.")}
+            </span>
+          ) : null}
+          {marking && areas.length ? (
+            <>
+              {tools
+                .filter(({ one }) => !one || areas.length === 1)
+                .map(({ command, label }, i) => (
+                  <Button
+                    key={command}
+                    size="sm"
+                    variant={i ? "outline" : "default"}
+                    onClick={() => void onMarked({ command, areas })}
+                  >
+                    {`${label} (${areas.length})`}
+                  </Button>
+                ))}
+              <Button size="sm" variant="ghost" onClick={() => setAreas([])}>
+                {t("viewer.clear", "Clear")}
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {/* its own size, at most the view's width (a column stretches its children; the box does not) */}
+      <div className="flex">
+        <div className="relative">
+          <img ref={image} src={url} alt={name} className="h-auto max-w-full rounded-md" />
+          {marking ? (
+            <Boxes
+              areas={areas}
+              wide={image.current?.naturalWidth || 1}
+              high={image.current?.naturalHeight || 1}
+              onChange={setAreas}
+            />
+          ) : null}
+        </div>
+      </div>
+    </>
   );
 }
 

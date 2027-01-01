@@ -15,6 +15,7 @@ import {
   command,
   commandToken,
   defineFragment,
+  provide,
   withServer,
 } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
@@ -23,7 +24,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { IMAGE_VIEWER } from "../src/api.js";
+import { IMAGE_VIEWER, ImageTools } from "../src/api.js";
 import image from "../src/index.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
@@ -149,4 +150,30 @@ test("a stranger opens no image", async () => {
   const { app, run } = await imageRuntime();
   await run(WriteFile, { uri: PIC, base64: PNG });
   await expect(app.runAs("mallory", OpenResource, { uri: PIC })).rejects.toThrow();
+}, 60_000);
+
+test("the boxes drawn on a picture go to the command of another fragment, and to no other", async () => {
+  const given: Json[] = [];
+  const Take = commandToken("org.example.areas/take", { title: "Take" });
+  const tools = [{ label: "Take", command: Take.id }];
+  const taker = defineFragment({
+    id: "org.example.areas",
+    contributes: [
+      command(Take, async (_, input) => void given.push(input)),
+      provide(ImageTools, {
+        level: "workspace",
+        create: () => ({ tools: async (mime) => (mime === "image/png" ? tools : []) }),
+      }),
+    ],
+  });
+  const { app, run } = await imageRuntime([taker]);
+  await run(WriteFile, { uri: PIC, base64: PNG });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(OpenResource, { uri: PIC });
+  await tab.until(() => tab.model(surfaceId)?.tools?.length);
+  expect(tab.model(surfaceId).tools).toEqual(tools);
+  const areas = [{ left: 1, top: 0, width: 2, height: 1 }];
+  await tab.act(surfaceId, "marked", { command: Take.id, areas });
+  await tab.act(surfaceId, "marked", { command: WriteFile.id, areas });
+  expect(given).toEqual([{ file: PIC, areas, choose: true }]);
 }, 60_000);
