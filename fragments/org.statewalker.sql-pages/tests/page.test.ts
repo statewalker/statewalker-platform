@@ -342,6 +342,21 @@ test("a field's value is the option it is, as it is sent when that is chosen", a
   expect((only(blocks) as BlockOf<"form">).fields[0]).toMatchObject({ kind: "text", value: 1 });
 });
 
+test("a checkbox is on where its row says true or 1, as SQLite keeps it", async () => {
+  const row = (name: string, value: unknown) => ({
+    name,
+    kind: "checkbox",
+    value,
+    required: value,
+  });
+  const fields = answer(row("a", 1), row("b", true), row("c", 0), row("d", false), row("e", null));
+  const answers = { a: answer({ component: "form", action: "add.action.ts" }), b: fields };
+  const { blocks } = await page("a; b", answers, { at: AT });
+  const its = (only(blocks) as BlockOf<"form">).fields;
+  expect(its.map((f) => f.value)).toEqual([true, true, false, false, false]);
+  expect(its.map((f) => !!f.required)).toEqual([true, true, false, false, false]);
+});
+
 test("a form without one of its fields is not shown, but why", async () => {
   const form = { component: "form", action: "add.action.ts" };
   const answers = { a: answer(form), b: answer({ name: "item" }), c: "no id", d: answer(form) };

@@ -97,6 +97,9 @@ const plain = (value: unknown): Value =>
 const given = <K extends string>(row: Row, ...names: K[]): { [N in K]?: string } =>
   Object.fromEntries(names.filter((n) => isGiven(row[n])).map((n) => [n, textOf(row[n])])) as never;
 
+/** Whether a query says yes: true, or 1, as SQLite keeps it. */
+const isYes = (value: unknown) => /^(true|1)$/i.test(textOf(value).trim());
+
 /** `value` as an input or a field of `kind` has it: an empty number or date is null. */
 export function entered(kind: Field["kind"], value: unknown): Value {
   const text = textOf(value).trim();
@@ -108,7 +111,7 @@ export function entered(kind: Field["kind"], value: unknown): Value {
     case "date":
       return /^\d{4}-\d\d-\d\d/.test(text) ? text.slice(0, 10) : null;
     case "checkbox":
-      return text === "true";
+      return isYes(value);
     case "hidden":
       return plain(value);
     default:
@@ -293,7 +296,7 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
         label: labelOf(row),
         kind,
         value: chosen && isGiven(row.value) ? chosen.value : entered(kind, row.value),
-        ...(textOf(row.required) === "true" && { required: true }),
+        ...(isYes(row.required) && { required: true }),
         ...given(row, "placeholder"),
         ...(options.length && { options }),
       });
