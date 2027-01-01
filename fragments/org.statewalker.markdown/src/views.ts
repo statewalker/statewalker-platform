@@ -19,7 +19,6 @@ import {
   Editor,
   editorConflict,
   editorHead,
-  editorRef,
   fileRef,
   Inline,
   slot,
@@ -35,6 +34,7 @@ import {
   ProjectFiles,
 } from "@statewalker/system.files/api";
 import { baseMayMove, newBase } from "@statewalker/system.files/baseline";
+import { textEditorRef } from "@statewalker/system.files/editor-text";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import {
   Html,
@@ -89,7 +89,7 @@ export const views = () => [
     extensions: [".md", ".markdown"],
     title: "Markdown Editor (source and preview)",
     view: Editor,
-    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
+    create: (resource) => ({ open: () => textEditorRef(EDITOR, resource) }),
   }),
   provide(NoteView, {
     level: "resource",

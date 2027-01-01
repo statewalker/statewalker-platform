@@ -32,6 +32,7 @@ const KEYS = [
     ...["bad-source", "many-sources", "no-source"],
     "has-data",
     "no-file",
+    "nobody-to-ask",
   ].map((c) => `error.${c}`),
   ...["scripts", "api", "answers", "digest"].flatMap((name) => [
     `template.${name}.title`,

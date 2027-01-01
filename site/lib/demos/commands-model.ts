@@ -33,7 +33,7 @@ const tally = (v: Json) => `The count is ${v.count}.`;
 const OFFERED: Record<string, Pick<PaletteEntry, "example" | "say">> = {
   "org.statewalker.todos/add": { example: { text: "Write the docs" }, say: todos },
   "org.statewalker.todos/list": { example: {}, say: todos },
-  "org.statewalker.todos/clear": { example: {}, say: () => "The list is empty." },
+  "org.statewalker.todos/clear": { example: { confirm: false }, say: () => "The list is empty." },
   "org.statewalker.tally/increment": { example: {}, say: tally },
   "org.statewalker.tally/count": { example: {}, say: tally },
   "org.statewalker.tally/reset": { example: {}, say: () => "The count is back to 0." },

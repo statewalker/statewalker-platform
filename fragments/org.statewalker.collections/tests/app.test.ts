@@ -81,12 +81,27 @@ test("a collection is made as a file, listed, changed, and gone with its file", 
   expect(await c.listCollections({})).toEqual({ collections: [] });
 }, 60_000);
 
-test("a collection is deleted without a question; its notice's Undo brings it back as it was", async () => {
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
+test("a collection is deleted once its question is answered; its notice's Undo brings it back as it was", async () => {
   const { app, c } = await start();
   await app.run(ShowWorkbench);
   const tab = new Subscriber("alice", await app.connect("alice"));
   const made = await c.makeCollection({ title: "My Papers", files: ["notes/papers"] });
-  await c.removeCollection({ collection: PAPERS });
+  const kept = c.removeCollection({ collection: PAPERS });
+  await answer(tab, "alice", "Delete the collection “My Papers”?", "cancel");
+  expect(await kept).toEqual({ cancelled: true });
+  expect(await c.listCollections({})).toEqual({ collections: [made] });
+  const gone = c.removeCollection({ collection: PAPERS });
+  await answer(tab, "alice", "Delete the collection “My Papers”?");
+  await gone;
   expect(await c.listCollections({})).toEqual({ collections: [] });
   // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
   const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
@@ -108,7 +123,7 @@ test("one written by hand comes back as it was, whatever its title and what else
   const tab = new Subscriber("alice", await app.connect("alice"));
   const text = JSON.stringify({ title: "", files: ["notes/papers"], color: "green" });
   await app.run(WriteFile, { uri: PAPERS, text } as never);
-  await c.removeCollection({ collection: PAPERS });
+  await c.removeCollection({ collection: PAPERS, confirm: false });
   // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
   const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
   await tab.until(() => notice());

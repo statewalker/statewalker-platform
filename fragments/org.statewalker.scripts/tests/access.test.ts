@@ -8,10 +8,11 @@ import { instanceName } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { ListProblems } from "@statewalker/fragment.build/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID, ShowAccess } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
-import { KEY, SECRET, SITE, start, TELLS, vaultPage } from "./app.js";
+import { answer, KEY, SECRET, SITE, start, TELLS, undo, vaultPage } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -235,7 +236,9 @@ inWorkerd("variables: a secret is told nowhere, and given to who names it", asyn
     });
   await app.runAs("bob", `${ID}/set-variable`, { name: "LANG", value: "de" });
   await expect(on.setVariable({ name: "lang", value: "x" })).rejects.toThrow();
-  await on.removeVariable({ name: "API_KEY" });
+  // it can't be read back: a question first, which nobody is here to answer
+  await expect(on.removeVariable({ name: "API_KEY" })).rejects.toMatchObject({ code: "internal" });
+  await on.removeVariable({ name: "API_KEY", confirm: false });
   expect((await on.listVariables({})).variables).toHaveLength(1);
   await expect(on.removeVariable({ name: "API_KEY" })).rejects.toMatchObject({
     code: "no-variable",
@@ -262,6 +265,13 @@ inWorkerd("the view: a member sets variables, an administrator the grant", async
   expect(tab.model(surfaceId)).toMatchObject({ error: "", ai: { tokens: 5000, visitor: 100 } });
   await tab.act(surfaceId, "grant", { folder: "../x", commands: [] });
   expect(tab.model(surfaceId).error).toMatch(/no path in the project/);
-  await tab.act(surfaceId, "remove", { name: "LANG" });
+  await app.run(ShowWorkbench);
+  const gone = tab.act(surfaceId, "remove", { name: "LANG" });
+  await answer(tab, "alice", "Remove the variable LANG?");
+  await gone;
   expect((await on.listVariables({})).variables).toEqual([]);
+  await undo(tab, "alice", "Variable removed: LANG");
+  await expect
+    .poll(async () => (await on.listVariables({})).variables)
+    .toEqual([{ name: "LANG", secret: false, value: "fr" }]);
 });

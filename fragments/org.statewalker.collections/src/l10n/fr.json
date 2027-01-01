@@ -50,5 +50,8 @@
   "views.collections": "Collections",
   "view.ask": "Poser une question sur ces documents",
   "view.delete": "Supprimer",
-  "removed": "Collection supprimée : {title}"
+  "removed": "Collection supprimée : {title}",
+  "remove.title": "Supprimer la collection « {title} » ?",
+  "remove.message": "Ses documents restent où ils sont.",
+  "remove.yes": "Supprimer la collection"
 }

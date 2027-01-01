@@ -21,7 +21,7 @@ export default defineFragment({
     return undefined;
   },
   contributes: [
-    adapter(Servers, forward("list", "look", "add", "refresh", "remove", "call")),
+    adapter(Servers, forward("list", "look", "add", "refresh", "remove", "restore", "call")),
     // an agent is told its tools once the outside ones are there
     provide(AgentCommands, {
       level: "workspace",

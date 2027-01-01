@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Fragmente",
+  "keywords.system.fragments/show": "funktion, installieren, erweiterung, plugin, zusatz",
   "offer.here": "{version} ist hier",
   "offer.none": "Nichts gefunden.",
   "offer.passed": "Übergangen: {passed}",
@@ -56,5 +57,9 @@
   "add.no-folder": "Dieser Arbeitsbereich hat noch keinen Ordner.",
   "add.folder.title": "Ein Repository mit Fragmenten hinzufügen",
   "add.folder.label": "Ordner",
-  "add.folder.help": "Ein Git-Repository oder ein Ordner mit Git-Repositorys oder deren Bundles."
+  "add.folder.help": "Ein Git-Repository oder ein Ordner mit Git-Repositorys oder deren Bundles.",
+  "repository.removed": "Repository entfernt: {uri}",
+  "repository.remove.title": "Repository {uri} entfernen?",
+  "repository.remove.message": "Was daraus installiert wurde, bleibt, bekommt von dort aber keine neuen Versionen.",
+  "repository.remove.yes": "Repository entfernen"
 }

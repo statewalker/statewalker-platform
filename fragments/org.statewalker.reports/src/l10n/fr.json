@@ -60,5 +60,7 @@
   "views.reports": "Rapports",
   "view.delete": "Supprimer",
   "removed": "Rapport supprimé : {title}",
-  "error.exists": "Il y a déjà un fichier {report}"
+  "error.exists": "Il y a déjà un fichier {report}",
+  "remove.title": "Supprimer le rapport « {title} » ?",
+  "remove.yes": "Supprimer le rapport"
 }

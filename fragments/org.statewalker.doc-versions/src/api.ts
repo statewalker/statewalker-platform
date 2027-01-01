@@ -124,8 +124,8 @@ const name = (description: string) => s.string({ maxLength: MAX_NAME, descriptio
 export const SaveVersion = command("save", {
   title: "Versions: Save a Version",
   description: "Keeps an Office document as it is now as a new version.",
-  categories: ["Versions"],
-  tags: ["versions.keep"],
+  categories: ["Files"],
+  tags: ["versions.write"],
   keywords: ["snapshot", "backup", "word", "excel", "powerpoint"],
   ...tools,
   input: {
@@ -141,8 +141,8 @@ export const NameVersion = command("name", {
   title: "Versions: Name a Version",
   description:
     "Gives a version of an Office document a name, or takes it away. A named version is never dropped.",
-  categories: ["Versions"],
-  tags: ["versions.keep"],
+  categories: ["Files"],
+  tags: ["versions.write"],
   keywords: ["label", "tag"],
   ...tools,
   input: { uri, id: version(), name: name("Its name; empty to take the name away") },
@@ -154,8 +154,8 @@ export const NameVersion = command("name", {
 export const ListVersions = command("versions", {
   title: "Versions: List",
   description: "Lists the kept versions of an Office document, the newest first.",
-  categories: ["Versions"],
-  tags: ["versions.inspect"],
+  categories: ["Files"],
+  tags: ["versions.read"],
   keywords: ["history", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
@@ -180,8 +180,8 @@ export const ListVersions = command("versions", {
 export const ListParts = command("parts", {
   title: "Versions: Parts",
   description: "Lists the parts inside a version of an Office document.",
-  categories: ["Versions"],
-  tags: ["versions.inspect"],
+  categories: ["Files"],
+  tags: ["versions.read"],
   keywords: ["xml", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
@@ -195,8 +195,8 @@ export const CompareVersions = command("compare", {
   title: "Versions: Compare",
   description:
     "Tells how two versions of an Office document differ, part by part, as the XML in the file. For what the text says, read each version as text with org.statewalker.compare/read (its side: the uri, the version's id, and org.statewalker.doc-versions as the source).",
-  categories: ["Versions"],
-  tags: ["versions.compare"],
+  categories: ["Files"],
+  tags: ["versions.read"],
   keywords: ["diff", "changes", "word", "excel", "powerpoint"],
   access: "read",
   ...tools,
@@ -215,8 +215,8 @@ export const ReconstructVersion = command("reconstruct", {
   title: "Versions: Reconstruct",
   description:
     "Makes a new document from an old version of an Office document, beside the present one.",
-  categories: ["Versions"],
-  tags: ["versions.restore"],
+  categories: ["Files"],
+  tags: ["versions.write"],
   keywords: ["recover", "export", "copy"],
   ...tools,
   input: {
@@ -234,6 +234,8 @@ export const ReconstructVersion = command("reconstruct", {
 /** A version rebuilt as a document: its name and bytes (base64), which a page saves. */
 export const DownloadVersion = command("download", {
   title: "Versions: Download",
+  categories: ["Files"],
+  tags: ["versions.read"],
   access: "read",
   input: { uri, id: version() },
   output: s.object({ name: s.string(), base64: s.string() }),
@@ -244,8 +246,8 @@ export const DownloadVersion = command("download", {
 export const RestoreVersion = command("restore", {
   title: "Versions: Restore",
   description: "Puts an Office document back as it was in an old version.",
-  categories: ["Versions"],
-  tags: ["versions.restore"],
+  categories: ["Files"],
+  tags: ["versions.write"],
   keywords: ["undo", "revert", "rollback"],
   ...tools,
   input: { uri, id: version() },
@@ -267,6 +269,8 @@ export const versionsView = (user: string, uri: string) =>
 /** Opens the caller's versions view of a document (the selected file by default). */
 export const ShowVersions = command("show", {
   title: "Versions…",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: { uri: s.optional(uri) },
   output: s.object({ surfaceId: s.string() }),
@@ -276,6 +280,8 @@ export const ShowVersions = command("show", {
  * there and after each change. A command, as a member who may only read runs no view's action. */
 export const RefreshVersions = command("refresh", {
   title: "Versions: Refresh",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: { uri },
   output: s.object({}),
@@ -284,6 +290,8 @@ export const RefreshVersions = command("refresh", {
  * as it is now), side by side. */
 export const ShowBeside = command("beside", {
   title: "Versions: Compare side by side",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: {
     uri,

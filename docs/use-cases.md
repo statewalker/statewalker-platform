@@ -67,6 +67,19 @@ Fragments: `system.workbench`, `system.l10n`.
 **Done when** `system.files/list` shows the folder with its two files, no file was replaced without her choice, a file that failed to arrive is named and the one it would replace is whole, and the downloaded file equals the one she brought.
 Fragments: `system.files`, `system.explorer`, `org.statewalker.image`.
 
+#### S4. Only what I came to do (Alice)
+
+The workspace has everything that Carol and Dan use too, and she wants the few things for her home.
+
+1. Find out that the application can be seen in several ways, and choose the one for a household.
+2. Open a file and one of her notes there, then look at the one for research, and come back.
+3. From the household one, open a view that is not in it.
+4. Move a panel, and put everything back as it was.
+5. Reload the page.
+
+**Done when** the household's places are in view after the reload, her file is still open, and nothing that she saw elsewhere is gone from the View menu.
+Fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`, `system.workbench`.
+
 ### Documents
 
 #### D1. Agree on an offer (Alice)
@@ -114,9 +127,12 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 3. Keep a web page and a pasted text as documents beside them.
 4. Find the text of a scanned page or of a photo of a letter.
 5. Open a file that nothing here can show: a `.zip`, a drawing in `.dwg`.
+6. Join two PDFs into one, and make another without its first page.
+7. Make a PDF of two photos, and a smaller copy of it for an email.
+8. Black out a name and a part of a page of a PDF before it is given to others.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them.
-Fragments: `org.statewalker.pdf`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 8 are new files, the one of 8 says the name nowhere, and the ones they were made of are as before.
+Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)
 
@@ -351,11 +367,13 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.compare`](../fragments/org.statewalker.compare) | D1, M2, K1 |
 | [`org.statewalker.deploy`](../fragments/org.statewalker.deploy) | M3, M6 |
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
+| [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |
+| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4 |
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
@@ -366,10 +384,12 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.ocr`](../fragments/org.statewalker.ocr) | D4 |
 | [`org.statewalker.office`](../fragments/org.statewalker.office) | D1, D2, D4 |
 | [`org.statewalker.pdf`](../fragments/org.statewalker.pdf) | D4 |
+| [`org.statewalker.pdf-tools`](../fragments/org.statewalker.pdf-tools) | D4 |
 | [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) | K4 |
 | [`org.statewalker.portable-text`](../fragments/org.statewalker.portable-text) | D3, M3 |
 | [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3, M6 |
 | [`org.statewalker.reports`](../fragments/org.statewalker.reports) | F2 |
+| [`org.statewalker.research`](../fragments/org.statewalker.research) | S4 |
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
@@ -391,5 +411,5 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`system.members`](../fragments/system.members) | K2 |
 | [`system.peers`](../fragments/system.peers) | K4 |
 | [`system.s3`](../fragments/system.s3) | K1 |
-| [`system.workbench`](../fragments/system.workbench) | S1, S2, K2, K3 |
+| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, K2, K3 |
 <!-- coverage:end -->

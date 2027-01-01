@@ -19,6 +19,8 @@ const uri = s.string({
 /** Whether the caller may edit the document in its viewer: a Word document they may write. */
 export const CanEdit = command("can-edit", {
   title: "Office: May Edit",
+  categories: ["Files"],
+  tags: ["files.read.info"],
   access: "read",
   input: { uri },
   output: s.object({ editable: s.boolean() }),
@@ -28,6 +30,8 @@ export const CanEdit = command("can-edit", {
  * version of it kept, where the application keeps versions. */
 export const PrepareSave = command("prepare-save", {
   title: "Office: Before a Save",
+  categories: ["Files"],
+  tags: ["files.write.content"],
   input: { uri, rev: s.string({ description: "The revision of the file that was edited" }) },
   output: s.object({
     /** `changed`: another one was written meanwhile, and nothing was done. */
@@ -44,7 +48,7 @@ export const ReadCells = command("read-cells", {
   description:
     "Reads the cells of an Excel workbook (.xlsx, .xlsm) or a CSV file by their names: a table with the columns' letters and the rows' numbers. A cell with a formula says the formula and its result (=SUM(B2:B6) → 120). Use it before changing cells with edit-document; to read what a sheet says, read-document is shorter.",
   categories: ["Files"],
-  tags: ["files.read"],
+  tags: ["files.read.content"],
   keywords: ["excel", "xlsx", "csv", "sheet", "cell", "formula", "spreadsheet"],
   access: "read",
   expose: ["agent", "mcp"],

@@ -3,6 +3,8 @@
     "kind": "command",
     "id": "system.s3/add-connection",
     "title": "Add S3 Storage…",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -182,6 +184,8 @@
     "kind": "command",
     "id": "system.s3/edit-connection",
     "title": "Edit S3 Storage…",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -364,6 +368,8 @@
     "kind": "command",
     "id": "system.s3/list-connections",
     "title": "S3 storages",
+    "categories": ["Files"],
+    "tags": ["storages.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -427,6 +433,8 @@
     "kind": "command",
     "id": "system.s3/remove-connection",
     "title": "Remove S3 Storage",
+    "categories": ["Files"],
+    "tags": ["storages.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -468,6 +476,8 @@
     "kind": "command",
     "id": "system.s3/show-storages",
     "title": "S3 Storages",
+    "categories": ["Files"],
+    "tags": ["storages"],
     "access": "read",
     "input": {
       "type": "object",
@@ -492,6 +502,8 @@
     "kind": "command",
     "id": "system.s3/test-connection",
     "title": "Test S3 Connection",
+    "categories": ["Files"],
+    "tags": ["storages.run"],
     "input": {
       "type": "object",
       "properties": {

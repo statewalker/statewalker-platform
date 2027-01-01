@@ -96,8 +96,8 @@ export const MakeCollection = command("make", {
   title: "New Collection",
   description:
     "Makes a collection: documents of any project, chosen by paths and masks, that a chat can rest on.",
-  categories: ["Collections"],
-  tags: ["collections.manage"],
+  categories: ["Assistant"],
+  tags: ["collections.write"],
   keywords: ["sources", "documents", "group", "notebook", "scope", "set"],
   expose: ["agent", "mcp"],
   input: {
@@ -120,8 +120,8 @@ export const MakeCollection = command("make", {
 export const ListCollections = command("list", {
   title: "Collections",
   description: "Lists the collections of documents: their titles and what each takes.",
-  categories: ["Collections"],
-  tags: ["collections.inspect"],
+  categories: ["Assistant"],
+  tags: ["collections.read"],
   keywords: ["sources", "documents", "group", "notebook", "scope"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -132,6 +132,8 @@ export const ListCollections = command("list", {
 /** A collection, its file read again: what a chat asks at each turn. */
 export const GetCollection = command("get", {
   title: "Collection",
+  categories: ["Assistant"],
+  tags: ["collections.read"],
   access: "read",
   input: { collection: Uri },
   output: CollectionSchema,
@@ -143,8 +145,8 @@ export const ListDocuments = command("documents", {
   title: "Documents of a Collection",
   description:
     "Lists the documents of a collection, and whether the search has the text of each, or why not.",
-  categories: ["Collections"],
-  tags: ["collections.inspect"],
+  categories: ["Assistant"],
+  tags: ["collections.read"],
   keywords: ["sources", "files", "state", "read", "unread"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -164,8 +166,8 @@ export const ListDocuments = command("documents", {
 export const ChangeCollection = command("change", {
   title: "Change a Collection",
   description: "Changes the title of a collection, or adds and removes paths and masks.",
-  categories: ["Collections"],
-  tags: ["collections.manage"],
+  categories: ["Assistant"],
+  tags: ["collections.write"],
   keywords: ["sources", "documents", "add", "remove", "rename"],
   expose: ["agent", "mcp"],
   input: {
@@ -186,13 +188,23 @@ export const ChangeCollection = command("change", {
 /** Removes a collection: the file that names its documents, not the documents. Its notice offers Undo. */
 export const RemoveCollection = command("remove", {
   title: "Delete Collection",
-  input: { collection: Uri },
-  output: s.object({ collection: Uri }),
+  categories: ["Assistant"],
+  tags: ["collections.write"],
+  input: {
+    collection: Uri,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.union([
+    s.object({ collection: Uri }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "not-found": NotFound, "not-a-collection": NotOne },
 });
 /** Brings a removed collection back as it was (the Undo of its notice). */
 export const RestoreCollection = command("restore", {
   title: "Bring a Deleted Collection Back",
+  categories: ["Assistant"],
+  tags: ["collections.write"],
   input: { collection: Uri, text: s.string({ description: "Its file's text, as it was" }) },
   output: CollectionSchema,
   errors: { exists: Exists, "not-a-collection": NotOne },
@@ -201,6 +213,8 @@ export const RestoreCollection = command("restore", {
 /** Asks which collection takes these files and folders, or makes one of them. */
 export const AddTo = command("add-to", {
   title: "Add to Collection…",
+  categories: ["Assistant"],
+  tags: ["collections.write"],
   input: {
     uris: s.array(s.string(), { minItems: 1, maxItems: MAX_FILES, description: "Their URIs" }),
   },
@@ -214,6 +228,8 @@ export const AddTo = command("add-to", {
  * ("papers" of papers.collection.json): made when there is none, and taken by the collection. */
 export const OwnFolder = command("own-folder", {
   title: "Folder of a Collection",
+  categories: ["Assistant"],
+  tags: ["collections.write"],
   input: { collection: Uri },
   output: s.object({ folder: s.string({ description: "Its address (a URI)" }) }),
   errors: {
@@ -227,6 +243,8 @@ export const OwnFolder = command("own-folder", {
 /** Opens the Collections view. */
 export const ShowCollections = command("show", {
   title: "Collections",
+  categories: ["Assistant"],
+  tags: ["collections", "assistant"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

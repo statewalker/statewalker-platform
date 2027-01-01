@@ -211,7 +211,7 @@ try {
     const row: Json = { case: id, says: it.says, done: false, allowed: [] };
     try {
       await it.before?.(run);
-      await run("org.statewalker.assistant/clear");
+      await run("org.statewalker.assistant/clear", { confirm: false });
       let events: SessionEvent[] = [];
       const answers: string[] = [];
       for (const text of it.says) {

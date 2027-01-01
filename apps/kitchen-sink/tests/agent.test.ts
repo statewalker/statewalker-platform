@@ -108,15 +108,19 @@ test("S1: the help answers how something is done", async () => {
   expect(pages.length).toBeGreaterThan(0);
 });
 
-test("S3: files are made, renamed, found and deleted, the deletion once the person said yes", async () => {
+test("S3: files are made, renamed, found and deleted, the deletion to the trash once the person said yes", async () => {
   await write("resource://notes/trip/plan.md", "# Trip\n\nThe roof garden in Lyon.\n");
   await call("system.files/rename", { uri: "resource://notes/trip/plan.md", name: "lyon.md" });
   expect((await call("system.files/read", { uri: "resource://notes/trip/lyon.md" })).text).toMatch(
     /roof garden/,
   );
   asked = [];
-  await call("system.files/delete", { uri: "resource://notes/trip" });
-  expect(asked.some((q) => /cannot be undone/.test(q))).toBe(true);
+  const { trashed } = await call("system.files/delete", { uri: "resource://notes/trip" });
+  expect(asked).toEqual([
+    expect.stringContaining('run "Delete"'),
+    expect.stringContaining("It stays in the trash for 30 days"),
+  ]);
+  expect(trashed).toHaveLength(1);
   expect(await call("system.files/stat", { uri: "resource://notes/trip" })).toMatchObject({
     exists: false,
   });

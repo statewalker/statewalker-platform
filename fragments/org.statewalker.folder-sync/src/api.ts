@@ -75,8 +75,8 @@ export const PairFolders = command("pair", {
   title: "Synchronize Two Folders",
   description:
     "Pairs two folders, on any storages, and keeps their files the same from then on, both ways. Files with the same path and different contents are left as they are, to be chosen from.",
-  categories: ["Files"],
-  tags: ["files.sync"],
+  categories: ["Sharing"],
+  tags: ["sync.manage"],
   keywords: ["mirror", "backup", "copy", "replicate", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -95,6 +95,8 @@ export const PairFolders = command("pair", {
 /** Asks which folder to pair a folder with, then pairs them. */
 export const PairWith = command("pair-with", {
   title: "Synchronize With…",
+  categories: ["Sharing"],
+  tags: ["sync.manage"],
   input: s.strict({ uri: s.string({ description: "The folder, by its URI" }) }),
   output: s.union([s.object({ pair: PairInfo }), s.object({ cancelled: s.literal(true) })]),
   errors: PAIRING,
@@ -104,22 +106,41 @@ export const PairWith = command("pair-with", {
 export const UnpairFolders = command("unpair", {
   title: "Stop Synchronizing",
   description: "Stops keeping two folders the same. The files of both stay as they are.",
-  categories: ["Files"],
-  tags: ["files.sync"],
+  categories: ["Sharing"],
+  tags: ["sync.manage"],
   keywords: ["disconnect", "mirror", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
-  input: s.strict({ id: s.string({ description: "The pair's id, as `list` names it" }) }),
-  output: s.object({ a: Folder, b: Folder }),
-  errors: PAIR_GONE,
+  input: s.strict({
+    id: s.string({ description: "The pair's id, as `list` names it" }),
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  }),
+  output: s.union([
+    s.object({ a: Folder, b: Folder }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
+  errors: {
+    ...PAIR_GONE,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 
 /** The pairs whose folders the caller may both read. */
 export const ListPairs = command("list", {
   title: "List Synchronized Folders",
   description: "Lists the folders kept the same, and where their synchronization stands.",
-  categories: ["Files"],
-  tags: ["files.sync"],
+  categories: ["Sharing"],
+  tags: ["sync.read"],
   keywords: ["mirror", "status", "conflicts", "synchronise"],
   access: "read",
   embed: "at-once",
@@ -133,8 +154,8 @@ export const SyncNow = command("sync", {
   title: "Synchronize Now",
   description:
     "Looks at every file of synchronized folders now, and copies what differs. The rest is done in the background: `list` tells where it stands.",
-  categories: ["Files"],
-  tags: ["files.sync"],
+  categories: ["Sharing"],
+  tags: ["sync.write"],
   keywords: ["check", "verify", "refresh", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -153,9 +174,9 @@ export const ResolveConflict = command("resolve", {
   title: "Choose a Version",
   description:
     "Settles a file changed in both synchronized folders: the version to keep replaces the other. Read both first, and tell the person how they differ. The copy is made in the background: `list` tells when nothing waits.",
-  categories: ["Files"],
+  categories: ["Sharing"],
   // the other version is lost: an agent's call asks its person, even where writes are allowed
-  tags: ["files.sync", ASK_FIRST],
+  tags: ["sync.write", ASK_FIRST],
   keywords: ["conflict", "both changed", "keep", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -186,6 +207,8 @@ export const ResolveConflict = command("resolve", {
 /** Settles the files deleted together in one folder: deleted in the other too, or brought back. */
 export const SettleDeleted = command("settle-deleted", {
   title: "Settle Deleted Files",
+  categories: ["Sharing"],
+  tags: ["sync.write"],
   input: s.strict({
     id: s.string({ description: "The pair's id" }),
     do: s.enum(["delete", "restore"], {
@@ -199,6 +222,8 @@ export const SettleDeleted = command("settle-deleted", {
 /** Opens the caller's Synchronized Folders view. */
 export const ShowPairs = command("show", {
   title: "Synchronized Folders",
+  categories: ["Sharing"],
+  tags: ["sync", "sharing"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

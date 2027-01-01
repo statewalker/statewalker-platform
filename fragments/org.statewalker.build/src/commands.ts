@@ -155,14 +155,17 @@ async function covered(ctx: Ctx, token: Named, project: string | undefined) {
 export const commands = () => [
   command(
     Build,
-    async (ctx, { project, builder, full }) => {
+    async (ctx, { project, builder, full, unasked }) => {
       const p = await projectNamed(ctx, Build, project ?? (await workedIn(ctx)));
       assertWrite(ctx, p.uri);
       await assertOutput(ctx, p);
       const b = buildsOf(ctx.workspace);
-      // a job of the caller's: theirs to follow and cancel in the Jobs views
+      // a job of the caller's: theirs to follow and cancel in the Jobs views; one they did not ask
+      // for is the runtime's own, as those that follow their edits
       const entries = b.entriesOf([p], builder);
-      return { builds: await b.build(entries, full === true, ctx.get(BuildJobs)) };
+      return {
+        builds: await b.build(entries, full === true, unasked ? undefined : ctx.get(BuildJobs)),
+      };
     },
     {
       menu: [
@@ -257,7 +260,7 @@ export const commands = () => [
   }),
   command(ShowProblems, async (ctx) => ({ surfaceId: await showProblems(ctx, whose(ctx)) }), {
     menu: [
-      { menu: "view", group: "development", order: 2, icon: "alert" },
+      { menu: "view", order: 2, icon: "alert" },
       // the status: the builds' problems a click away, at the page's foot
       { menu: STATUSBAR, icon: "alert", align: "end" },
     ],

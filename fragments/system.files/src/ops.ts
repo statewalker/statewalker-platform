@@ -157,7 +157,7 @@ function folderSafe(
 
 /** Throws the runtime's 403 when `l`'s caller may not remove it: it, or an entry under it, is
  * one they may not write. Nothing to check without a caller. */
-async function assertRemovable(l: Located) {
+export async function assertRemovable(l: Located) {
   await removable.get(l.files)?.(l.path);
 }
 

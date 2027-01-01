@@ -5,6 +5,7 @@ import {
   deviceLabel,
   type KeptPerson,
   onSignedOut,
+  PERSONAL_DATABASE,
   type PendingLink,
   type PersonStore,
   personAt,
@@ -419,6 +420,27 @@ it("asks the browser to keep its data, and goes on when it says no or cannot", a
     expect(persist).toHaveBeenCalledTimes(2);
     vi.stubGlobal("navigator", { userAgent: "" });
     await join(); // a browser without it
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("deletes what the browser keeps of the person when it signs out, and nothing else", async () => {
+  const names = [`${PERSONAL_DATABASE}word-drafts`, "statewalker-person", "of-the-app"];
+  const gone: string[] = [];
+  vi.stubGlobal("indexedDB", {
+    databases: async () => names.map((name) => ({ name, version: 1 })),
+    deleteDatabase(name: string) {
+      gone.push(name);
+      const req = { onsuccess: () => {} };
+      queueMicrotask(() => req.onsuccess());
+      return req;
+    },
+  });
+  try {
+    const { post } = hostOf(() => Response.json({}));
+    await personAt(post, memory(), () => "app.example").forget();
+    expect(gone).toEqual([`${PERSONAL_DATABASE}word-drafts`]);
   } finally {
     vi.unstubAllGlobals();
   }
