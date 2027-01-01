@@ -82,6 +82,8 @@ When a person opens a file, the Outline (`ShowOutline` of `@statewalker/system.w
 - where less than 480 px would be left to the document, in the assistant's page and on a phone or a tablet;
 - for a file that an agent or another person opened, and in a place that does not name `ShowOutline`.
 
+On the other pages that the person has open it waits behind its icon.
+
 On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has, each with its name, the places of the application, or the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
 
 Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands; after those that hold the text typed come the files, chats and other things of that name, as `FindThings` of `@statewalker/system.workbench` answers. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:

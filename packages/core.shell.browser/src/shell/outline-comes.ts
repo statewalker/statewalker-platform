@@ -115,6 +115,12 @@ export class OutlineComes {
     return isOutline(surfaceId) && Date.now() > this.#asked;
   }
 
+  /** Whether it is here because another page of the person's opened it by itself: then it waits at its
+   * side without opening that. */
+  waits(surfaceId: string): boolean {
+    return this.behind(surfaceId) && Date.now() > this.#coming;
+  }
+
   /** It was added to the dock so: in front of its side when this page opened it. */
   arrived(panel: IDockviewPanel): void {
     if (Date.now() > this.#coming || zoneOf(panel) === "main") return;
@@ -149,6 +155,13 @@ export class OutlineComes {
   folds(side: Side): void {
     const panel = this.#panel();
     if (side === ((panel && this.#link?.sides.at(panel.group.id)) ?? "end")) this.#keep(true);
+  }
+
+  /** The person shows a side again: with the Outline in front, it is wanted again. */
+  unfolds(side: Side): void {
+    const panel = this.#panel();
+    if (!panel || panel.group.activePanel !== panel) return;
+    if (this.#link?.sides.at(panel.group.id) === side) this.#keep(false);
   }
 
   #isAway(): boolean {

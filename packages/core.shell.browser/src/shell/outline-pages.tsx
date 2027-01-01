@@ -46,7 +46,14 @@ function Thumbnail({ page, pages }: { page: number; pages: DocumentPages }) {
       drawn?.();
     };
   }, [draw, page]);
-  return <span ref={host} aria-hidden className="relative block" style={{ width, height }} />;
+  return (
+    <span
+      ref={host}
+      aria-hidden
+      className="pointer-events-none relative block"
+      style={{ width, height }}
+    />
+  );
 }
 
 /** The box `scroller` shows: how wide it is, and what of it is in sight. */
@@ -91,7 +98,7 @@ export function OutlinePages({ pages, onGo }: { pages: DocumentPages; onGo(page:
     const [start = 0, end = 0] = [starts[row], starts[row + 1]];
     if (start < element.scrollTop) element.scrollTop = start;
     else if (end > element.scrollTop + element.clientHeight)
-      element.scrollTop = end - element.clientHeight;
+      element.scrollTop = Math.min(start, end - element.clientHeight);
   }, [active, columns, starts, width]);
   return (
     <nav

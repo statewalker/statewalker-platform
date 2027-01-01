@@ -25,7 +25,7 @@ const paged = (count: number, more: Partial<DocumentOutline> = {}) => {
     item: "Page",
     sizes: Array.from({ length: count }, () => ({ width: 112, height: 150 })),
     active: 1,
-    draw: vi.fn((page: number) => {
+    draw: vi.fn((page: number, _into: HTMLElement) => {
       drawn.add(page);
       return () => void drawn.delete(page);
     }),
@@ -155,6 +155,9 @@ it("lists the pages by their thumbnails, and draws only those in sight", async (
   // two beside one another, four rows
   expect([...drawn].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   expect(screen.getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
+  // a picture drawn by the viewer's own tree would keep the click from its button
+  const into = draw.mock.calls[0]?.[1] as HTMLElement | undefined;
+  expect(into?.className).toContain("pointer-events-none");
   // far down: what is gone by on the way is not asked for
   const list = container.querySelector("[data-outline-pages]") as HTMLElement;
   for (const top of [5000, 10_000, 20_000])

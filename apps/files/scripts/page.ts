@@ -340,7 +340,7 @@ export async function filesPageChecks(
     .locator('[data-page="1"] img')
     .first()
     .waitFor({ timeout: 30000 });
-  await call("system.workbench/outline", {});
+  await menu("View", "Outline");
   const outlined = page.locator('[data-panel^="outline"]');
   const read = (name: string) =>
     outlined.locator('[role=treeitem][aria-selected="true"]', { hasText: name });
@@ -365,6 +365,17 @@ export async function filesPageChecks(
   console.log(
     "   its outline marks the page read, gone to by a bookmark, its number or a thumbnail",
   );
+  // its side folded by the header's button, it stays away with the next file
+  const rightSide = page.getByRole("button", { name: "Right Side", exact: true });
+  await rightSide.click();
+  await row("paper.pdf").click();
+  await panel("editor:resource://notes/paper.pdf").locator('[data-page="1"]').waitFor();
+  await page.waitForTimeout(1500);
+  if (await outlined.isVisible()) throw new Error("The Outline unfolded the side put away");
+  await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click();
+  await rightSide.click();
+  await outlined.waitFor();
+  console.log("   its side folded, it stays away");
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
 

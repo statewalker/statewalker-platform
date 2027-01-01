@@ -96,6 +96,7 @@ it("opens when it is not there yet, in front of what its side shows", async () =
   expect(open).toHaveBeenCalledOnce();
   expect(comes.behind(OUTLINE)).toBe(true);
   expect(comes.behind("preview")).toBe(false);
+  expect(comes.waits(OUTLINE)).toBe(false);
   comes.arrived(add(OUTLINE, "aside", "preview", true));
   expect(beside()).toBe(OUTLINE);
   expect(api.activePanel?.id).toBe("tab-1");
@@ -103,6 +104,8 @@ it("opens when it is not there yet, in front of what its side shows", async () =
 
 it("stays behind when another page of the person's opened it, and not once they ask for it", () => {
   expect(comes.behind(OUTLINE)).toBe(true);
+  expect(comes.waits(OUTLINE)).toBe(true);
+  expect(comes.waits("preview")).toBe(false);
   const panel = add(OUTLINE, "aside", "preview", true);
   comes.arrived(panel);
   expect(beside()).toBe("preview");
@@ -186,6 +189,15 @@ it("unfolds a side the application folded, not one the person did", async () => 
   comes.folds("end");
   await openFile("tab-3");
   expect(unfold).not.toHaveBeenCalled();
+});
+
+it("is wanted again once the person shows its side with it in front", async () => {
+  add(OUTLINE, "aside", "preview");
+  comes.folds("end");
+  comes.unfolds("end");
+  folded = "end";
+  await openFile("plan");
+  expect(unfold).toHaveBeenCalledWith("end");
 });
 
 it("doesn't open where it may not, or where the document would be too narrow", async () => {

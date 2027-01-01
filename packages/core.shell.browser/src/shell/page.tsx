@@ -759,16 +759,18 @@ function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
 }
 
 /** The side a view the application's layout opens is folded at: what stands at the end and below
- * waits for its icon (at the start too, in the assistant's page), unless that side is open already. */
+ * waits for its icon (at the start too, in the assistant's page), unless that side is open already.
+ * So does an Outline that another page opened by itself. */
 function foldsAt(surfaceId: string, zone: string): Side | undefined {
-  if (!pageSurfaces.laidOut().includes(surfaceId)) return undefined;
+  const waits = outlineComes.waits(surfaceId);
+  if (!waits && !pageSurfaces.laidOut().includes(surfaceId)) return undefined;
   const side =
     zone === "aside"
       ? "end"
       : zone === "below"
         ? "below"
         : // its names are in the assistant's column
-          zone === "side" && pageFrame() === "assistant"
+          zone === "side" && (waits || pageFrame() === "assistant")
           ? "start"
           : undefined;
   return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
@@ -2287,6 +2289,13 @@ const sideIcon = (side: Side, dir: TextDirection) =>
 const useSide = (side: Side) =>
   useSyncExternalStore(pageSides.subscribe, () => pageSides.stateOf(side));
 
+/** The person folds a side, or shows it again. */
+function toggleSide(side: Side) {
+  if (!pageSides.isFolded(side)) outlineComes.folds(side);
+  pageSides.toggle(side);
+  if (!pageSides.isFolded(side)) outlineComes.unfolds(side);
+}
+
 /** Folds a side of the page away, and back; nothing where there is no such side. */
 function SideButton({ side, className }: { side: Side; className?: string }) {
   const t = useT();
@@ -2302,7 +2311,7 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
       aria-label={label}
       aria-pressed={state === "open"}
       title={label}
-      onClick={() => pageSides.toggle(side)}
+      onClick={() => toggleSide(side)}
     >
       <Icon name={sideIcon(side, dir)} className="size-4" />
     </Button>
@@ -2393,7 +2402,7 @@ function usePageItems(): Record<string, Placed[]> {
             icon: sideIcon(side, dir),
             group: "appearance",
             order: 10 + i,
-            onSelect: () => pageSides.toggle(side),
+            onSelect: () => toggleSide(side),
           },
         ]
       : [],
