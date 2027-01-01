@@ -8,7 +8,7 @@
 // its key from their vault. A host that does not bind the harness's Durable Objects (plain Node)
 // leaves it unavailable, and every call says so.
 
-import { type CommandAccess, type Ctx, changeWhen, SettingChanged } from "@statewalker/core.sdk";
+import type { CommandAccess } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -262,24 +262,6 @@ export const GetMissingModel = command("missing", {
 /** The error of a command that can't start without a model (`missingModel` is its data): the
  * workbench shows its text with its button. */
 export const NoModel = s.object(MISSING, { description: "{why}" });
-
-/** What is missing for a model to answer here, for `ctx`'s caller, or for `user` where the runtime
- * asks; undefined when one answers. Ask it before the work starts, and before anything is typed for
- * nothing. */
-export async function missingModel(ctx: Ctx, user?: string): Promise<MissingModel | undefined> {
-  if (!ctx.workspace.registry.command(GetMissingModel.id)) return undefined;
-  return (await ctx.runtime.run(GetMissingModel, user ? { user } : {})).missing;
-}
-
-/** What changes what is missing: a view that shows it listens to these (`on`). */
-export const modelMoves = () => [
-  KeyChanged,
-  changeWhen(SettingChanged, ({ key: changed }) => changed.startsWith(`${ID}/`)),
-];
-
-/** The data of a command's `NoModel`, once its model said it is not ready. */
-export const noModel = async (ctx: Ctx): Promise<MissingModel> =>
-  (await missingModel(ctx)) ?? { why: "No model answers here now" };
 
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {

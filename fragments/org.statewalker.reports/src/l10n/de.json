@@ -55,5 +55,8 @@
   "view.remove": "Entfernen",
   "view.unknown": "seine Sammlung ist nicht lesbar",
   "view.xlsx": "Excel-Mappe",
-  "views.reports": "Berichte"
+  "views.reports": "Berichte",
+  "view.delete": "Löschen",
+  "removed": "Bericht gelöscht: {title}",
+  "error.exists": "Es gibt schon eine Datei {report}"
 }

@@ -92,5 +92,7 @@
   "view.noneHint": "Essayez moins de mots, ou d’autres. Videz le champ pour voir quels fichiers ne sont pas lus.",
   "view.ready.date": "Une date",
   "view.ready.amount": "Une somme d’argent",
-  "view.ready.email": "Une adresse e-mail"
+  "view.ready.email": "Une adresse e-mail",
+  "view.things": "Discussions, tâches et autres",
+  "view.inFiles": "Dans les fichiers"
 }

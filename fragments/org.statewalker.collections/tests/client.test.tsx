@@ -15,6 +15,7 @@ import {
   ListDocuments,
   MakeCollection,
   OwnFolder,
+  RemoveCollection,
 } from "../src/api.js";
 
 const opened = vi.hoisted(() => vi.fn());
@@ -28,7 +29,7 @@ vi.mock("@statewalker/system.explorer/drop-files", () => ({ sendFiles: sent }));
 
 // each label is its key
 const labels = Object.fromEntries(
-  "title files ask hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed nothing instead"
+  "title files ask hint save cancel new none loading edit again empty partial addFiles drop sending read reading waiting unread off kind scanned size protected unreadable failed nothing instead delete"
     .split(" ")
     .map((key) => [key, key]),
 );
@@ -68,6 +69,8 @@ it("lists the collections; one is made from its title and its lines, and opened"
   render(<CollectionsPanel {...props} />);
   fireEvent.click(await screen.findByText("Papers"));
   expect(opened).toHaveBeenCalledWith(uri, { newTab: false });
+  fireEvent.click(screen.getByLabelText("delete: Papers"));
+  await waitFor(() => expect(run).toHaveBeenCalledWith(RemoveCollection.id, { collection: uri }));
   fireEvent.click(screen.getByText("new"));
   const save = screen.getByText("save") as HTMLButtonElement;
   expect(save.disabled).toBe(true);

@@ -55,5 +55,8 @@
   "view.remove": "Убрать",
   "view.unknown": "его подборку нельзя прочитать",
   "view.xlsx": "Книга Excel",
-  "views.reports": "Отчёты"
+  "views.reports": "Отчёты",
+  "view.delete": "Удалить",
+  "removed": "Отчёт удалён: {title}",
+  "error.exists": "Файл {report} уже есть"
 }

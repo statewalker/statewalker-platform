@@ -26,7 +26,8 @@ import {
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
-import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { ShowSettings } from "@statewalker/system.workbench/api";

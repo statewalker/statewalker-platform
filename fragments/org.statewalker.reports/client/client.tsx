@@ -33,6 +33,7 @@ import {
   REPORTS_PANEL,
   type Recipe,
   RemakeReport,
+  RemoveReport,
   type Report,
   RetryReport,
   SaveReportAs,
@@ -304,6 +305,19 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
                   onClick={() => void start(RemakeReport, { report: uri })}
                 >
                   <Icon name="refresh-cw" plain />
+                </Button>
+              )}
+              {model.reader !== true && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  title={labels.delete}
+                  aria-label={`${labels.delete}: ${title}`}
+                  disabled={busy}
+                  onClick={() => void start(RemoveReport, { report: uri })}
+                >
+                  <Icon name="trash-2" plain />
                 </Button>
               )}
             </li>

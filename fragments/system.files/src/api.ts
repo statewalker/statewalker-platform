@@ -16,7 +16,7 @@ import type { FileMovesApi } from "./moves.js";
 export type { FilesSpec };
 
 export const ID = "system.files";
-const { command, adapter, change } = declare(ID);
+const { command, adapter, change, key } = declare(ID);
 
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
@@ -857,6 +857,9 @@ export const ListFiles = command("list", {
   output: s.object({ entries: s.array(EntrySchema) }),
   errors: storage,
 });
+/** What finds files by their names for the workbench's `FindThings` (`Findable.id`): who searches
+ * the files by what they say leaves it out. */
+export const FILES_FOUND = key("files");
 /** Every file, to find one by its name: dot files, dot folders and `node_modules` left out, at most
  * 10,000 of each project, those of the outer folders first. A project whose storage is out of
  * reach has none. */

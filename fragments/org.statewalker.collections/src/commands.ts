@@ -13,7 +13,15 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { chosen } from "@statewalker/core.sdk/access";
-import { FindFiles, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  Delete,
+  FindFiles,
+  NewFolder,
+  ReadFile,
+  StatFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -26,6 +34,8 @@ import {
   MAX_FILES,
   MakeCollection,
   OwnFolder,
+  RemoveCollection,
+  RestoreCollection,
   ShowCollections,
   SUFFIX,
 } from "./api.js";
@@ -53,7 +63,12 @@ async function readOne(
 
 const theOne = async (
   ctx: Ctx,
-  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection | typeof OwnFolder,
+  token:
+    | typeof GetCollection
+    | typeof ListDocuments
+    | typeof ChangeCollection
+    | typeof OwnFolder
+    | typeof RemoveCollection,
   collection: string,
 ): Promise<Collection> => {
   const one = await readOne(ctx, collection);
@@ -142,6 +157,24 @@ export const commands = () => [
     const next = { title: title?.trim() ?? now.title, files };
     await write(ctx, uri, next);
     return { uri, ...next };
+  }),
+
+  command(RemoveCollection, async (ctx, { collection }) => {
+    const { title, files } = await theOne(ctx, RemoveCollection, collection);
+    await ctx.runtime.run(Delete, { uri: collection, confirm: false });
+    await offerUndo(
+      ctx,
+      await ctx.t("removed", "Collection deleted: {title}", { title }),
+      RestoreCollection,
+      { collection, title, files },
+    );
+    return { collection };
+  }),
+  command(RestoreCollection, async (ctx, { collection: uri, title, files }) => {
+    if ((await ctx.runtime.run(StatFile, { uri })).exists)
+      return fail(RestoreCollection, "exists", { uri });
+    await write(ctx, uri, { title, files });
+    return { uri, title, files };
   }),
 
   command(OwnFolder, async (ctx, { collection: uri }) => {

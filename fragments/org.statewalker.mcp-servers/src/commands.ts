@@ -245,7 +245,7 @@ export const commands = () => [
         .open({ id: serversView(user), type: SERVERS_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "assistant", icon: "server" } },
+    { menu: { menu: "view", group: "assistant", icon: "plug" } },
   ),
 ];
 

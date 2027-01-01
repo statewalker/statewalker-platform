@@ -248,7 +248,7 @@ const fileActions = () =>
           if (!out.length)
             out.push({
               title: say("action.now"),
-              icon: "refresh-cw",
+              icon: "folder-sync",
               group: "transfer",
               command: SyncNow.id,
               args: { uri },

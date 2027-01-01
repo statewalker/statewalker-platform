@@ -92,5 +92,7 @@
   "view.noneHint": "Versuchen Sie es mit weniger oder anderen Wörtern. Leeren Sie das Feld, um zu sehen, welche Dateien nicht gelesen sind.",
   "view.ready.date": "Ein Datum",
   "view.ready.amount": "Ein Geldbetrag",
-  "view.ready.email": "Eine E-Mail-Adresse"
+  "view.ready.email": "Eine E-Mail-Adresse",
+  "view.things": "Chats, Aufgaben und mehr",
+  "view.inFiles": "In den Dateien"
 }

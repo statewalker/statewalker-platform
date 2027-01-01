@@ -22,13 +22,6 @@ import {
   useViewState,
 } from "@statewalker/core.shell.browser";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Collapsible,
@@ -1031,7 +1024,6 @@ function SessionRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(session.title);
-  const [confirm, setConfirm] = useState(false);
   // in a list of names a row's buttons take their room as it is pointed at or used by the keys;
   // a touch screen has them at once
   const quiet = name
@@ -1130,25 +1122,10 @@ function SessionRow({
         variant="ghost"
         className={quiet}
         aria-label={`${labels.delete} ${session.title}`}
-        onClick={() => setConfirm(true)}
+        onClick={() => run("delete", { id: session.id })}
       >
         <Icon name="trash-2" plain />
       </Button>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {labels.delete} «{session.title}»
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run("delete", { id: session.id })}>
-              {labels.delete}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </li>
   );
 }

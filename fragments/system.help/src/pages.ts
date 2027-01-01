@@ -38,7 +38,7 @@ The page remembers where you put your views. The button at each end of the heade
       id: "commands",
       group: "start",
       title: "Find a command",
-      text: `Press \`Ctrl+P\` and type a few letters of what you want to do. The list holds every command of the menus, with the menu it is in and its key. \`Enter\` runs the one chosen.
+      text: `Press \`Ctrl+P\` and type a few letters of what you want to do. The list holds every command of the menus, with the menu it is in and its key; below them come files, chats and other things of that name. \`Enter\` runs the one chosen.
 
 The Edit menu and the tools under the menu bar follow the document you work in. Without a document they are grey or absent.
 

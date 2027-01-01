@@ -14,7 +14,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 | `refresh` | Refresh | read |  |  |
 | `collapse-all` | Collapse All | read |  |  |
 | `reveal` | Reveal in Explorer | read |  | `not-found` |
-| `properties` | Properties | read |  | `not-found` |
+| `properties` | File Properties | read |  | `not-found` |
 | `file-info` | File Info | read |  | `not-found` |
 | `open-panel` | Open in File Panel | read |  | `not-found`, `no-mount` |
 | `new-explorer` | New Explorer | read |  | `not-found`, `no-mount` |

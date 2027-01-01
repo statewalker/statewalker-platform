@@ -75,7 +75,7 @@ A bar of icons at the page's start has one for each view around the documents: a
 
 On a phone the open files are in front, and the views of the sides open in drawers over them. The bar at the foot has, each with its name, the explorer, the items of the activity bar, those of the status bar with an icon, the commands and the views of the other side.
 
-Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
+Ctrl+P (Cmd+P on a Mac) opens a dialog of the menu bar's commands; after those that hold the text typed come the files, chats and other things of that name, as `FindThings` of `@statewalker/system.workbench` answers. A fragment's client half shows a list of its own in the same dialog. The key of a page item works while the user types, unless the editor uses that key itself:
 
 ```ts
 import { openPicker } from "@statewalker/core.shell.browser";

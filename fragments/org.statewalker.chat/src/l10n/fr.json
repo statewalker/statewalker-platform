@@ -100,5 +100,7 @@
   "reviews.discarded": "Écarté",
   "reviews.open": "Ouvrir le chat",
   "views.reviews": "Changements à vérifier",
-  "menus.view.org.statewalker.chat/reviews": "Changements à vérifier"
+  "menus.view.org.statewalker.chat/reviews": "Changements à vérifier",
+  "session.deleted": "Discussion supprimée : {title}",
+  "found.kind": "Discussion"
 }

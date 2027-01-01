@@ -58,6 +58,32 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     expect(run(command, at({ expose: [] }))).toEqual([]);
   });
 
+  test("what is removed", () => {
+    const rule = "what a command removes can come back, or it asks first";
+    const removes = (id: string, run: unknown) => ({
+      commands: [{ fragment: "f", value: { id, title: "Remove", run } }],
+    });
+    const offerUndo = (..._: unknown[]) => {};
+    expect(
+      run(
+        rule,
+        removes("f/remove-bed", () => "gone"),
+      ),
+    ).toEqual(["f/remove-bed"]);
+    expect(
+      run(
+        rule,
+        removes("f/remove-bed", () => offerUndo("back")),
+      ),
+    ).toEqual([]);
+    expect(
+      run(
+        rule,
+        removes("f/water", () => "wet"),
+      ),
+    ).toEqual([]);
+  });
+
   test("the help, icons and titles", () => {
     const help = "the help explains what the View menu opens";
     const menus = [item("f/show", "Beds", "leaf")];
@@ -70,6 +96,9 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     expect(run(icon, { menus: [...menus, item("g/show", "Trees", "leaf")] })).toEqual([
       "leaf: f/show, g/show",
     ]);
+    const drawn = "an icon that a menu names is drawn";
+    expect(run(drawn, { menus })).toEqual(["f/show: leaf"]);
+    expect(run(drawn, { menus: [item("f/show", "Beds", "list")] })).toEqual([]);
     const title = "a menu item is in Title Case";
     expect(run(title, { menus: [item("f/show", "Beds of the Garden…")] })).toEqual([]);
     expect(run(title, { menus: [item("f/show", "File sync")] })).toEqual(["f/show: File sync"]);

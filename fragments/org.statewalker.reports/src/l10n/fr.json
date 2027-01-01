@@ -55,5 +55,8 @@
   "view.remove": "Retirer",
   "view.unknown": "sa collection ne peut pas être lue",
   "view.xlsx": "Classeur Excel",
-  "views.reports": "Rapports"
+  "views.reports": "Rapports",
+  "view.delete": "Supprimer",
+  "removed": "Rapport supprimé : {title}",
+  "error.exists": "Il y a déjà un fichier {report}"
 }

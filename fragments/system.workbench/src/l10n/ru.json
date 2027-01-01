@@ -34,7 +34,7 @@
   "page.menu.commands": "Найти команду…",
   "page.menu.openFile": "Открыть файл…",
   "page.picker.commands": "Команды",
-  "page.picker.findCommand": "Найти команду",
+  "page.picker.findCommand": "Найти команду, файл, чат…",
   "page.picker.files": "Файлы",
   "page.picker.findFile": "Найти файл",
   "page.picker.none": "Ничего не найдено",
@@ -311,5 +311,6 @@
   "views.browser-data": "Данные в этом браузере",
   "views.you": "Вы",
   "menus.view.system.workbench/outline": "Структура",
-  "views.appearance": "Внешний вид"
+  "views.appearance": "Внешний вид",
+  "notice.undo": "Отменить"
 }

@@ -12,6 +12,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 | `usage` | Get the Model Usage | admin |  |
 | `show-usage` | Model Usage | admin |  |
 | `status` | Agents Status | read |  |
+| `missing` | What the Model Lacks | read |  |
 | `set-key` | Set the Model's Key… | admin |  |
 | `clear-key` | Forget the Model's Key | admin |  |
 

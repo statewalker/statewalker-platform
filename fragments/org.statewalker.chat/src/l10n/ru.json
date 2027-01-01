@@ -100,5 +100,7 @@
   "reviews.discarded": "Отклонено",
   "reviews.open": "Открыть чат",
   "views.reviews": "Изменения на проверку",
-  "menus.view.org.statewalker.chat/reviews": "Изменения на проверку"
+  "menus.view.org.statewalker.chat/reviews": "Изменения на проверку",
+  "session.deleted": "Чат удалён: {title}",
+  "found.kind": "Чат"
 }

@@ -435,6 +435,6 @@ export const commands = () => [
         .open({ id: indexesView(user), type: INDEXES_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "files", order: 4, icon: "database" } },
+    { menu: { menu: "view", group: "files", order: 4, icon: "file-search" } },
   ),
 ];

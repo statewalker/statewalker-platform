@@ -4,7 +4,8 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
-import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type ProjectSummaries,

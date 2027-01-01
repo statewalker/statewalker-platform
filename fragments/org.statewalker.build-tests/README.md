@@ -9,7 +9,7 @@ Runs a project's tests with Vitest inside the platform, in a browser tab as on a
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Tests: Run | write | agent, mcp | `not-found` |
+| `run` | Run All Tests | write | agent, mcp | `not-found` |
 | `list` | Tests: Results | read | agent, mcp | `not-found` |
 | `show` | Tests | read |  |  |
 

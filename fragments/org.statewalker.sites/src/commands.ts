@@ -15,7 +15,7 @@ import {
 } from "@statewalker/core.sdk";
 import { Build, Products } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
-import { noModel } from "@statewalker/system.agents/api";
+import { noModel } from "@statewalker/system.agents/no-model";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -482,7 +482,7 @@ export const commands = () => [
           .open({ id: sitesView(user), type: SITES_TYPE, params: user ? { user } : {} }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 5, icon: "library" } },
+    { menu: { menu: "view", group: "assistant", order: 5, icon: "globe" } },
   ),
   command(SiteStatus, async (ctx, { uri }) => {
     const site = await siteFor(ctx, uri);

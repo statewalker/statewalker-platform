@@ -15,7 +15,8 @@ import {
 import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
 import { AddPage } from "@statewalker/fragment.sites/api";
-import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
@@ -155,7 +156,7 @@ const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, i
 export const views = () => [
   // what the wikis answered, where a call shows it: in a chat, a page, a tab
   resultView(Ask, {
-    icon: "library",
+    icon: "book-open",
     data: ["source", "labels", "reader", "missing"],
     async load(object, ctx, { args }) {
       object.data.title = args.question;
@@ -170,7 +171,7 @@ export const views = () => [
   }),
   // the sections found, drawn as what any search finds
   resultView(SearchWiki, {
-    icon: "library",
+    icon: "book-open",
     data: ["labels", "reader"],
     async load(object, ctx, { args, result }) {
       object.data.title = args.query;
@@ -193,7 +194,7 @@ export const views = () => [
     type: WIKI_TYPE,
     // its tab (core.sdk puts the translated title in `data.title`)
     title: "Wiki",
-    icon: "library",
+    icon: "book-open",
     // a member's saved answers and reports, saved or deleted anywhere, reload their viewer
     on: [SnapshotsChanged, ...modelMoves()],
     data: [

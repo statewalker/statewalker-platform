@@ -1,7 +1,7 @@
 // The rules of tests/declaration-rules.test.ts: what the fragments' declarations say to a person or
 // an agent, read as data. Each rule returns its offenders, one stable line each.
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type HelpContribution,
@@ -18,6 +18,31 @@ const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
 /** Examples, and trials: not for people to work with. */
 const LEFT_OUT = ["hello", "tally", "planner", "sandbox"].map((n) => `org.statewalker.${n}`);
 
+/** The icons that the page draws by name: any other shows as a plain file. */
+const DRAWN = (() => {
+  const source = readFileSync(
+    join(FRAGMENTS, "../packages/core.ui.view-shadcn/src/internal/components/icon.tsx"),
+    "utf8",
+  );
+  const from = source.indexOf("const ICONS");
+  const names = source.slice(from, source.indexOf("\n};", from)).matchAll(/^ {2}"?([\w-]+)"?:/gm);
+  return new Set([...names].map((m) => m[1] as string));
+})();
+
+/** The commands that take something away, by their ids. */
+const REMOVES =
+  /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|revoke)(-|$)|-(remove|delete)$/;
+/** Those that neither offer Undo nor ask in their own handler, and why that is right. */
+const OTHERWISE: Record<string, string> = {
+  "system.files/delete": "asks, under `refusing`",
+  "system.files/unmount": "asks, under `refusing`",
+  "org.statewalker.folder-sync/unpair": "both folders keep their files",
+  "org.statewalker.git/remote-remove": "its view asks; the commits stay",
+  "org.statewalker.reports/forget": "a failure's notice: nothing made is lost",
+  "org.statewalker.scripts/delete-blob": "its view asks",
+  "org.statewalker.scripts/erase-data": "its view asks",
+};
+
 interface Declared<T> {
   fragment: string;
   value: T;
@@ -27,6 +52,7 @@ interface DeclaredCommand {
   title?: string;
   description?: string;
   expose?: readonly string[];
+  run?: unknown;
 }
 
 /** What the rules read. */
@@ -92,6 +118,11 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
       .map((m) => m.value.command);
   },
 
+  "an icon that a menu names is drawn": (d) =>
+    d.menus
+      .filter(({ value: { icon } }) => icon && !icon.startsWith("asset:") && !DRAWN.has(icon))
+      .map(({ value }) => `${value.command}: ${value.icon}`),
+
   "an icon of the View menu names one thing": (d) => {
     const by = new Map<string, Set<string>>();
     for (const { value } of opened(d))
@@ -101,6 +132,18 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
       .filter(([, commands]) => commands.size > 1)
       .map(([icon, commands]) => `${icon}: ${[...commands].sort().join(", ")}`);
   },
+
+  // What is taken away offers its Undo (`offerUndo`), or is asked about first where it can't come
+  // back (`ask`), in the command's own handler; or it is in `OTHERWISE`, with why.
+  "what a command removes can come back, or it asks first": (d) =>
+    d.commands
+      .filter(({ value: { id, run } }) => {
+        const removes = REMOVES.test(id.slice(id.indexOf("/") + 1));
+        return (
+          removes && !/\b(offerUndo|ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE)
+        );
+      })
+      .map((c) => c.value.id),
 
   // (an item with arguments of its own does a part of what its command does)
   "a command has one name, its own title and in every menu": (d) => {

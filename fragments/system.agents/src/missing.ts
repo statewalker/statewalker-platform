@@ -1,5 +1,5 @@
 // What is missing for a model to answer, in one place and in one wording: every feature that needs
-// the model shows this text and this button (`missingModel` of api.ts), instead of its own.
+// the model shows this text and this button (`missingModel` of no-model.ts), instead of its own.
 
 import { type Ctx, command } from "@statewalker/core.sdk";
 import { ShowSettings } from "@statewalker/system.workbench/api";

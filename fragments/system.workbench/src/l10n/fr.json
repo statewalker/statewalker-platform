@@ -34,7 +34,7 @@
   "page.menu.commands": "Rechercher une commande…",
   "page.menu.openFile": "Ouvrir un fichier…",
   "page.picker.commands": "Commandes",
-  "page.picker.findCommand": "Rechercher une commande",
+  "page.picker.findCommand": "Rechercher une commande, un fichier, une discussion…",
   "page.picker.files": "Fichiers",
   "page.picker.findFile": "Rechercher un fichier",
   "page.picker.none": "Aucun résultat",
@@ -311,5 +311,6 @@
   "views.browser-data": "Données gardées dans ce navigateur",
   "views.you": "Vous",
   "menus.view.system.workbench/outline": "Plan",
-  "views.appearance": "Apparence"
+  "views.appearance": "Apparence",
+  "notice.undo": "Annuler"
 }

@@ -43,7 +43,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { RUNTIME, runPageItem } from "../connection/index.js";
+import { RUNTIME, rt, runPageItem } from "../connection/index.js";
 import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
@@ -214,7 +214,10 @@ export function pickOn(client: ClientStub, surfaceId: string, name: string, cont
 
 /** Runs `then` once what was picked is taken: at once when nothing waits. */
 function afterPicks(then: () => void): void {
-  if (!picks.size) return then();
+  if (!picks.size) {
+    then();
+    return;
+  }
   const late = new Promise((r) => setTimeout(r, PICK_WAIT));
   void Promise.race([Promise.all(picks), late]).then(then);
 }
@@ -856,6 +859,27 @@ export function StatusBar({
 /** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
 const COMMANDS_KEY = "Ctrl+P";
 
+/** What the fragments find by the text typed (files, chats, todos), as items of the picker. */
+async function thingsFound(query: string): Promise<PickerItem[]> {
+  const { found } = (await rt("run", "system.workbench/find-things", { query })) as {
+    found: {
+      title: string;
+      kind: string;
+      icon?: string;
+      detail?: string;
+      command: string;
+      args?: Record<string, unknown>;
+    }[];
+  };
+  return found.map(({ title, kind, icon, detail, command, args }, i) => ({
+    id: `found:${i}:${command}`,
+    label: title,
+    detail: [kind, detail].filter(Boolean).join(" · "),
+    ...(icon && { icon }),
+    choose: { command, ...(args && { args }) },
+  }));
+}
+
 /** Every item of the menu bar, to find by its name: what the document worked in can do now, the
  * runtime's and the page's; then the runtime's commands that only this list has (`others`). */
 function commandPicker(
@@ -905,8 +929,9 @@ function commandPicker(
   ]);
   return {
     title: ["picker.commands", "Commands"] as const,
-    placeholder: ["picker.findCommand", "Find a command"] as const,
+    placeholder: ["picker.findCommand", "Find a command, a file, a chat…"] as const,
     items: () => items,
+    more: thingsFound,
   };
 }
 

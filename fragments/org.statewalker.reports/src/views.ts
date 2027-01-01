@@ -3,7 +3,8 @@
 // data holds only the texts.
 
 import { type Ctx, childUri, viewType } from "@statewalker/core.sdk";
-import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { DocumentEditor } from "@statewalker/system.files/api";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import { FORMATS, REPORTS_PANEL, REPORTS_TYPE, ReportsChanged } from "./api.js";
@@ -58,6 +59,7 @@ export const views = () => [
         stop: await ctx.t("view.stop", "Stop"),
         outdated: await ctx.t("view.outdated", "its documents have changed"),
         unknown: await ctx.t("view.unknown", "its collection can't be read"),
+        delete: await ctx.t("view.delete", "Delete"),
         again: await ctx.t("view.again", "Make again"),
         saveAs: await ctx.t("view.saveAs", "Save as an Office file"),
         docx: await ctx.t("view.docx", "Word document"),

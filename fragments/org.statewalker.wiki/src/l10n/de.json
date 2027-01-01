@@ -56,5 +56,7 @@
   "viewer.notCovered": "Nicht gelesene Dokumente: {count}. Die Antwort berücksichtigt sie nicht.",
   "viewer.nothing": "Keine Treffer.",
   "views.ask-result": "Antwort der Wikis",
-  "views.search-result": "Suche in den Wikis"
+  "views.search-result": "Suche in den Wikis",
+  "viewer.deleted": "Gespeicherte Antwort gelöscht: {title}",
+  "found.kind": "Gespeicherte Antwort"
 }

@@ -35,7 +35,7 @@
   "page.menu.commands": "البحث عن أمر…",
   "page.menu.openFile": "فتح ملف…",
   "page.picker.commands": "الأوامر",
-  "page.picker.findCommand": "البحث عن أمر",
+  "page.picker.findCommand": "البحث عن أمر أو ملف أو محادثة…",
   "page.picker.files": "الملفات",
   "page.picker.findFile": "البحث عن ملف",
   "page.picker.none": "لم يُعثر على شيء",
@@ -311,5 +311,6 @@
   "views.browser-data": "البيانات المحفوظة في هذا المتصفح",
   "views.you": "أنت",
   "menus.view.system.workbench/outline": "المخطط",
-  "views.appearance": "المظهر"
+  "views.appearance": "المظهر",
+  "notice.undo": "تراجع"
 }

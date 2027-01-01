@@ -12,7 +12,6 @@
   "newNote.text": "Texte",
   "newNote.add": "Ajouter",
   "newNote.added": "Note ajoutée : {text}",
-  "newNote.undo": "Annuler",
   "newNote.open": "Ouvrir",
   "removed": "Note supprimée : {text}",
   "dialog.cancel": "Annuler",

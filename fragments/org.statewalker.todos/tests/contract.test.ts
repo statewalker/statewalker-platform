@@ -53,7 +53,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
   expect(fragment.version).toBeUndefined();
   const paired = await fragmentPackage(new URL("..", import.meta.url));
   expect(Object.keys(paired.server ?? {})).toEqual([
-    "list",
+    "list-todo",
     "add",
     "finished",
     "finish",

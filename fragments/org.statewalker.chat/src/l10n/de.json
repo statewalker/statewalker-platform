@@ -100,5 +100,7 @@
   "reviews.discarded": "Verworfen",
   "reviews.open": "Chat öffnen",
   "views.reviews": "Änderungen zur Prüfung",
-  "menus.view.org.statewalker.chat/reviews": "Änderungen zur Prüfung"
+  "menus.view.org.statewalker.chat/reviews": "Änderungen zur Prüfung",
+  "session.deleted": "Chat gelöscht: {title}",
+  "found.kind": "Chat"
 }

@@ -50,7 +50,7 @@ function page(level: string | undefined) {
 }
 const commands = async () => {
   fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
-  await screen.findByPlaceholderText("Find a command");
+  await screen.findByPlaceholderText("Find a command, a file, a chat…");
   return (await screen.findAllByRole("option")).map((o) => o.textContent);
 };
 const bar = () => screen.getAllByRole("menuitem").map((m) => m.textContent);
@@ -74,7 +74,9 @@ it("one who only reads is offered the reading commands, run through their own vi
   fireEvent.keyDown(document.body, { key: "n", altKey: true });
   expect(run).not.toHaveBeenCalled();
   expect(await commands()).toEqual(["LookFileAlt+L"]);
-  fireEvent.keyDown(screen.getByPlaceholderText("Find a command"), { key: "Enter" });
+  fireEvent.keyDown(screen.getByPlaceholderText("Find a command, a file, a chat…"), {
+    key: "Enter",
+  });
   expect(run).toHaveBeenCalledWith(OWN, {
     name: "run",
     context: expect.objectContaining({ command: "f/look" }),

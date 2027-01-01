@@ -56,5 +56,7 @@
   "viewer.notCovered": "Не прочитано документов: {count}. Ответ их не учитывает.",
   "viewer.nothing": "Ничего не найдено.",
   "views.ask-result": "Ответ вики",
-  "views.search-result": "Поиск по вики"
+  "views.search-result": "Поиск по вики",
+  "viewer.deleted": "Сохранённый ответ удалён: {title}",
+  "found.kind": "Сохранённый ответ"
 }

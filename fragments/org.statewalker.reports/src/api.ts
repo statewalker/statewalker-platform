@@ -167,6 +167,28 @@ export const SaveReportAs = command("save-as", {
   },
 });
 
+const NotReport = s.object({ report: s.string() }, { description: "{report} is no report" });
+/** Removes a report: its page. Its notice offers Undo. */
+export const RemoveReport = command("remove", {
+  title: "Delete Report",
+  input: { report: s.string({ description: "The report: its page's URI" }) },
+  output: s.object({ report: s.string() }),
+  errors: { "not-a-report": NotReport },
+});
+/** Brings a removed report back as it was (the Undo of its notice). */
+export const RestoreReport = command("restore", {
+  title: "Bring a Deleted Report Back",
+  input: {
+    report: s.string({ description: "Its page's URI" }),
+    text: s.string({ description: "The page's text" }),
+  },
+  output: s.object({ report: s.string() }),
+  errors: {
+    "not-a-report": NotReport,
+    exists: s.object({ report: s.string() }, { description: "There is a file {report} already" }),
+  },
+});
+
 /** The reports the caller may read, and those being made. */
 export const ListReports = command("list", {
   title: "Reports",

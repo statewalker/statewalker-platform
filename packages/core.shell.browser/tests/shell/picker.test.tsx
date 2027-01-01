@@ -46,7 +46,7 @@ function workbench(over: Record<string, unknown> = {}) {
   );
 }
 
-const input = () => screen.findByPlaceholderText("Find a command");
+const input = () => screen.findByPlaceholderText("Find a command, a file, a chat…");
 const options = () => screen.getAllByRole("option").map((o) => o.textContent);
 
 // what cmdk asks of a browser and jsdom has not
@@ -91,7 +91,7 @@ it("typing filters, and Enter runs the command with its arguments and closes", a
     name: "run",
     context: expect.objectContaining({ command: "f/new", args: { a: 1 } }),
   });
-  expect(screen.queryByPlaceholderText("Find a command")).toBeNull();
+  expect(screen.queryByPlaceholderText("Find a command, a file, a chat…")).toBeNull();
 });
 
 it("a key an editor has taken stays the editor's", () => {
@@ -151,6 +151,33 @@ it("says at the foot what a list leaves out", async () => {
     }),
   );
   expect(await screen.findByText("More")).toBeTruthy();
+});
+
+it("what else is found by the text comes after the items, once the typing rests", async () => {
+  workbench();
+  const title = ["x.all", "All"] as const;
+  const choose = { command: "open", args: { uri: "p" } };
+  const more = vi.fn(async (query: string) =>
+    query === "pl" ? [{ id: "found", label: "plan.md", detail: "File · notes", choose }] : [],
+  );
+  const items = () => [{ id: "a", label: "Play", choose: { command: "play" } }];
+  act(() => openPicker({ title, placeholder: ["x.find", "Find"], items, more }));
+  const box = await screen.findByPlaceholderText("Find");
+  fireEvent.change(box, { target: { value: "p" } });
+  fireEvent.change(box, { target: { value: "pl " } });
+  expect(options()).toEqual(["Play"]);
+  await screen.findByText("plan.md");
+  expect(more.mock.calls).toEqual([["pl"]]);
+  expect(options()).toEqual(["Play", "plan.mdFile · notes"]);
+  // nothing by this text, and it says so once it knows
+  fireEvent.change(box, { target: { value: "zzz" } });
+  expect(await screen.findByText("Nothing found")).toBeTruthy();
+  fireEvent.change(box, { target: { value: "pl" } });
+  fireEvent.click(await screen.findByText("plan.md"));
+  expect(run).toHaveBeenCalledWith("workbench", {
+    name: "run",
+    context: expect.objectContaining(choose),
+  });
 });
 
 it("shows what a client half lists, and why it could not", async () => {

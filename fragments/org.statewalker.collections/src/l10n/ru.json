@@ -48,5 +48,7 @@
   "view.title": "Название",
   "views.collection": "Подборка",
   "views.collections": "Подборки",
-  "view.ask": "Спросить об этих документах"
+  "view.ask": "Спросить об этих документах",
+  "view.delete": "Удалить",
+  "removed": "Коллекция удалена: {title}"
 }

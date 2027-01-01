@@ -58,7 +58,7 @@ test("its menu items are as before", () => {
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]}, ${m.icon})`)).toEqual(
-    ["view: PeerShare (show, share-2)", "view: PeerShare Invite (guest, link)"],
+    ["view: PeerShare (show, share-2)", "view: PeerShare Invite (guest, user-plus)"],
   );
 });
 

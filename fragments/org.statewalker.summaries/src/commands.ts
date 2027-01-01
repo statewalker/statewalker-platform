@@ -2,7 +2,7 @@
 // (overview.ts); the rest is an owner's.
 
 import { type Ctx, command, fail, plainUri, Views } from "@statewalker/core.sdk";
-import { noModel } from "@statewalker/system.agents/api";
+import { noModel } from "@statewalker/system.agents/no-model";
 import {
   type Choice,
   Overview,

@@ -40,6 +40,7 @@ import {
   Workbench,
   YOU_VIEW,
 } from "./api.js";
+import { findCommand } from "./find.js";
 import { chooseLook, LOOKS_SETTING, lookPart, ownLook, sharedLook } from "./look.js";
 import { menuGroups } from "./menus.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
@@ -102,6 +103,7 @@ export default defineFragment({
       ctx.get(Workbench).notify(level, message, user ? { user } : {});
       return { ok: true as const };
     }),
+    findCommand(),
     settingsGroup({
       id: NOTICES_GROUP,
       title: "Notifications",
@@ -120,7 +122,7 @@ export default defineFragment({
         await chooseLook(ctx, user, THEME_SETTING, theme);
         return { theme };
       },
-      { menu: { menu: "view", title: "Toggle Dark Mode", group: "appearance" } },
+      { menu: { menu: "view", title: "Toggle Dark Mode", group: "appearance", icon: "sun-moon" } },
     ),
     settingsGroup({
       id: "appearance",

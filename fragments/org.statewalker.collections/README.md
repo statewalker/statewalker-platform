@@ -14,6 +14,8 @@ Collections of documents: the files of one subject, from any project, chosen by 
 | `get` | Collection | read |  | `not-found`, `not-a-collection` |
 | `documents` | Documents of a Collection | read | agent, mcp | `not-found`, `not-a-collection` |
 | `change` | Change a Collection | write | agent, mcp | `not-found`, `not-a-collection`, `not-a-path`, `too-many` |
+| `remove` | Delete Collection | write |  | `not-found`, `not-a-collection` |
+| `restore` | Bring a Deleted Collection Back | write |  | `exists` |
 | `own-folder` | Folder of a Collection | write |  | `not-found`, `not-a-collection`, `too-many`, `left-out` |
 | `show` | Collections | read |  |  |
 | `add-to` | Add to Collection… | write |  |  |
@@ -44,7 +46,7 @@ Collections of documents: the files of one subject, from any project, chosen by 
 <!-- provides:end -->
 
 - A collection is a small file, `<name>.collection.json`: `{ "title": "Papers", "files": ["notes/papers", "!notes/papers/drafts"] }`. So it is shared, moved, versioned and protected as any file of a project is. `files` holds up to 100 paths, each `<project>/<path>`: a file, or a folder with all it holds; `*` and `?` stand for letters of a name and `**` for any folders; `!` first leaves out, a folder with all it holds. The project itself is always named. A file with a path that can't be read is no collection at all, so that nothing is added by a mistake.
-- `make` (`{ title, files, folder? }`) writes one, into the folder `collections` of the project of its first path unless `folder` says another, and fails `exists` where a file of that name is. `change` (`{ collection, title?, add?, remove? }`) changes its title and its paths. `list` finds them in every project; `get` reads one. A collection is deleted with its file.
+- `make` (`{ title, files, folder? }`) writes one, into the folder `collections` of the project of its first path unless `folder` says another, and fails `exists` where a file of that name is. `change` (`{ collection, title?, add?, remove? }`) changes its title and its paths. `list` finds them in every project; `get` reads one. `remove` deletes the file, never the documents; its notice offers Undo (`restore`).
 - `documents` (`{ collection }`) lists its documents, at most 1000 (`partial` when there are more), as the caller may read them: one they may not read is not named. Dot files, dot folders and `node_modules` are left out, as the search leaves them out. Where the application has `org.statewalker.search`, each has a `state`: `read`, `reading`, `waiting` for its turn, `unread` with its `reason` (it holds no text, is scanned, protected by a password, too large, or its reading failed), or `off`, when the index of its project does not take it.
 - `own-folder` (`{ collection }`) answers the folder where a collection keeps documents of its own: beside its file, with its name (`collections/papers` of `collections/papers.collection.json`). It makes the folder when there is none, and adds it to `files` once, unless they take it already; a collection that leaves this folder out is refused as `left-out`. The page asks for it before it adds something.
 - An agent is held to a collection by its rights: `withinFiles(token, files)` of `@statewalker/core.sdk/access/tokens` takes a collection's `files` as they are. The chat (`org.statewalker.chat`) does it for a session that rests on one.

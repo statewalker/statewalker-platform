@@ -303,20 +303,29 @@ export const GetSnapshot = command("snapshot", {
   output: SnapshotSchema,
   errors: { "no-snapshot": NoSnapshot },
 });
-/** Deletes a saved answer or report of the caller's. */
+/** Deletes a saved answer or report of the caller's. Its notice offers Undo; after a day it is gone. */
 export const DeleteSnapshot = command("delete-snapshot", {
-  title: "Delete",
+  title: "Delete a Saved Answer",
   input: s.object({ id: SnapshotId }),
   output: s.object({ ok: s.literal(true) }),
   errors: { "no-snapshot": NoSnapshot },
 });
 
-/** Opens the wiki viewer. */
+/** Brings a deleted answer or report back (the Undo of its notice). */
+export const RestoreSnapshot = command("restore-snapshot", {
+  title: "Bring a Deleted Answer Back",
+  input: s.object({ id: SnapshotId }),
+  output: s.object({ ok: s.literal(true) }),
+  errors: { "no-snapshot": NoSnapshot },
+});
+
+/** Opens the wiki viewer, at a saved answer when one is named. */
 export const ShowWiki = command("show", {
   title: "Wiki",
   access: "read",
-  input: s.object({}),
+  input: s.object({ snapshot: s.optional(SnapshotId) }),
   output: s.object({ surfaceId: s.string() }),
+  errors: { "no-snapshot": NoSnapshot },
 });
 
 // ---- the adapter, the change and the viewer
@@ -336,8 +345,10 @@ export interface WikiStoreApi {
   /** `GetSnapshot`'s declared error "no-snapshot", as data, for no such snapshot of `user`'s (an
    * error crossing RPC keeps none of its fields). */
   snapshot(user: string, id: string): Promise<Snapshot | Failed<"no-snapshot", { id: string }>>;
-  /** Whether there was one to delete. */
-  deleteSnapshot(user: string, id: string): Promise<boolean>;
+  /** Takes it away; its title, or null when there is none. */
+  deleteSnapshot(user: string, id: string): Promise<string | null>;
+  /** Brings a deleted one back, within a day; whether it could. */
+  restoreSnapshot(user: string, id: string): Promise<boolean>;
 }
 export const WikiStore = adapter<WikiStoreApi>("store");
 

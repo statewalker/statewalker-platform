@@ -151,5 +151,6 @@
   "name.in": "Dans {folder}",
   "dialog.create": "Créer",
   "dialog.rename": "Renommer",
-  "openAsProject.do": "Ouvrir comme projet"
+  "openAsProject.do": "Ouvrir comme projet",
+  "found.kind": "Fichier"
 }

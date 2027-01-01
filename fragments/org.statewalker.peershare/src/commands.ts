@@ -120,6 +120,6 @@ export const commands = [
           .open({ id: guestView(user), type: GUEST_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "sharing", order: 3, icon: "link" } },
+    { menu: { menu: "view", group: "sharing", order: 3, icon: "user-plus" } },
   ),
 ];
