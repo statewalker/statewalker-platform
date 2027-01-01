@@ -326,7 +326,7 @@ export const steps = {
         : lines;
     ws.require(Workbench).notify(
       whole.length === files.length ? "success" : "warning",
-      some.join("\n"),
+      some.join(". "),
       {
         ...(job.starter ? { user: job.starter } : {}),
         actions: [
