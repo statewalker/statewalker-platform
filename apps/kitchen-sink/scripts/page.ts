@@ -40,6 +40,10 @@ export async function welcomed(page: Page, beside = true) {
     .waitFor({ timeout: 60_000 });
 }
 
+/** What is shown to compare the styles: the page of welcome with its chart. */
+export const inStyle = (page: Page) =>
+  page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
+
 /** Opens the budget's tabs as tables and writes a query, its names completed. */
 async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
   await run("org.statewalker.sql-tables/open", { file: `${NOTES}/documents/budget.xlsx` });

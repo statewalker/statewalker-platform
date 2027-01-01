@@ -14,6 +14,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 | `mode` | Plan or Build in the Chat | write |  | `not-found` |
 | `point-at` | Ask About These Elements | read |  | `too-many-elements` |
 | `let-go` | Remove Chosen Elements | read |  |  |
+| `start` | New Chat | read |  |  |
 | `last` | Last Chat | read |  |  |
 | `list` | Chats | read |  |  |
 | `find` | Find in Chats | read |  |  |
@@ -41,6 +42,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 **Menu items and keys**
 
 - File: New Chat (`new`, key `Ctrl+Alt+C`)
+- `system.workbench/start`: New Chat (`start`)
 - `system.explorer/context`: Ask About This File (`ask-about`)
 - View: Changes to Review (`reviews`); Chats (`sessions`)
 

@@ -98,6 +98,10 @@
             {
               "page": "guide/10-for-agents",
               "label": "For AI agents"
+            },
+            {
+              "page": "guide/11-look-and-brand",
+              "label": "Look and brand"
             }
           ],
           "collapsed": true
@@ -182,6 +186,7 @@
     "docs/guide/08-loading-and-catalogs.md": "guide/08-loading-and-catalogs",
     "docs/guide/09-testing-and-demos.md": "guide/09-testing-and-demos",
     "docs/guide/10-for-agents.md": "guide/10-for-agents",
+    "docs/guide/11-look-and-brand.md": "guide/11-look-and-brand",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps",
     "docs/reference/README.md": "reference",
@@ -325,6 +330,11 @@
             "link": "/guide/09-testing-and-demos/",
             "label": "Testing and demos",
             "description": "Contract tests (contractProblems), app tests on testApplication with a Subscriber for views, the cross-host scenario, screenshots, and the commands that run every demo."
+          },
+          {
+            "link": "/guide/11-look-and-brand/",
+            "label": "Look and brand",
+            "description": "How an application gets its look: brand, named styles (paper, mono, ember, aurora), dark bars, shapes, the assistant's page, a person's own choice, and what a fragment does to follow them all."
           }
         ]
       },

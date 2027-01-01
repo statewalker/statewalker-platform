@@ -51,7 +51,15 @@ import {
   SendMessage,
   type Unsent,
 } from "./api.js";
-import { adopt, inThread, questionsAbout, shownSteps, takeStopped, whose } from "./commands.js";
+import {
+  adopt,
+  inThread,
+  isNew,
+  questionsAbout,
+  shownSteps,
+  takeStopped,
+  whose,
+} from "./commands.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -174,6 +182,7 @@ export const views = () => [
       object.data.sessions = (await ctx.get(Chats).list(user)).map((s) => ({
         ...s,
         title: s.title || untitled,
+        ...(isNew(s) ? { fresh: true } : {}),
         // what waits for the member's review there
         waiting: waiting(threadIn(s)),
       }));
@@ -311,6 +320,8 @@ export const views = () => [
     },
     data: [
       "session",
+      // whether it has no name yet: nothing was said in it
+      "fresh",
       // the file of the page it is in ("": in none)
       "about",
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
@@ -364,6 +375,7 @@ export const views = () => [
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
       const name = about && shownPath(about).split("/").pop();
+      object.data.fresh = !!session && isNew(session);
       object.data.title =
         session?.title ||
         (name
@@ -397,6 +409,7 @@ export const views = () => [
         send: await ctx.t("session.send", "Send"),
         stop: await ctx.t("session.stop", "Stop"),
         empty: await ctx.t("session.empty", "Start the conversation"),
+        greeting: await ctx.t("session.greeting", "What can I help with?"),
         suggest: await ctx.t("session.suggest", "To start, for example:"),
         thinking: await ctx.t("session.thinking", "Thinking…"),
         you: await ctx.t("session.you", "You"),

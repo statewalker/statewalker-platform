@@ -4,12 +4,13 @@
 // people's data, and each file starts from nothing. What it answers is a program's own word, so it
 // is read as untrusted text.
 
-import type { WorkerCode, WorkerLoader } from "@statewalker/core.sdk";
+import type { ShippedFiles, WorkerCode, WorkerLoader } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Failure, FileResult, TestResult, TestsConfig } from "./api.js";
 import { bundleTest, printedAgain, type TestBundle } from "./bundling.js";
 import vitest from "./generated/vitest.js";
 import { framesOf, isRebundled, MODULE, type Place, placesOf } from "./places.js";
+import { type Platform, platformIn, SQLITE, TESTING_WORKER } from "./platform.js";
 import { type RanError, type RanFile, START } from "./report.js";
 
 /** How long a whole file may run, in milliseconds: then its Worker is ended. */
@@ -20,7 +21,15 @@ const TEXT = 4_000;
 /** At most this many tests of a file are kept. */
 const TESTS = 5_000;
 
-const MAIN = `
+/** The Worker's main module; `sqlite`: its test application's host keeps its objects in SQLite. */
+const mainOf = (sqlite: boolean) => `
+${
+  sqlite
+    ? `import { useSqlite } from "${TESTING_WORKER}";
+import module from "./${SQLITE}";
+useSqlite(module);`
+    : ""
+}
 import { load as vitest } from "./vitest.js";
 import { load } from "./${MODULE}";
 export default {
@@ -44,12 +53,23 @@ interface Loaded {
 export const moduleOf = (code: string) =>
   `globalThis.${START}=new Error().stack;${code.replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n")}//# sourceURL=${MODULE}\n`;
 
-function load(loader: WorkerLoader, code: string): Loaded {
+function load(
+  loader: WorkerLoader,
+  { code, platform: used }: TestBundle,
+  platform: Platform | undefined,
+): Loaded {
+  const sqlite = used.includes(TESTING_WORKER);
   const worker: WorkerCode = {
     compatibilityDate: "2026-02-24",
     compatibilityFlags: ["nodejs_compat"],
     mainModule: "main.js",
-    modules: { "main.js": MAIN, "vitest.js": vitest, [MODULE]: moduleOf(code) },
+    modules: {
+      ...platform?.modulesFor(used),
+      ...(platform && sqlite ? { [SQLITE]: { wasm: platform.sqlite as BufferSource } } : {}),
+      "main.js": mainOf(sqlite),
+      "vitest.js": vitest,
+      [MODULE]: moduleOf(code),
+    },
     globalOutbound: null,
   };
   // a Worker of this run alone: with `load`, where the host has it, it can be ended too
@@ -161,14 +181,16 @@ export async function runTest(
   files: FilesApi,
   path: string,
   config: TestsConfig,
+  shipped?: ShippedFiles,
 ): Promise<FileResult> {
   if (!loader)
     return failed(path, [
       { message: "This host runs no tests: it gives no Worker Loader to run them in", path },
     ]);
+  const platform = await platformIn(shipped);
   let bundle: TestBundle;
   try {
-    bundle = await bundleTest(files, path, config);
+    bundle = await bundleTest(files, path, config, platform);
   } catch (e) {
     const { errors } = e as {
       errors?: { text: string; location?: { file: string; line: number; column: number } | null }[];
@@ -186,7 +208,11 @@ export async function runTest(
   }
   try {
     const timeout = whole(config.timeout) || undefined;
-    return await resultOf(await answerOf(load(loader, bundle.code), path, timeout), path, bundle);
+    return await resultOf(
+      await answerOf(load(loader, bundle, platform), path, timeout),
+      path,
+      bundle,
+    );
   } catch (e) {
     return failed(path, [{ message: text((e as Error)?.message ?? e), path }]);
   }

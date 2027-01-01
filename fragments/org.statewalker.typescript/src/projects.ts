@@ -230,7 +230,8 @@ export async function fileFor(
     const own: OwnTypes = {};
     for (const p of workspace.registry.match(workspace, ModuleTypes.id)) {
       const its = p.create(workspace) as ModuleTypesApi | undefined;
-      if (its && others.includes(its.package)) own[its.package] = its.files();
+      for (const name of its ? [its.package].flat() : [])
+        if (its && others.includes(name)) own[name] = await its.files(name);
     }
     const wanted = (await ctx.setting<boolean>(PACKAGE_TYPES)) ? others : Object.keys(own);
     if (!wanted.length) return found;

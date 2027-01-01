@@ -32,7 +32,7 @@ import {
 import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AskAbout,
   type ChatSession,
@@ -66,6 +66,7 @@ import {
   ShowAnswer,
   ShowReviews,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -82,6 +83,11 @@ export { titleOf };
  * in-process call) has its own, "". */
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
+
+/** Whether nobody used a session yet: its first message gives it a title, and it is about nothing
+ * chosen. `StartChat` opens such a one again, and the page's column leaves it out. */
+export const isNew = ({ title, about, rests, own }: ChatSession) =>
+  !title && !about && !rests && !own;
 
 /** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
  * is a harness session of its member, which keeps its history. */
@@ -212,8 +218,10 @@ const firstOf = async (
 };
 
 /** Opens a session's view, an empty one with the first questions, and brings it to the front, open
- * before or not, as a file's editor does (statewalker-platform#347). */
-const openSession = async (ctx: Ctx, id: string) => {
+ * before or not, as a file's editor does (statewalker-platform#347): on the page that asked, else on
+ * every page of the member's. With `starting`, on the page that asked alone: a page that starts
+ * opens its layout by no page's call, and leaves what the member reads in the others. */
+const openSession = async (ctx: Ctx, id: string, starting = false) => {
   const user = whose(ctx);
   const first = await firstOf(ctx, id);
   const views = ctx.get(Views);
@@ -226,7 +234,9 @@ const openSession = async (ctx: Ctx, id: string) => {
   // open already: it takes the new questions. Not awaited: a view reloads after the action it runs,
   // and `send` runs for a whole turn
   if (open && first.questions.length) void views.reload(surfaceId);
-  if (ctx.workspace.registry.has(Workbench.id)) ctx.get(Workbench).focus(surfaceId);
+  const { page } = ctx;
+  if (ctx.workspace.registry.has(Workbench.id) && (page || !starting))
+    ctx.get(Workbench).focus(surfaceId, user ? { user, ...(page ? { page } : {}) } : undefined);
   return { surfaceId };
 };
 
@@ -329,13 +339,25 @@ export const commands = () => [
     const left = await changeChosen(ctx, view, (now) => now.filter((e) => !keys.includes(e.key)));
     return { left: left.length };
   }),
+  command(
+    StartChat,
+    async (ctx) => {
+      const user = whose(ctx);
+      await adopt(ctx, user);
+      const chats = ctx.get(Chats);
+      const unused = (await chats.list(user)).find(isNew);
+      if (unused) return openSession(ctx, unused.id, true);
+      return openSession(ctx, (await chats.create(user, "", Date.now())).id, true);
+    },
+    { menu: { menu: STARTBAR, icon: "square-pen" } },
+  ),
   command(LastChat, async (ctx) => {
     const user = whose(ctx);
     await adopt(ctx, user);
     const chats = ctx.get(Chats);
     // one about a page is read in its page
     const last = (await chats.list(user)).find((s) => !s.about);
-    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id);
+    return openSession(ctx, (last ?? (await chats.create(user, "", Date.now()))).id, true);
   }),
   command(ListSessions, async (ctx) => {
     await adopt(ctx, whose(ctx));
@@ -352,6 +374,9 @@ export const commands = () => [
     const mode = asked ?? session.mode;
     if (!said) return fail(SendMessage, "empty", {});
     const { within } = session.rests ? await heldOn(ctx, SendMessage, session.rests) : {};
+    // its title from the start: a chat whose first answer is still being written, or failed, is no
+    // new one for `StartChat`, and the list has it
+    if (!session.title) await ctx.get(Chats).rename(user, id, titleOf(said), Date.now());
     // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
     const { events } = await ctx.runtime.run(RunTurn, {
       text: said,

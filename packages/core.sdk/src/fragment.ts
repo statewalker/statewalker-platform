@@ -184,11 +184,27 @@ export interface WorkerLoader {
     getEntrypoint(name?: string): {
       fetch(input: string | Request, init?: RequestInit): Promise<Response>;
     };
+    /** A Durable Object class that its module exports, to run in one of `ctx.facets`, which reads
+     * `props` as its `ctx.props`. */
+    getDurableObjectClass?(name: string, options?: { props?: unknown }): unknown;
     /** Ends the Worker at once, whatever it does: its calls fail, and the next `get(id)` loads its
      * code anew. Absent where the host ends none (workerd, Cloudflare). In a browser tab, loaded
      * code shares the host's thread: code that never yields can't be ended there. */
     dispose?(): void;
   };
+}
+
+/** The Durable Objects that run inside an instance, each with a SQLite storage of its own beside the
+ * instance's (workerd's, Cloudflare's and CellB's `ctx.facets`): what runs the Durable Object classes
+ * of a Worker the fragment loaded. A facet keeps its storage by its name, whatever code it runs. It
+ * can set no alarm: the instance does (`ctx.alarm`). */
+export interface InstanceFacets {
+  /** The facet `name`, started with `start` unless it runs already: its stub. */
+  get(name: string, start: () => Promise<{ class: unknown; id?: unknown }>): unknown;
+  /** Ends it, its storage kept: the next `get` starts it, on other code if need be. */
+  abort(name: string, reason: unknown): void;
+  /** Ends it and erases its storage. */
+  delete?(name: string): void | Promise<void>;
 }
 
 /** The host bindings a fragment declares (`Fragment.bindings`). */
@@ -209,6 +225,8 @@ export interface BindingDeclarations {
 /** What a host has of the bindings fragments may declare, by name. */
 export interface HostBindings {
   loader?: WorkerLoader;
+  /** The facets of the instance's Durable Object, for a fragment that has the loader. */
+  facets?: InstanceFacets;
   /** The catalog's Workflows, by their binding (`workflowBindingOf`). */
   workflows?: Readonly<Record<string, Workflow>>;
   /** The catalog's Durable Object namespaces, by their binding (`objectBindingOf`). */
@@ -224,9 +242,12 @@ export function bindingsOf(
   fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
-): Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> {
-  const out: Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> = {};
-  if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
+): Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> {
+  const out: Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> = {};
+  if (fragment?.bindings?.loader && host?.loader) {
+    out.loader = host.loader;
+    if (host.facets) out.facets = host.facets;
+  }
   const id = fragment?.id;
   if (id && fragment?.bindings?.shipped && host?.shipped)
     out.shipped = shippedFiles(host.shipped, id);
@@ -258,6 +279,9 @@ export interface ServerContext<D = {}> {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
+  /** The Durable Objects that run inside this instance, on code its loader loaded. With the loader
+   * only; undefined for a fragment installed at run time, whose instance is a facet itself. */
+  facets?: InstanceFacets;
   /** The fragment's Workflows, reached by value with `workflowOf(ctx, Flow)` (the class or
    * `workflow(fn)` its server part declares), each with Cloudflare's instance API, its instance
    * ids this app runtime's own; undefined where the host runs none. */

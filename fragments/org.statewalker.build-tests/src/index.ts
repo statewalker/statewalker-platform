@@ -23,7 +23,7 @@ export default defineFragment({
   title: "Tests",
   requires: [L10n, Nature, ProjectFiles, Build, Views],
   // the Worker each test file runs in
-  bindings: { loader: true },
+  bindings: { loader: true, shipped: true },
   client: { source: "../client/client.tsx", components: [TESTS_PANEL] },
   // the project's files, while its server part bundles a test
   answer: answerLent,

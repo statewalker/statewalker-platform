@@ -379,6 +379,12 @@ export const DeleteSession = command("delete", {
   output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
   errors: { "not-found": NotFound },
 });
+/** Opens a chat where nothing was said yet: the caller's, if they have one, else a new one. */
+export const StartChat = command("start", {
+  title: "New Chat",
+  access: "read",
+  output: Surface,
+});
 /** Opens the caller's last chat, a new one when they have none. */
 export const LastChat = command("last", {
   title: "Last Chat",

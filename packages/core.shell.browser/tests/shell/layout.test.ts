@@ -43,7 +43,7 @@ test("a view placed beside another, before what its own type wishes", async () =
     ],
     ["org.example.chat", "org.example.todos"],
     async (command) => ({ surfaceId: `layout-${command.split("/")[0]?.split(".").pop()}` }),
-    (id, at) => pageSurfaces.place(id, at),
+    (id, at) => at !== "column" && pageSurfaces.place(id, at),
   );
   const model = { surface: { type: "t/any", place: [{ zone: "aside" }] } };
   expect(pageSurfaces.wishes("layout-chat", model)).toEqual([

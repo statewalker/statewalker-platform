@@ -14,6 +14,10 @@ import type { MountDeclaration, MountPatch } from "./workspace.js";
  * declaration's). */
 export type SettingScope = "user" | "workspace" | "mount" | "project";
 
+/** How the key of a workspace setting starts, after its fragment's id, that holds something of each
+ * member (`<fragment id>/members.<name>`): the runtime's export, which names nobody, leaves it out. */
+export const OF_MEMBERS = "members.";
+
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
  * server-side only. Without it, such a write is refused. */
 export interface CallerOptions {

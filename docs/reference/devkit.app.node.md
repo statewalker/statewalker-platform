@@ -74,7 +74,7 @@ A `HostApp` describes the application:
 
 `serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/server/README.md) uses it. `startServer(app, folder)` is its `start` in this process.
 
-`pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`.
+`pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`. `styleShots(runtime, act)` gives the shots of a page in every named style, light and dark, on a desktop and a phone, for an application that offers the styles.
 
 Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`, `minimalPdf`, `freePort`, `withChromium`, `launchChromium`, `cellbProject`, `authVars`, `serveLocalPage`.
 

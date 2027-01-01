@@ -19,8 +19,10 @@ test("describe gives the page the template's full brand", async () => {
   expect(branding.title).toBe("Template");
   expect(branding.logo).toBeDefined();
   expect(branding.favicon).toBeDefined();
-  expect(Object.keys(branding.tokens?.light ?? {})).toContain("primary");
-  expect(Object.keys(branding.tokens?.dark ?? {})).toContain("primary");
+  expect(branding).toMatchObject({ style: "mono", accent: "#0f766e", shape: { control: "6px" } });
+  for (const theme of ["light", "dark"] as const)
+    expect(Object.keys(branding.tokens?.[theme] ?? {})).toEqual(["sidebar", "sidebar-foreground"]);
+  expect(branding.greeting).toHaveProperty("en");
   expect(branding.fonts?.sans).toBeTruthy();
   h.sleep();
 });

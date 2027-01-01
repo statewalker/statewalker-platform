@@ -397,15 +397,17 @@ test("a file the agent changed again after it was shown is not written before it
   expect([await text("a.md"), await text("b.md")]).toEqual(["not seen", "b"]);
 });
 
-test("two conversations' drafts of one file accepted at once: the second is asked about", async () => {
+test("two conversations' drafts of one file accepted at once: one is written, the other asked about", async () => {
   const { run, text, write, accept } = await setUp();
   await write("a.md", "one");
   await run(Turn, { write: { "a.md": "from a" } });
   await run(Turn, { write: { "a.md": "from b" }, thread: "b" });
-  const [a, b] = await Promise.all([accept(["a.md"]), accept(["a.md"], {}, "b")]);
-  expect(a.files).toEqual([{ uri: at("a.md") }]);
-  expect(b).toEqual({ decided: [], since: [at("a.md")] });
-  expect(await text("a.md")).toBe("from a");
+  const answers = await Promise.all([accept(["a.md"]), accept(["a.md"], {}, "b")]);
+  // whichever arrives first
+  const first = answers[0]?.files ? 0 : 1;
+  expect(answers[first]?.files).toEqual([{ uri: at("a.md") }]);
+  expect(answers[1 - first]).toEqual({ decided: [], since: [at("a.md")] });
+  expect(await text("a.md")).toBe(["from a", "from b"][first]);
 });
 
 test("a file somebody saves while the checkpoint is made is not replaced", async () => {

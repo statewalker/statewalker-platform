@@ -41,7 +41,7 @@ import {
   workerdConfig,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
-import { type Catalog, hostingOf } from "@statewalker/core.sdk";
+import { type Catalog, hostingOf, STYLE_NAMES } from "@statewalker/core.sdk";
 import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -899,6 +899,39 @@ export interface PageShot {
   query?: string;
   act?(page: Page): Promise<void>;
   viewport?: { width: number; height: number };
+}
+
+/** A picture of the page in every named style, light and dark, at 1440 and at 390 px: `act` brings it to
+ * what is shown (`phone`: at 390 px). The styles are set as a person sets them, so the application
+ * offers them (`branding.personal.styles`); `runtime` is the page's. */
+export function styleShots(
+  runtime: string,
+  act?: (page: Page, phone: boolean) => Promise<void>,
+): PageShot[] {
+  const set = (page: Page, key: string, value: string) =>
+    page.evaluate(
+      ([rt, key, value]) =>
+        (window as Json).pm.call("runtime", rt, "run", "system.workbench/set-setting", {
+          key: `system.workbench/${key}`,
+          value,
+          scope: "user",
+        }),
+      [runtime, key, value] as const,
+    );
+  return STYLE_NAMES.flatMap((style) =>
+    ["light", "dark"].flatMap((theme) =>
+      [false, true].map((phone) => ({
+        name: `${style}-${theme}${phone ? "-phone" : ""}`,
+        query: `runtime=${runtime}`,
+        viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        act: async (page: Page) => {
+          await set(page, "style", style);
+          await set(page, "theme", theme);
+          await act?.(page, phone);
+        },
+      })),
+    ),
+  );
 }
 
 /**
