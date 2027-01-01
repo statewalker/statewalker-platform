@@ -23,7 +23,7 @@ import { copies } from "../client/copies.js";
 import DocumentViewer from "../client/document.js";
 import { type StoredDraft, setDraftDatabase } from "../client/draft-store.js";
 import { useEditing, useEditingTools } from "../client/editing.js";
-import { Asked } from "../client/saving.js";
+import { Asked, useSaving } from "../client/saving.js";
 import { CanEdit, PrepareSave } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { revisionOf } from "../src/revision.js";
@@ -171,6 +171,7 @@ async function open(
     await waitFor(() => expect(hook.result.current.editable).toBe(true));
   return {
     uri,
+    bytes: buffer(original),
     run,
     write,
     prepared,
@@ -449,6 +450,59 @@ test("one document in two tabs has one text: what is typed goes along to the tab
   await waitFor(() => expect(b.now.editable).toBe(false));
   await act(async () => a.hook.unmount());
   await waitFor(() => expect(text(b)).toBe("Once more"));
+});
+
+test("edits go along from the Document Viewer to DOCX Editor and back, whole", async () => {
+  const original = word("Hello", NOTE);
+  const viewer = await open(original, { shown: true });
+  let engine = { text: "", documents: 0 };
+  const file = { uri: viewer.uri, name: "report.docx", bytes: viewer.bytes } as never;
+  const other = (shown: boolean) => ({ shown, file });
+  // an engine that leaves nothing out, and that is not compared with anything
+  const docx = renderHook(
+    ({ file, shown }: ReturnType<typeof other>) =>
+      useSaving(
+        {
+          id: "docx-editor",
+          model: engine,
+          documentLoadNonce: engine.documents,
+          isImporting: false,
+          canUndo: false,
+          edited: async () => buffer(word(engine.text, NOTE)),
+        },
+        file,
+        t,
+        shown,
+      ),
+    { initialProps: other(false) },
+  );
+  const given = () => new Uint8Array(docx.result.current.opened?.bytes as ArrayBuffer);
+  viewer.edit("Hello there");
+  await waitFor(() => expect(docx.result.current.editable).toBe(false));
+  viewer.show(false);
+  docx.rerender(other(true));
+  // the viewer's engine leaves the note out of its file: it is there again before it is handed over
+  await waitFor(() => expect(textOf(given())).toBe("Hello there"));
+  expect(xmlOf(given())).toContain("footnoteReference");
+  engine = { text: "Hello there", documents: 1 };
+  docx.rerender(other(true));
+  await waitFor(() => expect(docx.result.current).toMatchObject({ editable: true, unsaved: true }));
+  engine = { ...engine, text: "Hello there, you" };
+  docx.rerender(other(true));
+  await viewer.load();
+  docx.rerender(other(false));
+  viewer.show(true);
+  await waitFor(() =>
+    expect(textOf(new Uint8Array(viewer.now.opened?.bytes as ArrayBuffer))).toBe(
+      "Hello there, you",
+    ),
+  );
+  await viewer.load();
+  await waitFor(() => expect(viewer.now.unsaved).toBe(true));
+  await viewer.save();
+  const saved = viewer.write.mock.calls[0]?.[1] as Uint8Array;
+  expect(textOf(saved)).toBe("Hello there, you");
+  expect(xmlOf(saved)).toContain("footnoteReference");
 });
 
 test("whoever closes a document with edits is told, not one that is only drawn anew", async () => {

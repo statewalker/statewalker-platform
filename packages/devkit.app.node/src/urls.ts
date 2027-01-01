@@ -13,8 +13,7 @@ import type { Plugin } from "rolldown";
 
 const WORKER =
   /new Worker\(\s*(?:\/\*[^*]*\*\/\s*)?new URL\(\s*(["'])([^"']+\.m?js)\1\s*,\s*import\.meta\.url\s*\)/g;
-const FILE =
-  /new URL\(\s*(["'])([^"']+\.(?:wasm|ttf|otf|css))\1\s*,\s*import\.meta\.url\s*\)/g;
+const FILE = /new URL\(\s*(["'])([^"']+\.(?:wasm|ttf|otf|css))\1\s*,\s*import\.meta\.url\s*\)/g;
 const PLACEHOLDER = /"__sw_file_([A-Za-z0-9_$-]+)__"/g;
 
 /** The workers, WebAssembly modules, fonts and stylesheets that packages name by `import.meta.url`,

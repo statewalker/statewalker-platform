@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The office fragment (id `org.statewalker.office`): opens Word, Excel, PowerPoint and CSV files in viewers drawn in the page, and edits Word documents there, on Extend's engines, which the page's build serves; no server part.",
+  "description": "The office fragment (id `org.statewalker.office`): opens Word, Excel, PowerPoint and CSV files in viewers drawn in the page, and edits Word documents there or in DOCX Editor, on engines which the page's build serves; no server part.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

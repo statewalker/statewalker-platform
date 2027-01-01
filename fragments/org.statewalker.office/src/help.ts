@@ -17,6 +17,7 @@ export const officeHelp: HelpContribution = {
 - If the file changed elsewhere meanwhile, you choose between your version and theirs. If a save could not keep something in the document, it names it and asks first.
 - A document closed with unsaved changes has them again when you reopen it in the same browser, also after a reload, for 30 days. Signing out of the browser deletes them.
 - Other tools go to a page, zoom, and show or hide the thumbnails.
+- **DOCX Editor**, a second editor under **Open With…** in the explorer, also changes headers, footers, footnotes, fonts, colors and the page's size, and finds and replaces words. Long documents are faster to type in there. A document with tracked changes or comments can only be read in it.
 - **Comments** and **Tracked changes** show what is in the document.
 - View › Outline lists the headings; a click goes there.
 - An assistant can change a document or make one from Markdown when you ask it. You see each change before it is made, and the document as it was is kept as a version. Its changes are not marked as tracked changes.

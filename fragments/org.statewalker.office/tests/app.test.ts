@@ -7,12 +7,19 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { EditorsFor, OpenResource, OpenWith, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { DOCUMENT_VIEWER, SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
+import {
+  DOCUMENT_EDITOR_ID,
+  DOCUMENT_VIEWER,
+  DOCX_EDITOR,
+  ID,
+  SHEET_VIEWER,
+  SLIDES_VIEWER,
+} from "../src/api.js";
 import office from "../src/index.js";
 import de from "../src/l10n/de.json" with { type: "json" };
 import fr from "../src/l10n/fr.json" with { type: "json" };
@@ -56,6 +63,24 @@ test("each kind of file opens in its viewer, by its uri; a write gives a new rev
     await run(WriteFile, { uri, text: "other bytes" });
     await tab.until(() => tab.model(surfaceId)?.rev !== before);
   }
+}, 60_000);
+
+test("a Word document opens in DOCX Editor when it is asked for, and no other file does", async () => {
+  const { app, run } = await officeRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const uri = "resource://notes/report.docx";
+  await run(WriteFile, { uri, text: "x" });
+  const { editors } = await run(EditorsFor, { uri });
+  const ids = editors.map(({ id }: { id: string }) => id);
+  // after the one that opens it unasked
+  expect(ids.indexOf(`${ID}/docx-editor`)).toBeGreaterThan(ids.indexOf(DOCUMENT_EDITOR_ID));
+  const { surfaceId } = await run(OpenWith, { uri, editor: `${ID}/docx-editor` });
+  await tab.until(() => tab.model(surfaceId)?.rev);
+  expect(tab.components(surfaceId)).toContainEqual({ id: "viewer", component: DOCX_EDITOR });
+  const old = "resource://notes/old.doc";
+  await run(WriteFile, { uri: old, text: "x" });
+  const others = await run(EditorsFor, { uri: old });
+  expect(others.editors.map(({ id }: { id: string }) => id)).not.toContain(`${ID}/docx-editor`);
 }, 60_000);
 
 test("a stranger opens no office file", async () => {

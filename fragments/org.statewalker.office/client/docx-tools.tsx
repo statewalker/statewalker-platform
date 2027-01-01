@@ -110,16 +110,16 @@ const COMMANDS: readonly {
 const SPACINGS = [1, 1.15, 1.5, 2];
 /** In points; the engine takes halves of them, as Word's files do. */
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
-/** The colours of the text, by name, as the engine takes them. */
+/** The colours of the text, by name, as the engine takes them: without a "#". */
 const COLORS: readonly (readonly [value: string, name: LabelKey])[] = [
   ["auto", "color.automatic"],
-  ["#000000", "color.black"],
-  ["#7f7f7f", "color.gray"],
-  ["#c00000", "color.red"],
-  ["#ed7d31", "color.orange"],
-  ["#548235", "color.green"],
-  ["#2f5496", "color.blue"],
-  ["#7030a0", "color.purple"],
+  ["000000", "color.black"],
+  ["7f7f7f", "color.gray"],
+  ["c00000", "color.red"],
+  ["ed7d31", "color.orange"],
+  ["548235", "color.green"],
+  ["2f5496", "color.blue"],
+  ["7030a0", "color.purple"],
 ];
 /** Word knows its highlights by name only. */
 const HIGHLIGHTS: readonly (readonly [value: string, name: LabelKey])[] = [
@@ -139,7 +139,7 @@ const textNow = ({ formatting: f }: EditorSnapshot) =>
     style: f?.styleId ?? "",
     font: f?.fontFamily ?? "",
     size: f?.fontSizePt ? String(f.fontSizePt) : "",
-    color: f?.color?.kind === "hex" ? `#${f.color.value.replace("#", "").toLowerCase()}` : "auto",
+    color: f?.color?.kind === "hex" ? f.color.value.replace("#", "").toLowerCase() : "auto",
     highlight: f?.highlight ?? "none",
     spacing: f?.lineSpacing?.rule === "multiple" ? String(f.lineSpacing.value) : "",
   });
