@@ -336,5 +336,8 @@ test("an index removed is made again by Undo, of the kinds it had", async () => 
   await ok(alice, RemoveIndex, { project: "Site", kinds: ["parts"] });
   expect((await status()).kinds).toEqual(["words"]);
   await undo(tab, "alice", "Index removed: site");
-  await expect.poll(async () => (await status()).kinds, WAIT).toEqual(["words", "parts"]);
+  // filled to its end too: what still loads a module as the file's last test ends fails the run (#1051)
+  await expect
+    .poll(() => status(), WAIT)
+    .toMatchObject({ kinds: ["words", "parts"], documents: 3, working: false });
 }, 30_000);
