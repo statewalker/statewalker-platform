@@ -7,7 +7,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { servePageFiles } from "@statewalker/core.host/page";
 import { StorageError } from "@statewalker/core.sdk";
-import { type FileInfoEntry, FilesInfo, Rename } from "@statewalker/system.files/api";
+import {
+  Delete,
+  type FileInfoEntry,
+  FilesInfo,
+  ListTrash,
+  MoveTo,
+  Rename,
+  RestoreFromTrash,
+} from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
@@ -103,11 +111,6 @@ test("the history kept for a folder follows its rename, and one in it", async ()
   await value(alice, Init, { project: NOTES });
   await value(alice, Commit, { project: NOTES, message: "first" });
   await value(alice, Rename, { uri: NOTES, name: "papers" });
-  await expect
-    .poll(() => run(alice, Log, { project: "resource://sandbox/papers" }))
-    .toMatchObject({
-      status: 200,
-    });
   expect(await subjects("resource://sandbox/papers")).toEqual(["first"]);
   expect(await subjects("resource://sandbox/papers/deep")).toEqual(["deep"]);
   expect(await value(alice, GetStatus, { project: "resource://sandbox/papers" })).toMatchObject({
@@ -117,6 +120,40 @@ test("the history kept for a folder follows its rename, and one in it", async ()
   expect(await run(alice, GetStatus, { project: NOTES })).toMatchObject({
     code: "not-a-repository",
   });
+}, 60_000);
+
+test("files operations see the kept history in its folder, as in any storage", async () => {
+  const { run, ok: value, alice, bob, folder, subjects, h } = await picked("p");
+  const at = (name: string) => `resource://sandbox/${name}`;
+  const repository = async (name: string) => {
+    await folder.write(`/${name}/${name}.md`, bytes(name));
+    await value(alice, Init, { project: at(name) });
+    await value(alice, Commit, { project: at(name), message: name });
+  };
+  await repository("notes");
+  await repository("drafts");
+  // the trash holds it, whatever takes its folder's place meanwhile
+  await value(alice, Delete, { uri: at("notes"), confirm: false });
+  await value(alice, Rename, { uri: at("drafts"), name: "notes" });
+  expect(await subjects(NOTES)).toEqual(["drafts"]);
+  await value(alice, Rename, { uri: NOTES, name: "drafts" });
+  const { entries } = await value<{ entries: { ref: string }[] }>(alice, ListTrash, {});
+  await value(alice, RestoreFromTrash, { refs: entries.map((e) => e.ref) });
+  expect(await subjects(NOTES)).toEqual(["notes"]);
+  // a rule for its `.git` holds the folder in its place
+  const rules = [{ path: "resource://sandbox/notes/.git", mode: "hidden", user: "bob" }];
+  await h.api("runtime", RT, "setRules", rules);
+  expect((await run(bob, Log, { project: NOTES })).status).toBe(404);
+  expect((await run(bob, Rename, { uri: NOTES, name: "papers" })).status).toBe(403);
+  await h.api("runtime", RT, "setRules", []);
+  // a repository in another is its own
+  await value(alice, Init, { project: "sandbox" });
+  await folder.write("/drafts/wip.md", bytes("wip"));
+  await run(alice, Discard, { project: "sandbox", paths: ["drafts"], confirm: false });
+  expect(await folder.exists("/drafts/wip.md")).toBe(true);
+  // and moves to another storage whole
+  await value(alice, MoveTo, { from: [NOTES], to: "resource://p" });
+  expect(await subjects("resource://p/notes")).toEqual(["notes"]);
 }, 60_000);
 
 test("a bundle takes the kept history out, and brings one into a picked folder", async () => {

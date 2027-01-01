@@ -4,7 +4,6 @@
 
 import type { bundling } from "./bundle-work.js";
 import type { checkpoints } from "./checkpoint-work.js";
-import type { KeptAt } from "./kept.js";
 import type { serving } from "./serve-work.js";
 import type { making, operations } from "./work.js";
 
@@ -19,8 +18,6 @@ export interface Lent {
   /** The mesh the runtime joined, if any (`GitMesh`); `token`: whether it gives this member's
    * token (else its `fetch` adds it). */
   mesh?: { token: boolean };
-  /** Where its history is kept, for a folder whose storage lets nobody write in a `.git`. */
-  keeps?: KeptAt;
 }
 
 /** What an operation answers; `changed`: the paths it wrote in the project's working tree. */
@@ -55,10 +52,6 @@ export interface GitWorkApi {
   run(operation: string, lent: Lent, input: object): Promise<Outcome<unknown>>;
   /** The version open as the mount `mount` was read at `at` (./version-folders.ts). */
   used(mount: string, at: number): Promise<void>;
-  /** The folders of `storage` whose history is kept (./kept.ts). */
-  histories(storage: string): Promise<string[]>;
-  /** A folder moved: the histories kept for it, and in it, follow. */
-  historiesMoved(from: KeptAt, to: KeptAt): Promise<void>;
   /** When each was last read. */
   usedAt(): Promise<Record<string, number>>;
 }

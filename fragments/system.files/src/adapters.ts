@@ -31,6 +31,7 @@ import {
 import { decodeText, neverText, readBytes, Unreadable } from "./content/document.js";
 import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
+import { isPicked, keptGitOf, WithKeptGit } from "./kept-git.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
 import { withoutTrash } from "./trash-paths.js";
@@ -140,12 +141,24 @@ export const adapters = () => [
             });
           },
       });
-      const files = withoutTrash(
-        servedHere(project)?.() ?? newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE }),
-      );
+      const clientOf = (rpc: FilesRpc) =>
+        newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE });
+      const opened = () => {
+        if (!isPicked(spec)) return clientOf(rpc);
+        // the browser lets nobody write in a `.git` of such a folder: this instance keeps it
+        const kept = new Proxy({} as FilesRpc, {
+          get:
+            (_, method) =>
+            (...args: unknown[]) =>
+              storage.rpc(keptGitOf(spec), method as keyof FilesRpc, args),
+        });
+        return new WithKeptGit(clientOf(rpc), clientOf(kept));
+      };
+      const files = withoutTrash(servedHere(project)?.() ?? opened());
       return {
         files,
         spec,
+        keepsGit: isPicked(spec),
         readOnly: kindsOf(project).some((kind) => kind.readOnly),
         async list() {
           const uris: string[] = [];

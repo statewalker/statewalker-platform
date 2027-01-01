@@ -34,7 +34,6 @@ import {
   PART,
   type Value,
 } from "./halves.js";
-import { keptAt } from "./kept-at.js";
 import { bytesOf } from "./lent-files.js";
 import { lendMesh } from "./mesh.js";
 import {
@@ -62,8 +61,6 @@ export const gitWork = () =>
       run: (operation, lent, input) => server.run(operation, lent, input),
       used: (mount, at) => server.used(mount, at),
       usedAt: () => server.usedAt(),
-      histories: (storage) => server.histories(storage),
-      historiesMoved: (from, to) => server.historiesMoved(from, to),
       checkpoints: async () => (await f.setting("checkpoints")) !== false,
     };
   });
@@ -152,7 +149,6 @@ export async function perform<O extends Operation>(
   const { workspace, root } = project;
   const { mesh } = lending;
   const token = crypto.randomUUID();
-  const keeps = keptAt(workspace, root);
   const loan: Loan = {
     ...lending,
     files: newFilesRpcServer({ fs: project.files }),
@@ -168,7 +164,6 @@ export async function perform<O extends Operation>(
         token,
         project: project.name,
         root,
-        ...(keeps ? { keeps } : {}),
         ...(mesh ? { mesh: { token: mesh.token !== undefined } } : {}),
       },
       input as object,

@@ -15,6 +15,7 @@ import {
   shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
 import { confirmed as asked } from "@statewalker/system.workbench/undo";
 import { readText } from "@statewalker/webrun-files";
@@ -41,7 +42,6 @@ import {
   Unstage,
 } from "./api.js";
 import { visibleDiff } from "./diff-text.js";
-import { isKept } from "./kept-at.js";
 import {
   accessOf,
   type GitProject,
@@ -238,7 +238,7 @@ export const commands = () => [
         const output = await builtInto(at);
         if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
         tellWritten(at);
-        if (await isKept(scope.workspace, at.root)) await tellKept(scope, at);
+        if (at.mount.require(ProjectFiles).keepsGit) await tellKept(scope, at);
       }
       return made;
     });

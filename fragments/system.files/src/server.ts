@@ -21,6 +21,7 @@ import {
 } from "@statewalker/webrun-files-rpc";
 import type { StorageApi } from "./adapters.js";
 import type { FilesSpec } from "./api.js";
+import { isPicked, keptGitOf } from "./kept-git.js";
 import { scanner } from "./scan.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
@@ -51,6 +52,8 @@ function unwatch(instance: object, spec: FilesSpec): void {
 const ownStorage = (project: string | MountDeclaration): FilesSpec | undefined => {
   const p = typeof project === "string" ? { name: project } : project;
   const spec = (p.files as FilesSpec | undefined) ?? { backend: "sqlite", root: p.name };
+  // (of a folder of the person's computer, its histories: kept-git.ts)
+  if (isPicked(spec)) return keptGitOf(spec);
   return spec.backend === "sqlite" ? spec : undefined;
 };
 const nameOf = (project: string | MountDeclaration) =>

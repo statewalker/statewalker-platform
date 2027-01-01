@@ -1,0 +1,106 @@
+// A picked folder with the `.git`s kept for it laid over: what is done through it leaves the same
+// files as in a storage that holds them itself.
+
+import type { FilesApi } from "@statewalker/webrun-files";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { newFilesRpcClient, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
+import { expect, test } from "vitest";
+import { WithKeptGit } from "../src/kept-git.js";
+
+const bytes = (text: string) => [new TextEncoder().encode(text)];
+const through = (fs: FilesApi) => newFilesRpcClient({ rpc: newFilesRpcServer({ fs }) });
+
+/** The picked folder: a `.git` in it takes nothing. */
+class Picked extends MemFilesApi {
+  refusing = true;
+  override async mkdir(path: string) {
+    this.#check(path);
+    return super.mkdir(path);
+  }
+  override async write(...args: Parameters<MemFilesApi["write"]>) {
+    this.#check(args[0]);
+    return super.write(...args);
+  }
+  #check(path: string) {
+    if (this.refusing && path.split("/").includes(".git")) throw new Error("refused");
+  }
+}
+
+function storages() {
+  const [folder, kept, plain] = [new Picked(), new MemFilesApi(), new MemFilesApi()];
+  return { folder, kept, plain, files: new WithKeptGit(through(folder), through(kept)) };
+}
+
+async function all(files: FilesApi, at = "/", options: object = { recursive: true }) {
+  const out: string[] = [];
+  for await (const e of files.list(at, options)) out.push(`${e.kind} ${e.path}`);
+  return out;
+}
+
+async function textOf(files: FilesApi, path: string) {
+  let text = "";
+  for await (const part of files.read(path)) text += new TextDecoder().decode(part);
+  return text;
+}
+
+test("files, listings, moves, copies and removals are those of one storage", async () => {
+  const { files, plain, folder } = storages();
+  const both = async <T>(act: (on: FilesApi) => Promise<T>) => {
+    const [mine, theirs] = [await act(files), await act(plain)];
+    expect(mine).toEqual(theirs);
+    for (const [at, options] of [
+      ["/", { recursive: true }],
+      ["/", {}],
+      ["/a", {}],
+      ["/a", { recursive: true, after: "/a/.git/b" }],
+      ["/a/.git", {}],
+    ] as const)
+      expect(await all(files, at, options), `${at} ${JSON.stringify(options)}`).toEqual(
+        await all(plain, at, options),
+      );
+  };
+  await both((on) => on.write("/a/x.md", bytes("x")));
+  await both((on) => on.write("/a/.git/HEAD", bytes("main")));
+  await both((on) => on.mkdir("/a/.git/objects"));
+  await both((on) => on.write("/a/deep/y.md", bytes("y")));
+  await both((on) => on.write("/a/deep/.git/HEAD", bytes("deep")));
+  await both((on) => on.write("/a!b", bytes("sorts between")));
+  await both((on) => on.stats("/a/.git").then((s) => s?.kind));
+  await both((on) => on.exists("/b/.git/HEAD"));
+  await both((on) => on.copy("/a", "/c"));
+  await both((on) => on.move("/a", "/b"));
+  await both((on) => textOf(on, "/b/deep/.git/HEAD"));
+  await both((on) => on.move("/b/deep", "/.trash/1/file/deep"));
+  await both((on) => on.move("/.trash/1/file/deep", "/a"));
+  await both((on) => on.move("/a/.git", "/a/old"));
+  await both((on) => textOf(on, "/a/old/HEAD"));
+  await both((on) => on.remove("/c"));
+  await both((on) => on.remove("/b/.git"));
+  await both((on) => on.remove("/none"));
+  expect((await all(folder)).some((e) => e.includes(".git"))).toBe(false);
+});
+
+test("a .git of the folder's own is read, a kept one goes before it", async () => {
+  const { files, folder, kept } = storages();
+  folder.refusing = false;
+  await folder.write("/p/.git/HEAD", bytes("own"));
+  folder.refusing = true;
+  expect(await textOf(files, "/p/.git/HEAD")).toBe("own");
+  await expect(files.write("/p/.git/HEAD", bytes("new"))).rejects.toThrow("refused");
+  expect(await all(files, "/p")).toEqual(["directory /p/.git", "file /p/.git/HEAD"]);
+  await kept.write("/p/.git/config", bytes("kept"));
+  const again = new WithKeptGit(through(folder), through(kept));
+  expect(await all(again, "/p")).toEqual(["directory /p/.git", "file /p/.git/config"]);
+});
+
+test("a folder gone outside is not listed by its history, which no other folder takes", async () => {
+  const { files, folder, kept } = storages();
+  await files.write("/a/.git/HEAD", bytes("a"));
+  await files.write("/b/x.md", bytes("x"));
+  await folder.remove("/a");
+  expect(await all(files)).toEqual(["directory /b", "file /b/x.md"]);
+  expect(await files.move("/b", "/a")).toBe(true);
+  expect(await files.exists("/a/.git")).toBe(false);
+  // set aside, not lost
+  expect((await all(kept)).filter((e) => e.endsWith("/a/.git/HEAD"))).toHaveLength(1);
+});

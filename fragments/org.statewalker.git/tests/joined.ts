@@ -23,8 +23,6 @@ export function projectOn(files: FilesApi) {
     ask: (op: string, args: unknown[]) => cloned(answerLent(op, structuredClone(args))),
   } as unknown as Parameters<typeof server.run>[0];
   const workspace = {
-    // a storage that holds its `.git` itself
-    resource: (uri: string) => ({ uri, path: "", mount: { options: {} } }),
     requireFor: () => ({
       run: (operation: string, loan: Lent, input: object) => {
         lent.push(loan);

@@ -13,7 +13,6 @@ import { bundleCommands } from "./bundles.js";
 import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { fileStatus } from "./file-status.js";
-import { keptMoves } from "./kept-at.js";
 import { remoteCommands } from "./remotes.js";
 import { answerLent, gitWork } from "./repositories.js";
 import { gitServer } from "./serving.js";
@@ -57,8 +56,6 @@ export default defineFragment({
     ...checkpointCommands(),
     // what the explorer shows of a repository and its files, and offers to do with them (#1075)
     ...fileStatus(),
-    // the history of a folder of the person's computer, kept here, follows it
-    keptMoves,
     // a version of a repository as a folder beside it (statewalker-platform#831)
     ...versionFolders(),
     // the versions of a file it can be compared with

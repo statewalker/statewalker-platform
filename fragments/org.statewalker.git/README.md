@@ -64,7 +64,6 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | `system.files/file-status` | workspace | any |  |
 | `system.files/file-marks` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
-| `system.files/moves` | workspace | any |  |
 | `system.files/storage-type` | workspace | any |  |
 | `system.files/file-marks` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
@@ -88,7 +87,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 
 **Halves**
 
-- Server part (its fragment instance): `run`, `used`, `histories`, `historiesMoved`, `usedAt`.
+- Server part (its fragment instance): `run`, `used`, `usedAt`.
 - Client half (`../client/client.tsx`): the components `GitPanel`.
 
 **Requires**
@@ -97,7 +96,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 <!-- provides:end -->
 
 - Projects: a command's `project` is a Mount's name (`notes`) or a project's folder inside a Mount, by its URI (`resource://work/apps/site`, a folder with `.project/manifest.json`, or any folder); its `.git` is at that folder, and its files are the folder's. The repository is read and written in git's own layout by webrun-vcs.
-- A folder of the person's computer (a Mount with the backend `page-local` or `local`): the browser lets no page write in a `.git` there, so the workspace keeps the history of a repository made, cloned or imported in it, in the fragment's instance (its `sqlite` storage), and git works on the two as on one folder; `init` tells the person. Git on the computer does not see that history: `bundle-export` takes it out as a file that `git clone` reads. It goes by the folder picked, not by the Mount, so mounting the same folder again in the same browser finds it; it follows a folder renamed or moved here, not one renamed on the computer, and it stays when the folder is deleted. A `.git` that a program on the computer made is read there, and a command that writes in it ends with `storage-refused`.
+- A folder of the person's computer (a Mount with the backend `page-local` or `local`): the browser lets no page write in a `.git` there, so the workspace keeps the one of a repository made, cloned or imported in it (`system.files`, `ProjectFiles.keepsGit`), and git and the files commands find it in its folder; `init` tells the person. Git on the computer does not see that history: `bundle-export` takes it out as a file that `git clone` reads. A `.git` that a program on the computer made is read there, and a command that writes in it ends with `storage-refused`.
 - A nature, "Git repository": a project whose folder holds `.git` has it; a manifest naming it where the runtime lacks this fragment has the fragment proposed to the owner.
 - The history commands each name their `project` and are exposed to agents and MCP: `status` answers the branch, HEAD and the changed paths with their state; `diff` unified text (`staged`, one `path`); `commit` every change, or `paths` (the caller is the author unless named); `log` (`max`, `path`); `restore` puts `paths` back from the index or a `source` (`staged`); `switch` (`create`; a branch only a remote has is made here, following it) and the branch commands.
 - The index: `stage`, `unstage`, and `commit` with `staged` (what is staged alone) or `amend`. A `status` entry has git's two letters, `staged` and `unstaged`. `discard` puts files back as staged or committed, and deletes new ones as `git clean -fd` does: ignored files and repositories of their own stay. `ignore` adds paths to the project's `.gitignore`.
