@@ -14,7 +14,7 @@ import { defineFragment } from "@statewalker/core.sdk";
 import { StatFile } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { GetJob, type JobDetail, type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   Build,
   type BuildInfo,
@@ -24,6 +24,7 @@ import {
   ListProblems,
   type ProjectProblem,
 } from "../src/api.js";
+import { Builds } from "../src/builds.js";
 import { start, until } from "./app.js";
 import { runs, UPPER } from "./stand-in.js";
 
@@ -208,3 +209,21 @@ test("a Build waiting while the workspace is replaced is answered, and its job g
   await until(async () => (await jobs(a))[0]?.status === "complete", 30_000);
   for (const f of FILES) expect(await builtAt(a, f)).toBe(true);
 }, 60_000);
+
+test("a build asked for right after a file was written builds that file, however late its change is heard", async () => {
+  const a = await site();
+  await a.ok(a.alice, Build, { project: "site" });
+  expect(runs.get("a.txt")).toBe(1);
+  const projects = Builds.prototype.projects;
+  const late = vi.spyOn(Builds.prototype, "projects").mockImplementationOnce(async function (
+    this: Builds,
+  ) {
+    await new Promise((r) => setTimeout(r, 300));
+    return projects.call(this);
+  });
+  await a.write(a.alice, `${SITE}/a.txt`, "changed\n");
+  await a.ok(a.alice, Build, { project: "site" });
+  expect(late).toHaveBeenCalled();
+  expect(runs.get("a.txt")).toBe(2);
+  late.mockRestore();
+});
