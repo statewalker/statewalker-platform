@@ -31,6 +31,12 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./collection": {
+      "source": "./src/collection.ts",
+      "types": "./dist/collection.d.ts",
+      "import": "./dist/collection.js",
+      "default": "./dist/collection.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",

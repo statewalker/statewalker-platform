@@ -8,6 +8,8 @@
   "session.send": "Senden",
   "session.stop": "Stoppen",
   "session.thinking": "Denkt nach…",
+  "session.withoutBoth": "Die Suche und das Wiki antworten auch ohne Modell, mit den Worten Ihrer Dateien.",
+  "session.withoutSearch": "Die Suche findet auch ohne Modell, was in Ihren Dateien steht.",
   "session.tool": "Werkzeug",
   "session.untitled": "Neuer Chat",
   "session.you": "Sie",

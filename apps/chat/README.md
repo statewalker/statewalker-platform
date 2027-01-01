@@ -170,7 +170,7 @@ application.ts          chatApp: its fragments, brand, setting defaults and init
 catalog.ts              what its hosts can run: the application, its fragments, their sidecars
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
-scripts/server.ts       the Chat on a server: init, start, invite, backup, restore
+scripts/server.ts       the Chat on a server: prepare, init, start, invite, backup, restore
 server/                 the guide for a server, its systemd service and its Caddyfile
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (PDFium vendored); the application as devkit's hosts run it

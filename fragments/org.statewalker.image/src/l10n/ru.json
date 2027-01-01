@@ -1,6 +1,7 @@
 {
   "files.dimensions": "Размеры",
   "files.format": "Формат",
+  "providers.org.statewalker.image/viewer": "Просмотр изображений",
   "viewer.clear": "Очистить",
   "viewer.failed": "Не удалось прочитать изображение.",
   "viewer.info": "Изображение {format}",

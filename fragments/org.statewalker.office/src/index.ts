@@ -16,7 +16,14 @@ import {
 import { readBytes } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
+import {
+  DOCUMENT_VIEWER,
+  DOCX_EDITOR,
+  ID,
+  PPTX_EDITOR,
+  SHEET_VIEWER,
+  SLIDES_VIEWER,
+} from "./api.js";
 import { commands, keepVersion } from "./commands.js";
 import { OFFICE_EXTENSIONS, officeDocument } from "./content/index.js";
 import { editCsv } from "./csv/edit.js";
@@ -101,6 +108,6 @@ export default defineFragment({
   ],
   client: {
     source: "../client/client.tsx",
-    components: [DOCUMENT_VIEWER, SHEET_VIEWER, SLIDES_VIEWER],
+    components: [DOCUMENT_VIEWER, DOCX_EDITOR, SHEET_VIEWER, SLIDES_VIEWER, PPTX_EDITOR],
   },
 });

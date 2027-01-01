@@ -2,6 +2,10 @@
   "action.add": "Ajouter à une collection…",
   "add.collection": "Collection",
   "add.do": "Ajouter",
+  "add.files": "Fichiers et dossiers choisis : {count}",
+  "add.done": "Ajouté à la collection « {name} » : {what}",
+  "add.count": "{count} fichiers et dossiers",
+  "add.open": "Ouvrir",
   "add.name": "Titre d’une nouvelle",
   "add.new": "Une nouvelle",
   "add.title": "Ajouter à une collection",
@@ -51,6 +55,7 @@
   "view.ask": "Poser une question sur ces documents",
   "view.delete": "Supprimer",
   "removed": "Collection supprimée : {title}",
+  "providers.org.statewalker.collections/editor": "Collection",
   "remove.title": "Supprimer la collection « {title} » ?",
   "remove.message": "Ses documents restent où ils sont.",
   "remove.yes": "Supprimer la collection"

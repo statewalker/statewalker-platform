@@ -61,3 +61,10 @@ export interface PdfReaderApi {
   read(file: LentFile, limits?: Partial<Limits>): Promise<PdfText>;
 }
 export const PdfReader = adapter<PdfReaderApi>("reader");
+
+/** The text of a PDF for other fragments, a part of its own for each page; a scanned page has none. */
+export interface PdfTextsApi {
+  /** Undefined: there is no such file. Who may read it is for the one who asks to check. */
+  read(uri: string): Promise<PdfText | undefined>;
+}
+export const PdfTexts = adapter<PdfTextsApi>("texts");

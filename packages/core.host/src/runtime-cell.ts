@@ -1374,7 +1374,17 @@ export class RuntimeCell {
       save();
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
       // typing included (it changes no field: the hub's events alone would miss it).
-      hub.subscribeSnapshot(save);
+      // Once for all that changes in one go: a click changes ten fields, and the snapshot copies
+      // every open view.
+      let due = false;
+      hub.subscribeSnapshot(() => {
+        if (due) return;
+        due = true;
+        queueMicrotask(() => {
+          due = false;
+          save();
+        });
+      });
       return hub;
     })();
     return this.#hub;

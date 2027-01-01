@@ -34,7 +34,6 @@ import {
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
 
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -93,7 +92,6 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         surfaceId={surfaceId}
         t={t}
         uri={file.uri}
-        bar={<SheetZoom surfaceId={surfaceId} t={t} />}
         foot={
           <div ref={after} tabIndex={-1} className="-outline-offset-2">
             {tried ? (
@@ -199,11 +197,7 @@ function useSheetZoom(surfaceId: string) {
   return { zoom: zoomScale, percent: zoomScale, onZoom };
 }
 
-function SheetZoom({ surfaceId, t }: { surfaceId: string; t: Translate }) {
-  return <ZoomControl t={t} {...useSheetZoom(surfaceId)} />;
-}
-
-/** What the page knows of a workbook: its entries of the View menu, its Outline, which lists its
+/** What the page knows of a workbook: its tools, its Outline, which lists its
  * sheets, and how to go to rows of one. */
 function SheetDocument({
   surfaceId,

@@ -171,3 +171,98 @@ it("offers no passkey to who opens an invite, nor where the browser has none", (
   );
   expect(screen.queryByRole("button", { name: /Passkey/ })).toBeNull();
 });
+
+const invited = { name: "alice", invite: "i1" };
+
+it("makes a passkey as an invite is taken, the name first", async () => {
+  const done: string[] = [];
+  render(
+    <SignIn
+      invited={invited}
+      enroll={async () => {
+        done.push("name");
+        return signed;
+      }}
+      addPasskey={async () => done.push("passkey")}
+      onSignedIn={() => done.push("in")}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(done).toEqual(["name", "passkey", "in"]));
+});
+
+it("keeps who cancelled the passkey in, to try again or go on without", async () => {
+  const enroll = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {});
+  addPasskey.mockRejectedValueOnce(new PasskeyError("cancelled"));
+  addPasskey.mockRejectedValueOnce(new PasskeyError("cancelled"));
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn invited={invited} enroll={enroll} addPasskey={addPasskey} onSignedIn={onSignedIn} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText("You are in, alice");
+  expect(onSignedIn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(addPasskey).toHaveBeenCalledTimes(2));
+  const without = screen.getByRole("button", { name: "Continue without a Passkey" });
+  await waitFor(() => expect((without as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(without);
+  expect(onSignedIn).toHaveBeenCalledWith(signed);
+  expect(enroll).toHaveBeenCalledTimes(1); // an invite works once
+});
+
+it("goes in when the device has a passkey for the name already", async () => {
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      invited={invited}
+      enroll={async () => signed}
+      addPasskey={async () => {
+        throw new PasskeyError("known");
+      }}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+});
+
+it("asks for no passkey when the invite did not work, or the person wants none", async () => {
+  const addPasskey = vi.fn(async () => {});
+  const enroll = vi.fn(async () => signed);
+  enroll.mockRejectedValueOnce(new Error("This invite has been used"));
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn invited={invited} enroll={enroll} addPasskey={addPasskey} onSignedIn={onSignedIn} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText("This invite has been used");
+  // another link, pasted, offers the same choice
+  fireEvent.change(screen.getByLabelText("Invite link"), {
+    target: { value: "https://app.example/#invite=alice.i2" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue without a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(enroll).toHaveBeenLastCalledWith({ name: "alice", invite: "i2" });
+  expect(addPasskey).not.toHaveBeenCalled();
+});
+
+it("tells each person who comes without an invite what to do", () => {
+  const { rerender } = render(
+    <SignIn enroll={async () => signed} passkey={async () => signed} onSignedIn={() => {}} />,
+  );
+  expect(screen.getByText(/been here before, use your passkey/)).toBeTruthy();
+  expect(screen.getByText(/New here\? Open the invite link/)).toBeTruthy();
+  expect(screen.getByText(/run this application yourself/)).toBeTruthy();
+  rerender(
+    <SignIn
+      refused="alice"
+      enroll={async () => signed}
+      passkey={async () => signed}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByText(/no longer opens “alice”. Sign in with your passkey/)).toBeTruthy();
+});

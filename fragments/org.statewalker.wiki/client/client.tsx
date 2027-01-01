@@ -44,20 +44,24 @@ import {
   TabsList,
   TabsTrigger,
 } from "@statewalker/core.ui.view-shadcn";
+import { createRenderer } from "@statewalker/fragment.markdown/render";
 import { Unread, type UnreadFiles } from "@statewalker/fragment.search/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   createContext,
   type FormEvent,
-  Fragment,
   type MouseEvent,
   type RefObject,
+  useCallback,
   useContext,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   type Answer,
   type Citation,
@@ -109,41 +113,130 @@ const openAt = (c: Citation) => (e: MouseEvent) =>
   });
 
 const ALL = "*";
-const CITE = /(\[\[\/[^\]]+\]\])/g;
+const CITE = /\[\[\/[^\]]+\]\]/g;
+/** Where a citation's chip goes while its text is made HTML: characters no text uses. */
+const PLACE = /\uE000(\d+)\uE001/;
+/** The address of a picture elsewhere could tell what the model read: none is loaded by itself. */
+const html = createRenderer(undefined, { remote: false });
 
-/** An answer's text, each citation a numbered chip that shows its section. */
+/** The places of the chips in the words drawn in `root`, each an element of its own. */
+function chipsIn(root: HTMLElement): { at: HTMLElement; n: number }[] {
+  const chips: { at: HTMLElement; n: number }[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const found = PLACE.exec(node.data);
+    if (!found) continue;
+    const at = document.createElement("span");
+    const rest = node.splitText(found.index);
+    rest.data = rest.data.slice(found[0].length);
+    rest.before(at);
+    chips.push({ at, n: Number(found[1]) });
+  }
+  return chips;
+}
+
+/** An answer's text, written in Markdown, each citation a numbered chip that shows its section. */
 function AnswerText({ answer, run }: { answer: Answer; run: Run }) {
-  const index = new Map(answer.citations.map((c, i) => [c.cite, i + 1]));
+  const { text, citations } = answer;
+  const element = useRef<HTMLDivElement>(null);
+  const [chips, setChips] = useState<ReturnType<typeof chipsIn>>([]);
+  const marked = useMemo(() => {
+    const numbers = new Map(citations.map((c, i) => [c.cite, i + 1]));
+    return text.replace(/[\uE000\uE001]/g, "").replace(CITE, (cite) => {
+      const n = numbers.get(cite);
+      return n ? `\uE000${n}\uE001` : cite;
+    });
+  }, [text, citations]);
+  useLayoutEffect(() => {
+    if (!element.current) return;
+    element.current.innerHTML = html(marked);
+    setChips(chipsIn(element.current));
+  }, [marked]);
   return (
-    <p className="whitespace-pre-wrap text-sm leading-relaxed">
-      {answer.text.split(CITE).map((part, i) => {
-        const n = index.get(part);
-        const c = n ? answer.citations[n - 1] : undefined;
-        if (!c) return <Fragment key={`${i}-${part}`}>{part}</Fragment>;
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: its links hear the keys */}
+      <div
+        ref={element}
+        className="sw-markdown min-w-0 break-words"
+        onClick={(e) => {
+          const { fileUri: uri, fileSection: section } =
+            (e.target as HTMLElement).closest("a")?.dataset ?? {};
+          if (!uri) return;
+          e.preventDefault();
+          void openFile(uri, section ? { place: { section } } : {});
+        }}
+      />
+      {chips.map(({ at, n }, i) => {
+        const c = citations[n - 1];
         return (
-          <button
-            key={`${i}-${part}`}
-            type="button"
-            aria-label={`[${n}] ${c.title}`}
-            title={`${c.path} · ${c.title}`}
-            className="mx-0.5 align-super"
-            onClick={() => run("cite", { cite: c.cite })}
-          >
-            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-              {n}
-            </Badge>
-          </button>
+          c &&
+          createPortal(
+            <button
+              type="button"
+              aria-label={`[${n}] ${c.title}`}
+              title={`${c.path} · ${c.title}`}
+              className="mx-0.5 align-super"
+              onClick={() => run("cite", { cite: c.cite })}
+            >
+              <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                {n}
+              </Badge>
+            </button>,
+            at,
+            `${i}-${n}`,
+          )
         );
       })}
-    </p>
+    </>
   );
 }
 
 /** Whether the member only reads here: nothing is saved, and no editor opens for them. */
 const Reader = createContext(false);
 
-function Sources({ citations, labels, run }: { citations: Citation[]; labels: Labels; run: Run }) {
+type Shown = Citation & { text: string };
+/** The section shown, and the answer it was asked for in (`at`), beside whose source it is; `times`
+ * it was asked for. */
+const Showing = createContext<{
+  source: Shown | null;
+  at: string | undefined;
+  times: number;
+  show(at: string | undefined): void;
+}>({ source: null, at: undefined, times: 0, show() {} });
+
+/** What a view with answers shows of their sources: `Showing`'s value, and whether the section has no
+ * answer's source to stand at (the view was drawn again since). */
+function useShowing(source: Shown | null) {
+  const [{ at, times }, set] = useState<{ at?: string | undefined; times: number }>({ times: 0 });
+  const show = useCallback(
+    (at: string | undefined) => set((last) => ({ at, times: last.times + 1 })),
+    [],
+  );
+  return {
+    showing: useMemo(() => ({ source, at, times, show }), [source, at, times, show]),
+    apart: !!source && !at,
+  };
+}
+
+function Sources({
+  citations,
+  labels,
+  run,
+  shown,
+}: {
+  citations: Citation[];
+  labels: Labels;
+  run: Run;
+  shown: Shown | null;
+}) {
   const reader = useContext(Reader);
+  // the section opens where it was asked for, in sight also when a number in the text was pressed
+  const card = useRef<HTMLDivElement>(null);
+  const { times } = useContext(Showing);
+  const cite = shown?.cite;
+  useEffect(() => {
+    if (times && cite) card.current?.scrollIntoView?.({ block: "nearest" });
+  }, [cite, times]);
   if (!citations.length) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -171,6 +264,11 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
                 </Button>
               )}
             </div>
+            {shown?.cite === c.cite ? (
+              <div ref={card} className="mt-2">
+                <SourceCard source={shown} labels={labels} />
+              </div>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -179,7 +277,14 @@ function Sources({ citations, labels, run }: { citations: Citation[]; labels: La
 }
 
 /** An answer's text with its sources, and what it says nothing of. */
-function AnswerBody({ answer, labels, run }: { answer: Answer; labels: Labels; run: Run }) {
+function AnswerBody({ answer, labels, run: runs }: { answer: Answer; labels: Labels; run: Run }) {
+  const id = useId();
+  const { source, at, show } = useContext(Showing);
+  const run: Run = (name, context) => {
+    if (name === "cite") show(id);
+    runs(name, context);
+  };
+  useEffect(() => () => show(undefined), [show]);
   return (
     <>
       <AnswerText answer={answer} run={run} />
@@ -188,7 +293,12 @@ function AnswerBody({ answer, labels, run }: { answer: Answer; labels: Labels; r
           {labels.noSource}
         </p>
       ) : null}
-      <Sources citations={answer.citations} labels={labels} run={run} />
+      <Sources
+        citations={answer.citations}
+        labels={labels}
+        run={run}
+        shown={at === id ? source : null}
+      />
       {answer.unread ? (
         <p className="text-sm text-muted-foreground">
           {fill(labels.notCovered, { count: answer.unread })}
@@ -301,7 +411,7 @@ function NotRead({ wikis, labels }: { wikis: Wiki[]; labels: Labels }) {
 }
 
 /** A cited section, as the index holds it. */
-function SourceCard({ source, labels }: { source: Citation & { text: string }; labels: Labels }) {
+function SourceCard({ source, labels }: { source: Shown; labels: Labels }) {
   const reader = useContext(Reader);
   return (
     <Section data-part="shown">
@@ -380,27 +490,30 @@ export function WikiAnswer({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const answer = model.result as Answer | undefined;
-  const source = (model.source ?? null) as (Citation & { text: string }) | null;
+  const source = (model.source ?? null) as Shown | null;
+  const { showing, apart } = useShowing(source);
   if (!answer) return null;
   return (
     <Reader.Provider value={model.reader === true}>
-      <div className="flex flex-col gap-3">
-        {answer.mode === "extractive" && answer.citations.length > 0 && (
-          <>
-            <p className="text-sm text-muted-foreground">{labels.quoted}</p>
-            <MissingNote
-              missing={model.missing as Missing | null}
-              onAct={() => runOn(client, surfaceId, "choose", {})}
-            />
-          </>
-        )}
-        <AnswerBody
-          answer={answer}
-          labels={labels}
-          run={(name, context = {}) => runOn(client, surfaceId, name, context)}
-        />
-        {source && <SourceCard source={source} labels={labels} />}
-      </div>
+      <Showing.Provider value={showing}>
+        <div className="flex flex-col gap-3">
+          {answer.mode === "extractive" && answer.citations.length > 0 && (
+            <>
+              <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+              <MissingNote
+                missing={model.missing as Missing | null}
+                onAct={() => runOn(client, surfaceId, "choose", {})}
+              />
+            </>
+          )}
+          <AnswerBody
+            answer={answer}
+            labels={labels}
+            run={(name, context = {}) => runOn(client, surfaceId, name, context)}
+          />
+          {source && apart && <SourceCard source={source} labels={labels} />}
+        </div>
+      </Showing.Provider>
     </Reader.Provider>
   );
 }
@@ -521,7 +634,8 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const labels = (model.labels ?? {}) as Labels;
   const wikis = (model.wikis ?? []) as Wiki[];
   const answer = (model.answer ?? null) as Answer | null;
-  const source = (model.source ?? null) as (Citation & { text: string }) | null;
+  const source = (model.source ?? null) as Shown | null;
+  const { showing, apart } = useShowing(source);
   const busy = model.busy === true;
   const reader = model.reader === true;
   const [question, setQuestion] = useViewState(surfaceId, "question", "");
@@ -543,87 +657,97 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   useWikiDocument({ client, surfaceId }, model, { setTab, root });
   return (
     <Reader.Provider value={reader}>
-      <ScrollArea className="h-full">
-        <div ref={root} className="flex flex-col gap-3 p-1">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={ask}>
-            <Select value={wiki} onValueChange={setWiki}>
-              <SelectTrigger className="w-44" aria-label={labels.all}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{labels.all}</SelectItem>
-                {wikis.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {`${w.id} (${fill(labels.documents, { count: w.documents })})`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              className="min-w-48 flex-1"
-              value={question}
-              placeholder={labels.question}
-              aria-label={labels.question}
-              onChange={(e) => setQuestion(e.target.value)}
-            />
-            <Button type="submit" disabled={busy || !question.trim()}>
-              <Icon name="search" plain />
-              {labels.ask}
-            </Button>
-            {!reader && (
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => run("reindex")}>
-                <Icon name="refresh-cw" plain />
-                {labels.reindex}
+      <Showing.Provider value={showing}>
+        <ScrollArea className="h-full">
+          <div ref={root} className="flex flex-col gap-3 p-1">
+            <form className="flex flex-wrap items-center gap-2" onSubmit={ask}>
+              <Select value={wiki} onValueChange={setWiki}>
+                <SelectTrigger className="w-44" aria-label={labels.all}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>{labels.all}</SelectItem>
+                  {wikis.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      {`${w.id} (${fill(labels.documents, { count: w.documents })})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                className="min-w-48 flex-1"
+                value={question}
+                placeholder={labels.question}
+                aria-label={labels.question}
+                onChange={(e) => setQuestion(e.target.value)}
+              />
+              <Button type="submit" disabled={busy || !question.trim()}>
+                <Icon name="search" plain />
+                {labels.ask}
               </Button>
+              {!reader && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => run("reindex")}
+                >
+                  <Icon name="refresh-cw" plain />
+                  {labels.reindex}
+                </Button>
+              )}
+            </form>
+            <NotRead
+              wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
+              labels={labels}
+            />
+            <MissingNote
+              missing={model.missing as Missing | null}
+              onAct={() => void run("choose")}
+            />
+            {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
+            {busy && (
+              <p className="animate-pulse text-sm text-muted-foreground">
+                {String(model.step || labels.asking)}
+              </p>
             )}
-          </form>
-          <NotRead
-            wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
-            labels={labels}
-          />
-          <MissingNote missing={model.missing as Missing | null} onAct={() => void run("choose")} />
-          {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
-          {busy && (
-            <p className="animate-pulse text-sm text-muted-foreground">
-              {String(model.step || labels.asking)}
-            </p>
-          )}
-          {model.status ? (
-            <p role="alert" className="text-sm text-destructive">
-              {String(model.status)}
-            </p>
-          ) : null}
-          <Tabs value={tab} onValueChange={setTab}>
-            <TabsList>
-              <TabsTrigger value="answer">{labels.answer}</TabsTrigger>
-              <TabsTrigger value="saved">{labels.saved}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="answer" className="flex flex-col gap-3">
-              {answer ? (
-                <AnswerCard
-                  answer={answer}
+            {model.status ? (
+              <p role="alert" className="text-sm text-destructive">
+                {String(model.status)}
+              </p>
+            ) : null}
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList>
+                <TabsTrigger value="answer">{labels.answer}</TabsTrigger>
+                <TabsTrigger value="saved">{labels.saved}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="answer" className="flex flex-col gap-3">
+                {answer ? (
+                  <AnswerCard
+                    answer={answer}
+                    labels={labels}
+                    run={run}
+                    onSave={() => run("save")}
+                    kept={model.kept === true}
+                    onKeep={model.keeps === true ? () => run("keep") : undefined}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">{labels.empty}</p>
+                )}
+              </TabsContent>
+              <TabsContent value="saved">
+                <Saved
+                  snapshots={(model.snapshots ?? []) as SnapshotInfo[]}
+                  open={(model.snapshot ?? null) as Snapshot | null}
                   labels={labels}
                   run={run}
-                  onSave={() => run("save")}
-                  kept={model.kept === true}
-                  onKeep={model.keeps === true ? () => run("keep") : undefined}
                 />
-              ) : (
-                <p className="text-sm text-muted-foreground">{labels.empty}</p>
-              )}
-            </TabsContent>
-            <TabsContent value="saved">
-              <Saved
-                snapshots={(model.snapshots ?? []) as SnapshotInfo[]}
-                open={(model.snapshot ?? null) as Snapshot | null}
-                labels={labels}
-                run={run}
-              />
-            </TabsContent>
-          </Tabs>
-          {source && <SourceCard source={source} labels={labels} />}
-        </div>
-      </ScrollArea>
+              </TabsContent>
+            </Tabs>
+            {source && apart && <SourceCard source={source} labels={labels} />}
+          </div>
+        </ScrollArea>
+      </Showing.Provider>
     </Reader.Provider>
   );
 }

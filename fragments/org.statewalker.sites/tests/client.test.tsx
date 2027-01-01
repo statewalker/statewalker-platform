@@ -123,7 +123,7 @@ test("the menus act on the contents and on the topic selected in the outline", a
   await act(async () => told.outline?.go("b.0"));
   expect(told.outline?.active).toBe("b.0");
   await waitFor(() => expect(document.activeElement).toBe(item("b.0")));
-  for (const id of ["next", "read", "rename", "up", "sources", "text"]) tool(id)?.run();
+  for (const id of ["next", "read", "rename", "up", "sources", "text"]) tool(id)?.run?.();
   expect(
     said()
       .split("\n")

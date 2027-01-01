@@ -22,6 +22,7 @@ const KEYS = [
     ...asked,
     ...errors,
     "views.collections",
+    "providers.org.statewalker.collections/editor",
     "views.collection",
     "menus.view.org.statewalker.collections/show",
     "help.collections.title",

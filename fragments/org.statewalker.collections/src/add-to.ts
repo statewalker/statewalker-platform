@@ -1,8 +1,8 @@
 // "Add to Collection…" in the menus of files and folders: which collection takes them is asked, or
 // a new one is made of them.
 
-import { Access, type Ctx, command, isFail, provide } from "@statewalker/core.sdk";
-import { type FileAction, FileActions } from "@statewalker/system.files/api";
+import { Access, type Ctx, command, isFail, nameOf, provide } from "@statewalker/core.sdk";
+import { type FileAction, FileActions, OpenResource } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { AddTo, ChangeCollection, ID, ListCollections, MakeCollection } from "./api.js";
@@ -16,12 +16,19 @@ export const addTo = () => [
   command(AddTo, async (ctx: Ctx, { uris }) => {
     const { collections } = await ctx.command(ListCollections)({});
     const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+    const count = uris.length;
+    // what is added: one by its name, several by their number
+    const what = () =>
+      count === 1
+        ? nameOf(uris[0] ?? "")
+        : ctx.t("add.files", "Files and folders chosen: {count}", { count });
     let problem: string | undefined;
     let values: Record<string, string | boolean> = { collection: collections[0]?.uri ?? NEW };
     for (;;) {
       const answer = await ctx.get(Workbench).ask({
         ...(user && { answeredBy: user }),
         title: await ctx.t("add.title", "Add to a Collection"),
+        message: await what(),
         ...(problem && { problem }),
         inputs: [
           ...(collections.length
@@ -65,6 +72,29 @@ export const addTo = () => [
               collection: String(values.collection),
               add: uris,
             });
+        const name = made
+          ? title
+          : (collections.find((c) => c.uri === values.collection)?.title ?? nameOf(uri));
+        ctx.get(Workbench).notify(
+          "info",
+          await ctx.t("add.done", "Added to the collection “{name}”: {what}", {
+            name,
+            what:
+              count === 1
+                ? nameOf(uris[0] ?? "")
+                : await ctx.t("add.count", "{count} files and folders", { count }),
+          }),
+          {
+            ...(user && { user }),
+            actions: [
+              {
+                label: await ctx.t("add.open", "Open"),
+                command: OpenResource.id,
+                args: { uri },
+              },
+            ],
+          },
+        );
         return { collection: uri };
       } catch (e) {
         if (!isFail(e, MakeCollection) && !isFail(e, ChangeCollection)) throw e;

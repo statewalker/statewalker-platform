@@ -32,8 +32,8 @@ export function Confirm(props: ConfirmProps) {
           <AlertDialogDescription>{props.description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{props.cancel}</AlertDialogCancel>
           <AlertDialogAction onClick={props.onConfirm}>{props.action}</AlertDialogAction>
+          <AlertDialogCancel>{props.cancel}</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

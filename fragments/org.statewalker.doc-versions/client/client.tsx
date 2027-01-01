@@ -7,11 +7,13 @@
 import { fromBase64 } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import {
+  openFile,
   PAGE,
   runOn,
   unsavedEdits,
   useModel,
   useUnsaved,
+  useUnsavedLeft,
   useViewState,
 } from "@statewalker/core.shell.browser";
 import {
@@ -135,10 +137,12 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   // edits of the document its file does not hold yet: it is saved before a version of it, or
   // another one in its place
   const unsaved = useUnsaved(uri ?? "");
+  // those of a closed document nobody can save until it is opened again
+  const closed = useUnsavedLeft(uri ?? "");
   const onFile = (then: () => void) => {
     if (!unsaved || !uri) return then();
     unsavedEdits.save(uri).then(
-      (saved) => (saved ? then() : setFailed(t("view.saveFirst"))),
+      (saved) => (saved ? then() : setFailed(t(closed ? "view.closed" : "view.saveFirst"))),
       (e: Error) => setFailed(e.message),
     );
   };
@@ -150,8 +154,13 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   /** Two versions side by side, the older one first; one with the document as it is now. */
   const compare = (a: Version, b?: Version) => {
     const [from, to] = b && b.number < a.number ? [b, a] : [a, b];
-    read(ShowBeside.id, { uri, from: from.id, ...(to ? { to: to.id } : {}), page: PAGE });
+    const show = () =>
+      read(ShowBeside.id, { uri, from: from.id, ...(to ? { to: to.id } : {}), page: PAGE });
     setFirst(undefined);
+    setFailed("");
+    // the document as it is now is what is in its editor: the comparison reads the file
+    if (to) show();
+    else onFile(show);
   };
   const chosen = (v: Version) => {
     if (!first) compare(v);
@@ -180,12 +189,16 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
               : !versions.length
                 ? t("view.empty")
                 : unsaved
-                  ? t("view.unsaved")
+                  ? t(closed ? "view.closed" : "view.unsaved")
                   : t(m.changed ? "view.changed" : "view.same")}
       </p>
       {first ? (
         <Button size="sm" variant="ghost" onClick={() => setFirst(undefined)}>
           {t("versions.cancel")}
+        </Button>
+      ) : closed && uri ? (
+        <Button size="sm" variant="outline" onClick={() => void openFile(uri)}>
+          {t("view.open")}
         </Button>
       ) : canSave ? (
         <form
@@ -332,7 +345,6 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
             <AlertDialogDescription>{t("versions.restore.text")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (restoring) onFile(() => act("restore", { id: restoring.id }));
@@ -341,6 +353,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
             >
               {t("versions.restore.run")}
             </AlertDialogAction>
+            <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

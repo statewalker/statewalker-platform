@@ -331,11 +331,16 @@ mount for it. From `fragments/system.files/src/adapters.ts`:
     create: (resource) => {
       const { files } = resource.mount.require(ProjectFiles);
       const path = `/${resource.path}`;
-      const bytes = () => resource.memo(`${ID}/bytes`, () => tryReadFile(files, path));
+      // …
+      const bytes = () => resource.memo(`${ID}/bytes`, read);
       return {
         files,
         path,
-        text: () => resource.memo(`${ID}/text`, () => tryReadText(files, path)),
+        text: () =>
+          resource.memo(`${ID}/text`, async () => {
+            const data = await bytes();
+            return data && new TextDecoder().decode(data);
+          }),
         bytes,
         // …
       };

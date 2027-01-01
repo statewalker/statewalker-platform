@@ -157,10 +157,10 @@ export function RunToolbar(props: ComponentProps) {
             <AlertDialogDescription>{asked && ENDS[asked].message}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep Running</AlertDialogCancel>
             <AlertDialogAction onClick={() => asked && act(asked)}>
               {asked && ENDS[asked].yes}
             </AlertDialogAction>
+            <AlertDialogCancel>Keep Running</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

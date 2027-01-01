@@ -35,7 +35,10 @@ export const views = () => [
     data: ["title", "before", "after", "rev", "labels"],
     async load(object, ctx) {
       const { before, after } = object.params as unknown as Params;
-      object.data.title = `${object.data.title ?? "Compare"}: ${nameOf(after.uri)}`;
+      // the versions too: two comparisons of one file are told apart
+      const now = await ctx.t("compare.now", LABELS["compare.now"]);
+      const pair = [before, after].map((side) => side.label ?? now).join(" ↔ ");
+      object.data.title = `${object.data.title ?? "Compare"}: ${nameOf(after.uri)} (${pair})`;
       object.data.before = before;
       object.data.after = after;
       object.data.rev = Number(object.data.rev ?? 0) + 1;
