@@ -33,7 +33,7 @@ import { ID as AGENTS, Agents } from "@statewalker/system.agents/api";
 import { CONTEXT_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { STARTBAR, Workbench } from "@statewalker/system.workbench/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AskAbout,
   AskNew,
@@ -180,7 +180,7 @@ const theirs = async (ctx: Ctx, token: OnOne, id: string) =>
 
 /** Whether something goes with a session that no Undo brings back: what its agent wanted to change
  * and waits for a decision, or what the assistant remembers of its own one. */
-export async function goesForGood(ctx: Ctx, session: ChatSession): Promise<boolean> {
+async function goesForGood(ctx: Ctx, session: ChatSession): Promise<boolean> {
   if (session.own) return true;
   const { thread = "" } = inThread(session);
   const [calls, files] = await Promise.all([
@@ -554,9 +554,26 @@ export const commands = () => [
     if (!title.trim()) return fail(RenameSession, "no-title", {});
     return ctx.get(Chats).rename(whose(ctx), id, title.trim(), Date.now());
   }),
-  command(DeleteSession, async (ctx, { id }) => {
+  command(DeleteSession, async (ctx, { id, confirm = true }) => {
     const session = await theirs(ctx, DeleteSession, id);
     const forGood = await goesForGood(ctx, session);
+    const title = session.title || (await ctx.t("session.untitled", "New chat"));
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
+        ...(forGood
+          ? {
+              message: await ctx.t(
+                "session.delete.message",
+                "What its agent remembers, and the changes that wait there for your decision, go with it. They can't be brought back.",
+              ),
+            }
+          : { undo: true }),
+        yes: await ctx.t("session.delete.ok", "Delete Chat"),
+      }))
+    )
+      return { cancelled: true as const };
     await ctx.get(Chats).remove(whose(ctx), id, forGood);
     // its harness session waits for it, to go on with when it comes back; but the assistant's own,
     // which the next chat there would go on with, is forgotten (it stays in the harness)
@@ -567,7 +584,6 @@ export const commands = () => [
     await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
     ctx.get(Views).close(sessionView(whose(ctx), id));
     if (forGood) return { ok: true as const };
-    const title = session.title || (await ctx.t("session.untitled", "New chat"));
     await offerUndo(
       ctx,
       await ctx.t("session.deleted", "Chat deleted: {title}", { title }),
@@ -633,7 +649,7 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "shield-check" } },
+    { menu: { menu: "view", order: 4, icon: "shield-check" } },
   ),
   command(
     ShowSessions,
@@ -644,6 +660,6 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 1, icon: "messages-square" } },
+    { menu: { menu: "view", order: 1, icon: "messages-square" } },
   ),
 ];

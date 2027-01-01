@@ -15,7 +15,7 @@ import {
 import { chosen } from "@statewalker/core.sdk/access";
 import { Delete, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { projectPaths } from "@statewalker/system.files/project-paths";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -153,10 +153,20 @@ export const commands = () => [
     return { uri, ...next };
   }),
 
-  command(RemoveCollection, async (ctx, { collection }) => {
+  command(RemoveCollection, async (ctx, { collection, confirm = true }) => {
     const { title } = await theOne(ctx, RemoveCollection, collection);
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("remove.title", "Delete the collection “{title}”?", { title }),
+        message: await ctx.t("remove.message", "Its documents stay where they are."),
+        undo: true,
+        yes: await ctx.t("remove.yes", "Delete Collection"),
+      }))
+    )
+      return { cancelled: true as const };
     const { text = "" } = await ctx.runtime.run(ReadFile, { uri: collection });
-    await ctx.runtime.run(Delete, { uri: collection, confirm: false });
+    await ctx.runtime.run(Delete, { uri: collection, confirm: false, notice: false });
     await offerUndo(
       ctx,
       await ctx.t("removed", "Collection deleted: {title}", { title }),
@@ -205,6 +215,6 @@ export const commands = () => [
           .open({ id: collectionsView(user), type: COLLECTIONS_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "library" } },
+    { menu: { menu: "view", order: 2, icon: "library" } },
   ),
 ];

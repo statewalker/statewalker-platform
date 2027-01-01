@@ -20,7 +20,7 @@ import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk
 import { AgentContext, Questions } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Findable } from "@statewalker/system.workbench/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddTodo,
   ClearTodos,
@@ -57,11 +57,26 @@ export default defineFragment({
       const items = await ctx.get(Todos).finish(text, done);
       return isFailed(items) ? fail(FinishTodo, "no-such-todo", { text }) : listed(ctx, items);
     }),
-    command(ClearTodos, async (ctx, { finished = false }) => {
-      const { items: all, done = [] } = await listed(ctx);
-      const items = finished ? [] : all;
+    command(ClearTodos, async (ctx, { finished = false, confirm = true }) => {
+      const now = await listed(ctx);
+      const { done = [] } = now;
+      const items = finished ? [] : now.items;
+      const count = items.length + done.length;
+      if (
+        count &&
+        confirm &&
+        !(await confirmed(ctx, {
+          title: finished
+            ? await ctx.t("clear.title.finished", "Clear the finished todos?")
+            : await ctx.t("clear.title", "Clear all todos?"),
+          message: await ctx.t("clear.message", "Todos that go: {count}", { count }),
+          undo: true,
+          yes: await ctx.t("clear.yes", "Clear"),
+        }))
+      )
+        return now;
       const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
-      if (items.length + done.length) {
+      if (count) {
         const said = finished
           ? await ctx.t("cleared.finished", "Finished todos cleared")
           : await ctx.t("cleared", "Todos cleared");
@@ -73,7 +88,7 @@ export default defineFragment({
       listed(ctx, await ctx.get(Todos).restore(items, done)),
     ),
     command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
-      menu: { menu: "view", group: "notes", order: 2, icon: "list-todo" },
+      menu: { menu: "view", order: 2, icon: "list-todo" },
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add

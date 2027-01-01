@@ -54,8 +54,8 @@ export const ListFragments = command("list", {
   title: "Fragments",
   description:
     "Lists the fragments (the features) this application runs, with their versions, and whether more can be installed.",
-  categories: ["Fragments"],
-  tags: ["fragments.inspect"],
+  categories: ["Workspace"],
+  tags: ["fragments.read"],
   keywords: ["features", "extensions", "plugins", "installed"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -86,8 +86,8 @@ const PlacesSchema = s.object({ repositories: s.array(PlaceSchema) });
 export const ListRepositories = command("repositories", {
   title: "Repositories",
   description: "Lists the repositories that fragments can be installed from.",
-  categories: ["Fragments"],
-  tags: ["fragments.inspect"],
+  categories: ["Workspace"],
+  tags: ["fragments.read"],
   keywords: ["marketplace", "catalog", "source"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -98,6 +98,8 @@ export const ListRepositories = command("repositories", {
 /** Adds a repository, or moves one. */
 export const AddRepository = command("add-repository", {
   title: "Add a repository",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: {
     uri: Repository,
@@ -115,8 +117,13 @@ export const AddRepository = command("add-repository", {
 
 export const RemoveRepository = command("remove-repository", {
   title: "Remove a repository",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
-  input: { uri: Repository },
+  input: {
+    uri: Repository,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: PlacesSchema,
   errors: {
     "not-found": s.object({ uri: s.string() }, { description: "No such repository here: {uri}" }),
@@ -137,8 +144,8 @@ export type Offer = Infer<typeof OfferSchema>;
 export const SearchFragments = command("search", {
   title: "Search for fragments",
   description: "Finds fragments to install in the known repositories.",
-  categories: ["Fragments"],
-  tags: ["fragments.inspect"],
+  categories: ["Workspace"],
+  tags: ["fragments.read"],
   keywords: ["marketplace", "extensions", "plugins", "features"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -225,8 +232,8 @@ export const PlanInstall = command("plan", {
   title: "What an install brings",
   description:
     "Tells what installing a fragment would bring: the versions, and the other fragments it needs. Nothing is installed.",
-  categories: ["Fragments"],
-  tags: ["fragments.inspect"],
+  categories: ["Workspace"],
+  tags: ["fragments.read"],
   keywords: ["dependencies", "preview", "install"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -243,6 +250,8 @@ const Changed = s.object(
 /** Installs or updates what was shown, all of it or nothing. */
 export const InstallFragments = command("install", {
   title: "Install fragments",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: {
     wanted: Wanted,
@@ -261,6 +270,8 @@ export const InstallFragments = command("install", {
 
 export const RemoveFragment = command("remove", {
   title: "Remove a fragment",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: {
     id: Id,
@@ -274,6 +285,8 @@ export const RemoveFragment = command("remove", {
 /** Goes back to the version before the last update. */
 export const RollBack = command("rollback", {
   title: "Go back to the previous version",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: { id: Id },
   output: s.object({ version: s.string() }),
@@ -282,6 +295,8 @@ export const RollBack = command("rollback", {
 
 export const BlockFragment = command("block", {
   title: "Block a fragment",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: {
     id: Id,
@@ -307,8 +322,8 @@ export const ProposeFragment = command("propose", {
   title: "Propose a fragment",
   description:
     "Asks the owner to install or remove a fragment, with the reason: they decide in the Fragments view.",
-  categories: ["Fragments"],
-  tags: ["fragments.propose"],
+  categories: ["Workspace"],
+  tags: ["fragments.write"],
   keywords: ["install", "remove", "request", "suggest"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -327,8 +342,8 @@ export const ProposeFragment = command("propose", {
 export const ListProposals = command("proposals", {
   title: "Proposed fragments",
   description: "Lists the fragments proposed to the owner that wait for a decision.",
-  categories: ["Fragments"],
-  tags: ["fragments.propose"],
+  categories: ["Workspace"],
+  tags: ["fragments.read"],
   keywords: ["pending", "requests"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -338,6 +353,8 @@ export const ListProposals = command("proposals", {
 
 export const DismissProposal = command("dismiss", {
   title: "Dismiss a proposal",
+  categories: ["Workspace"],
+  tags: ["fragments.manage"],
   access: "admin",
   input: { id: Id },
   output: s.object({ proposals: s.array(ProposalSchema) }),
@@ -348,6 +365,8 @@ const Folder = (description: string) => s.string({ pattern: /^resource:\/\/\S.*$
 /** Copies a stable version from one folder of repositories to another, as it is. */
 export const PublishRelease = command("publish", {
   title: "Publish a version to a folder",
+  categories: ["Workspace"],
+  tags: ["fragments.share"],
   input: {
     from: Folder("The folder it is in: a project's repository of builds, or any with releases"),
     to: Folder("The folder it goes to: a git repository, or a folder of them (its <id>.git)"),
@@ -361,6 +380,8 @@ export const PublishRelease = command("publish", {
 /** Opens the caller's Fragments view. */
 export const ShowFragments = command("show", {
   title: "Fragments",
+  categories: ["Workspace"],
+  tags: ["fragments"],
   keywords: ["feature", "install", "extension", "plugin", "add-on"],
   access: "read",
   input: {},

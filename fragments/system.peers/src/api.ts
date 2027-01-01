@@ -29,6 +29,8 @@ const List = s.array(s.string(), {
 /** Lets peer `peer` (or `*`) reach this runtime; the list after. */
 export const Expose = command("expose", {
   title: "Expose to a peer",
+  categories: ["Sharing"],
+  tags: ["peers.share"],
   access: "admin",
   input: { peer: Peer },
   output: List,
@@ -36,13 +38,20 @@ export const Expose = command("expose", {
 /** Takes peer `peer` (or `*`) off the list; the list after. */
 export const Unexpose = command("unexpose", {
   title: "Stop exposing to a peer",
+  categories: ["Sharing"],
+  tags: ["peers.share"],
   access: "admin",
-  input: { peer: Peer },
+  input: {
+    peer: Peer,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: List,
 });
 /** The peers that may reach this runtime. */
 export const ListPeers = command("list", {
   title: "Peers",
+  categories: ["Sharing"],
+  tags: ["peers.read"],
   access: "read",
   input: {},
   output: List,

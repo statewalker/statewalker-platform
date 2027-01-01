@@ -14,6 +14,7 @@ import {
   CopyPath,
   Cut,
   Delete,
+  DeleteForGood,
   Download,
   Duplicate,
   type FileActionGroup,
@@ -127,6 +128,13 @@ export const menus = () => [
     group: "change",
     key: "Delete",
     icon: "trash-2",
+    destructive: true,
+  }),
+  menu(DeleteForGood, {
+    menu: "edit",
+    title: "Delete for Good…",
+    group: "change",
+    key: "Shift+Delete",
     destructive: true,
   }),
   menu(CopyPath, {

@@ -5,6 +5,7 @@
 import type { ViewPlace } from "@statewalker/core.sdk/views";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import { type ReactNode, useEffect, useRef } from "react";
+import { FreshMark } from "./rail.js";
 import type { Column } from "./sides.js";
 import { meetPlace } from "./view-place.js";
 
@@ -47,6 +48,8 @@ export interface PhoneAction {
   /** Its name in the bar, where the whole one is long. */
   short?: string;
   pressed?: boolean;
+  /** It leads to something that came with an install. */
+  fresh?: boolean;
   run(): void;
 }
 
@@ -69,7 +72,7 @@ const Named = ({ action, place }: { action: PhoneAction; place?: boolean }) => (
   <button
     type="button"
     className={cn(
-      "flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "relative flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
       action.pressed && "text-primary",
     )}
     // the words it shows come first, for who says them to press it
@@ -82,6 +85,7 @@ const Named = ({ action, place }: { action: PhoneAction; place?: boolean }) => (
     <span className="max-w-full truncate text-[11px] leading-4">
       {action.short ?? action.label}
     </span>
+    {action.fresh ? <FreshMark /> : null}
   </button>
 );
 
@@ -89,10 +93,13 @@ const Named = ({ action, place }: { action: PhoneAction; place?: boolean }) => (
 export const PhoneBar = ({
   label,
   actions,
+  perspective,
   places,
 }: {
   label: string;
   actions: readonly PhoneAction[];
+  /** The perspective the places are of, where there are several. */
+  perspective?: PhoneAction | undefined;
   /** The places of the application, before the rest. */
   places?: { label: string; actions: readonly PhoneAction[] } | undefined;
 }) => (
@@ -100,8 +107,14 @@ export const PhoneBar = ({
     aria-label={label}
     className="sw-bar flex shrink-0 items-center overflow-x-auto border-t px-1 pb-[env(safe-area-inset-bottom)] [scrollbar-width:none]"
   >
+    {perspective ? <Named action={perspective} /> : null}
     {places ? (
-      <ul aria-label={places.label} className="flex flex-[6] items-center">
+      <ul
+        aria-label={places.label}
+        className="flex items-center"
+        // as wide each as the button before them
+        style={{ flex: Math.max(places.actions.length, 1) }}
+      >
         {places.actions.map((action) => (
           <li key={action.id} className="flex min-w-0 flex-1">
             <Named action={action} place />

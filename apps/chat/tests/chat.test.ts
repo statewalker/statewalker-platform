@@ -17,7 +17,7 @@ import {
   sessionsView,
   sessionView,
 } from "@statewalker/fragment.chat/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -57,13 +57,20 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   await run(RenameSession, { id, title: "Plans" });
   expect((await run(ListSessions)).sessions[0]).toMatchObject({ id, title: "Plans" });
   await expect(run(RenameSession, { id, title: " " })).rejects.toThrow(/title/i);
-  await run(DeleteSession, { id });
+  await run(DeleteSession, { id, confirm: false });
   expect((await run(ListSessions)).sessions).toEqual([]);
   await expect(run(SessionHistory, { id })).rejects.toThrow(/no session/i);
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.startsWith("org_statewalker_chat"))).toEqual([]);
   expect(tools).toContain("system_files__read");
 });
+
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
 
 test("the sessions view lists the sessions; a session's view shows why a turn cannot run", async () => {
   const { h, run } = await chatRuntime();
@@ -83,7 +90,10 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   await tab.until(() => /unavailable/.test(String(tab.model(surfaceId)?.status ?? "")));
   expect(tab.model(surfaceId).events).toEqual([]);
   // deleting closes its view
-  await tab.act(list, "delete", { id });
+  await run(ShowWorkbench);
+  const gone = tab.act(list, "delete", { id });
+  await yes(tab, "Delete “hello”?");
+  await gone;
   await tab.until(() => tab.model(list).sessions.length === 0);
   expect(await h.api("runtime", RT, "run", "org.statewalker.chat/list", {})).toEqual({
     sessions: [],
@@ -139,7 +149,7 @@ test("each member has their own sessions: another member neither lists nor reads
   expect((await run(bob, ListSessions)).sessions).toEqual([]);
   await expect(run(bob, SessionHistory, { id })).rejects.toThrow(/no session/i);
   await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toThrow(/no session/i);
-  await expect(run(bob, DeleteSession, { id })).rejects.toThrow(/no session/i);
+  await expect(run(bob, DeleteSession, { id, confirm: false })).rejects.toThrow(/no session/i);
   await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toThrow(/no session/i);
   // his own are his
   const his = await run(bob, NewSession, { title: "Bob's" });

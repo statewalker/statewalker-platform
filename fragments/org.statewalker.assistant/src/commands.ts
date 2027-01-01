@@ -16,6 +16,7 @@ import { onlyReading, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { FindCommands, MAX_COMMANDS } from "@statewalker/fragment.search/api";
 import { type AgentMember, Agents, type AgentsApi, Model } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   AgentContext,
   type AgentContextApi,
@@ -319,8 +320,21 @@ export const commands = () => [
     }
     return { events: [] };
   }),
-  command(ClearSession, async (ctx) => {
+  command(ClearSession, async (ctx, { confirm = true }) => {
     const user = whose(ctx);
+    const { events } = confirm ? await ctx.runtime.run(History, {}) : { events: [] };
+    if (
+      events.length &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("clear.title", "Start a new session?"),
+        message: await ctx.t(
+          "clear.message",
+          "What was said in this one is shown no more, and this cannot be undone.",
+        ),
+        yes: await ctx.t("clear.yes", "Start New Session"),
+      }))
+    )
+      return { events };
     // the next message starts a new harness session; the old one stays there
     await (await agentsOf(ctx)).agents?.clear(user);
     await ctx.get(WaitingCalls).dropCalls(user, "");

@@ -171,7 +171,7 @@ async function markedOf(scope: Ctx, name: string, paths: readonly string[]) {
 /** Whether the caller's person agrees to lose changes: asked on their page. */
 async function confirmed(
   scope: Ctx,
-  what: "discard" | "resolve" | "marks" | "abort" | "branch",
+  what: "discard" | "resolve" | "marks" | "abort" | "delete" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
@@ -218,7 +218,7 @@ export const commands = () => [
       });
       return surfaceId ? { surfaceId } : fail(ShowHistory, "no-project", {});
     },
-    { menu: { menu: "view", group: "development", icon: "git-branch" } },
+    { menu: { menu: "view", icon: "git-branch" } },
   ),
   command(Init, async (scope, { project, branch }) => {
     const at = projectOf(scope, await projectNamed(scope, project));
@@ -443,6 +443,7 @@ export const commands = () => [
       withRepo(scope, project, "write", (repo) =>
         repo.run("deleteBranch", { name, force: forced }),
       );
+    if (ask && !(await confirmed(scope, "delete", [name]))) return { name, kept: true };
     try {
       return await deleting(!!force);
     } catch (e) {

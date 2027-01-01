@@ -109,6 +109,7 @@ export default defineFragment({
 
 - Its views open after those of the workspace's own application, and that application's defaults win over its own. What a person set wins over both.
 - The brand and the texts of the page stay those of the workspace's own application.
+- It may bring `places`, with a `title` and an `icon`: a perspective, which each person may choose in the page's switch ([One application](../guide/12-one-application.md#a-person-chooses-a-perspective)). `org.statewalker.household`, `.research` and `.development` are made so. Nobody's page changes by the install alone.
 - Removing it removes what came along with it and nothing else needs. A fragment the owner asked for stays. The question before the removal names what leaves.
 - All data stays, unless its owner says otherwise.
 

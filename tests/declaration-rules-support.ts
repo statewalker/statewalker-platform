@@ -9,12 +9,14 @@ import {
   type HelpTopic,
 } from "../fragments/system.workbench/src/api.js";
 import {
+  type AnyFragment,
   type Application,
   type ApplicationPlace,
   declaredContributions,
   type MenuItem,
   placeCommands,
   type SettingContribution,
+  VIEW_TAGS,
 } from "../packages/core.sdk/src/index.js";
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
@@ -35,12 +37,14 @@ const DRAWN = (() => {
 
 /** The commands that take something away, by their ids. */
 const REMOVES =
-  /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|revoke)(-|$)|-(remove|delete)$/;
-/** Those that neither offer Undo nor ask in their own handler, and why that is right. */
+  /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|unshare|leave|empty|terminate|revoke)(-|$)|-(remove|delete)$/;
+/** Those that do not ask in their own handler, and why that is right. */
 const OTHERWISE: Record<string, string> = {
   "system.files/delete": "asks, under `refusing`",
+  "system.files/delete-for-good": "asks, under `refusing`",
   "system.files/unmount": "asks, under `refusing`",
-  "org.statewalker.folder-sync/unpair": "both folders keep their files",
+  "system.files/empty-trash": "asks, under `refusing`",
+  "org.statewalker.fsm-process/terminate": "its view asks",
   "org.statewalker.git/remote-remove": "its view asks; the commits stay",
   "org.statewalker.reports/forget": "a failure's notice: nothing made is lost",
   "org.statewalker.scripts/delete-blob": "its view asks",
@@ -56,6 +60,8 @@ interface DeclaredCommand {
   title?: string;
   description?: string;
   expose?: readonly string[];
+  tags?: readonly string[];
+  output?: { properties?: Record<string, unknown> };
   run?: unknown;
 }
 
@@ -65,7 +71,8 @@ export interface Declarations {
   menus: Declared<MenuItem>[];
   settings: Declared<Pick<SettingContribution, "key" | "description">>[];
   topics: Declared<Pick<HelpTopic, "commands" | "views">>[];
-  /** The places of the applications, with the application's folder. */
+  /** The places of the applications, with the application's folder, and those of the fragments that
+   * are applications. */
   places: { app: string; place: ApplicationPlace }[];
 }
 
@@ -74,7 +81,9 @@ export async function readDeclarations(): Promise<Declarations> {
   for (const fragment of readdirSync(FRAGMENTS)) {
     const entry = join(FRAGMENTS, fragment, "src", "index.ts");
     if (LEFT_OUT.includes(fragment) || !existsSync(entry)) continue;
-    const module = (await import(/* @vite-ignore */ entry)) as { default: object };
+    const module = (await import(/* @vite-ignore */ entry)) as { default: Partial<AnyFragment> };
+    for (const place of module.default.application?.places ?? [])
+      d.places.push({ app: fragment, place });
     for (const c of declaredContributions(module.default) ?? []) {
       // biome-ignore lint/suspicious/noExplicitAny: contributions of every kind
       const value = c as any;
@@ -151,15 +160,13 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
       .map(([icon, commands]) => `${icon}: ${[...commands].sort().join(", ")}`);
   },
 
-  // What is taken away offers its Undo (`offerUndo`), or is asked about first where it can't come
-  // back (`ask`), in the command's own handler; or it is in `OTHERWISE`, with why.
-  "what a command removes can come back, or it asks first": (d) =>
+  // A question comes before anything is taken away (`confirmed`, `ask`), in the command's own handler,
+  // whether it can come back (`offerUndo`) or not; or it is in `OTHERWISE`, with why.
+  "a command asks before it removes something": (d) =>
     d.commands
       .filter(({ value: { id, run } }) => {
         const removes = REMOVES.test(id.slice(id.indexOf("/") + 1));
-        return (
-          removes && !/\b(offerUndo|ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE)
-        );
+        return removes && !/\b(ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE);
       })
       .map((c) => c.value.id),
 
@@ -180,6 +187,23 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
         .flatMap(placeCommands)
         .filter((id) => !ids.has(id))
         .map((id) => `${app}, ${place.id}: ${id}`),
+    );
+  },
+
+  "a command that opens a view says by a tag what the view is for": (d) => {
+    const opens = new Set(
+      d.menus.filter((m) => m.value.menu === "view").map((m) => m.value.command),
+    );
+    return (
+      d.commands
+        .filter(({ value }) => opens.has(value.id) && value.output?.properties?.surfaceId)
+        // one of the shared words, and its subject's: a dotted tag names what a token may do
+        .filter(
+          ({ value: { tags = [] } }) =>
+            VIEW_TAGS.filter((t) => tags.includes(t)).length !== 1 ||
+            tags.some((t) => t.includes(".")),
+        )
+        .map(({ value }) => value.id)
     );
   },
 

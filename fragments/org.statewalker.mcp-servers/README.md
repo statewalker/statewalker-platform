@@ -16,6 +16,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 | `list` | MCP servers | read |  |  |
 | `refresh` | Refresh MCP server | write |  | `address`, `no-answer`, `vault`, `not-found`, `owner-only` |
 | `remove` | Remove MCP server | write |  | `not-found`, `owner-only` |
+| `restore` | Bring MCP Server Back | write |  | `not-found`, `owner-only`, `too-many` |
 | `show` | MCP servers | read |  |  |
 
 **View types**
@@ -35,7 +36,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `look`, `add`, `refresh`, `remove`, `call`.
+- Server part (its fragment instance): `list`, `look`, `add`, `refresh`, `remove`, `restore`, `alarm`, `call`.
 
 **Requires**
 

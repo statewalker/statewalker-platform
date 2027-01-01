@@ -36,6 +36,9 @@ export type PlaceView =
       title: string | Record<string, string>;
       icon: string;
       tabs: readonly string[];
+      /** Tags: after its `tabs` come the views of the View menu whose command has one of them, or
+       * one under it. */
+      takes?: readonly string[];
       place?: ViewPlace | readonly ViewPlace[];
     };
 
@@ -55,6 +58,128 @@ export interface ApplicationPlace {
   /** Its views, in the order of the bar. The first opens when somebody enters the place and nothing of
    * it is open. Several places may name one. */
   views: readonly PlaceView[];
+  /** Tags: after its `views` come those of the View menu whose command has one of them, or one under
+   * it, and that no place has already: what a fragment installed later brings finds its place by
+   * itself. The groups of tabs at the end of `views` stay at the end. */
+  takes?: readonly string[];
+}
+
+/** The tags that say what a view is for, in a few words everyone shares: the command that shows a
+ * view has one of them, beside those of its own subject. The groups of the View menu and the places
+ * of the applications take views by them. */
+export const VIEW_TAGS = [
+  "files",
+  "notes",
+  "assistant",
+  "development",
+  "sharing",
+  "activity",
+] as const;
+export type ViewTag = (typeof VIEW_TAGS)[number];
+
+/** Views that belong together in every application, as tabs of one. */
+export const VIEW_GROUPS = {
+  /** What is known of the open file. */
+  aboutFile: {
+    title: {
+      en: "About This File",
+      fr: "À propos du fichier",
+      de: "Zu dieser Datei",
+      ru: "Об этом файле",
+      ar: "حول هذا الملف",
+    },
+    icon: "info",
+    tabs: [],
+    takes: ["about"],
+    place: { zone: "aside", width: 340 },
+  },
+  scripts: {
+    title: { en: "Scripts", fr: "Scripts", de: "Skripte", ru: "Скрипты", ar: "السكربتات" },
+    icon: "square-terminal",
+    tabs: [],
+    takes: ["scripts"],
+  },
+  processes: {
+    title: { en: "Processes", fr: "Processus", de: "Prozesse", ru: "Процессы", ar: "العمليات" },
+    icon: "workflow",
+    tabs: [],
+    takes: ["processes"],
+  },
+  sharing: {
+    title: { en: "Sharing", fr: "Partage", de: "Freigaben", ru: "Обмен", ar: "المشاركات" },
+    icon: "share-2",
+    tabs: [],
+    takes: ["peershare", "sync"],
+    place: { zone: "main" },
+  },
+} as const satisfies Record<string, PlaceView>;
+
+/** A place for each of these tags, with the name and the icon it has in every application: one that
+ * has more to say adds its views, `{ ...STANDARD_PLACES.files, views: [...] }`. */
+export const STANDARD_PLACES: Readonly<Record<ViewTag, ApplicationPlace>> = {
+  files: {
+    id: "files",
+    title: { en: "Files", fr: "Fichiers", de: "Dateien", ru: "Файлы", ar: "الملفات" },
+    icon: "folder",
+    views: [VIEW_GROUPS.aboutFile],
+    takes: ["files"],
+  },
+  notes: {
+    id: "notes",
+    title: { en: "Notes", fr: "Notes", de: "Notizen", ru: "Заметки", ar: "الملاحظات" },
+    icon: "notebook-text",
+    views: [],
+    takes: ["notes"],
+  },
+  assistant: {
+    id: "ask",
+    title: { en: "Ask", fr: "Demander", de: "Fragen", ru: "Спросить", ar: "اسأل" },
+    icon: "message-circle",
+    views: [],
+    takes: ["assistant"],
+  },
+  development: {
+    id: "build",
+    title: { en: "Build", fr: "Créer", de: "Bauen", ru: "Сборка", ar: "البناء" },
+    icon: "hammer",
+    views: [VIEW_GROUPS.scripts],
+    takes: ["development"],
+  },
+  sharing: {
+    id: "share",
+    title: { en: "Share", fr: "Partager", de: "Teilen", ru: "Общее", ar: "المشاركة" },
+    icon: "users",
+    views: [VIEW_GROUPS.sharing],
+    takes: ["sharing"],
+  },
+  activity: {
+    id: "activity",
+    title: { en: "Activity", fr: "Activité", de: "Aktivität", ru: "Работа", ar: "النشاط" },
+    icon: "activity",
+    views: [VIEW_GROUPS.processes],
+    takes: ["activity"],
+  },
+};
+
+/** The views for one use case: the places an application groups them into. The workspace's own
+ * application has one, and each application installed into it that names places brings its own; a
+ * page with several lets each person choose. It hides what it has no place for and removes nothing:
+ * the files, the project, the settings and the rights are the same in all. */
+export interface Perspective {
+  /** Its application's id; `everything` for the one with every view. */
+  id: string;
+  /** One text, or one per language. */
+  title: string | Record<string, string>;
+  /** One the page draws by name. */
+  icon: string;
+  places: readonly ApplicationPlace[];
+}
+
+/** Throws when two of an application's places have one id. */
+export function checkPlaces(application: string, places: readonly ApplicationPlace[] = []): void {
+  const ids = places.map((p) => p.id);
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (twice) throw new Error(`Application "${application}": two places are called "${twice}"`);
 }
 
 /**
@@ -179,6 +304,8 @@ export interface Application {
   /** Its places, the first in front at the start. A view that none names opens in the one in front,
    * and every view is found under All Views. Without places, all views stand together. */
   places?: readonly ApplicationPlace[];
+  /** The icon its places are told by where there are others to choose (`Perspective`). */
+  icon?: string;
   /** What every host serving its page must give it (statewalker/statewalker-root#859). */
   hosting?: Hosting;
 }
@@ -274,9 +401,7 @@ export const newCatalog = (
   const newest = new Map<string, Application>();
   for (const a of applications) {
     applicationBundles(a); // its messages reword only what they may
-    const places = (a.places ?? []).map((p) => p.id);
-    const twice = places.find((id, i) => places.indexOf(id) !== i);
-    if (twice) throw new Error(`Application "${a.id}": two places are called "${twice}"`);
+    checkPlaces(a.id, a.places);
     const current = newest.get(a.id);
     if (!current || compareVersions(a.version, current.version) > 0) newest.set(a.id, a);
   }

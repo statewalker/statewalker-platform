@@ -96,5 +96,11 @@
   "view.ready.amount": "Une somme d’argent",
   "view.ready.email": "Une adresse e-mail",
   "view.things": "Discussions, tâches et autres",
-  "view.inFiles": "Dans les fichiers"
+  "view.inFiles": "Dans les fichiers",
+  "index.removed": "Index retiré : {project}",
+  "index.remove.title": "Retirer l’index de {project} ?",
+  "index.remove.message": "Les recherches n’y trouvent plus rien. Les fichiers restent.",
+  "index.remove.kinds": "Une partie seulement disparaît. Les fichiers restent.",
+  "index.remove.yes": "Retirer l’index",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }

@@ -345,7 +345,8 @@ export const views = () => [
       },
       async "delete-snapshot"({ object, input, ctx }) {
         try {
-          await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          const done = await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          if ("cancelled" in done) return;
           object.data.kept = false;
           if ((object.data.snapshot as Snapshot | null)?.id === input.id)
             object.data.snapshot = null;

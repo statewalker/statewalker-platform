@@ -211,5 +211,20 @@
   "template.answers.title": "Réponses tirées de documents",
   "template.answers.description": "une page qui répond aux questions d’après un dossier, avec ses sources",
   "template.digest.title": "Résumé de la nuit",
-  "template.digest.description": "ce qui est nouveau dans un dossier, résumé chaque nuit sur une page"
+  "template.digest.description": "ce qui est nouveau dans un dossier, résumé chaque nuit sur une page",
+  "schedule.removed": "Planification retirée : {file}",
+  "source.forget.title": "Retirer la source de données {name} ?",
+  "source.forget.key": "Sa clé quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
+  "source.forget.name": "Le projet ne la nomme plus. Cette action est irréversible.",
+  "source.forget.yes": "Retirer la source",
+  "source.removed": "Source de données retirée : {name}",
+  "variable.forget.title": "Retirer le secret {name} ?",
+  "variable.forget.message": "Sa valeur quitte le coffre et ne sera plus montrée à personne. Cette action est irréversible.",
+  "variable.forget.yes": "Retirer le secret",
+  "variable.removed": "Variable retirée : {name}",
+  "schedule.remove.title": "Retirer la planification de {file} ?",
+  "schedule.remove.message": "Le script reste, et ne s’exécute plus qu’à la main.",
+  "schedule.remove.yes": "Retirer la planification",
+  "variable.remove.title": "Retirer la variable {name} ?",
+  "variable.remove.yes": "Retirer la variable"
 }

@@ -80,6 +80,9 @@ const state = {
   /** Another one with each change of them, as the host may keep a Worker by its name: that of an
    * instance erased since, too. */
   revision: s.string({ default: "" }),
+  /** The lines of the log up to this one were cleared, and when: they are kept for a day. */
+  cleared: s.integer({ default: 0 }),
+  clearedAt: s.number({ default: 0 }),
   /** No alarm comes: the project was gone when one was due. */
   paused: s.boolean({ default: false }),
   // the main instance's: where the projects' instances are
@@ -95,6 +98,8 @@ const TRIES = 6;
 const RETRY = 2000;
 /** The alarms wait so long for the vault, then ask again (ms). */
 const LOCKED = 5 * 60_000;
+/** How long a cleared log can come back (ms). */
+const DAY = 24 * 60 * 60_000;
 /** How often the open views hear of the log, at most (ms). */
 const ANNOUNCE = 300;
 
@@ -150,6 +155,12 @@ function announce(ctx: Ctx): void {
 
 type Entry = Pick<LogLine, "at" | "level" | "text"> & Partial<LogLine>;
 
+/** What was cleared goes for good. */
+function dropCleared(ctx: Ctx): void {
+  sql(ctx, "delete from log where n <= ?", ctx.state.get("cleared"));
+  ctx.state.put("cleared", 0);
+}
+
 function note(ctx: Ctx, version: string, entries: Entry[]): void {
   if (!entries.length) return;
   for (const { at, level, text, object, path, line, stack } of entries)
@@ -160,6 +171,7 @@ function note(ctx: Ctx, version: string, entries: Entry[]): void {
       ...[object ?? null, path ?? null, line ?? null, stack ?? null],
     );
   sql(ctx, "delete from log where n <= (select max(n) from log) - ?", KEPT_LINES);
+  if (ctx.state.get("cleared") && ctx.state.get("clearedAt") < Date.now() - DAY) dropCleared(ctx);
   announce(ctx);
 }
 
@@ -616,17 +628,30 @@ const methods = {
       ...(row.alarm != null && { alarm: Number(row.alarm) }),
     })),
   log: (ctx, after: number, limit: number): LogLine[] =>
-    sql(ctx, "select * from log where n > ? order by n desc limit ?", after, limit)
+    sql(
+      ctx,
+      "select * from log where n > ? order by n desc limit ?",
+      Math.max(after, ctx.state.get("cleared")),
+      limit,
+    )
       .map(lineOf)
       .reverse(),
   failing: (ctx, version: string): LogLine[] =>
     sql(
       ctx,
-      "select *, max(n) as n from log where level = 'error' and version = ? and path is not null group by path, line, text order by n desc limit 20",
+      "select *, max(n) as n from log where n > ? and level = 'error' and version = ? and path is not null group by path, line, text order by n desc limit 20",
+      ctx.state.get("cleared"),
       version,
     ).map(lineOf),
   clear: (ctx): void => {
-    sql(ctx, "delete from log");
+    dropCleared(ctx);
+    const [last] = sql(ctx, "select max(n) as n from log");
+    ctx.state.put("cleared", Number(last?.n ?? 0));
+    ctx.state.put("clearedAt", Date.now());
+    announce(ctx);
+  },
+  unclear: (ctx): void => {
+    ctx.state.put("cleared", 0);
     announce(ctx);
   },
   erase: async (ctx): Promise<number> => {

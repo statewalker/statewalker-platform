@@ -73,5 +73,9 @@
   "view.version.newer": "{folder} : {date}, {size}, le plus récent",
   "action.compare": "Comparer les deux versions",
   "notice.same": "{a} et {b} sont maintenant identiques et le restent. Fichiers : {count}",
-  "notice.stopped": "{a} et {b} ne sont plus synchronisés. Chacun garde ses fichiers."
+  "notice.stopped": "{a} et {b} ne sont plus synchronisés. Chacun garde ses fichiers.",
+  "stop.title": "Arrêter de synchroniser {a} et {b} ?",
+  "stop.message": "Les deux gardent leurs fichiers. Un changement dans l’un n’arrive plus dans l’autre.",
+  "stop.yes": "Arrêter la synchronisation",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }

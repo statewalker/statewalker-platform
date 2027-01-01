@@ -81,7 +81,6 @@ test("the search view's opener keeps its menu item (View, with the files, the se
       kind: "menu",
       command: api.ShowSearch.id,
       menu: "view",
-      group: "files",
       order: 3,
       icon: "search",
       title: "Search",

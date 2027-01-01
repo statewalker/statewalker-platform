@@ -39,6 +39,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `rename` | Rename… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-a-name`, `exists`, `cannot-move`, `rename-root` |
 | `move` | Move | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `exists`, `not-moved` |
 | `delete` | Delete | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
+| `delete-for-good` | Delete for Good… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
 | `duplicate` | Duplicate | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-selection`, `not-duplicated` |
 | `copy` | Copy | read |  | `no-selection` |
 | `cut` | Cut | write |  | `no-selection` |
@@ -52,6 +53,10 @@ The files of every application: reading and writing the storage behind each Moun
 | `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount… | write |  | `unavailable`, `bad-uri`, `no-mount` |
+| `list-trash` | List the Trash | read |  |  |
+| `restore-from-trash` | Restore from the Trash | write |  | `bad-uri`, `storage-unavailable`, `not-in-trash`, `not-yours`, `taken`, `covered`, `not-restored` |
+| `empty-trash` | Empty Trash… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-in-trash`, `not-yours` |
+| `show-trash` | Trash | read |  |  |
 | `storage-types` | Storage Types | read | agent, mcp |  |
 | `mount-storage` | Mount Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `mounted` |
 | `configure-mount` | Configure Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `no-mount`, `secret-again` |
@@ -62,11 +67,12 @@ The files of every application: reading and writing the storage behind each Moun
 
 **View types**
 
-`system.files/rendition-viewer`, `system.files/file-link`, `system.files/no-viewer`, `system.files/text-editor`
+`system.files/rendition-viewer`, `system.files/file-link`, `system.files/no-viewer`, `system.files/text-editor`, `system.files/trash`
 
 **Menu items and keys**
 
 - `system.explorer/context`: Open as Project… (`open-as-project`)
+- View: Trash (`show-trash`)
 
 **Adapters and resource views**
 
@@ -104,9 +110,13 @@ The files of every application: reading and writing the storage behind each Moun
 | `system.files/scan-interval` | `2000` | no |
 | `system.files/project-depth` | `4` | no |
 
+**Default path rules**
+
+- `resource://**/.statewalker-trash`: hidden
+
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `wakeForTrash`, `alarm`, `export`, `import`.
 - Client half (`client.ts`): the components `CodeEditor`, `FileDownload`.
 
 **Requires**
@@ -237,5 +247,5 @@ The operations in a whole application run in `apps/files/tests` (`editors.test.t
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.build-tests`](../org.statewalker.build-tests), [`org.statewalker.charts`](../org.statewalker.charts), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.developer`](../org.statewalker.developer), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.office`](../org.statewalker.office), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`org.statewalker.wiki`](../org.statewalker.wiki), [`org.statewalker.workers`](../org.statewalker.workers), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.fragments`](../system.fragments), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/research`](../../apps/research), [`apps/sandbox`](../../apps/sandbox).
+- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.build-tests`](../org.statewalker.build-tests), [`org.statewalker.charts`](../org.statewalker.charts), [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.developer`](../org.statewalker.developer), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.office`](../org.statewalker.office), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.reports`](../org.statewalker.reports), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.summaries`](../org.statewalker.summaries), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.web-pages`](../org.statewalker.web-pages), [`org.statewalker.wiki`](../org.statewalker.wiki), [`org.statewalker.workers`](../org.statewalker.workers), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.fragments`](../system.fragments), [`system.jobs`](../system.jobs), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/research`](../../apps/research), [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->

@@ -167,7 +167,7 @@ test("answers and reports are saved, frozen, listed, read and deleted; they surv
   // frozen: a later change of the wiki leaves it as it was
   await run(WriteFile, { uri: "resource://notes/guide/sky.txt", text: "Changed." });
   expect((await run(GetSnapshot, { id: saved.id })).answers[0].text).toContain("Rayleigh");
-  await run(DeleteSnapshot, { id: saved.id });
+  await run(DeleteSnapshot, { id: saved.id, confirm: false });
   expect((await run(ListSnapshots)).snapshots).toHaveLength(1);
   await expect(run(GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
   await expect(run(RunReport, { title: "Empty", questions: [] })).rejects.toThrow(/question/i);
