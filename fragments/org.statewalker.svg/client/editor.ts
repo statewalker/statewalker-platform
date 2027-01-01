@@ -149,6 +149,8 @@ export class DrawingEditor {
   /** The text from elsewhere: a file as it opens, another's change of it. */
   setText(text: string): void {
     if (text === this.#text && this.#parts.length) return;
+    // the shape in the hand may be gone, or elsewhere in the text
+    this.#letGo();
     // what others changed since isn't ours to take back
     this.#undo = [];
     this.#redo = [];
@@ -164,17 +166,23 @@ export class DrawingEditor {
 
   // ── what is shown ───────────────────────────────────────────────────────────────────────
 
-  #show(text: string): void {
+  /** Shows `text`; false when it is no drawing. `pick` finds what is selected in it. */
+  #show(text: string, pick?: (parts: readonly Part[]) => Part | undefined): boolean {
     this.#text = text;
     // a file made a moment ago has nothing in it
     const shown = text.trim() ? text : EMPTY;
     this.#parts = readParts(shown) ?? [];
     const can = this.#canvas.show(shown);
     if (!can) this.#parts = [];
+    else if (pick) {
+      const found = pick(this.#parts);
+      this.#selected = found && keyOf(found);
+    }
     this.#note.textContent = can ? "" : this.options.t("unreadable");
     this.#note.hidden = can;
     this.#canvas.element.hidden = !can;
     this.#rescale();
+    return can;
   }
 
   #rescale(): void {
@@ -186,13 +194,36 @@ export class DrawingEditor {
     return this.#parts[0];
   }
   get #part(): Part | undefined {
-    const key = this.#selected;
-    return key === undefined ? undefined : this.#parts.find((p) => keyOf(p) === key);
+    return this.#selected === undefined ? undefined : this.#find(this.#selected);
   }
   /** What is selected, when it may be changed. */
   get #own(): Part | undefined {
     const part = this.#part;
     return part && !this.options.reading && !isLocked(part) ? part : undefined;
+  }
+
+  /** The part known by `key`, in the text as it is now. */
+  #find(key: string): Part | undefined {
+    return this.#parts.find((p) => keyOf(p) === key);
+  }
+  /** Ends what the pointer is doing: nothing of it is kept. */
+  #letGo(): void {
+    const drag = this.#drag;
+    this.#drag = undefined;
+    drag?.cancel();
+  }
+  /** Before another change: what the pointer does ends, the words typed are taken. Parts found
+   * before may be elsewhere in the text after it. */
+  #settle(): void {
+    this.#letGo();
+    this.#finishWriting(true);
+  }
+  /** What `part` is once all else is settled, when it may be changed. */
+  #settled(part: Part): Part | undefined {
+    const key = keyOf(part);
+    this.#settle();
+    const now = this.#find(key);
+    return now && !this.options.reading && !isLocked(now) ? now : undefined;
   }
 
   #select(part: Part | undefined): void {
@@ -253,21 +284,25 @@ export class DrawingEditor {
   #edit(text: string, pick?: (parts: readonly Part[]) => Part | undefined, kind = ""): void {
     if (text === this.#text || this.options.reading) return;
     const now = Date.now();
+    const was = { undo: this.#undo, redo: this.#redo, last: this.#last };
     if (!kind || kind !== this.#last.kind || now - this.#last.at > TOGETHER)
       this.#undo = [...this.#undo.slice(1 - KEPT), { text: this.#text, selected: this.#selected }];
     this.#last = { kind, at: now };
     this.#redo = [];
-    this.#write(text, pick);
+    if (this.#write(text, pick)) return;
+    ({ undo: this.#undo, redo: this.#redo, last: this.#last } = was);
+    this.#tell();
   }
 
-  #write(text: string, pick?: (parts: readonly Part[]) => Part | undefined): void {
-    const part = pick && readParts(text);
-    if (part) {
-      const found = pick?.(part);
-      this.#selected = found && keyOf(found);
+  /** False when `text` would be no drawing any more: the file stays as it is. */
+  #write(text: string, pick?: (parts: readonly Part[]) => Part | undefined): boolean {
+    const before = this.#text;
+    if (!this.#show(text, pick)) {
+      this.#show(before);
+      return false;
     }
-    this.#show(text);
     this.options.onChange(text);
+    return true;
   }
 
   #changed({ text, at }: Changed): void {
@@ -279,7 +314,9 @@ export class DrawingEditor {
     this.#edit(withAttributes(this.#text, part, changes), (parts) => parts[part.n], kind);
   }
 
-  #back(from: Before[], to: Before[]): void {
+  #back(way: "undo" | "redo"): void {
+    this.#settle();
+    const [from, to] = way === "undo" ? [this.#undo, this.#redo] : [this.#redo, this.#undo];
     const was = from.pop();
     if (!was) return;
     to.push({ text: this.#text, selected: this.#selected });
@@ -290,10 +327,20 @@ export class DrawingEditor {
 
   /** Paints what is selected, and what is drawn from now on. */
   #paintAs(name: "fill" | "stroke" | "stroke-width", value: string): void {
-    const part = this.#own;
+    const own = this.#own;
+    const part = own && this.#settled(own);
     this.#paint = { ...this.#paint, [name === "stroke-width" ? "width" : name]: value };
-    if (part) this.#change(part, painted(part, name, value), name);
+    if (part) this.#change(part, this.#painted(part, name, value), name);
     else this.#tell();
+  }
+
+  #painted(part: Part, name: string, value: string): Changes {
+    return painted(part, name, value, this.#canvas.overrules(part, name, value));
+  }
+
+  /** How `part` is painted, as it is seen. */
+  #seen(part: Part, name: string): string | undefined {
+    return this.#canvas.painted(part, name) ?? seenPaint(part, name);
   }
 
   /** Takes `part` over or under the one beside it. */
@@ -329,7 +376,7 @@ export class DrawingEditor {
   // ── the hand ────────────────────────────────────────────────────────────────────────────
 
   #take(hand: Hand): void {
-    this.#finishWriting(true);
+    this.#settle();
     this.#hand = hand;
     this.#canvas.over.style.cursor =
       hand === "select" ? "" : hand === "text" ? "text" : "crosshair";
@@ -351,6 +398,7 @@ export class DrawingEditor {
     over.setPointerCapture?.(e.pointerId);
     let far = false;
     const move = (m: PointerEvent) => {
+      if (this.#drag !== drag) return;
       const at = this.#canvas.at(m);
       far ||= Math.hypot(at.x - from.x, at.y - from.y) > DRAG;
       if (!far) return;
@@ -542,18 +590,19 @@ export class DrawingEditor {
   // ── words ───────────────────────────────────────────────────────────────────────────────
 
   #typeAt(at: Point): void {
-    const room = this.#room();
-    const place = room && this.#canvas.into(room, at);
-    if (!room || !place) return;
     this.#writeWords(at, "", (words) => {
       if (!words) return this.#take("select");
+      // found now: the text may have changed since the field opened
+      const room = this.#room();
+      const place = room && this.#canvas.into(room, at);
+      if (!room || !place) return this.#take("select");
       const size = this.#suits(20);
       const p = this.#prefix;
       const fill = this.#paint.fill === "none" ? "#333333" : this.#paint.fill;
       const [x, y] = [place.x, place.y].map((n) => String(Number(n.toFixed(3))));
       this.#add(
         room,
-        `<${p}text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" fill="${fill}">${encode(words)}</${p}text>`,
+        `<${p}text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" fill="${encode(fill)}">${encode(words)}</${p}text>`,
       );
     });
   }
@@ -562,9 +611,20 @@ export class DrawingEditor {
     const box = this.#canvas.boxOf(part);
     const corner = box && part.parent && this.#canvas.corners(part.parent, box)?.[3];
     if (!corner) return;
-    this.#writeWords(corner, plainWords(this.#text, part) ?? "", (words) => {
-      if (words) this.#edit(withWords(this.#text, part, words), (parts) => parts[part.n]);
+    const key = keyOf(part);
+    const was = plainWords(this.#text, part) ?? "";
+    this.#writeWords(corner, was, (words) => {
+      // found now: the text may have changed since the field opened
+      const now = this.#find(key);
+      const said = now && plainWords(this.#text, now);
+      // without an `id` another text may have come in its place
+      if (!words || said === undefined || (said !== was && !attribute(now as Part, "id"))) return;
+      if (!isLocked(now as Part)) this.#retyped(now as Part, words);
     });
+  }
+
+  #retyped(part: Part, words: string): void {
+    this.#edit(withWords(this.#text, part, words), (parts) => parts[part.n]);
   }
 
   #written: ((words: string) => void) | undefined;
@@ -607,6 +667,8 @@ export class DrawingEditor {
   // ── the keys and the wheel ──────────────────────────────────────────────────────────────
 
   #key(e: KeyboardEvent): void {
+    // a change by key ends what the pointer does
+    if (this.#drag && /^(Arrow.*|Backspace|Enter)$/.test(e.key)) this.#letGo();
     const part = this.#own;
     const by = e.shiftKey ? 10 : 1;
     const step = {
@@ -618,8 +680,7 @@ export class DrawingEditor {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") {
       if (this.#drag) {
-        this.#drag.cancel();
-        this.#drag = undefined;
+        this.#letGo();
         this.#tell();
       } else if (this.#hand !== "select") this.#take("select");
       else if (this.#part) this.#select(undefined);
@@ -646,6 +707,7 @@ export class DrawingEditor {
   }
 
   #zoomTo(zoom: number | "fit"): void {
+    this.#letGo();
     this.#zoom = zoom;
     this.options.context.state?.changed();
     this.#rescale();
@@ -707,7 +769,10 @@ export class DrawingEditor {
       menu: "edit",
       atSelection: true,
       enabled: !!part,
-      run: () => part && run(part),
+      run: () => {
+        const now = part && this.#settled(part);
+        if (now) run(now);
+      },
       ...more,
     });
     return [
@@ -718,7 +783,10 @@ export class DrawingEditor {
         group: "save",
         menu: "file",
         key: "Ctrl+S",
-        run: onSave,
+        run: () => {
+          this.#settle();
+          onSave();
+        },
       },
       {
         id: "undo",
@@ -728,7 +796,7 @@ export class DrawingEditor {
         menu: "edit",
         key: "Ctrl+Z",
         enabled: this.#undo.length > 0,
-        run: () => this.#back(this.#undo, this.#redo),
+        run: () => this.#back("undo"),
       },
       {
         id: "redo",
@@ -738,7 +806,7 @@ export class DrawingEditor {
         menu: "edit",
         key: "Ctrl+Shift+Z",
         enabled: this.#redo.length > 0,
-        run: () => this.#back(this.#redo, this.#undo),
+        run: () => this.#back("redo"),
       },
       ...HAND.map(
         ({ id, icon, key }): EditorTool => ({
@@ -770,7 +838,7 @@ export class DrawingEditor {
   /** The color of what is selected, or else of what is drawn next. */
   #color(name: "fill" | "stroke"): EditorTool {
     const part = this.#own;
-    const seen = part && seenPaint(part, name);
+    const seen = part && this.#seen(part, name);
     return {
       id: name,
       label: this.options.t(name),
@@ -789,7 +857,6 @@ export class DrawingEditor {
     const root = this.#root;
     if (!root) return undefined;
     const { t, reading } = this.options;
-    const byKey = new Map<string, Part>();
     const kinds: Record<string, string> = {
       g: t("group"),
       rect: t("rectangle"),
@@ -804,7 +871,6 @@ export class DrawingEditor {
       drawnIn(of)
         .map((part): OutlineEntry => {
           const id = keyOf(part);
-          byKey.set(id, part);
           const children = entries(part);
           return {
             id,
@@ -816,7 +882,8 @@ export class DrawingEditor {
         })
         .reverse();
     const on = (run: (part: Part, on: boolean) => Changes) => (id: string, value: boolean) => {
-      const part = byKey.get(id);
+      this.#settle();
+      const part = this.#find(id);
       if (!part) return;
       const selected = this.#selected;
       const changes = run(part, value);
@@ -829,7 +896,8 @@ export class DrawingEditor {
       layers: true,
       ...(this.#selected === undefined ? {} : { active: this.#selected }),
       go: (id: string) => {
-        const part = byKey.get(id);
+        this.#settle();
+        const part = this.#find(id);
         if (!part) return;
         this.#select(part);
         this.#canvas.nodeOf(part)?.scrollIntoView?.({ block: "nearest" });
@@ -841,8 +909,9 @@ export class DrawingEditor {
             hide: on(hide),
             lock: on(lock),
             move: (id: string, to: "up" | "down") => {
-              const part = byKey.get(id);
-              if (part && !isLocked(part)) this.#shift(part, to);
+              const shown = this.#find(id);
+              const part = shown && this.#settled(shown);
+              if (part) this.#shift(part, to);
             },
           }),
     };
@@ -864,7 +933,7 @@ export class DrawingEditor {
     };
     const width = text(
       "stroke-width",
-      (part ? seenPaint(part, "stroke-width") : this.#paint.width) ?? "1",
+      (part ? this.#seen(part, "stroke-width") : this.#paint.width) ?? "1",
       (value) => {
         const n = amount(value);
         if (n !== undefined && n >= 0) this.#paintAs("stroke-width", String(n));
@@ -875,6 +944,11 @@ export class DrawingEditor {
     const painting = part.name === "line" ? colors.slice(1) : colors;
     const words = plainWords(this.#text, part);
     const box = this.#canvas.boxOf(part);
+    /** Changes what is selected, as it is by then. */
+    const on = (run: (part: Part) => void) => {
+      const now = this.#settled(part);
+      if (now) run(now);
+    };
     const place = (id: keyof Box): EditorTool[] =>
       box
         ? [
@@ -885,17 +959,19 @@ export class DrawingEditor {
                 const n = amount(value);
                 const size = id === "width" || id === "height";
                 if (n === undefined || (size && n <= 0)) return;
-                const to = { ...box, [id]: n };
-                this.#change(
-                  part,
-                  size ? sized(part, box, to) : moved(part, to.x - box.x, to.y - box.y),
-                );
+                on((now) => {
+                  const from = this.#canvas.boxOf(now);
+                  if (!from) return;
+                  const to = { ...from, [id]: n };
+                  const by = size ? sized(now, from, to) : moved(now, to.x - from.x, to.y - from.y);
+                  this.#change(now, by);
+                });
               },
               "place",
             ),
           ]
         : [];
-    const opacity = Number(paintOf(part, "opacity") ?? 1);
+    const opacity = Number(this.#canvas.painted(part, "opacity") ?? paintOf(part, "opacity") ?? 1);
     return {
       of: nameOf(this.#text, part) ?? t("shape"),
       fields: [
@@ -903,12 +979,12 @@ export class DrawingEditor {
           ? []
           : [
               text("words", words, (value) => {
-                if (value.trim())
-                  this.#edit(withWords(this.#text, part, value.trim()), (p) => p[part.n]);
+                if (value.trim()) on((now) => this.#retyped(now, value.trim()));
               }),
-              text("font-size", seenPaint(part, "font-size") ?? "16", (value) => {
+              text("font-size", this.#seen(part, "font-size") ?? "16", (value) => {
                 const n = amount(value);
-                if (n && n > 0) this.#change(part, painted(part, "font-size", String(n)));
+                if (n && n > 0)
+                  on((now) => this.#change(now, this.#painted(now, "font-size", String(n))));
               }),
             ]),
         ...(isGroup(part) || part.name === "image" ? [] : painting),
@@ -916,7 +992,13 @@ export class DrawingEditor {
           const n = amount(value);
           if (n === undefined) return;
           const to = Math.min(Math.max(n, 0), 100) / 100;
-          this.#change(part, painted(part, "opacity", to === 1 ? undefined : String(to)));
+          on((now) => {
+            const all = to === 1 && !this.#canvas.overrules(now, "opacity", "1");
+            this.#change(
+              now,
+              all ? painted(now, "opacity", undefined) : this.#painted(now, "opacity", String(to)),
+            );
+          });
         }),
         ...place("x"),
         ...place("y"),

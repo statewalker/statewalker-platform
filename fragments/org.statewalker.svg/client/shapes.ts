@@ -11,7 +11,7 @@ import {
   writeTransform,
   written,
 } from "./matrix.js";
-import { attribute, type Changes, decode, type Part } from "./source.js";
+import { attribute, type Changes, decode, encode, type Part } from "./source.js";
 
 const GROUPS = new Set(["g", "a", "svg", "switch"]);
 const SHAPES = new Set([
@@ -59,12 +59,26 @@ export function seenPaint(part: Part, name: string): string | undefined {
   return undefined;
 }
 
-/** Paints `part`, where it says it already; undefined takes it back. */
-export function painted(part: Part, name: string, value: string | undefined): Changes {
+/** A value as a `style` takes it: a size without a unit is none there. */
+export const inStyle = (name: string, value: string): string =>
+  name === "font-size" && Number.isFinite(Number(value)) ? `${value}px` : value;
+
+/** Paints `part`, where it says it already; undefined takes it back. Its `style` says it when a rule
+ * of the file's own sheet would win over an attribute (`overruled`). */
+export function painted(
+  part: Part,
+  name: string,
+  value: string | undefined,
+  overruled = false,
+): Changes {
   const style = styleOf(part);
-  if (!style.some(([n]) => n === name)) return { [name]: value };
+  const said = value === undefined ? undefined : `${name}:${inStyle(name, value)}`;
+  if (!style.some(([n]) => n === name)) {
+    if (!overruled || said === undefined) return { [name]: value };
+    return { style: [...style.map(([n, v]) => `${n}:${v}`), said].join(";") };
+  }
   const rest = style.flatMap(([n, v]) =>
-    n !== name ? [`${n}:${v}`] : value === undefined ? [] : [`${n}:${value}`],
+    n !== name ? [`${n}:${v}`] : said === undefined ? [] : [said],
   );
   return { style: rest.length ? rest.join(";") : undefined };
 }
@@ -308,9 +322,15 @@ export function shapeBetween(
   kind: NewShape,
   from: Point,
   to: Point,
-  paint: Paint,
+  given: Paint,
   prefix = "",
 ): string {
+  // a color is whatever somebody typed
+  const paint = {
+    fill: encode(given.fill),
+    stroke: encode(given.stroke),
+    width: encode(given.width),
+  };
   const { x, y, width, height } = around([from, to]);
   const at = (values: Record<string, number>) =>
     Object.entries(values)
