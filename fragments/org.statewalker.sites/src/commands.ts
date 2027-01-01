@@ -21,8 +21,10 @@ import {
   AddFacts,
   AddPage,
   BuildSite,
+  CheckSite,
   CONTENTS_TYPE,
   contentsView,
+  DecideProposals,
   EditContents,
   type EditInput,
   ListSites,
@@ -52,6 +54,8 @@ import {
   textAt,
 } from "./corpus.js";
 import { type Edit, edit, itemsOf, rowsOf } from "./edit.js";
+import { wordsOf } from "./health-report.js";
+import { type Doer, pagesNamed } from "./log.js";
 import { asNotebooks, buildsNotebooks, isNotebooks } from "./notebooks.js";
 import { overview } from "./overview.js";
 import { numbersNamed, renderGiven } from "./page.js";
@@ -64,6 +68,12 @@ import type { Say } from "./texts.js";
 /** Who the caller is; "" for the runtime's own work. */
 export const whose = (scope: CommandScope) =>
   scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
+
+/** Who the caller is in a site's log. */
+const doerOf = ({ runtime, caller }: Pick<CommandScope, "runtime" | "caller">): Doer => {
+  const { user, agent } = caller ? runtime.principal({ caller }) : { user: "", agent: undefined };
+  return { user, ...(agent && { agent }) };
+};
 
 /** What the caller may do at `uri` (named as its files are). */
 const rights = ({ workspace, caller }: Pick<CommandScope, "workspace" | "caller">, uri: string) =>
@@ -134,7 +144,11 @@ async function write(
 }
 
 /** The site the caller may change, with a model that answers. */
-async function ready(ctx: Ctx, token: typeof MeasureSite | typeof AddFacts, uri: string) {
+async function ready(
+  ctx: Ctx,
+  token: typeof MeasureSite | typeof AddFacts | typeof CheckSite,
+  uri: string,
+) {
   const site = await siteFor(ctx, uri);
   if (!site) return fail(token, "no-site", { uri });
   if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
@@ -341,6 +355,7 @@ async function newSite(
   if (ctx.caller) ctx.get(Access).assert(uri, "write", { caller: ctx.caller });
   await workspace.resource(uri).requireFor(FileContent, ctx.caller).write(text);
   const { pages } = parseContents(text);
+  await sites.note(site, doerOf(ctx), (say) => [say("log.made", { pages: pages.length })]);
   const made = {
     uri,
     pages: pages.length,
@@ -429,6 +444,17 @@ export const commands = () => [
     );
     return "job" in started ? started : fail(AddFacts, "busy", { job: started.busy });
   }),
+  command(CheckSite, async (ctx, { uri }) => {
+    const { site, sites, say } = await ready(ctx, CheckSite, uri);
+    const { title } = await sites.contents(site);
+    const started = await sites.start(
+      say("job.check", { site: title || site.name }),
+      { site: site.uri, mode: "health" },
+      ctx.get(SiteJobs),
+    );
+    return "job" in started ? started : fail(CheckSite, "busy", { job: started.busy });
+  }),
+  command(DecideProposals, decide),
   command(BuildSite, async (ctx, { uri, show }) => {
     const { workspace } = ctx;
     const site = await siteFor(ctx, uri);
@@ -486,7 +512,9 @@ export const commands = () => [
     const site = await siteFor(ctx, uri);
     if (!site) return fail(SiteStatus, "no-site", { uri });
     const { contents, pages } = await sitesOf(ctx.workspace).status(site);
+    const sites = sitesOf(ctx.workspace);
     const say = await sayIn(ctx.workspace);
+    const proposals = (await sites.health.any(site)) ? (await sites.proposals(site)).proposals : [];
     return {
       uri: addressOf(site.uri),
       title: contents.title || site.name,
@@ -506,6 +534,11 @@ export const commands = () => [
           ...(file && { page: addressOf(`${site.uri}/${file}`) }),
         }),
       ),
+      proposals: proposals.map((p) => ({
+        id: p.id,
+        kind: p.kind,
+        text: wordsOf(p, contents, say),
+      })),
     };
   }),
   command(EditContents, editContents),
@@ -662,6 +695,95 @@ async function editContents(ctx: Ctx, input: EditInput) {
   });
 }
 
+// ---- what is proposed ------------------------------------------------------------------------
+
+async function decide(
+  ctx: Ctx,
+  input: { uri: string; accept?: string[] | undefined; refuse?: string[] | undefined },
+) {
+  const { workspace, caller } = ctx;
+  const { uri } = input;
+  const site = await siteFor(ctx, uri);
+  if (!site) return fail(DecideProposals, "no-site", { uri });
+  const contentsUri = addressOf(`${site.uri}/${CONTENTS}`);
+  if (!mayWrite(ctx, site.uri) || !mayWrite(ctx, `${site.uri}/${CONTENTS}`))
+    return fail(DecideProposals, "read-only", { uri });
+  const sites = sitesOf(workspace);
+  let { accept, refuse = [] } = input;
+  if (!accept && !input.refuse) {
+    const { now, proposals } = await sites.proposals(site);
+    if (!proposals.length) return fail(DecideProposals, "none", {});
+    const { say } = now;
+    const ticked = await sites.health.ticked(now);
+    const left = proposals.map((p) => p.id).filter((id) => !ticked.includes(id));
+    const { choice } = await ask(ctx, {
+      title: say("decide.title", { site: now.contents.title || site.name }),
+      message: say("decide.message", { ticked: ticked.length, left: left.length }),
+      choices: [
+        ...(ticked.length
+          ? [{ id: "ok", label: say("decide.do"), variant: "primary" as const }]
+          : []),
+        ...(left.length
+          ? [{ id: "drop", label: say(ticked.length ? "decide.drop" : "decide.only") }]
+          : []),
+        { id: "cancel", label: say("cancel") },
+      ],
+    });
+    if (choice !== "ok" && choice !== "drop") return { cancelled: true as const };
+    accept = ticked;
+    if (choice === "drop") refuse = left;
+  }
+  const accepted = new Set((accept ?? []).filter((id) => !refuse.includes(id)));
+  const write = await inTurn(workspace, site.uri, async () => {
+    const { proposals } = await sites.proposals(site);
+    const known = new Set(proposals.map((p) => p.id));
+    const missing = [...accepted, ...refuse].find((id) => !known.has(id));
+    if (missing !== undefined) return fail(DecideProposals, "gone", { id: missing });
+    const done = proposals.filter((p) => accepted.has(p.id));
+    const topics = done.filter((p) => p.kind === "topic");
+    const added: string[] = [];
+    if (topics.length) {
+      const before = (await textAt(workspace, `${site.uri}/${CONTENTS}`)) ?? "";
+      const { mount, path } = workspace.resource(addressOf(site.uri));
+      const names: string[] = [];
+      for await (const { name } of mount.require(ProjectFiles).files.list(`/${path}`))
+        names.push(name);
+      let text = before;
+      for (const { title, description } of topics) {
+        const made = edit(text, { do: "add", title, page: true }, names);
+        if ("refused" in made) return fail(DecideProposals, "many", {});
+        const said = made.at && edit(made.text, { do: "describe", at: made.at, description });
+        text = said && "text" in said ? said.text : made.text;
+      }
+      const files = new Set(parseContents(before).pages.map((p) => p.file));
+      added.push(...parseContents(text).pages.flatMap((p) => (files.has(p.file) ? [] : [p.file])));
+      if (caller) ctx.get(Access).assert(contentsUri, "write", { caller });
+      await workspace.resource(contentsUri).requireFor(FileContent, caller).write(text);
+    }
+    return sites.decide(
+      site,
+      {
+        topics,
+        links: done.filter((p) => p.kind === "link"),
+        claims: done.filter((p) => p.kind === "claim"),
+      },
+      { refused: refuse, added, by: doerOf(ctx), ...(caller && { caller }) },
+    );
+  });
+  if (!write || !(await sites.model())) return {};
+  const say = await sayIn(workspace);
+  const { title } = await sites.contents(site);
+  const started = await sites.start(
+    say("job.write", { site: title || site.name }),
+    { site: site.uri, mode: "write" },
+    ctx.get(SiteJobs),
+  );
+  if ("job" in started) return started;
+  // the one that runs may be past them
+  sites.later(site);
+  return { job: started.busy };
+}
+
 // ---- a page given ----------------------------------------------------------------------------
 
 interface Given {
@@ -752,6 +874,9 @@ async function addPage(ctx: Ctx, given: Given) {
     await workspace.resource(pageUri).requireFor(FileContent, caller).write(body);
     await workspace.resource(contentsUri).requireFor(FileContent, caller).write(made.text);
     await sites.given(site.uri, page.file, body, texts.sources);
+    await sites.note(site, doerOf(ctx), (say, contents) => [
+      say("log.given", { page: pagesNamed(contents, [page.file]) }),
+    ]);
     return page.file;
   });
   if (await isNotebooks(workspace, site)) {

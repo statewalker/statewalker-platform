@@ -45,6 +45,18 @@ export function agentOf(agent: string): HeldAgent {
   };
 }
 
+/** A resource as the masks name it: `<project>/<path>`. */
+export function pathOf(resource: string): string {
+  const [mount = "", ...rest] = resource.slice("resource://".length).split("/");
+  let project = mount;
+  try {
+    project = decodeURIComponent(mount);
+  } catch {
+    // a name that is no encoding: as it is written
+  }
+  return [project, ...rest].join("/");
+}
+
 /** What an agent held to files may do at a resource (as `resourceOf` spells it), at most:
  * "all" its rules give it there, "list" of a folder on the way to a chosen file, or "none". What is
  * no resource is not a matter of files. */
@@ -55,14 +67,7 @@ export function heldTo(
   if (!within.length) return undefined;
   return (resource) => {
     if (!resource.startsWith("resource://")) return "all";
-    const [mount = "", ...rest] = resource.slice("resource://".length).split("/");
-    let project = mount;
-    try {
-      project = decodeURIComponent(mount);
-    } catch {
-      // a name that is no encoding: as it is written
-    }
-    const path = [project, ...rest].join("/");
+    const path = pathOf(resource);
     if (within.every((files) => chosen(files, path))) return "all";
     return within.every((files) => chosen(files, path) || mayHold(files, path)) ? "list" : "none";
   };

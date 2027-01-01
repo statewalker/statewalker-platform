@@ -60,6 +60,8 @@ export interface PageTexts {
   /** What stands under a diagram of modules, and under a flow, with its sources' numbers. */
   modules: string;
   flow(sources: string): string;
+  /** The line that leads to other pages of the site. */
+  also(pages: string): string;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -223,6 +225,8 @@ export function renderPage(o: {
   /** The repository its files are, and the flow found in what it says. */
   repository?: Repository;
   flow?: PageFlow;
+  /** The line that leads to other pages of the site. */
+  also?: string;
   texts: PageTexts;
 }): string {
   const { page, folder, written, facts, texts } = o;
@@ -291,6 +295,7 @@ export function renderPage(o: {
   for (const topic of page.topics) add(topic);
   // a person's, whose heading is gone
   blocks.push(...kept.filter((k) => !k.at).map((k) => k.text));
+  if (o.also) blocks.push(o.also);
   blocks.push(...sources.list());
   blocks.push(...kept.filter((k) => k.at === "end").map((k) => k.text));
   return `${blocks.join("\n\n")}\n`;

@@ -3,7 +3,13 @@
 
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { describe, expect, test } from "vitest";
-import { type Access, agentOf, type PathRule, pathAccess } from "../../src/access/index.js";
+import {
+  type Access,
+  agentOf,
+  heldToPart,
+  type PathRule,
+  pathAccess,
+} from "../../src/access/index.js";
 import {
   asAgent,
   attenuate,
@@ -95,6 +101,29 @@ describe("an agent held to files", () => {
     expect(nameOf(asAgent(held, "assistant"))).toBe("assistant");
     expect(nameOf(withinFiles(asAgent(alice, "assistant"), ["notes"]))).toBe("assistant");
     expect(agentOf("assistant")).toEqual({ name: "assistant", within: [] });
+  });
+
+  test("whether it is held to a part of a folder only", () => {
+    const part = (token: string, uri = "resource://notes/roof") =>
+      heldToPart(verifyToken(token, PUBLIC).agent, uri);
+    expect(part(alice)).toBe(false);
+    expect(part(asAgent(alice, "assistant"))).toBe(false);
+    for (const whole of [["notes"], ["notes/roof"], ["notes/r*/**"], ["notes", "!notes/other"]])
+      expect(part(withinFiles(alice, whole)), whole.join()).toBe(false);
+    for (const some of [
+      [],
+      ["notes/roof/docs"],
+      ["notes/roof/*"],
+      ["notes/roof/**/*.md"],
+      ["notes/roof", "!notes/roof/secret/pin.md"],
+      ["notes", "!**/*.key"],
+      ["notes", "!notes/roof"],
+    ])
+      expect(part(withinFiles(alice, some)), some.join()).toBe(true);
+    // held twice: to the part that both choose
+    expect(part(withinFiles(withinFiles(alice, ["notes/roof/docs"]), ["notes"]))).toBe(true);
+    const spaced = withinFiles(alice, ["notes/Mes idées"]);
+    expect(part(spaced, "resource://notes/Mes%20id%C3%A9es")).toBe(false);
   });
 
   test("names with spaces, accents and signs are the names they are", () => {

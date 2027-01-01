@@ -101,11 +101,11 @@ export async function exportTo(
     "README.md",
     worker ? readmeOf(mount.title, worker, alone) : readme(mount.title, scripts, data),
   );
-  const { commands = [], folders = [] } = scripts?.without ?? {};
+  const { commands = [], folders = [], ai } = scripts?.without ?? {};
   return {
     files: written,
     secrets,
-    without: [...commands, ...folders, ...(alone ? ["scripts"] : [])],
+    without: [...commands, ...folders, ...(ai ? ["ai"] : []), ...(alone ? ["scripts"] : [])],
   };
 }
 
@@ -234,7 +234,7 @@ function readmeOf(name: string, { secrets }: StandaloneWorker, scripts: boolean)
 }
 
 function readme(name: string, scripts: StandaloneScripts | undefined, data: boolean): string {
-  const { commands = [], folders = [] } = scripts?.without ?? {};
+  const { commands = [], folders = [], ai } = scripts?.without ?? {};
   const secrets = scripts?.secrets ?? [];
   const parts = [
     `# ${name}`,
@@ -257,6 +257,11 @@ function readme(name: string, scripts: StandaloneScripts | undefined, data: bool
             ...(folders.length
               ? [
                   `- These data sources are folders of the platform, and fail here: ${listed(folders)}.`,
+                ]
+              : []),
+            ...(ai
+              ? [
+                  "- The language model is the platform's: `ai` fails here. Call a provider with `fetch` and a secret of your own.",
                 ]
               : []),
             "- Its variables are in `wrangler.json`, under `vars`.",

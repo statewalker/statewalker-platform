@@ -10,9 +10,11 @@ import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { type Host, type HostRun, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { ReadSkill, Send } from "@statewalker/fragment.assistant/api";
 import { Deploy, ListDeployments } from "@statewalker/fragment.deploy/api";
+import { RunScript, ID as SCRIPTS, SetGrant } from "@statewalker/fragment.scripts/api";
 import {
   AddPage,
   BuildSite,
+  CheckSite,
   ListSites,
   NewSite,
   ReadSite,
@@ -181,6 +183,35 @@ test.each(HOSTS)(
       await until(
         async () => (await read("About/build/what-was-agreed.html")).includes("were agreed"),
         "the answer built",
+      );
+      // a script, which a schedule runs as well, has its health checked once it is granted: what it
+      // proposes waits for a person
+      rules.places = { "docs/garden.md": { title: "Garden", description: "What is planted" } };
+      await run(WriteFile, { uri: `${WORKS}/docs/garden.md`, text: "Ten apple trees.\n" });
+      const keep = `${WORKS}/keep`;
+      await run(WriteFile, {
+        uri: `${keep}/.project/manifest.json`,
+        text: JSON.stringify({ name: "keep", natures: [SCRIPTS] }),
+      });
+      await run(WriteFile, {
+        uri: `${keep}/check.ts`,
+        text: `export default (_: unknown, { call }) => call("${CheckSite.id}", { uri: "${SITE}" });\n`,
+      });
+      await run(SetGrant, { project: keep, commands: [CheckSite.id] });
+      // CellB on Node runs no scripts, unless its operator lets it
+      const checking =
+        host === "cellb"
+          ? await run(CheckSite, { uri: SITE })
+          : JSON.parse((await run(RunScript, { project: keep, file: "check.ts" })).answer);
+      await until(
+        async () => (await run(GetJob, { job: checking.job })).ended !== undefined,
+        "its health checked",
+      );
+      const { proposals } = await run(SiteStatus, { uri: SITE });
+      expect(proposals.map((p: Json) => p.text)).toEqual(["Add a page “Garden”: What is planted"]);
+      expect(await read("About/contents.md")).not.toContain("Garden");
+      expect(await read("About/_log.md")).toContain(
+        `${host === "cellb" ? "alice" : "the site itself"}: Its health was checked.`,
       );
       if (h.page) await seen(h.page.page, run);
 

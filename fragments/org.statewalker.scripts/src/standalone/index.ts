@@ -66,6 +66,7 @@ export async function standalone(
     data: dataOf(building, uri, data ? blobs : undefined),
     without: {
       commands: its.commands,
+      ai: its.ai,
       folders: Object.entries(sources).flatMap(([name, { kind }]) =>
         kind === "folder" ? [name] : [],
       ),

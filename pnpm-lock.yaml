@@ -944,6 +944,9 @@ importers:
       '@statewalker/fragment.chat':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.chat
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.collections
       '@statewalker/fragment.compare':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.compare
@@ -977,6 +980,9 @@ importers:
       '@statewalker/fragment.preview':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.preview
+      '@statewalker/fragment.reports':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.reports
       '@statewalker/fragment.scripts':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.scripts
@@ -5199,6 +5205,9 @@ importers:
       '@statewalker/fragment.build-bundle':
         specifier: workspace:^
         version: link:../org.statewalker.build-bundle
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../org.statewalker.collections
       '@statewalker/fragment.git':
         specifier: workspace:^
         version: link:../org.statewalker.git
@@ -5208,6 +5217,12 @@ importers:
       '@statewalker/fragment.typescript':
         specifier: workspace:^
         version: link:../org.statewalker.typescript
+      '@statewalker/fragment.wiki':
+        specifier: workspace:^
+        version: link:../org.statewalker.wiki
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
