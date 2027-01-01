@@ -419,7 +419,7 @@ function selectedObject(snapshot: ReturnType<Editor["getSnapshot"]>) {
 /** The behaviours of what is typed: "```js" and Enter make a code block, `[!NOTE]` in a quote and
  * Enter a special block; Enter in an empty last line leaves a special block, and Backspace in an
  * empty one takes it away. `[ ] ` makes a task. Enter on a selected code block goes into its code, and
- * the arrow down from a last block that is no text to a new line under it. */
+ * the arrow down, or a letter, from a last block that is no text to a new line under it. */
 export const typing = (root: () => ParentNode | undefined) => [
   step,
   defineBehavior({
@@ -439,6 +439,24 @@ export const typing = (root: () => ParentNode | undefined) => [
       return !!top && top === snapshot.context.value.at(-1) && { path: [{ _key: top._key }] };
     },
     actions: [(_, { path }: { path: Path }) => [raise(insertAfter(path, paragraph(), "start"))]],
+  }),
+  // a letter on a selected last block that is no text (Ctrl+End, in a page that ends with a chart):
+  // it starts a new line under it, unless it is typed in a field of that block
+  defineBehavior({
+    on: "keyboard.keydown",
+    guard: ({ snapshot, event }) => {
+      const { key, altKey, ctrlKey, metaKey } = event.originEvent;
+      if ([...key].length !== 1 || key === " " || altKey || ctrlKey || metaKey) return false;
+      if (!document.activeElement?.matches("[data-slate-editor]")) return false;
+      const top = selectedObject(snapshot);
+      if (!top || top !== snapshot.context.value.at(-1)) return false;
+      return { path: [{ _key: top._key }], key };
+    },
+    actions: [
+      (_, { path, key }: { path: Path; key: string }) => [
+        raise(insertAfter(path, paragraph(key), "end")),
+      ],
+    ],
   }),
   defineBehavior({
     on: "insert.break",

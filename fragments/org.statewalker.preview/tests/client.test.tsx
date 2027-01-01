@@ -587,3 +587,25 @@ test("a tab of its own is offered where it can show the page: on the application
   expect(opensAlone(of("p.sessions.net"), "kitchen.example.com")).toBe(false);
   expect(opensAlone("http://ps-a.localhost:8101/", "localhost")).toBe(false);
 });
+
+// a notebook's page beside its blocks, and beside its text (statewalker-platform#1035)
+test("one page in two views is served once, and another window's is said in words", async () => {
+  start({ content: { read: vi.fn(async () => new Uint8Array()), write: vi.fn() } } as never);
+  const url = (p = "/") => `http://ps-pv-twice.localhost${p}`;
+  const session = { name: "pv-twice", origin: url(""), url, close: vi.fn(async () => {}) };
+  const open = vi
+    .fn(async () => session)
+    .mockRejectedValueOnce(new Error('"app" is already served by another client'));
+  setOpener(open);
+  const shows = (id: string) =>
+    render(<PreviewPanel {...clientWith(id, { ...model("pv-twice"), only: "/a.html" }).props} />);
+  const refused = shows("preview-page-1");
+  await screen.findByText(TEXTS["view.elsewhere"]);
+  refused.unmount();
+  shows("preview-page-1");
+  await screen.findByTitle("web");
+  shows("preview-page-2");
+  await waitFor(() => expect(screen.getAllByTitle("web")).toHaveLength(2));
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(session.close).not.toHaveBeenCalled();
+});

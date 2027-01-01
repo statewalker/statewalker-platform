@@ -11,6 +11,7 @@ import { choices, type DeviceMode, edgeOf, placeOf } from "./layouts.js";
 import { CENTRE } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
 import { type ChosenZone, chosenPlace, type MetPlace, meetPlace } from "./view-place.js";
+import { writtenIn } from "./writing.js";
 
 /** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
  * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
@@ -214,14 +215,19 @@ export function sizeTo(
 }
 
 /** Whether a view opens behind those of the group it joins: the application's layout made it a tab
- * of one that opens with it (`fresh`), which stays in front. */
+ * of one that opens with it (`fresh`), which stays in front, or the person writes in this group. */
 export function opensBehind(
   api: DockviewApi,
   surfaceId: string,
-  { position }: Pick<Spot, "position">,
+  { position, floating }: Pick<Spot, "position" | "floating">,
   fresh: readonly string[],
 ): boolean {
-  if (!position || !("referencePanel" in position) || position.direction !== "within") return false;
+  if (floating) return false;
+  const writes = api.getPanel(writtenIn() ?? "")?.group;
+  // a panel without a position joins the group in front
+  if (!position) return !!writes && writes === api.activeGroup;
+  if (!("referencePanel" in position) || position.direction !== "within") return false;
+  if (writes && writes === api.getPanel(position.referencePanel)?.group) return true;
   const wished = pageSurfaces.layoutPlaces(surfaceId)?.some((p) => "beside" in p);
   return (
     !!wished && !!api.getPanel(position.referencePanel) && fresh.includes(position.referencePanel)

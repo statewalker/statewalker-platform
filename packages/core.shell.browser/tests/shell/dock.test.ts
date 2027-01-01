@@ -15,6 +15,7 @@ import {
   workedIn,
 } from "../../src/shell/dock.js";
 import { pageSurfaces } from "../../src/shell/surfaces.js";
+import { followWriting } from "../../src/shell/writing.js";
 
 // jsdom has none; the dock is laid out by hand
 globalThis.ResizeObserver ??= class {
@@ -196,6 +197,42 @@ it("a layout's tab beside a view opened with it goes behind that one, and its co
   // a file's tab is no layout's
   open("n1");
   expect(opensBehind(api, "n2", spot("n2"), ["n1", "n2"])).toBe(false);
+});
+
+it("opens behind the view the person writes in, and in front of any other", () => {
+  const off = followWriting();
+  open("n1");
+  const at = { position: { referencePanel: "n1", direction: "within" as const } };
+  const behind = () => opensBehind(api, "n2", at, ["n2"]);
+  const view = document.body.appendChild(document.createElement("div"));
+  Object.assign(view.dataset, { panel: "n1", panelId: "n1" });
+  const text = view.appendChild(document.createElement("textarea"));
+  const key = (key: string, more = {}) =>
+    text.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...more }));
+  const type = () => text.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  text.focus();
+  expect(behind()).toBe(false);
+  key("a");
+  type();
+  expect(behind()).toBe(true);
+  expect(opensBehind(api, "n2", {}, ["n2"])).toBe(true);
+  // a window over the page, and a place of its own, cover nothing that is written
+  expect(opensBehind(api, "n2", { floating: {} } as never, ["n2"])).toBe(false);
+  // what a key or a click does may open a view: it comes to the front
+  for (const act of [
+    () => key("Enter"),
+    () => key("k", { ctrlKey: true }),
+    () => text.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+  ]) {
+    type();
+    act();
+    expect(behind()).toBe(false);
+  }
+  type();
+  text.blur();
+  expect(behind()).toBe(false);
+  view.remove();
+  off();
 });
 
 it("a column added later takes its room from the centre: the one at the other side stays as wide", () => {

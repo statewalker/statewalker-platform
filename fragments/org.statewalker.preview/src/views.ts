@@ -168,15 +168,18 @@ export async function dataOf(
   only = "",
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
-  // a file's own page is the output's, whoever answers for the project
-  const page = file ? null : await pageOf(ctx, project);
+  const answers = await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
-  if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
+  if (ctx.caller && (file || !answers))
+    ctx.get(Access).assert(output, "read", { caller: ctx.caller });
   const projects = (await visible(ctx)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await ctx.runtime
     .run(StatFile, { uri: output })
     .catch(() => ({ exists: false }) as const);
+  // a file's own page is the output's, whoever answers for the project: what it asks the project's
+  // scripts is theirs to answer
+  const page = file && !stat.exists ? null : answers;
   return {
     project: project.uri,
     name: project.name,
@@ -409,7 +412,7 @@ export const views = () => {
           const { project } = object.data;
           const shown = (await visible(ctx)).find((p) => p.uri === project);
           Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
-            page: fileOf(object) ? null : await pageOf(ctx, shown),
+            page: fileOf(object) && !object.data.built ? null : await pageOf(ctx, shown),
           });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */

@@ -166,7 +166,11 @@ export class WorkbenchState implements WorkbenchApi {
       ask: (spec) => all.#ask({ ...spec, answeredBy: audience(spec) ?? user }, page),
       notify: (...given) => all.notify(...given),
       withdraw: (...given) => all.withdraw(...given),
-      focus: (...given) => all.focus(...given),
+      // what a page's own call brings to that page is what it asked for: it may take the keys there
+      focus: (id, on) =>
+        on?.user === user && on.page === page
+          ? all.#focus({ id, ran: true }, on)
+          : all.focus(id, on),
       moved: (...given) => all.moved(...given),
       focusOutput: (...given) => all.focusOutput(...given),
       onActive: (listener) => all.onActive(listener),

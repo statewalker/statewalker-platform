@@ -22,6 +22,8 @@ export interface PickerItem {
   label: string;
   /** What tells it from another of the same label, after it in a quiet colour (a file's folder). */
   detail?: string;
+  /** Other words it is found by, not shown. */
+  words?: readonly string[] | undefined;
   icon?: string;
   /** The keys that do the same. */
   hint?: string;
@@ -71,8 +73,9 @@ const plain = (text: string) =>
     .toLowerCase();
 
 /** The items holding every word of `query` in their label or detail, letter case and accents
- * aside: those whose label starts with it first, then those with a word that does, then those
- * whose label holds it; in their own order among equals. */
+ * aside: those whose label starts with it first, or that one of their other `words` is, then those
+ * with a word in the label that does, then those whose label holds it; in their own order among
+ * equals. */
 export function found(items: readonly PickerItem[], query: string): readonly PickerItem[] {
   const wanted = plain(query).trim();
   if (!wanted) return items;
@@ -86,8 +89,10 @@ export function found(items: readonly PickerItem[], query: string): readonly Pic
   return items
     .flatMap((item) => {
       const label = plain(item.label);
-      const whole = `${plain(item.detail ?? "")}/${label}`;
-      return words.every((w) => whole.includes(w)) ? [{ item, rank: rank(label) }] : [];
+      const others = (item.words ?? []).map(plain);
+      const whole = [item.detail ? plain(item.detail) : "", label, ...others].join("/");
+      if (!words.every((w) => whole.includes(w))) return [];
+      return [{ item, rank: others.includes(wanted) ? 0 : rank(label) }];
     })
     .sort((a, b) => a.rank - b.rank)
     .map(({ item }) => item);

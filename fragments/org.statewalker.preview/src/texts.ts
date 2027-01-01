@@ -15,6 +15,8 @@ export const TEXTS = {
     "The project is being built. The page shows here once it is; the first build can take a minute or two.",
   "view.nosessions":
     "No session origin here: the page's host serves none, so nothing can be previewed.",
+  "view.elsewhere":
+    "Another window or tab of your browser shows this page. Close it there, then open it here again.",
   "view.path": "Address in the site",
   "view.phone": "Phone width",
   "view.building": "Building…",

@@ -36,6 +36,7 @@ import { unreadableReason } from "./content/document.js";
 import { asCall, changedLines, changeLines, inTurn, same } from "./documents.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { locate as located } from "./ops.js";
+import { copyOf } from "./storages.js";
 
 /** A text file as `edits` would leave it, for whoever may write it, and what changes in it. */
 async function replaced(
@@ -285,15 +286,16 @@ export const commands = () => [
   command(FindFiles, async (ctx) => ({
     projects: await Promise.all(
       ctx.workspace.storages().map(async ({ root, title }) => {
+        const copy = await copyOf(ctx, root);
         try {
           // as the caller: what is hidden from them is not listed
           const found = await filePaths(located(ctx, root).files);
-          return { uri: root, name: title, ...found };
+          return { uri: root, name: title, ...found, ...copy };
         } catch (e) {
           // a storage out of reach (another browser's folder) hides no other project's files
           console.warn(`${root}: its files are not listed`, e);
         }
-        return { uri: root, name: title, paths: [], truncated: false };
+        return { uri: root, name: title, paths: [], truncated: false, ...copy };
       }),
     ),
   })),

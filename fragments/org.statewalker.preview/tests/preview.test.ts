@@ -18,7 +18,7 @@ import {
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
-import { previewView, ShowPage, ShowPreview, sessionName } from "../src/api.js";
+import { PreviewSource, previewView, ShowPage, ShowPreview, sessionName } from "../src/api.js";
 import { RT, start } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -414,7 +414,19 @@ test("the page one file becomes, to show beside its text: of a build that makes 
       }),
     ],
   });
-  const app = await project([pages]);
+  // a fragment that answers for the project (its scripts): the page beside a notebook asks it too
+  const answers = defineFragment({
+    id: "org.example.answers",
+    contributes: [
+      provide(PreviewSource, {
+        level: "workspace",
+        create: () => ({
+          page: async () => ({ version: "", files: { "now.json": `${WEB}/now.ts` } }),
+        }),
+      }),
+    ],
+  });
+  const app = await project([pages, answers]);
   const note = `${WEB}/notes/a.md`;
   await app.write(app.alice, note, "# A\n");
   const page = (token: string, uri: string) =>
@@ -428,6 +440,13 @@ test("the page one file becomes, to show beside its text: of a build that makes 
   await tab.act(surfaceId, "builds", {});
   expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
   expect((tab.model(surfaceId) as Json).page ?? null).toBeNull();
+  await app.write(app.alice, `${WEB}/build/notes/a.html`, "<p>A</p>");
+  await page(app.bob, note);
+  await tab.until(() => !!(tab.model(surfaceId) as Json).page);
+  expect((tab.model(surfaceId) as Json).page).toMatchObject({
+    fragment: "org.example.answers",
+    files: { "now.json": `${WEB}/now.ts` },
+  });
   // an origin of its own beside the project's preview
   expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName(RT, "bob", WEB));
   // its address holds, whatever its name

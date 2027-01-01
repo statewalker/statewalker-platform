@@ -63,6 +63,8 @@ export interface MenuItem {
   title: string;
   /** What its command asks of who runs it. */
   access?: CommandAccess;
+  /** Other words it is looked for by. */
+  keywords?: string[];
   group?: string;
   order?: number;
   when?: string[];
@@ -842,6 +844,7 @@ function commandPicker(
         id: `${m.id}:${item.command}:${i}`,
         label: item.title,
         detail: m.title,
+        words: item.keywords,
         icon: item.icon,
         hint: item.key,
         choose: () => run(item),
@@ -881,6 +884,7 @@ function viewPicker(menu: Json, run: (item: MenuItem) => void) {
       id: `${item.command}:${i}`,
       label: item.title,
       ...(detail ? { detail } : {}),
+      words: item.keywords,
       icon: item.icon,
       hint: item.key,
       choose: () => run(item),

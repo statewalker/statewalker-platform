@@ -221,8 +221,17 @@ const isHtml = (r: Response) => /^text\/html\b/i.test(r.headers.get("content-typ
 function sessionOf(view: string, name: string, shown: Shown, open: Opener) {
   let s = sessions.get(view);
   if (s && s.name !== name) {
-    void s.session.then((x) => x.close()).catch(() => {});
+    const old = s;
+    sessions.delete(view);
+    if (![...sessions.values()].includes(old))
+      void old.session.then((x) => x.close()).catch(() => {});
     s = undefined;
+  }
+  if (!s) {
+    // one page shown in two views (a notebook's, beside its blocks and beside its text): one answers
+    // for its origin
+    s = [...sessions.values()].find((other) => other.name === name);
+    if (s) sessions.set(view, s);
   }
   if (!s) {
     const at = { ...shown };
@@ -288,10 +297,12 @@ function PlaceLink({ uri, line, project }: { uri: string; line?: number; project
   return (
     <button
       type="button"
-      className="shrink-0 cursor-pointer text-primary underline-offset-2 hover:underline"
+      // a long address leaves the message its room: its end is what tells
+      className="max-w-[40%] shrink-0 cursor-pointer truncate text-primary underline-offset-2 hover:underline"
+      title={line ? `${path}:${line}` : path}
       onClick={() => openAt({ uri, line })}
     >
-      {path}
+      {path.length > 40 ? `…/${path.split("/").at(-1)}` : path}
       {line ? `:${line}` : ""}
     </button>
   );
@@ -378,7 +389,12 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         setSessionFor(project);
         setFailure("");
       })
-      .catch((e) => live && setFailure(String((e as Error)?.message ?? e)));
+      .catch((e) => {
+        // it may be free the next time
+        if (sessions.get(surfaceId)?.name === name) sessions.delete(surfaceId);
+        const message = String((e as Error)?.message ?? e);
+        if (live) setFailure(/already served by another/.test(message) ? "elsewhere" : message);
+      });
     return () => {
       live = false;
     };
@@ -710,7 +726,12 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           <AlertDescription>
             {failure === "nosessions"
               ? t("view.nosessions", "No session origin here: nothing can be previewed.")
-              : m.error || failure}
+              : failure === "elsewhere"
+                ? t(
+                    "view.elsewhere",
+                    "Another window or tab of your browser shows this page. Close it there, then open it here again.",
+                  )
+                : m.error || failure}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -782,7 +803,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
                       className={cn("flex gap-2 border-b px-2 py-1", TONE[x.level])}
                     >
                       {x.times > 1 ? <Badge variant="secondary">{x.times}</Badge> : null}
-                      <span className="flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {x.level === "reached"
                           ? t(
                               "console.reached",

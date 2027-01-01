@@ -60,6 +60,17 @@ const TAKES = [
   '[tabindex="0"]',
 ].join();
 
+/** When the person last pressed a key or a button here. */
+let acted = 0;
+if (typeof document !== "undefined")
+  for (const type of ["keydown", "pointerdown"])
+    document.addEventListener(type, () => (acted = Date.now()), true);
+
+/** Whether the keys, which nothing had, went to `now` by themselves since `since`: a dialog that closed
+ * gave them back to where it was opened from. The view asked for still takes them from there. */
+const givenBack = (at: Element | null, now: Element | null, since: number) =>
+  (!at || at === document.body) && acted < since && !now?.closest('[role="dialog"]');
+
 /** Gives the keys to the view in the panel `id` once it is drawn: to its list or its text, else to
  * the panel itself. */
 export function focusIn(
@@ -83,6 +94,7 @@ export function focusIn(
   const at = document.activeElement;
   if (Date.now() < until)
     setTimeout(() => {
-      if (document.activeElement === at) focusIn(root, id, within, until);
+      const now = document.activeElement;
+      if (now === at || givenBack(at, now, until - within)) focusIn(root, id, within, until);
     }, 50);
 }
