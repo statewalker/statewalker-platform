@@ -148,9 +148,9 @@ test("a delete says what goes in plain words, with what a folder holds", async (
   await run(WriteFile, { uri: "resource://notes/my%20trip/a.md", text: "a" });
   await run(WriteFile, { uri: "resource://notes/my%20trip/deep/b.md", text: "b" });
   await run(WriteFile, { uri: "resource://notes/c.md", text: "c" });
-  const one = run(Delete, { uri: "resource://notes/c.md", confirm: true });
+  const one = run(Delete, { uri: "resource://notes/c.md" });
   expect((await answer("cancel")).message).toBe(
-    "/notes/c.md\n\nIt stays in the trash for 30 days, and can come back from there.",
+    "/notes/c.md\n\nDelete moves to the trash: for 30 days it can come back, and still takes up space in its storage. Delete for Good frees the space now, and cannot be undone.",
   );
   await one;
   const two = run(DeleteForGood, {

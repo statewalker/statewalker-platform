@@ -568,12 +568,12 @@ export async function scenario({
   await tab.until(() => rowsOf(tab).includes(ASKED) && !tab.model(dialogsView("alice"))?.dialog);
   show("answered: the file is made and opened", tab.model(EXP).selected);
 
-  // Delete asked to confirm: Cancel keeps the file, Delete moves it to the trash.
-  const cancelledDelete = run(Delete, { uri: ASKED, confirm: true });
+  // Delete asks (the setting "Confirm delete"): Cancel keeps the file, Delete moves it to the trash.
+  const cancelledDelete = run(Delete, { uri: ASKED });
   await answer((await dialog(agent)).id, "cancel");
   assert.deepEqual(await cancelledDelete, { cancelled: true });
   assert.equal((await run(StatFile, { uri: ASKED })).exists, true);
-  const confirmedDelete = run(Delete, { uri: ASKED, confirm: true });
+  const confirmedDelete = run(Delete, { uri: ASKED });
   const confirm = await dialog(agent);
   show("Delete asks", confirm.title);
   await answer(confirm.id, "delete");
@@ -729,7 +729,7 @@ export async function scenario({
     ].slice(0, tab.model(EXP).toolbar.length),
   );
   show("icons in French", { language: languageItem.icon, toolbar: tab.model(EXP).toolbar.length });
-  const frenchDelete = run(Delete, { uri: `${DOCS}/data.json`, confirm: true });
+  const frenchDelete = run(Delete, { uri: `${DOCS}/data.json` });
   const frenchAsk = await dialog(agent);
   show("a dialog in French", {
     title: frenchAsk.title,

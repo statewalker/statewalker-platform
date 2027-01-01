@@ -1220,7 +1220,8 @@ const deleting = {
   "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
 };
 /** Moves `uri` (or `uris`, or the selection) to the trash of its storage, and offers Undo; its open
- * editors close. It asks first only where the setting "Confirm delete" is on. */
+ * editors close. It asks first, with "Delete for Good" as another answer, unless `confirm` is false or
+ * the setting "Confirm delete" is off. */
 export const Delete = command("delete", {
   title: "Delete",
   description:

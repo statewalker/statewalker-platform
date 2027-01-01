@@ -38,7 +38,7 @@ import { answer, start, trash } from "./trash.js";
 import { views } from "./views.js";
 
 const defaults = {
-  "confirm-delete": false,
+  "confirm-delete": true,
   associations: "",
   // the rich text, where the application has it; the best of the others elsewhere
   "markdown-editor": "org.statewalker.portable-text/editor",
@@ -65,7 +65,7 @@ const settings = () => [
     was: ["confirmDelete"],
     group: "files",
     title: "Confirm delete",
-    description: "Ask before a file goes to the trash, from where it can come back",
+    description: "Ask before a file is deleted, to the trash or for good",
     type: "boolean",
   }),
   own({
