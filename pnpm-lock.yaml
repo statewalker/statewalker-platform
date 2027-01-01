@@ -11420,8 +11420,8 @@ packages:
     version: 0.0.0
     hasBin: true
 
-  '@statewalker/fsm@0.39.3':
-    resolution: {integrity: sha512-Qs31LRSFc2xRrlWJsz4OX1A1n1MC9X0T6O0CV5u98Y0GlKpcfQX9RjIlC2G4WdBBYsnFGqjA7NQP12MC3CEsKw==}
+  '@statewalker/fsm@0.39.4':
+    resolution: {integrity: sha512-Bp8MhPdjhDzZSEnsQVbO+VQNVveMfEEEu8menyAgNFEopHf9JNONoRnBaDE8GpIQ7cZG/MIt5u9tJ0kB9Ocoig==}
 
   '@statewalker/httpeers-access@0.1.5':
     resolution: {integrity: sha512-2bhBckKxGVFfxHVGkxHQcMJIg1VyBQdDa98y4gvLPMRY8bZjbzXZwyUvU5EUnAWjzWVnEdMYvPDEujR8SqnibA==}
@@ -19373,7 +19373,7 @@ snapshots:
 
   '@statewalker/fsm.process@file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz':
     dependencies:
-      '@statewalker/fsm': 0.39.3
+      '@statewalker/fsm': 0.39.4
       '@statewalker/fsm-validator': 0.2.4
       '@statewalker/vcs-commands': 0.19.0
       '@statewalker/vcs-core': 0.17.0
@@ -19385,7 +19385,7 @@ snapshots:
       '@statewalker/webrun-views': 0.4.0
       esbuild: 0.28.2
 
-  '@statewalker/fsm@0.39.3': {}
+  '@statewalker/fsm@0.39.4': {}
 
   '@statewalker/httpeers-access@0.1.5':
     dependencies:
