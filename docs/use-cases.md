@@ -127,9 +127,12 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 3. Keep a web page and a pasted text as documents beside them.
 4. Find the text of a scanned page or of a photo of a letter.
 5. Open a file that nothing here can show: a `.zip`, a drawing in `.dwg`.
+6. Join two PDFs into one, and make another without its first page.
+7. Make a PDF of two photos, and a smaller copy of it for an email.
+8. Black out a name and a part of a page of a PDF before it is given to others.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them.
-Fragments: `org.statewalker.pdf`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 8 are new files, the one of 8 says the name nowhere, and the ones they were made of are as before.
+Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)
 
@@ -384,6 +387,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.ocr`](../fragments/org.statewalker.ocr) | D4 |
 | [`org.statewalker.office`](../fragments/org.statewalker.office) | D1, D2, D4 |
 | [`org.statewalker.pdf`](../fragments/org.statewalker.pdf) | D4 |
+| [`org.statewalker.pdf-tools`](../fragments/org.statewalker.pdf-tools) | D4 |
 | [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) | K4 |
 | [`org.statewalker.portable-text`](../fragments/org.statewalker.portable-text) | D3, M3 |
 | [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3, M6 |

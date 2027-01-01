@@ -190,8 +190,14 @@ export const RemoveCollection = command("remove", {
   title: "Delete Collection",
   categories: ["Assistant"],
   tags: ["collections.write"],
-  input: { collection: Uri },
-  output: s.object({ collection: Uri }),
+  input: {
+    collection: Uri,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.union([
+    s.object({ collection: Uri }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "not-found": NotFound, "not-a-collection": NotOne },
 });
 /** Brings a removed collection back as it was (the Undo of its notice). */

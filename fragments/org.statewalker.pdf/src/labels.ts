@@ -14,8 +14,6 @@ export const LABELS = {
   "viewer.fitWidth": "Fit width",
   "viewer.fitPage": "Fit page",
   "viewer.page": "Page",
-  "viewer.previous": "Previous",
-  "viewer.next": "Next",
   "viewer.previousPage": "Previous page",
   "viewer.nextPage": "Next page",
   "viewer.actualSize": "Actual size",
@@ -30,6 +28,8 @@ export const LABELS = {
   "viewer.wrongPassword": "This is not its password.",
   "viewer.password": "Password",
   "viewer.open": "Open",
+  "viewer.clearAreas": "Clear",
+  "viewer.areasHint": "Draw boxes on the pages. Click one to remove it.",
 } as const;
 
 export type LabelKey = keyof typeof LABELS;

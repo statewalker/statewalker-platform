@@ -102,6 +102,7 @@ export const PLACING: Record<string, string> = {
 export const MARKS: Record<string, string> = {
   "agents.ask-first": "an agent's call asks its person first, though writing is allowed",
   "code.fix": "offered beside a build with errors",
+  "code.problems": "asked by the Problems view about each file open in an editor",
 };
 
 /** Examples and trials: their words are their own. */

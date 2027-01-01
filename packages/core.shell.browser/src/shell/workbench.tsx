@@ -55,7 +55,7 @@ import { Notices, noticeKey } from "./notices.js";
 import { tellOnlyKey } from "./only-key.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
 import { editText, textStore } from "./text-edit.js";
-import { frontView, keyOwner, useTools } from "./tools.js";
+import { choicesOf, frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -542,7 +542,10 @@ function toolEntries(
   tools: readonly EditorTool[] = [],
   t: ReturnType<typeof useT>,
 ): BarEntry[] {
-  const own = tools.filter((i) => i.menu === menu);
+  // a number and a text say something in the toolbox: a menu has nothing to do with them
+  const own = tools.filter(
+    (i) => i.menu === menu && (!i.value || i.value.type === "choice" || menu === "statusbar"),
+  );
   const none = (id: string, label: readonly [string, string], icon: string, key: string) =>
     own.some((i) => i.id === id)
       ? []
@@ -562,7 +565,8 @@ function toolEntries(
     group: tool.group,
     disabled: tool.enabled === false,
     checked: tool.pressed,
-    onSelect: () => tool.run(),
+    items: choicesOf(tool),
+    onSelect: () => tool.run?.(),
   }));
 }
 
@@ -1139,7 +1143,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       }
       if (tool) {
         e.preventDefault();
-        return tool.run();
+        return tool.run?.();
       }
       const item = (inDocument ? everywhere : keyed).find((i) => i.key && matches(i.key, e));
       if (!item) return;

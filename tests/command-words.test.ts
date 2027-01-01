@@ -81,6 +81,9 @@ test("the list has no word that no command uses", () => {
   expect([...CATEGORY_OF.keys()].filter((s) => !used.has(s))).toEqual([]);
   const ids = commands.map((c) => c.id);
   expect([...OPENS_WITH_MORE, ...STANDS_APART].filter((id) => !ids.includes(id))).toEqual([]);
+  // nor a mark that code looks for and no command has: what reads it would find nothing
+  const all = new Set(commands.flatMap((c) => c.tags ?? []));
+  expect(Object.keys(MARKS).filter((m) => !all.has(m))).toEqual([]);
   // the words of views are those of the categories
   const names = Object.keys(CATEGORIES).map((c) => c.toLowerCase());
   expect([...BROAD].filter((b) => !names.includes(b))).toEqual([]);

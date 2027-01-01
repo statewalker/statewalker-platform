@@ -83,6 +83,8 @@
   "page.outline.more": "تظهر أول {count} من العناصر فقط.",
   "page.tools.label": "أدوات",
   "page.tools.more": "أدوات أخرى",
+  "page.tools.ofParagraph": "أدوات الفقرة",
+  "page.tools.ofSelection": "أدوات التحديد",
   "page.tools.undo": "تراجع",
   "page.tools.cut": "قص",
   "page.tools.copy": "نسخ",
@@ -385,5 +387,6 @@
   "views.you": "أنت",
   "menus.view.system.workbench/outline": "المخطط",
   "views.appearance": "المظهر",
-  "notice.undo": "تراجع"
+  "notice.undo": "تراجع",
+  "question.undo": "يمكنك التراجع عن ذلك من الإشعار الذي يلي."
 }

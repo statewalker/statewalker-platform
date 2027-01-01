@@ -16,7 +16,7 @@ import { agentOf } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddRepository,
   BlockFragment,
@@ -117,12 +117,26 @@ export default defineFragment({
       tell(ctx);
       return { repositories };
     }),
-    command(RemoveRepository, async (ctx, { uri }) => {
+    command(RemoveRepository, async (ctx, { uri, confirm = true }) => {
       ctx.get(Fragments).checkOwner(callerOf(ctx));
       const before = await placesOf(ctx);
+      const had = before.find((p) => p.uri === uri);
+      if (
+        had &&
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("repository.remove.title", "Remove the repository {uri}?", { uri }),
+          message: await ctx.t(
+            "repository.remove.message",
+            "What was installed from it stays, and gets no new versions from there.",
+          ),
+          undo: true,
+          yes: await ctx.t("repository.remove.yes", "Remove Repository"),
+        }))
+      )
+        return { repositories: before };
       const repositories = await removePlace(ctx, uri);
       tell(ctx);
-      const had = before.find((p) => p.uri === uri);
       if (had)
         await offerUndo(
           ctx,

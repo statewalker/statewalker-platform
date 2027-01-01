@@ -35,6 +35,7 @@ import { ID as NOTES_EXPORT } from "@statewalker/fragment.notes-export/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
+import { ID as PDF_TOOLS } from "@statewalker/fragment.pdf-tools/api";
 import { ID as PEERSHARE, ShowGuest, ShowSharer } from "@statewalker/fragment.peershare/api";
 import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
@@ -87,6 +88,7 @@ export const kitchenSinkApp: Application = {
     IMAGE,
     OFFICE,
     PDF,
+    PDF_TOOLS,
     OCR,
     CHARTS,
     SQL,

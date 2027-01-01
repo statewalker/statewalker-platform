@@ -1,8 +1,10 @@
 // The views that came while the application was in use (an installed fragment's): new until they are
-// opened. Kept in this browser, per runtime, as the commands known here and those of them not opened
-// yet; what is there when a browser comes first is not new.
+// opened. Kept in this browser, per runtime, as the fragments known here and the commands of the views
+// not opened yet; what is there when a browser comes first is not new, nor is a view of a fragment that
+// was there and that an installed application only names.
 
 interface Kept {
+  /** The fragments that ran when this browser looked last. */
   known: string[];
   fresh: string[];
 }
@@ -17,8 +19,8 @@ export class NewViews {
   #version = 0;
   readonly #listeners = new Set<() => void>();
 
-  /** `commands`: what opens the views there are now. */
-  start(commands: readonly string[], runtime = ""): void {
+  /** `commands`: what opens the views that the places name now; `fragments`: those that run. */
+  start(commands: readonly string[], fragments: readonly string[], runtime = ""): void {
     this.#key = `statewalker.views:${runtime}`;
     this.#arrived = [];
     let kept: Partial<Kept> | null = null;
@@ -28,22 +30,22 @@ export class NewViews {
       // storage refused, or not what was kept: nothing is new
     }
     const known = texts(kept?.known);
-    this.#kept = { known: known.length ? known : [...commands], fresh: texts(kept?.fresh) };
-    this.#take(commands);
+    this.#kept = { known: known.length ? known : [...fragments], fresh: texts(kept?.fresh) };
+    this.#take(commands, fragments);
   }
 
   /** What opens the views there are after an install or a removal: those that came are told. */
-  update(commands: readonly string[]): void {
-    this.#arrived = [...this.#arrived, ...this.#take(commands)];
+  update(commands: readonly string[], fragments: readonly string[]): void {
+    this.#arrived = [...this.#arrived, ...this.#take(commands, fragments)];
     this.#changed();
   }
 
-  #take(commands: readonly string[]): string[] {
+  #take(commands: readonly string[], fragments: readonly string[]): string[] {
     const { known, fresh } = this.#kept;
-    const came = commands.filter((c) => !known.includes(c));
+    const came = commands.filter((c) => !known.includes(c.slice(0, c.indexOf("/"))));
     // one that went may come again
     this.#kept = {
-      known: [...commands],
+      known: [...fragments],
       fresh: [...fresh.filter((c) => commands.includes(c)), ...came],
     };
     this.#save();

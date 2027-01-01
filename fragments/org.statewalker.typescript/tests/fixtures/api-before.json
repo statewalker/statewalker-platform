@@ -163,7 +163,7 @@
     "title": "Problems",
     "description": "Lists the errors and warnings of a TypeScript or JavaScript file.",
     "categories": ["Development"],
-    "tags": ["code.read"],
+    "tags": ["code.read", "code.problems"],
     "keywords": ["errors", "types", "javascript", "check"],
     "access": "read",
     "expose": ["agent", "mcp"],

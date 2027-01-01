@@ -430,8 +430,14 @@ export const DeleteSession = command("delete", {
   title: "Delete Chat",
   categories: ["Assistant"],
   tags: ["chats.write"],
-  input: { id: Id },
-  output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
+  input: {
+    id: Id,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.union([
+    s.object({ ok: s.literal(true, { description: "Deleted" }) }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "not-found": NotFound },
 });
 /** Brings a deleted session back, with what was said there (the Undo of its notice). */

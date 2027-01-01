@@ -19,7 +19,7 @@ import { followingMoves } from "@statewalker/fragment.scripts/keys";
 import { FileMoves, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ClearLog,
   EraseData,
@@ -172,10 +172,21 @@ export default defineFragment({
       if (!its) return fail(ReadLog, "not-found", { project: name ?? "" });
       return { lines: await its.worker.log(after, limit) };
     }),
-    command(ClearLog, async (ctx, { project: name }) => {
+    command(ClearLog, async (ctx, { project: name, confirm = true }) => {
       const its = await chosen(ctx, name);
       if (!its) return fail(ClearLog, "not-found", { project: name ?? "" });
       mayWrite(ctx, its.project.uri);
+      if (
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("log.clear.title", "Clear the log of {name}?", {
+            name: its.project.name,
+          }),
+          undo: true,
+          yes: await ctx.t("log.clear.yes", "Clear Log"),
+        }))
+      )
+        return {};
       await its.worker.clear();
       await offerUndo(
         ctx,

@@ -170,7 +170,10 @@ export const Unshare = command("unshare", {
   categories: ["Sharing"],
   tags: ["sync.share"],
   access: "admin",
-  input: { id: s.string({ description: "The share's id" }) },
+  input: {
+    id: s.string({ description: "The share's id" }),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({ shares: s.array(ShareSchema) }),
   errors: {
     "not-found": s.object({ id: s.string() }, { description: 'No share "{id}"' }),
@@ -218,7 +221,10 @@ export const Leave = command("leave", {
   title: "File sync: Leave",
   categories: ["Sharing"],
   tags: ["sync.manage"],
-  input: { project: Project },
+  input: {
+    project: Project,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({ joined: s.array(JoinedSchema) }),
   errors: { "not-joined": projectError("{project} is not joined") },
 });

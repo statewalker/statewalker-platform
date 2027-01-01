@@ -16,8 +16,6 @@ export const LABELS = {
   "viewer.fitPage": "Fit page",
   "viewer.page": "Page",
   "viewer.slide": "Slide",
-  "viewer.previous": "Previous",
-  "viewer.next": "Next",
   "viewer.previousPage": "Previous page",
   "viewer.nextPage": "Next page",
   "viewer.previousSlide": "Previous slide",
@@ -75,6 +73,7 @@ export const LABELS = {
     "Your changes from last time are here again, with what you changed since. Nothing of it is saved yet.",
   "edit.discardAll": "Discard all changes",
   "edit.lost": "Saving would remove from this document: {what}.",
+  "edit.fixedParagraph": "This paragraph can’t be typed in here. You can change it in Word.",
   "edit.noVersion": "No version of the document could be kept before this change.",
   "edit.saveAnyway": "Save anyway",
   "edit.lostComment": "comments",
@@ -92,6 +91,9 @@ export const LABELS = {
   "edit.lostObject": "embedded objects",
   "edit.lostBinding": "the link of a form field to the document’s data",
   "edit.lostOther": "other content",
+  "edit.elsewhere":
+    "You are changing this document in another tab. Here it is as it was last saved.",
+  "edit.here": "Go On Here",
   "edit.draft": "{name} has changes you have not saved. Open it again to save them.",
 } as const;
 

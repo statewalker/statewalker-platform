@@ -35,6 +35,7 @@ These tags tell the code something. They are not capabilities:
 | `agents.ask-first` | an agent's call asks its person first, though writing is allowed |
 | `outside.<server>` | the command is a tool of an outside server, which named it |
 | `code.fix` | the Problems view offers the command beside a build with errors |
+| `code.problems` | the Problems view asks the command about each file open in an editor |
 
 A capability gives no right by itself: `access` and `expose` decide who may call.
 
@@ -148,6 +149,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |
 | `files.write.content` | `system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
 | `files.write.organize` | `system.files/copy-to`<br>`system.files/delete`<br>`system.files/duplicate`<br>`system.files/move-to`<br>`system.files/move`<br>`system.files/new-file`<br>`system.files/new-folder`<br>`system.files/rename` | `system.explorer/drop`<br>`system.files/copy`<br>`system.files/cut`<br>`system.files/paste`<br>`system.files/place-files`<br>`system.files/upload` |
+| `files.write.pdf` | `org.statewalker.pdf-tools/arrange`<br>`org.statewalker.pdf-tools/compress`<br>`org.statewalker.pdf-tools/from-pictures`<br>`org.statewalker.pdf-tools/merge`<br>`org.statewalker.pdf-tools/redact`<br>`org.statewalker.pdf-tools/split`<br>`org.statewalker.pdf-tools/to-pictures` | `org.statewalker.pdf-tools/protect`<br>`org.statewalker.pdf-tools/unprotect` |
 | `files.write.web` | `org.statewalker.web-pages/add-page`<br>`org.statewalker.web-pages/add-text`<br>`org.statewalker.web-pages/read-again` |  |
 | `fragments.manage` |  | `org.statewalker.build-fragment/run-here`<br>`system.fragments/add-repository` (admin)<br>`system.fragments/block` (admin)<br>`system.fragments/dismiss` (admin)<br>`system.fragments/install` (admin)<br>`system.fragments/remove-repository` (admin)<br>`system.fragments/remove` (admin)<br>`system.fragments/rollback` (admin) |
 | `fragments.read` | `system.fragments/list`<br>`system.fragments/plan`<br>`system.fragments/proposals`<br>`system.fragments/repositories`<br>`system.fragments/search` |  |

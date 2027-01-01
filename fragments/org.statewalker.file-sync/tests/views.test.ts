@@ -115,7 +115,7 @@ test("the view reloads when the shares change, whoever changed them (SyncChanged
     id: share.id,
     line: "/notes/shared → peer-bob (pulls only)",
   });
-  await alice.run(Unshare, { id: share.id });
+  await alice.run(Unshare, { id: share.id, confirm: false });
   // the model comes in parts: wait for both
   await tab.until(
     () =>
