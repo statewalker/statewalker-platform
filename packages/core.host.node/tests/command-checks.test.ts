@@ -379,6 +379,8 @@ test("what a member's commands failed of is kept for that member, until they cle
     { command: Note.id, title: "Note", message: expect.stringContaining("Something went wrong") },
     { command: Bare.id, title: "Bare", message: ACCESS },
   ]);
+  // one that another command handles reached nobody
+  await entry("run", Keep.id, { text: "boom" });
   expect((await entry("run", Failures.id, {})).value).toEqual([]);
   expect((await bob("run", Failures.id, { clear: true })).value).toEqual([]);
 }, 60_000);

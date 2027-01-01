@@ -84,35 +84,22 @@ export class BadRequest extends Error {}
 const passes = (e: unknown) =>
   e instanceof AuthError || e instanceof BadRequest || e instanceof AnswerAwaited;
 
-/** Who keeps what a person's commands failed of (failed-runs.ts). */
-export interface Listener {
-  /** The person a caller is; none for an agent. */
-  person(caller: string): { user: string; administers: boolean } | undefined;
-  add(user: string, failed: FailedCommand): void;
-}
-
 /** A registry whose commands are run as above. `workspace` gives the texts (`Texts`) when a
  * failure is told; it is read only then, so it may be made after the registry. */
 export class CheckedRegistry extends Registry {
   readonly #workspace: () => Workspace | undefined;
-  readonly #listener: Listener | undefined;
-  constructor(workspace: () => Workspace | undefined, listener?: Listener) {
+  constructor(workspace: () => Workspace | undefined) {
     super();
     this.#workspace = workspace;
-    this.#listener = listener;
   }
 
   override addCommand(command: Command): () => void {
-    return super.addCommand(checked(command, this.#workspace, this.#listener));
+    return super.addCommand(checked(command, this.#workspace));
   }
 }
 
 /** `command`, run with its input, its result and its failures checked. */
-export function checked(
-  command: Command,
-  workspace: () => Workspace | undefined,
-  listener?: Listener,
-): Command {
+export function checked(command: Command, workspace: () => Workspace | undefined): Command {
   const t = async (namespace: string, key: string, english: string, params?: object) => {
     const texts = workspace()?.get(Texts);
     if (!texts) return fillParams(english, params);
@@ -121,27 +108,27 @@ export function checked(
   };
   const title = async () =>
     t(command.source, `commands.${command.id}`, command.title ?? command.id);
-  /** Lists `failure` for the person who ran the command: the outer one, where it is nested. */
-  const list = async (caller: string | undefined, failure: CommandFailure, its: Cause) => {
-    causes.set(failure, its);
-    const person = caller ? listener?.person(caller) : undefined;
-    if (!person) return failure;
-    const reason =
-      failure.code === "internal" && person.administers ? shownError(its.error) : undefined;
-    const params = { title: await title(), reason, ref: its.ref };
-    const key = "error.internal.told";
-    listener?.add(person.user, {
-      id: its.ref,
-      command: command.id,
-      title: params.title,
-      message: reason
-        ? await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], params)
-        : failure.message,
-      at: Date.now(),
-    });
+  /** `failure` with its cause, for the person it reaches (`toldOf`); nobody is told of one that a
+   * command or a view handles itself. */
+  const caused = (failure: CommandFailure, { ref, error }: Pick<Cause, "ref" | "error">) => {
+    const told = async (administers: boolean): Promise<FailedCommand> => {
+      const reason = failure.code === "internal" && administers ? shownError(error) : undefined;
+      const params = { title: await title(), reason, ref };
+      const key = "error.internal.told";
+      return {
+        id: ref,
+        command: command.id,
+        title: params.title,
+        message: reason
+          ? await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], params)
+          : failure.message,
+        at: Date.now(),
+      };
+    };
+    causes.set(failure, { ref, error, told });
     return failure;
   };
-  const internal = async (why: string, caller: string | undefined, error?: unknown) => {
+  const internal = async (why: string, error?: unknown) => {
     // one that a nested command ended with is in the log already, under its own reference
     const its = causes.get(error as object) ?? { ref: newRef(), error };
     console.error(`[${command.id}] (${its.ref}) ${why}`, ...(error !== undefined ? [error] : []));
@@ -150,7 +137,7 @@ export function checked(
       ref: its.ref,
     });
     const data = { ref: its.ref };
-    return list(caller, new CommandFailure(command.id, { code: "internal", message, data }), its);
+    return caused(new CommandFailure(command.id, { code: "internal", message, data }), its);
   };
   const refusedStorage = async (error: StorageError) => {
     const key = `storage.${error.reason}`;
@@ -187,12 +174,10 @@ export function checked(
             data: e.data,
           });
         }
-        if (isStorageError(e))
-          throw await list(caller, await refusedStorage(e), { ref: newRef(), error: e });
+        if (isStorageError(e)) throw caused(await refusedStorage(e), { ref: newRef(), error: e });
         // (a nested command's: told already)
         if (e instanceof CommandFailure && e.code === STORAGE_REFUSED)
-          throw await list(
-            caller,
+          throw caused(
             new CommandFailure(command.id, e.toJSON()),
             causes.get(e) ?? { ref: newRef(), error: e },
           );
@@ -200,14 +185,13 @@ export function checked(
           e instanceof CommandFailure && e.command !== command.id
             ? `failed: ${e.command} failed with "${e.code}", which it does not declare so:`
             : "failed:",
-          caller,
           e,
         );
       }
       if (command.output) {
         const problems = await validateAsync(command.output, result);
         if (problems.length)
-          throw await internal("answered a result that does not fit its output:", caller, problems);
+          throw await internal("answered a result that does not fit its output:", problems);
       }
       return result;
     },
@@ -221,12 +205,15 @@ const STORAGE_REFUSED = "storage-refused";
 interface Cause {
   ref: string;
   error: unknown;
+  told(administers: boolean): Promise<FailedCommand>;
 }
 const causes = new WeakMap<object, Cause>();
 const newRef = () => crypto.randomUUID().slice(0, 8);
 
-/** The reference a command's failure is listed under, if it is one that is. */
-export const refOf = (failure: CommandFailure) => causes.get(failure)?.ref;
+/** What the person a command's failure reaches is told of it, if it is one their declaration does not
+ * foresee; with its reason, for who administers the runtime. */
+export const toldOf = async (failure: unknown, administers: boolean) =>
+  causes.get(failure as object)?.told(administers);
 
 /** An error as the person who administers the runtime is shown it: its first line, without the
  * host's paths, the addresses' queries and credentials, and what looks like a key. */
