@@ -43,6 +43,8 @@ import {
   SetSetting,
   ShowWorkbench,
 } from "@statewalker/system.workbench/api";
+import { type FilesApi, readText, writeText } from "@statewalker/webrun-files";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import {
   AskAbout,
@@ -77,6 +79,7 @@ import {
   sessionView,
   UndoTurn,
 } from "../src/api.js";
+import { keptOf } from "../src/keep.js";
 
 // each fragment's runtime half and its server part, paired (this one by its package's entries)
 const chat = await fragmentPackage(new URL("..", import.meta.url));
@@ -696,7 +699,11 @@ test("a message can name the files the member's agent may read, by their names",
 });
 
 /** The notes project with a page, on a harness whose turns answer `answers` one after another. */
-async function pageRuntime(text: string, answers: (() => string)[] = []) {
+async function pageRuntime(
+  text: string,
+  answers: (() => string)[] = [],
+  works: (host: Json, turn: number) => Promise<object | undefined> = async () => undefined,
+) {
   const turns: { text: string; thread?: string; told?: string; within: string[] }[] = [];
   const harness = defineFragment({
     id: "system.agents",
@@ -712,8 +719,9 @@ async function pageRuntime(text: string, answers: (() => string)[] = []) {
               turns.push({ text: said, thread, told: await host.instructions(), within });
               const answer = answers[turns.length - 1]?.() ?? "yes";
               const at = turns.length;
+              const began = await works(host, at);
               return [
-                { role: "user", text: said, at },
+                { role: "user", text: said, at, ...began },
                 { role: "agent", text: answer, at },
               ];
             },
@@ -1022,6 +1030,102 @@ test("an answer made from a document hidden from others is kept where they do no
   await expect(keep(id)).rejects.toMatchObject({ code: "not-for-all" });
   await run("alice", RestOn, { id, collection, without: ["notes/private/a (1).md"] });
   expect(await keep(id)).toEqual({ uri: "resource://notes/answers/two.md" });
+}, 60_000);
+
+test("an answer knows what every turn before it opened by path, since the agent began anew", async () => {
+  // the agent's files as the harness has them, each storage a folder
+  const base = new MemFilesApi();
+  const secret = "/notes/private/b #1.md";
+  await writeText(base, secret, "x");
+  await writeText(base, "/notes/open.md", "x");
+  const { app, run } = await pageRuntime("x", [], async (host, turn) => {
+    const own: FilesApi = await host.files(base);
+    if (turn === 1) {
+      await readText(own, "/notes/open.md");
+      expect(await own.stats(secret)).toBeTruthy(); // a look at its size is no reading
+      await readText(own, "/notes/private/gone.md").catch(() => ""); // nor one that is not there
+    }
+    if (turn === 2) await readText(own, secret);
+    if (turn === 4) return { anew: true };
+    if (turn === 5) {
+      // a copy is read where anybody may
+      await own.copy("/notes/private", "/notes/copied");
+      await readText(own, "/notes/copied/b #1.md");
+    }
+  });
+  await run("alice", WriteFile, { uri: "resource://notes/private/b %231.md", text: "x" });
+  await app.call("setRules", [{ path: "resource://notes/private", mode: "hidden", user: "bob" }]);
+  const { id, surfaceId } = await run("alice", NewSession);
+  const say = async (text: string) => run("alice", SendMessage, { id, text });
+  const keep = (event: number) => run("alice", KeepAnswer, { id, event });
+  await say("One");
+  const { events } = await run("alice", SessionHistory, { id });
+  expect(events[1].read).toEqual(["resource://notes/open.md"]);
+  await say("Two");
+  await say("Three");
+  await say("Four");
+  await say("Five");
+  expect(await keep(1)).toEqual({ uri: "resource://notes/answers/one.md" });
+  for (const event of [3, 5, 9])
+    await expect(keep(event)).rejects.toMatchObject({ code: "not-for-all" });
+  expect(await keep(7)).toEqual({ uri: "resource://notes/answers/four.md" });
+  // the page is not sent them
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.events?.length === 10);
+  expect(JSON.stringify(tab.model(surfaceId).events)).not.toContain("private");
+}, 60_000);
+
+test("what a turn that failed had opened is known from the next one", async () => {
+  const base = new MemFilesApi();
+  await writeText(base, "/notes/private/a.md", "x");
+  const { app, run } = await pageRuntime("x", [], async (host, turn) => {
+    if (turn > 1) return undefined;
+    await readText(await host.files(base), "/notes/private/a.md");
+    throw new Error("the model is down");
+  });
+  await app.call("setRules", [{ path: "resource://notes/private", mode: "hidden", user: "bob" }]);
+  const { id } = await run("alice", NewSession);
+  await expect(run("alice", SendMessage, { id, text: "One" })).rejects.toThrow();
+  await run("alice", SendMessage, { id, text: "Two" });
+  const { events } = await run("alice", SessionHistory, { id });
+  await expect(run("alice", KeepAnswer, { id, event: events.length - 1 })).rejects.toMatchObject({
+    code: "not-for-all",
+  });
+}, 60_000);
+
+test("files too many to name are those of their storage; dropped events leave what they knew", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => `/notes/many/${i}.md`);
+  const base = new MemFilesApi();
+  for (const path of many) await writeText(base, path, "x");
+  const { app, run } = await pageRuntime("x", [], async (host, turn) => {
+    const own = await host.files(base);
+    if (turn === 1) for (const path of many) await readText(own, path);
+    return undefined;
+  });
+  await run("alice", WriteFile, { uri: "resource://notes/many/7.md", text: "x" });
+  const { id } = await run("alice", NewSession);
+  await run("alice", SendMessage, { id, text: "One" });
+  const { events } = await run("alice", SessionHistory, { id });
+  expect(events[1].read).toEqual(["resource://notes"]);
+  const keep = () => run("alice", KeepAnswer, { id, event: 1 });
+  expect(await keep()).toEqual({ uri: "resource://notes/answers/one.md" });
+  await app.call("setRules", [{ path: "resource://notes/many/7.md", mode: "hidden", user: "bob" }]);
+  await expect(keep()).rejects.toMatchObject({ code: "not-for-all" });
+
+  const user = { role: "user" as const, text: "q", at: 1 };
+  const says = (text: string, read?: string[]) => ({
+    role: "agent" as const,
+    text,
+    at: 1,
+    ...(read ? { read } : {}),
+  });
+  const said = [user, says("[a](resource://n/a)", ["resource://n/b"]), user, says("yes"), user];
+  expect(keptOf(said, 5)).toEqual(said);
+  const kept = keptOf(said, 2);
+  expect(kept).toEqual([{ ...says("yes"), read: ["resource://n/b", "resource://n/a"] }, user]);
+  expect(keptOf([...kept, says("no")], 2)[0]?.read).toEqual(["resource://n/b", "resource://n/a"]);
+  // the agent began anew: it knows none of them
+  expect(keptOf([...said, { ...user, anew: true }, says("no")], 1)).toEqual([says("no")]);
 }, 60_000);
 
 test("an answer is kept as a page beside what the chat rests on, once", async () => {

@@ -238,6 +238,11 @@ test.each(HOSTS)(
       const read = await say(`CALL bash ${cat}`);
       expect(read).toContain("absorption");
       expect(read).not.toContain("The sky");
+      // what its shell opened is known with its answer, and nothing else the harness looked at
+      const { events: known } = await run(SessionHistory, { id: c.id });
+      expect(known.flatMap((e: Json) => e.read ?? [])).toEqual(["resource://notes/physics/sea.md"]);
+      expect(known.map((e: Json) => !!e.anew).indexOf(true, 1)).toBe(-1);
+      expect(known[0].anew).toBe(true);
       // the application's commands in the shell are held to them too
       const line = JSON.stringify({ command: "wiki-search rayleigh" });
       const piped = await say(`CALL bash ${line}`);

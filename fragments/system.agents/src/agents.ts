@@ -639,7 +639,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
-      const mine: AgentEvent = { role: "user", text, at };
+      let mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
       let { session } = place;
       // the session this turn is in, by which the harness asks for its instructions
@@ -670,6 +670,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
           accepted = session ? await post(session) : undefined;
           if (!session || (accepted && accepted.status === 404)) {
             session = await startSession(token, project);
+            if (!before) mine = { ...mine, anew: true };
             accepted = await post(session);
           }
         } finally {

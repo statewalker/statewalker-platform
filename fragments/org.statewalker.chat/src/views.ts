@@ -362,7 +362,10 @@ export const views = () => [
           ? await ctx.t("session.about", "About {name}", { name })
           : await ctx.t("session.untitled", "New chat"));
       object.data.noting = !!ctx.workspace.registry.command(NewNote.id);
-      object.data.events = session ? await chats.events(user, session.id) : [];
+      // (which files were read is for `keep-answer` alone)
+      object.data.events = session
+        ? (await chats.events(user, session.id)).map(({ read: _, ...event }) => event)
+        : [];
       object.data.waiting = session
         ? waitingOf(
             await ctx.get(WaitingCalls).calls(user, inThread(session).thread ?? ""),

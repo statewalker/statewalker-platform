@@ -18,6 +18,7 @@ import {
   type SessionEvent,
 } from "./api.js";
 import { passageOf } from "./find.js";
+import { keptOf } from "./keep.js";
 
 /** The events kept per session, the newest. */
 const KEEP = 500;
@@ -197,7 +198,7 @@ const methods = {
     now: number,
   ): ChatSession => {
     const session = found(ctx, user, id);
-    const events = [...eventsOf(ctx).get(`${user}/${id}`), ...added].slice(-KEEP);
+    const events = keptOf([...eventsOf(ctx).get(`${user}/${id}`), ...added], KEEP);
     eventsOf(ctx).put(`${user}/${id}`, events);
     const next = { ...session, title: session.title || title, updated: now };
     save(ctx, user, next);

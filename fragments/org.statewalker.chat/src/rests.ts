@@ -2,7 +2,15 @@
 // those its member unchecked. The collection's file is read again at each turn, as the member, and
 // the turn's agent is held to it by its token: no instruction to the agent holds it.
 
-import { type Ctx, fail, isFail, Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
+import {
+  type Ctx,
+  childUri,
+  fail,
+  isFail,
+  Projects,
+  plainUri,
+  type Workspace,
+} from "@statewalker/core.sdk";
 import {
   holdsAll,
   MAX_WITHIN,
@@ -12,6 +20,7 @@ import {
 } from "@statewalker/core.sdk/access";
 import { BuildStatus, outputFolder } from "@statewalker/fragment.build/api";
 import { GetCollection, ListDocuments } from "@statewalker/fragment.collections/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { Chats, type NewSession, type RestOn, type Rests, type SendMessage } from "./api.js";
 
 type OfDocuments = typeof NewSession | typeof RestOn | typeof SendMessage;
@@ -76,6 +85,23 @@ export async function documentsOn(ctx: Ctx, { collection, without }: Rests): Pro
     throw e;
   });
   return found.documents.filter(({ path }) => !without.includes(path)).map(({ uri }) => uri);
+}
+
+/** `uris`, with the files there are in a storage in place of its root. */
+export async function filesIn({ workspace, caller }: Ctx, uris: string[]): Promise<string[]> {
+  const all = await Promise.all(
+    uris.map(async (uri) => {
+      const mount = workspace.mounts().find(({ root }) => root.replace(/\/+$/, "") === uri);
+      const storage = mount?.get(ProjectFiles);
+      const files = caller ? storage?.as(caller) : storage?.files;
+      if (!mount || !files) return [uri];
+      const found: string[] = [];
+      for await (const { kind, path } of files.list("/", { recursive: true }))
+        if (kind === "file") found.push(childUri(mount.root, path.replace(/^\/+/, "")));
+      return found;
+    }),
+  );
+  return all.flat();
 }
 
 /** What the agent is told of it, so that it says what it can't find rather than guess. */

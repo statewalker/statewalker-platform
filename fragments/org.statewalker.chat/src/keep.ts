@@ -1,7 +1,7 @@
 // An answer of a chat kept as a page of a project: its question as the title, the answer as it was
 // written, its links to the documents and their sections with it.
 
-import type { SessionEvent } from "@statewalker/fragment.assistant/api";
+import { fewOf, type SessionEvent } from "@statewalker/fragment.assistant/api";
 
 /** The folder of a project such pages go to. */
 export const ANSWERS = "answers";
@@ -22,17 +22,34 @@ export function pageName(title: string, n = 1): string {
   return `${name || "answer"}${n > 1 ? `-${n}` : ""}.md`;
 }
 
-/** The files that the turn of the answer `at` that place names: what its tools were asked and
- * answered, and its links. */
+/** The resources a text names: as a tool is asked and answers, and in links. */
+const namedIn = (text: string) => [
+  ...[...text.matchAll(/["<](resource:\/\/[^"\\<>\n]+)/g)].map((m) => m[1] as string),
+  ...[...text.matchAll(/\]\((resource:\/\/[^\s)]+)/g)].map((m) => m[1] as string),
+];
+
+/** The files that the agent knew of when it gave the answer `at` that place, since its session
+ * began: those that its turns opened (`read`, on a turn's last event) and those they name. The root
+ * of a storage stands for files of it that were too many to name. */
 export function filesNamed(events: readonly SessionEvent[], at: number): string[] {
-  const start = events.slice(0, at).findLastIndex((e) => e.role === "user");
-  const texts = events
-    .slice(start + 1, at + 1)
-    .flatMap(({ text }) => [
-      ...[...text.matchAll(/["<](resource:\/\/[^"\\<>\n]+)/g)].map((m) => m[1] as string),
-      ...[...text.matchAll(/\]\((resource:\/\/[^\s)]+)/g)].map((m) => m[1] as string),
-    ]);
-  return [...new Set(texts.map((uri) => uri.replace(/#.*$/s, "")))];
+  const start = Math.max(
+    0,
+    events.slice(0, at + 1).findLastIndex((e) => e.anew),
+  );
+  const next = events.findIndex((e, i) => i > at && e.role === "user");
+  const uris = events
+    .slice(start, next < 0 ? undefined : next)
+    .flatMap(({ role, text, read = [] }) => [...read, ...(role === "user" ? [] : namedIn(text))]);
+  return [...new Set(uris.map((uri) => uri.replace(/#.*$/s, "")))];
+}
+
+/** The newest `most` events; the first of them tells the files known from those dropped. */
+export function keptOf(events: SessionEvent[], most: number): SessionEvent[] {
+  const [first, ...rest] = events.slice(-most);
+  const cut = events.length - most;
+  if (!first || cut <= 0 || first.anew) return events.slice(-most);
+  const read = fewOf([...filesNamed(events.slice(0, cut), cut - 1), ...(first.read ?? [])]);
+  return [read.length ? { ...first, read } : first, ...rest];
 }
 
 /** The page of the answer `at` that place of `events`, and its title; undefined when there is no
