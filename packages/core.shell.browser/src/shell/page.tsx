@@ -1740,8 +1740,9 @@ function Stack({
   const shown = drawer && at(drawer);
   const inDrawer = drawer && shown?.find((id) => id === last[drawer]);
   const drawn = inDrawer ?? shown?.[0];
-  // the view it was opened for went, answered or closed: back to the file, not to the next view
-  const went = !!drawer && !!last[drawer] && !ids.includes(last[drawer]);
+  // the view it was opened for went, answered or closed: back to the file, not to the next view. One
+  // left in another place is open still
+  const went = !!drawer && !!last[drawer] && !open.includes(last[drawer]);
   useEffect(() => {
     if (went) setDrawer(undefined);
   }, [went]);
