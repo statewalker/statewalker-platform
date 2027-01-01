@@ -6,16 +6,21 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { servePageFiles } from "@statewalker/core.host/page";
+import { Subscriber } from "@statewalker/core.host/testing";
 import { StorageError } from "@statewalker/core.sdk";
 import {
+  ConfigureMount,
   Delete,
   type FileInfoEntry,
   FilesInfo,
   ListTrash,
+  MountStorage,
   MoveTo,
   Rename,
   RestoreFromTrash,
+  Unmount,
 } from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
@@ -59,7 +64,12 @@ async function picked(...more: string[]) {
   const app = await start([PICKED, ...more]);
   const folder = new Picked();
   await folder.write("/notes/a.md", bytes("one"));
-  servePageFiles(app.h.connect(RT, "storage") as never, async () => folder);
+  /** What the page has for other handles than the first one's. */
+  const shown = new Map<string, Picked>();
+  servePageFiles(
+    app.h.connect(RT, "storage") as never,
+    async ({ handle }) => shown.get(String(handle)) ?? folder,
+  );
   const subjects = async (project: string) =>
     (await app.ok<{ commits: { message: string }[] }>(app.alice, Log, { project })).commits.map(
       (c) => c.message.trim(),
@@ -69,7 +79,7 @@ async function picked(...more: string[]) {
     for await (const part of folder.read(path)) parts.push(part);
     return Buffer.concat(parts).toString();
   };
-  return { ...app, folder, subjects, textOf };
+  return { ...app, folder, shown, subjects, textOf };
 }
 
 test("git in a picked folder: the workspace keeps the history, the folder gets no .git", async () => {
@@ -241,3 +251,56 @@ test("git init that git refuses tells git's reason", async () => {
   expect(reply).toMatchObject({ status: 422, code: "refused" });
   expect(reply.error).toContain("no good");
 }, 60_000);
+
+test("a folder picked again by a browser that forgot it gets its history back, when its person says so", async () => {
+  const { ok: value, run, alice, folder, shown, subjects, h } = await picked();
+  await folder.write("/notes/b.md", bytes("b"));
+  await folder.write("/c.md", bytes("c"));
+  await value(alice, Init, { project: NOTES });
+  await value(alice, Commit, { project: NOTES, message: "first" });
+  await value(alice, Init, { project: "sandbox" });
+  await value(alice, Commit, { project: "sandbox", message: "top" });
+
+  const tab = new Subscriber("tab", await h.connectWith(alice, RT));
+  await value(alice, ShowWorkbench, {});
+  const mine = dialogsView("alice");
+  // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+  const dialogIn = (view: string) => (tab.model(view) as any)?.dialog;
+  const answers = async (title: string, choice: string, view = mine) => {
+    await tab.until(() => dialogIn(view)?.title === title);
+    const { id, message } = dialogIn(view);
+    await tab.act(view, "answer", { id, choice, values: {} });
+    await tab.until(() => dialogIn(view)?.id !== id);
+    return message as string;
+  };
+  const mount = (token: string, name: string, handle: string) =>
+    run(token, MountStorage, { type: "folder", name, title: name, values: { handle } });
+
+  // unmounted: the person is told that it stays
+  const unmounted = run(alice, Unmount, { name: "sandbox" });
+  expect(await answers("Unmount sandbox?", "unmount", WORKBENCH_VIEW)).toContain(
+    "git history stays",
+  );
+  expect(await unmounted).toMatchObject({ status: 200 });
+
+  // another folder with the same name in it, and other files
+  const other = new Picked();
+  await other.write("/notes/z.md", bytes("z"));
+  shown.set("h3", other);
+  expect(await mount(alice, "other", "h3")).toMatchObject({ status: 200 });
+  expect(dialogIn(mine) ?? null).toBeNull();
+
+  // declined, then saved again and taken
+  const first = mount(alice, "again", "h4");
+  expect(await answers("Bring back the git history?", "cancel")).toContain("again, notes");
+  await first;
+  const second = run(alice, ConfigureMount, { name: "again", title: "Again" });
+  await answers("Bring back the git history?", "ok");
+  expect(await second).toMatchObject({ status: 200 });
+  expect(await subjects("again")).toEqual(["top"]);
+  expect(await subjects("resource://again/notes")).toEqual(["first"]);
+  await value(alice, Commit, { project: "again", message: "next", amend: true });
+  // the same key as before: nothing is asked
+  expect(await mount(alice, "before", "h1")).toMatchObject({ status: 200 });
+  expect(await subjects("before")).toEqual(["top"]);
+}, 90_000);

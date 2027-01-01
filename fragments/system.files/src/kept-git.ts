@@ -15,6 +15,7 @@ import {
   mergeInPathOrder,
   normalizePath,
   type ReadOptions,
+  readFile,
   readText,
   removeMovedSource,
 } from "@statewalker/webrun-files";
@@ -60,6 +61,88 @@ export const pickedOf = (spec: { backend: string; root?: string }) =>
   spec.backend === "sqlite" && spec.root?.startsWith(ROOT)
     ? spec.root.slice(ROOT.length)
     : undefined;
+
+/** A `.git` kept for another picked folder, which may be of a folder just picked: a browser that
+ * forgot a folder (its data erased, another browser, another computer) gives it a new handle. */
+export interface KeptElsewhere {
+  handle: string;
+  path: string;
+  /** Some of the files its index names, as paths of the picked folder. */
+  files: string[];
+}
+
+/** How many of its files a history is known again by. */
+const SAMPLE = 40;
+/** Where a history stands until the whole of it is there. */
+const ARRIVING = "/.arriving-git";
+
+/** The `.git`s kept in `kept`: not those set aside, or arriving. */
+async function* gitsIn(kept: FilesApi, folder = "/"): AsyncIterable<string> {
+  for await (const { kind, name, path } of kept.list(folder)) {
+    if (kind !== "directory" || [REPLACED, ARRIVING, MOVING].includes(path)) continue;
+    if (name === GIT) yield path;
+    else yield* gitsIn(kept, path);
+  }
+}
+
+/** An index entry's mode for a repository in the repository. */
+const GITLINK = 0o160000;
+
+/** The files a git index names (versions 2 and 3), some of them from all over it. */
+export function indexed(index: Uint8Array, most = SAMPLE): string[] {
+  const view = new DataView(index.buffer, index.byteOffset, index.byteLength);
+  const text = new TextDecoder();
+  if (index.length < 12 || text.decode(index.subarray(0, 4)) !== "DIRC") return [];
+  if (view.getUint32(4) > 3) return [];
+  const count = view.getUint32(8);
+  const step = Math.max(1, Math.ceil(count / most));
+  const out: string[] = [];
+  let at = 12;
+  for (let n = 0; n < count && at + 62 <= index.length; n++) {
+    const name = at + (view.getUint16(at + 60) & 0x4000 ? 64 : 62);
+    const end = index.indexOf(0, name);
+    if (end < 0) break;
+    // (another repository's folder says little: it is no file)
+    if (n % step === 0 && view.getUint32(at + 24) !== GITLINK)
+      out.push(text.decode(index.subarray(name, end)));
+    at += (end - at + 8) & ~7;
+  }
+  return out;
+}
+
+/** What `kept`, the storage of the folder `handle`, has of histories with files, the last used
+ * first. */
+export async function historiesOf(kept: FilesApi, handle: string) {
+  const out: (KeptElsewhere & { used: number })[] = [];
+  for await (const path of gitsIn(kept)) {
+    const index = `${path}/index`;
+    const stats = await kept.stats(index);
+    if (stats?.kind !== "file") continue;
+    const at = parentOf(path) === "/" ? "" : parentOf(path);
+    const files = indexed(await readFile(kept, index)).map((file) => `${at}/${file}`);
+    if (files.length) out.push({ handle, path, files, used: stats.lastModified });
+  }
+  return out;
+}
+
+/** Copies the `.git` at `path` from one kept storage to another that has none there: all of it, or
+ * nothing. */
+export async function adoptGit(from: FilesApi, to: FilesApi, path: string): Promise<boolean> {
+  if (await to.exists(path)) return false;
+  const arriving = `${ARRIVING}/${crypto.randomUUID()}`;
+  try {
+    await to.mkdir(arriving);
+    for await (const entry of from.list(path, { recursive: true })) {
+      const at = arriving + entry.path.slice(path.length);
+      if (entry.kind === "directory") await to.mkdir(at);
+      else await to.write(at, from.read(entry.path));
+    }
+    await to.mkdir(parentOf(path));
+    return await to.move(arriving, path);
+  } finally {
+    await to.remove(arriving);
+  }
+}
 
 /** The outermost `.git` that `path` is or is in. */
 function gitAt(path: string): string | undefined {

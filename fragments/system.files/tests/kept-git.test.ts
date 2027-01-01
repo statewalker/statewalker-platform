@@ -5,7 +5,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { newFilesRpcClient, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import { expect, test } from "vitest";
-import { WithKeptGit } from "../src/kept-git.js";
+import { adoptGit, WithKeptGit } from "../src/kept-git.js";
 
 const bytes = (text: string) => [new TextEncoder().encode(text)];
 const through = (fs: FilesApi) => newFilesRpcClient({ rpc: newFilesRpcServer({ fs }) });
@@ -154,4 +154,24 @@ test("another mount of the same folder may have the history follow first", async
   };
   expect(await files.move("/notes", "/papers")).toBe(true);
   expect(await textOf(files, "/papers/.git/HEAD")).toBe("notes");
+});
+
+test("a history is copied whole, or not at all, and onto no other one", async () => {
+  const [from, to] = [new MemFilesApi(), new MemFilesApi()];
+  await from.write("/notes/.git/HEAD", bytes("main"));
+  await from.write("/notes/.git/refs/heads/main", bytes("1"));
+  const write = to.write.bind(to);
+  to.write = async (path, content) => {
+    if (path.endsWith("/main")) throw new Error("full");
+    return write(path, content);
+  };
+  await expect(adoptGit(from, to, "/notes/.git")).rejects.toThrow("full");
+  expect((await all(to)).filter((e) => e.startsWith("file"))).toEqual([]);
+  expect(await to.exists("/notes/.git")).toBe(false);
+  to.write = write;
+  expect(await adoptGit(from, to, "/notes/.git")).toBe(true);
+  expect(await textOf(to, "/notes/.git/refs/heads/main")).toBe("1");
+  await to.write("/notes/.git/HEAD", bytes("own"));
+  expect(await adoptGit(from, to, "/notes/.git")).toBe(false);
+  expect(await textOf(to, "/notes/.git/HEAD")).toBe("own");
 });

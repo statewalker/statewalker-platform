@@ -21,7 +21,7 @@ import {
 } from "@statewalker/webrun-files-rpc";
 import type { StorageApi } from "./adapters.js";
 import type { FilesSpec } from "./api.js";
-import { keptGitOf, pickedOf } from "./kept-git.js";
+import { adoptGit, historiesOf, keptGitOf, pickedOf } from "./kept-git.js";
 import { scanner } from "./scan.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
@@ -116,6 +116,26 @@ const methods = {
   reopen: async (ctx, spec: FilesSpec) => {
     unwatch(ctx.storage, spec);
     await ctx.reopen(spec);
+  },
+  histories: async ({ files, state }, handle: string) => {
+    const others = state.get("picked").filter((h) => h !== handle);
+    const found = await Promise.all(
+      others.map(async (other) => historiesOf(await files(keptGitOf({ handle: other })), other)),
+    );
+    return found
+      .flat()
+      .sort((a, b) => b.used - a.used)
+      .map(({ used: _, ...history }) => history);
+  },
+  adopt: async ({ files, state }, from: string, to: string, path: string) => {
+    if (!state.get("picked").includes(from)) return false;
+    const copied = await adoptGit(
+      await files(keptGitOf({ handle: from })),
+      await files(keptGitOf({ handle: to })),
+      path,
+    );
+    if (copied) state.put("picked", [...new Set([...state.get("picked"), to])]);
+    return copied;
   },
   wakeForTrash: async ({ state, alarm }, at: number) => {
     const set = state.get("trash");

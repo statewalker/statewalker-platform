@@ -31,7 +31,7 @@ import {
 import { decodeText, neverText, readBytes, Unreadable } from "./content/document.js";
 import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
-import { isPicked, keptGitOf, WithKeptGit } from "./kept-git.js";
+import { isPicked, type KeptElsewhere, keptGitOf, WithKeptGit } from "./kept-git.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
 import { withoutTrash } from "./trash-paths.js";
@@ -56,6 +56,11 @@ export interface StorageApi {
   unwatch(spec: FilesSpec): Promise<void>;
   /** Opens `spec` anew: what was kept of it, and its watch, are dropped. */
   reopen(spec: FilesSpec): Promise<void>;
+  /** The git histories kept for the picked folders other than `handle`, the last used first. */
+  histories(handle: string): Promise<KeptElsewhere[]>;
+  /** Copies the `.git` at `path` kept for the folder `from` to those kept for `to`; false when that
+   * has one there. */
+  adopt(from: string, to: string, path: string): Promise<boolean>;
   /** The trash has something to erase at `at` (ms): the alarm comes then, or when it was to, if that
    * is sooner. */
   wakeForTrash(at: number): Promise<void>;
@@ -109,6 +114,8 @@ export const adapters = () => [
       poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
       reopen: (spec) => server.reopen(spec),
+      histories: (handle) => server.histories(handle),
+      adopt: (from, to, path) => server.adopt(from, to, path),
       wakeForTrash: (at) => server.wakeForTrash(at),
     };
   }),
