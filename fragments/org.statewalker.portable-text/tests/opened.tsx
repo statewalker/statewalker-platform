@@ -98,7 +98,7 @@ export async function opened(
     act(async () => made.update({ text: next, uri: "resource://p/notes/a.md", placeholder: "" }));
   /** The tool the page would show, and what it does when used there. */
   const tool = (id: string) => tools.find((t) => t.id === id);
-  const use = (id: string) => act(async () => tool(id)?.run());
+  const use = (id: string) => act(async () => tool(id)?.run?.());
   /** Tells the library's editor what a person does in the text. */
   const send = (...events: Parameters<Editor["send"]>[0][]) =>
     act(async () => {

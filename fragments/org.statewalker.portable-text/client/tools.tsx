@@ -391,7 +391,7 @@ export function PageTools({
     keys.press = (e, where) => {
       const tool = pressed.find((x) => isKey(x.key as string, e));
       if (where === "field" && tool !== save && tool !== view) return false;
-      if (tool) tool.run();
+      if (tool) tool.run?.();
       return !!tool;
     };
     // one who only reads has nothing to change or save

@@ -11,11 +11,14 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import {
+  type DocumentPlace,
+  type EditorTool,
+  headingEntries,
+  type SelectionPlace,
+} from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
-import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -33,10 +36,9 @@ import {
   LinkDialog,
   NotSaved,
   PictureField,
-  Saved,
-  StyleControl,
   useEditing,
   useEditingTools,
+  useSavedTool,
 } from "./editing.js";
 import {
   Failed,
@@ -44,10 +46,8 @@ import {
   isZoom,
   Loading,
   type OfficeFile,
-  PageControl,
   THUMBNAIL,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   tell,
   useAsked,
@@ -55,7 +55,6 @@ import {
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
 import { headingsOf, sectionStart } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
@@ -269,14 +268,21 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     zoom: { zoom, percent, fits: true, onZoom: setZoom },
   });
   const beside = useBesideTools(t, comments, changes);
+  const saved = useSavedTool(editing, t);
   const tools = useMemo(
-    () => [...editingTools, ...viewing, ...beside],
-    [editingTools, viewing, beside],
+    () => [...editingTools, ...viewing, ...beside, ...saved],
+    [editingTools, viewing, beside, saved],
+  );
+  const selection = useParagraphPlace(
+    editable ? scroller : null,
+    nodes,
+    `${percent} ${comments.showComments} ${changes.showTrackedChanges}`,
   );
   useDocument(surfaceId, {
     outline,
     tools,
     goTo: state === "shown" && scroller ? goTo : undefined,
+    selection,
   });
   const live = useRef(editor);
   live.current = editor;
@@ -295,43 +301,6 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       uri={file.uri}
       top={<Asked editing={editing} t={t} />}
       foot={<NotSaved editing={editing} t={t} />}
-      bar={
-        <>
-          {editable ? <StyleControl editor={editor} t={t} /> : null}
-          <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
-          <PageControl
-            t={t}
-            label={t("viewer.page")}
-            page={page}
-            count={ready ? count : 0}
-            onGo={go}
-          />
-          {comments.comments.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.comments")}
-              title={t("viewer.comments")}
-              pressed={comments.showComments}
-              onPressedChange={comments.setShowComments}
-            >
-              <MessageSquareIcon />
-            </Toggle>
-          ) : null}
-          {changes.trackedChanges.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.changes")}
-              title={t("viewer.changes")}
-              pressed={changes.showTrackedChanges}
-              onPressedChange={changes.setShowTrackedChanges}
-            >
-              <FileDiffIcon />
-            </Toggle>
-          ) : null}
-          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
-          <Saved editing={editing} t={t} />
-        </>
-      }
     >
       {strip && ready ? (
         <Thumbnails
@@ -406,7 +375,69 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
 }
 
-/** What is shown beside the pages, when the document has some, as entries of the View menu. */
+/** Where the text of the page `paragraph` is on starts, the numbers of its lists and its tables
+ * included: what is before it is the margin. */
+function textStart(paragraph: Element): number {
+  const page = paragraph.closest(PAGE) ?? paragraph;
+  const lefts = [
+    paragraph,
+    ...page.querySelectorAll(`[${NODE}], [data-docx-numbering-label], table`),
+  ]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width)
+    .map((r) => r.left);
+  return Math.min(...lefts);
+}
+
+/** Where the paragraph with the cursor is, for its tools. */
+function useParagraphPlace(scroller: HTMLElement | null, nodes: unknown, layout: string) {
+  const [at, setAt] = useState<{ paragraph: Element; field: HTMLElement | null }>();
+  useEffect(() => {
+    if (!scroller) return setAt(undefined);
+    const moved = () => {
+      const { anchorNode: node } = document.getSelection() ?? {};
+      if (!node || !scroller.contains(node)) return;
+      const element = node instanceof Element ? node : node.parentElement;
+      const paragraph = element?.closest(`[${NODE}], [data-docx-paragraph-host]`);
+      const active = document.activeElement as HTMLElement | null;
+      // a tool used by keyboard has the focus while the text changes
+      const tool = active?.closest("[data-selection-tools]");
+      if (paragraph)
+        setAt((was) => {
+          const field = tool ? (was?.field ?? null) : active;
+          return was?.paragraph === paragraph && was.field === field ? was : { paragraph, field };
+        });
+    };
+    document.addEventListener("selectionchange", moved);
+    return () => document.removeEventListener("selectionchange", moved);
+  }, [scroller]);
+  // told again as the document or the pages' layout changes: the paragraph may be taller, drawn anew
+  // or elsewhere
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  return useMemo<SelectionPlace | undefined>(() => {
+    if (!scroller || !at) return undefined;
+    const node = at.paragraph.getAttribute(NODE);
+    return {
+      kind: "text",
+      within: scroller,
+      rect() {
+        // the engine draws a paragraph anew as it changes
+        const drawn = at.paragraph.isConnected
+          ? at.paragraph
+          : node === null
+            ? null
+            : scroller.querySelector(`[${NODE}="${node}"]`);
+        if (!drawn) return undefined;
+        const { top, right, bottom } = drawn.getBoundingClientRect();
+        const left = textStart(drawn);
+        return new DOMRect(left, top, right - left, bottom - top);
+      },
+      focus: () => at.field?.focus(),
+    };
+  }, [scroller, at, nodes, layout]);
+}
+
+/** What is shown beside the pages, when the document has some, as switches. */
 function useBesideTools(
   t: Translate,
   { comments, showComments, setShowComments }: ReturnType<typeof useDocxComments>,
@@ -420,7 +451,7 @@ function useBesideTools(
   const set = useRef({ setShowComments, setShowTrackedChanges });
   set.current = { setShowComments, setShowTrackedChanges };
   return useMemo(() => {
-    const entry = { group: "beside", menu: "view", menuOnly: true };
+    const entry = { group: "beside", menu: "view" };
     return [
       ...(some
         ? [
