@@ -87,7 +87,7 @@ test("a commit, a branch or a tag opens as a folder beside the repository's, wit
   // its editor lets nobody type: nothing can be written there
   const tab = new Subscriber("alice", await at.h.connectWith(alice, RT));
   const locked = async (uri: string) => {
-    const { surfaceId } = await ok<{ surfaceId: string }>(alice, OpenFile, { uri });
+    const { surfaceId } = await ok<{ surfaceId: string }>(alice, OpenFile, { path: uri });
     await tab.until(() => tab.model(surfaceId)?.title);
     return (tab.model(surfaceId) as { locked?: boolean }).locked;
   };
