@@ -46,6 +46,8 @@ import {
   setAssetBase,
 } from "@statewalker/core.ui.view-shadcn";
 import {
+  APPEARANCE_VIEW,
+  BROWSER_DATA_VIEW,
   DIALOGS_VIEW_PREFIX,
   type FileMoved,
   isEditor,
@@ -53,6 +55,7 @@ import {
   OpenViewStates,
   ShowSettings,
   ShowWorkbench,
+  YOU_VIEW,
 } from "@statewalker/system.workbench/api";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
@@ -119,13 +122,16 @@ import {
   signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
+import { applyAppearance, startAppearance } from "./appearance.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { keepCentre } from "./centre.js";
+import { type ColumnProps, ColumnRows, NamesColumn } from "./column.js";
 import { pageRegistry } from "./components.js";
 import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import {
   addBeside,
+  assistantSpot,
   chosenFor,
   followMoves,
   homeInPlace,
@@ -147,6 +153,15 @@ import {
 import { refuseStrayFiles } from "./dropped.js";
 import { useEditorMenu } from "./editor-menu.js";
 import { pressOnEnter } from "./enter.js";
+import {
+  column,
+  columnDrawer,
+  type Frame,
+  listedInFront,
+  pageFrame,
+  setFrame,
+  useOpen,
+} from "./frame.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
@@ -190,6 +205,7 @@ import {
   StatusBar,
   takesKeys,
   useCoarse,
+  useLook,
   useMenus,
   useModel,
   useNarrow,
@@ -199,9 +215,19 @@ import {
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
-/** What this browser keeps: a group of the settings dialog. */
-const BROWSER_DATA = "browser-data";
-const YOU = "you";
+/** The views the groups of the settings dialog show (what this browser keeps, the model's key): they
+ * stay open once the dialog is closed. */
+const inSettings = new Set<string>([APPEARANCE_VIEW, BROWSER_DATA_VIEW, YOU_VIEW]);
+const isInSettings = (id: string) => {
+  // told while the dialog is closed too: one left open is no tab
+  const { settingsViews } = (pageClient?.model(WORKBENCH) ?? {}) as { settingsViews?: string[] };
+  for (const view of settingsViews ?? []) inSettings.add(view);
+  const { groups } = (pageClient?.model(SETTINGS) ?? {}) as {
+    groups?: { view?: { id: string } }[];
+  };
+  for (const { view } of groups ?? []) if (view) inSettings.add(view.id);
+  return inSettings.has(id);
+};
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
  * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
@@ -211,11 +237,12 @@ const notPanel = (id: string) =>
   id === WORKBENCH ||
   (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
-  id === BROWSER_DATA ||
-  id === YOU ||
+  isInSettings(id) ||
   isViewStateId(id) ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings" ||
+  // listed in the assistant's column
+  (pageFrame() === "assistant" && pageSurfaces.inColumn(id)) ||
   !!pageSurfaces.slot(pageClient?.model(id));
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 /** This page's client stub: whose connection views are not panels. */
@@ -234,6 +261,7 @@ const front = {
     if (id && own) runOn(client, own, "activate", { id });
     if (id === front.id) return;
     front.id = id;
+    if (pageSurfaces.info(id)?.listed) listedInFront.set(id);
     const file = fileOf(id);
     if (file) opened.add(RUNTIME, file);
     for (const l of front.listeners) l();
@@ -332,6 +360,7 @@ function SurfaceTab({
       title={path ?? title}
       data-tab={params.surfaceId}
       data-panel-id={api.id}
+      data-listed={pageSurfaces.info(params.surfaceId)?.listed || undefined}
     >
       {icon ? <Icon name={icon} className="size-3.5" /> : null}
       <span className="dv-default-tab-content" dir="auto">
@@ -654,11 +683,18 @@ function EmptyCentre() {
 
 /** The width of a pane, or of a file opened from one, that splits the centre: half of what it
  * splits, so the columns at the sides keep theirs. */
-function halfOf(api: DockviewApi, surfaceId: string, { position, width }: Spot) {
+function halfOf(
+  api: DockviewApi,
+  surfaceId: string,
+  { position, width }: Spot,
+  /** It is halved whatever the views are: the assistant's page. */
+  always = false,
+) {
   if (width || !position || !("referencePanel" in position) || position.direction === "within")
     return undefined;
   const beside = position.referencePanel;
-  if (![surfaceId, beside].some((id) => pageSurfaces.info(id)?.opposite)) return undefined;
+  if (!always && ![surfaceId, beside].some((id) => pageSurfaces.info(id)?.opposite))
+    return undefined;
   const from = api.getPanel(beside);
   return from && isWorkedIn(from) ? Math.round(from.group.api.width / 2) : undefined;
 }
@@ -674,10 +710,18 @@ function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
 }
 
 /** The side a view the application's layout opens is folded at: what stands at the end and below
- * waits for its icon, unless that side is open already. */
-function foldsAt(surfaceId: string, zone: string): "end" | "below" | undefined {
+ * waits for its icon (at the start too, in the assistant's page), unless that side is open already. */
+function foldsAt(surfaceId: string, zone: string): Side | undefined {
   if (!pageSurfaces.laidOut().includes(surfaceId)) return undefined;
-  const side = zone === "aside" ? "end" : zone === "below" ? "below" : undefined;
+  const side =
+    zone === "aside"
+      ? "end"
+      : zone === "below"
+        ? "below"
+        : // its names are in the assistant's column
+          zone === "side" && pageFrame() === "assistant"
+          ? "start"
+          : undefined;
   return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
 }
 
@@ -711,6 +755,7 @@ function Dock({
   const restored = useRef(false);
   const dock = useRef<HTMLDivElement>(null);
   const bring = (id: string, keys = false) => {
+    if (pageSurfaces.inColumn(id)) column.set(true);
     const panel = api?.getPanel(id);
     pageSides.reveal(panel?.group.id);
     panel?.api.setActive();
@@ -953,6 +998,12 @@ function Dock({
       // one worked in, whichever group of the centre that is
       const pane = isEditor(surfaceId) ? (openerOf(id) ?? lastPane(api, recent)) : undefined;
       const opposite = pane && spotOpposite(api, pane, openerOf, dir);
+      // one thing in the middle, and what it opens beside it
+      const assistant =
+        pageFrame() === "assistant" &&
+        !chosen &&
+        !spot.floating &&
+        (spot.zone ?? pageSurfaces.zone(surfaceId)) === "main";
       const beside = isEditor(surfaceId)
         ? recent.map((r) => api.getPanel(r)).find(isFile)
         : undefined;
@@ -961,11 +1012,13 @@ function Dock({
       const paired = mate && spotOpposite(api, mate, openerOf, dir);
       if (paired) spot.position = paired;
       else if (opposite) spot.position = opposite;
+      else if (assistant)
+        spot.position = assistantSpot(api, surfaceId, recent, dir) ?? spot.position;
       else if (beside) spot.position = { referencePanel: beside.id, direction: "within" };
       // what the application opens at the end and below waits there, folded
       const folds = foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
-      const half = halfOf(api, surfaceId, spot);
+      const half = halfOf(api, surfaceId, spot, assistant);
       const added = addBeside(
         api,
         () =>
@@ -1093,9 +1146,14 @@ function Dock({
     <>
       {/* its room is kept from the start: the dock is laid out once, at the width it keeps */}
       {api ? (
-        <DockRail api={api} client={client} bring={bring} openMenu={openMenu} />
+        <DockRail api={api} client={client} mirror={mirror} bring={bring} openMenu={openMenu} />
       ) : (
-        <span className="w-11 shrink-0" />
+        <span
+          className={cn(
+            "shrink-0",
+            pageFrame() === "workbench" ? "w-11" : column.isOpen() ? "w-64" : "w-12",
+          )}
+        />
       )}
       <div ref={dock} dir="ltr" className="sw-sheet isolate min-w-0 flex-1">
         <TabMenu.Provider value={openMenu}>
@@ -1128,22 +1186,123 @@ function Dock({
   );
 }
 
+/** What the icon bar and the assistant's column have beside the views that are open: the items of
+ * fragments, at the foot every other view and the settings. */
+function useRailItems(client: ClientStub, open: readonly string[]) {
+  const t = useT();
+  const wb = useModel(client, WORKBENCH);
+  const menus = useMenus(client, wb.menus);
+  const run = (item: MenuItem) =>
+    void (
+      runPageItem(item) ||
+      runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) })
+    );
+  const buttonOf = (item: MenuItem): RailButton => ({
+    id: item.command,
+    title: item.title,
+    icon: item.icon ?? "app-window",
+    onClick: () => run(item),
+  });
+  const settings = (menus.bar as { items: MenuItem[] }[])
+    .flatMap((m) => m.items)
+    .find((item) => item.command === ShowSettings.id);
+  return {
+    start: ((menus.start ?? []) as MenuItem[]).map(buttonOf),
+    // a fragment's own button opens a view: one is enough while that is docked here
+    more: (menus.activity as MenuItem[]).filter((item) => !open.includes(item.title)).map(buttonOf),
+    foot: [
+      {
+        id: "views",
+        title: t("views.all", "All Views"),
+        icon: "blocks",
+        onClick: () => viewList.open(),
+      },
+      ...(settings ? [{ ...buttonOf({ icon: "settings", ...settings }), id: "settings" }] : []),
+    ] as RailButton[],
+  };
+}
+
+/** Who uses the page: the name this browser signs in with, else its runtime's owner's. */
+function usePerson(client: ClientStub) {
+  const [name, setName] = useState(RUNTIME.split("/")[0] ?? "");
+  useEffect(() => {
+    let shown = true;
+    needsNoLogin()
+      .then((open) => (open ? undefined : person.name()))
+      .then((n) => shown && n && setName(n))
+      .catch(() => undefined);
+    return () => {
+      shown = false;
+    };
+  }, []);
+  return {
+    name,
+    onClick: () =>
+      void runCommand(client, WORKBENCH, { command: ShowSettings.id, args: { group: "you" } }),
+  };
+}
+
+/** The menus as one button, with the workbench's dialogs and toasts; and the bell. */
+function ColumnTools({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+  return (
+    <>
+      {client.surface(WORKBENCH) ? <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} /> : null}
+      <Bell notices={pageNotices} />
+    </>
+  );
+}
+
+/** The views the application lists in the assistant's column. */
+function ColumnLists({ mirror }: { mirror: SurfaceMirror }) {
+  const ids = useSurfaceIds(mirror, pageSurfaces.inColumn);
+  return ids.map((id) => (
+    <div key={id} data-column-view={id}>
+      <ViewsSurface mirror={mirror} surfaceId={id} />
+    </div>
+  ));
+}
+
+/** The assistant's column (column.tsx) beside the dock. */
+function DockColumn({
+  mirror,
+  client,
+  ...rows
+}: Pick<ColumnProps, "start" | "views" | "foot"> & {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+}) {
+  const t = useT();
+  return (
+    <NamesColumn
+      label={t("views", "Views")}
+      brand={<BrandMark brand={BRAND} />}
+      tools={<ColumnTools mirror={mirror} client={client} />}
+      person={usePerson(client)}
+      open={useOpen(column)}
+      toggle={column.toggle}
+      {...rows}
+    >
+      <ColumnLists mirror={mirror} />
+    </NamesColumn>
+  );
+}
+
 /** The dock's icon bar (rail.tsx): its views at the sides, then the activity items of fragments,
- * at the foot every other view and the settings. */
+ * at the foot every other view and the settings; in the assistant's page, its column. */
 function DockRail({
   api,
   client,
+  mirror,
   bring,
   openMenu,
 }: {
   api: DockviewApi;
   client: ClientStub;
+  mirror: SurfaceMirror;
   bring(id: string): void;
   openMenu(id: string, at: Point): void;
 }) {
   const t = useT();
-  const wb = useModel(client, WORKBENCH);
-  const menus = useMenus(client, wb.menus);
   const known = useRef("");
   const views = useSyncExternalStore(
     useCallback(
@@ -1174,9 +1333,6 @@ function DockRail({
     useCallback((cb: () => void) => client.onChange(cb), [client]),
     () => shown.map(({ id }) => `${nameOf(id)}:${icon(id)}`).join("\n"),
   );
-  const run = (item: MenuItem) =>
-    runPageItem(item) ||
-    runCommand(client, WORKBENCH, { command: item.command, args: argsOf(item) });
   const buttons = shown.map(
     ({ id, side, shown: pressed }, i): RailButton => ({
       id,
@@ -1188,45 +1344,25 @@ function DockRail({
       onMenu: (at) => openMenu(id, at),
     }),
   );
-  // a fragment's own button opens a view: one is enough while that is docked here
-  const names = new Set(buttons.map((b) => b.title));
-  const more = (menus.activity as MenuItem[]).filter((item) => !names.has(item.title));
-  const settings = (menus.bar as { items: MenuItem[] }[])
-    .flatMap((m) => m.items)
-    .find((item) => item.command === ShowSettings.id);
+  const { start, more, foot } = useRailItems(
+    client,
+    buttons.map((b) => b.title),
+  );
+  if (pageFrame() === "assistant")
+    return (
+      <DockColumn
+        mirror={mirror}
+        client={client}
+        start={start}
+        views={[...buttons, ...more]}
+        foot={foot}
+      />
+    );
   return (
     <Rail
       label={t("views", "Views")}
-      views={[
-        ...buttons,
-        ...more.map(
-          (item, i): RailButton => ({
-            id: item.command,
-            title: item.title,
-            icon: item.icon ?? "app-window",
-            apart: i === 0 && buttons.length > 0,
-            onClick: () => void run(item),
-          }),
-        ),
-      ]}
-      foot={[
-        {
-          id: "views",
-          title: t("views.all", "All Views"),
-          icon: "blocks",
-          onClick: () => viewList.open(),
-        },
-        ...(settings
-          ? [
-              {
-                id: "settings",
-                title: settings.title,
-                icon: settings.icon ?? "settings",
-                onClick: () => void run(settings),
-              },
-            ]
-          : []),
-      ]}
+      views={[...buttons, ...more.map((b, i) => ({ ...b, apart: i === 0 && buttons.length > 0 }))]}
+      foot={foot}
     />
   );
 }
@@ -1378,6 +1514,7 @@ function Stack({
     setSeen(ids);
   }, [ids, seen, active, home]);
 
+  const assistant = pageFrame() === "assistant";
   const nameOf = (id: string) => titleOf(pageTabs.surfaceOf(id), t, client);
   // a view's own data may name it anew (a pane, its folder)
   useSyncExternalStore(
@@ -1422,7 +1559,11 @@ function Stack({
   // without a file the views of the side shown are in the row, as files are
   const place = places.get(active);
   const alike = !files.length && place && place !== "front" ? at(place) : [];
-  const row = alike.length > 1 ? alike : files;
+  // in the assistant's page the other chats are in the column's list
+  const tabs = files.filter(
+    (id) => id === active || !assistant || !pageSurfaces.info(pageTabs.surfaceOf(id))?.listed,
+  );
+  const row = alike.length > 1 ? alike : tabs;
   const act = (item: MenuItem) => ({
     id: `${item.command}:${item.title}`,
     label: item.title,
@@ -1523,22 +1664,101 @@ function Stack({
         panelId={over ?? active}
         className="flex-nowrap overflow-x-auto border-t border-b-0 [scrollbar-width:none]"
       />
-      <PhoneBar
-        label={t("actions", "Actions")}
-        actions={[
-          ...sideAction("start"),
-          ...(menus.activity as MenuItem[]).map(act),
-          ...status.map(act),
-          {
-            id: "commands",
-            label: t("commands", "Commands"),
-            icon: "command",
-            run: () => commandList.open(),
-          },
-          ...sideAction("end"),
-        ]}
-      />
+      {assistant ? (
+        <PhoneColumn
+          mirror={mirror}
+          client={client}
+          views={ids
+            .filter((id) => places.get(id) !== "front" && isReady(id))
+            .map((id) => ({
+              id,
+              title: nameOf(id),
+              icon: iconOf(id, client),
+              onClick: () => show(id),
+            }))}
+        />
+      ) : null}
+      {assistant ? null : (
+        <PhoneBar
+          label={t("actions", "Actions")}
+          actions={[
+            ...sideAction("start"),
+            ...(menus.activity as MenuItem[]).map(act),
+            ...status.map(act),
+            {
+              id: "commands",
+              label: t("commands", "Commands"),
+              icon: "command",
+              run: () => commandList.open(),
+            },
+            ...sideAction("end"),
+          ]}
+        />
+      )}
     </>
+  );
+}
+
+/** The assistant's column on a phone: a drawer over the page, closed by what is chosen in it. */
+function PhoneColumn({
+  mirror,
+  client,
+  views,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  views: readonly RailButton[];
+}) {
+  const t = useT();
+  const items = useRailItems(
+    client,
+    views.map((v) => v.title),
+  );
+  const who = usePerson(client);
+  const close = () => columnDrawer.set(false);
+  // a chat chosen in the list comes to the front
+  const active = useFront();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the view in front changes
+  useEffect(close, [active]);
+  if (!useOpen(columnDrawer)) return null;
+  const closing = (buttons: readonly RailButton[]) =>
+    buttons.map((b) => ({
+      ...b,
+      onClick: () => {
+        close();
+        b.onClick();
+      },
+    }));
+  return (
+    <Drawer
+      side="start"
+      title={BRAND.title}
+      views={[]}
+      closeLabel={t("tab.closeView", "Close")}
+      onClose={close}
+      className="sw-bar"
+    >
+      <nav
+        aria-label={t("views", "Views")}
+        data-column="drawer"
+        className="flex min-h-0 flex-1 flex-col gap-2 p-2 pb-[env(safe-area-inset-bottom)]"
+      >
+        <ColumnRows
+          start={closing(items.start)}
+          views={closing([...views, ...items.more])}
+          foot={closing(items.foot)}
+          person={{
+            ...who,
+            onClick: () => {
+              close();
+              who.onClick();
+            },
+          }}
+        >
+          <ColumnLists mirror={mirror} />
+        </ColumnRows>
+      </nav>
+    </Drawer>
   );
 }
 
@@ -1591,9 +1811,27 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
   );
 }
 
+/** Opens the assistant's column on a phone. */
+function DrawerButton() {
+  const label = useT()("column.open", "Open the Column");
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="-ms-1.5 text-muted-foreground"
+      aria-label={label}
+      aria-expanded={useOpen(columnDrawer)}
+      onClick={() => columnDrawer.set(true)}
+    >
+      <Icon name="panel-left" plain className="rtl:-scale-x-100" />
+    </Button>
+  );
+}
+
 function Header({ children }: { children: React.ReactNode }) {
   return (
     <header className="sw-bar flex flex-wrap items-center gap-2 border-b px-3 py-1.5 max-md:flex-nowrap max-md:py-0">
+      {pageFrame() === "assistant" ? <DrawerButton /> : null}
       <SideButton side="start" className="-ms-1.5" />
       <BrandMark brand={BRAND} />
       {children}
@@ -1662,10 +1900,27 @@ function usePageItems(): Record<string, Placed[]> {
         ]
       : [],
   );
+  const open = useOpen(column);
+  const narrow = useNarrow();
+  const names: Placed[] =
+    pageFrame() === "assistant" && !narrow
+      ? [
+          {
+            label: open
+              ? t("column.fold", "Fold the Column")
+              : t("column.unfold", "Unfold the Column"),
+            icon: "panel-left",
+            group: "appearance",
+            order: 9,
+            onSelect: column.toggle,
+          },
+        ]
+      : [];
   return {
     ...menus,
     view: [
       ...(menus.view ?? []),
+      ...names,
       ...sides,
       ...way("back", t("tab.back", "Back"), BACK_KEY, 1),
       ...way("forward", t("tab.forward", "Forward"), FORWARD_KEY, 2),
@@ -1696,16 +1951,18 @@ function usePageItems(): Record<string, Placed[]> {
   };
 }
 
-/** The user's preferences, from the workbench object (the settings it reads): the texts and the
- * language for everything under it, the theme, and `lang` and `dir` on the document. */
+/** The user's preferences: the texts and the language for everything under it (from the workbench
+ * object), their theme, style and accent (from their own view), and `lang` and `dir` on the document. */
 function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
   const wb = useModel(client, WORKBENCH);
   const locale = String(wb.locale ?? "en");
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
+  const { theme, style, accent } = useLook(client).look;
+  // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", wb.theme === "dark");
-  }, [wb.theme]);
+    if (theme !== undefined) applyAppearance({ theme, style, accent });
+  }, [theme, style, accent]);
   return (
     <PageDirection locale={locale}>
       <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
@@ -1740,6 +1997,8 @@ function Workspace({ client, registry }: AppProps) {
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
     [mirror],
   );
+  // the assistant's column has what the header has, but on a phone
+  const bars = narrow || pageFrame() === "workbench";
   const items = usePageItems();
   const ids = useSurfaceIds(mirror);
   const panels = usePanels(ids);
@@ -1769,11 +2028,13 @@ function Workspace({ client, registry }: AppProps) {
           className="sw-page fixed inset-0 flex flex-col overflow-hidden"
           onKeyDown={pressOnEnter}
         >
-          <Header>
-            {mirror && client.surface(WORKBENCH) ? (
-              <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
-            ) : null}
-          </Header>
+          {bars ? (
+            <Header>
+              {mirror && client.surface(WORKBENCH) ? (
+                <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
+              ) : null}
+            </Header>
+          ) : null}
           <LinkToast state={useLink()} onRetry={pageLink.retry} />
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
@@ -1794,7 +2055,7 @@ function Workspace({ client, registry }: AppProps) {
               </main>
             )
           ) : null}
-          {narrow ? null : <Status client={client} />}
+          {narrow || !bars ? null : <Status client={client} />}
           <VaultDialog />
         </div>
       </PageItems.Provider>
@@ -1923,6 +2184,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   });
   type Described = {
     branding?: Partial<Branding>;
+    frame?: Frame;
     layout?: LayoutView[];
     fragments?: string[];
   };
@@ -1938,6 +2200,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   );
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
+  startAppearance(described.branding ?? {}, BASE, RUNTIME);
+  setFrame(described.frame, described.branding?.greeting);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -2060,7 +2324,10 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     described.layout ?? [],
     described.fragments ?? [],
     (command, args) => rt("run", command, args),
-    (surfaceId, at) => pageSurfaces.place(surfaceId, at),
+    (surfaceId, at) => {
+      if (at === "column") pageSurfaces.list(surfaceId);
+      pageSurfaces.place(surfaceId, at === "column" ? "side" : at);
+    },
   );
   pageSurfaces.laidOut(laidOut);
   await startTabs(client, close, laidOut.filter(isEditor));

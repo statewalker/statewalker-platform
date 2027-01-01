@@ -58,6 +58,7 @@ import {
   ShowAnswer,
   ShowReviews,
   ShowSessions,
+  StartChat,
   StopSession,
   sessionsView,
   sessionView,
@@ -169,6 +170,74 @@ test("Last Chat opens the chat last used, a new one when there is none", async (
   expect((await run(LastChat)).surfaceId).toBe(next);
 });
 
+test("a chat where nothing was said is opened again, not one more; a named one is left alone", async () => {
+  const { run } = await chatRuntime();
+  await run(NewSession, { title: "Plans" });
+  const { surfaceId } = await run(StartChat);
+  expect((await run(ListSessions)).sessions).toHaveLength(2);
+  expect((await run(StartChat)).surfaceId).toBe(surfaceId);
+  const { sessions } = await run(ListSessions);
+  expect(sessions).toHaveLength(2);
+  const { id } = sessions.find((s: Json) => sessionView("test", s.id) === surfaceId);
+  // once it has a name it is a chat of its own
+  await run(RenameSession, { id, title: "Trip" });
+  expect((await run(StartChat)).surfaceId).not.toBe(surfaceId);
+});
+
+test("a page that starts opens its chat, and leaves the member's other pages where they are", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const focused = () => tab.model(dialogsView("test"))?.focus?.id;
+  const { surfaceId: read } = await run(NewSession, { title: "Roof" });
+  await tab.until(() => focused() === read);
+  // the layout of another page: by no page's call
+  const { surfaceId } = await run(StartChat);
+  await run(LastChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(focused()).toBe(read);
+  // asked for on a page, it comes to the front there
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions?.length === 2);
+  await tab.act(list, "open", { id: tab.model(list).sessions.find((s: Json) => s.fresh).id });
+  await tab.until(() => focused() === surfaceId);
+  app.sleep();
+});
+
+test("New Chat leaves a chat whose first answer runs or failed; the list has it", async () => {
+  let fail = (_: Error) => {};
+  // the harness stand-in: a turn that lasts until the test ends it
+  const harness = defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: () => new Promise((_, no) => (fail = no)),
+          }) as never,
+      }),
+    ],
+  });
+  const { app, run } = await chatRuntime(harness as never);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId: list } = await run(ShowSessions);
+  const listed = () => tab.model(list)?.sessions ?? [];
+  const { surfaceId } = await run(StartChat);
+  await tab.until(() => tab.model(surfaceId)?.labels && listed()[0]?.fresh);
+  const turn = tab.act(surfaceId, "send", { text: "plan the trip" });
+  // while it runs
+  await tab.until(() => tab.model(surfaceId).busy && listed()[0]?.title === "plan the trip");
+  expect(listed()[0].fresh).toBeUndefined();
+  const { surfaceId: second } = await run(StartChat);
+  expect(second).not.toBe(surfaceId);
+  fail(new Error("no answer"));
+  await turn;
+  expect(tab.model(surfaceId).unsent).toMatchObject([{ text: "plan the trip" }]);
+  expect((await run(StartChat)).surfaceId).toBe(second);
+  app.sleep();
+});
+
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
   const { app, run } = await chatRuntime();
   const { id } = await run(NewSession);
@@ -241,12 +310,12 @@ test("opening a session's view again brings it to the front, as a file's editor 
   const tab = new Subscriber("tab", await app.connect());
   const { id } = await run(NewSession);
   const { surfaceId } = await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench")?.focus?.id === surfaceId);
-  const first = tab.model("workbench").focus.n;
+  await tab.until(() => tab.model(dialogsView("test"))?.focus?.id === surfaceId);
+  const first = tab.model(dialogsView("test")).focus.n;
   await run(ShowSessions); // another view in front
   await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench").focus.n > first);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => tab.model(dialogsView("test")).focus.n > first);
+  expect(tab.model(dialogsView("test")).focus.id).toBe(surfaceId);
 });
 
 test("a new session opens with a message written for its user, and nothing sent", async () => {
@@ -317,10 +386,11 @@ test("a session opened while its first turn runs comes to the front; with messag
   const turn = tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => tab.model(surfaceId).busy);
   await run(ShowSessions);
-  const front = tab.model("workbench")?.focus?.n ?? 0;
+  const focused = () => tab.model(dialogsView("test"))?.focus;
+  const front = focused()?.n ?? 0;
   await run(OpenSession, { id }); // answers though the turn has not ended
-  await tab.until(() => tab.model("workbench").focus.n > front);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => focused()?.n > front);
+  expect(focused().id).toBe(surfaceId);
   expect(tab.model(surfaceId).busy).toBe(true);
   answer();
   await turn;
@@ -669,6 +739,9 @@ test("a chat rests on a collection, without the documents left out: its turns ar
     choosing: true,
     rests: { collection, title: "Papers", without: [] },
   });
+  // chosen for these documents: no chat nobody used yet
+  expect(tab.model(surfaceId).fresh).toBe(false);
+  expect((await run("alice", StartChat)).surfaceId).not.toBe(surfaceId);
   await run("alice", SendMessage, { id, text: "one" });
   expect(turns.at(-1)).toMatchObject({ text: "one", within: ["notes/papers", NO_COLLECTIONS] });
   expect(turns.at(-1)?.told).toContain('collection of documents the user chose, "Papers"');

@@ -16,7 +16,9 @@ import type { ViewPlace } from "./views.js";
 export interface LayoutView {
   command: string;
   args?: Record<string, unknown>;
-  zone?: "main" | "side" | "aside" | "below";
+  /** `column`: listed in the column of the assistant's page (`Application.frame`), not opened beside
+   * the documents; in the workbench, `side`. */
+  zone?: "main" | "side" | "aside" | "below" | "column";
   /** Where it opens, as a view type says it (`ViewType.place`), in place of `zone`: beside another
    * view, floating, with a size. The first wish that can be met, then the type's own. A tab beside
    * a view that opens with it opens behind that one. */
@@ -70,6 +72,17 @@ export interface BrandLook {
   /** Whether the header shows the runtime's id (default true): a branded application may hide it
    * (statewalker/statewalker-root#917). */
   runtimeBadge?: boolean;
+  /** What the page says before anything was said in a chat ("What are we working on?"): one text, or
+   * one per language (`{ en, fr }`). Without it, the chat's own words. */
+  greeting?: string | Record<string, string>;
+  /** What a person may choose for themselves in the settings (Appearance), on every device of
+   * theirs; the application keeps its name, its logo and its icon. Nothing, unless it is here. */
+  personal?: {
+    /** A style in place of the application's colours, fonts and shapes: each of them, or those named. */
+    styles?: true | readonly StyleName[];
+    /** A colour in place of its accent, drawn as dark or as light as the text on it needs. */
+    accent?: boolean;
+  };
 }
 
 /** The shapes of the page, each a CSS value. */
@@ -123,6 +136,11 @@ export interface Application {
   messages?: ApplicationMessages;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
+  /** How its page is arranged. `workbench` (the default): menus, a bar of icons, and views around the
+   * documents. `assistant`: a column with names at the start (what one starts with, the views, the
+   * lists the layout puts there), one conversation in the middle, and what is opened from it beside
+   * it. */
+  frame?: "workbench" | "assistant";
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
    * fragment the runtime does not run (removed, or excluded by an overlay) is skipped. */
   layout?: LayoutView[];

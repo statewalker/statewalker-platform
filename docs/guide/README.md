@@ -34,6 +34,7 @@ the reference table at the end of each is the quickest way back in.
 | [Loading and catalogs](08-loading-and-catalogs.md) | pair a fragment's halves, offer it in a catalog, install and remove it while the application runs |
 | [Testing and demos](09-testing-and-demos.md) | test a fragment through its commands and run it on every host |
 | [For AI agents](10-for-agents.md) | hand the work to an agent: the rules, the file templates and a checklist |
+| [Look and brand](11-look-and-brand.md) | give an application a customer's brand, a style and a page layout, and write views that follow them |
 
 In a hurry? [Build a fragment](../../site/content/build-a-fragment.md) goes from an empty folder to
 a running fragment. [Loading fragments at run time](../reference/run-time-loading.md) and the other

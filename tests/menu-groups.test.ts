@@ -13,7 +13,11 @@ import {
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
 /** What only the settings and the bars draw: a row with no groups. */
-const FLAT = ["settings", "commands", "system.workbench/activitybar", "system.workbench/statusbar"];
+const FLAT = [
+  "settings",
+  "commands",
+  ...["activitybar", "statusbar", "start"].map((bar) => `system.workbench/${bar}`),
+];
 
 test("every menu item names a declared group", { timeout: 60_000 }, async () => {
   const groups = new Set<string>();

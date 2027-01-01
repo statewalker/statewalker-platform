@@ -125,7 +125,8 @@ export const kitchenSinkApp: Application = {
     FSM_PROCESS,
     MATRIX,
   ],
-  branding: { title: "Kitchen sink", accent: "#1d5fd0" },
+  // a person may choose a style and an accent of their own (Settings, Appearance)
+  branding: { title: "Kitchen sink", accent: "#1d5fd0", personal: { styles: true, accent: true } },
   // the library with something of every kind to run
   settings: { [`${FSM_PROCESS}/library`]: "examples" },
   // its initial layout, as the code studio's: files, their history and collections at the start,

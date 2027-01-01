@@ -118,6 +118,7 @@ import {
   type MountPatch,
   matchHttpPath,
   mountPointOf,
+  OF_MEMBERS,
   PageFiles,
   Peers,
   PLATFORM_VERSION,
@@ -2654,8 +2655,10 @@ export class RuntimeCell {
     const config = this.config;
     const workspace: Record<string, unknown> = {};
     const mount: Record<string, Record<string, unknown>> = {};
-    for (const [k, v] of this.kv.list("settings/workspace/"))
-      workspace[k.slice("settings/workspace/".length)] = v;
+    for (const [k, v] of this.kv.list("settings/workspace/")) {
+      const key = k.slice("settings/workspace/".length);
+      if (!key.slice(key.indexOf("/") + 1).startsWith(OF_MEMBERS)) workspace[key] = v;
+    }
     for (const [k, v] of this.kv.list("settings/mount/")) {
       const rest = k.slice("settings/mount/".length);
       const slash = rest.indexOf("/");
@@ -4358,6 +4361,8 @@ export class RuntimeCell {
       repository: await repositoryVersion(config.resolved ?? {}),
       // the application's brand, as its page shows it (statewalker-platform#333)
       branding: { title: app.title ?? app.id, ...app.branding },
+      // how its page is arranged (statewalker/statewalker-root#1212)
+      ...(app.frame ? { frame: app.frame } : {}),
       // the views its page opens when it starts (statewalker-platform#340)
       layout: [
         ...(app.layout ?? []),

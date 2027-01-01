@@ -11,8 +11,8 @@ import { unsavedEdits } from "@statewalker/core.shell.browser";
 import { StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { chartOf } from "../client/chart.js";
 import { activate, start } from "../client/client.js";
 import { completes } from "../client/completion.js";
@@ -80,6 +80,9 @@ const run = async (command: string, args: { uri: string }) => {
   return {};
 };
 
+// no panel is left with work of React's to do when the file's jsdom closes ("window is not
+// defined"): Testing Library unmounts by itself only where `afterEach` is a global
+afterEach(cleanup);
 beforeEach(async () => {
   document.body.innerHTML = "";
   opened.length = 0;
