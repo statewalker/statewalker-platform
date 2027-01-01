@@ -133,6 +133,11 @@ export async function sourceOf(ctx: Pick<Ctx, "workspace">, source: Source): Pro
   return its ? { ...source, name, made: { project: its.project, file: its.file } } : source;
 }
 
+/** Whether the caller may have the data of `source`, a script's: an agent held to a part of its project
+ * may not. */
+export const mayHave = (ctx: Ctx, { made }: Source) =>
+  !!made && ctx.get(MadeData).open(ctx, made.project);
+
 /** Whether the file `other`, new or gone, may change what a query in the folder of `uri` asks. */
 export function mayBeAsked(uri: string, other: string, database: boolean): boolean {
   const folder = uri.slice(0, uri.lastIndexOf("/") + 1);
@@ -165,7 +170,10 @@ async function besides(ctx: Ctx, uri: string, may: May): Promise<Sources> {
     return name && isDataFile(name) && !names.includes(name);
   });
   const scripts = await Promise.all(made.map((f) => sourceOf(ctx, f)));
-  const data = [...its.filter((f) => isDataFile(f.name)), ...scripts.filter((s) => s.made)];
+  const data = [
+    ...its.filter((f) => isDataFile(f.name)),
+    ...scripts.filter((s) => mayHave(ctx, s)),
+  ];
   return { sources: data.slice(0, MAX_TABLES) };
 }
 

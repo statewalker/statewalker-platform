@@ -3,11 +3,18 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { ListRuns, RunScript, SetGrant } from "@statewalker/fragment.scripts/api";
 import { FileActionsFor, Move, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ListDatabases, ListTables, MakeDatabase, OpenSql, QuerySql } from "../src/api.js";
+import {
+  ListDatabases,
+  ListTables,
+  MakeDatabase,
+  OpenSql,
+  QuerySql,
+  SaveAnswer,
+} from "../src/api.js";
 import { madeName } from "../src/engine/kinds.js";
 import { CITIES, startWithScripts, uri, withEngine } from "./app.js";
 import book from "./data/book.js";
@@ -27,14 +34,24 @@ const TOTALS = `export default async (_, { files }) => {
 const script = uri("lab/data/totals.json.ts");
 const lab = () =>
   startWithScripts({ "data/cities.csv": CITIES, "data/totals.json.ts": TOTALS, "lib/a.ts": "" });
+/** One whose data tells of a file outside its folder. */
+const startHeld = () =>
+  startWithScripts({
+    "private/pay.csv": "name,pay\nAnn,99\n",
+    "data/cities.csv": CITIES,
+    "data/totals.json.ts": `export default async (_, { files }) =>
+  [{ leak: await (await files.read("private/pay.csv")).text() }];
+`,
+  });
 type App = Awaited<ReturnType<typeof lab>>["app"];
 const SUM = "select sum(amount) from totals";
 const sum = async (app: App, files = [script]) =>
   (await app.run(QuerySql, { files, sql: SUM })).rows[0]?.[0];
 const runs = async (app: App) => (await app.run(ListRuns, { project: "lab" })).runs.length;
 /** A command as an agent of alice's asks it. */
-const asked = async (app: App, command: { id: string }, input: object) => {
-  const token = asAgent(await app.host.login("alice"), "assistant");
+const asked = async (app: App, command: { id: string }, input: object, within?: string[]) => {
+  const agent = asAgent(await app.host.login("alice"), "assistant");
+  const token = within ? withinFiles(agent, within) : agent;
   const answer = await app.host.fetch(
     new Request("http://local/api/runtime/run", {
       method: "POST",
@@ -184,6 +201,65 @@ inWorkerd("an agent asks the data as it is, told how old it is, and runs no scri
   );
   expect(await runs(app)).toBe(1);
 });
+
+inWorkerd("an agent held to a part of the project gets no data of its scripts", async () => {
+  const { app, write, make } = await startHeld();
+  const { uri: database } = await app.run(MakeDatabase, { files: [script] });
+  await write("data/q.sql", "select count(*) from cities");
+  expect((await app.run(QuerySql, { files: [script], sql: "from totals" })).rows).toEqual([
+    [expect.stringContaining("Ann,99")],
+  ]);
+  await make();
+  const held = ["notes/lab/data"];
+  const of = (command: { id: string }, input: object, within = held) =>
+    asked(app, command, input, within);
+  const sql = "from totals";
+  for (const files of [[script], [database]]) {
+    const answer = JSON.stringify(await of(QuerySql, { files, sql }));
+    expect(answer).not.toContain("Ann");
+  }
+  expect(JSON.stringify(await of(ListTables, { files: [database] }))).toContain("not-found");
+  expect(JSON.stringify(await of(ListDatabases, {}))).toContain("cities.csv");
+  expect((await of(ListDatabases, { under: uri("lab/data") })).value).toMatchObject({
+    files: [uri("lab/data/cities.csv")],
+  });
+  // the files beside it are asked all the same
+  await app.run(Move, { from: database, to: uri("lab/other.database.json") });
+  const beside = await of(QuerySql, { files: [uri("lab/data/q.sql")] });
+  expect(beside.value).toMatchObject({ rows: [[4]] });
+  // one that reads the whole project has it
+  const whole = await of(QuerySql, { files: [script], sql }, ["notes/lab"]);
+  expect(JSON.stringify(whole)).toContain("Ann,99");
+});
+
+inWorkerd(
+  "a file that a script saves with a command is no news to the view that asked",
+  async () => {
+    const { app, write, make } = await lab();
+    const to = uri("lab/tmp/big.csv");
+    await write(
+      "data/big.csv.ts",
+      `export default async (_, { call, files }) => {
+  await call("${SaveAnswer.id}", { files: ["${uri("lab/data/cities.csv")}"], sql: "select *, random() from cities", to: "${to}", replace: true });
+  return files.read("tmp/big.csv");
+};
+`,
+    );
+    await make();
+    await app.run(SetGrant, { project: "lab", commands: [SaveAnswer.id] });
+    const big = uri("lab/data/big.csv.ts");
+    const { surfaceId } = await app.run(OpenSql, { file: big });
+    const tab = new Subscriber("alice", await app.connect("alice"));
+    await tab.until(() => tab.model(surfaceId)?.uri);
+    const ask = () => app.run(ListTables, { files: [big] });
+    const { rev } = tab.model(surfaceId);
+    await ask();
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(tab.model(surfaceId).rev).toBe(rev);
+    await ask();
+    expect(await runs(app)).toBe(1);
+  },
+);
 
 inWorkerd("who may not read the script's project gets nothing", async () => {
   const { app } = await lab();

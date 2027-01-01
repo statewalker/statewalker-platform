@@ -9,6 +9,7 @@ import {
   type Ctx,
   childUri,
   isVaultRef,
+  pathIn,
   Vault,
   vaultRef,
   type Workspace,
@@ -170,11 +171,24 @@ export async function act(
   ask: ActAsk,
   source?: Asked,
 ): Promise<Answered> {
+  const wrote = ask[0] === "run" ? writtenBy(ctx, uri, ask[1], ask[2]) : [];
+  const more = wrote.length ? { wrote } : {};
   try {
-    return { value: await perform(ctx, uri, grant, ask, source) };
+    return { value: await perform(ctx, uri, grant, ask, source), ...more };
   } catch (e) {
-    return { refused: String((e as Error)?.message ?? e) };
+    return { refused: String((e as Error)?.message ?? e), ...more };
   }
+}
+
+/** The files of the project that a command is told to write, by its input: those named alone, as in
+ * `to`; a list, as the files of a query, is what it reads. */
+function writtenBy({ workspace }: Ctx, project: string, id: string, input: unknown): string[] {
+  const access = workspace.registry.command(id)?.access;
+  if (!access || access === "read" || !input || typeof input !== "object") return [];
+  return Object.values(input).flatMap((uri) => {
+    const path = typeof uri === "string" ? pathIn(project, uri) : undefined;
+    return path ? [path] : [];
+  });
 }
 
 /** Where the owner's vault keeps the secret `name` of the project at `uri`. */
