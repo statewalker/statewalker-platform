@@ -52,5 +52,7 @@
   "missing.key": "Hier antwortet noch kein Modell: Sein Schlüssel fehlt.",
   "missing.model": "Hier antwortet noch kein Modell: Es ist keines gewählt.",
   "missing.setKey": "Schlüssel eingeben",
-  "missing.choose": "Modell wählen"
+  "missing.choose": "Modell wählen",
+  "key.forget.title": "Den Schlüssel des Modells der Agenten vergessen?",
+  "key.forget.message": "Die Agenten antworten nicht mehr, bis Sie einen anderen Schlüssel angeben. Dieser lässt sich nicht wieder auslesen: Das kann nicht rückgängig gemacht werden."
 }

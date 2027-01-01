@@ -67,6 +67,19 @@ Fragments: `system.workbench`, `system.l10n`.
 **Done when** `system.files/list` shows the folder with its two files, no file was replaced without her choice, a file that failed to arrive is named and the one it would replace is whole, and the downloaded file equals the one she brought.
 Fragments: `system.files`, `system.explorer`, `org.statewalker.image`.
 
+#### S4. Only what I came to do (Alice)
+
+The workspace has everything that Carol and Dan use too, and she wants the few things for her home.
+
+1. Find out that the application can be seen in several ways, and choose the one for a household.
+2. Open a file and one of her notes there, then look at the one for research, and come back.
+3. From the household one, open a view that is not in it.
+4. Move a panel, and put everything back as it was.
+5. Reload the page.
+
+**Done when** the household's places are in view after the reload, her file is still open, and nothing that she saw elsewhere is gone from the View menu.
+Fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`, `system.workbench`.
+
 ### Documents
 
 #### D1. Agree on an offer (Alice)
@@ -352,11 +365,13 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.compare`](../fragments/org.statewalker.compare) | D1, M2, K1 |
 | [`org.statewalker.deploy`](../fragments/org.statewalker.deploy) | M3, M6 |
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
+| [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |
+| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4 |
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
@@ -372,6 +387,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.portable-text`](../fragments/org.statewalker.portable-text) | D3, M3 |
 | [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3, M6 |
 | [`org.statewalker.reports`](../fragments/org.statewalker.reports) | F2 |
+| [`org.statewalker.research`](../fragments/org.statewalker.research) | S4 |
 | [`org.statewalker.scripts`](../fragments/org.statewalker.scripts) | M4 |
 | [`org.statewalker.search`](../fragments/org.statewalker.search) | F1 |
 | [`org.statewalker.sites`](../fragments/org.statewalker.sites) | F3 |
@@ -393,5 +409,5 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`system.members`](../fragments/system.members) | K2 |
 | [`system.peers`](../fragments/system.peers) | K4 |
 | [`system.s3`](../fragments/system.s3) | K1 |
-| [`system.workbench`](../fragments/system.workbench) | S1, S2, K2, K3 |
+| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, K2, K3 |
 <!-- coverage:end -->

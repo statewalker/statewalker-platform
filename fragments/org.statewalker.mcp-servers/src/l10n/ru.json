@@ -34,5 +34,9 @@
   "view.refresh": "Обновить инструменты",
   "view.remove": "Удалить",
   "view.writes": "Запись: {tools}",
-  "views.servers": "MCP-серверы"
+  "views.servers": "MCP-серверы",
+  "remove.title": "Удалить сервер {name}?",
+  "remove.message": "Его ключ удаляется из хранилища секретов и больше никому не будет показан. Это действие нельзя отменить.",
+  "remove.yes": "Удалить сервер",
+  "removed": "Сервер MCP удалён: {name}"
 }

@@ -9,12 +9,14 @@
 // - `layer` ("## Layer", every module): its layer, and the modules it builds on and that use it,
 //   from the package.json dependencies.
 //
-// `pnpm run docs` writes them; tests/module-docs.test.ts fails when a README is not current, has no
+// `pnpm run docs` writes them, and the tables of docs/reference/command-tags.md
+// (command-words.ts); tests/module-docs.test.ts fails when a README is not current, has no
 // part of the template, or has no example under "## Use".
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { tagsPage } from "./command-words.js";
 
 // The shapes it reads, as core.sdk defines them (`@statewalker/core.sdk`'s Fragment,
 // Contribution and Application), kept loose: the repository's root does not depend on core.sdk.
@@ -475,6 +477,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         changed++;
         console.log(`wrote ${relative(root, path)}`);
       }
+    const { path, now, want } = await tagsPage(root);
+    if (now !== want) {
+      writeFileSync(path, want);
+      console.log(`wrote ${relative(root, path)}`);
+    }
     console.log(changed ? `${changed} README(s) updated` : "every README is current");
   }
 }

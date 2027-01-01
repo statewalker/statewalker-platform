@@ -3,7 +3,13 @@
 // instance across the runtime's sleep, and filtered per caller, agents included.
 
 import { testHost } from "@statewalker/core.host.node/testing";
-import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  Delete,
+  MoveTo,
+  ReadFile,
+  RestoreFromTrash,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { expect, test, vi } from "vitest";
 import { FindCommands, GetBlock, ID, Reindex, Search, Status, Unread } from "../src/api.js";
 import { type Json, RT, start } from "./app.js";
@@ -90,6 +96,25 @@ test("after a sleep, files added, changed and removed are indexed with nobody se
     async () => expect(await index("resource://notes")).toMatchObject({ documents: 3, blocks: 5 }),
     5000,
   );
+});
+
+test("what is in the trash is not found, and is again once it is back", async () => {
+  const { h, ok, alice } = await seeded();
+  const found = async () =>
+    (await ok(alice, Search, { query: "vector index" })).results.map((r: Json) => r.path);
+  const index = async () =>
+    (await ok(alice, Status, {})).indexes.find((i: Json) => i.project === "resource://notes");
+  expect(await found()).toContain("guide/setup.md");
+  const { documents } = await index();
+  const { trashed } = await ok(alice, Delete, { uri: "resource://notes/guide", confirm: false });
+  expect(await found()).not.toContain("guide/setup.md");
+  // read whole again, the storage has nothing of the trash
+  await ok(alice, Reindex, {});
+  expect(await found()).toEqual([]);
+  h.sleep();
+  await ok(alice, RestoreFromTrash, { refs: trashed });
+  await vi.waitFor(async () => expect(await found()).toContain("guide/setup.md"), 5000);
+  expect(await index()).toMatchObject({ documents });
 });
 
 test("a project removed and put back is followed again with nobody searching", async () => {
@@ -359,9 +384,8 @@ test("the commands about indexes and searches are found by their tags", async ()
     "unread",
     "update-index",
   ]);
-  expect(await under("indexes.inspect")).toEqual(["show-indexes", "status", "unread"]);
+  expect(await under("indexes.read")).toEqual(["status", "unread"]);
   expect(await under("search")).toEqual(["block", "find-similar", "search", "search-pattern"]);
-  expect(await under("search.files.pattern")).toEqual(["search-pattern"]);
 });
 
 test("snippets pass the reply's redaction: a caller reads in them only what they may read", async () => {

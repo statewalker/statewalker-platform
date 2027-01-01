@@ -64,7 +64,7 @@ export const MergePdfs = command("merge", {
   description:
     "Joins PDF files into a new one, in the order given. Links go on working, and each file gets a bookmark with its name.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "combine", "join", "append", "concatenate", "unite"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -95,7 +95,7 @@ export const SplitPdf = command("split", {
   description:
     "Makes several PDF files of one, in a new folder: one for each page, for every so many pages, or for each range given.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "separate", "extract pages", "burst", "divide"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -124,7 +124,7 @@ export const ArrangePages = command("arrange", {
   description:
     "Makes a new PDF of some pages of another: keeps, leaves out, reorders, repeats or turns them. What is left out is not in the new file.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "remove pages", "delete pages", "extract", "reorder", "rotate", "turn"],
   expose: ["agent", "mcp"],
   input: s.strict({

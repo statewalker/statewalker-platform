@@ -24,7 +24,7 @@ args: { file: data/temperatures.csv, kind: line, x: month, y: [day, night], titl
 
 **Folders**
 
-- History: the Git tab, Initialize Repository.
+- History: Git in the place Build, then Make it a repository.
 - A copy in another storage: a folder's menu, Synchronize With…
 
 **Assistant, wikis, processes**

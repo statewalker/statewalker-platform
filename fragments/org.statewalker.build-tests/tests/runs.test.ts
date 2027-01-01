@@ -284,6 +284,11 @@ test("${n}", async () => {
     await until(async () => (await results())["tests/sum.test.ts"]?.at !== first?.at);
     expect(ran.at(-1)).toBe("built");
     await until(async () => !((await app.run(ListTests, { project: "sums" })) as TestReport).waits);
+    // the build's problems are there when it ends, and it says before that the tests run again
+    await until(async () => {
+      const now = (await app.run(ListProblems, { project: "sums" })) as { problems: unknown[] };
+      return now.problems.length > 0;
+    });
     expect(await app.run(ListProblems, { project: "sums" })).toMatchObject({
       problems: [{ path: "tests/word.test.ts" }],
     });

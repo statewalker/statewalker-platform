@@ -79,6 +79,7 @@ export const SetGrant = command("set-grant", {
 /** Opens the sandbox view. */
 export const ShowSandbox = command("show", {
   title: "Sandbox",
+  tags: ["sandbox", "development"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });

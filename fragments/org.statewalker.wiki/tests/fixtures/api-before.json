@@ -4,8 +4,8 @@
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
     "description": "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
-    "categories": ["Wikis"],
-    "tags": ["wikis.ask"],
+    "categories": ["Assistant"],
+    "tags": ["wikis.read"],
     "keywords": ["question", "documents", "knowledge", "answer", "source"],
     "access": "read",
     "embed": "once-asked",
@@ -156,6 +156,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/delete-snapshot",
     "title": "Delete a Saved Answer",
+    "categories": ["Assistant"],
+    "tags": ["wikis.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -192,6 +194,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/snapshot",
     "title": "Answer or Report",
+    "categories": ["Assistant"],
+    "tags": ["wikis.read"],
     "access": "read",
     "embed": "at-once",
     "input": {
@@ -260,6 +264,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/snapshots",
     "title": "Answers and Reports",
+    "categories": ["Assistant"],
+    "tags": ["wikis.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -304,8 +310,8 @@
     "id": "org.statewalker.wiki/wikis",
     "title": "Wikis",
     "description": "Lists the wikis: the folders of documents that can be asked and searched.",
-    "categories": ["Wikis"],
-    "tags": ["wikis.inspect"],
+    "categories": ["Assistant"],
+    "tags": ["wikis.read"],
     "keywords": ["documents", "knowledge base"],
     "access": "read",
     "embed": "at-once",
@@ -360,6 +366,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/reindex",
     "title": "Index the Wikis",
+    "categories": ["Assistant"],
+    "tags": ["wikis.run"],
     "access": "read",
     "input": {
       "type": "object",
@@ -426,6 +434,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/run-report",
     "title": "Run a Report",
+    "categories": ["Assistant"],
+    "tags": ["wikis.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -490,6 +500,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/save-answer",
     "title": "Save the Answer",
+    "categories": ["Assistant"],
+    "tags": ["wikis.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -526,8 +538,8 @@
     "id": "org.statewalker.wiki/search",
     "title": "Search the Wikis",
     "description": "Finds the sections of the wikis that match some words best, each with its citation.",
-    "categories": ["Wikis"],
-    "tags": ["wikis.ask"],
+    "categories": ["Assistant"],
+    "tags": ["wikis.read"],
     "keywords": ["find", "documents", "knowledge", "cite", "source"],
     "access": "read",
     "embed": "at-once",
@@ -643,6 +655,8 @@
     "kind": "command",
     "id": "org.statewalker.wiki/show",
     "title": "Wiki",
+    "categories": ["Assistant"],
+    "tags": ["wikis", "assistant"],
     "access": "read",
     "input": {
       "type": "object",

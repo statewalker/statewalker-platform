@@ -22,7 +22,6 @@
 
 import { folderHandles } from "@statewalker/core.host.browser";
 import {
-  type ApplicationPlace,
   type AttachSnapshot,
   attachWorkspace,
   type Branding,
@@ -45,10 +44,12 @@ import {
   Icon,
   PointMenu,
   setAssetBase,
+  toast,
 } from "@statewalker/core.ui.view-shadcn";
 import {
   APPEARANCE_VIEW,
   BROWSER_DATA_VIEW,
+  ChoosePerspective,
   DIALOGS_VIEW_PREFIX,
   type FileMoved,
   isEditor,
@@ -87,6 +88,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   APPLICATION,
@@ -127,7 +129,7 @@ import {
   signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
-import { appPlaces, inLocale } from "./app-places.js";
+import { appPlaces, type DescribedPlaces, inLocale } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
@@ -172,13 +174,15 @@ import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
-import { onMayWrite, tellRefused } from "./member.js";
+import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
+import { newViews } from "./new-views.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, phonePlace } from "./phone.js";
+import { openPicker } from "./picker.js";
 import { Moved, MovedAway, Taken, TakenAway } from "./place-settings.js";
 import {
   arrangeAs,
@@ -200,7 +204,7 @@ import { SignIn } from "./sign-in.js";
 import { titleRows } from "./slots.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
-import { filePath, fileTitle } from "./tab-titles.js";
+import { apartFrom, filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
 import { pageTools } from "./tools.js";
@@ -309,9 +313,19 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
  * the editor's own name for itself where it says one: `editor` in its data. */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
   const model = modelOf(surfaceId, client);
-  const { editor } = (model ?? {}) as { editor?: unknown };
+  const { editor, uri } = (model ?? {}) as { editor?: unknown; uri?: unknown };
+  const said = pageSurfaces.title(surfaceId, model, t);
+  if (said && client && typeof uri === "string" && !isEditor(surfaceId)) {
+    // the versions of two files of one name
+    const others = client.surfaceIds().flatMap((id) => {
+      const other = id === surfaceId || notPanel(id) ? undefined : client.model(id);
+      const about = (other as { uri?: unknown } | undefined)?.uri;
+      return typeof about === "string" && pageSurfaces.title(id, other, t) === said ? [about] : [];
+    });
+    return [said, apartFrom(uri, others)].filter(Boolean).join(" · ");
+  }
   return (
-    pageSurfaces.title(surfaceId, model, t) ??
+    said ??
     fileTitle(
       surfaceId,
       pageTabs.all().map((tab) => tab.surfaceId),
@@ -758,34 +772,149 @@ function useAppPlaces(
   const version = useSyncExternalStore(appPlaces.subscribe, appPlaces.version);
   useEffect(() => {
     if (!appPlaces.on || !withModel.length) return;
-    appPlaces.settle(
-      open
-        .filter((id) => !pageTabs.get(id) && withModel.includes(id))
-        .map((id) => ({ id, by: openedBy(client, id) })),
-    );
+    const views = open.filter((id) => !pageTabs.get(id));
+    const told = views
+      .filter((id) => withModel.includes(id))
+      .map((id) => ({ id, by: openedBy(client, id) }));
+    appPlaces.settle(told, views);
+    newViews.seen(told.map(({ by }) => by));
   }, [client, open, withModel]);
   /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
   const enter = (id: string) => {
     appPlaces.enter(id);
+    fill();
+  };
+  const fill = () => {
     const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
     const [first] = appPlaces.commands();
     if (first && !(has && appPlaces.left(mode)))
       void runCommand(client, WORKBENCH, { command: first });
   };
+  const views = () => open.filter((id) => !pageTabs.get(id));
+  /** Shows the places of another perspective, here and on the person's other devices. */
+  const choose = (id: string) => {
+    void runCommand(client, WORKBENCH, {
+      command: ChoosePerspective.id,
+      args: { perspective: id },
+    });
+    if (appPlaces.choose(id, views())) fill();
+  };
+  // what they chose on another device
+  const { perspective } = useModel(client, useMemberView(client) ?? "");
+  const follow = useRef(() => {});
+  follow.current = () => {
+    if (typeof perspective === "string" && appPlaces.follow(perspective, views())) fill();
+  };
+  useEffect(() => follow.current(), [perspective]);
+  const t = useT();
+  const { locale } = useContext(PageTexts);
+  useEffect(() => {
+    perspectiveList.open = () => {
+      const shown = appPlaces.perspective()?.id;
+      openPicker({
+        title: ["perspectives", "Perspectives"],
+        placeholder: ["perspectives.find", "Find a perspective"],
+        items: () =>
+          appPlaces.perspectives().map(({ id, title, icon, places }) => {
+            const names = places.map((p) => inLocale(p.title, locale)).join(", ");
+            return {
+              id,
+              label: inLocale(title, locale) ?? id,
+              icon,
+              detail: id === shown ? `${t("perspectives.shown", "shown now")} · ${names}` : names,
+              choose: () => choose(id),
+            };
+          }),
+      });
+    };
+  });
   return { version, enter };
 }
 
+/** Brings the views back where the application has them, set by the page that draws the dock. */
+const resetLayout = { run: () => {} };
+
+/** The perspectives to choose from, set by what shows their places. */
+const perspectiveList = { open: () => {} };
+
 /** The places as buttons, the one in front pressed. */
 function usePlaceButtons(enter: (id: string) => void): RailButton[] {
+  const t = useT();
   const { locale } = useContext(PageTexts);
+  useSyncExternalStore(newViews.subscribe, newViews.version);
   const front = appPlaces.front()?.id;
-  return appPlaces.list().map(({ id, title, icon }) => ({
-    id,
-    title: inLocale(title, locale) ?? id,
-    icon,
-    pressed: id === front,
-    onClick: () => enter(id),
-  }));
+  return appPlaces.list().map((place) => {
+    const { id, icon } = place;
+    const title = inLocale(place.title, locale) ?? id;
+    const fresh = appPlaces.commands(place).some(newViews.has);
+    return {
+      id,
+      title,
+      icon,
+      fresh,
+      ...(fresh ? { says: t("places.new", "{place}, with something new", { place: title }) } : {}),
+      pressed: id === front,
+      onClick: () => enter(id),
+    };
+  });
+}
+
+/** The perspective whose places are shown, as a button that lists them all; none with one alone. */
+function usePerspectiveButton(): RailButton | undefined {
+  const t = useT();
+  const { locale } = useContext(PageTexts);
+  const shown = appPlaces.perspective();
+  if (!shown) return undefined;
+  const title = inLocale(shown.title, locale) ?? shown.id;
+  return {
+    id: shown.id,
+    title,
+    icon: shown.icon,
+    says: t("perspectives.button", "Perspective: {title}. Choose another", { title }),
+    onClick: () => perspectiveList.open(),
+  };
+}
+
+/** Tells of the views that an install brought while the page is open: in which place they are, and a
+ * way there. */
+function useArrivals(
+  entryOf: (command: string) => RailButton | undefined,
+  enter: (id: string) => void,
+) {
+  const t = useT();
+  const { locale } = useContext(PageTexts);
+  useSyncExternalStore(newViews.subscribe, newViews.version);
+  const latest = useRef({ entryOf, enter });
+  latest.current = { entryOf, enter };
+  const named = newViews.arrived().filter((command) => entryOf(command));
+  const news = named.join("\n");
+  useEffect(() => {
+    if (!news) return;
+    const commands = news.split("\n");
+    newViews.told(commands);
+    const places = [appPlaces.front(), ...appPlaces.list()];
+    const homes = commands.map((c) => places.find((p) => p && appPlaces.commands(p).includes(c)));
+    for (const place of new Set(homes)) {
+      const here = commands.filter((_, i) => homes[i] === place);
+      const views = here.map((c) => latest.current.entryOf(c)?.title).join(", ");
+      const name = place && (inLocale(place.title, locale) ?? place.id);
+      toast.info(
+        name
+          ? t("places.arrived", "New in {place}: {views}", { place: name, views })
+          : t("views.arrived", "New under All Views: {views}", { views }),
+        {
+          duration: 15_000,
+          action: {
+            label: t("places.go", "Show"),
+            onClick: () => {
+              if (place) appPlaces.enter(place.id);
+              latest.current.entryOf(here[0] ?? "")?.onClick();
+            },
+          },
+        },
+      );
+    }
+  }, [news]);
 }
 
 /** The panels brought to the front, the last one first; kept as the dock is drawn again (another
@@ -835,6 +964,7 @@ function Dock({
       if (!withModel.includes(pageTabs.surfaceOf(id)) || ids.includes(id)) return;
       const [place] = appPlaces.of(id, openedBy(client, id));
       if (place) appPlaces.enter(place);
+      else if (open.includes(id)) appPlaces.take(id);
       return;
     }
     pageSides.reveal(panel?.group.id);
@@ -992,6 +1122,21 @@ function Dock({
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const id = (e.target as Element).closest<HTMLElement>("[data-panel]")?.dataset.panelId;
+      const own = id ? api.getPanel(id) : undefined;
+      // it closes a window that opens as one (the help); what is typed in its search goes first
+      const floats =
+        own?.group.api.location.type === "floating" &&
+        pageSurfaces
+          .wishes(viewIn(own), client.model(viewIn(own)))
+          .some((p) => "zone" in p && p.zone === "floating");
+      if (own && floats) {
+        const field = e.target as HTMLInputElement;
+        if (field.type === "search" && field.value) return;
+        e.preventDefault();
+        own.api.close();
+        if (api.activePanel) focusIn(element, api.activePanel.id);
+        return;
+      }
       const pane = id ? openerOf(id) : undefined;
       if (!pane || !oppositeOf(api, pane, openerOf)) return;
       e.preventDefault();
@@ -1178,9 +1323,10 @@ function Dock({
       panel.api.setTitle(titleOf(surfaceId, t, client));
       if (api.activePanel === panel) front.set(client, surfaceId);
     }
-    // two files of one name each say more
+    // two files of one name each say more, and two views of them
     for (const panel of api.panels) {
-      if (!isEditor(viewIn(panel))) continue;
+      const about = (client.model(viewIn(panel)) as { uri?: unknown } | undefined)?.uri;
+      if (!isEditor(viewIn(panel)) && typeof about !== "string") continue;
       const title = titleOf(viewIn(panel), t, client);
       if (panel.title !== title) panel.api.setTitle(title);
     }
@@ -1214,7 +1360,13 @@ function Dock({
           for (const panel of api?.panels ?? []) {
             if (viewIn(panel) !== id) continue;
             const next = titleOf(id, t, client);
-            if (panel.api.title !== next) panel.api.setTitle(next);
+            if (panel.api.title === next) continue;
+            panel.api.setTitle(next);
+            // another view of its name may have to say more now
+            if (!isEditor(id))
+              for (const other of api?.panels ?? [])
+                if (other !== panel && !isEditor(viewIn(other)))
+                  other.api.setTitle(titleOf(viewIn(other), t, client));
           }
       }),
     [api, client, t],
@@ -1343,7 +1495,8 @@ function useRailItems(client: ClientStub, open: readonly string[]) {
   ];
   const entryOf = (command: string): RailButton | undefined => {
     const item = named.find((i) => i.command === command && !Object.keys(argsOf(i)).length);
-    return item && { ...buttonOf(item), pressed: false };
+    const says = newViews.has(command) && t("views.new", "{view}, new", { view: item?.title });
+    return item && { ...buttonOf(item), pressed: false, ...(says ? { says } : {}) };
   };
   return {
     entryOf,
@@ -1521,7 +1674,9 @@ function DockRail({
     buttons.map((b) => b.title),
   );
   const places = usePlaceButtons(enter);
+  const perspective = usePerspectiveButton();
   const { locale } = useContext(PageTexts);
+  useArrivals(entryOf, enter);
   if (appPlaces.on) {
     const views = placeButtons(
       [...buttons, ...centred].map((b) => ({
@@ -1538,7 +1693,7 @@ function DockRail({
         <DockColumn
           mirror={mirror}
           client={client}
-          start={[...start, ...places]}
+          start={[...start, ...(perspective ? [perspective] : []), ...places]}
           views={views}
           foot={foot}
         />
@@ -1546,6 +1701,7 @@ function DockRail({
     return (
       <Rail
         label={t("views", "Views")}
+        perspective={perspective}
         places={{ label: t("places", "Places"), buttons: places }}
         views={views}
         foot={foot}
@@ -1662,7 +1818,9 @@ function Stack({
       if (!appPlaces.on) return;
       setAwaited({ id, quiet });
       const [place] = appPlaces.of(id, openedBy(client, id));
-      if (place && open.includes(id) && isReady(id)) appPlaces.enter(place);
+      if (!open.includes(id) || !isReady(id)) return;
+      if (place) appPlaces.enter(place);
+      else appPlaces.take(id);
       return;
     }
     setAwaited(isReady(id) ? undefined : { id, quiet });
@@ -1773,6 +1931,8 @@ function Stack({
   // the place's views that are not open yet
   const { entryOf, openAll } = useRailItems(client, []);
   const { locale } = useContext(PageTexts);
+  useArrivals(entryOf, appPlace.enter);
+  const perspective = usePerspectiveButton();
   const here = at("start");
   const others = placeButtons(
     here.map((id) => ({
@@ -1786,11 +1946,12 @@ function Stack({
     .filter((b) => !b.pressed)
     .map((b): PhoneAction => ({ id: b.id, label: b.title, icon: b.icon, run: b.onClick }));
   const placeActions = placeRow.map(
-    ({ id, title, icon, pressed = false, onClick }): PhoneAction => ({
+    ({ id, title, icon, pressed = false, fresh = false, onClick }): PhoneAction => ({
       id,
       label: title,
       icon,
       pressed,
+      fresh,
       run() {
         const [first] = at("start");
         if (!pressed || !first) onClick();
@@ -1945,6 +2106,15 @@ function Stack({
           label={t("actions", "Actions")}
           places={
             appPlaces.on ? { label: t("places", "Places"), actions: placeActions } : undefined
+          }
+          perspective={
+            perspective && {
+              id: perspective.id,
+              label: perspective.says ?? perspective.title,
+              short: perspective.title,
+              icon: perspective.icon,
+              run: perspective.onClick,
+            }
           }
           actions={
             // the commands are in the menus: the places need the room
@@ -2186,10 +2356,36 @@ function usePageItems(): Record<string, Placed[]> {
           },
         ]
       : [];
+  useSyncExternalStore(appPlaces.subscribe, appPlaces.version);
+  const arrangement: Placed[] = [
+    ...(appPlaces.perspectives().length
+      ? [
+          {
+            label: t("perspectives.choose", "Choose a Perspective…"),
+            icon: "layout-grid",
+            group: "places",
+            order: 100,
+            onSelect: () => perspectiveList.open(),
+          },
+        ]
+      : []),
+    ...(narrow
+      ? []
+      : [
+          {
+            label: t("layout.reset", "Reset Layout"),
+            icon: "rotate-ccw",
+            group: "appearance",
+            order: 20,
+            onSelect: () => resetLayout.run(),
+          },
+        ]),
+  ];
   return {
     ...menus,
     view: [
       ...(menus.view ?? []),
+      ...arrangement,
       ...names,
       ...sides,
       ...way("back", t("tab.back", "Back"), BACK_KEY, 1),
@@ -2279,6 +2475,17 @@ function Workspace({ client, registry }: AppProps) {
   useTabsOf(client);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
+  useEffect(() => {
+    resetLayout.run = () => {
+      // drawn anew: nothing of how it stood is kept as the dock goes
+      flushSync(() => setDockKey(-1));
+      layouts.forget(RUNTIME, mode, dir);
+      appPlaces.reset();
+      setDockKey(Date.now());
+      const [first] = appPlaces.commands();
+      if (first) void runCommand(client, WORKBENCH, { command: first });
+    };
+  });
   const homeOpen = useRef(true);
   useEffect(() => {
     const home = pageSurfaces.home();
@@ -2315,13 +2522,15 @@ function Workspace({ client, registry }: AppProps) {
               <Stack key={dir} mirror={mirror} client={client} dir={dir} />
             ) : (
               <main className="flex min-h-0 flex-1">
-                <Dock
-                  key={`${dockKey}:${mode}:${dir}`}
-                  mirror={mirror}
-                  client={client}
-                  mode={mode}
-                  dir={dir}
-                />
+                {dockKey < 0 ? null : (
+                  <Dock
+                    key={`${dockKey}:${mode}:${dir}`}
+                    mirror={mirror}
+                    client={client}
+                    mode={mode}
+                    dir={dir}
+                  />
+                )}
               </main>
             )
           ) : null}
@@ -2453,11 +2662,10 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     hasOpfs: !!pageStorages.opfs,
     application: APPLICATION,
   });
-  type Described = {
+  type Described = DescribedPlaces & {
     branding?: Partial<Branding>;
     frame?: Frame;
     layout?: LayoutView[];
-    places?: ApplicationPlace[];
     fragments?: string[];
   };
   // a new version of the page starts now, before there is any work
@@ -2491,7 +2699,16 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   BRAND = applyBrand(described.branding, BASE);
   startAppearance(described.branding ?? {}, BASE, RUNTIME);
   setFrame(described.frame, described.branding?.greeting);
-  appPlaces.start(described.places, RUNTIME);
+  appPlaces.start(described, RUNTIME);
+  const ways = (now: DescribedPlaces) => [
+    ...new Set(
+      [now, ...(now.perspectives ?? [])].flatMap(({ places = [] }) =>
+        places.flatMap((place) => appPlaces.commands(place)),
+      ),
+    ),
+  ];
+  newViews.start(ways(described), RUNTIME);
+  const startedWith = described.fragments?.join();
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -2576,11 +2793,29 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   Object.assign((window as unknown as { pm: object }).pm, {
     workspace: attached.workspace,
     changes,
+    content,
   });
   const client = new ClientStub(PAGE);
   onMayWrite(client, () => location.reload());
   pageClient = client;
   pageSurfaces.open = () => client.surfaceIds();
+  // what is installed or removed changes the places
+  let fragmentsNow: string | undefined;
+  client.onChange((surfaceId) => {
+    if (surfaceId !== WORKBENCH) return;
+    const { fragments } = (client.model(WORKBENCH) ?? {}) as { fragments?: string[] };
+    const now = fragments?.join();
+    if (!now || now === fragmentsNow) return;
+    const first = fragmentsNow === undefined && now === startedWith;
+    fragmentsNow = now;
+    if (first) return;
+    void (rt("describe") as Promise<Described>)
+      .then((described) => {
+        appPlaces.update(described);
+        newViews.update(ways(described));
+      })
+      .catch(() => undefined);
+  });
   // a file's own Close button closes this page's tab of it
   const send = client.run.bind(client);
   const act: typeof send = (surfaceId, event) =>

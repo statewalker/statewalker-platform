@@ -78,7 +78,7 @@ import {
 } from "./api.js";
 import { ANSWERS, filesNamed, pageName, pageOfAnswer, titleOf } from "./keep.js";
 import { entriesOf, matching, type NamedFile } from "./mentions.js";
-import { documentsOn, heldOn } from "./rests.js";
+import { documentsOn, filesIn, heldOn } from "./rests.js";
 import { markStopped, takeStopped, whose } from "./stopped.js";
 import { turnIn } from "./turns.js";
 
@@ -489,7 +489,7 @@ export const commands = () => [
     if (!roots.length) return fail(KeepAnswer, "no-project", {});
     // who reads the page reads words of them
     const sources = [
-      ...filesNamed(events, event),
+      ...(await filesIn(ctx, filesNamed(events, event))),
       ...(about ? [about] : []),
       ...(rests ? await documentsOn(ctx, rests) : []),
     ];
@@ -633,7 +633,7 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "shield-check" } },
+    { menu: { menu: "view", order: 4, icon: "shield-check" } },
   ),
   command(
     ShowSessions,
@@ -644,6 +644,6 @@ export const commands = () => [
         params: { user: whose(ctx) },
       }),
     }),
-    { menu: { menu: "view", group: "assistant", order: 1, icon: "messages-square" } },
+    { menu: { menu: "view", order: 1, icon: "messages-square" } },
   ),
 ];

@@ -28,8 +28,15 @@ import {
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
 import type { EntryReply, Env } from "../index.js";
+import { jsonOf, TooLong } from "./body.js";
 import { DEVICE_ROUTES, devices } from "./devices.js";
 import { isKeyOf, nameOfKey } from "./person-keys.js";
+
+/** A body that is no JSON is none; one that is too long is refused (`edge`). */
+const notLong = (e: unknown) => {
+  if (e instanceof TooLong) throw e;
+  return undefined;
+};
 
 type Reply = { value: unknown } | { error: string; status: number };
 
@@ -61,7 +68,7 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
     return { error: "Only the keeper of this host invites people", status: 403 };
   const token = bearer(request);
   authorizeInvite(token, env.AUTH_PUBLIC_KEY);
-  const body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+  const body = (await jsonOf(request).catch(notLong)) as Record<string, unknown> | undefined;
   const { runtime, name, role, days = DAYS } = body ?? {};
   if (typeof runtime !== "string" || !runtime) return { error: "invite: runtime", status: 400 };
   if (!isUserName(name))
@@ -122,7 +129,7 @@ export async function signIn(
     if (e instanceof AuthError) return { error: e.message, status: e.status };
     throw e;
   }
-  const body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
+  const body = (await jsonOf(request).catch(notLong)) as Record<string, unknown> | undefined;
   const text = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string) : "");
   try {
     if (route === "/auth/invited") {

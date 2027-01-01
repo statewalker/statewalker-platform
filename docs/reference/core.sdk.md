@@ -27,8 +27,8 @@ The functions behind it, `commandToken`, `adapterToken`, `viewToken` and `change
 | --- | --- |
 | `title` | What people see in menus and agents see in tools |
 | `description` | What it does and when to use it, in a sentence or two |
-| `categories` | Broad names people read, such as `"Files"` |
-| `tags` | Groups in a dot hierarchy: `files.organize` is under `files` |
+| `categories` | One broad name people read, such as `"Files"` |
+| `tags` | Groups in a dot hierarchy: `git.write.branches` is under `git`. [Which to choose](command-tags.md) |
 | `keywords` | Other words people use for it |
 | `access` | The level it needs: `"read"`, `"write"` (the default) or `"admin"` |
 | `expose` | Who may call it besides people and fragments: `"agent"`, `"mcp"`, `"http"` |
@@ -226,7 +226,7 @@ Reached with `ctx.get(Token)`:
 | `branding` | `title`, `accent`, `logo`, `favicon`, `tokens: { light, dark }`, `fonts`, `runtimeBadge`, `greeting`, `personal` |
 | `frame` | How the page is arranged: `workbench` (the default: menus, an icon bar, views around the documents) or `assistant` (a column of names, a conversation in the middle, what it opens beside it) |
 | `layout` | The views the page opens, in order, each with its area. `column` lists a view in the assistant's column |
-| `places` | The places that group its views, each with its name, icon and views; the page shows one at a time. Without them all views stand together |
+| `places` | The places that group its views, each with its name, icon and views; the page shows one at a time. Without them all views stand together. `takes` adds the views whose command has one of these tags. `STANDARD_PLACES` and `VIEW_GROUPS` are the usual ones |
 | `messages` | Texts of the `system.*` fragments, reworded. Texts about the vault, consent, access, grants and permissions are protected: they can be translated, not reworded |
 | `hosting` | `crossOriginIsolated`, for pages that need shared memory. `hostingHeaders` gives the headers a host sends |
 
