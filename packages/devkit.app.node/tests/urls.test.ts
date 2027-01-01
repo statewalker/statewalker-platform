@@ -70,6 +70,32 @@ export const missing = () => new URL("./absent.wasm", import.meta.url);
   expect(named.some((u) => u.endsWith(".wasm"))).toBe(true);
 });
 
+test("a chunk has another name once a worker it starts has changed, which a browser may keep for good", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "urls-"));
+  const write = (name: string, code: string) => writeFileSync(join(dir, name), code);
+  write("app.js", "export const open = () => import('./panel.js');\n");
+  write(
+    "panel.js",
+    "export const start = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });\n",
+  );
+  write("worker.js", "import { answer } from './answer.js';\npostMessage(answer);\n");
+  const built = async (answer: number) => {
+    write("answer.js", `export const answer = ${answer};\n`);
+    const build = await rolldown({ input: join(dir, "app.js"), plugins: [urlsBeside()] });
+    const { output } = await build.generate({ chunkFileNames: "chunks/[name]-[hash].js" });
+    await build.close();
+    return new Map(output.map((o) => [o.fileName, o.type === "chunk" ? o.code : ""]));
+  };
+  const first = await built(1);
+  const next = await built(2);
+  const panel = (files: Map<string, string>) => [...files.keys()].find((f) => /panel-/.test(f));
+  expect(panel(first)).toBeDefined();
+  expect(panel(next)).not.toBe(panel(first));
+  expect(next.get("app.js")).toContain(panel(next)?.split("/").pop());
+  // and the same one while nothing changed
+  expect([...(await built(2))]).toEqual([...next]);
+});
+
 test("a package's font and stylesheet are copied beside the chunks, also when named by the package", async () => {
   const dir = mkdtempSync(join(tmpdir(), "urls-"));
   const styles = join(dir, "node_modules", "styles");
