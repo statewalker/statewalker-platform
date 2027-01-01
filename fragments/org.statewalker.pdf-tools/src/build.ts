@@ -66,11 +66,12 @@ export class Build {
     copy.done();
   }
 
-  /** The document's title, author and dates are those of `from`. */
+  /** The document's title, author and dates are those of `from`, and what its colours are meant for. */
   describe(from: Source) {
-    if (!from.info) return;
     const copy = new Copy(from, this.#to, []);
-    this.#to.trailerInfo.Info = this.#to.register(copy.value(from.info));
+    if (from.info) this.#to.trailerInfo.Info = this.#to.register(copy.value(from.info));
+    const colours = from.catalog.get(name("OutputIntents"));
+    if (colours) this.#document.catalog.set(name("OutputIntents"), copy.value(colours));
     copy.done();
   }
 
@@ -196,8 +197,8 @@ export class Build {
   /** The fonts the fields are written with: those of the first document that has a name. */
   #addResources(from: Source, copy: Copy, resources: PDFDict) {
     const all = (this.#form?.get(name("DR")) as PDFDict | undefined) ?? this.#to.obj({});
-    for (const [kind, value] of resources.entries()) {
-      const its = from.dict(value);
+    for (const kind of [name("Font"), name("Encoding")]) {
+      const its = from.dict(resources.get(kind));
       if (!its) continue;
       const group = (all.get(kind) as PDFDict | undefined) ?? this.#to.obj({});
       for (const [key, each] of its.entries())
@@ -214,7 +215,9 @@ export class Build {
     const its = from.dict(from.catalog.get(name("OCProperties")));
     const shown = from.dict(its?.get(name("D")));
     if (!its) return;
-    const groups = from.list(its.get(name("OCGs")));
+    // those nothing in the result is drawn in have gone with their pages
+    const kept = (g: PDFObject) => !copy.some || copy.has(g);
+    const groups = from.list(its.get(name("OCGs"))).filter(kept);
     this.#layers ??= {
       all: this.#to.obj([]),
       off: this.#to.obj([]),
@@ -226,14 +229,15 @@ export class Build {
       from.context.lookup(shown?.get(name("BaseState"))) === name("OFF")
         ? groups.filter((g) => !on.has(g))
         : from.list(shown?.get(name("OFF")));
-    const order = shown?.get(name("Order")) ? from.list(shown.get(name("Order"))) : groups;
+    const order =
+      shown?.get(name("Order")) && !copy.some ? from.list(shown.get(name("Order"))) : groups;
     for (const [list, all] of [
       [groups, this.#layers.all],
       [off, this.#layers.off],
       [order, this.#layers.order],
       [from.list(shown?.get(name("Locked"))), this.#layers.locked],
     ] as const)
-      for (const each of list) all.push(copy.value(each));
+      for (const each of list) if (list === order || kept(each)) all.push(copy.value(each));
   }
 }
 

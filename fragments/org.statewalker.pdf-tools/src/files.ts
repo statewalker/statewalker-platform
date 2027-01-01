@@ -32,7 +32,20 @@ export interface Pdf {
   /** Its name without its extension, and with it. */
   stem: string;
   name: string;
+  /** Its stem, short enough for the names of others made after it. */
+  short: string;
   content: FileContent;
+}
+
+/** The start of a text, of so many bytes at most: a storage limits a name's. */
+function cut(text: string, bytes: number): string {
+  let [its, left] = ["", bytes];
+  for (const letter of text) {
+    left -= new TextEncoder().encode(letter).length;
+    if (left < 0) break;
+    its += letter;
+  }
+  return its.trim();
 }
 
 /** The PDFs at `uris`, which the caller may read. */
@@ -46,7 +59,8 @@ export async function pdfsAt(ctx: Ctx, uris: readonly string[]): Promise<Pdf[]> 
     const stats = await content.files.stats(content.path);
     const size = stats?.kind === "file" ? stats.size : 0;
     const name = nameOf(uri);
-    found.push({ uri, size, name, stem: name.replace(/\.pdf$/i, ""), content });
+    const stem = name.replace(/\.pdf$/i, "");
+    found.push({ uri, size, name, stem, short: cut(stem, 160), content });
   }
   return found;
 }
@@ -66,7 +80,8 @@ export async function folderFor(ctx: Ctx, pdf: Pdf, given?: string): Promise<str
 /** Names taken by calls that are still at work, in each workspace. */
 const taken = new WeakMap<object, Set<string>>();
 
-/** Runs `make` with an address in `folder` that nothing has, and no other call takes meanwhile. */
+/** Runs `make`, which writes there at once, with an address in `folder` that nothing has, and no
+ * other call takes meanwhile. */
 export async function withFreeName<T>(
   ctx: Ctx,
   folder: string,
@@ -77,11 +92,7 @@ export async function withFreeName<T>(
   const names = taken.get(ctx.workspace) ?? new Set();
   taken.set(ctx.workspace, names);
   // a name is no path, and a storage has its own limit
-  const plain =
-    stem
-      .replace(/[/\\\s]+/g, " ")
-      .trim()
-      .slice(0, 180) || "PDF";
+  const plain = cut(stem.replace(/[/\\\s]+/g, " ").trim(), 220) || "PDF";
   for (let i = 1; ; i++) {
     const uri = childUri(folder, `${plain}${i > 1 ? ` ${i}` : ""}${extension}`);
     if (names.has(uri)) continue;
@@ -126,13 +137,13 @@ function joined(pdfs: readonly Pdf[]): FileContent {
   return { files: { read }, path: "/" } as unknown as FileContent;
 }
 
-/** Does `task` with the files; each file made is written where `place` says. When it fails, what was
- * written of it is taken away again. Answers the pages of the first. */
+/** Does `task` with the files; for each file made `place` finds the address at which it is written.
+ * When it fails, what was written of it is taken away again. Answers the pages of the first. */
 export async function run(
   ctx: Ctx,
   pdfs: readonly Pdf[],
   task: Task,
-  place?: (piece: Piece) => string,
+  place?: (piece: Piece, write: (uri: string) => Promise<void>) => Promise<unknown>,
   limits: Limits = LIMITS,
 ): Promise<number> {
   const size = pdfs.reduce((sum, pdf) => sum + pdf.size, 0);
@@ -145,10 +156,12 @@ export async function run(
     if (!piece.last || !place) return;
     const whole = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
     parts = [];
-    const content = ctx.workspace.resource(place(piece)).require(FileContent);
-    made.push(content);
     try {
-      await content.write(whole);
+      await place(piece, async (uri) => {
+        const content = ctx.workspace.resource(uri).require(FileContent);
+        made.push(content);
+        await content.write(whole);
+      });
     } catch (e) {
       throw new Error(`${NOT_WRITTEN}: ${String((e as Error)?.message ?? e)}`);
     }

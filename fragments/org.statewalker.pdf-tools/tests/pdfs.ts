@@ -121,7 +121,8 @@ export async function inside(bytes: Uint8Array): Promise<string> {
     .map(([, object]) => {
       if (!(object instanceof PDFRawStream)) return object.toString();
       const filter = String(object.dict.get(name("Filter")) ?? "");
-      const data = /^(\/FlateDecode)?$/.test(filter) ? decodePDFRawStream(object).decode() : [];
+      const plain = object.contents.length > 0 && /^(\/FlateDecode)?$/.test(filter);
+      const data = plain ? decodePDFRawStream(object).decode() : [];
       return `${object.dict.toString()}${Buffer.from(data).toString("latin1")}`;
     })
     .join("\n");

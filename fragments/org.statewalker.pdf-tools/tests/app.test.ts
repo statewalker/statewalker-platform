@@ -111,6 +111,23 @@ test("split into a folder of its own; pages arranged", async () => {
   expect(await names()).toEqual(before);
 }, 60_000);
 
+test("a file that came meanwhile is not replaced", async () => {
+  const { run, write, read, names } = await application();
+  const own = Buffer.from("the person's own");
+  await write("a.pdf", await pdf("A", 400));
+  const merged = run.mergePdfs({ files: [`${AT}/a.pdf`, `${AT}/b.pdf`] });
+  // the work has begun, and is not done
+  await new Promise((done) => setTimeout(done, 60));
+  await write("a, merged.pdf", own);
+  expect(await merged).toEqual({ uri: `${AT}/a, merged 2.pdf`, pages: 403 });
+  expect(Buffer.from(await read(`${AT}/a, merged.pdf`))).toEqual(own);
+  const long = `${"ж".repeat(120)}.pdf`;
+  await write(long, await pdf("L", 1));
+  const turned = await run.arrangePages({ file: `${AT}/${long}`, turn: 90 });
+  expect(turned.uri).toMatch(/ж, arranged\.pdf$/);
+  expect(await names()).toHaveLength(6);
+}, 60_000);
+
 test("what can't be done is refused in words", async () => {
   const { run, write, names } = await application();
   await write("bad.pdf", Buffer.from("no PDF"));

@@ -13,17 +13,26 @@ import {
   PDFRef,
   PDFStream,
 } from "@cantoo/pdf-lib";
+import { Refused } from "./job.js";
 import type { Source } from "./source.js";
 
 export const name = (text: string) => PDFName.of(text);
 /** Tell where a page stands in its document: the result has its own. */
-const LEFT = new Set(["Parent", "B", "StructParents"].map(name));
+const LEFT = new Set(["Parent", "B", "StructParents", "DPart"].map(name));
 /** Lists in which what leads nowhere is left out. */
 const LISTS = new Set(["Kids", "Annots", "Fields"].map(name));
 /** What a page has from the nodes over it. */
 const INHERITED = ["Resources", "MediaBox", "CropBox", "Rotate"].map(name);
 /** Objects of a document as a whole: no page needs them. */
-const WHOLE = new Set(["Pages", "Page", "Catalog"].map(name));
+const WHOLE = new Set(["Pages", "Page", "Catalog", "StructTreeRoot", "StructElem"].map(name));
+/** What a program keeps for itself (it may be the whole document), and where things stand in the
+ * structure of the document, which the result does not have. */
+const NEVER = new Set(["PieceInfo", "StructParent", "SD"].map(name));
+/** Colours that are used without being named. */
+const UNNAMED = ["DefaultGray", "DefaultRGB", "DefaultCMYK"].map(name);
+const OWN = new Set([name("Resources")]);
+const SIFTED = new Set([...LEFT, ...OWN]);
+const NAMES = /\/([^\0\t\n\f\r ()<>[\]{}/%]+)/g;
 
 export class Copy {
   /** source -> copy */
@@ -32,6 +41,8 @@ export class Copy {
   readonly #waiting: [PDFObject, PDFRef][] = [];
   readonly #from: Source;
   readonly #to: PDFContext;
+  /** Some pages are left out: what is shared with them is sifted. */
+  readonly some: boolean;
   /** The copies of the chosen pages, in their order. */
   readonly pages: PDFRef[] = [];
 
@@ -46,6 +57,7 @@ export class Copy {
       if (its && !this.#made.has(its)) this.#made.set(its, ref);
     }
     const kept = new Set(chosen);
+    this.some = kept.size < from.pages.length;
     const shown = new Set(chosen.flatMap((at) => from.annotations(at)));
     from.pages.forEach(({ ref }, at) => {
       if (kept.has(at)) return;
@@ -59,6 +71,8 @@ export class Copy {
     this.#left.add(ref);
   }
   isLeft = (ref: PDFRef) => this.#left.has(ref);
+  /** Is it in the result already? */
+  has = (object: PDFObject) => object instanceof PDFRef && this.#made.has(object);
 
   /** Copies the chosen pages, each turned by `turns` degrees more, into the tree at `parent`. */
   copyPages(chosen: readonly number[], parent: PDFRef, turns: (at: number) => number) {
@@ -66,7 +80,10 @@ export class Copy {
       const page = this.#from.pages[at];
       const ref = this.pages[i];
       if (!page || !ref) return;
-      const copy = this.#dict(page.dict, LEFT);
+      const copy = this.#dict(page.dict, this.some ? SIFTED : LEFT);
+      const resources = this.#from.dict(page.inherited.get(name("Resources")));
+      if (this.some && resources)
+        copy.set(name("Resources"), this.#used(resources, this.#drawnOn(page.dict)));
       for (const key of INHERITED) {
         const value = page.inherited.get(key);
         if (!copy.has(key) && value) copy.set(key, this.value(value));
@@ -89,10 +106,14 @@ export class Copy {
   /** The copy of an object; null for one left out. */
   value(object: PDFObject): PDFObject {
     if (object instanceof PDFRef) return this.#ref(object);
-    if (object instanceof PDFDict) return this.#dict(object);
+    if (object instanceof PDFDict) {
+      // a font whose letters are drawings
+      const letters = this.#from.dict(object.get(name("CharProcs")));
+      return letters ? this.#sifted(object, letters.values()) : this.#dict(object);
+    }
     if (object instanceof PDFArray) return this.#array(object, false);
     if (object instanceof PDFRawStream)
-      return PDFRawStream.of(this.#dict(object.dict), object.contents);
+      return PDFRawStream.of(this.#sifted(object.dict, [object]), object.contents);
     // one the library could not read
     if (object instanceof PDFStream || object instanceof PDFInvalidObject) return PDFNull;
     return object;
@@ -117,7 +138,7 @@ export class Copy {
   #dict(dict: PDFDict, without?: ReadonlySet<PDFName>): PDFDict {
     const copy = this.#to.obj({});
     for (const [key, value] of dict.entries()) {
-      if (without?.has(key) || key === name("StructParent")) continue;
+      if (without?.has(key) || NEVER.has(key)) continue;
       if (key === name("Dest") || (key === name("D") && this.#goesTo(dict))) {
         const target = this.target(value);
         if (target) copy.set(key, target);
@@ -133,6 +154,82 @@ export class Copy {
       }
       const list = LISTS.has(key) ? this.#from.context.lookup(value) : undefined;
       copy.set(key, list instanceof PDFArray ? this.#array(list, true) : this.value(value));
+    }
+    return copy;
+  }
+
+  // ---- what a page uses of its resources ----
+  // Many programs give all pages one list of every picture and font of the document: whole, it would
+  // take those of the pages left out along.
+
+  /** The copy of `its`, with those of its resources that `drawings` name; `its` may be among them. */
+  #sifted(its: PDFDict, drawings: PDFObject[]): PDFDict {
+    const resources = this.some && this.#from.dict(its.get(name("Resources")));
+    if (!resources) return this.#dict(its);
+    const copy = this.#dict(its, OWN);
+    copy.set(name("Resources"), this.#used(resources, drawings));
+    return copy;
+  }
+
+  /** What draws a page: its contents, and how its notes and fields look. */
+  #drawnOn(page: PDFDict): PDFObject[] {
+    const contents = page.get(name("Contents"));
+    const its = this.#from.context.lookup(contents);
+    const found = its instanceof PDFArray ? its.asArray() : contents ? [contents] : [];
+    for (const annotation of this.#from.list(page.get(name("Annots")))) {
+      const looks = this.#from.dict(this.#from.dict(annotation)?.get(name("AP")))?.values() ?? [];
+      // one look, or one for each state
+      for (const look of looks) found.push(look, ...(this.#from.dict(look)?.values() ?? []));
+    }
+    return found;
+  }
+
+  /** The resources that are named in `drawings`, or in what these name that has none of its own. */
+  #used(resources: PDFDict, drawings: PDFObject[]): PDFDict {
+    const kinds = new Map(
+      resources.entries().map(([kind, value]) => [kind, this.#from.dict(value)] as const),
+    );
+    const used = new Set<PDFName>();
+    const seen = new Set<PDFObject>();
+    const waiting = [...drawings];
+    for (let next = waiting.pop(); next; next = waiting.pop()) {
+      const drawing = this.#from.context.lookup(next);
+      if (!(drawing instanceof PDFRawStream) || seen.has(drawing)) continue;
+      seen.add(drawing);
+      // one with resources of its own is sifted where it is copied
+      const own = this.#from.dict(drawing.dict.get(name("Resources")));
+      if (own && own !== resources) continue;
+      const text = this.#from.unpacked(drawing);
+      if (text === undefined) throw new Refused("damaged");
+      for (const [, word = ""] of text.matchAll(NAMES)) {
+        const key = name(word);
+        if (used.has(key)) continue;
+        used.add(key);
+        for (const kind of ["XObject", "Pattern", "Font"]) {
+          const value = kinds.get(name(kind))?.get(key);
+          const its = value && this.#from.context.lookup(value);
+          const dict = its instanceof PDFRawStream ? its.dict : its;
+          if (!value || !(dict instanceof PDFDict) || dict.has(name("Resources"))) continue;
+          if (kind === "Font")
+            waiting.push(...(this.#from.dict(dict.get(name("CharProcs")))?.values() ?? []));
+          else if (dict.get(name("Subtype")) !== name("Image")) waiting.push(value);
+        }
+      }
+    }
+    const copy = this.#to.obj({});
+    for (const [kind, its] of kinds) {
+      const all = resources.get(kind) as PDFObject;
+      if (!its) {
+        copy.set(kind, this.value(all));
+        continue;
+      }
+      const group = this.#to.obj({});
+      const named = its.keys().length < used.size ? its.keys().filter((k) => used.has(k)) : used;
+      for (const key of [...named, ...UNNAMED]) {
+        const value = its.get(key);
+        if (value && !group.has(key)) group.set(key, this.value(value));
+      }
+      copy.set(kind, group);
     }
     return copy;
   }

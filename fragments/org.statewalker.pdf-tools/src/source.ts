@@ -209,11 +209,34 @@ export class Source {
     return this.#bookmarks;
   }
 
+  /** What a drawing says; undefined when it can't be read. */
+  unpacked(stream: PDFRawStream): string | undefined {
+    if (!stream.contents.length) return "";
+    const how = this.context.lookup(stream.dict.get(name("DecodeParms")));
+    for (const each of how instanceof PDFArray ? how.asArray() : [how]) {
+      const by = this.context.lookup(this.dict(each)?.get(name("Predictor")));
+      if (by instanceof PDFNumber && by.asNumber() > 1) return undefined;
+    }
+    // it is looked at and let go: it does not count with what stays in memory
+    const before = unpacked;
+    try {
+      return latin(decodePDFRawStream(stream).decode());
+    } catch {
+      if (burst) throw new Refused("too-large");
+      return undefined;
+    } finally {
+      unpacked = before;
+    }
+  }
+
   /** What the document says of itself: its title, its author. */
   get info(): PDFDict | undefined {
     return this.dict(this.context.trailerInfo.Info);
   }
 }
+
+const decoder = new TextDecoder("latin1");
+const latin = (bytes: Uint8Array) => decoder.decode(bytes);
 
 /** A name or a text, as one key; undefined for anything else. */
 export const textOf = (object: PDFObject | undefined): string | undefined =>

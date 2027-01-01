@@ -102,6 +102,83 @@ test("arranged: kept, reordered, repeated and turned; what is left out is gone",
   expect((await seen(again.one)).pages.map((p) => p.turn)).toEqual([90, 180, 90]);
 });
 
+test("what pages share goes only where it is used", async () => {
+  const shared = await pdf("A", 3, (d, pages) => {
+    const { context } = d;
+    const stream = (data: string, dict = {}) => context.register(context.stream(data, dict));
+    const picture = (data: string) =>
+      stream(data, { Type: "XObject", Subtype: "Image", Width: 1, Height: 1 });
+    const form = (data: string, more = {}) =>
+      stream(data, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 9, 9], ...more });
+    const pictures = {
+      P1: picture("PICTURE-1"),
+      P2: picture("PICTURE-2"),
+      P3: picture("PICTURE-3"),
+    };
+    const letter = stream("/P3 Do");
+    // one list of everything for all pages; F1 has no list of its own and uses the page's
+    const all = context.register(
+      context.obj({
+        XObject: {
+          ...pictures,
+          F1: form("/P1 Do"),
+          F2: form("/P2 Do", { Resources: { XObject: pictures } }),
+        },
+        Font: { T3: { Type: "Font", Subtype: "Type3", CharProcs: { a: letter } } },
+        ColorSpace: { DefaultRGB: name("DeviceRGB"), Other: name("DeviceGray") },
+      }),
+    );
+    const contents = ["/F1 Do", "/F#32 Do", "BT /T3 9 Tf (a) Tj ET"];
+    pages.forEach(({ node }, i) => {
+      node.delete(name("Resources"));
+      node.set(
+        name("Contents"),
+        context.obj([stream(contents[i] as string), stream("", { Filter: "FlateDecode" })]),
+      );
+    });
+    d.catalog.Pages().set(name("Resources"), all);
+  });
+  const { made } = await does({ do: "split" }, [shared]);
+  const held = await Promise.all(
+    made.map(async (bytes) => {
+      const all = await inside(bytes);
+      expect(all).toContain("DefaultRGB");
+      expect(all).not.toContain("Other");
+      return all.match(/PICTURE-\d/g);
+    }),
+  );
+  expect(held).toEqual([["PICTURE-1"], ["PICTURE-2"], ["PICTURE-3"]]);
+  // nothing is looked for when no page is left out
+  const { one } = await does({ do: "arrange", turn: 90 }, [shared]);
+  expect((await inside(one)).match(/PICTURE-\d/g)).toHaveLength(3);
+});
+
+test("what a page says in the structure of its document goes with the page", async () => {
+  const tagged = await pdf("A", 2, (d, [one, two]) => {
+    if (!one || !two) return;
+    const { context } = d;
+    const root = context.nextRef();
+    const says = (page: typeof one, text: string) =>
+      context.register(
+        context.obj({ S: "Figure", P: root, Pg: page.ref, Alt: PDFString.of(text) }),
+      );
+    const kids = [says(one, "ALT-1"), says(two, "ALT-2")];
+    context.assign(root, context.obj({ Type: "StructTreeRoot", K: kids }));
+    d.catalog.set(name("StructTreeRoot"), root);
+    const A = {
+      S: "GoTo",
+      D: [one.ref, name("Fit")],
+      SD: [kids[0] as (typeof kids)[0], name("Fit")],
+    };
+    one.node.addAnnot(
+      context.register(context.obj({ Type: "Annot", Subtype: "Link", Rect: [0, 0, 9, 9], A })),
+    );
+  });
+  const { one } = await does({ do: "arrange", pages: "1" }, [tagged]);
+  expect(await inside(one)).not.toContain("ALT-");
+  expect((await seen(one)).pages[0]?.links).toEqual([1]);
+});
+
 test("split: by pages, by so many, by ranges", async () => {
   const a = await pdf("A", 5);
   const each = await does({ do: "split" }, [a]);

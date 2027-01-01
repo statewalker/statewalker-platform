@@ -5,7 +5,6 @@ import {
   type ArgsOf,
   type CommandToken,
   type Ctx,
-  childUri,
   command,
   fail,
   nameOf,
@@ -135,15 +134,17 @@ const stemOf = (name: string | undefined) =>
 const makeOne = (ctx: Ctx, pdfs: Pdf[], task: Task, folder: string, stem: string) =>
   telling(
     ctx,
-    () =>
-      withFreeName(ctx, folder, stem, ".pdf", async (uri) => {
-        let pages = 0;
-        await run(ctx, pdfs, task, (piece) => {
-          pages = piece.count;
-          return uri;
-        });
-        return { uri, pages };
-      }),
+    async () => {
+      let made = { uri: "", pages: 0 };
+      await run(ctx, pdfs, task, ({ count }, write) =>
+        // found once the file is there: another may have taken a name while it was made
+        withFreeName(ctx, folder, stem, ".pdf", async (uri) => {
+          await write(uri);
+          made = { uri, pages: count };
+        }),
+      );
+      return made;
+    },
     async ({ uri, pages }) => ({
       text: await ctx.t("made", pages === 1 ? "{name} has 1 page" : "{name} has {pages} pages", {
         name: nameOf(uri),
@@ -179,7 +180,7 @@ const merge = command(
     const pdfs = await pdfsAt(ctx, uris);
     const first = pdfs[0] as Pdf;
     const into = await folderFor(ctx, first, folder);
-    const own = await ctx.t("merged", "{name}, merged", { name: first.stem });
+    const own = await ctx.t("merged", "{name}, merged", { name: first.short });
     const make = (its: Pdf[], stem: string) =>
       makeOne(ctx, its, { do: "merge", names: its.map((p) => p.stem) }, into, stem || own);
     if (!choose) return make(pdfs, stemOf(name) ?? "");
@@ -228,36 +229,36 @@ const split = command(
   SplitPdf,
   answering(SplitPdf, async (ctx, { file, every, ranges, folder, choose }) => {
     const [pdf] = (await pdfsAt(ctx, [file ?? ((await selected(ctx))[0] as string)])) as [Pdf];
-    const into = await folderFor(ctx, pdf, folder);
-    const stem = await ctx.t("split", "{name}, split", { name: pdf.stem });
-    const page = await ctx.t("split.page", "{name}, page {pages}", { name: pdf.stem });
-    const pages = await ctx.t("split.pages", "{name}, pages {pages}", { name: pdf.stem });
+    const parent = await folderFor(ctx, pdf, folder);
+    const stem = await ctx.t("split", "{name}, split", { name: pdf.short });
+    const page = await ctx.t("split.page", "{name}, page {pages}", { name: pdf.short });
+    const pages = await ctx.t("split.pages", "{name}, pages {pages}", { name: pdf.short });
     const make = (task: Task) =>
       telling(
         ctx,
-        () =>
-          withFreeName(ctx, into, stem, "", async (its) => {
-            const made: { uri: string; pages: number }[] = [];
-            const names = new Set<string>();
-            const count = await run(ctx, [pdf], { do: "count" });
-            const place = (piece: Piece) => {
+        async () => {
+          const files: { uri: string; pages: number }[] = [];
+          let folder = "";
+          const count = await run(ctx, [pdf], { do: "count" });
+          try {
+            await run(ctx, [pdf], task, (piece, write) => {
               const name = partName(piece, String(count).length);
               const own = (piece.count === 1 ? page : pages).replace("{pages}", () => name);
-              let free = own;
-              for (let i = 2; names.has(free); i++) free = `${own} ${i}`;
-              names.add(free);
-              const uri = childUri(its, `${free}.pdf`);
-              made.push({ uri, pages: piece.count });
-              return uri;
-            };
-            try {
-              await run(ctx, [pdf], task, place);
-            } catch (e) {
-              await removeEmpty(ctx, its);
-              throw e;
-            }
-            return { folder: its, files: made };
-          }),
+              const into = (its: string) =>
+                withFreeName(ctx, its, own, ".pdf", async (uri) => {
+                  folder = its;
+                  await write(uri);
+                  files.push({ uri, pages: piece.count });
+                });
+              // the first file makes the folder
+              return folder ? into(folder) : withFreeName(ctx, parent, stem, "", into);
+            });
+          } catch (e) {
+            if (folder) await removeEmpty(ctx, folder);
+            throw e;
+          }
+          return { folder, files };
+        },
         async ({ folder, files }) => ({
           text: await ctx.t("split.made", "Files made: {count}, in {folder}", {
             count: files.length,
@@ -329,7 +330,7 @@ const arrange = command(
   answering(ArrangePages, async (ctx, { file, name, folder, choose, ...how }) => {
     const [pdf] = (await pdfsAt(ctx, [file ?? ((await selected(ctx))[0] as string)])) as [Pdf];
     const into = await folderFor(ctx, pdf, folder);
-    const own = await ctx.t("arranged", "{name}, arranged", { name: pdf.stem });
+    const own = await ctx.t("arranged", "{name}, arranged", { name: pdf.short });
     const make = (given: Omit<Extract<Task, { do: "arrange" }>, "do">, stem: string) => {
       const asked = Object.fromEntries(Object.entries(given).filter(([, v]) => v));
       if (!asked.pages && !asked.remove && !asked.turn) throw new Refusing("nothing-asked");
