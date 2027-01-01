@@ -181,6 +181,16 @@ test("the tools the Document Viewer has too keep their ids, and every tool has i
   for (const id of d.ids()) expect(d.tool(id).label, id).toBeTruthy();
 });
 
+test("beside the paragraph stand the tools that an icon or a value explains", async () => {
+  const d = await open(OFFER);
+  const beside = d.ids().filter((id) => d.tool(id).atSelection);
+  expect(beside).toEqual(
+    "style font size bold italic underline strike bullets numbers left center right justify link".split(
+      " ",
+    ),
+  );
+});
+
 test("whoever may only read has no tools", async () => {
   const d = await open(OFFER, { editable: false });
   expect(d.ids()).toEqual([]);

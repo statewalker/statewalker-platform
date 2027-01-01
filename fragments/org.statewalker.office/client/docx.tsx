@@ -49,6 +49,7 @@ import {
   type Zoom,
 } from "./frame.js";
 import { leaving, useLastKey } from "./leave.js";
+import { type Drawn, useParagraphPlace } from "./paragraph.js";
 import { reviewed } from "./reviewed.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
@@ -71,6 +72,14 @@ const TEXTS: Readonly<Record<string, () => Promise<{ default: unknown }>>> = {
   de: () => import("@docx-editor.dev/i18n/de"),
   fr: () => import("@docx-editor.dev/i18n/fr"),
   ru: () => import("@docx-editor.dev/i18n/ru"),
+};
+
+const DRAWN: Drawn = {
+  page: ".docx-page",
+  // its lines and words name the paragraph too
+  paragraph: ".docx-paragraph-fragment",
+  text: ".docx-paragraph-fragment, .docx-page-content",
+  id: "data-paragraph-id",
 };
 
 /** What the engine draws over the text by itself: nothing, nor the handles of its tables (their
@@ -177,7 +186,9 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
         zoom={zoom}
         setZoom={setZoom}
         setWhole={setWhole}
+        view={view}
         setView={setView}
+        edits={loaded.edits}
       />
     </DocxEditor.Root>
   );
@@ -193,9 +204,12 @@ function Document(p: {
   zoom: Zoom;
   setZoom(zoom: Zoom): void;
   setWhole(percent: number): void;
+  view: HTMLElement | null;
   setView(element: HTMLElement | null): void;
+  /** How many edits were made. */
+  edits: number;
 }) {
-  const { surfaceId, file, t, editor, editing, zoom, setZoom, setWhole, setView } = p;
+  const { surfaceId, file, t, editor, editing, zoom, setZoom, setWhole, view, setView } = p;
   const { editable } = editing;
   const box = useRef<HTMLDivElement>(null);
   const seen = useCallback(
@@ -298,7 +312,8 @@ function Document(p: {
     },
     [editor, outline, show],
   );
-  useDocument(surfaceId, { outline: given, tools, goTo: editor ? goTo : undefined });
+  const selection = useParagraphPlace(editable ? view : null, DRAWN, p.edits);
+  useDocument(surfaceId, { outline: given, tools, goTo: editor ? goTo : undefined, selection });
 
   if (failed) return <Failed>{t("viewer.unreadable")}</Failed>;
   return (

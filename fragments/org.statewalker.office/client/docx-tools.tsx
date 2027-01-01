@@ -197,6 +197,7 @@ export function useDocxTools(
       ...(icon ? { icon } : { menuOnly: true }),
       group,
       menu,
+      ...(icon && (menu === "format" || id === "link") ? { atSelection: true } : {}),
       run,
       ...more,
     });
@@ -232,6 +233,8 @@ export function useDocxTools(
       label: t(CHOICES[id].label),
       group,
       menu: "format",
+      // the others show a word that says nothing without its name
+      ...(["style", "font", "size"].includes(id) ? { atSelection: true } : {}),
       ...(CHOICES[id].menuOnly ? { menuOnly: true } : {}),
       value: {
         type: "choice",
