@@ -17,6 +17,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `notify` | Notify | write |  |  |
 | `find-things` | Find Files, Chats and More | read |  |  |
 | `toggle-theme` | Toggle Dark Mode | read |  |  |
+| `choose-perspective` | Choose a Perspective | read |  |  |
 | `set-language` | Display Language… | write |  | `not-a-language`, `no-page` |
 | `outline` | Outline | read |  |  |
 | `settings` | Settings | write |  |  |

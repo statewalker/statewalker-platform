@@ -69,31 +69,29 @@ test("by a category and by tags; with nothing asked for, the categories", async 
   app = await start();
   const { commands, categories } = await app.ok(app.agent, FindCommands);
   expect(commands).toEqual([]);
-  expect(categories.map((c: Json) => c.name)).toEqual([
-    "Build",
-    "Files",
-    "Indexes",
-    "Projects",
-    "Search",
-  ]);
-  const builds = await app.ok(app.agent, FindCommands, { category: "build" });
+  expect(categories.map((c: Json) => c.name)).toEqual(["Development", "Files"]);
+  const builds = await app.ok(app.agent, FindCommands, { category: "development" });
   expect(ids(builds)).toEqual(expect.arrayContaining(["org.statewalker.build/build"]));
   expect(builds.commands).toHaveLength(categories[0].commands);
-  expect(ids(await app.ok(app.agent, FindCommands, { tags: ["files.write"] }))).toEqual([
+  expect(ids(await app.ok(app.agent, FindCommands, { tags: ["files.write.content"] }))).toEqual([
     "system.files/write",
     "system.files/edit",
     "system.files/edit-document",
     "system.files/new-document",
   ]);
   // a group holds those under it
-  expect(categories[1].tags).toEqual([
-    "files.inspect",
-    "files.organize",
-    "files.read",
-    "files.write",
+  const under = categories[1].tags.filter((t: string) => t.startsWith("files."));
+  expect(under).toEqual([
+    "files.read.content",
+    "files.read.info",
+    "files.write.content",
+    "files.write.organize",
   ]);
   const files = await app.ok(app.agent, FindCommands, { tags: ["files"], limit: 50 });
-  expect(files.commands).toHaveLength(categories[1].commands);
+  const each = await Promise.all(
+    under.map((t: string) => app.ok(app.agent, FindCommands, { tags: [t], limit: 50 })),
+  );
+  expect(ids(files).sort()).toEqual(each.flatMap(ids).sort());
 });
 
 test("a pattern that could take long is refused, with why", async () => {

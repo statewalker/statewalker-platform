@@ -200,7 +200,7 @@ test.each(HOSTS)(
         expect.arrayContaining([tool(FindCommands.id), tool(ChooseCommands.id), "run_command"]),
       );
       expect(sent?.tools).not.toContain(tool(WriteFile.id));
-      expect(sent?.system).toMatch(/The categories: .*Files \(\d+\)/);
+      expect(sent?.system).toMatch(/The categories, .*Files \(\d+: .*files/);
 
       // it finds a command by words, by a category, and by a tag
       const said = async (text: string) => {
@@ -210,7 +210,7 @@ test.each(HOSTS)(
       for (const query of [
         { query: "move or rename a file" },
         { category: "Files", limit: 50 },
-        { tags: ["files.organize"], limit: 50 },
+        { tags: ["files.write.organize"], limit: 50 },
       ])
         expect(await said(call(FindCommands.id, query)), JSON.stringify(query)).toContain(
           '"id":"system.files/move"',

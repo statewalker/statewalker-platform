@@ -16,6 +16,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/answer-approval",
     "title": "Answer an Approval",
+    "categories": ["Assistant"],
+    "tags": ["assistant.write"],
     "access": "read",
     "input": {
       "type": "object",
@@ -161,6 +163,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/approvals",
     "title": "Waiting Approvals",
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -208,8 +212,8 @@
     "id": "org.statewalker.assistant/ask-user",
     "title": "Ask the User",
     "description": "Asks the person a question in a dialog and waits for the answer. Use it when a choice is theirs or something needed is missing.",
-    "categories": ["Conversation"],
-    "tags": ["conversation.ask"],
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "keywords": ["question", "dialog", "form", "confirm", "input"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -268,6 +272,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/clear",
     "title": "New Session",
+    "categories": ["Assistant"],
+    "tags": ["assistant.write"],
     "input": {
       "type": "object",
       "properties": {
@@ -393,8 +399,8 @@
     "id": "org.statewalker.assistant/get-context",
     "title": "What the Views Show",
     "description": "Tells what the open views show the person now, such as the document they look at.",
-    "categories": ["Conversation"],
-    "tags": ["conversation.context"],
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "keywords": ["screen", "open", "current", "view", "looking"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -432,6 +438,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/history",
     "title": "Session",
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -553,6 +561,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/turn",
     "title": "Run a Turn",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "input": {
       "type": "object",
       "properties": {
@@ -711,6 +721,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/send",
     "title": "Send to the Assistant",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "input": {
       "type": "object",
       "properties": {
@@ -852,6 +864,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/stop",
     "title": "Stop",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "access": "read",
     "input": {
       "type": "object",

@@ -205,6 +205,6 @@ export const commands = () => [
           .open({ id: collectionsView(user), type: COLLECTIONS_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "library" } },
+    { menu: { menu: "view", order: 2, icon: "library" } },
   ),
 ];

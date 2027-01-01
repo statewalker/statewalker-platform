@@ -4,6 +4,8 @@
     "kind": "command",
     "id": "system.explorer/collapse-all",
     "title": "Collapse All",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {},
@@ -24,6 +26,8 @@
     "kind": "command",
     "id": "system.explorer/drop",
     "title": "Drop",
+    "categories": ["Files"],
+    "tags": ["files.write.organize"],
     "input": {
       "type": "object",
       "properties": {
@@ -189,6 +193,8 @@
     "kind": "command",
     "id": "system.explorer/new-explorer",
     "title": "New Explorer",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {
@@ -233,6 +239,8 @@
     "kind": "command",
     "id": "system.explorer/new-panel",
     "title": "New File Panel",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {
@@ -277,6 +285,8 @@
     "kind": "command",
     "id": "system.explorer/open-panel",
     "title": "Open in File Panel",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {
@@ -322,6 +332,8 @@
     "kind": "command",
     "id": "system.explorer/properties",
     "title": "File Properties",
+    "categories": ["Files"],
+    "tags": ["about", "files"],
     "input": {
       "type": "object",
       "properties": {
@@ -360,6 +372,8 @@
     "kind": "command",
     "id": "system.explorer/refresh",
     "title": "Refresh",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {},
@@ -380,6 +394,8 @@
     "kind": "command",
     "id": "system.explorer/reveal",
     "title": "Reveal in Explorer",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {
@@ -418,6 +434,8 @@
     "kind": "command",
     "id": "system.explorer/show-explorer",
     "title": "Explorer",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {},
@@ -445,6 +463,8 @@
     "kind": "command",
     "id": "system.explorer/show-panes",
     "title": "Two File Panes",
+    "categories": ["Files"],
+    "tags": ["files"],
     "input": {
       "type": "object",
       "properties": {
@@ -493,6 +513,8 @@
     "kind": "command",
     "id": "system.explorer/file-info",
     "title": "File Info",
+    "categories": ["Files"],
+    "tags": ["files"],
     "access": "read",
     "input": {
       "type": "object",

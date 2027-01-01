@@ -124,7 +124,7 @@ export const commands = [
           .open({ id: sharerView(user), type: SHARER_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "sharing", order: 2, icon: "share-2" } },
+    { menu: { menu: "view", order: 2, icon: "share-2" } },
   ),
   command(
     ShowGuest,
@@ -136,6 +136,6 @@ export const commands = [
           .open({ id: guestView(user), type: GUEST_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "sharing", order: 3, icon: "user-plus" } },
+    { menu: { menu: "view", order: 3, icon: "user-plus" } },
   ),
 ];

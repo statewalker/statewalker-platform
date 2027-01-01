@@ -55,7 +55,6 @@ test("its menu items are its command's declaration: View > Preview, Run > Run Pr
       command: api.ShowPreview.id,
       menu: "view",
       title: "Preview",
-      group: "development",
       order: 1,
       icon: "play",
     },

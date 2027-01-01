@@ -176,8 +176,8 @@ export const Symbols = command("symbols", {
   title: "Symbols",
   description:
     "Lists the functions, classes and other declarations in a TypeScript or JavaScript file.",
-  categories: ["Code"],
-  tags: ["code.inspect"],
+  categories: ["Development"],
+  tags: ["code.read"],
   keywords: ["outline", "javascript", "declarations"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -190,8 +190,8 @@ export const Symbols = command("symbols", {
 export const Diagnostics = command("diagnostics", {
   title: "Problems",
   description: "Lists the errors and warnings of a TypeScript or JavaScript file.",
-  categories: ["Code"],
-  tags: ["code.problems"],
+  categories: ["Development"],
+  tags: ["code.read"],
   keywords: ["errors", "types", "javascript", "check"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -217,6 +217,8 @@ export const Diagnostics = command("diagnostics", {
 /** What may be typed at a position, and where the word being typed starts (`from`). */
 export const Completions = command("completions", {
   title: "Completions",
+  categories: ["Development"],
+  tags: ["code.read"],
   access: "read",
   input: PositionInput,
   output: s.object({
@@ -233,8 +235,8 @@ export const QuickInfoAt = command("quick-info", {
   title: "Quick Info",
   description:
     "Tells the type and the documentation of the name at a place in a TypeScript or JavaScript file.",
-  categories: ["Code"],
-  tags: ["code.inspect"],
+  categories: ["Development"],
+  tags: ["code.read"],
   keywords: ["type", "hover", "javascript"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -258,8 +260,8 @@ export const QuickInfoAt = command("quick-info", {
 export const DefinitionAt = command("definition", {
   title: "Go to Definition",
   description: "Finds where the name at a place in a TypeScript or JavaScript file is declared.",
-  categories: ["Code"],
-  tags: ["code.inspect"],
+  categories: ["Development"],
+  tags: ["code.read"],
   keywords: ["declaration", "jump", "javascript"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -284,8 +286,8 @@ export const ReferencesAt = command("references", {
   title: "Find References",
   description:
     "Lists the places of the project that use the name at a place in a TypeScript or JavaScript file.",
-  categories: ["Code"],
-  tags: ["code.inspect"],
+  categories: ["Development"],
+  tags: ["code.read"],
   keywords: ["usages", "uses", "callers", "javascript"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -311,8 +313,8 @@ export const RenameSymbol = command("rename", {
   title: "Rename Symbol",
   description:
     "Renames the name at a place in a TypeScript or JavaScript file, everywhere the project uses it.",
-  categories: ["Code"],
-  tags: ["code.change"],
+  categories: ["Development"],
+  tags: ["code.write"],
   keywords: ["refactor", "variable", "function", "javascript"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -338,6 +340,8 @@ export const RenameSymbol = command("rename", {
 /** How a file's text would be laid out: the changes an editor makes. */
 export const FormatText = command("format", {
   title: "Format Document",
+  categories: ["Development"],
+  tags: ["code.read"],
   access: "read",
   input: FileInput,
   output: s.object({ edits: Edits }),
@@ -350,6 +354,8 @@ export const FormatText = command("format", {
  * that stands inside a file of another kind (a block of a note): it is read as a module beside it. ./lsp.ts says which it answers. */
 export const LanguageServerRequest = command("lsp", {
   title: "Language Server Request",
+  categories: ["Development"],
+  tags: ["code.read"],
   access: "read",
   input: {
     ...FileInput,

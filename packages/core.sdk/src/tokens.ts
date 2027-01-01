@@ -57,7 +57,7 @@ export interface CommandToken<A, R, E extends object = NoErrors> {
   readonly description?: string;
   /** What it is about, broadly, as people read it ("Files"). */
   readonly categories?: readonly string[];
-  /** The groups of commands it belongs to, as dot hierarchies ("files.organize"). */
+  /** The groups of commands it belongs to, as dot hierarchies ("git.write.branches"). */
   readonly tags?: readonly string[];
   /** Other words it is looked for by ("trash", "directory"). */
   readonly keywords?: readonly string[];
@@ -109,10 +109,11 @@ export type CommandAccess = "read" | "write" | "admin";
 export interface CommandLabels {
   /** What it does and when to use it, in a sentence or two. */
   description?: string;
-  /** What it is about, broadly, as people read it ("Files", "Notes"). */
+  /** What it is about, broadly, as people read it: one of a few names ("Files", "Notes"). */
   categories?: readonly string[];
-  /** The groups of commands it belongs to, as dot hierarchies: "files.organize" is under "files"
-   * (ADR tokens-for-external-agents, 3). `fragment.…` and `level.…` are reserved. */
+  /** The groups of commands it belongs to, as dot hierarchies: "git.write" is under "git" (ADR
+   * tokens-for-external-agents, 3). Its subject (`git`), or one capability (`isCapability`).
+   * `fragment.…` and `level.…` are reserved. */
   tags?: readonly string[];
   /** Other words it is looked for by ("trash", "directory"). */
   keywords?: readonly string[];
@@ -135,9 +136,33 @@ export const labelsOf = ({
 export const isTag = (tag: string): boolean =>
   /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/.test(tag) && !/^(fragment|level)(\.|$)/.test(tag);
 
+/** What a capability lets its holder do with its subject. `read` changes nothing; `write` makes or
+ * changes what it is about; `run` starts or stops work; `share` lets others outside the
+ * application have something; `manage` sets it up: connections, rights, settings. */
+export const CAPABILITY_ACTIONS = ["read", "write", "run", "share", "manage"] as const;
+export type CapabilityAction = (typeof CAPABILITY_ACTIONS)[number];
+
+/** Whether `tag` is a capability, `<subject>.<action>` with more detail or none ("git.read",
+ * "git.write.branches"): the only tags by which an outside agent may be given commands. Every other
+ * tag is for finding and placing, or tells the code something ("git", "agents.ask-first"), and
+ * grants nothing. Tags of outside tools ("outside.<server>") are named by others: never one. */
+export const isCapability = (tag: string): boolean => {
+  const [subject, action] = tag.split(".");
+  return (
+    isTag(tag) &&
+    subject !== "outside" &&
+    (CAPABILITY_ACTIONS as readonly (string | undefined)[]).includes(action)
+  );
+};
+
 /** Whether `tag` is `group`, or under it. */
 export const isUnderTag = (group: string, tag: string): boolean =>
   tag === group || tag.startsWith(`${group}.`);
+
+/** Whether one of `tags` is one that is taken, or under it: how a menu's group or an application's
+ * place takes a command (`MenuGroup.takes`, `ApplicationPlace.takes`). */
+export const takesTag = (takes: readonly string[] = [], tags: readonly string[] = []): boolean =>
+  takes.some((group) => tags.some((tag) => isUnderTag(group, tag)));
 
 /** A command token's declaration (ADR fragment-declaration-api): each schema is plain JSON Schema
  * or a Standard JSON Schema object (Valibot's `toStandardJsonSchema`, zod 4, TypeBox, ArkType). */

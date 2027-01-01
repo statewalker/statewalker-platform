@@ -229,6 +229,6 @@ export const commands = () => [
           .open({ id: reportsView(user), type: REPORTS_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 3, icon: "file-check" } },
+    { menu: { menu: "view", order: 3, icon: "file-check" } },
   ),
 ];

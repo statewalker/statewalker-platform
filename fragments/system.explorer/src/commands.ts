@@ -104,7 +104,7 @@ async function folderOf<A, R>(
 
 export const commands = () => [
   command(ShowExplorer, async (ctx) => ({ surfaceId: await deskOf(ctx).showExplorer() }), {
-    menu: { menu: "view", group: "files", key: "Alt+E", icon: "files" },
+    menu: { menu: "view", key: "Alt+E", icon: "files" },
   }),
 
   command(Drop, async (ctx, { from: dropped, to, op, onClash }) => {
@@ -203,7 +203,6 @@ export const commands = () => [
         {
           menu: "view",
           title: "File Properties",
-          group: "files",
           order: 1,
           key: "Alt+Enter",
           icon: "info",

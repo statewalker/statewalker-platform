@@ -24,6 +24,8 @@ const Shown = s.object({
 export const ShowHelp = command("show", {
   title: "Help",
   description: "The help, on a page or on a search",
+  categories: ["Workspace"],
+  tags: ["help"],
   access: "read",
   embed: "at-once",
   input: {
@@ -43,6 +45,8 @@ export const ShowHelp = command("show", {
 /** Opens the help on the page about a view, or on its contents when no page explains it. */
 export const ShowViewHelp = command("show-view", {
   title: "Help on This View",
+  categories: ["Workspace"],
+  tags: ["help"],
   access: "read",
   input: {
     view: s.optional(s.string({ description: "An open view's id; the contents when absent" })),
@@ -61,7 +65,7 @@ export const FindHelp = command("find", {
   title: "Help: Find a Page",
   description:
     "Finds the help pages that answer how something is done in this application. With no words, all of them.",
-  categories: ["Help"],
+  categories: ["Workspace"],
   tags: ["help.read"],
   keywords: ["how", "manual", "documentation", "explain", "learn", "start", "guide"],
   access: "read",
@@ -80,7 +84,7 @@ export const FindHelp = command("find", {
 export const ReadHelp = command("read", {
   title: "Help: Read a Page",
   description: "Reads one page of this application's help, as Markdown.",
-  categories: ["Help"],
+  categories: ["Workspace"],
   tags: ["help.read"],
   access: "read",
   expose: ["agent", "mcp"],

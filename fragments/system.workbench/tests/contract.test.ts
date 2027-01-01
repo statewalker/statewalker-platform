@@ -11,7 +11,7 @@ test("the fragment is system.workbench, its api's ID; its commands are under it"
   const commands = Object.values(api).filter(
     (v) => typeof v === "object" && (v as { kind?: string })?.kind === "command",
   ) as { id: string }[];
-  expect(commands.length).toBe(12);
+  expect(commands.length).toBe(13);
   for (const c of commands) expect(c.id.startsWith(`${api.ID}/`), c.id).toBe(true);
 });
 
