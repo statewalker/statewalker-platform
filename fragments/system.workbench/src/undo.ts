@@ -40,7 +40,7 @@ export async function confirmed(
   const t = await workspace.require(L10n).translator(ID);
   const message = [
     question.message,
-    question.undo && t("question.undo", "Undo brings it back, in the message that follows."),
+    question.undo && t("question.undo", "You can undo it from the notification that follows."),
   ]
     .filter(Boolean)
     .join("\n\n");

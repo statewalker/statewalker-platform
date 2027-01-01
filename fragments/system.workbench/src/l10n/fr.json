@@ -386,5 +386,5 @@
   "menus.view.system.workbench/outline": "Plan",
   "views.appearance": "Apparence",
   "notice.undo": "Annuler",
-  "question.undo": "« Annuler », dans le message qui suit, le ramène."
+  "question.undo": "Vous pourrez l’annuler depuis la notification qui suit."
 }

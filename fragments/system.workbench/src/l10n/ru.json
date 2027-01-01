@@ -386,5 +386,5 @@
   "menus.view.system.workbench/outline": "Структура",
   "views.appearance": "Внешний вид",
   "notice.undo": "Отменить",
-  "question.undo": "«Отменить» в следующем сообщении вернёт это."
+  "question.undo": "Это можно будет отменить в уведомлении, которое появится."
 }
