@@ -224,8 +224,8 @@ export function toolsOf(o: Offered): EditorTool[] {
     inHand("ellipse", "circle", "E"),
     ...(o.shapes ? [] : [inHand("arrow", "move-up-right", "A")]),
     inHand("path", "pen-tool", "P"),
-    ...o.kinds.flatMap(({ kind, title, icon }) =>
-      icon ? [inHand(`other:${kind}`, icon, undefined, title)] : [],
+    ...o.kinds.flatMap(({ kind, title, tool }) =>
+      tool ? [inHand(`other:${kind}`, tool.icon, undefined, title)] : [],
     ),
     ...(o.shapes
       ? []

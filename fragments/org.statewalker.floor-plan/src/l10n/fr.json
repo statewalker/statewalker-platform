@@ -1,0 +1,10 @@
+{
+  "kinds.wall": "Mur",
+  "kinds.door": "Porte",
+  "action.show": "Afficher en 3D",
+  "model.empty": "Ce dessin n'a pas de murs. Dessinez-en avec l'outil Mur.",
+  "model.failed": "Ce navigateur ne peut pas afficher le plan en 3D.",
+  "help.plan.title": "Faire le plan d'une maison",
+  "help.plan.text": "Un dessin (un fichier dont le nom finit par **.drawing**) peut contenir des murs et des portes. Une unité y vaut un centimètre.\n\n- Prenez **Mur** dans la bande au bord et faites glisser d'un bout à l'autre ; avec `Maj`, il reste droit. Un bout proche d'un autre mur s'y joint. `Échap` range l'outil.\n- Prenez **Porte** et cliquez sur un mur : la porte y est placée. Tirez la porte le long de son mur, ou vers un autre. Elle suit son mur.\n- **Afficher en 3D**, dans le menu du fichier dans l'explorateur, montre le plan comme une maquette qui suit chaque changement. Faites glisser pour la tourner, avec le bouton droit pour la déplacer, et utilisez la molette pour l'approcher.\n\nUn assistant fait les mêmes objets : un `wall` avec `{from: {x, y}, to: {x, y}, thick?, high?}`, et une `door` avec `{w?, high?}`, dont `x` et `y` sont le milieu, près d'un mur.",
+  "help.plan.keywords": "plan, maison, mur, porte, pièce, 3d, architecture"
+}

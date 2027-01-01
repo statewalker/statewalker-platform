@@ -548,11 +548,12 @@ export interface OtherKind {
   title: string;
   /** What its `props` are. An object lies at `m`, as every other. */
   props: Schema;
-  /** A tool in the hand makes it from one place to another: its `props` are then `from` and `to`,
-   * each `{x, y}`, and what `complete` adds. */
+  /** A tool in the hand makes it: `from-to`, from one place to another, which are its `props` `from`
+   * and `to`, each `{x, y}`; or `at` a place, which is its `m`, with no `props` yet. */
   tool?: {
     /** A Lucide icon. */
     icon: string;
+    makes: "from-to" | "at";
   };
 }
 /** What `complete` says of an object: what is left out stays as it is. */

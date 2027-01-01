@@ -51,6 +51,7 @@
     "@statewalker/fragment.drawing": "workspace:^",
     "@statewalker/fragment.extractions": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
+    "@statewalker/fragment.floor-plan": "workspace:^",
     "@statewalker/fragment.folder-sync": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",

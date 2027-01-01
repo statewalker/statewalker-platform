@@ -286,7 +286,8 @@ export class Canvas {
     }
     if (this.#wet) this.#inks.draw();
     this.#wet = false;
-    if (drag?.other && drag.at && !drag.over) this.#drawLine(drag, drag.at);
+    if (drag?.other && drag.at && !drag.over && this.#goes(drag.other))
+      this.#drawLine(drag, drag.at);
     const { width, height } = this.#size;
     const { x, y, zoom } = this.camera;
     const preview = (drag?.at && drag.preview) || this.#dropped;
@@ -688,12 +689,14 @@ export class Canvas {
     }
     if (drag.other) {
       if (this.#drag === drag) this.#drag = undefined;
-      const line = at && this.#lineOf(drag, at);
+      const goes = this.#goes(drag.other);
       // who draws walls goes on: Escape takes the tool away
-      if (line) {
-        const { from, to } = line;
-        const [x, y] = [from.x, from.y];
-        const props = { from: { x: 0, y: 0 }, to: { x: to.x - x, y: to.y - y } };
+      if (at || !goes) {
+        const { from, to } = this.#lineOf(drag, at ?? drag.from);
+        const { x, y } = goes ? from : to;
+        const props = goes
+          ? { from: { x: 0, y: 0 }, to: { x: this.#short(to.x - x), y: this.#short(to.y - y) } }
+          : {};
         const step = { do: "create", kind: drag.other, x, y, props };
         await this.#made("edit", { steps: [step], take: true });
       }
@@ -761,6 +764,11 @@ export class Canvas {
     return Number(v.toFixed(Math.max(0, Math.ceil(1 + Math.log10(this.camera.zoom)))));
   }
 
+  /** Whether it is made from one place to another. */
+  #goes(other: string): boolean {
+    const its = this.options.shared().kinds?.find(({ kind }) => kind === other);
+    return its?.tool?.makes === "from-to";
+  }
   /** From where to where a hand goes that makes one of another fragment; Shift keeps it straight. */
   #lineOf({ from, keys }: Drag, at: Point): { from: Point; to: Point } {
     const to = keys.shift ? straightened(from, at) : at;

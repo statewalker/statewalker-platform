@@ -11,6 +11,7 @@ import {
   type NotMade,
   ObjectKinds,
   type ObjectKindsApi,
+  type OtherKind,
   type Step,
 } from "./api.js";
 
@@ -28,7 +29,7 @@ const said = (workspace: Workspace): Said[] =>
 export interface NamedKind {
   kind: string;
   title: string;
-  icon?: string;
+  tool?: OtherKind["tool"];
 }
 export async function namesOf(workspace: Workspace): Promise<NamedKind[]> {
   const out: NamedKind[] = [];
@@ -38,7 +39,7 @@ export async function namesOf(workspace: Workspace): Promise<NamedKind[]> {
   for (const { source, api } of all) {
     const t = await texts.translator(source);
     for (const [kind, { title, tool }] of Object.entries(api.kinds))
-      out.push({ kind, title: t(`kinds.${kind}`, title), ...(tool && { icon: tool.icon }) });
+      out.push({ kind, title: t(`kinds.${kind}`, title), ...(tool && { tool }) });
   }
   return out;
 }

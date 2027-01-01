@@ -23,7 +23,7 @@ const building = (broken = { is: false }) =>
             beam: {
               title: "Beam",
               props: s.strict({ from: Place, to: Place }),
-              tool: { icon: "minus" },
+              tool: { icon: "minus", makes: "from-to" as const },
             },
             lamp: { title: "Lamp", props: s.strict({}) },
           },
