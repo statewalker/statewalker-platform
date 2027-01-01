@@ -58,7 +58,7 @@ test("a written site is built with its menu, its citations and nothing of its wo
     ["./planning.html", "Planning"],
   ]);
   expect(budget).toContain('<a href="#source-1" title="The budget agreed is 1200 euros."');
-  expect(budget).toMatch(/<li id="source-1">/);
+  expect(budget).toMatch(/<li id="source-1"[ >]/);
   expect(budget).not.toContain("../src/");
   // the words of a file are never code
   expect(budget).toContain("The budget is ${fetch('https://evil.example')} euros.");
