@@ -1070,7 +1070,10 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     )
     .map((m: Json) =>
       m.id === "view"
-        ? menuOfPlaces(m, appPlaces.list(), locale, t("places.others", "Other Views"))
+        ? menuOfPlaces(m, appPlaces.list(), locale, {
+            others: t("places.others", "Other Views"),
+            perspective: t("perspective", "Perspective"),
+          })
         : m,
     );
   const page: Record<string, Placed[]> = {

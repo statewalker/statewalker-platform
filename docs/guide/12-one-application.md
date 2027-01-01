@@ -230,6 +230,26 @@ From `fragments/org.statewalker.household/src/index.ts`:
 `VIEW_GROUPS` the views that are read as tabs, so that the same place looks the same in every
 perspective.
 
+## A person makes a perspective of their own
+
+**Status: today.** Places fit most people, and nobody exactly. Right-click a view's icon and choose
+**Places** to put it in another place or take it out, or choose **Arrange Views in Places…** in
+**View > Perspective**, which lists every view. What a person moved is kept for them alone, over what
+the application says: when the application changes, their views stay where they put them, and its new
+ones still come. **Reset Layout** gives the perspective as its author made it, with **Undo**.
+
+**Save as a Perspective…** keeps the places a person sees under a name of theirs. It is chosen as any
+other, and changes as they move views in it. They may share it with the workspace: the others choose it,
+and only its maker changes it. An owner can stop the sharing. Who only reads in a workspace has
+perspectives of their own, and shares none.
+
+An agent asks for the views there are with `ListPerspectives`, and proposes places with
+`SavePerspective`: "make me a perspective for planning our trip". The person sees the places with their
+views and says yes or no. A saved perspective holds commands that open a view and nothing else, as
+entering a place runs its first one.
+
+A fragment has nothing to do for it: the `tags` of its views are enough.
+
 ## The checks
 
 **Status: today.** The repository's own tests read the declarations of every fragment and fail on a
@@ -270,4 +290,7 @@ of a chat, a todo or a file. Open a file of another project and watch the views 
 | `application.places` of a fragment | a perspective, brought by an installed application | `@statewalker/core.sdk` | today |
 | `VIEW_TAGS`, `STANDARD_PLACES`, `VIEW_GROUPS` | the broad tags, the usual places, the views read as tabs | `@statewalker/core.sdk` | today |
 | `ChoosePerspective` | the command that chooses a perspective for the caller | `@statewalker/system.workbench/api` | today |
+| `PlaceViews` | where the caller wants views to stand in a perspective | `@statewalker/system.workbench/api` | today |
+| `SavePerspective`, `SharePerspective`, `DeletePerspective` | a perspective of the caller's own | `@statewalker/system.workbench/api` | today |
+| `ListPerspectives` | the perspectives people made, and every view a place may hold | `@statewalker/system.workbench/api` | today |
 | `FileAction.group` | the group of an action on a file | `@statewalker/system.files/api` | today |

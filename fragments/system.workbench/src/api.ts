@@ -5,7 +5,7 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
-import type { CommandToken } from "@statewalker/core.sdk";
+import type { CommandToken, Perspective } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
@@ -516,6 +516,133 @@ export const ChoosePerspective = command("choose-perspective", {
   input: { perspective: s.string({ minLength: 1, maxLength: 128, description: "Its id" }) },
   output: s.object({ perspective: s.string() }),
 });
+/** Keeps where the caller wants views to stand in a perspective, over what its application says: an
+ * update of that application changes nothing of it. */
+export const PlaceViews = command("place-views", {
+  title: "Place Views",
+  description: "Puts views in other places of a perspective, for the caller alone.",
+  access: "read", // it changes how the page looks to whoever runs it, nothing else
+  input: {
+    perspective: s.string({ minLength: 1, maxLength: 128, description: "Its id" }),
+    views: s.record(s.array(s.string({ maxLength: 128 }), { maxItems: 24 }), {
+      description:
+        "All the caller's: by the command that opens a view, the ids of the places it stands in (none: in no place). Empty: as its author made it",
+    }),
+  },
+  output: s.object({ perspective: s.string() }),
+});
+
+const PlaceOf = s.object({
+  id: s.optional(s.string({ minLength: 1, maxLength: 64, description: "Unique here" })),
+  title: s.union([s.string({ minLength: 1, maxLength: 60 }), s.record(s.string())], {
+    description: "What one does there, in a word",
+  }),
+  icon: s.optional(s.string({ maxLength: 64, description: "One the page draws by name" })),
+  views: s.array(s.unknown(), {
+    maxItems: 60,
+    description: "The commands that open its views, in their order",
+  }),
+  takes: s.optional(
+    s.array(s.string({ maxLength: 64 }), {
+      maxItems: 20,
+      description: "Tags: a view installed later whose command has one comes here too",
+    }),
+  ),
+});
+/** Keeps places under a name, as a perspective of the caller's own; asks the name when absent. What an
+ * agent proposes is kept once the person says yes. */
+export const SavePerspective = command("save-perspective", {
+  title: "Save Perspective",
+  description:
+    "Keeps places with their views under a name, for a kind of work. Use list-perspectives first for the commands that open views. The person is asked before what an agent proposes is kept.",
+  access: "read", // the caller's own; `shared` needs more
+  expose: ["agent"],
+  input: {
+    perspective: s.optional(
+      s.string({
+        maxLength: 128,
+        description: "One of the caller's, to change; absent: a new one",
+      }),
+    ),
+    title: s.optional(s.string({ maxLength: 60, description: "Its name" })),
+    icon: s.optional(s.string({ maxLength: 64, description: "One the page draws by name" })),
+    places: s.array(PlaceOf, {
+      minItems: 1,
+      maxItems: 12,
+      description: "In their order: the first is in front at first",
+    }),
+    without: s.optional(
+      s.array(s.string({ maxLength: 128 }), {
+        maxItems: 200,
+        description: "Commands of views that no place takes by their tags",
+      }),
+    ),
+    shared: s.optional(s.boolean({ description: "Whether everyone here may choose it" })),
+  },
+  output: s.object({
+    perspective: s.nullable(s.string({ description: "Its id; null when the person said no" })),
+  }),
+  errors: {
+    "no-such-view": s.object(
+      { commands: s.array(s.string()) },
+      { description: "No view opens with: {commands}" },
+    ),
+    "too-many": s.object({}, { description: "No room for more perspectives: delete one first" }),
+    "not-yours": s.object({}, { description: "Somebody else made this perspective" }),
+    "no-page": s.object({}, { description: "No page is open to ask on: give a title" }),
+  },
+});
+/** Lets everyone in the workspace choose a perspective the caller made, or the caller alone again. */
+export const SharePerspective = command("share-perspective", {
+  title: "Share Perspective",
+  input: {
+    perspective: s.string({ maxLength: 128, description: "One of the caller's" }),
+    shared: s.boolean({ description: "Whether everyone here may choose it" }),
+  },
+  output: s.object({ shared: s.boolean() }),
+  errors: { "not-yours": s.object({}, { description: "Somebody else made this perspective" }) },
+});
+/** Deletes a perspective the caller made, asking first and with a way back; an owner stops the
+ * sharing of somebody's so. */
+export const DeletePerspective = command("delete-perspective", {
+  title: "Delete Perspective",
+  access: "read", // the caller's own
+  input: {
+    perspective: s.string({ maxLength: 128, description: "Its id" }),
+    confirm: s.optional(s.boolean({ description: "false: the caller asked already" })),
+  },
+  output: s.object({ deleted: s.boolean() }),
+  errors: { "not-yours": s.object({}, { description: "Somebody else made this perspective" }) },
+});
+/** The perspectives that people made, those the caller may choose, and the views there are. */
+export const ListPerspectives = command("list-perspectives", {
+  title: "List Perspectives",
+  description:
+    "The perspectives people saved here, and every view that a place may hold: the command that opens it, its title and its tags.",
+  access: "read",
+  expose: ["agent"],
+  input: {},
+  output: s.object({
+    perspectives: s.array(
+      s.object({
+        perspective: s.string({ description: "Its id" }),
+        title: s.string(),
+        mine: s.boolean(),
+        shared: s.boolean(),
+        places: s.array(s.object({ title: s.string(), views: s.array(s.string()) })),
+      }),
+    ),
+    views: s.array(s.object({ command: s.string(), title: s.string(), tags: s.array(s.string()) })),
+  }),
+});
+
+/** A perspective that a person made, as their own view tells their pages (`perspectives`). */
+export interface SavedPerspective extends Perspective {
+  /** Whether it is the member's own, to change, share and delete. */
+  mine: boolean;
+  shared: boolean;
+}
+
 /** A notification for whoever runs it (their page, their agent), and for everyone when the
  * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a

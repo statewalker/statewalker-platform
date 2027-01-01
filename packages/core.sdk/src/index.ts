@@ -16,6 +16,7 @@ export * from "./json-schema.js";
 export * from "./keys.js";
 export * from "./objects.js";
 export * from "./platform.js";
+export * from "./places.js";
 export * from "./registry.js";
 export * from "./runtime-api.js";
 // every check is the schema's own `~standard.validate` (statewalker/statewalker-root#1031)

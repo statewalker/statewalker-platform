@@ -1362,7 +1362,9 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      // a person may have put any view of the View menu in a place of theirs
       hub.inPlace = (command) =>
+        this.#ws.registry.menus("view").some((item) => item.command === command && !item.args) ||
         this.#perspectives().some(({ places }) =>
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
         );
@@ -4617,9 +4619,11 @@ export class RuntimeCell {
         ),
       ],
       // the places its views are grouped in, with those this runtime can show
-      ...(perspectives[0] ? { places: perspectives[0].places } : {}),
-      // with several, each person chooses one
-      ...(perspectives.length > 1 ? { perspectives } : {}),
+      ...(perspectives[0] && (app.places?.length || perspectives.length > 1)
+        ? { places: perspectives[0].places }
+        : {}),
+      // with several, or one of their own, each person chooses one
+      perspectives,
       mounts: this.#allMounts(),
       projects: config.projects ?? [],
       fragments: this.fragmentIds(config),

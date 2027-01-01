@@ -67,7 +67,7 @@ import {
   WorkbenchChanged,
 } from "./api.js";
 import { chooseLook, ownLook, sharedLook } from "./look.js";
-import { perspectiveOf } from "./perspective.js";
+import { perspectiveOf, perspectivesFor } from "./perspective.js";
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
@@ -307,6 +307,9 @@ export const views = () => [
       "look",
       "chosen",
       "perspective",
+      "perspectives",
+      "placed",
+      "placeable",
     ],
     async load(object, ctx) {
       const user = object.params.user;
@@ -320,6 +323,12 @@ export const views = () => [
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
       object.data.perspective = await perspectiveOf(ctx, member);
+      Object.assign(
+        object.data,
+        member
+          ? await perspectivesFor(ctx, ctx.workspace, member)
+          : { perspectives: [], placed: {}, placeable: [] },
+      );
       // how the page looks to them, and what of it they chose themselves
       object.data.chosen = member ? await ownLook(ctx, member) : {};
       object.data.look = { ...(await sharedLook(ctx)), ...(object.data.chosen as object) };

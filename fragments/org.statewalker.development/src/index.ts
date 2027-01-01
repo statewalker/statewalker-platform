@@ -38,7 +38,6 @@ export default defineFragment({
       STANDARD_PLACES.activity,
       {
         ...STANDARD_PLACES.sharing,
-        takes: [],
         views: ["system.members/show", "org.statewalker.folder-sync/show"],
       },
     ],

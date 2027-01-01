@@ -80,6 +80,19 @@ The workspace has everything that Carol and Dan use too, and she wants the few t
 **Done when** the household's places are in view after the reload, her file is still open, and nothing that she saw elsewhere is gone from the View menu.
 Fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`, `system.workbench`.
 
+#### S5. My own places (Alice, with Bob)
+
+The household's places are nearly right: she wants the Git view beside her files, and no Trash.
+
+1. In the household perspective, put Git in Files and take the Trash out.
+2. Keep what she sees under a name of hers, and reload the page.
+3. Share it with the workspace. Bob chooses it.
+4. Put the household one back as it was made.
+5. Delete her own, then change her mind.
+
+**Done when** hers is listed again for her and for Bob, with Git in Files, and the household one has the Trash and no Git.
+Fragments: `org.statewalker.household`, `system.workbench`, `org.statewalker.git`.
+
 ### Documents
 
 #### D1. Agree on an offer (Alice)

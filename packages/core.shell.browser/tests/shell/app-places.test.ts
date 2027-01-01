@@ -217,3 +217,76 @@ it("reset, a perspective is as its application made it", () => {
   places.enter("notes");
   expect(places.left("desktop")).toBeUndefined();
 });
+
+const mine = (id: string, places: typeof PLACES, more: object = {}) => ({
+  id,
+  title: id,
+  icon: "folder",
+  places,
+  mine: true,
+  shared: false,
+  ...more,
+});
+
+it("a person's views stand where they put them, also after the application changed", () => {
+  const places = opened();
+  const perspectives = [{ id: "app", title: "App", icon: "x", places: PLACES }];
+  places.update({ places: PLACES, perspectives });
+  expect(places.placesFor("x/notes").map(({ place, has }) => [place.id, has])).toEqual([
+    ["files", false],
+    ["build", false],
+    ["notes", true],
+  ]);
+  expect(places.toggled("x/notes", "files")).toEqual({ "x/notes": ["files", "notes"] });
+  expect([places.moved(), places.perspectives()]).toEqual([false, []]);
+  places.own({ perspectives: [], placed: { app: { "x/notes": ["files"], "x/preview": [] } } });
+  // a place without views goes, and is there to put one in
+  expect(places.list().map((p) => [p.id, p.views])).toEqual([
+    ["files", ["x/explorer", "x/history", "x/notes"]],
+    ["build", ["x/explorer"]],
+  ]);
+  expect(places.placesFor("x/notes").map(({ has }) => has)).toEqual([true, false, false]);
+  expect([places.moved(), places.without()]).toEqual([true, ["x/notes", "x/preview"]]);
+  const more = PLACES.map((p) => ({ ...p, views: [...p.views, `x/more-${p.id}`] }));
+  places.update({ places: more, perspectives: [{ ...perspectives[0], places: more } as never] });
+  expect(places.commands()).toEqual(["x/explorer", "x/history", "x/more-files", "x/notes"]);
+  // as this browser knew it, before the runtime says so
+  expect(opened().perspectives()).toEqual([]);
+});
+
+it("one that the person saves comes to the front as it stood; one deleted gives way", () => {
+  const places = new AppPlaces();
+  const described = {
+    places: PLACES,
+    perspectives: [{ id: "app", title: "App", icon: "x", places: PLACES }],
+  };
+  places.start(described, "alice/a");
+  places.enter("build");
+  const own = { placed: {}, perspectives: [mine("own:0", PLACES, { mine: false, shared: true })] };
+  places.own(own);
+  expect([places.perspective()?.id, places.front()?.id]).toEqual(["app", "build"]);
+  places.save();
+  const more = { ...own, perspectives: [mine("own:1", PLACES), ...own.perspectives] };
+  // kept, and not yet told that it is the one chosen
+  places.own(more, "app");
+  expect(places.perspective()?.id).toBe("app");
+  places.own(more, "own:1");
+  expect([places.saved()?.id, places.front()?.id]).toEqual(["own:1", "build"]);
+  expect(places.toggled("x/notes", "build")).toEqual({ "x/notes": ["build", "notes"] });
+  // the page loaded again, before it is told
+  const again = new AppPlaces();
+  again.start(described, "alice/a");
+  expect(again.perspective()?.id).toBe("own:1");
+  places.own(own);
+  expect([places.perspective()?.id, places.front()?.id]).toEqual(["app", "build"]);
+});
+
+it("beside a perspective somebody made, an application without places has the standard ones", () => {
+  const places = new AppPlaces();
+  const standard = { id: "app", title: "App", icon: "x", places: PLACES };
+  places.start({ perspectives: [standard] }, "alice/b");
+  expect(places.on).toBe(false);
+  places.own({ placed: {}, perspectives: [mine("own:1", PLACES.slice(1))] });
+  expect(places.perspectives().map((p) => p.id)).toEqual(["app", "own:1"]);
+  expect([places.on, places.list().length]).toEqual([true, 3]);
+});

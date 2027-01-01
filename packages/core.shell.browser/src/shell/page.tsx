@@ -129,7 +129,13 @@ import {
   signedInAs,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
-import { appPlaces, type DescribedPlaces, inLocale } from "./app-places.js";
+import {
+  appPlaces,
+  type DescribedPlaces,
+  inLocale,
+  type OwnPlaces,
+  PERSPECTIVE_GROUP,
+} from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
@@ -179,6 +185,7 @@ import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
 import { pageOutlines } from "./outlines.js";
+import { ownEntries, placeEntries, resetViews } from "./own-places.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
@@ -801,12 +808,13 @@ function useAppPlaces(
     if (appPlaces.choose(id, views())) fill();
   };
   // what they chose on another device
-  const { perspective } = useModel(client, useMemberView(client) ?? "");
+  const { perspective, perspectives, placed } = useModel(client, useMemberView(client) ?? "");
   const follow = useRef(() => {});
   follow.current = () => {
+    if (perspectives && placed) appPlaces.own({ perspectives, placed } as OwnPlaces, perspective);
     if (typeof perspective === "string" && appPlaces.follow(perspective, views())) fill();
   };
-  useEffect(() => follow.current(), [perspective]);
+  useEffect(() => follow.current(), [perspective, perspectives, placed]);
   const t = useT();
   const { locale } = useContext(PageTexts);
   useEffect(() => {
@@ -935,6 +943,7 @@ function Dock({
   dir: TextDirection;
 }) {
   const t = useT();
+  const { locale } = useContext(PageTexts);
   const [api, setApi] = useState<DockviewApi>();
   const surfaces = useSurfaceIds(mirror);
   const open = usePanels(surfaces);
@@ -1038,12 +1047,23 @@ function Dock({
     const panel = api?.getPanel(id);
     if (!api || !panel) return [];
     const moves = moveEntries(panel.group.api.location.type === "floating", dir);
+    const places = placeEntries(client, openedBy(client, id), { t, locale });
     return [
       ...moves.map(({ text, zone }) => ({
         label: t(...text),
         separator: !zone,
         onSelect: () => moveView(id, zone),
       })),
+      ...(places.length
+        ? [
+            {
+              label: t("places", "Places"),
+              separator: true,
+              items: places,
+              onSelect: () => undefined,
+            },
+          ]
+        : []),
       { label: t("tab.closeView", "Close"), separator: true, onSelect: () => panel.api.close() },
     ];
   };
@@ -2320,7 +2340,8 @@ function usePageItems(): Record<string, Placed[]> {
           close: () => void pageClient?.run(inFrontNow, { name: "close" }),
         }
       : undefined;
-  const dir = textDirection(useContext(PageTexts).locale);
+  const { locale } = useContext(PageTexts);
+  const dir = textDirection(locale);
   const states = { start: useSide("start"), end: useSide("end"), below: useSide("below") };
   const sides = SIDES.flatMap((side, i): Placed[] =>
     states[side]
@@ -2358,12 +2379,13 @@ function usePageItems(): Record<string, Placed[]> {
           {
             label: t("perspectives.choose", "Choose a Perspective…"),
             icon: "layout-grid",
-            group: "places",
+            group: PERSPECTIVE_GROUP,
             order: 100,
             onSelect: () => perspectiveList.open(),
           },
         ]
       : []),
+    ...(pageClient ? ownEntries(pageClient, { t, locale }) : []),
     ...(narrow
       ? []
       : [
@@ -2475,6 +2497,7 @@ function Workspace({ client, registry }: AppProps) {
       // drawn anew: nothing of how it stood is kept as the dock goes
       flushSync(() => setDockKey(-1));
       layouts.forget(RUNTIME, mode, dir);
+      resetViews(client);
       appPlaces.reset();
       setDockKey(Date.now());
       const [first] = appPlaces.commands();

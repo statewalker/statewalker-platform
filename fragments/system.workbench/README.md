@@ -18,6 +18,11 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `find-things` | Find Files, Chats and More | read |  |  |
 | `toggle-theme` | Toggle Dark Mode | read |  |  |
 | `choose-perspective` | Choose a Perspective | read |  |  |
+| `place-views` | Place Views | read |  |  |
+| `save-perspective` | Save Perspective | read | agent | `no-such-view`, `too-many`, `not-yours`, `no-page` |
+| `share-perspective` | Share Perspective | write |  | `not-yours` |
+| `delete-perspective` | Delete Perspective | read |  | `not-yours` |
+| `list-perspectives` | List Perspectives | read | agent |  |
 | `set-language` | Display Language… | write |  | `not-a-language`, `no-page` |
 | `outline` | Outline | read |  |  |
 | `settings` | Settings | write |  |  |

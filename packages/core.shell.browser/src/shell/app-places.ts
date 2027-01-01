@@ -11,8 +11,10 @@ import {
   type Perspective,
   type PlaceView,
   placeCommands,
+  placeViews,
 } from "@statewalker/core.sdk";
 import type { ViewPlace } from "@statewalker/core.sdk/views";
+import type { SavedPerspective } from "@statewalker/system.workbench/api";
 import type { DeviceMode } from "./layouts.js";
 import type { MenuGroupModel } from "./menus.js";
 import { SIDES, type Side } from "./sides.js";
@@ -64,6 +66,8 @@ function leftIn(value: unknown): LeftPlace | undefined {
 
 const entriesOf = (value: unknown) => Object.entries(isObject(value) ? value : {});
 
+const NOWHERE: ApplicationPlace = { id: "", title: "", icon: "", views: [] };
+
 /** What `describe()` says of the places. */
 export interface DescribedPlaces {
   places?: readonly ApplicationPlace[] | undefined;
@@ -71,7 +75,23 @@ export interface DescribedPlaces {
   perspectives?: readonly Perspective[] | undefined;
 }
 
+/** What the person has of their own (their workbench view). */
+export interface OwnPlaces {
+  /** Those people saved: theirs, and others' that are shared. */
+  perspectives: readonly SavedPerspective[];
+  /** By perspective: where they put views, over what its application says. */
+  placed: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+}
+
+const NO_OWN: OwnPlaces = { perspectives: [], placed: {} };
+
 export class AppPlaces {
+  #described: DescribedPlaces = {};
+  #own: OwnPlaces = NO_OWN;
+  /** The ids there were as the person asked to save one: the new one comes to the front. */
+  #saving: readonly string[] | undefined;
+  /** As their applications have them. */
+  #base: readonly Perspective[] = [];
   #perspectives: readonly Perspective[] = [];
   #chosen = "";
   #list: readonly ApplicationPlace[] = [];
@@ -80,7 +100,7 @@ export class AppPlaces {
   /** The views that were open when this perspective came; unknown until the first are told. */
   #before: Set<string> | undefined;
   /** Whether the person chose here, which what they chose elsewhere before doesn't undo. */
-  #own = false;
+  #picked = false;
   /** Changes with what `of` answers. */
   #version = 0;
   readonly #listeners = new Set<() => void>();
@@ -88,34 +108,146 @@ export class AppPlaces {
   leaving: (() => void) | undefined;
 
   /** The application's places and the perspectives, as `describe()` gave them; none: the page has no
-   * places. */
-  start({ places = [], perspectives = [] }: DescribedPlaces = {}, runtime = ""): void {
-    this.#perspectives = perspectives.length > 1 ? perspectives : [];
+   * places. What the person has of their own is as this browser last knew it. */
+  start(described: DescribedPlaces = {}, runtime = ""): void {
     this.#runtime = runtime;
-    this.#own = false;
+    const known = this.#read(this.#ownKey);
+    this.#own = isObject(known) ? { ...NO_OWN, ...(known as Partial<OwnPlaces>) } : NO_OWN;
+    this.#begin(described);
+  }
+
+  #begin(described: DescribedPlaces): void {
+    this.#described = described;
+    [this.#base, this.#perspectives] = this.#all(described);
+    this.#picked = false;
     this.#before = undefined;
-    const kept = this.#perspectives.length ? this.#read(this.#choiceKey) : undefined;
-    this.#chosen =
-      (this.#perspectives.find((p) => p.id === kept) ?? this.#perspectives[0])?.id ?? "";
-    this.#load(this.perspective()?.places ?? places);
+    const several = this.#perspectives.length > 1;
+    const kept = several ? this.#read(this.#choiceKey) : undefined;
+    this.#chosen = several
+      ? ((this.#perspectives.find((p) => p.id === kept) ?? this.#perspectives[0])?.id ?? "")
+      : "";
+    this.#load(this.current()?.places ?? []);
+  }
+
+  /** The perspectives as they were made, and as this person has them. */
+  #all({
+    places = [],
+    perspectives = [],
+  }: DescribedPlaces): [base: readonly Perspective[], now: readonly Perspective[]] {
+    const { perspectives: saved, placed } = this.#own;
+    const [first] = perspectives;
+    // one alone is shown where the application has places
+    const named =
+      perspectives.length > 1 || (first && saved.length)
+        ? perspectives
+        : places.length
+          ? [{ id: first?.id ?? "", title: first?.title ?? "", icon: first?.icon ?? "", places }]
+          : [];
+    const base = [...named, ...saved];
+    return [
+      base,
+      base.map((p) => ({
+        ...p,
+        places: placeViews(p.places, placed[p.id]).filter((place) => place.views.length),
+      })),
+    ];
   }
 
   /** What `describe()` says now, after an install or a removal. */
   update(described: DescribedPlaces): void {
-    const { places = [], perspectives = [] } = described;
-    const now = JSON.stringify([this.#perspectives, this.#perspectives.length ? [] : this.#list]);
-    const many = perspectives.length > 1;
-    if (now === JSON.stringify([many ? perspectives : [], many ? [] : places])) return;
-    const [was, own] = [this.#chosen, this.#own];
-    const open = this.#before;
-    this.leaving?.();
-    this.start(described, this.#runtime);
+    this.#renew(described);
+  }
+
+  /** What the person has of their own now; `chosen`: the perspective they chose, which is the one they
+   * save once it is kept. */
+  own({ perspectives, placed }: OwnPlaces, chosen?: string | null): void {
+    const own = { perspectives, placed };
+    const saving = this.#saving;
+    const fresh =
+      saving && perspectives.find((p) => p.mine && p.id === chosen && !saving.includes(p.id));
+    if (!fresh && JSON.stringify(own) === JSON.stringify(this.#own)) return;
     this.#own = own;
+    this.#write(this.#ownKey, own);
+    if (!fresh) {
+      this.#renew(this.#described);
+      return;
+    }
+    this.leaving?.();
+    // it looks as what it was saved from
+    const kept = this.#kept;
+    this.#saving = undefined;
+    this.#write(this.#choiceKey, fresh.id);
+    this.#renew(this.#described, kept);
+  }
+
+  /** The person saves the places they see: that one comes to the front once it is there. */
+  save(): void {
+    this.#saving = this.#own.perspectives.map((p) => p.id);
+  }
+
+  /** `kept`: how the perspective that comes to the front looks, when it was just saved. */
+  #renew(described: DescribedPlaces, kept?: Kept): void {
+    const [was, picked] = [this.#chosen, this.#picked];
+    const open = this.#before;
+    const now = this.#all(described)[1];
+    if (!kept && JSON.stringify(this.#perspectives) === JSON.stringify(now)) {
+      this.#described = described;
+      return;
+    }
+    this.leaving?.();
+    this.#begin(described);
+    this.#picked = picked || !!kept;
+    if (kept) {
+      this.#kept = kept;
+      this.#save();
+    }
     // the same one still: what is open stays where it is
-    if (was === this.#chosen || !was || !this.#chosen) this.#before = open && new Set();
+    if (kept || was === this.#chosen || !was || !this.#chosen) this.#before = open && new Set();
     this.#changed();
   }
 
+  /** The perspective in front, also when it is the only one. */
+  current(): Perspective | undefined {
+    return this.perspective() ?? this.#perspectives[0];
+  }
+
+  /** What the person saved, or somebody shared, of the perspective in front. */
+  saved(): SavedPerspective | undefined {
+    return this.#own.perspectives.find((p) => p.id === this.#chosen);
+  }
+
+  /** The places a view may stand in, as the perspective in front was made, and whether it does. */
+  placesFor(command: string): { place: ApplicationPlace; has: boolean }[] {
+    const id = this.current()?.id;
+    return (this.#base.find((p) => p.id === id)?.places ?? []).map((place) => ({
+      place,
+      has: this.commands(this.#list.find((p) => p.id === place.id) ?? NOWHERE).includes(command),
+    }));
+  }
+
+  /** Where the person wants views to stand in the perspective in front, with that of `command` put in
+   * `place` or taken out of it: what `PlaceViews` keeps. */
+  toggled(command: string, place: string): Record<string, readonly string[]> {
+    const at = this.placesFor(command)
+      .filter(({ place: { id }, has }) => (id === place ? !has : has))
+      .map(({ place: { id } }) => id);
+    const placed = this.saved()?.mine ? {} : this.#own.placed[this.current()?.id ?? ""];
+    return { ...placed, [command]: at };
+  }
+
+  /** Whether the person put a view elsewhere in the perspective in front. */
+  moved(): boolean {
+    return !!Object.keys(this.#own.placed[this.current()?.id ?? ""] ?? {}).length;
+  }
+
+  /** The views that the person put where they stand, so that no tag takes them elsewhere. */
+  without(): string[] {
+    return Object.keys(this.#own.placed[this.current()?.id ?? ""] ?? {});
+  }
+
+  get #ownKey() {
+    return `statewalker.perspectives:${this.#runtime}`;
+  }
   get #choiceKey() {
     return `statewalker.perspective:${this.#runtime}`;
   }
@@ -155,18 +287,21 @@ export class AppPlaces {
   }
 
   /** The perspectives to choose from: none when there is one only. */
-  perspectives = (): readonly Perspective[] => this.#perspectives;
+  perspectives = (): readonly Perspective[] =>
+    this.#perspectives.length > 1 ? this.#perspectives : [];
 
   /** The one whose places the page shows. */
   perspective(): Perspective | undefined {
-    return this.#perspectives.find((p) => p.id === this.#chosen);
+    return this.#perspectives.length > 1
+      ? this.#perspectives.find((p) => p.id === this.#chosen)
+      : undefined;
   }
 
   /** Shows the places of another perspective, as they were left. `open`: the views open now. */
   choose(id: string, open: readonly string[]): boolean {
     const next = this.#perspectives.find((p) => p.id === id);
     if (!next) return false;
-    this.#own = true;
+    this.#picked = true;
     if (id === this.#chosen) return false;
     this.leaving?.();
     this.#chosen = id;
@@ -179,7 +314,7 @@ export class AppPlaces {
 
   /** What the person chose on another page, before this one; what they choose here stays. */
   follow(id: string, open: readonly string[]): boolean {
-    return !this.#own && this.choose(id, open);
+    return !this.#picked && this.choose(id, open);
   }
 
   /** The perspective as its application made it, its first place in front. */
@@ -336,18 +471,25 @@ interface Entry {
   order?: number;
 }
 
+/** What the View menu has for the perspective; no place has this id. */
+export const PERSPECTIVE_GROUP = "places.:perspective";
+
 /** The View menu with a submenu for each place, its views in their order, and one in it for those
  * that open as tabs; each view once, in the first place that names it. The views that no place names
- * are in one more, `others`, under their groups' names; any other entry stays in its own group. */
+ * are in one more, `others`, under their groups' names, and what one does with the perspective is in
+ * its own; any other entry stays in its own group. */
 export function menuOfPlaces<M extends { items: readonly Entry[]; groups?: unknown }>(
   menu: M,
   places: readonly ApplicationPlace[],
   locale: string,
-  others: string,
+  titles: { others: string; perspective: string },
 ): M {
   if (!places.length) return menu;
   const at = new Map<string, { group: string; order: number }>();
-  const groups: MenuGroupModel[] = [{ id: "places" }];
+  const groups: MenuGroupModel[] = [
+    { id: "places" },
+    { id: PERSPECTIVE_GROUP, title: titles.perspective, icon: "layout-grid", submenu: true },
+  ];
   for (const { id, title, icon, views } of places) {
     const group = `places.${id}`;
     groups.push({ id: group, title: inLocale(title, locale) ?? id, icon, submenu: true });
@@ -368,7 +510,7 @@ export function menuOfPlaces<M extends { items: readonly Entry[]; groups?: unkno
   }
   const own = (menu.groups ?? []) as (MenuGroupModel & { takes?: readonly string[] })[];
   const ofViews = own.filter((g) => g.takes?.length);
-  groups.push({ id: "places.others", title: others, icon: "blocks", submenu: true });
+  groups.push({ id: "places.others", title: titles.others, icon: "blocks", submenu: true });
   for (const { id, title } of ofViews)
     groups.push({ id: `places.others.${id}`, ...(title ? { title } : {}) });
   const elsewhere = (group: string | undefined) =>
