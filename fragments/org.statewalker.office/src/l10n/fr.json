@@ -68,6 +68,7 @@
   "edit.keepMine": "Garder la mienne",
   "edit.takeTheirs": "Prendre la leur",
   "edit.lost": "L’enregistrement supprimerait de ce document : {what}.",
+  "edit.fixedParagraph": "On ne peut pas écrire ici dans ce paragraphe. Vous pouvez le modifier dans Word.",
   "edit.noVersion": "Aucune version du document n’a pu être conservée avant cette modification.",
   "edit.saveAnyway": "Enregistrer quand même",
   "edit.lostComment": "des commentaires",

@@ -69,6 +69,7 @@ export const LABELS = {
   "edit.keepMine": "Keep mine",
   "edit.takeTheirs": "Take theirs",
   "edit.lost": "Saving would remove from this document: {what}.",
+  "edit.fixedParagraph": "This paragraph can’t be typed in here. You can change it in Word.",
   "edit.noVersion": "No version of the document could be kept before this change.",
   "edit.saveAnyway": "Save anyway",
   "edit.lostComment": "comments",

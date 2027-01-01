@@ -588,6 +588,9 @@ overrides:
   '@statewalker/indexer-model2vec': file:vendor/statewalker-search/indexer-model2vec-0.0.0-9ace2b5.tgz
 
 patchedDependencies:
+  '@extend-ai/react-docx@0.16.1':
+    hash: 8037bd2dd610f243648d7017ccd50d3fb110ef62aadc6f3cab26ed8b0bdad1bc
+    path: patches/react-docx.patch
   unpdf:
     hash: 17da2ac27c971b60206803846dea4146056463d706a6e38edb5da10c3c1e6fce
     path: patches/unpdf.patch
@@ -4395,7 +4398,7 @@ importers:
     dependencies:
       '@extend-ai/react-docx':
         specifier: 'catalog:'
-        version: 0.16.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.16.1(patch_hash=8037bd2dd610f243648d7017ccd50d3fb110ef62aadc6f3cab26ed8b0bdad1bc)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@extend-ai/react-pptx':
         specifier: 'catalog:'
         version: 0.6.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -15867,7 +15870,7 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 2.4.0
 
-  '@extend-ai/react-docx@0.16.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@extend-ai/react-docx@0.16.1(patch_hash=8037bd2dd610f243648d7017ccd50d3fb110ef62aadc6f3cab26ed8b0bdad1bc)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@chenglou/pretext': 1.0.0
       csstype: 3.2.4
