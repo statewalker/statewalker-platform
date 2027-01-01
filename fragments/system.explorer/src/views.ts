@@ -74,6 +74,7 @@ import { locate, nameOf } from "./paths.js";
 import {
   EXPLORER_TYPE,
   EXPLORER_WINDOW_TYPE,
+  FoldersListed,
   MOUNTS_TYPE,
   MountsChecked,
   PANE_TYPE,
@@ -114,17 +115,13 @@ const windowOf = (input: Record<string, unknown>) => ({
 
 /** The rows of `window` (at most MAX_WINDOW) cut from an explorer's whole tree, as the page gets
  * them, and where they start. */
-async function cut(ctx: Ctx, all: Row[], explorer: View, window: { start: number; count: number }) {
+async function cut(ctx: Ctx, all: Row[], window: { start: number; count: number }) {
   const locale = await ctx.get(L10n).locale();
-  const selected: string = explorer.fields.selected ?? "";
-  const selection = new Set<string>(explorer.fields.selection ?? []);
   const offset = Math.max(0, Math.min(Number(window.start) || 0, all.length - 1));
   const rows = await Promise.all(
     all.slice(offset, offset + Math.min(MAX_WINDOW, Number(window.count) || WINDOW.count)).map(
       async ({ size, lastModified, ...r }): Promise<ShownRow> => ({
         ...r,
-        selected: selection.has(r.uri),
-        cursor: r.uri === selected,
         size: size === undefined ? "" : await formatSize(ctx, size),
         modified: compactDate(locale, lastModified),
       }),
@@ -146,7 +143,7 @@ async function texts<K extends string>(
 interface Row {
   uri: string;
   /** "up": the list mode's `..` (its uri is the folder above). */
-  kind: Entry["kind"] | "error" | "up";
+  kind: Entry["kind"] | "error" | "loading" | "up";
   name: string;
   depth: number;
   icon: string;
@@ -160,17 +157,16 @@ interface Row {
   mount?: string;
   /** Its place in the whole tree (the page positions the row by it). */
   index: number;
-  selected: boolean;
   /** A file's bytes and last change (ms); formatted for the window sent. */
   size?: number;
   lastModified?: number;
 }
 
-/** A row as the page gets it: size and date as short texts, and whether the cursor is on it. */
+/** A row as the page gets it: size and date as short texts. Which are selected and where the cursor
+ * is are the explorer's fields: a click sends no rows. */
 type ShownRow = Omit<Row, "size" | "lastModified"> & {
   size: string;
   modified: string;
-  cursor: boolean;
 };
 
 /** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
@@ -261,17 +257,21 @@ const topOfView = (object: View): string => object.params.root ?? TOP;
 /** `folder`'s entries as an explorer shows them; the top's in the mounts' order. */
 async function shownIn(ctx: Ctx, object: View, folder: string) {
   const { showHidden, foldersFirst } = await settingsOf(ctx);
-  const { entries, error } = await listTree(ctx.workspace, folder, ctx.get(State).stored);
+  const { entries, error, loading } = await listTree(ctx.workspace, folder, ctx.get(State).stored);
   const shown = entries.filter((e) => showHidden || !e.name.startsWith(".") || e.kind === "mount");
   if (folder !== TOP) shown.sort(order(foldersFirst, sortOf(object)));
-  return { entries: shown, error: await inWords(ctx, error) };
+  return {
+    entries: shown,
+    error: await inWords(ctx, error),
+    loading: loading && (await ctx.t("explorer.loading", "Loading…")),
+  };
 }
 
 /** A listing's error as a person reads it. */
 const inWords = async (ctx: Ctx, error: Listing["error"]) =>
   error && { ...error, message: await explained(ctx, error.mount, error.message) };
 
-type NewRow = Omit<Row, "index" | "selected">;
+type NewRow = Omit<Row, "index">;
 
 /** An entry's row. */
 function rowOf({ workspace }: Ctx, e: Entry, depth: number, expanded: boolean): NewRow {
@@ -298,16 +298,27 @@ const errorRow = (folder: string, error: { message: string; mount: Mount }, dept
     ...{ depth, expanded: false, root: false, mount: error.mount.root },
   }) satisfies NewRow;
 
-/** The whole tree: the open folders' entries (not yet marked selected). */
+/** The row under a folder that its storage has not listed yet. */
+const loadingRow = (folder: string, text: string, depth: number) =>
+  ({
+    ...{ uri: `${folder}#loading`, kind: "loading", name: text, icon: "loader" },
+    ...{ depth, expanded: false, root: false },
+  }) satisfies NewRow;
+
+/** A row that says something of its folder, and is no entry of it. */
+const isNote = (row: Row) => row.kind === "error" || row.kind === "loading";
+
+/** The whole tree: the open folders' entries. */
 async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
   const { workspace } = ctx;
   const top = topOfView(object);
   const out: Row[] = [];
-  const push = (r: NewRow) => out.push({ ...r, index: out.length, selected: false });
+  const push = (r: NewRow) => out.push({ ...r, index: out.length });
   const isOpen = toggled(object);
   const walk = async (folder: string, depth: number) => {
-    const { entries, error } = await shownIn(ctx, object, folder);
+    const { entries, error, loading } = await shownIn(ctx, object, folder);
     if (error) push(errorRow(folder, error, depth));
+    if (loading) push(loadingRow(folder, loading, depth));
     for (const e of entries) {
       const open = isFolder(e.kind) && isOpen(e.uri);
       push(rowOf(ctx, e, depth, open));
@@ -352,14 +363,15 @@ async function listFolder({ workspace }: Ctx, object: View): Promise<string> {
 async function listRows(ctx: Ctx, object: View): Promise<Row[]> {
   const folder = await listFolder(ctx, object);
   const out: Row[] = [];
-  const push = (r: NewRow) => out.push({ ...r, index: out.length, selected: false });
+  const push = (r: NewRow) => out.push({ ...r, index: out.length });
   if (folder !== topOfView(object))
     push({
       ...{ uri: above(folder), kind: "up", name: "..", icon: "folder" },
       ...{ depth: 0, expanded: false, root: false },
     });
-  const { entries, error } = await shownIn(ctx, object, folder);
+  const { entries, error, loading } = await shownIn(ctx, object, folder);
   if (error) push(errorRow(folder, error, 0));
+  if (loading) push(loadingRow(folder, loading, 0));
   for (const e of entries) push(rowOf(ctx, e, 0, false));
   return out;
 }
@@ -412,6 +424,7 @@ async function cachedTree(ctx: Ctx, object: View): Promise<Row[]> {
   const { showHidden, foldersFirst } = await settingsOf(ctx);
   const key = JSON.stringify([
     state.generation,
+    state.listed,
     object.params.root,
     workspace.mounts().map((m) => [m.name, m.mountPoint, m.title]),
     object.fields.expanded,
@@ -437,7 +450,7 @@ async function listing(ctx: Ctx, panel: string, folder: string) {
   const key = JSON.stringify([state.generation, folder, mounts]);
   const kept = state.listings.get(panel);
   if (kept?.key === key) return kept.listing;
-  const { entries, error } = await listTree(ctx.workspace, folder, ctx.get(State).stored);
+  const { entries, error } = await listTree(ctx.workspace, folder, ctx.get(State).stored, true);
   const listing = { entries, error: await inWords(ctx, error) };
   state.listings.set(panel, { key, listing });
   return listing;
@@ -741,7 +754,7 @@ export const views = () => [
     icon: "files",
     // Refresh lists the files again (any change of any resource reloads it too: `watches`)
     // (and what other fragments know about files changed: the page asks again, `info`)
-    on: [FilesRefreshed, FileInfoChanged],
+    on: [FilesRefreshed, FileInfoChanged, FoldersListed],
     fields: [
       "selected",
       "selection",
@@ -778,7 +791,7 @@ export const views = () => [
       object.data.total = all.length;
       object.data.root = topOfView(object);
       // the first window, the same for every connection (a connection's own: EXPLORER_WINDOW_TYPE)
-      Object.assign(object.data, await cut(ctx, all, object, WINDOW));
+      Object.assign(object.data, await cut(ctx, all, WINDOW));
       const row = all.find((r) => r.uri === selected);
       object.data.selectedIndex = row ? row.index : -1;
       if (object.fields.mode === "list") object.fields.folder = await listFolder(ctx, object);
@@ -850,7 +863,7 @@ export const views = () => [
        * `extend` (Shift) selects from the anchor to it, else it selects only the row it lands on. */
       async move({ object, input, ctx }) {
         await activate(ctx, object);
-        const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
+        const all = (await cachedTree(ctx, object)).filter((r) => !isNote(r));
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
         const by = input.by;
@@ -889,7 +902,7 @@ export const views = () => [
         if (object.fields.mode === "list") return enter(object, row.uri);
         if (!row.expanded) return toggle(object, row.uri);
         const child = all[i + 1];
-        if (child && child.depth > row.depth && child.kind !== "error") {
+        if (child && child.depth > row.depth && !isNote(child)) {
           ctx.get(State).steered.add(object.id);
           select(object, child.uri);
         }
@@ -933,7 +946,7 @@ export const views = () => [
         object.fields.selection = Array.isArray(input.uris)
           ? input.uris.map(String)
           : (await cachedTree(ctx, object))
-              .filter((r) => r.kind !== "up" && r.kind !== "error" && !r.root)
+              .filter((r) => r.kind !== "up" && !isNote(r) && !r.root)
               .map((r) => r.uri);
       },
       /** A breadcrumb's folder: the list enters it; the tree opens down to it and selects it. */
@@ -1005,6 +1018,7 @@ export const views = () => [
     type: EXPLORER_WINDOW_TYPE,
     fields: ["window"],
     data: ["offset", "rows", "at"],
+    on: [FoldersListed],
     async load(view, ctx) {
       view.fields.window ??= WINDOW;
       const explorer = view.of ? await ctx.get(Views).get(view.of) : undefined;
@@ -1017,7 +1031,7 @@ export const views = () => [
       if (view.data.at !== undefined && view.data.at !== at) view.fields.window = WINDOW;
       view.data.at = at;
       const all = await cachedTree(ctx, explorer);
-      Object.assign(view.data, await cut(ctx, all, explorer, view.fields.window));
+      Object.assign(view.data, await cut(ctx, all, view.fields.window));
     },
     // reloaded after every change of its explorer, and of any resource (its rows may change)
     watches: () => true,

@@ -183,6 +183,28 @@ function useOwnView(client: ComponentProps["client"], surfaceId: string): string
   );
 }
 
+/** A row that says something of its folder, and is no entry of it. */
+const isNote = (row: Json) => row.kind === "error" || row.kind === "loading";
+
+/** The explorer's cursor and selection: the runtime's (`model`), and what was picked here until the
+ * runtime has taken it, so that a click shows at once however far the runtime is. */
+function useAhead(model: Json) {
+  const [picked, setPicked] = useState<string>();
+  const last = useRef(0);
+  return {
+    selected: picked ?? str(model.selected),
+    selection: picked === undefined ? ((model.selection ?? []) as string[]) : [picked],
+    pick(uri: string, taken: Promise<unknown>) {
+      const mine = ++last.current;
+      const done = () => {
+        if (last.current === mine) setPicked(undefined);
+      };
+      setPicked(uri);
+      taken.then(done, done);
+    },
+  };
+}
+
 /** What a drag of `uri` takes: the selection it is in, else itself. A storage or a folder that only
  * leads to one stays where it is. */
 export function dragged(uri: string, selection: string[], rows: Json[]): string[] {
@@ -231,6 +253,10 @@ export function FilesTree(p: ComponentProps) {
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   /** `act` for what moves the cursor or the selection: the next key's command is about it. */
   const pick = (name: string, context: Json = {}) => void pickOn(client, surfaceId, name, context);
+  const ahead = useAhead(model);
+  /** The row `uri` picked alone: marked at once, while the runtime is told. */
+  const pickRow = (uri: string, name: string, context: Json) =>
+    ahead.pick(uri, pickOn(client, surfaceId, name, context));
 
   // What the scroll container shows of the list, on scroll and resize.
   useEffect(() => {
@@ -281,14 +307,15 @@ export function FilesTree(p: ComponentProps) {
     parent.scrollTop += top + selectedIndex * height - parent.clientHeight / 3;
   }, [selectedIndex]);
 
-  const cursor = rows.find((r) => r.cursor === true);
+  const cursor = rows.find((r) => r.uri === ahead.selected);
   // files of the computer dropped beside the rows: into the folder shown, else the only storage
   const tops = rows.filter((r) => r.depth === 0 && r.kind !== "up");
   const shownFolder =
     str((list && model.folder) || model.root) ||
     (!list && tops.length === 1 && total <= rows.length ? str(tops[0]?.uri) : "");
   const beside = useDrop(p, shownFolder || undefined, takeFiles(t), true);
-  const selection: string[] = model.selection ?? [];
+  const { selection } = ahead;
+  const marked = new Set(selection);
   const page = Math.max(1, shown.last - shown.first - 2);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
@@ -298,9 +325,13 @@ export function FilesTree(p: ComponentProps) {
     const mod = e.ctrlKey || e.metaKey;
     // Left and Right swap under right-to-left (statewalker-root#914)
     const k = inlineKey(e.key, e.currentTarget);
-    if (k === "ArrowDown" || k === "ArrowUp")
-      pick("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
-    else if (k === "PageDown" || k === "PageUp")
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      const by = k === "ArrowDown" ? 1 : -1;
+      const next = !e.shiftKey && cursor && rows[rows.indexOf(cursor) + by];
+      if (next && !isNote(next) && next.kind !== "up")
+        pickRow(str(next.uri), "move", { by, extend: false });
+      else pick("move", { by, extend: e.shiftKey });
+    } else if (k === "PageDown" || k === "PageUp")
       pick("move", { by: k === "PageDown" ? page : -page, extend: e.shiftKey });
     else if (k === "Home" || k === "End")
       pick("move", { by: k === "Home" ? "first" : "last", extend: e.shiftKey });
@@ -334,7 +365,9 @@ export function FilesTree(p: ComponentProps) {
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
   const info = useFileInfo(
-    drawn.filter((r) => !["up", "error", "virtual"].includes(r.kind)).map((r) => str(r.uri)),
+    drawn
+      .filter((r) => !["up", "error", "loading", "virtual"].includes(r.kind))
+      .map((r) => str(r.uri)),
     model.info,
   );
   const room = useRoom(box);
@@ -387,6 +420,9 @@ export function FilesTree(p: ComponentProps) {
             <TreeItem
               p={p}
               row={row}
+              selected={marked.has(str(row.uri))}
+              cursor={row === cursor}
+              pick={pickRow}
               list={list}
               labels={labels}
               onMount={storages.show}
@@ -646,6 +682,9 @@ const besideName = (depth: number, list: boolean) =>
 function TreeItem({
   p,
   row,
+  selected,
+  cursor,
+  pick,
   list,
   labels,
   onMount,
@@ -661,6 +700,10 @@ function TreeItem({
 }: {
   p: ComponentProps;
   row: Json;
+  selected: boolean;
+  cursor: boolean;
+  /** Picks it alone, with the action `name`. */
+  pick(uri: string, name: string, context: Json): void;
   list: boolean;
   labels: Json;
   /** Its Mount button: the kinds of storage to mount in it. */
@@ -686,10 +729,20 @@ function TreeItem({
   const drop = useDrop(
     p,
     // files of the computer dropped on a file go beside it
-    kind === "virtual" || kind === "error" ? undefined : uri || undefined,
+    kind === "virtual" || isNote(row) ? undefined : uri || undefined,
     takeFiles(t),
     kind === "file",
   );
+  if (kind === "loading")
+    return (
+      <p
+        className="flex h-full items-center text-xs text-muted-foreground"
+        style={{ paddingInlineStart: `${0.5 + depth * 0.875}rem` }}
+        role="status"
+      >
+        {str(row.name)}
+      </p>
+    );
   if (kind === "error")
     return (
       <p
@@ -701,8 +754,6 @@ function TreeItem({
         <StorageError p={p} message={str(row.name)} mount={str(row.mount)} labels={labels} />
       </p>
     );
-  const selected = row.selected === true;
-  const cursor = row.cursor === true;
   // the name first: what it leaves of the row goes to the rest
   const free =
     room.width === undefined
@@ -761,7 +812,8 @@ function TreeItem({
           pickOn(p.client, p.surfaceId, "toggle", { uri });
         else if (kind !== "up" && e.shiftKey)
           pickOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
-        else pickOn(p.client, p.surfaceId, "click", { uri, kind });
+        else if (kind === "up") pickOn(p.client, p.surfaceId, "click", { uri, kind });
+        else pick(uri, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}
       // A finger held on the row: it is selected, then its menu opens there (#635).
