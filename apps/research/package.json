@@ -55,7 +55,6 @@
     "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
-    "@statewalker/fragment.preview": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",
