@@ -151,7 +151,16 @@ export const RemoveNote = command("remove", {
     s.object({ id: s.string({ description: "The removed note's id" }) }),
     s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
   ]),
-  errors: { "not-found": NotFound },
+  errors: {
+    "not-found": NotFound,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 /** Puts back the note that was just removed: the Undo of its notice. */
 export const RestoreNote = command("restore", {

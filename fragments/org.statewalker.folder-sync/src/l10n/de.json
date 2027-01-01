@@ -76,5 +76,6 @@
   "notice.stopped": "{a} und {b} werden nicht mehr synchronisiert. Beide behalten ihre Dateien.",
   "stop.title": "Synchronisierung von {a} und {b} beenden?",
   "stop.message": "Beide behalten ihre Dateien. Spätere Änderungen in einem kommen nicht mehr im anderen an.",
-  "stop.yes": "Synchronisierung beenden"
+  "stop.yes": "Synchronisierung beenden",
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
 }

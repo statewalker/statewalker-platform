@@ -100,6 +100,16 @@ test("the Notes view follows the notes and adds one", async () => {
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "from the view"]);
 }, 60_000);
 
+test("with nobody to ask, a removal says so and removes nothing", async () => {
+  const { run } = await notesRuntime();
+  const { id } = await run(AddNote, { text: "buy bread" });
+  await expect(run(RemoveNote, { id })).rejects.toMatchObject({
+    code: "nobody-to-ask",
+    message: expect.stringMatching(/^Nobody is there to ask/),
+  });
+  expect(texts(await run(ListNotes))).toEqual(["buy bread"]);
+}, 60_000);
+
 test("agents and MCP reach list, add and remove; a reader lists, a stranger nothing", async () => {
   const { app, run } = await notesRuntime();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);

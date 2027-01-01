@@ -1,7 +1,7 @@
 // Undo after a removal, in one wording and one place: what a fragment's command removes is told with
 // a button that brings it back. And the question before every removal, whether it can come back or not.
 
-import type { Ctx } from "@statewalker/core.sdk";
+import { CommandFailure, type Ctx } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { type DialogAnswer, ID, type NotificationAction, Workbench } from "./api.js";
 
@@ -29,8 +29,9 @@ export async function offerUndo(
 
 /** Asks whoever removes something, before it goes: whether they said yes. `message` says what is lost,
  * `undo` that the notice after it offers Undo, and `yes` what the button does ("Forget Key"). In band
- * when the call's client answers that way, else in a dialog for them alone; fails `unavailable` where
- * no page can show it (a command takes `confirm: false` for a caller who asked already). */
+ * when the call's client answers that way, else in a dialog for them alone. Fails `nobody-to-ask`
+ * where no page can show it: a command that agents may run declares that error, and each takes
+ * `confirm: false` for a caller who asked already. */
 export async function confirmed(
   ctx: Ctx,
   question: { title: string; message?: string; undo?: boolean; yes: string },
@@ -45,17 +46,27 @@ export async function confirmed(
     .filter(Boolean)
     .join("\n\n");
   if (ctx.ask) return (await ctx.ask({ title, message })).accepted;
-  if (!workspace.registry.has(Workbench.id))
-    throw new Error(`unavailable: no page to ask "${title}"`);
+  const nobody = () =>
+    new CommandFailure(ID, {
+      code: "nobody-to-ask",
+      message: `No page to ask "${title}"`,
+      data: {},
+    });
+  if (!workspace.registry.has(Workbench.id)) throw nobody();
   const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
-  const answer: DialogAnswer = await workspace.require(Workbench).ask({
-    ...(user && { answeredBy: user }),
-    title,
-    message,
-    choices: [
-      { id: "yes", label: yes, variant: "destructive" },
-      { id: "cancel", label: t("page.dialog.cancel", "Cancel") },
-    ],
-  });
+  const answer: DialogAnswer = await workspace
+    .require(Workbench)
+    .ask({
+      ...(user && { answeredBy: user }),
+      title,
+      message,
+      choices: [
+        { id: "yes", label: yes, variant: "destructive" },
+        { id: "cancel", label: t("page.dialog.cancel", "Cancel") },
+      ],
+    })
+    .catch((e: unknown) => {
+      throw String((e as Error)?.message).startsWith("unavailable") ? nobody() : e;
+    });
   return answer.choice === "yes";
 }

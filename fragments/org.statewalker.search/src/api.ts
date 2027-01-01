@@ -583,6 +583,13 @@ export const RemoveIndex = command("remove-index", {
   errors: {
     "not-a-project": NotAProject,
     "several-projects": SeveralProjects,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
     "bad-manifest": BadManifest,
   },
 });

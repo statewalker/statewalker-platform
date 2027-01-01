@@ -123,7 +123,16 @@ export const UnpairFolders = command("unpair", {
     s.object({ a: Folder, b: Folder }),
     s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
   ]),
-  errors: PAIR_GONE,
+  errors: {
+    ...PAIR_GONE,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 
 /** The pairs whose folders the caller may both read. */

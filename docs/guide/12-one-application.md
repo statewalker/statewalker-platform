@@ -70,7 +70,7 @@ From `fragments/org.statewalker.collections/src/commands.ts`:
 
 The input `confirm` is true unless the caller says otherwise. Code that asked already, a test, or a
 script with no page to ask on passes `confirm: false`. Without it, a command with nobody to ask fails
-with `unavailable` and removes nothing. Put the question in the command and not in the view, so that a
+and removes nothing. One that agents may run declares that error, `nobody-to-ask`. Put the question in the command and not in the view, so that a
 menu, a shortcut and a view ask in the same words.
 
 `offerUndo` tells that it is done, to the member alone. It takes the command that brings the thing back

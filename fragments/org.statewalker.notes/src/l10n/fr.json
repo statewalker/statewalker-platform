@@ -87,5 +87,6 @@
   "settings.links-below.description": "Affiche sous le texte d’une note ce qui y mène, où elle mène et qui la nomme",
   "fillings.file.below.org.statewalker.notes/show-links-of": "Liens et mentions",
   "remove.title": "Supprimer la note « {text} » ?",
-  "remove.yes": "Supprimer la note"
+  "remove.yes": "Supprimer la note",
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
 }
