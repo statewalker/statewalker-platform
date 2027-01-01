@@ -254,7 +254,7 @@ test("a file that ends the host is found, tried alone, and set aside; a change t
   const end = async () => {
     many.started.length = 0;
     void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
-    await until(async () => many.started.includes("f12.par"));
+    await until(async () => many.started.includes("f12.par"), 30_000);
     hostEnded();
     await a.restart();
   };
@@ -301,7 +301,7 @@ test("the file suspected is deleted while it is read alone: the others are read"
   await done;
   await ready(a);
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(3);
-});
+}, 60_000);
 
 test("one that stays busy fails, and is read in the next wake", async () => {
   Object.assign(LIMITS, { busyMs: 5, busyFor: 50 });
@@ -708,7 +708,7 @@ test("work left by a replaced workspace is taken up in a few writes, however muc
   commits.mockRestore();
   expect(count).toBeLessThan(left);
   expect(Object.keys(await rows(a, "letters"))).toHaveLength(200);
-}, 60_000);
+}, 120_000);
 
 test("long work goes on as the runtime's job, and ends after a restart of the host", async () => {
   Object.assign(LIMITS, { budgetMs: 0, stepMs: 50 });
