@@ -284,6 +284,7 @@ A host that has identified a peer of a mesh passes this on to its Worker in a si
 | `registerFilesBackend(name, open)` | Adds a kind of storage. `open(spec, ctx)` returns a `FilesApi`; `ctx.storage` is the instance's own SQL storage |
 | `filesBackends()` | The names registered |
 | `openFiles(spec, ctx)` | Opens the storage a mount declares |
+| `pagedList(files)` | `list` for a webrun-files-rpc server: pages of up to `LIST_PAGE` entries, the folder read once for them all |
 | `registerFilesWatcher(name, watch)`, `watchFiles` | Notices changes made outside the runtime |
 
 | Name | Storage | Registered by |

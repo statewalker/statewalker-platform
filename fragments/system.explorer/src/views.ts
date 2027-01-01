@@ -181,11 +181,22 @@ export const formatSize = (ctx: Ctx, n: number) =>
       ? ctx.t("size.KB", "{n} KB", { n: Math.round(n / 102.4) / 10 })
       : ctx.t("size.MB", "{n} MB", { n: Math.round(n / 104857.6) / 10 });
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** `time` in the interface language. A format is made once: making one takes far longer than
+ * writing a date with it. */
+function inLocale(locale: string, options: Intl.DateTimeFormatOptions, time: number | Date) {
+  const key = JSON.stringify([locale, options]);
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, options);
+    dateFormats.set(key, format);
+  }
+  return format.format(time);
+}
+
 /** A date and time in the interface language's (`locale`) short form. */
 const formatDate = (locale: string, time?: number) =>
-  time
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(time)
-    : "";
+  time ? inLocale(locale, { dateStyle: "short", timeStyle: "short" }, time) : "";
 
 /** A date as short as it can be: the time today, the day this year, else the short date. */
 export const compactDate = (locale: string, time?: number, now = Date.now()) => {
@@ -197,7 +208,7 @@ export const compactDate = (locale: string, time?: number, now = Date.now()) => 
       : d.getFullYear() === n.getFullYear()
         ? { day: "numeric", month: "short" }
         : { dateStyle: "short" };
-  return new Intl.DateTimeFormat(locale, options).format(d);
+  return inLocale(locale, options, d);
 };
 
 /** apps/files' icons by type (the page draws and colours them: `Icon` of @statewalker/core.ui.view-shadcn). */
@@ -250,7 +261,7 @@ const topOfView = (object: View): string => object.params.root ?? TOP;
 /** `folder`'s entries as an explorer shows them; the top's in the mounts' order. */
 async function shownIn(ctx: Ctx, object: View, folder: string) {
   const { showHidden, foldersFirst } = await settingsOf(ctx);
-  const { entries, error } = await listTree(ctx.workspace, folder);
+  const { entries, error } = await listTree(ctx.workspace, folder, ctx.get(State).stored);
   const shown = entries.filter((e) => showHidden || !e.name.startsWith(".") || e.kind === "mount");
   if (folder !== TOP) shown.sort(order(foldersFirst, sortOf(object)));
   return { entries: shown, error: await inWords(ctx, error) };
@@ -375,7 +386,7 @@ async function crumbsOf(ctx: Ctx, object: View, base: string): Promise<Crumb[]> 
   const top = topOfView(object);
   const { showHidden } = await settingsOf(ctx);
   const folders = async (uri: string) => {
-    const { entries } = await listTree(workspace, uri);
+    const { entries } = await listTree(workspace, uri, ctx.get(State).stored);
     const out = entries
       .filter((e) => isFolder(e.kind) && (showHidden || !e.name.startsWith(".")))
       .map((e) => ({ uri: e.uri, label: e.name }));
@@ -426,7 +437,7 @@ async function listing(ctx: Ctx, panel: string, folder: string) {
   const key = JSON.stringify([state.generation, folder, mounts]);
   const kept = state.listings.get(panel);
   if (kept?.key === key) return kept.listing;
-  const { entries, error } = await listTree(ctx.workspace, folder);
+  const { entries, error } = await listTree(ctx.workspace, folder, ctx.get(State).stored);
   const listing = { entries, error: await inWords(ctx, error) };
   state.listings.set(panel, { key, listing });
   return listing;

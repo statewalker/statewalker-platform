@@ -73,7 +73,6 @@
     "@statewalker/httpeers-qr": "catalog:",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
-    "@statewalker/webrun-files-browser": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
     "dockview-react": "catalog:",
