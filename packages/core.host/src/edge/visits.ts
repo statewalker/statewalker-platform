@@ -3,6 +3,7 @@
 
 import type { AddressTarget, Env, VisitAnswer, VisitRequest } from "../index.js";
 import { ADDRESSES_OBJECT, publicOrigin } from "../index.js";
+import { bytesOf, TooLong } from "./body.js";
 
 /** The longest body of a visitor's request, in bytes. */
 export const MAX_VISIT = 10_000_000;
@@ -17,29 +18,6 @@ const said = (status: number, text: string) =>
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
   });
 
-/** A request's body; undefined for one that is too long. */
-async function bodyOf(request: Request): Promise<Uint8Array | undefined> {
-  if (Number(request.headers.get("content-length")) > MAX_VISIT) return undefined;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body?.getReader();
-  for (let r = await reader?.read(); r && !r.done; r = await reader?.read()) {
-    size += r.value.length;
-    if (size > MAX_VISIT) {
-      void reader?.cancel().catch(() => {});
-      return undefined;
-    }
-    parts.push(r.value);
-  }
-  const body = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    body.set(part, at);
-    at += part.length;
-  }
-  return body;
-}
-
 /** A cookie that a site sets is that site's alone: never its neighbours'. */
 const ownCookie = (cookie: string) => cookie.replace(/;\s*domain\s*=[^;]*/gi, "");
 
@@ -51,7 +29,12 @@ export async function visit(request: Request, env: Env, name: string): Promise<R
   if (request.headers.get("upgrade")) return said(426, "No WebSocket at this address");
   const { method } = request;
   const sends = method !== "GET" && method !== "HEAD";
-  const body = sends ? await bodyOf(request) : undefined;
+  const body = sends
+    ? await bytesOf(request, MAX_VISIT).catch((e) => {
+        if (e instanceof TooLong) return undefined;
+        throw e;
+      })
+    : undefined;
   if (sends && !body) return said(413, "The request is too long");
   const { pathname, search } = new URL(request.url);
   const asked: VisitRequest = {
