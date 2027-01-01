@@ -67,6 +67,12 @@ import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json"
   type: "json",
 };
 import { server as docVersionsServer } from "@statewalker/fragment.doc-versions/server";
+import extractionsRuntime from "@statewalker/fragment.extractions";
+import extractionsTexts from "@statewalker/fragment.extractions/l10n";
+import extractionsPackage from "@statewalker/fragment.extractions/package.json" with {
+  type: "json",
+};
+import { server as extractionsServer } from "@statewalker/fragment.extractions/server";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -267,6 +273,9 @@ const reports = withServer(reportsRuntime, reportsServer, { version: reportsPack
 const summaries = withServer(summariesRuntime, summariesServer, {
   version: summariesPackage.version,
 });
+const extractions = withServer(extractionsRuntime, extractionsServer, {
+  version: extractionsPackage.version,
+});
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -329,6 +338,7 @@ export const catalog = newCatalog(
     sites,
     reports,
     summaries,
+    extractions,
     notes,
     notesExport,
     todos,
@@ -381,6 +391,7 @@ export const catalog = newCatalog(
     sitesTexts,
     reportsTexts,
     summariesTexts,
+    extractionsTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,

@@ -18,6 +18,7 @@ import { ID as COMPARE } from "@statewalker/fragment.compare/api";
 import { ID as DEPLOY, ShowDeployments } from "@statewalker/fragment.deploy/api";
 import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
+import { ID as EXTRACTIONS } from "@statewalker/fragment.extractions/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
 import {
@@ -154,6 +155,7 @@ export const kitchenSinkApp: Application = {
     SITES,
     REPORTS,
     SUMMARIES,
+    EXTRACTIONS,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,

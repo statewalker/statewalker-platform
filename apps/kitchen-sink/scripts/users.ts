@@ -36,6 +36,7 @@ import { ID as CHAT } from "@statewalker/fragment.chat/api";
 import { ID as COLLECTIONS } from "@statewalker/fragment.collections/api";
 import { ID as DEPLOY } from "@statewalker/fragment.deploy/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
+import { ID as EXTRACTIONS } from "@statewalker/fragment.extractions/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as FOLDER_SYNC } from "@statewalker/fragment.folder-sync/api";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
@@ -45,6 +46,7 @@ import { ID as NOTES_EXPORT } from "@statewalker/fragment.notes-export/api";
 import { ID as REPORTS } from "@statewalker/fragment.reports/api";
 import { ID as SCRIPTS } from "@statewalker/fragment.scripts/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
+import { ID as SQL } from "@statewalker/fragment.sql-tables/api";
 import { ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as WIKI } from "@statewalker/fragment.wiki/api";
 import { codeStudioApp } from "../../code-studio/application.ts";
@@ -130,16 +132,34 @@ async function standInModel() {
     let body = "";
     for await (const part of req) body += part;
     asked.push({ key: req.headers.authorization ?? "", owners: ownersIn(body) });
-    const { messages = [], stream } = JSON.parse(body || "{}") as Json;
+    const { messages = [], stream, tools = [] } = JSON.parse(body || "{}") as Json;
     const said = JSON.stringify(messages.findLast((m: Json) => m.role === "user")?.content ?? "");
     const content = `You said: ${said.match(/mk\.[a-z-]+\.said-\d+/g)?.at(-1)}`;
     // long enough that the users' turns overlap
     await new Promise((r) => setTimeout(r, 300));
     const head = { id: "x", created: 1, model: "stand-in" };
+    // asked for the table of suppliers, it takes the line that names one
+    const [line, name] = said.match(/supplier: (mk\.[\w.-]+)/) ?? [];
+    const answer = tools.find((t: Json) => t.function?.name === "tables") && {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          index: 0,
+          id: "call-1",
+          type: "function",
+          function: {
+            name: "tables",
+            arguments: JSON.stringify({ bills: { supplier: { quote: line, value: name } } }),
+          },
+        },
+      ],
+    };
     const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
     if (!stream) {
-      const message = { role: "assistant", content };
-      const choices = [{ index: 0, message, finish_reason: "stop" }];
+      const message = answer || { role: "assistant", content };
+      const finish_reason = answer ? "tool_calls" : "stop";
+      const choices = [{ index: 0, message, finish_reason }];
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ...head, object: "chat.completion", choices, usage }));
       return;
@@ -150,8 +170,8 @@ async function standInModel() {
       const chunk = { ...head, object: "chat.completion.chunk", choices, ...more };
       res.write(`data: ${JSON.stringify(chunk)}\n\n`);
     };
-    send({ role: "assistant", content }, null);
-    send({}, "stop", { usage });
+    send(answer || { role: "assistant", content }, null);
+    send({}, answer ? "tool_calls" : "stop", { usage });
     res.end("data: [DONE]\n\n");
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -321,6 +341,23 @@ async function files(s: Session, done: () => boolean) {
       assert.equal(await s.read(`${at}/work/plan.md`), text);
     }
   }
+}
+
+/** A table filled from files by the user's model, asked in SQL: with the rest done, as one process
+ * that serves everybody is at its limit before. */
+async function fillTable(s: Session) {
+  await s.write(`${NOTES}/bills/one.md`, `# Bill\n\nsupplier: ${s.mark("supplier")}\n`);
+  const definition = `${NOTES}/suppliers.extraction.json`;
+  const fields = [{ name: "supplier", type: "text" }];
+  const asked = { files: ["notes/bills"], tables: { bills: { fields } } };
+  await s.write(definition, JSON.stringify(asked));
+  await s.run("org.statewalker.extractions/run", { definition });
+  const status = () => s.run("org.statewalker.extractions/status", { definition });
+  await until("the table", status, (now) => !now.job && now.states.done === 1);
+  const files = [`${NOTES}/suppliers/suppliers.database.json`];
+  const sql = "select supplier, _file from bills";
+  const { rows } = await s.run("org.statewalker.sql-tables/query", { files, sql });
+  assert.deepEqual(rows, [[s.mark("supplier"), "notes/bills/one.md"]]);
 }
 
 /** What is done in every application that has the fragments it `needs`: the names are everybody's,
@@ -708,6 +745,9 @@ export async function usersScenario(run: HostRun, data: string, places: Place[])
   for (const { what, needs } of WORK)
     console.log(`   ${what}: ${sessions.filter((s) => s.has(...needs)).length}`);
   console.log(`   ${Math.round(performance.now() - started)} ms, all of them at work`);
+  const withTables = sessions.filter((s) => s.has(EXTRACTIONS, SQL));
+  await Promise.all(withTables.map(fillTable));
+  console.log(`   then a table filled from files by the model: ${withTables.length}`);
   noLeaks("the work");
   model.close();
   assert.ok(model.asked.length >= 3 * withChat.length, "the agents asked the model");

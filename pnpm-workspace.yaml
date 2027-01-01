@@ -6,6 +6,8 @@ packages:
   - ".claude/skills/create-fragment/template"
 
 catalog:
+  # Writing Parquet files in plain JavaScript (fragments/org.statewalker.extractions), on every host.
+  hyparquet-writer: ^0.18.13
   # Scripts (fragments/org.statewalker.scripts): counting the steps of a script where the host can't end
   # it, the place in the source of an error thrown in a bundle, and when a cron expression comes.
   acorn: ^8.19.2

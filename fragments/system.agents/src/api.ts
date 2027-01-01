@@ -308,6 +308,8 @@ export interface ModelStepAnswer {
   cut?: true;
   /** What the request read and wrote, for a caller with a limit of its own. */
   used?: ModelUse;
+  /** The name of the model that answered, for who keeps the answer. */
+  model?: string;
 }
 
 /** The most tokens an answer has when a step doesn't say, and the most a step may ask for. */
