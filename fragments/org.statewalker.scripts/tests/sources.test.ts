@@ -324,7 +324,7 @@ inWorkerd("scripts use the three kinds by name; the key is told nowhere", async 
   await app.run(ShowWorkbench);
   const media = async () => (await on.listSources({})).sources.find((s) => s.name === "media");
   const was = await media();
-  await on.removeSource({ name: "media" });
+  await on.removeSource({ name: "media", confirm: false });
   expect(await media()).toBeUndefined();
   await undo(tab, "alice", "Data source removed: media");
   await expect.poll(media).toEqual(was);

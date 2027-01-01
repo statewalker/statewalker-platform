@@ -15,6 +15,7 @@ import {
 import { AuthError, levelOf, roleOf } from "@statewalker/core.sdk/access";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   CancelInvitation,
   ID,
@@ -191,7 +192,20 @@ export default defineFragment({
       { menu: { menu: "view", icon: "users" } },
     ),
     command(ListInvitations, async (ctx) => invitationsOf(ctx)),
-    command(CancelInvitation, async (ctx, { id }) => {
+    command(CancelInvitation, async (ctx, { id, confirm = true }) => {
+      const invite = invitationsOf(ctx).invitations.find((i) => i.id === id);
+      if (
+        confirm &&
+        invite?.state === "waiting" &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("invite.revoke.title", "Cancel the invite for {name}?", {
+            name: invite.name,
+          }),
+          message: await ctx.t("invite.revoke.message", "Its link no longer works."),
+          yes: await ctx.t("invite.revoke.yes", "Cancel Invite"),
+        }))
+      )
+        return invitationsOf(ctx);
       await ctx.get(Members).cancelInvite(id, callerOf(ctx));
       return invitationsOf(ctx);
     }),

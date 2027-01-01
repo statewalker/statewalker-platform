@@ -124,6 +124,10 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import pdfToolsRuntime from "@statewalker/fragment.pdf-tools";
+import pdfToolsTexts from "@statewalker/fragment.pdf-tools/l10n";
+import pdfToolsPackage from "@statewalker/fragment.pdf-tools/package.json" with { type: "json" };
+import { server as pdfToolsServer } from "@statewalker/fragment.pdf-tools/server";
 import peershareRuntime from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
@@ -222,6 +226,7 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const pdfTools = withServer(pdfToolsRuntime, pdfToolsServer, { version: pdfToolsPackage.version });
 const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
 const docVersions = withServer(docVersionsRuntime, docVersionsServer, {
@@ -302,6 +307,7 @@ export const catalog = newCatalog(
     svg,
     office,
     pdf,
+    pdfTools,
     ocr,
     charts,
     webPages,
@@ -358,6 +364,7 @@ export const catalog = newCatalog(
     svgTexts,
     officeTexts,
     pdfTexts,
+    pdfToolsTexts,
     ocrTexts,
     chartsTexts,
     webPagesTexts,

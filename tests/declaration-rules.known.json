@@ -43,5 +43,6 @@
     "org.statewalker.mcp-servers/show: MCP servers"
   ],
   "an icon that a menu names is drawn": [],
-  "what a command removes can come back, or it asks first": []
+  "a command asks before it removes something": [],
+  "a command that agents may run and that asks says when nobody is there to ask": []
 }

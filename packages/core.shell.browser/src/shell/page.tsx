@@ -175,6 +175,7 @@ import {
 } from "./frame.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
+import { useLeaving } from "./leaving.js";
 import { LinkToast, useLink } from "./link.js";
 import { NewDevice } from "./link-device.js";
 import { onMayWrite, tellRefused, useMemberView } from "./member.js";
@@ -1183,16 +1184,10 @@ function Dock({
   }, [api, mode, dir]);
 
   // how this place is left, as another one comes
-  useEffect(() => {
-    if (!api || !appPlaces.on) return;
-    const leaving = () => {
-      if (restored.current) appPlaces.leave(mode, arrangementOf(api, client, recent));
-    };
-    appPlaces.leaving = leaving;
-    return () => {
-      if (appPlaces.leaving === leaving) appPlaces.leaving = undefined;
-    };
-  }, [api, client, mode]);
+  useLeaving(
+    () => (api && restored.current ? arrangementOf(api, client, recent) : undefined),
+    mode,
+  );
 
   // The panel in front, told to the runtime (File Properties shows its file). Before
   // the panels are added, so the first ones count too.
@@ -1639,11 +1634,11 @@ function DockRail({
         const offs = [api.onDidLayoutChange(hear), api.onDidActivePanelChange(hear)];
         const off = pageSides.subscribe(hear);
         // the command that opened a view comes with its data
-        const named = appPlaces.on ? client.onChange(hear) : undefined;
+        const named = client.onChange(() => void (appPlaces.on && hear()));
         hear();
         return () => {
           off();
-          named?.();
+          named();
           for (const one of offs) one.dispose();
         };
       },
@@ -2735,7 +2730,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
       ),
     ),
   ];
-  newViews.start(ways(described), RUNTIME);
+  newViews.start(ways(described), described.fragments ?? [], RUNTIME);
   const startedWith = described.fragments?.join();
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
@@ -2840,7 +2835,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     void (rt("describe") as Promise<Described>)
       .then((described) => {
         appPlaces.update(described);
-        newViews.update(ways(described));
+        newViews.update(ways(described), described.fragments ?? []);
       })
       .catch(() => undefined);
   });

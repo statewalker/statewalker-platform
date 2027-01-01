@@ -408,5 +408,6 @@
   "menus.view.system.workbench/outline": "المخطط",
   "menus.view.system.workbench/properties": "الخصائص",
   "views.appearance": "المظهر",
-  "notice.undo": "تراجع"
+  "notice.undo": "تراجع",
+  "question.undo": "يمكنك التراجع عن ذلك من الإشعار الذي يلي."
 }

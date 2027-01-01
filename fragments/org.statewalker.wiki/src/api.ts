@@ -319,8 +319,14 @@ export const DeleteSnapshot = command("delete-snapshot", {
   title: "Delete a Saved Answer",
   categories: ["Assistant"],
   tags: ["wikis.write"],
-  input: s.object({ id: SnapshotId }),
-  output: s.object({ ok: s.literal(true) }),
+  input: s.object({
+    id: SnapshotId,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  }),
+  output: s.union([
+    s.object({ ok: s.literal(true) }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "no-snapshot": NoSnapshot },
 });
 

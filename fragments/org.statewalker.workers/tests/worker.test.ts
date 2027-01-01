@@ -111,15 +111,15 @@ inWorkerd("the log tells what was asked, written and thrown, with its place", as
     { severity: "error", path: "src/worker.ts", message: "RangeError: no more" },
     { severity: "error", path: "src/worker.ts", line: 34 },
   ]);
-  await on.clearLog({});
+  await on.clearLog({ confirm: false });
   expect((await on.readLog({})).lines).toEqual([]);
   expect(await problems()).toEqual([]);
   // Undo
   await on.restoreLog({});
   expect((await on.readLog({})).lines).toEqual(lines);
   // one cleared before is gone for good
-  await on.clearLog({});
-  await on.clearLog({});
+  await on.clearLog({ confirm: false });
+  await on.clearLog({ confirm: false });
   await on.restoreLog({});
   expect((await on.readLog({})).lines).toEqual([]);
 });

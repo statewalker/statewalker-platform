@@ -6,7 +6,9 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 
 import { join } from "node:path";
 import { Subscriber, serverInstance } from "@statewalker/core.host/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import {
   Delete,
@@ -15,6 +17,7 @@ import {
   FindFiles,
   ListFiles,
   ListTrash,
+  Mount,
   Move,
   NewFolder,
   ReadFile,
@@ -22,6 +25,7 @@ import {
   ShowTrash,
   StatFile,
   TRASH,
+  Unmount,
   WriteFile,
 } from "../src/api.js";
 import { server } from "../src/server.js";
@@ -123,6 +127,83 @@ test("a place taken meanwhile is left alone, and a folder that went is made agai
   const [last] = await gone();
   await run(RestoreFromTrash, { refs: [last?.ref ?? ""] });
   expect(await text("resource://notes/docs/deep/b #1.md")).toBe("two");
+});
+
+test("where another storage is mounted over its place, it does not come back into that one's paths", async () => {
+  const { run, write, text, gone } = await seeded();
+  await write("resource://notes/a.md", "precious");
+  await run(Delete, { uri: A, confirm: false });
+  await run(Mount, { name: "inner", mountPoint: "/notes/docs", backend: "memory" });
+  const [{ ref = "" } = {}] = await gone();
+  await expect(run(RestoreFromTrash, { refs: [ref] })).rejects.toMatchObject({ code: "covered" });
+  expect(await text("resource://notes/a.md")).toBe("precious");
+  await run(Unmount, { name: "inner", confirm: false });
+  await run(RestoreFromTrash, { refs: [ref] });
+  expect(await text(A)).toBe("one");
+});
+
+test("a folder is not put beside another where a rule names something in it", async () => {
+  const { h, run, api, request, write, gone } = await seeded();
+  const S = "resource://notes/docs/deep/s.md";
+  await write(S, "secret");
+  await api("share", "bob", "editor");
+  const bob = await h.login("bob");
+  for (const mode of ["hidden", "read"]) {
+    await api("setRules", [{ path: S, mode, user: "bob" }]);
+    await run(Delete, { uri: "resource://notes/docs", confirm: false });
+    await request(NewFolder, { uri: "resource://notes", name: "docs" }, bob);
+    const [{ ref = "" } = {}] = await gone();
+    await expect(run(RestoreFromTrash, { refs: [ref] }), mode).rejects.toMatchObject({
+      code: "taken",
+    });
+    await run(DeleteForGood, { uri: "resource://notes/docs", confirm: false });
+    await run(RestoreFromTrash, { refs: [ref] });
+  }
+  // the same for a file that a person may only read
+  await run(Delete, { uri: S, confirm: false });
+  await write(S, "new");
+  const [{ ref = "" } = {}] = await gone();
+  await expect(run(RestoreFromTrash, { refs: [ref] })).rejects.toMatchObject({ code: "taken" });
+});
+
+/** What the next move of the storage "test-lost" does instead of its own. */
+let lost: ((move: () => Promise<boolean>) => Promise<boolean>) | undefined;
+registerFilesBackend("test-lost", () => {
+  const kept = new MemFilesApi();
+  const move = kept.move.bind(kept);
+  kept.move = (from, to) => {
+    const instead = lost;
+    lost = undefined;
+    return instead ? instead(() => move(from, to)) : move(from, to);
+  };
+  return kept;
+});
+
+test("a move whose answer gets lost erases nothing", async () => {
+  const mounts = [{ name: "notes", files: { backend: "test-lost" } }];
+  const { run, text, exists, gone } = await seeded({ mounts: mounts as never });
+  // done, and then the connection goes
+  lost = async (move) => {
+    await move();
+    throw new Error("Network connection lost");
+  };
+  const done = (await run(Delete, { uri: "resource://notes/docs", confirm: false })) as Json;
+  expect(done.trashed).toHaveLength(1);
+  await run(RestoreFromTrash, { refs: done.trashed });
+  expect(await text(A)).toBe("one");
+  // it goes on after we were told that it failed
+  let later: (() => Promise<boolean>) | undefined;
+  lost = async (move) => {
+    later = move;
+    throw new Error("The page did not answer in time");
+  };
+  await run(Delete, { uri: A, confirm: false }).catch(() => {});
+  expect(await exists(A)).toBe(true);
+  expect(await gone()).toEqual([]);
+  await later?.();
+  const [{ ref = "" } = {}] = await gone();
+  await run(RestoreFromTrash, { refs: [ref] });
+  expect(await text(A)).toBe("one");
 });
 
 test("nobody reaches the folder of the trash, and the files that are listed or found leave it out", async () => {

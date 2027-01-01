@@ -21,6 +21,7 @@ import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -31,6 +32,7 @@ import {
 import {
   Asked,
   contextMenu,
+  isRefused,
   LinkDialog,
   NotSaved,
   PictureField,
@@ -47,6 +49,7 @@ import {
   THUMBNAIL,
   Thumbnails,
   type Translate,
+  tell,
   useAsked,
   useDark,
   useFile,
@@ -90,6 +93,36 @@ function showParagraph(scroller: HTMLElement, node: number, count: number) {
   requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
 }
 
+/** Typing after a click in a paragraph the engine does not let change does nothing: it is told. */
+function useFixedParagraph(t: Translate) {
+  const clicked = useRef<Element | null>(null);
+  return {
+    clicked(target: EventTarget) {
+      clicked.current = (target as Element).closest("[data-docx-paragraph-host]");
+    },
+    typed({ key, target, ctrlKey, metaKey, altKey }: KeyboardEvent) {
+      if (key.length !== 1 || ctrlKey || metaKey || altKey) return;
+      if ((target as Element).closest("input, textarea, select, [contenteditable='true']")) return;
+      // one that goes on on the next page changes only once it was clicked in, so it is asked now
+      if (clicked.current?.getAttribute("contenteditable") !== "false") return;
+      clicked.current = null;
+      tell("info", t("edit.fixedParagraph"));
+    },
+  };
+}
+
+/** Whether `element` is in sight, its tab in front; undefined until it is known. */
+function useShown(element: HTMLElement | null): boolean | undefined {
+  const [shown, setShown] = useState<boolean>();
+  useEffect(() => {
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((seen) => setShown(seen.at(-1)?.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return shown;
+}
+
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -116,8 +149,9 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     renderWindow: { visiblePageIndexes: inSight },
   });
 
-  const editing = useEditing(editor, file, t);
-  const { opened, editable } = editing;
+  const editing = useEditing(editor, file, t, useShown(scroller));
+  const { opened, editable, onImported } = editing;
+  const fixed = useFixedParagraph(t);
   const picture = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
   const editingTools = useEditingTools(editor, editing, t, {
@@ -134,6 +168,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       if (!live) return;
       try {
         await importDocxFile(new File([opened.bytes], file.name));
+        onImported(opened);
         if (live) setState("shown");
       } catch {
         if (live) setState("failed");
@@ -142,9 +177,8 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     return () => {
       live = false;
     };
-  }, [opened, file.name, importDocxFile]);
-  // the engine reports a file it cannot read by its status, not by a rejection
-  const refused = /^(Failed to load|Only \.)/.test(editor.status);
+  }, [opened, file.name, importDocxFile, onImported]);
+  const refused = isRefused(editor);
 
   useEffect(() => setDocumentTheme(dark ? "dark" : "light"), [dark, setDocumentTheme]);
 
@@ -298,8 +332,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         onFocusCapture={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) keys.came(lastKey.current === "Tab");
         }}
+        onClickCapture={(e) => fixed.clicked(e.target)}
         onKeyDownCapture={(e) => {
           moves.onKeyDownCapture();
+          if (editable) fixed.typed(e);
           if (keys.key(e, e.currentTarget)) {
             e.preventDefault();
             e.stopPropagation();

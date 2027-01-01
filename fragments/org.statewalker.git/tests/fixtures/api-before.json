@@ -272,9 +272,9 @@
           "type": "boolean",
           "description": "Delete it even if it is not merged"
         },
-        "ask": {
+        "confirm": {
           "type": "boolean",
-          "description": "Ask the person first, on their page: what is lost cannot be brought back"
+          "description": "false: does not ask once more, for an agent whose call was approved already; what is lost cannot be brought back"
         }
       },
       "required": ["project", "name"],
@@ -325,6 +325,12 @@
         },
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed"
       },
       "unmerged": {
         "type": "object",

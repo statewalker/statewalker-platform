@@ -159,7 +159,9 @@ const GROUNDED =
   '"result" as the sentence writes it ("count": the number of facts named). Where facts disagree, ' +
   "give both versions, each with its own fact, and choose none. Say each thing once. Write about " +
   'the subject, never about the facts, files or sources themselves (not "one source says"), ' +
-  "unless they disagree. Write plain sentences, with no links and no reference numbers in the " +
+  "unless they disagree. Each sentence names what it speaks of, as any other one may be taken out: " +
+  'whose offer, which meeting, never only "the offer" or "it" for what another sentence names. ' +
+  "Write plain sentences, with no links and no reference numbers in the " +
   "text, and no Markdown but one: a name of code (a file, a command, a function) stands between " +
   "backquotes.";
 
@@ -281,7 +283,8 @@ export async function support(
   caller: string,
   claims: readonly {
     text: string;
-    quotes: readonly { path: string; text: string }[];
+    /** `heads`: what stands above the words in their file. */
+    quotes: readonly { path: string; text: string; heads?: readonly string[] }[];
     note?: string;
   }[],
 ): Promise<Verdict[]> {
@@ -289,7 +292,9 @@ export async function support(
     tool: "verdicts",
     system:
       "You check a document you did not write. For each sentence, decide from the texts beside it " +
-      "alone, not from what you know. Take the sentence apart into its claims first. " +
+      'alone, not from what you know. "heading" is the first line of the text\'s file and the ' +
+      "headings above the text: the file says them too, and they tell whom or what the text is " +
+      "about, and when it is from. Take the sentence apart into its claims first. " +
       '"supported": the texts state every one of them. "contradicted": they state the opposite of ' +
       'one. "silent": they do not say one of them, even if it is likely or true. Give a short ' +
       `reason, in the language of the sentence, that names the claim. ${MATERIAL}`,
@@ -298,7 +303,10 @@ export async function support(
         [
           `Sentence ${i + 1}: ${c.text}`,
           ...(c.note ? [c.note] : []),
-          ...c.quotes.map((q) => `<file path=${JSON.stringify(q.path)}>\n${q.text}\n</file>`),
+          ...c.quotes.map(
+            (q) =>
+              `<file path=${JSON.stringify(q.path)}${q.heads?.length ? ` heading=${JSON.stringify(q.heads.join(" › "))}` : ""}>\n${q.text}\n</file>`,
+          ),
         ].join("\n"),
       )
       .join("\n\n"),
@@ -341,7 +349,8 @@ export async function coherence(
       "You check one section of a document you did not write. Report only real problems: a sentence " +
       "that is not about the topic, or that speaks of its sources though they do not disagree " +
       '("off-topic"), one that says again what an earlier one says, in the same or other words ' +
-      '("repeats", "other" is the earlier one), and two that cannot both be true ("contradicts", ' +
+      '("repeats", "other" is the earlier one), and two that say of the very same thing what cannot ' +
+      'both be true (not of two offers, two people or two days; "contradicts", ' +
       '"other" is the second one) unless the text itself says that its sources disagree. Give a ' +
       "short reason in the language of the section. An empty list is a good answer.",
     user: [
@@ -377,6 +386,35 @@ export async function coherence(
   });
 }
 
+/** Which sentences can't be understood since others were taken out, and what each is missing. */
+export async function leaning(
+  model: ModelApi,
+  caller: string,
+  about: About,
+  sentences: readonly string[],
+  gone: readonly string[],
+): Promise<{ sentence: number; reason: string }[]> {
+  const answer = await ask(model, caller, {
+    tool: "leaning",
+    system:
+      "Some sentences were taken out of a section of a document. Report each sentence that stays " +
+      'and can no longer be understood, because it names only by a word such as "it", "that" or ' +
+      '"the offer" what a sentence taken out named. One whose subject it names itself, or a ' +
+      'sentence that stays before it names, is fine. "reason" says in a few words what is meant, ' +
+      `in the language of the section. An empty list is a good answer. ${MATERIAL}`,
+    user: [
+      topicText(about.site, about.page, about.topic),
+      sentences.map((s, i) => `Sentence ${i + 1}: ${s}`).join("\n"),
+      `Taken out:\n<file>\n${gone.join("\n")}\n</file>`,
+    ].join("\n\n"),
+    input: object({ leaning: list(object({ sentence: int, reason: str })) }),
+  });
+  return rows(answer.leaning).flatMap((row) => {
+    const sentence = Number(row.sentence) - 1;
+    return sentences[sentence] ? [{ sentence, reason: text(row.reason) }] : [];
+  });
+}
+
 /** Which pairs of sentences, from different parts of the site, cannot both be true. */
 export async function conflicts(
   model: ModelApi,
@@ -387,8 +425,9 @@ export async function conflicts(
     tool: "conflicts",
     system:
       "Each pair holds two sentences from different parts of one document. Report the pairs that " +
-      "speak of the same thing and cannot both be true, with a short reason in their language that " +
-      "names the two claims. No conflict: two sentences about different things; one that adds to " +
+      "speak of the very same thing and cannot both be true, with a short reason in their language that " +
+      "names the two claims. No conflict: two sentences about different things, as two " +
+      "offers, two people or two days, or where it is not clear that they are the same; one that adds to " +
       "the other; a general rule beside its details, its exception or one of its cases; the same " +
       "thing told more or less exactly. An empty list is a good answer.",
     user: pairs.map((p, i) => `Pair ${i + 1}\nA: ${p.a}\nB: ${p.b}`).join("\n\n"),

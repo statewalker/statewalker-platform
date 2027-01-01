@@ -58,5 +58,7 @@
   "views.ask-result": "Ответ вики",
   "views.search-result": "Поиск по вики",
   "viewer.deleted": "Сохранённый ответ удалён: {title}",
-  "found.kind": "Сохранённый ответ"
+  "found.kind": "Сохранённый ответ",
+  "viewer.delete.title": "Удалить сохранённый ответ «{title}»?",
+  "viewer.delete.yes": "Удалить ответ"
 }

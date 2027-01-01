@@ -70,7 +70,7 @@ export const RemoveBookmark = command("remove", {
 export const ShowBookmarks = command("show", {
   title: "Bookmarks",
   categories: ["Files"],
-  tags: ["bookmarks.read"],
+  tags: ["bookmarks", "files"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

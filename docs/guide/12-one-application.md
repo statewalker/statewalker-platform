@@ -1,5 +1,5 @@
 ---
-description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into, and the perspectives a person chooses between."
+description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, a question before a removal and Undo after it, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into, and the perspectives a person chooses between."
 ---
 
 # One application
@@ -44,16 +44,37 @@ From `fragments/org.statewalker.summaries/src/commands.ts`:
 The data of a declared error may hold `actions`: the workbench shows them as the buttons of the
 notification, whatever the error is about.
 
-## What is removed comes back
+## A removal asks first, and comes back
 
-**Status: today.** A removal runs at once and its notification offers **Undo**. A question before it is
-only for what can't come back, and then it says so. People stop reading questions that are always
-there.
+**Status: today.** A command that removes something asks first. When the thing can come back, the
+question says so, and the notification after it offers **Undo**. When it can't, the question says that
+instead. Cancel changes nothing and is no error.
 
-`offerUndo` tells it, to the member alone. It takes the command that brings the thing back and its
-arguments.
+`confirmed` puts the question to the caller alone, in a dialog, and in band to an MCP client that can
+answer there. `undo: true` adds the line about Undo. Name the button after what it does.
 
 From `fragments/org.statewalker.collections/src/commands.ts`:
+
+```ts
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("remove.title", "Delete the collection “{title}”?", { title }),
+        message: await ctx.t("remove.message", "Its documents stay where they are."),
+        undo: true,
+        yes: await ctx.t("remove.yes", "Delete Collection"),
+      }))
+    )
+      return { cancelled: true as const };
+```
+
+The input `confirm` is true unless the caller says otherwise. Code that asked already, a test, or a
+script with no page to ask on passes `confirm: false`. Without it, a command with nobody to ask fails
+and removes nothing. One that agents may run declares that error, `nobody-to-ask`. Put the question in the command and not in the view, so that a
+menu, a shortcut and a view ask in the same words.
+
+`offerUndo` tells that it is done, to the member alone. It takes the command that brings the thing back
+and its arguments.
 
 ```ts
     await offerUndo(
@@ -68,22 +89,15 @@ Something small goes along in the arguments, as here. Something larger stays in 
 while: a deleted chat is kept there for a day, then an alarm lets it go
 (`fragments/org.statewalker.chat/src/server.ts`).
 
-What can't come back, such as a key whose value nobody may read again, asks before it goes.
-`confirmed` puts the question to the caller alone, and answers it in band for an agent. Name the
-button after what it does.
+A key whose value nobody may read again has no Undo. Its question says what is lost.
 
 From `fragments/org.statewalker.mcp-servers/src/commands.ts`:
 
 ```ts
-      !(await confirmed(ctx, {
-        title: await ctx.t("remove.title", "Remove the server {name}?", { name: known.name }),
-        message: await ctx.t(
-          "remove.message",
-          "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
-        ),
-        yes: await ctx.t("remove.yes", "Remove Server"),
-      }))
-    )
+              message: await ctx.t(
+                "remove.message",
+                "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
+              ),
 ```
 
 Files need none of this: `Delete` of `system.files` asks first, with **Delete**, **Delete for Good**
@@ -238,7 +252,7 @@ new offender. What broke a rule when the rule was written is listed in
 
 | Rule | Check |
 | --- | --- |
-| what is removed comes back | a command that removes offers Undo or asks, in `tests/declaration-rules.test.ts` |
+| a removal asks first | a command that removes something asks, in `tests/declaration-rules.test.ts` |
 | one place, one icon | an icon of the View menu names one thing, and is one that the page draws |
 | places | a place names commands that there are, and a command that opens a view has one broad tag |
 | one command, one name | a command has one name, its own title and in every menu; `tests/dialog-buttons.test.ts` reads the dialogs |
@@ -252,7 +266,7 @@ Open the application that has every fragment:
 cd apps/kitchen-sink && node scripts/run.ts serve   # then open http://localhost:8080
 ```
 
-Delete a chat and press **Undo** in its notification. Press <kbd>Ctrl</kbd>+<kbd>P</kbd> and type a word
+Delete a chat, say yes to the question, and press **Undo** in its notification. Press <kbd>Ctrl</kbd>+<kbd>P</kbd> and type a word
 of a chat, a todo or a file. Open a file of another project and watch the views turn to it.
 
 ## Reference
@@ -263,6 +277,7 @@ of a chat, a todo or a file. Open a file of another project and watch the views 
 | `ProjectChosen` | the change that tells the views | `@statewalker/system.workbench/api` | today |
 | `missingModel(ctx, user?)`, `modelMoves()`, `noModel(ctx)` | what is missing for the model, when to ask again, a command's error | `@statewalker/system.agents/no-model` | today |
 | `MissingNote` | draws what is missing, with its button | `@statewalker/core.shell.browser` | today |
+| `confirmed(ctx, { title, message, undo, yes })` | the question before a removal | `@statewalker/system.workbench/undo` | today |
 | `offerUndo(ctx, said, command, args)` | the notification with Undo | `@statewalker/system.workbench/undo` | today |
 | `Findable` | what a fragment keeps, for the search and the list of commands | `@statewalker/system.workbench/api` | today |
 | `FindThings` | the command that asks every `Findable` | `@statewalker/system.workbench/api` | today |

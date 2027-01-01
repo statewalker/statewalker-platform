@@ -21,6 +21,7 @@ import {
   Build,
   BuildStatus,
   BuildsChanged,
+  CHECKS,
   CleanBuild,
   FIXES,
   ListProblems,
@@ -33,9 +34,6 @@ import {
 } from "./api.js";
 import { buildsOf } from "./builds.js";
 import { TEXTS } from "./texts.js";
-
-/** The tag of the commands that check one file: `{ uri }` in, `{ diagnostics }` out. */
-const CHECKS = "code.problems";
 
 /** What such a command answers of a file, as far as it shows here. */
 interface Diagnostic {

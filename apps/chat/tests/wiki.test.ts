@@ -178,7 +178,9 @@ test("a search answers only what the caller may read: hidden documents and wikis
   // carol, an editor, may delete her own only
   const carol = await h.login("carol");
   await call(alice, "share", "carol", "editor");
-  await expect(run(carol, DeleteSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  await expect(run(carol, DeleteSnapshot, { id: saved.id, confirm: false })).rejects.toThrow(
+    /no snapshot/i,
+  );
   // her own answer, saved before a rule hid what it cites, no longer shows that part
   await run(alice, WriteFile, {
     uri: "resource://notes/guide/later.md",

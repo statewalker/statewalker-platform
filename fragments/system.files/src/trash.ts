@@ -131,21 +131,36 @@ export async function toTrash(ctx: Ctx, from: Located): Promise<string | undefin
   const content = contentOf({ id, path: from.path });
   if (!(await files.exists(`${ROOT}/.gitignore`)))
     await writeText(files, `${ROOT}/.gitignore`, "*\n");
+  let moving: boolean | undefined;
   try {
     await writeText(files, `${ROOT}/${id}/info.json`, JSON.stringify(info));
     await files.mkdir(`${ROOT}/${id}/file`);
-    if (!(await files.move(from.path, content))) throw new Error("the storage refused the move");
+    moving = true;
+    moving = await files.move(from.path, content);
+    if (!moving) throw new Error("the storage refused the move");
   } catch (e) {
-    // a folder closed to us, which a disk does not move, is removed by it when it is empty alone
-    if (kind === "directory" && (await nothingIn(files, from.path).catch(() => false))) {
-      await files.remove(`${ROOT}/${id}`).catch(() => false);
-      return (await files.remove(from.path)) ? "" : undefined;
+    const there = await files.exists(content).catch(() => true);
+    const left = await files.exists(from.path).catch(() => true);
+    // a move done whose answer got lost (a storage elsewhere, a time limit) is a move done
+    if (left || !there) {
+      // a folder closed to us, which a disk does not move, is removed by it when it is empty alone
+      if (
+        left &&
+        !there &&
+        kind === "directory" &&
+        (await nothingIn(files, from.path).catch(() => false))
+      ) {
+        await files.remove(`${ROOT}/${id}`).catch(() => false);
+        return (await files.remove(from.path)) ? "" : undefined;
+      }
+      console.error(`${from.uri} did not go to the trash:`, e);
+      // A part of it may be there (S3 moves object by object), or may still come when the storage goes
+      // on without us: what says where it was is kept, and the entry is listed once it holds something.
+      if (!moving && !there) await files.remove(`${ROOT}/${id}`).catch(() => false);
+      else await wake(ctx.workspace, at + KEEP);
+      return undefined;
     }
-    console.error(`${from.uri} did not go to the trash:`, e);
-    // a part of it may be there (S3 moves object by object): it is kept, and listed
-    if (!(await files.exists(content).catch(() => true)))
-      await files.remove(`${ROOT}/${id}`).catch(() => false);
-    return undefined;
+    console.error(`${from.uri} went to the trash, and its storage said:`, e);
   }
   await wake(ctx.workspace, at + KEEP);
   ctx.workspace.publish(TrashChanged, {});
@@ -170,6 +185,7 @@ async function idsIn(files: FilesApi): Promise<{ id: string; at: number }[]> {
   return out;
 }
 
+/** The entry `id`; undefined where nothing of what it names is there. */
 async function infoOf(mount: Mount, id: string): Promise<Kept | undefined> {
   const files = rawOf(mount);
   try {
@@ -179,6 +195,7 @@ async function infoOf(mount: Mount, id: string): Promise<Kept | undefined> {
     if (!names.length || names.some((n) => !n || n === "." || n === "..")) return undefined;
     if (inTrash(info.path)) return undefined;
     const path = `/${names.join("/")}`;
+    if (!(await files.exists(contentOf({ id, path })))) return undefined;
     const at = timeOf(id) ?? 0;
     return {
       ...info,
@@ -204,7 +221,7 @@ async function keptIn(workspace: Workspace): Promise<Kept[]> {
         if (!(await files.exists(ROOT))) return [];
         const ids = (await idsIn(files)).filter(({ at }) => at > Date.now() - KEEP);
         const out: (Kept | undefined)[] = [];
-        // so many at once: each is a request to the storage
+        // so many at once: each is two requests to the storage
         for (let i = 0; i < ids.length; i += 20)
           out.push(...(await Promise.all(ids.slice(i, i + 20).map(({ id }) => infoOf(mount, id)))));
         return out.filter((kept) => kept !== undefined);
@@ -243,7 +260,7 @@ async function found(ctx: Ctx, ref: string): Promise<Kept> {
   const time = timeOf(id);
   const kept =
     mount && time !== undefined && time > Date.now() - KEEP ? await infoOf(mount, id) : undefined;
-  if (!kept || accessOf(ctx)(kept.uri) === "hidden" || !(await kept.files.exists(contentOf(kept))))
+  if (!kept || accessOf(ctx)(kept.uri) === "hidden")
     throw new Refusal("not-in-trash", {}, "It is no longer in the trash");
   return kept;
 }
@@ -257,25 +274,52 @@ async function makeFolder(files: FilesApi, path: string): Promise<void> {
   await files.mkdir(path);
 }
 
+/** Whether the access rules say the same of `to` as of where `kept` was, for everybody, in every folder
+ * and file of it: no rule names one of the two alone. */
+async function sameRules(ctx: Ctx, kept: Kept, to: string): Promise<boolean> {
+  const access = ctx.workspace.require(Access);
+  const same = (a: string, b: string) =>
+    !access.covers || (access.covers(a, b) && access.covers(b, a));
+  if (!same(kept.uri, to)) return false;
+  if (kept.kind === "file") return true;
+  const content = contentOf(kept);
+  for await (const e of kept.files.list(content, { recursive: true })) {
+    const inside = e.path.slice(content.length).split("/").filter(Boolean);
+    if (!same(inside.reduce(childUri, kept.uri), inside.reduce(childUri, to))) return false;
+  }
+  return true;
+}
+
 /** Puts an entry back where it was, or beside what took its name since; its address. */
 async function restore(ctx: Ctx, ref: string): Promise<string> {
   const kept = await found(ctx, ref);
   if (!(await holdsTheirs(ctx, kept))) throw notYours(kept);
   const { workspace } = ctx;
+  // another storage may be mounted over its place since: a path there is none of this one's
+  const placed = (uri: string) => {
+    const at = locate(workspace, uri);
+    if (at.resource.mount === kept.mount) return at;
+    throw new Refusal(
+      "covered",
+      { name: nameOf(kept.uri) },
+      "Another storage is at the place of {name} now: unmount it first",
+    );
+  };
+  placed(kept.uri);
   let to = kept.uri;
   if (await kept.files.exists(kept.path)) {
     const folder = parentUri(kept.uri);
     to = childUri(folder, await freeName(workspace, folder, nameOf(kept.uri)));
-    // a rule that names the file does not name this one: nobody is to see more by it
-    const covers = workspace.require(Access).covers?.(kept.uri, to) ?? true;
-    if (!covers || !writes(accessOf(ctx)(to)))
+    // a rule that names it, or something in it, does not name this one: nobody is to read or write
+    // more by it
+    if (!(await sameRules(ctx, kept, to)) || !writes(accessOf(ctx)(to)))
       throw new Refusal(
         "taken",
         { name: nameOf(kept.uri) },
         "Another {name} is there now: rename it first",
       );
   }
-  const target = locate(workspace, to);
+  const target = placed(to);
   await makeFolder(kept.files, kept.path.slice(0, kept.path.lastIndexOf("/")));
   const moved = await kept.files.move(contentOf(kept), target.path).catch((e) => {
     console.error(`${kept.uri} did not come back:`, e);

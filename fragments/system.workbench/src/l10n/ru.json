@@ -408,5 +408,6 @@
   "menus.view.system.workbench/outline": "Структура",
   "menus.view.system.workbench/properties": "Свойства",
   "views.appearance": "Внешний вид",
-  "notice.undo": "Отменить"
+  "notice.undo": "Отменить",
+  "question.undo": "Это можно будет отменить в уведомлении, которое появится."
 }

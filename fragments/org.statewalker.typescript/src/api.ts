@@ -191,7 +191,8 @@ export const Diagnostics = command("diagnostics", {
   title: "Problems",
   description: "Lists the errors and warnings of a TypeScript or JavaScript file.",
   categories: ["Development"],
-  tags: ["code.read"],
+  // the Problems view asks each command with the mark about the files open in editors
+  tags: ["code.read", "code.problems"],
   keywords: ["errors", "types", "javascript", "check"],
   access: "read",
   expose: ["agent", "mcp"],

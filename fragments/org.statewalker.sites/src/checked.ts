@@ -3,6 +3,7 @@
 // sources alone.
 
 export { linkTo } from "./addresses.js";
+export { headsOf } from "./heads.js";
 export { type Computed, escaped, type Fact, quoteOf, type Statement } from "./page.js";
 export { support, type Verdict } from "./prompts.js";
 export { claimOf, codeCheck } from "./verify.js";

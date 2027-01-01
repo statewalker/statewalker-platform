@@ -408,5 +408,6 @@
   "menus.view.system.workbench/outline": "Gliederung",
   "menus.view.system.workbench/properties": "Eigenschaften",
   "views.appearance": "Darstellung",
-  "notice.undo": "Rückgängig"
+  "notice.undo": "Rückgängig",
+  "question.undo": "Sie können das in der folgenden Benachrichtigung rückgängig machen."
 }

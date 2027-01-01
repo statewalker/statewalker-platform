@@ -510,6 +510,10 @@ export const views = [
         request: await scope.t("run.request", "Open the request"),
         cancel: await scope.t("run.cancel", "Cancel the run"),
         terminate: await scope.t("run.terminate", "Terminate the run"),
+        confirmCancel: await scope.t(
+          "run.confirm.cancel",
+          "Cancel this run? It is asked to stop, and does not go on from there.",
+        ),
         confirm: await scope.t(
           "run.confirm",
           "Terminate this run? It ends at once, wherever it is.",
