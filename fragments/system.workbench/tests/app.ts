@@ -64,6 +64,13 @@ export const Look = token("look", {
   input: s.object({}),
   output: s.object({ surfaceId: s.string() }),
 });
+/** Asks the caller, on a page of theirs. */
+export const AskOne = token("ask-one", {
+  title: "Ask",
+  access: "read",
+  input: s.object({}),
+  output: s.object({ choice: s.string() }),
+});
 
 const notifier = defineFragment({
   id: NOTIFIER,
@@ -96,6 +103,15 @@ const notifier = defineFragment({
       },
       { menu: { menu: "file", title: "Look" } },
     ),
+    command(AskOne, async (ctx) => {
+      const { user } = ctx.runtime.principal({ caller: ctx.caller });
+      const { choice } = await ctx.get(Workbench).ask({
+        ...(user ? { answeredBy: user } : {}),
+        title: "Which one?",
+        choices: [{ id: "first", label: "The first" }],
+      });
+      return { choice };
+    }),
     command(NotifyKind, async (ctx, { message }) => {
       ctx.get(Workbench).notify("info", message, { setting: `${NOTIFIER}/kind` });
       return { ok: true as const };

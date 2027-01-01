@@ -6,6 +6,8 @@ import { createContext } from "react";
  * while the pointer rests there. */
 export const Page = createContext<{
   reading: boolean;
+  /** Who shows it may not write the file: its task boxes are not ticked either. */
+  fixed?: boolean;
   follow(href: string, link: HTMLElement, newTab?: boolean): void;
   rest(href: string, link: HTMLElement | undefined): void;
   /** Runs a command of the runtime. */

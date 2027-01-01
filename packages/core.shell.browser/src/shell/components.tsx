@@ -101,9 +101,10 @@ function Text(p: ComponentProps) {
   );
 }
 
-/** A value meant to be copied (a share link), as `CopyValue` draws it. */
+/** A value meant to be copied (a share link), as `CopyValue` draws it; with `opens`, an address that
+ * is a link too. */
 function CopyText({ props }: ComponentProps) {
-  return <CopyValue text={str(props.text)} label={str(props.label)} />;
+  return <CopyValue text={str(props.text)} label={str(props.label)} opens={props.opens === true} />;
 }
 
 /** A2UI's Image, webrun-views-react's own (`max-w-full`), in a row box that keeps a Column from
@@ -273,9 +274,11 @@ export function pageRegistry(
     Text: { render: Text },
     CopyText: {
       render: CopyText,
-      schema: schema("CopyText", { text: def("DynamicString"), label: def("DynamicString") }, [
-        "text",
-      ]),
+      schema: schema(
+        "CopyText",
+        { text: def("DynamicString"), label: def("DynamicString"), opens: { type: "boolean" } },
+        ["text"],
+      ),
     },
     CopyButton: {
       render: CopyButton,

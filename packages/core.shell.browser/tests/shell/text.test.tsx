@@ -2,7 +2,7 @@
 // instead of running past its edge (statewalker-platform#370), and CopyText shows a value meant to
 // be copied with a Copy button.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { pageRegistry } from "../../src/index.js";
 
@@ -20,6 +20,17 @@ it("lets a long unbroken Text break anywhere, so it wraps inside its panel", () 
   draw("Text", { text: link, variant: "caption" });
   const text = screen.getByText(link);
   expect(text.closest(".\\[overflow-wrap\\:anywhere\\]")).not.toBeNull();
+});
+
+it("CopyText is a link too where it says that it opens, and only for an address", () => {
+  draw("CopyText", { text: "https://a.example/", opens: true });
+  expect(screen.getByRole("link").getAttribute("href")).toBe("https://a.example/");
+  cleanup();
+  draw("CopyText", { text: "javascript:alert(1)", opens: true });
+  expect(screen.queryByRole("link")).toBeNull();
+  cleanup();
+  draw("CopyText", { text: "https://a.example/" });
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
 it("draws CopyText as its value, wrapping, and a Copy button that copies it", async () => {

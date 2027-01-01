@@ -269,6 +269,9 @@ export type RunJob = {
   agent?: string;
   /** It has an open request (statewalker-platform#461): it waits on a person's answer. */
   waitsOn?: "request";
+  /** Once completed, where it asked somebody, as `jobRun` reads it: the words its chart has for how it
+   * ended; with its last question and who answered, where the run itself asked it. */
+  outcome?: { asked?: string; said: string; by?: string };
 };
 
 /** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */

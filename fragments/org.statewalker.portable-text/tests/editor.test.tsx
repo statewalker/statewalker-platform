@@ -154,6 +154,11 @@ test("a task is ticked while reading", async () => {
   expect(screen.getByTestId("pt-editable").getAttribute("contenteditable")).toBe("false");
 });
 
+test("who may only read the file ticks no task", async () => {
+  await opened(NOTE, { reading: true });
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+});
+
 test("the reading view stays when another writer's text comes", async () => {
   const { update, tool, use } = await opened(NOTE);
   await use("reading");

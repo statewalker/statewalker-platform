@@ -165,6 +165,10 @@ test("a chart is made of a table by choosing its columns, and put into a page", 
   await tab.write(view, "/caption", "Costs: by room");
   await tab.act(view, "draw");
   await tab.until(() => tab.model(view).chart?.by === "room");
+  // it follows its table, as it was chosen
+  await write("data/costs.csv", COSTS.replace("Kitchen,40", "Kitchen,48"));
+  await tab.until(() => tab.model(view).chart?.rows[0].cost === "48");
+  expect(tab.model(view).chart).toMatchObject({ by: "room", kind: "bar" });
 
   const putting = tab.act(view, "put");
   const dialogs = dialogsView("alice");

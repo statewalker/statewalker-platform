@@ -103,15 +103,17 @@ const textBlock = defineTextBlock({
   },
 });
 
-/** A task item's checkbox: toggles the block's `checked`, while reading too. */
+/** A task item's checkbox: toggles the block's `checked`, in the reading view too; not for
+ * who may only read the file. */
 function TaskBox({ checked, path }: { checked: boolean; path: unknown }) {
   const editor = useEditor();
-  const { reading } = useContext(Page);
+  const { reading, fixed } = useContext(Page);
   return (
     <span contentEditable={false} className="sw-pt-task">
       <input
         type="checkbox"
         checked={checked}
+        disabled={fixed}
         aria-label={checked ? t("task.done", {}, "Done") : t("task.todo", {}, "To do")}
         onChange={() => {
           // the editor takes no change while it is read-only

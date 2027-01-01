@@ -178,9 +178,8 @@ export interface ViewsApi {
     options?: { copies?: boolean },
   ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
-   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
-   * may act on it, their own that do not only read and the runtime's in-process ones
-   * (statewalker-platform#328). */
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`):
+   * their own, a reader's too, and the runtime's in-process ones (statewalker-platform#328). */
   connections(user?: string): number;
   /** The members the hub serves now (its live connections served as a user, those that only
    * read included), each with whether they may see a URI under every token their connections

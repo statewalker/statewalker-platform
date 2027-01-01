@@ -257,7 +257,7 @@ platform (`src/standalone/worker.ts`, bundled by `scripts/build-standalone.mjs`)
 | Cloudflare | on | ended after a billion steps, about a second | Cloudflare's own limit |
 | CellB on Node | off until the operator turns them on | ended at the time limit | `limits.memory_mb` |
 | CellB on Bun | off until the operator turns them on | ended at the time limit | no limit |
-| Node, in process | none: it loads no Worker | | |
+| Node, in process | none: the host loads no Worker | | |
 
 **Off on a Node or Bun server.** There a loaded Worker could read the server's files and its environment, its keys among them. Scripts stay off until the server's operator sets `STATEWALKER_SCRIPTS=on` in its environment. Do so only where everyone who may write a project may also read that server. On these hosts an error has its message, without its place in the source.
 

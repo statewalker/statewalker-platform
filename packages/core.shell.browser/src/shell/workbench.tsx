@@ -642,12 +642,12 @@ export function MenuBar({
 export const pageNotices = new Notices(() => `statewalker.notices:${RUNTIME}`);
 
 /** Over a file open in an editor, for a member who only reads (`text`: what an editor's view holds;
- * a viewer has none). */
+ * a viewer has none, but one that also edits says so, `editable`). */
 export function OnlyReadNote({ client, surfaceId }: { client: ClientStub; surfaceId: string }) {
   const t = useT();
   const level = useLevel(client);
   const model = useModel(client, surfaceId);
-  if (level !== "read" || typeof model.text !== "string") return null;
+  if (level !== "read" || (typeof model.text !== "string" && model.editable !== true)) return null;
   return (
     <p role="note" className="mb-2 rounded-md border px-3 py-1.5 text-muted-foreground text-xs">
       {t("reading.file", "You can read this file. To change it, ask the owner to let you edit.")}
@@ -666,15 +666,21 @@ export function useToasts(
   notes: Json[],
   run: (item: { command: string; args: Json }) => void,
   dismiss: (id: string) => void,
+  withdrawn?: string[],
 ) {
   // a runtime that started again counts its ids from one: a notification is its id and its time
   const seen = useRef(new Set<string>(notes.map(noticeKey)));
   useEffect(() => {
-    pageNotices.update(source, notes, (note, action) => {
-      run(action);
-      dismiss(note.id);
-      toast.dismiss(noticeKey(note));
-    });
+    pageNotices.update(
+      source,
+      notes,
+      (note, action) => {
+        run(action);
+        dismiss(note.id);
+        toast.dismiss(noticeKey(note));
+      },
+      withdrawn,
+    );
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));
@@ -703,7 +709,7 @@ export function useToasts(
           ...(second ? { cancel: second } : {}),
         });
       }
-  }, [source, notes, run, dismiss]);
+  }, [source, notes, run, dismiss, withdrawn]);
 }
 
 /** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
@@ -1035,6 +1041,7 @@ export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
     model.notifications ?? [],
     (item) => runOn(client, surfaceId, "run", item),
     (id) => runOn(client, surfaceId, "dismiss", { id }),
+    model.withdrawn,
   );
   return dialog ? (
     <DialogView

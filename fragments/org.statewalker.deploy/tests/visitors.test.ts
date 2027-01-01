@@ -213,7 +213,7 @@ inWorkerd("the view: asked in a dialog, with the link for who may give it", asyn
   const { app, on } = await start(SOURCES, MANIFEST);
   await on.deploy({});
   await app.call("share", "bob", "viewer");
-  type Row = { address: string; buttons: { label: string }[] };
+  type Row = { address: string; link?: string; buttons: { label: string }[] };
   const seen = async (user: string) => {
     const tab = new Subscriber(user, await app.connect(user));
     const { surfaceId } = (await app.runAs(user, `${ID}/show`)) as { surfaceId: string };
@@ -225,7 +225,7 @@ inWorkerd("the view: asked in a dialog, with the link for who may give it", asyn
   expect(alice.row()?.buttons.map((b) => b.label)).toContain("Visitors…");
   expect(bob.row()?.buttons.map((b) => b.label)).not.toContain("Visitors…");
   const { link = "" } = await on.setVisitors({ deployment: "tools", visitors: "link" });
-  await alice.tab.until(() => alice.row()?.address === `Open to who has the link: ${link}`);
+  await alice.tab.until(() => alice.row()?.link === link);
   await bob.tab.until(() => bob.row()?.address === `Open to who has the link: ${AT}`);
   await on.setVisitors({ deployment: "tools", visitors: "nobody" });
   await bob.tab.until(() => bob.row()?.address === `Closed to visitors: ${AT}`);

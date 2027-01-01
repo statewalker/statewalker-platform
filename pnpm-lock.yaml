@@ -207,6 +207,9 @@ catalogs:
     '@portabletext/markdown':
       specifier: ^2.9.7
       version: 2.9.7
+    '@portabletext/patches':
+      specifier: ^4.0.0
+      version: 4.0.0
     '@portabletext/plugin-markdown-shortcuts':
       specifier: ^9.0.35
       version: 9.0.35
@@ -4826,6 +4829,9 @@ importers:
       '@portabletext/markdown':
         specifier: 'catalog:'
         version: 2.9.7
+      '@portabletext/patches':
+        specifier: 'catalog:'
+        version: 4.0.0
       '@portabletext/plugin-markdown-shortcuts':
         specifier: 'catalog:'
         version: 9.0.35(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)

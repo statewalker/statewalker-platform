@@ -73,6 +73,10 @@ function workbook({ name, bytes }: OfficeFile): Book | undefined {
 function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const book = useMemo(() => workbook(file), [file]);
+  /** What comes after the cells: Tab goes on from there. */
+  const after = useRef<HTMLDivElement>(null);
+  /** The cells have the keys, which came by the keyboard: they say how to leave them. */
+  const [keyed, setKeyed] = useState(false);
   /** Someone tried to write in it. */
   const [tried, setTried] = useState(false);
   if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
@@ -90,18 +94,53 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         t={t}
         uri={file.uri}
         bar={<SheetZoom surfaceId={surfaceId} t={t} />}
-        top={
-          tried ? (
-            <ReadOnlyNote t={t} uri={book.rows && file.uri} close={() => setTried(false)} />
-          ) : null
+        foot={
+          <div ref={after} tabIndex={-1} className="-outline-offset-2">
+            {tried ? (
+              <ReadOnlyNote
+                t={t}
+                uri={book.rows && file.uri}
+                close={() => {
+                  setTried(false);
+                  after.current?.focus();
+                }}
+              />
+            ) : null}
+            {keyed ? (
+              <p role="status" className="border-t px-3 py-1 text-xs text-muted-foreground">
+                {t("sheet.leave")}
+              </p>
+            ) : null}
+            <SheetTabs />
+          </div>
         }
-        foot={<SheetTabs />}
       >
         <SheetDocument surfaceId={surfaceId} t={t} rows={book.rows} />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears what the grid in it lets by */}
         <div
           className="flex min-h-0 min-w-0 flex-1"
           onDoubleClick={() => setTried(true)}
+          onFocus={(e) => setKeyed(e.target.matches(":focus-visible"))}
+          onBlur={() => setKeyed(false)}
+          onKeyDownCapture={(e) => {
+            // the engine keeps Tab for its cells: Escape is the way out of them
+            // (a menu of its own has its own Escape)
+            const menu = e.currentTarget.querySelector(
+              "[role=menu], [role=dialog], [role=listbox]",
+            );
+            if (e.key !== "Escape" || menu || !after.current) return;
+            // one that is drawn elsewhere on the page tells its keys here too
+            if (!e.currentTarget.contains(e.target as Node)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            // a press outside the cells is what tells the engine that the keys are no longer its
+            // own: until then it takes them from the whole page
+            document.body.dispatchEvent(new Event("pointerdown"));
+            (
+              after.current.querySelector<HTMLElement>("[role=tab][aria-selected=true]") ??
+              after.current
+            ).focus();
+          }}
           onKeyDown={(e) => writes(e) && setTried(true)}
         >
           <XlsxViewer
@@ -126,7 +165,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
 /** Said to whoever tries to write in the table; `uri`: the file that can be written as a text. */
 function ReadOnlyNote({ t, uri, close }: { t: Translate; uri?: string; close(): void }) {
   return (
-    <Alert role="status" className="rounded-none border-x-0 border-t-0">
+    <Alert role="status" className="rounded-none border-x-0 border-b-0">
       <AlertDescription className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1">{t("sheet.readOnly")}</span>
         {uri ? (
