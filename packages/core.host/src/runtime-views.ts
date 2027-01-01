@@ -320,7 +320,7 @@ function declarative(
                 throw new Error(GONE);
               const done = run({ ...rest, scope: context });
               // the page says it; who ran it finds it again in their list
-              done.catch((e) => onFailed(e, context.caller));
+              Promise.resolve(done).catch((e) => onFailed(e, context.caller));
               return done;
             },
           ]),
