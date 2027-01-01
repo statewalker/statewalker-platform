@@ -140,3 +140,18 @@ test("a folder copied onto a repository leaves it one", async () => {
   expect(await textOf(files, "/notes/.git/HEAD")).toBe("notes");
   expect(await textOf(files, "/notes/b.md")).toBe("b");
 });
+
+test("another mount of the same folder may have the history follow first", async () => {
+  const { files, folder, kept } = storages();
+  await files.write("/notes/.git/HEAD", bytes("notes"));
+  await files.write("/notes/a.md", bytes("a"));
+  const other = new WithKeptGit(through(folder), through(kept));
+  const move = folder.move.bind(folder);
+  folder.move = async (from, to) => {
+    const moved = await move(from, to);
+    expect(await textOf(other, "/papers/.git/HEAD")).toBe("notes");
+    return moved;
+  };
+  expect(await files.move("/notes", "/papers")).toBe(true);
+  expect(await textOf(files, "/papers/.git/HEAD")).toBe("notes");
+});

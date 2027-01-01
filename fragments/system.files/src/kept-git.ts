@@ -47,7 +47,8 @@ type Appending = FilesApi & { append(path: string, content: Bytes): Promise<void
 export const isPicked = (spec: { backend: string; handle?: string }) =>
   (spec.backend === "page-local" || spec.backend === "local") && !!spec.handle;
 
-const ROOT = "git-";
+/** (no mount is named so) */
+const ROOT = "git:";
 /** The storage of the `.git`s kept for the picked folder `handle`, whatever mounts show it. */
 export const keptGitOf = (spec: { handle?: string }) => ({
   backend: "sqlite",
@@ -207,7 +208,9 @@ export class WithKeptGit implements FilesApi {
     const note = carries ? await this.#note({ from, to, replaces }) : "";
     try {
       const moved = await this.#folder.move(from, to);
-      if (moved) await this.#follow({ from, to, replaces });
+      // (a history gone from here meanwhile followed already: another mount of the folder saw to it)
+      if (moved && (!carries || (await this.#kept.exists(from))))
+        await this.#follow({ from, to, replaces });
       if (note) await this.#forget(note);
       return moved;
     } finally {

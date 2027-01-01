@@ -174,6 +174,17 @@ test("a bundle takes the kept history out, and brings one into a picked folder",
   expect(await textOf("/copy/a.md")).toBe("one");
 }, 60_000);
 
+test("a folder that no page holds spoils no mark of the others", async () => {
+  const app = await start([PICKED, "p"]);
+  await app.ok(app.alice, Init, { project: "p" });
+  const marks = async () => {
+    const uris = ["resource://p", "resource://sandbox"];
+    const { files } = await app.ok<{ files: FileInfoEntry[] }>(app.alice, FilesInfo, { uris });
+    return files.map((f) => f.marks?.map((m) => m.text));
+  };
+  await expect.poll(marks, { timeout: 15_000 }).toMatchObject([["main"]]);
+}, 60_000);
+
 test("an export of the runtime carries the history, and an import brings it back", async () => {
   const { ok: value, alice, folder, h } = await picked();
   await value(alice, Init, { project: NOTES });
