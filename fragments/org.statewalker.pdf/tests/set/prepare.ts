@@ -14,6 +14,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { download } from "./download.ts";
 import type { Look } from "./look.ts";
 import { scanned } from "./scan.ts";
 import { SMALL, SOURCES, type Source } from "./sources.ts";
@@ -53,10 +54,8 @@ async function each<T>(items: readonly T[], lanes: number, work: (item: T) => Pr
 
 /** The PDFs of a source's archive, unpacked in `folder`, checked. */
 async function pdfsOf(source: Source, folder: string) {
-  const res = await fetch(source.url);
-  if (!res.ok) throw new Error(`${source.url}: ${res.status} ${res.statusText}`);
   const archive = join(folder, `${source.name}.tar.gz`);
-  await writeFile(archive, new Uint8Array(await res.arrayBuffer()));
+  await writeFile(archive, await download(source.url));
   const out = join(folder, source.name);
   await mkdir(out);
   await run("tar", ["-xzf", archive, "-C", out], { maxBuffer: 1 << 26 });
