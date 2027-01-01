@@ -45,7 +45,12 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 `system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet`, `.json`, `.jsonl`, `.arrow`, `.feather` or `.xlsx` file, of a database and of a `.sql` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. **Run** or Ctrl+Enter runs the query, **Stop** ends it. It is asked in the page, in a worker, up to 1 GB of files together; when one changes it is read again. **Chart** draws the rows along their first column. **Save As…** writes all rows as a CSV or Parquet file beside the view's file, or the query as a `.sql` file.
+- **Query with SQL** (`open`) is in the menu of a `.csv`, `.tsv`, `.parquet`, `.json`, `.jsonl`, `.arrow`, `.feather` or `.xlsx` file, of a database and of a `.sql` file. The view, one per member and file, shows the tables with their columns beside the editor, and at most 10,000 rows of an answer. It is asked in the page, in a worker, up to 1 GB of files together; when one changes it is read again. **Chart** draws the rows along their first column. **Save As…** writes all rows of the answer that is shown as a CSV or Parquet file beside the view's file, or the whole text as a `.sql` file.
+- **Several queries in one text**, with a `;` after each. Ctrl+Enter runs the query the cursor is in, or the selected text alone. **Run** does the same while the cursor is in the editor; without a cursor there and with nothing selected it is **Run All**.
+  - The query at the cursor has a bar beside it. Its comments are the ones above it: with the cursor in one of them, that query runs. In the empty lines after a query, the one before them does. Comments around a query are not sent.
+  - The queries of **Run All** run one after the other, and each has a tab with its rows. One that fails says so in its tab, with its line in the whole text, and the next ones run all the same, as a query only reads. **Stop** ends the one that runs and those after it.
+  - When the view opens, the query at the cursor runs, the first one at the beginning. When a file changes, what was run last runs again.
+  - This is modelled on the SQL editor of [Duck-UI](https://github.com/caioricciuti/duck-ui) by Caio Ricciuti (MIT License).
 - `query` answers `{ columns, rows, more, took }`, each row a list of values in the order of the columns: 100 rows unless `rows` says otherwise, at most 1,000, and 250,000 characters. It runs on the host for 20 s unless `seconds` says otherwise, at most 120. `tables` tells the tables, their columns and how many rows they have. `stop` ends the caller's own queries.
 - **Values for a query's names** (`params`): `$room` in the SQL is `params.room`, a text, a number, true or false, or null. The engine binds it; it is never joined to the SQL. A date is given as a text and compared with `$day::date`.
 - `databases` finds what can be asked: the databases with their tables, and the data files in none, of every project or `under` a folder, as the caller may read them.
@@ -102,7 +107,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
   Without them the notebooks' `sql` cells use notebook-kit's own DuckDB, from the CDN, and know nothing of the project's tables.
 - **Memory.** The engine takes 17 MB when it starts, and the files' size about twice more. That passes the 128 MB a Durable Object has on Cloudflare: leave the engine out there, and people still query in the page.
 
-**For other fragments**, beside the commands: `./page-engine` opens files in the page's engine (`OpenFiles`), for a client half that calls its `setPage` in `start`; `./sources` says which files a question is of (`sourcesOf`, `mayRead`); `./statements` parts a text into its statements, each with its line and its `$names`. [`org.statewalker.sql-pages`](../org.statewalker.sql-pages) uses all three.
+**For other fragments**, beside the commands: `./page-engine` opens files in the page's engine (`OpenFiles`), for a client half that calls its `setPage` in `start`; `./sources` says which files a question is of (`sourcesOf`, `mayRead`); `./statements` parts a text into its statements, each with its place, its line and its `$names`, and says which one a cursor belongs to. [`org.statewalker.sql-pages`](../org.statewalker.sql-pages) uses all three.
 
 ## Use
 
@@ -137,7 +142,7 @@ await app.run(SaveAnswer, {
 - `src/site/` is what a page of a site has: `sql.js`, which is small, and `engine.js`, the worker that it starts when a cell asks. `scripts/site.ts` makes `src/generated-site/` of them, with DuckDB packed. `src/sites.ts` is the builder's side.
 - `scripts/engine.ts` makes `src/generated/` from the `@duckdb/duckdb-wasm` package when this package is built: DuckDB's WebAssembly, its Parquet, Excel and JSON extensions, checked and kept as files, and its code changed so that nothing is compiled or downloaded at run time, which a Durable Object may not do.
 - The server part keeps at most three databases in memory, each for a minute after its last question, and stores nothing. A question on a file that is just being read waits for it, and one more file waits until one of the three is free. A query gives the thread back ten times a second, so that its limit and `stop` work and the host answers others meanwhile.
-- `client/` is the view: the panel, its editor's completion, and the rows, of which only those in sight are drawn. `client/result.tsx` draws what a call of `query` answered. The file comes through the page's content route, as its member.
+- `client/` is the view: the panel, its editor's completion, what **Run** is to run (`aim.ts`), the tabs of several answers (`answers.tsx`), and the rows, of which only those in sight are drawn. `client/result.tsx` draws what a call of `query` answered. The file comes through the page's content route, as its member.
 
 ## Test
 
@@ -148,9 +153,9 @@ await app.run(SaveAnswer, {
 - `tests/scripts.test.ts` (inside workerd): the data of scripts as tables, made again when a file changes, for a person, an agent, another script, and for who may not read it.
 - `tests/engine.test.ts`: one answer from CSV, Parquet, Arrow and the page's worker; JSON; answers as files; Stop in the page; the tabs of an Excel file; every kind of value as JSON.
 - `tests/server.test.ts`: a file that comes slowly is read whole, by everyone who asks for it meanwhile.
-- `tests/statements.test.ts`: a text parted into statements, and the names each one uses.
+- `tests/statements.test.ts`: a text parted into statements, the one a cursor belongs to, and the names each one uses.
 - `tests/sheets.test.ts`: where a table stands in a tab, and formulas without results.
-- `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, a database's tables, a query's file, saving, the chart, completion; what a call of `query` answered.
+- `tests/view.test.ts`, `tests/client.test.tsx`: the action on a file, the view and its texts, the panel: its tables, a query, its error, corrected cells, several queries in one text, a database's tables, a query's file, saving, the chart, completion; what a call of `query` answered.
 - `tests/contract.test.ts`, `tests/l10n.test.ts`: the commands' contracts; every text in German, French and Russian.
 - `node tests/hosts/run.ts workerd|cellb|bun|browser`: the same files and questions on each host, and after a restart.
 
