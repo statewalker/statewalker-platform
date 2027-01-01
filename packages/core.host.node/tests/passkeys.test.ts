@@ -236,6 +236,27 @@ it("a recovery removes the passkeys", async () => {
   expect((await ways(found)).passkeys).toEqual([]);
 });
 
+it("a recovery link opened on a device of the person leaves that one device", async () => {
+  const made = authenticator();
+  await add(made);
+  await open(made);
+  expect((await ways(laptop)).devices).toHaveLength(2);
+  expect((await enroll(laptop, "ann", { recover: true })).status).toBe(200);
+  expect(await ways(laptop)).toMatchObject({ devices: [{ key: laptop.id }], passkeys: [] });
+  expect((await signIn(fresh)).status).toBe(401);
+});
+
+it("a first device that was removed is not the person under another name", async () => {
+  const made = authenticator();
+  await add(made);
+  await open(made);
+  await ask(fresh, "remove", "/auth/devices/remove", { device: laptop.id }, laptop.id);
+  expect((await enroll(laptop, "bob")).status).toBe(422);
+  // linked again, it is their device as before
+  expect((await open(made, { device: laptop.id })).status).toBe(200);
+  expect((await signIn(laptop)).status).toBe(200);
+});
+
 it("where too many devices open the name, the one not here for longest leaves", async () => {
   const made = authenticator();
   await add(made);

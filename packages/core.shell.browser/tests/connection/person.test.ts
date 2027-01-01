@@ -381,3 +381,45 @@ it("knows a host without passkeys by its answer", async () => {
   await who.enroll({ name: "ann", invite: "i" });
   expect(await who.ways()).toEqual({ devices: [], passkeys: [] });
 });
+
+it("takes a name with a new key when the one kept here was somebody else's", async () => {
+  const store = memory();
+  const replies = [
+    () => Response.json({ name: "ann", token: "t" }),
+    () => Response.json({ error: "a new key is needed" }, { status: 422 }),
+    () => Response.json({ name: "bob", token: "t" }),
+  ];
+  const host = hostOf(() => (replies.shift() as () => Response)());
+  const who = personAt(host.post, store, () => "app.example");
+  await who.enroll({ name: "ann", invite: "i" });
+  const ann = store.kept?.key.id;
+  expect(await who.enroll({ name: "bob", invite: "j" })).toMatchObject({ name: "bob" });
+  expect(store.kept?.name).toBe("bob");
+  expect(store.kept?.key.id).not.toBe(ann);
+  expect(host.asked.map((a) => a.body.person)).toEqual([ann, ann, store.kept?.key.id]);
+});
+
+it("asks the browser to keep its data, and goes on when it says no or cannot", async () => {
+  const persist = vi
+    .fn<() => Promise<boolean>>()
+    .mockResolvedValueOnce(false)
+    .mockRejectedValueOnce(new Error("no"));
+  const join = async () => {
+    const store = memory();
+    const host = hostOf(() => Response.json({ name: "ann", token: "t" }));
+    const who = personAt(host.post, store, () => "app.example");
+    await who.enroll({ name: "ann", invite: "i" });
+    expect(store.kept?.name).toBe("ann");
+    const { key } = store.kept as KeptPerson;
+    expect(await who.finishLink({ name: "ann", key })).toMatchObject({ name: "ann" });
+  };
+  try {
+    vi.stubGlobal("navigator", { userAgent: "", storage: { persist } });
+    await join(); // a no, then a failure
+    expect(persist).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("navigator", { userAgent: "" });
+    await join(); // a browser without it
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

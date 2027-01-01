@@ -279,6 +279,47 @@ it("a recovered name keeps what was shared with it, under the same rules", async
   expect(await opens(found.token)).toBe(403);
 });
 
+it("a key lost in a recovery is nobody's under any other name", async () => {
+  const { at, opens } = await runtimeOf("vic");
+  const lost = await generatePersonKey();
+  await enroll(lost, invite("wes"));
+  await enroll(lost, invite("wes-too")); // a second name of the same browser
+  await at("share", ["wes", "editor"]);
+  const found = await join("wes", { recover: true });
+  expect(await opens(found.token)).toBe(200);
+  expect((await signIn(lost, "wes")).status).toBe(401);
+  // with another name, old or new, it would be wes in every access list
+  expect((await signIn(lost, "wes-too")).status).toBe(401);
+  const given = invite("xia");
+  expect((await enroll(lost, given)).status).toBe(422);
+  // the invite waits for a new key, which is somebody else
+  const fresh = await generatePersonKey();
+  const xia = await enroll(fresh, given);
+  expect(xia.status).toBe(200);
+  expect(await opens(xia.body.token)).toBe(403);
+  // the second name is recovered as another person
+  const too = await join("wes-too", { recover: true });
+  expect(await opens(too.token)).toBe(403);
+  expect((await signIn(lost, "wes-too")).status).toBe(401);
+  expect(await opens(found.token)).toBe(200);
+});
+
+it("a name given to somebody else through a device that opened it is a new person's", async () => {
+  const { at, opens } = await runtimeOf("yan");
+  const first = await generatePersonKey();
+  await enroll(first, invite("zoe"));
+  await at("share", ["zoe", "editor"]);
+  const given = invite("zoe", { reassign: true });
+  // the key that is the person cannot become another one
+  expect((await enroll(first, given)).status).toBe(422);
+  const second = await generatePersonKey();
+  await enroll(second, invite("zoe", { recover: true }));
+  const reassigned = await enroll(second, given);
+  expect(reassigned.status).toBe(200);
+  expect(await opens(reassigned.body.token)).toBe(403);
+  expect((await enroll(second, given)).status).toBe(200); // asked again
+});
+
 it("a person creates runtimes under their own name only", async () => {
   const { body } = await enroll(await generatePersonKey(), invite("fay"));
   const at = (id: string, owner: string) =>

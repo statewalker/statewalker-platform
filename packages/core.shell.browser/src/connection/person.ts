@@ -378,18 +378,28 @@ export function personAt(
     async decline(invite: string): Promise<void> {
       await ask("/auth/decline", { invite });
     },
-    /** Takes the name of `invite` for this browser's key, made now unless it has one. The key is
-     * kept before the host hears of it: an answer lost on the way loses nothing. */
+    /** Takes the name of `invite` for this browser's key, made now unless it has one that the host
+     * takes. The key is kept before the host hears of it: an answer lost on the way loses nothing. */
     async enroll({ name, invite }: { name: string; invite: string }): Promise<SignedIn> {
       const before = await store.get();
-      const key = before?.key ?? (await newKey());
-      await store.put({ name, key });
+      let key = before?.key ?? (await newKey());
       const body = { invite, label: label() };
-      const signed = (await prove("/auth/enroll", key, "enroll", invite, body).catch(async (e) => {
-        // refused: this browser stays who it was
-        if (before && typeof e.status === "number") await store.put(before);
-        throw e;
-      })) as SignedIn;
+      const asked = async () => {
+        await store.put({ name, key });
+        return (await prove("/auth/enroll", key, "enroll", invite, body)) as SignedIn;
+      };
+      const signed = await asked()
+        .catch(async (e) => {
+          // the key kept here was somebody else's (422): the name takes a new one
+          if (!before || e.status !== 422) throw e;
+          key = await newKey();
+          return asked();
+        })
+        .catch(async (e) => {
+          // refused: this browser stays who it was
+          if (before && typeof e.status === "number") await store.put(before);
+          throw e;
+        });
       // the host's word on the name, over the link's
       if (signed.name !== name) await store.put({ name: signed.name, key });
       // whoever they were becoming, they are this name now

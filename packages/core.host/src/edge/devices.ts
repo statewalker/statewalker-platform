@@ -39,6 +39,7 @@ import {
   type ProofSubject,
 } from "@statewalker/core.sdk/access/sign-in";
 import type { Device, Env, LinkState } from "../index.js";
+import { retireLost } from "./person-keys.js";
 
 export const DEVICE_ROUTES = [
   "/auth/devices",
@@ -107,6 +108,7 @@ export async function devices(
       await ask("remove", device);
       if ((await profile.call("removeDevice", [device])) === "last")
         return { error: "This is the only device that opens the name", status: 409 };
+      await retireLost(env, name);
       return list();
     }
     case "/auth/passkeys/add": {
@@ -144,6 +146,7 @@ export async function devices(
       if (!(await profile.call("spend", [once, expires]))) throw new AuthError(401, NOT_HERE);
       if (!(await profile.call("openWithPasskey", [id, device, text("label")])))
         throw new AuthError(401, NOT_HERE); // removed meanwhile
+      await retireLost(env, name);
       return { value: { name } };
     }
     case "/auth/link":

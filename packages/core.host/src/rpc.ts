@@ -119,7 +119,11 @@ export const METHODS = {
   profile: {
     edge: [
       "personOf",
+      "person",
       "enroll",
+      "lostKey",
+      "retire",
+      "retiredBy",
       "spend",
       "devices",
       "removeDevice",
