@@ -20,16 +20,18 @@ import {
   PIECES,
   type StoredSection,
 } from "../src/api.js";
-import { LIMITS } from "../src/chain.js";
+import { hostEnded, LIMITS } from "../src/chain.js";
 import { piecesOf } from "../src/pieces.js";
 import { start, until } from "./app.js";
 import steps, {
   Failures,
   gate,
   heard,
+  JobStep,
   Kept,
   LETTERS,
   Listen,
+  many,
   Read,
   Ready,
   Refresh,
@@ -62,6 +64,9 @@ beforeEach(() => {
     asked: () => {},
     answers: Promise.resolve(),
   });
+  Object.assign(many, { reads: 0, most: 0, takes: 20, started: [] });
+  many.hangs.clear();
+  many.fails.clear();
   Object.assign(reader, { reads: 0, refused: 0, stuck: false, takes: 20 });
 });
 afterEach(async () => {
@@ -195,6 +200,89 @@ test("files read one at a time are written as they come, not all at the end", as
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(names.length);
 });
 
+const par = (n: number) =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${10 + i}.par`, "x"]));
+const failed = async (a: App) =>
+  (
+    await a.ok<{ failures: { path: string; error: string }[] }>(a.alice, Failures, {
+      project: PLACE,
+    })
+  ).failures;
+
+test("files are read several at once, up to a maximum, the next one as soon as one ends", async () => {
+  many.hangs.add("f10.par");
+  LIMITS.fileMs = 1500;
+  const a = await site(par(40));
+  const done = ready(a);
+  // the one that does not end keeps its place only: all the others are read, and written
+  await until(async () => Object.keys(await rows(a, CONTENT)).length === 39);
+  expect(many.started.length).toBe(40);
+  expect(many.reads).toBe(1);
+  expect(many.most).toBe(LIMITS.parallel);
+  await done;
+  expect(await failed(a)).toEqual([
+    expect.objectContaining({ path: "f10.par", error: expect.stringContaining("not read in") }),
+  ]);
+});
+
+test("a file that fails stops none of the others", async () => {
+  for (const name of ["f10.par", "f20.par", "f49.par"]) many.fails.add(name);
+  const a = await site(par(40));
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(37);
+  expect((await failed(a)).map(({ path }) => path)).toEqual(["f10.par", "f20.par", "f49.par"]);
+});
+
+test("a step of the job ends in time, whatever it waits for, and the job goes on", async () => {
+  Object.assign(LIMITS, { budgetMs: 0, stepMs: 100, fileMs: 1500 });
+  many.hangs.add("f10.par");
+  const a = await site(par(6));
+  void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
+  const jobs = async () => (await a.ok<{ jobs: JobInfo[] }>(a.alice, ListJobs, {})).jobs;
+  await until(async () => (await jobs()).some((j) => j.status === "running"));
+  const at = Date.now();
+  expect(await a.ok(a.alice, JobStep, { project: PLACE })).toMatchObject({ done: false });
+  expect(Date.now() - at).toBeLessThan(1000);
+  await until(async () => (await jobs())[0]?.status === "complete", 20_000);
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(5);
+});
+
+test("a file that ends the host is found, tried alone, and set aside; a change tries it again", async () => {
+  many.hangs.add("f12.par");
+  const a = await site(par(8), mkdtempSync(join(tmpdir(), "chain-deadly-")));
+  /** The host ends while the file is read. */
+  const end = async () => {
+    many.started.length = 0;
+    void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
+    await until(async () => many.started.includes("f12.par"));
+    hostEnded();
+    await a.restart();
+  };
+  await end();
+  await end();
+  // the others were read before it, and it was alone
+  expect(many.started.at(-1)).toBe("f12.par");
+  await end();
+  many.started.length = 0;
+  await ready(a);
+  expect(many.started).not.toContain("f12.par");
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(7);
+  expect(await failed(a)).toEqual([
+    expect.objectContaining({
+      path: "f12.par",
+      error: expect.stringContaining("ended the server"),
+    }),
+  ]);
+  // it stays aside in the next wakes
+  await a.restart();
+  await ready(a);
+  expect(many.started).not.toContain("f12.par");
+  many.hangs.clear();
+  await a.write(a.alice, `${SITE}/f12.par`, "another text");
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(8);
+}, 30_000);
+
 test("one that stays busy fails, and is read in the next wake", async () => {
   Object.assign(LIMITS, { busyMs: 5, busyFor: 50 });
   reader.stuck = true;
@@ -228,6 +316,7 @@ test("a change runs its own steps only; a removed file leaves nothing", async ()
   // a change is followed without anyone asking
   await a.write(a.alice, `${SITE}/c.md`, "# C\n");
   await until(async () => "c.md" in (await rows(a, "words")));
+  await ready(a);
 });
 
 test("a wait for some steps is not held up by a slower one", async () => {
@@ -307,7 +396,7 @@ test("the last one changed comes first, however many changed before it", async (
 });
 
 test("a file changed before many slow ones does not wait for them", async () => {
-  Object.assign(LIMITS, { busyMs: 5, firstMs: 50 });
+  Object.assign(LIMITS, { busyMs: 5 });
   reader.takes = 60;
   const a = await site({ "a.md": "# A\n" });
   await ready(a);
@@ -602,7 +691,7 @@ test("work left by a replaced workspace is taken up in a few writes, however muc
 }, 60_000);
 
 test("long work goes on as the runtime's job, and ends after a restart of the host", async () => {
-  Object.assign(LIMITS, { budgetMs: 0, stepMs: 0 });
+  Object.assign(LIMITS, { budgetMs: 0, stepMs: 50 });
   const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}.md`, `# F${i}\n`]));
   const a = await site(files, mkdtempSync(join(tmpdir(), "chain-")));
   gate.delay = 100;
