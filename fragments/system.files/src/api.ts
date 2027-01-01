@@ -1206,6 +1206,7 @@ export const Delete = command("delete", {
       s.boolean(),
       "false: does not ask once more, for an agent whose call was approved already",
     ),
+    notice: optional(s.boolean(), "false: no notice with Undo, for a command that offers its own"),
   }),
   output: Deletion,
   errors: deleting,

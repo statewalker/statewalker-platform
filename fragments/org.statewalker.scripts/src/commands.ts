@@ -443,7 +443,7 @@ export const commands = (): Contribution[] => [
     if (had)
       await offerUndo(
         ctx,
-        await ctx.t("schedule.removed", "Schedule removed: {file}", { file }),
+        await ctx.t("schedule.removed", TEXTS["schedule.removed"], { file }),
         SetSchedule,
         {
           project: project.uri,
@@ -511,14 +511,11 @@ export const commands = (): Contribution[] => [
       if (
         confirm &&
         !(await confirmed(ctx, {
-          title: await ctx.t("variable.forget.title", "Remove the secret {name}?", {
+          title: await ctx.t("variable.forget.title", TEXTS["variable.forget.title"], {
             name: variable,
           }),
-          message: await ctx.t(
-            "variable.forget.message",
-            "Its value leaves the vault and nobody is shown it again: this cannot be undone.",
-          ),
-          yes: await ctx.t("variable.forget.yes", "Remove Secret"),
+          message: await ctx.t("variable.forget.message", TEXTS["variable.forget.message"]),
+          yes: await ctx.t("variable.forget.yes", TEXTS["variable.forget.yes"]),
         }))
       )
         return {};
@@ -528,7 +525,7 @@ export const commands = (): Contribution[] => [
     if (had.value !== undefined)
       await offerUndo(
         ctx,
-        await ctx.t("variable.removed", "Variable removed: {name}", { name: variable }),
+        await ctx.t("variable.removed", TEXTS["variable.removed"], { name: variable }),
         SetVariable,
         { project: project.uri, name: variable, value: had.value, secret: false },
       );
@@ -604,17 +601,11 @@ export const commands = (): Contribution[] => [
       confirm &&
       (keyed || !had) &&
       !(await confirmed(ctx, {
-        title: await ctx.t("source.forget.title", "Remove the data source {name}?", { name }),
+        title: await ctx.t("source.forget.title", TEXTS["source.forget.title"], { name }),
         message: keyed
-          ? await ctx.t(
-              "source.forget.key",
-              "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
-            )
-          : await ctx.t(
-              "source.forget.name",
-              "The project no longer names it. This cannot be undone.",
-            ),
-        yes: await ctx.t("source.forget.yes", "Remove Source"),
+          ? await ctx.t("source.forget.key", TEXTS["source.forget.key"])
+          : await ctx.t("source.forget.name", TEXTS["source.forget.name"]),
+        yes: await ctx.t("source.forget.yes", TEXTS["source.forget.yes"]),
       }))
     )
       return {};
@@ -630,7 +621,7 @@ export const commands = (): Contribution[] => [
     if (had && !keyed)
       await offerUndo(
         ctx,
-        await ctx.t("source.removed", "Data source removed: {name}", { name }),
+        await ctx.t("source.removed", TEXTS["source.removed"], { name }),
         SetSource,
         { project: project.uri, name, ...givenOf(had) },
       );

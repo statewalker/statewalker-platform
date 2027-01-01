@@ -167,7 +167,7 @@ export const commands = () => [
     const made = await reportAt(ctx, report);
     if (!made) return fail(RemoveReport, "not-a-report", { report });
     const { text = "" } = await ctx.runtime.run(ReadFile, { uri: report });
-    await ctx.runtime.run(Delete, { uri: report, confirm: false });
+    await ctx.runtime.run(Delete, { uri: report, confirm: false, notice: false });
     await offerUndo(
       ctx,
       await ctx.t("removed", "Report deleted: {title}", { title: made.title }),

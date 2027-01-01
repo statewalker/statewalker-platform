@@ -332,7 +332,12 @@ const deletion =
   (permanent: boolean) =>
   async (
     ctx: Ctx,
-    { uri, uris, confirm }: { uri?: string; uris?: string[]; confirm?: boolean },
+    {
+      uri,
+      uris,
+      confirm,
+      notice = true,
+    }: { uri?: string; uris?: string[]; confirm?: boolean; notice?: boolean },
   ) => {
     const { workspace } = ctx;
     const targets = outermost(
@@ -398,7 +403,7 @@ const deletion =
       deleted.push(at.uri);
     }
     await selectionOf(ctx)?.removed(deleted);
-    if (trashed.length)
+    if (trashed.length && notice)
       await offerUndo(
         ctx,
         [
