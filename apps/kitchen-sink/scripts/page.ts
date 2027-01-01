@@ -102,7 +102,7 @@ async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
   await run("org.statewalker.build/build", { project: "tools" });
   await run("org.statewalker.sql-pages/open", { file: `${NOTES}/tools/supplies.sql` });
   await page.getByText("Page 1 of 3").waitFor({ timeout: 60_000 });
-  await page.getByLabel("Search", { exact: true }).fill("nails");
+  await page.getByRole("searchbox", { name: "Search", exact: true }).fill("nails");
   await page.getByText("Page 1 of 1").waitFor();
   const form = page.getByRole("form", { name: "Something is missing" });
   await form.getByLabel("What").fill("Brass nails");
