@@ -179,6 +179,18 @@ test("a Worker project has the nature: built with the defaults, no builder named
   expect(RT).toBe("alice/bundle");
 });
 
+test("the module that wrangler.jsonc names as its Worker is the entry, also once it names another", async () => {
+  const app = await project({ name: "api" });
+  const settings = (main: string) =>
+    app.write(app.alice, `${SITE}/wrangler.jsonc`, `{\n  // the Worker\n  "main": "${main}", }\n`);
+  await settings("./src/lib/greet.ts");
+  await app.ok(app.alice, Build, { project: "api" });
+  expect(await text(app, `${SITE}/build/greet.js`)).toContain("hello, ");
+  await settings("src/worker.ts");
+  await app.ok(app.alice, Build, { project: "api" });
+  expect(await answer(await text(app, `${SITE}/build/worker.js`), "you")).toBe("HELLO, YOU!");
+});
+
 test("an entry or a bundle path outside the project is refused: nothing read, nothing written", async () => {
   const app = await project();
   await app.write(app.alice, "resource://w/secret.ts", "export const answer = () => 'leaked';\n");

@@ -12,6 +12,10 @@ import type { MountDeclaration, MountPatch } from "./workspace.js";
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
  * workspace, one mount, or one project (its manifest's `settings`, edited as a file, or its
  * declaration's). */
+/** How the key of a workspace setting starts, after its fragment's id, that holds something of each
+ * member (`<fragment id>/members.<name>`): the runtime's export, which names nobody, leaves it out. */
+export const OF_MEMBERS = "members.";
+
 export type SettingScope = "user" | "workspace" | "mount" | "project";
 
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),

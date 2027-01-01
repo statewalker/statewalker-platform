@@ -317,7 +317,7 @@ export class WorkbenchState implements WorkbenchApi {
     if (asked.length) this.#show(user);
     // the settings it showed close with it
     if (leaving && this.#settings.pages.has(page) && !this.#settings.everywhere) {
-      if (this.closeSettings(page)) this.#workspace.require(Views).close(SETTINGS_VIEW);
+      if (this.closeSettings(page)) this.endSettings();
     }
     return { ...this.#tabs.show(user, page, open, views, leaving), asked: this.#focuses };
   }
@@ -415,6 +415,14 @@ export class WorkbenchState implements WorkbenchApi {
     const kept = pages.size && at?.page !== page ? { at } : {};
     this.#settings = { everywhere: false, pages, ...kept };
     return pages.size === 0;
+  }
+
+  /** Closes the settings' view and those its groups show, which are drawn in the dialog alone. */
+  endSettings(): void {
+    const views = this.#workspace.require(Views);
+    views.close(SETTINGS_VIEW);
+    for (const { view } of this.#workspace.registry.settings().groups)
+      if (view) views.close(view.id);
   }
 
   /** The group the settings were last asked to open at, and by which page. */

@@ -25,6 +25,7 @@ import {
   CHAT_SESSIONS,
   KeepAnswer,
   OpenSession,
+  pageChatView,
   REVIEWS_TYPE,
   ReviewChanges,
   SESSION_TYPE,
@@ -36,11 +37,22 @@ import {
 
 const SESSIONS_VIEW = sessionsView("alice");
 
+/** The page around the views, as the shell tells it: the workbench unless a test says otherwise. */
+const page = vi.hoisted(() => ({ frame: "workbench", greeting: "", inColumn: false, front: "" }));
+vi.mock(import("@statewalker/core.shell.browser"), async (original) => ({
+  ...(await original()),
+  pageFrame: () => page.frame as "workbench",
+  pageGreeting: () => page.greeting || undefined,
+  useInColumn: () => page.inColumn,
+  useListedInFront: () => page.front,
+}));
+
 import { threadOf } from "../src/commands.js";
 import fragment from "../src/index.js";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  Object.assign(page, { frame: "workbench", greeting: "", inColumn: false, front: "" });
 });
 
 /** A client whose surface `id` holds `model`; `run` records the actions. */
@@ -85,8 +97,12 @@ it("registers its components and places the Sessions view aside; a session's tab
   expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
   expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
   const infos = surface.mock.calls.map((c) => c[0]);
-  expect(infos).toHaveLength(1);
-  const [list] = infos;
+  expect(infos).toHaveLength(2);
+  const [list, listed] = infos;
+  // a chat is listed by the Sessions view, one about a page is not
+  expect(listed).toMatchObject({ listed: true });
+  expect(listed.match(sessionView("alice", "s1"))).toBe(true);
+  expect(listed.match(pageChatView("alice", "resource://notes/a.md"))).toBe(false);
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
   expect(list.match(SESSIONS_VIEW)).toBe(true);
   expect(list.match(sessionView("alice", "s1"))).toBe(false);
@@ -312,6 +328,45 @@ it("groups the sessions by day", () => {
     "Chat 8",
     "Chat 400",
   ]);
+});
+
+it("starts the assistant's page with a greeting, what to ask under the box", () => {
+  Object.assign(page, { frame: "assistant", greeting: "Bonjour" });
+  const model = { labels: { ...labels, greeting: "What can I help with?" }, events: [] };
+  const start = clientWith("v", model);
+  const { container, rerender } = render(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "Bonjour" })).toBeTruthy();
+  expect(container.querySelector("[data-chat-start]")).toBeTruthy();
+  // said something: a chat as any other
+  const events = [{ role: "user", text: "list my todos", at: 1 }];
+  rerender(<ChatSession {...clientWith("v", { ...model, events }).props} />);
+  expect(screen.queryByRole("heading", { name: "Bonjour" })).toBeNull();
+  expect(container.querySelector("[data-chat-start]")).toBeNull();
+  // the application says nothing of its own: the chat's words
+  page.greeting = "";
+  rerender(<ChatSession {...start.props} />);
+  expect(screen.getByRole("heading", { name: "What can I help with?" })).toBeTruthy();
+});
+
+it("in the page's column lists the names alone, marks the chat on show, leaves out the unsaid", () => {
+  const updated = Date.now();
+  const sessions = [
+    { id: "s3", title: "New chat", created: 3, updated, fresh: true },
+    { id: "s2", title: "Plans", created: 2, updated },
+    { id: "s1", title: "Ideas", created: 1, updated },
+  ];
+  const draw = (list: object[]) => {
+    const { props } = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions: list });
+    return <ChatSessions {...props} />;
+  };
+  Object.assign(page, { inColumn: true, front: sessionView("alice", "s1") });
+  const { container, rerender } = render(draw(sessions));
+  const names = [...container.querySelectorAll("li > button[aria-label]:first-child")];
+  expect(names.map((b) => b.textContent)).toEqual(["Plans", "Ideas"]);
+  expect(names.map((b) => b.getAttribute("aria-current"))).toEqual([null, "true"]);
+  expect(container.querySelector("time")).toBeNull();
+  rerender(draw(sessions.slice(0, 1)));
+  expect(container.textContent).toBe("");
 });
 
 it("finds in what was said: asks once typing stops, then lists those found with the passage", async () => {

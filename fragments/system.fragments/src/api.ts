@@ -20,7 +20,7 @@ const Id = s.string({
   description: "A fragment's id",
 });
 const Repository = s.string({
-  pattern: /^(https?|resource):\/\/\S+$/,
+  pattern: /^(https?:\/\/\S+|resource:\/\/\S.*)$/,
   maxLength: 2_000,
   description:
     "A git repository's address (https://…), or a folder's URI in any storage of this workspace (resource://…): a git repository, or a folder of git repositories and git bundles (*.bundle)",
@@ -153,7 +153,7 @@ export const SearchFragments = command("search", {
 
 const Build = s.optional(
   s.string({
-    pattern: /^resource:\/\/\S+$/,
+    pattern: /^resource:\/\/\S.*$/,
     maxLength: 2_000,
     description:
       "The folder of a repository of builds: its newest development build, and from then on each new one as it is built",
@@ -343,7 +343,7 @@ export const DismissProposal = command("dismiss", {
   output: s.object({ proposals: s.array(ProposalSchema) }),
 });
 
-const Folder = (description: string) => s.string({ pattern: /^resource:\/\/\S+$/, description });
+const Folder = (description: string) => s.string({ pattern: /^resource:\/\/\S.*$/, description });
 
 /** Copies a stable version from one folder of repositories to another, as it is. */
 export const PublishRelease = command("publish", {

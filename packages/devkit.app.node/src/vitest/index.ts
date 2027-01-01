@@ -21,6 +21,9 @@ export interface FragmentTestOptions {
   /** The test files that run inside workerd too, as globs from the fragment's folder; `true` for
    * all. A test that reads files or starts processes stays on Node. None by default. */
   workerd?: boolean | string[];
+  /** `false`: those files do not run on the built archive too, for a fragment that needs what an
+   * instance loaded from one has not (`ctx.facets`). */
+  archive?: boolean;
   /** More options of the `node` project's tests. */
   node?: NonNullable<ViteUserConfig["test"]>;
   /** How long a test may take, in milliseconds. */
@@ -48,7 +51,7 @@ function inlined(node: NonNullable<ViteUserConfig["test"]>): true | (string | Re
 /** The Vitest configuration of the fragment whose `vitest.config.ts` is at `url`. */
 export async function fragmentConfig(
   url: string,
-  { workerd = false, node = {}, testTimeout = 30_000 }: FragmentTestOptions = {},
+  { workerd = false, archive = true, node = {}, testTimeout = 30_000 }: FragmentTestOptions = {},
 ): Promise<ViteUserConfig> {
   const root = fileURLToPath(new URL(".", url));
   const projects: NonNullable<NonNullable<ViteUserConfig["test"]>["projects"]> = [
@@ -70,7 +73,7 @@ export async function fragmentConfig(
   if (files.length)
     projects.push(
       await workerdProject(root, files, testTimeout, false),
-      await workerdProject(root, files, testTimeout, true),
+      ...(archive ? [await workerdProject(root, files, testTimeout, true)] : []),
     );
   return { root, test: { projects } };
 }

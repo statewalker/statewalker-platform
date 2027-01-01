@@ -49,6 +49,12 @@
       "import": "./dist/l10n/index.js",
       "default": "./dist/l10n/index.js"
     },
+    "./wrangler": {
+      "source": "./src/wrangler.ts",
+      "types": "./dist/wrangler.d.ts",
+      "import": "./dist/wrangler.js",
+      "default": "./dist/wrangler.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

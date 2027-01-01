@@ -118,6 +118,13 @@ export class JobStore {
     this.#ready = true;
   }
 
+  #initInstances() {
+    this.#sql.exec(
+      `CREATE TABLE IF NOT EXISTS _workflow_instance (workflow TEXT NOT NULL, id TEXT NOT NULL,
+        loaded INTEGER NOT NULL, PRIMARY KEY (workflow, id))`,
+    );
+  }
+
   #row(id: string) {
     this.#init();
     this.#sql.exec("INSERT OR IGNORE INTO _job (id) VALUES (?)", id);
@@ -180,6 +187,37 @@ export class JobStore {
     if (r.error !== undefined)
       this.#sql.exec("UPDATE _job SET error = ? WHERE id = ?", String(r.error), id);
     return Number(row.cancelled ?? 0) === 1;
+  }
+
+  /** Records Workflow instances this fragment creates that are no jobs, so that what its app
+   * runtime is made of can be listed (`instances`): an engine lists none. */
+  created(workflow: string, ids: readonly string[], loaded = false): void {
+    this.#initInstances();
+    for (const id of ids)
+      this.#sql.exec(
+        "INSERT OR REPLACE INTO _workflow_instance (workflow, id, loaded) VALUES (?, ?, ?)",
+        workflow,
+        id,
+        loaded ? 1 : 0,
+      );
+  }
+
+  /** Every Workflow instance this fragment started, jobs or not. One whose start failed, or that
+   * its engine dropped since, is listed too. */
+  instances(): { workflow: string; id: string; loaded: boolean }[] {
+    this.#init();
+    this.#initInstances();
+    return this.#sql
+      .exec(
+        `SELECT workflow, id, loaded FROM _job WHERE workflow IS NOT NULL
+         UNION ALL SELECT workflow, id, loaded FROM _workflow_instance ORDER BY workflow, id`,
+      )
+      .toArray()
+      .map((r) => ({
+        workflow: String(r.workflow),
+        id: String(r.id),
+        loaded: Number(r.loaded ?? 0) === 1,
+      }));
   }
 
   /** Records a cancel: the run's next report sees it. */

@@ -45,6 +45,7 @@ const PASSED = [
   "AUTH_SECRET_KEY",
   "AUTH_HOST",
   "AUTH_INVITES",
+  "AUTH_ARRIVALS",
   "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
 ];
@@ -103,6 +104,9 @@ AUTH_HOST=${url.host}
 PORT=8080
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
+# Who may move an application that runs in their browser to this server, running: 1, everybody who
+# has a name here; or names, by commas. Empty: nobody
+AUTH_ARRIVALS=
 # The addresses of what is opened to visitors, such as https://{name}.sites.example.org: every name
 # under it leads here, best on another domain than ADDRESS, and not on
 # SESSION_ZONE. Empty: nothing is opened to visitors

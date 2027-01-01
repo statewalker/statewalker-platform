@@ -21,6 +21,7 @@ import { s } from "@statewalker/core.sdk/schema";
 import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
+import type { FileMove } from "@statewalker/system.files/api";
 import {
   AT_A_TIME,
   type Connection,
@@ -81,6 +82,7 @@ import {
   type ScriptRequest,
 } from "./harness.js";
 import { scriptsHost } from "./host.js";
+import { follow, keyAt, know, leave, places } from "./keys.js";
 import {
   type Made,
   type MadeProblem,
@@ -101,7 +103,6 @@ import {
   FOLLOWED,
   isDataKey,
   type Portable,
-  projectKey,
   SECRETS,
 } from "./scripts.js";
 import { makeTables } from "./tables.js";
@@ -153,15 +154,8 @@ const state = {
   choices: s.json<Record<string, boolean>>({ type: "object" }, { default: {} }),
   /** The owner was told that runs wait for a secret. */
   toldWaiting: s.boolean({ default: false }),
-  /** The main instance's: the keys of the projects whose folders were moved, by where they are now
-   * (`keyOf`). */
-  moved: s.json<Record<string, string>>({ type: "object" }, { default: {} }),
-  /** The main instance's: the addresses asked of `keyOf`, so where projects are, or were. A folder
-   * that is moved takes those in it along, also where it is no project for a while. */
-  known: s.json<string[]>({ type: "array" }, { default: [] }),
-  /** The main instance's: the keys no address leads to any more, as another project was moved where
-   * theirs was. What they hold is not erased. */
-  displaced: s.json<{ uri: string; key: string; at: number }[]>({ type: "array" }, { default: [] }),
+  // the main instance's: where the projects' instances are
+  ...places,
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -1089,17 +1083,6 @@ interface MovedExport {
   moved: Record<string, string>;
 }
 
-interface Move {
-  from: string;
-  to: string;
-}
-
-const keyOf = async (ctx: Ctx, uri: string): Promise<string> =>
-  ctx.state.get("moved")[uri] ?? (await projectKey(uri));
-
-/** A key that no address leads to by itself. */
-const newKey = () => `project-${crypto.randomUUID().replaceAll("-", "")}`;
-
 /** Whether the project of instance `key` has anything: a version, a run, what somebody gave it, what
  * a script wrote. */
 async function holds(ctx: Ctx, key: string): Promise<boolean> {
@@ -1108,9 +1091,6 @@ async function holds(ctx: Ctx, key: string): Promise<boolean> {
   const data = all.get(dataKey(key));
   return (await data.tables()).length > 0 || (await data.blobs("")).length > 0;
 }
-
-/** Whether `uri` is `folder` or in it. */
-const isIn = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
 
 /** The version in use, to run elsewhere. */
 async function bundleOf(ctx: Ctx): Promise<ScriptsBundle | null> {
@@ -1139,7 +1119,7 @@ const methods = {
     const by = (await ctx.ask(ANSWERING, [ctx.appRuntime, project, its])) as Answering | null;
     if (!by) return { status: 404 };
     if ((request.body?.length ?? 0) > MAX_BODY) return { status: 413 };
-    const scripts = instancesOf<typeof server>(ctx).get(await keyOf(ctx, project));
+    const scripts = instancesOf<typeof server>(ctx).get(await keyAt(ctx, project));
     if (!by.makes) return pageAnswer(await scripts.answer(request, by));
     if (request.method !== "GET" && request.method !== "HEAD") return { status: 405 };
     return pageAnswer(await scripts.load(by));
@@ -1193,14 +1173,7 @@ const methods = {
 
   /** The main instance's: erases all that the project at `uri` keeps. */
   eraseAll: async (ctx, uri: string): Promise<void> => {
-    const key = await keyOf(ctx, uri);
-    // the first key of this address may be that of a project that was moved away
-    if (key !== (await projectKey(uri)))
-      ctx.state.put("moved", { ...ctx.state.get("moved"), [uri]: newKey() });
-    ctx.state.put(
-      "known",
-      ctx.state.get("known").filter((known) => known !== uri),
-    );
+    const key = await leave(ctx, uri);
     // its runs would write in what is erased
     await instancesOf<typeof server>(ctx).get(key).stopAll();
     await ctx.instances.delete(dataKey(key));
@@ -1215,8 +1188,8 @@ const methods = {
   /** The main instance's: copies a project's data to one that keeps none. */
   copyOf: async (ctx, from: string, to: string): Promise<void> => {
     const all = instancesOf<typeof server>(ctx);
-    const source = all.get(dataKey(await keyOf(ctx, from)));
-    const target = all.get(dataKey(await keyOf(ctx, to)));
+    const source = all.get(dataKey(await keyAt(ctx, from)));
+    const target = all.get(dataKey(await keyAt(ctx, to)));
     await target.import(await source.tablesOf());
     // one at a time: they may be large
     for (const { key } of await source.blobs("")) {
@@ -1227,44 +1200,12 @@ const methods = {
 
   /** The main instance's: the key of the instance of the project whose folder is `uri` now. */
   keyOf: (ctx, uri: string) => {
-    const known = ctx.state.get("known");
-    if (!known.includes(uri)) ctx.state.put("known", [...known, uri]);
-    return keyOf(ctx, uri);
+    know(ctx, uri);
+    return keyAt(ctx, uri);
   },
   /** The main instance's: folders were moved, and `projects` are in them now, by where they were. */
-  moved: async (ctx, folders: Move[], projects: Move[]): Promise<void> => {
-    for (const folder of folders) {
-      const inIt = ctx.state.get("known").filter((uri) => isIn(uri, folder.from));
-      const listed = projects.filter((p) => isIn(p.from, folder.from)).map((p) => p.from);
-      for (const from of new Set([...inIt, ...listed])) {
-        const to = folder.to + from.slice(folder.from.length);
-        const key = await keyOf(ctx, from);
-        const there = await keyOf(ctx, to);
-        // one with nothing at all takes what is kept there, as one made there does: it was moved
-        // by git, say, and comes back by a command
-        const taken = await holds(ctx, there);
-        const stays = taken && !(await holds(ctx, key));
-        const own = await projectKey(to);
-        const { [to]: _, ...moved } = ctx.state.get("moved");
-        const its = stays ? there : key;
-        ctx.state.put("moved", {
-          ...moved,
-          ...(its !== own && { [to]: its }),
-          // a project made there later has nothing of this one
-          [from]: newKey(),
-        });
-        if (taken && !stays)
-          ctx.state.put("displaced", [
-            ...ctx.state.get("displaced"),
-            { uri: to, key: there, at: Date.now() },
-          ]);
-        ctx.state.put("known", [
-          ...ctx.state.get("known").filter((uri) => uri !== from && uri !== to),
-          to,
-        ]);
-      }
-    }
-  },
+  moved: (ctx, folders: FileMove[], projects: FileMove[]): Promise<void> =>
+    follow(ctx, folders, projects, (key) => holds(ctx, key)),
   /** Whether it has a version, a run, a variable, a data source, a grant or a schedule that is on. */
   used: (ctx): boolean => {
     const { folder, commands } = ctx.state.get("grant");

@@ -14,9 +14,10 @@
 //                                         signs in as the owner of a runtime, without a login. The
 //                                         platform is the page's own, and nothing but this page can
 //                                         ask: the application's Worker has no such route
-//   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
+//   { id, connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
 //                                         (/runtimes/<user>/<name>/ws/<runtime|events|storage>)
-//                                         relayed to the port
+//                                         relayed to the port. When the WebSocket closes (the
+//                                         runtime started again), { closed: <id> } tells the page
 // and it posts { ready: true } once the runtime runs, or { failed: <stack> }. Loaded with
 // `?debug=1`, the Worker's DEBUG_API is "1": the debug routes answer.
 //
@@ -25,10 +26,12 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime, PRIVATE_NETWORK } from "@statewalker/cellb/browser";
+import { departureRoutes, departures, type MovingHost } from "@statewalker/core.host/moving";
 import { connectionPath } from "@statewalker/core.host/page";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { imageReader, moveLog } from "./moving.js";
 import { shareOpfs } from "./opfs.js";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
@@ -123,6 +126,8 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       AUTH_PUBLIC_KEY: hex(keys.publicKey),
       AUTH_SECRET_KEY: hex(keys.secretKey),
       AUTH_DEV: "0",
+      // whom only this page signs in brings an application here: the one its server lends them
+      AUTH_ARRIVALS: "1",
     };
     // One worker of this application per origin holds its pool: a reload waits for the previous
     // worker to let it go, another tab of the application is told so. Only a real worker (no
@@ -173,6 +178,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port: MessagePort,
       kind: "runtime" | "events" | "storage",
       token: string,
+      id: number | undefined,
     ) => {
       const request = new Request(
         `http://browser${connectionPath(kind, name)}?token=${encodeURIComponent(token)}`,
@@ -186,9 +192,33 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       if (!ws) return port.close();
       ws.accept();
       ws.addEventListener("message", (e) => port.postMessage(e.data));
-      ws.addEventListener("close", () => port.close());
+      ws.addEventListener("close", () => {
+        port.close();
+        // the port's other end hears no close in every browser
+        scope.postMessage({ closed: id });
+      });
       port.onmessage = (e) => ws.send(e.data);
     };
+
+    // The page's application moved between this tab and a server, running (core.host moving.ts). What
+    // it left half way when the tab closed is undone, or waits for its last step, before anything
+    // here runs again.
+    const leaves = departures(
+      {
+        fetch: async (request) => (await runtime.fetch(request)) as Response,
+        moves: runtime.moves as unknown as MovingHost["moves"],
+        object: (kind, name) =>
+          (
+            runtime.env[kind.toUpperCase()] as {
+              getByName(n: string): ReturnType<MovingHost["object"]>;
+            }
+          ).getByName(name),
+        read: imageReader(sqlite3),
+      },
+      moveLog(`${pool}-moves`),
+    );
+    await leaves.recover();
+    const leave = departureRoutes(leaves);
 
     /** The page's token for `user`, whose runtimes this tab holds. It holds as long as any tab
      * lives (statewalker-platform#599): only this page asks for it and keeps it, in its memory. */
@@ -198,6 +228,9 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
         ? Response.json({ token: issueToken(hex(keys.secretKey), user, { ttl: TAB_TTL }) })
         : Response.json({ error: { code: "invalid", message: "local: user" } }, { status: 400 });
     };
+
+    const answer = async (request: Request) =>
+      (await leave(request.clone())) ?? ((await runtime.fetch(request)) as Response);
 
     scope.onmessage = async ({ data, ports }) => {
       const { id, path, method, body, headers, connect, kind, token } = data as {
@@ -218,6 +251,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           port,
           kind === "storage" || kind === "events" ? kind : "runtime",
           String(token ?? ""),
+          id,
         );
       }
       let res: Response;
@@ -225,7 +259,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
         res =
           method === "POST" && path === "/auth/local"
             ? await signIn(body)
-            : await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
+            : await answer(new Request(`http://browser${path}`, { method, body, headers }));
       } catch (e) {
         // every request is answered: a failure is a 500, never a page left waiting, in the
         // platform's envelope `{ error: { code, message } }` (statewalker/statewalker-root#1006)

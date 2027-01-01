@@ -23,6 +23,8 @@ test("the card and the MCP server carry the brand's title, the application's id 
     title: "Acme",
     app: { id: "com.acme.app", version: "2.1.0" },
   });
+  // how its page is arranged is told only where the application says it (statewalker-root#1212)
+  expect(await h.api("runtime", RT, "describe")).not.toHaveProperty("frame");
   const res = await h.fetch(
     new Request(`http://local/runtimes/${RT}/mcp`, {
       method: "POST",
@@ -50,6 +52,22 @@ test("the card and the MCP server carry the brand's title, the application's id 
     name: "com.acme.app",
     title: "Acme",
     version: "2.1.0",
+  });
+  h.sleep();
+});
+
+test("a page learns how the application arranges it, and its greeting", async () => {
+  const greeting = { en: "Hello", fr: "Bonjour" };
+  const assistant: Application = {
+    ...app,
+    frame: "assistant",
+    branding: { title: "Acme", accent: "#0f766e", greeting },
+  };
+  const h = localHost(newCatalog([assistant], [defineFragment({ id: "com.acme.empty" })]));
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id });
+  expect(await h.api("runtime", RT, "describe")).toMatchObject({
+    frame: "assistant",
+    branding: { greeting },
   });
   h.sleep();
 });

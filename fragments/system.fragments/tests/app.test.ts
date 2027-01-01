@@ -145,11 +145,11 @@ test("the first repository in the user's order gives a fragment, and what it nee
 test("what cannot be put together says why, and a repository that does not answer is passed over", async () => {
   const { m } = await setUp();
   await m.addRepository({ uri: "http://127.0.0.1:9/gone.git" });
-  await m.addRepository({ uri: "resource://nowhere/x" });
+  await m.addRepository({ uri: "resource://nowhere/my fragments" });
   await m.addRepository({ uri: server.url("a/.git") });
   const { problems } = await m.searchFragments({});
   expect(problems.map((p) => p.repository)).toEqual([
-    "resource://nowhere/x",
+    "resource://nowhere/my fragments",
     "http://127.0.0.1:9/gone.git",
   ]);
   await expect(m.planInstall({ wanted: [{ id: A, range: "^1.2.0" }] })).rejects.toThrow(

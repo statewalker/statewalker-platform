@@ -188,7 +188,9 @@ A handler never calls the server part: it reaches state through an adapter, here
 
 **Status: today.** `menu` takes one item or a list. An item names its menu (`file`, `edit`,
 `view`, `help` in the menu bar; `system.explorer/context` and other menus views define;
-`commands` for the list of every command, Ctrl+P, alone), its `group` there and its `order` in it
+`commands` for the list of every command, Ctrl+P, alone; `STATUSBAR`, `ACTIVITYBAR` and `STARTBAR`
+of `system.workbench` for the page's foot, its bar of icons and the top of an [assistant's
+column](../reference/core.shell.browser.md#the-assistants-page)), its `group` there and its `order` in it
 (0 by default), an `icon` (a name the page draws, or `asset:<file>`), a `key` the page binds, fixed
 `args`, `when` for a context menu, `page` for what only a page can do (`"upload"`,
 `"download"`, `"copy"`, `"view"`: the id of the view in front) and `destructive`. Its title is the command's unless the item gives its

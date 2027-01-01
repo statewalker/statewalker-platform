@@ -5,6 +5,7 @@ import { Access, type Ctx, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Scripts, ScriptsChanged, ShowScripts } from "@statewalker/fragment.scripts/api";
+import { ShowWorker } from "@statewalker/fragment.workers/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DEPLOYMENTS_TYPE,
@@ -19,7 +20,7 @@ import {
   SetVisitors,
   UseRelease,
 } from "./api.js";
-import { addressesOf, list as deployments, linkOf, whose } from "./deployments.js";
+import { addressesOf, list as deployments, hasWorker, linkOf, whose } from "./deployments.js";
 
 /** The earlier releases shown of each. */
 const SHOWN = 5;
@@ -94,16 +95,18 @@ export const deploymentsType = viewType({
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
     const { registry } = ctx.workspace;
-    const [open, scripts, again, exporting, remove, use, stable, visitors] = await Promise.all([
-      ctx.t("view.open", "Open"),
-      ctx.t("view.scripts", "Scripts"),
-      ctx.t("view.again", "Deploy again"),
-      ctx.t("view.export", "Export…"),
-      ctx.t("view.remove", "Remove"),
-      ctx.t("view.use", "Use it"),
-      ctx.t("view.stable", "stable"),
-      ctx.t("view.visitors", "Visitors…"),
-    ]);
+    const [open, worker, scripts, again, exporting, remove, use, stable, visitors] =
+      await Promise.all([
+        ctx.t("view.open", "Open"),
+        ctx.t("view.worker", "Worker"),
+        ctx.t("view.scripts", "Scripts"),
+        ctx.t("view.again", "Deploy again"),
+        ctx.t("view.export", "Export…"),
+        ctx.t("view.remove", "Remove"),
+        ctx.t("view.use", "Use it"),
+        ctx.t("view.stable", "stable"),
+        ctx.t("view.visitors", "Visitors…"),
+      ]);
     const opens = addressesOf(ctx.workspace) !== undefined;
     const line = async ({ id, at, by, commit, since, stable: kept }: Release) =>
       [
@@ -132,6 +135,7 @@ export const deploymentsType = viewType({
           from: await ctx.t("view.from", "From {project}", { project }),
           buttons: [
             ...(registry.command(ShowPreview.id) ? [button(open, "open")] : []),
+            ...((await hasWorker(ctx.workspace, uri)) ? [button(worker, "worker")] : []),
             ...(registry.command(ShowScripts.id) ? [button(scripts, "scripts")] : []),
             ...(writes ? [button(again, "again", project)] : []),
             ...(rights?.level === "admin"
@@ -210,6 +214,8 @@ export const deploymentsType = viewType({
             return ctx.command(OpenDeployment).settle({ deployment });
           case "scripts":
             return ctx.command(ShowScripts).settle({ project: deployment });
+          case "worker":
+            return ctx.command(ShowWorker).settle({ project: deployment });
           case "use":
             return ctx.command(UseRelease).settle({ deployment, release: at });
           case "export":

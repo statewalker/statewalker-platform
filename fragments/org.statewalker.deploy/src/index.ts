@@ -276,7 +276,7 @@ export default defineFragment({
           title: await ctx.t("remove.title", "Remove {name}?", { name: mount.title }),
           message: await ctx.t(
             "remove.message",
-            "It stops, and this is erased for good: releases {releases}, data tables {tables}, blobs {blobs}, variables and secrets {variables}, data sources {sources}, schedules that are on {schedules}, and the log of its runs. The project it was made from stays.",
+            "It stops, and this is erased for good: releases {releases}, data tables {tables}, blobs {blobs}, Durable Objects {objects}, variables and secrets {variables}, data sources {sources}, schedules that are on {schedules}, and the log of its runs. The project it was made from stays.",
             erased,
           ),
           choices: [

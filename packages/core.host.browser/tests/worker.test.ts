@@ -143,6 +143,24 @@ test("a refused connection closes the page's port", async () => {
   port1.close();
 });
 
+test("a connection that ends is told to the page, which connects again", async () => {
+  const { scope, posted } = fakeScope();
+  await serveBrowserHost({ name: "app", base: "http://app/cellb-host.js", scope });
+  const socket = Object.assign(new EventTarget(), { accept() {}, send() {} });
+  runtime.fetch.mockResolvedValueOnce(
+    Object.assign(new Response(null), { webSocket: socket as never }),
+  );
+  const { port1, port2 } = new MessageChannel();
+  await scope.onmessage?.({
+    data: { id: 4, connect: "alice/notes", kind: "runtime", token: "t" },
+    ports: [port2],
+  });
+  expect(posted).toEqual([{ ready: true }]);
+  socket.dispatchEvent(new Event("close"));
+  expect(posted.at(-1)).toEqual({ closed: 4 });
+  port1.close();
+});
+
 test("a failure is posted, not thrown", async () => {
   const { scope, posted } = fakeScope();
   await serveBrowserHost({ name: "Bad Name", base: "http://app/cellb-host.js", scope });

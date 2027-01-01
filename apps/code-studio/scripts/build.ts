@@ -4,7 +4,7 @@
 // `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
 // Cloudflare deployment in cloudflare/.
 
-import { existsSync } from "node:fs";
+import { cpSync, existsSync } from "node:fs";
 import { appBuilder, RELEASE_SPECIFIERS } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
 import { catalog } from "../catalog.ts";
@@ -30,6 +30,14 @@ const APIS = Object.keys(pkg.dependencies)
   .map((name) => `${name}/api`);
 /** The platform's modules that installed fragments are given. */
 export const SHARED = [...RELEASE_SPECIFIERS, ...APIS];
+
+// the platform that a fragment's tests run on, from the build of the fragment that runs them
+const PLATFORM = new URL(
+  "../../../fragments/org.statewalker.build-tests/src/generated/platform",
+  import.meta.url,
+).pathname;
+if (existsSync(PLATFORM))
+  cpSync(PLATFORM, `${root}shipped/org.statewalker.build-tests`, { recursive: true });
 
 export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = appBuilder({
   root,
