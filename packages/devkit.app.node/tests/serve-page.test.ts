@@ -24,6 +24,8 @@ async function app(
   mkdirSync(join(root, "web/build"), { recursive: true });
   writeFileSync(join(root, "web/index.html"), "<!doctype html><head><title>t</title></head>");
   writeFileSync(join(root, "web/build/app.js"), "export {}");
+  mkdirSync(join(root, "web/build/chunks"));
+  writeFileSync(join(root, "web/build/chunks/react-a1b2.js"), "export {}");
   writeFileSync(join(root, "secret.txt"), "not served");
   const seen: string[] = [];
   const server = await servePage({
@@ -49,6 +51,21 @@ test("serves web/: the page at /, its build with its type", async () => {
   const js = await fetch(`${base}/build/app.js`);
   expect(js.headers.get("content-type")).toBe("text/javascript");
   expect((await fetch(`${base}/build/none.js`)).status).toBe(404);
+});
+
+test("a browser keeps the build: a chunk for good, any other file as long as it is the same", async () => {
+  const { base } = await app();
+  const first = await fetch(`${base}/build/app.js`);
+  expect(first.headers.get("cache-control")).toBe("no-cache");
+  const etag = first.headers.get("etag") ?? "";
+  const ask = (path: string, version: string) =>
+    fetch(`${base}${path}`, { headers: { "if-none-match": version } });
+  const again = await ask("/build/app.js", etag);
+  expect([again.status, await again.text()]).toEqual([304, ""]);
+  expect((await ask("/build/app.js", 'W/"other"')).status).toBe(200);
+  expect((await ask("/", etag)).status).toBe(200);
+  const chunk = await fetch(`${base}/build/chunks/react-a1b2.js`);
+  expect(chunk.headers.get("cache-control")).toContain("immutable");
 });
 
 test("a public address is the host's alone: none of the page's files, paths or headers", async () => {
