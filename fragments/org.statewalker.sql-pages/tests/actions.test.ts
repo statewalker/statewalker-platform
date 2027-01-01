@@ -5,6 +5,7 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { Build } from "@statewalker/fragment.build/api";
 import { ListRuns, RunScript, SetGrant } from "@statewalker/fragment.scripts/api";
+import { SaveAnswer } from "@statewalker/fragment.sql-tables/api";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { Block, BlockOf } from "../src/api.js";
 import { OpenPage, ReadPage } from "../src/api.js";
@@ -41,6 +42,19 @@ const SOURCES = {
   await files.write("out/notes.csv", "text\\n" + text + "\\n");
 };
 `,
+  // the same through a command of the platform
+  "told.action.ts": `export default ({ text }, { call }) =>
+  call("org.statewalker.sql-tables/save", {
+    files: ["resource://notes/lab/out/first.csv"],
+    sql: "select '" + text + "' as text",
+    to: "resource://notes/lab/out/notes.csv",
+    replace: true,
+  });
+`,
+  // what reads that file alone
+  "copied.csv.ts": `export default (_, { files }) => files.read("out/notes.csv");\n`,
+  "copied.sql": "select text from copied",
+  "out/first.csv": "n\n1\n",
   "guests.sql": `select 'form' as component, 'save.action.ts' as action, 'A guest' as title;
 select 'name' as name, 'Name' as label, true as required
 union all by name select 'beds' as name, 'Beds' as label, 'number' as kind, 1 as value;
@@ -124,7 +138,7 @@ inWorkerd("a file that an action writes, where it is granted, is news to the pag
   const notes = uri("lab/out/notes.sql");
   const input = { project: "lab", file: "note.action.ts", input: { text: "second" } };
   expect(await app.run(RunScript, input)).toMatchObject({ state: "failed" });
-  await app.run(SetGrant, { project: "lab", folder: "out", commands: [] });
+  await app.run(SetGrant, { project: "lab", folder: "out", commands: [SaveAnswer.id] });
   const { surfaceId } = await app.run(OpenPage, { file: notes });
   const tab = new Subscriber("alice", await app.connect("alice"));
   await tab.until(() => tab.model(surfaceId)?.uri);
@@ -133,6 +147,21 @@ inWorkerd("a file that an action writes, where it is granted, is news to the pag
   await tab.until(() => tab.model(surfaceId).rev !== rev);
   await vi.waitFor(
     async () => expect(tablesOf(await shown(app, notes))[0]).toEqual([["second"]]),
+    WAIT,
+  );
+  // the same through a command, for a page of data made from that file
+  const copied = uri("lab/copied.sql");
+  expect(tablesOf(await shown(app, copied))[0]).toEqual([["second"]]);
+  const other = (await app.run(OpenPage, { file: copied })).surfaceId;
+  await tab.until(() => tab.model(other)?.uri);
+  // what came of the writing before is over
+  await new Promise((r) => setTimeout(r, 1000));
+  const then = tab.model(other).rev;
+  const told = { project: "lab", file: "told.action.ts", input: { text: "third" } };
+  expect(await app.run(RunScript, told)).toMatchObject({ state: "ok" });
+  await tab.until(() => tab.model(other).rev !== then);
+  await vi.waitFor(
+    async () => expect(tablesOf(await shown(app, copied))[0]).toEqual([["third"]]),
     WAIT,
   );
 });
