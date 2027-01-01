@@ -5,9 +5,10 @@
 import type { Editor } from "@docx-editor.dev/core/contracts/editor";
 import { DocxEditor } from "@docx-editor.dev/react";
 import type { EditorTool } from "@statewalker/core.sdk/client";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { strFromU8, unzipSync } from "fflate";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { PageSetupDialog } from "../client/docx-panels.js";
 import { useDocxTools } from "../client/docx-tools.js";
 import type { Editing } from "../client/saving.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -29,8 +30,15 @@ afterEach(cleanup);
 const t = (key: LabelKey) => LABELS[key];
 
 /** DOCX Editor with a document made of `markdown`. */
-async function open(markdown: string, editing: Partial<Editing> = {}) {
-  const { bytes } = await makeWord("a.docx", markdown, async () => undefined);
+async function open(
+  markdown: string,
+  editing: Partial<Editing> = {},
+  change = (xml: string) => xml,
+) {
+  const made = unzipSync((await makeWord("a.docx", markdown, async () => undefined)).bytes);
+  const main = "word/document.xml";
+  made[main] = strToU8(change(strFromU8(made[main] as Uint8Array)));
+  const bytes = zipSync(made);
   const now: { editor?: Editor; tools: readonly EditorTool[] } = { tools: [] };
   const save = vi.fn(async () => {});
   const given = { editable: true, unsaved: true, saving: false, save, ...editing } as Editing;
@@ -190,6 +198,48 @@ test("beside the paragraph stand the tools that an icon or a value explains", as
     ),
   );
 });
+
+/** A landscape A4 section with narrow margins, before the upright one. */
+const lying = (xml: string) =>
+  xml.replace(
+    "</w:p>",
+    `</w:p><w:p><w:pPr><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="700" w:right="700" w:bottom="700" w:left="700" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:pPr></w:p>`,
+  );
+/** Of each section its width, height and the margins on top and at the left. */
+const pages = (xml: string) =>
+  [...xml.matchAll(/<w:sectPr.*?<\/w:sectPr>/gs)].map(([section]) =>
+    ["pgSz w", "pgSz h", "pgMar top", "pgMar left"].map((what) => {
+      const [element, name] = what.split(" ");
+      return Number(section.match(new RegExp(`<w:${element}[^>]* w:${name}="(\\d+)"`))?.[1]);
+    }),
+  );
+
+test.each<[string, Record<string, string>, number[][]]>([
+  // biome-ignore format: a table
+  ["nothing", {}, [[16838, 11906, 700, 700], [11906, 16838, 1440, 1440]]],
+  // biome-ignore format: a table
+  ["one margin", { Top: "1" }, [[16838, 11906, 567, 700], [11906, 16838, 567, 1440]]],
+  // biome-ignore format: a table
+  ["upright", { Orientation: "portrait" }, [[11906, 16838, 700, 700], [11906, 16838, 1440, 1440]]],
+  // biome-ignore format: a table
+  ["another paper", { Paper: "A5" }, [[11906, 8391, 700, 700], [11906, 16838, 1440, 1440]]],
+])(
+  "the page setup changes what was changed, in sections that differ: %s",
+  async (_, typed, now) => {
+    const d = await open(OFFER, {}, lying);
+    vi.spyOn(d.editor, "getPageGeometry").mockReturnValue([
+      { box: { width: 842, height: 595 } },
+      { box: { width: 595, height: 842 } },
+    ] as never);
+    const closed = vi.fn();
+    render(<PageSetupDialog t={t} editor={d.editor} onClose={closed} />);
+    for (const [label, value] of Object.entries(typed))
+      fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+    await act(async () => fireEvent.click(screen.getByText(t("edit.apply"))));
+    expect(closed).toHaveBeenCalledOnce();
+    expect(pages(await d.part())).toEqual(now);
+  },
+);
 
 test("whoever may only read has no tools", async () => {
   const d = await open(OFFER, { editable: false });

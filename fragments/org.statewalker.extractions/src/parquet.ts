@@ -5,8 +5,10 @@ import { parquetWriteBuffer } from "hyparquet-writer/src/write.js";
 import { type Field, ID, type Kept, type Row, type Table, type Value } from "./api.js";
 import { DIGITS, PRECISION } from "./definition.js";
 
-/** The name of the mark in a file, which tells it from one a person put there. */
+/** The name of the mark in a file, which tells it from one a person put there. It names the table too:
+ * a copy, or one with another name, is a person's. */
 const MARK = "made-by";
+const markOf = (table: string) => `${ID} ${table};`;
 
 type Type = "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "json";
 interface Column {
@@ -51,8 +53,8 @@ function written(value: unknown, type: Type, digits = DIGITS): unknown {
   return value;
 }
 
-/** A table as the bytes of a Parquet file. */
-export function parquetOf(columns: readonly Column[]): Uint8Array {
+/** `table` as the bytes of a Parquet file. */
+export function parquetOf(table: string, columns: readonly Column[]): Uint8Array {
   const schema = [
     { name: "root", num_children: columns.length },
     ...columns.map(({ name, type, digits = DIGITS, full }) => ({
@@ -69,13 +71,13 @@ export function parquetOf(columns: readonly Column[]): Uint8Array {
         name,
         data: data.map((v) => written(v, type, digits)),
       })),
-      kvMetadata: [{ key: MARK, value: ID }],
+      kvMetadata: [{ key: MARK, value: markOf(table) }],
     }),
   );
 }
 
-/** Whether a Parquet file was made here. */
-export function isOurs(bytes: Uint8Array): boolean {
+/** Whether a Parquet file was made here, as this table. */
+export function isOurs(bytes: Uint8Array, table: string): boolean {
   if (bytes.length < 12) return false;
   const size = new DataView(bytes.buffer, bytes.byteOffset + bytes.length - 8, 4).getUint32(
     0,
@@ -83,7 +85,7 @@ export function isOurs(bytes: Uint8Array): boolean {
   );
   const footer = bytes.subarray(Math.max(0, bytes.length - 8 - size), bytes.length - 8);
   const text = new TextDecoder("latin1").decode(footer);
-  return text.includes(MARK) && text.includes(ID);
+  return text.includes(MARK) && text.includes(markOf(table));
 }
 
 // ---- the tables of a definition ----------------------------------------------------------------------
@@ -113,7 +115,7 @@ export function tableOf(name: string, table: Table, files: readonly ReadFile[]):
   const rows = files.flatMap((file) =>
     rowsOf(table, file.kept.get(name) ?? []).map((row, n) => ({ row, n, path: file.path })),
   );
-  return parquetOf([
+  return parquetOf(name, [
     ...table.fields.map(
       (field): Column => ({
         name: field.name,
@@ -141,7 +143,7 @@ export function evidenceOf(files: readonly ReadFile[]): Uint8Array {
     full,
     data: all.map(of),
   });
-  return parquetOf([
+  return parquetOf("_evidence", [
     text("table", (e) => e.table),
     text("_file", (e) => e.path),
     { name: "_row", type: "integer", full: true, data: all.map((e) => e.row) },
@@ -164,7 +166,7 @@ export function filesOf(files: readonly ReadFile[]): Uint8Array {
       tokens: kept.length ? Math.round(kept.reduce((n, k) => n + k.tokens, 0)) : undefined,
     };
   });
-  return parquetOf([
+  return parquetOf("_files", [
     { name: "_file", type: "text", full: true, data: all.map((f) => f.path) },
     { name: "state", type: "text", full: true, data: all.map((f) => f.state) },
     { name: "problem", type: "text", data: all.map((f) => f.problem) },

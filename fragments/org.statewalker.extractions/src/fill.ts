@@ -10,7 +10,7 @@ import {
   type Workspace,
   within,
 } from "@statewalker/core.sdk";
-import { chosen } from "@statewalker/core.sdk/access";
+import { chosen, mayHold } from "@statewalker/core.sdk/access";
 import {
   CONTENT,
   type ContentRow,
@@ -47,8 +47,9 @@ import type { Worked } from "./workflow.js";
 
 /** How many files a step reads, side by side. How often a file is tried that the model fails on while
  * it answers others. The most letters of a file that are read. How long the files of a job are not looked
- * for anew (ms): a large project is not listed at each step. */
-export const LIMITS = { atOnce: 4, tries: 3, letters: 2_000_000, listedMs: 30_000 };
+ * for anew (ms): a large project is not listed at each step. How often they are looked at, when they
+ * change meanwhile. */
+export const LIMITS = { atOnce: 4, tries: 3, letters: 2_000_000, listedMs: 30_000, looks: 5 };
 /** About how many tokens a piece of a text is: its most letters, four a token. */
 const PIECE_TOKENS = 500;
 /** Texts whose answers are read at once. */
@@ -203,6 +204,8 @@ export interface Plan {
   leftOut: string[];
   /** A project has more files than were listed. */
   more: boolean;
+  /** Projects that may hold some of the files, and can't be read now. */
+  unreachable: string[];
 }
 
 /** The project, or else the mount, whose chain reads `uri`, and its path in it. */
@@ -214,6 +217,19 @@ function placeOf(ws: Workspace, uri: string): { project: string; path: string } 
 
 /** The files a definition chooses, as the one asking may read them, with the text each holds now. */
 export async function planOf(scope: Scope, uri: string, definition: Definition): Promise<Plan> {
+  for (let n = 1; n <= LIMITS.looks; n++) {
+    const plan = await listed(scope, uri, definition);
+    if (plan) return plan;
+  }
+  throw new Error("The files change while they are looked at: try again when they are at rest");
+}
+
+/** The same; undefined when a file changed meanwhile. */
+async function listed(
+  scope: Scope,
+  uri: string,
+  definition: Definition,
+): Promise<Plan | undefined> {
   const { workspace: ws } = scope;
   const rights = rightsOf(scope);
   const folder = folderOf(uri);
@@ -271,31 +287,41 @@ export async function planOf(scope: Scope, uri: string, definition: Definition):
       });
     }
   }
-  await keyByWords(scope, documents);
+  if (!(await keyByWords(scope, documents))) return undefined;
+  const mayBeIn = (root: string) => mayHold(definition.files, pathOf(root).replace(/\/+$/, ""));
   documents.sort((a, b) => (a.path < b.path ? -1 : 1));
   return {
     definition,
     units: unitsOf(definition),
     documents,
     leftOut: leftOut.sort(),
-    more: projects.some(({ uri: root, truncated }) => {
-      const at = pathOf(root).replace(/\/+$/, "");
-      return truncated && definition.files.some((f) => f === at || f.startsWith(`${at}/`));
-    }),
+    more: projects.some((p) => p.truncated && mayBeIn(p.uri)),
+    unreachable: projects
+      .filter((p) => p.unreachable && mayBeIn(p.uri) && rights.reads(p.uri))
+      .map((p) => p.name),
   };
 }
 
+/** The fingerprint of a text's words, and of the pages they stand on. */
+function wordsOf(sections: readonly StoredSection[]): string {
+  const text = JSON.stringify(
+    sections.map(({ markdown, place }) => [markdown, place.page ?? place.slide]),
+  );
+  return `${hashOf(text)}-${text.length}`;
+}
+
 /** Gives each text the fingerprint of its words: the chain's own holds the name of a file that has no
- * heading, and a new name must not ask the model again. The words of a text are read once. */
-async function keyByWords(scope: Scope, documents: readonly Document[]): Promise<void> {
+ * heading, and a new name must not ask the model again. The words of a text are read once. False when
+ * one was another by the time it was read: the files are to be looked at anew. */
+async function keyByWords(scope: Scope, documents: readonly Document[]): Promise<boolean> {
   const byStored = new Map<string, Document[]>();
   for (const d of documents)
     if (d.text) byStored.set(d.text.key, [...(byStored.get(d.text.key) ?? []), d]);
   const stored = [...byStored.keys()];
   const known = await store(scope).words(stored);
   const products = scope.workspace.requireFor(Products, undefined);
-  for (let i = 0; i < stored.length; i += AT_ONCE) {
-    const fresh: [string, string][] = [];
+  const fresh: { key: string; words: string; project: string; path: string }[] = [];
+  for (let i = 0; i < stored.length; i += AT_ONCE)
     await Promise.all(
       stored.slice(i, i + AT_ONCE).map(async (key, n) => {
         const all = byStored.get(key) as [Document, ...Document[]];
@@ -303,17 +329,23 @@ async function keyByWords(scope: Scope, documents: readonly Document[]): Promise
         if (!words) {
           const { project, path } = placeOf(scope.workspace, all[0].uri);
           const sections = (await products.sections(project, path)) ?? [];
-          const text = JSON.stringify(
-            sections.map(({ markdown, place }) => [markdown, place.page ?? place.slide]),
-          );
-          words = `${hashOf(text)}-${text.length}`;
-          fresh.push([key, words]);
+          words = wordsOf(sections);
+          fresh.push({ key, words, project, path });
         }
         for (const d of all) if (d.text) d.text.key = words;
       }),
     );
-    if (fresh.length) await store(scope).keepWords(fresh);
+  if (!fresh.length) return true;
+  // what was read is the text listed only where the file still has that one
+  const now = new Map<string, string>();
+  for (const project of new Set(fresh.map((f) => f.project))) {
+    await products.ready(project, [SPLIT]);
+    for (const { path, value } of await products.rows<PiecesRow>(project, PIECES))
+      now.set(`${project}/${path}`, value.hash);
   }
+  const sure = fresh.filter((f) => now.get(`${f.project}/${f.path}`) === f.key);
+  if (sure.length) await store(scope).keepWords(sure.map((f) => [f.key, f.words]));
+  return sure.length === fresh.length;
 }
 
 const store = (scope: Scope) => scope.workspace.requireFor(Store, undefined);
@@ -390,6 +422,10 @@ export async function modelOf(ws: Workspace): Promise<ModelApi | undefined> {
   return model && (await model.ready()) ? model : undefined;
 }
 
+/** A file says something else than when it was listed: what the model answers would be kept as the
+ * answer on the old text, which another file may have too. */
+class Changed extends Error {}
+
 /** Reads one file as `units` ask: its rows, and the models that gave them. */
 export async function readOne(
   scope: Scope,
@@ -402,6 +438,8 @@ export async function readOne(
   const { project, path } = placeOf(scope.workspace, document.uri);
   const sections =
     (await scope.workspace.requireFor(Products, undefined).sections(project, path)) ?? [];
+  if (wordsOf(sections) !== document.text?.key)
+    throw new Changed(`${document.path} changed while it was read`);
   const whole = sections.map((s) => s.markdown).join("\n\n");
   const names = new Set<string>();
   // who answered is kept with the answer
@@ -466,6 +504,11 @@ async function planFor(scope: StepScope, uri: string, anew = false): Promise<Goi
     );
   rightsOf(scope).assert(folderOf(uri), "write");
   const plan = await planOf(scope, uri, read.definition);
+  // its files are not gone: their rows and answers stay as they are
+  if (plan.unreachable.length)
+    throw new Error(
+      `${plan.unreachable.join(", ")} can't be read now: the tables stay as they are`,
+    );
   await store(scope).use(uri, textsIn(plan), keysOf(plan.units));
   const now = { plan, at: Date.now(), failures: known?.failures ?? new Map() };
   jobs.set(scope.job.id, now);
@@ -496,7 +539,8 @@ export const steps = {
 
   /** A few of the files, each asked once for all that is missing of it. */
   async read(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
-    const { plan, failures } = await planFor(scope, uri);
+    const going = await planFor(scope, uri);
+    const { plan, failures } = going;
     const missing = await missingOf(scope, plan);
     if (!missing.length) return progressOf(plan, 0);
     const model = await modelOf(scope.workspace);
@@ -538,9 +582,12 @@ export const steps = {
     );
     for (const { document } of refused)
       failures.set(document.text?.key as string, failed(document) + 1);
+    const broken = refused.filter((r) => !(r.why instanceof Changed));
+    // the next step looks at the files anew
+    if (broken.length < refused.length) going.at = 0;
     let left = missing.length - some.length + refused.length;
     // the model answers others: this text is at fault, and holds up nothing else
-    if (refused.length < some.length || (await answers(model)))
+    if (!broken.length || refused.length < some.length || (await answers(model)))
       for (const { document, units, why } of refused) {
         if (failed(document) < LIMITS.tries) continue;
         left--;
@@ -560,7 +607,7 @@ export const steps = {
           ]),
         );
       }
-    else if (refused[0]) throw refused[0].why;
+    else if (broken[0]) throw broken[0].why;
     return progressOf(plan, left);
   },
 
@@ -624,9 +671,9 @@ export async function inTheWay(
   uri: string,
   definition: Definition,
 ): Promise<string | undefined> {
-  for (const file of targets(uri, definition).values()) {
+  for (const [name, file] of targets(uri, definition)) {
     const bytes = await contentAt(scope, file).bytes();
-    if (bytes && !isOurs(bytes)) return file;
+    if (bytes && !isOurs(bytes, name)) return file;
   }
   return undefined;
 }
@@ -660,7 +707,7 @@ async function writeTables(
     // written only when it says something else: whoever follows the file is not woken for nothing
     if (!before || !same(before, bytes)) await content.write(bytes);
   }
-  // tables that the definition names no more
+  // tables that the definition names no more; a copy that a person made of one is theirs
   const { files: at, path } = contentAt(scope, folder);
   const kept = new Set([...all.values()].map(nameOf));
   const old: string[] = [];
@@ -671,7 +718,7 @@ async function writeTables(
     const file = childUri(folder, name);
     const content = contentAt(scope, file);
     const bytes = await content.bytes();
-    if (!bytes || !isOurs(bytes)) continue;
+    if (!bytes || !isOurs(bytes, name.slice(0, -".parquet".length))) continue;
     rights.assert(file, "write");
     await content.remove();
     gone.add(pathOf(file));

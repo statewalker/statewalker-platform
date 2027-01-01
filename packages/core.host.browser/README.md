@@ -8,7 +8,7 @@ Runs an application inside a browser tab, with no server at all. The whole runti
 | --- | --- |
 | `./worker` | `serveBrowserHost(options)`: the whole content of the Web Worker that hosts the application. `storageOf(name)` gives the names of its storages, `holdPool` keeps a second tab from opening them |
 | `./backends` | Importing it adds two kinds of storage: `opfs`, a directory of the browser's private storage, and `local`, a folder the user picked |
-| `.` | `folderHandles`: the picked folders, remembered by name (`get`, `keys`, `put`), shared by the page and the worker |
+| `.` | `folderHandles`: the picked folders, remembered by name (`get`, `keys`, `put`), shared by the page and the worker. `DirectoryFiles`: a directory handle as a `FilesApi` that lists large folders quickly |
 
 ### `serveBrowserHost`
 
@@ -86,7 +86,7 @@ In a browser tab:
 
 `pnpm test`, on Node 24 with stand-ins for the browser's parts:
 
-- **The storages**: what `./backends` adds, a missing folder, and how changes are reported.
+- **The storages**: what `./backends` adds, a missing folder, listings that ask many files at once (`DirectoryFiles`), and how changes are reported.
 - **The worker**: its storages, the development keys, requests, connections, failures, and a second tab.
 
 In real tabs, every application's browser job runs its whole scenario on this host.

@@ -11,6 +11,7 @@ import {
   type ServerOf,
   toBase64,
 } from "@statewalker/core.sdk";
+import { pagedList } from "@statewalker/core.sdk/files";
 import { s } from "@statewalker/core.sdk/schema";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import {
@@ -68,7 +69,7 @@ const methods = {
     const fs = await files(spec);
     let rpc = servers.get(fs);
     if (!rpc) {
-      rpc = newFilesRpcServer({ fs });
+      rpc = { ...newFilesRpcServer({ fs }), list: pagedList(fs) };
       servers.set(fs, rpc);
     }
     return (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
