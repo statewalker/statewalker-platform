@@ -243,6 +243,49 @@ select ';' as mark, 7 as seven -- the last`;
   expect((await button("Run Selection")).matches(":disabled")).toBe(true);
 });
 
+test("what was run last runs again when its data changes; a table's rows leave several queries", async () => {
+  const uri = "resource://notes/cities.csv";
+  const change = draw({ uri });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  const cells = () => screen.queryAllByRole("cell").map((c) => c.textContent);
+  const text = () => editor().state.doc.toString();
+  const table = () => screen.getByRole("button", { name: /^Run: / });
+  // part of the text is selected when another one takes its place
+  editor().dispatch({ selection: { anchor: 3, head: 9 } });
+  fireEvent.click(table());
+  expect(editor().state.selection.main.empty).toBe(true);
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Run" }).matches(":disabled")).toBe(false),
+  );
+
+  const both = "select count(*) from cities;\nselect max(amount) from cities";
+  write(both);
+  editor().contentDOM.blur();
+  fireEvent.click(await screen.findByRole("button", { name: "Run All" }));
+  await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+  await waitFor(() => expect(cells()).toEqual(["4"]));
+  const hold = (csv: string, rev: number) => {
+    files[uri] = new TextEncoder().encode(csv);
+    change({ rev });
+  };
+  hold("city,amount\nRome,7\n", 2);
+  await waitFor(() => expect(cells()).toEqual(["1"]), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+  fireEvent.click(screen.getAllByRole("tab")[1] as HTMLElement);
+  expect(cells()).toEqual(["7"]);
+  // another text since: the query at its cursor
+  const other = both.replace("max(amount)", "max(amount) + 1");
+  write(other);
+  editor().dispatch({ selection: { anchor: text().length } });
+  hold("city,amount\nRome,80\n", 3);
+  await waitFor(() => expect(cells()).toEqual(["81"]), { timeout: 10_000 });
+  expect(screen.queryByRole("tab")).toBeNull();
+
+  fireEvent.click(table());
+  await waitFor(() => expect(cells()).toEqual(["Rome", "80"]));
+  expect(text()).toBe(other);
+});
+
 test("Stop ends the queries that were still to run", async () => {
   draw({ uri: "resource://notes/cities.csv" });
   await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });

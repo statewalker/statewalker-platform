@@ -275,7 +275,12 @@ export default function SqlPanel(props: ComponentProps) {
   const write = useCallback(
     (now: string) => {
       const view = editor.current?.view;
-      if (view) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: now } });
+      if (view)
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: now },
+          // what was selected is no part of this one
+          selection: { anchor: 0 },
+        });
       else written(now);
     },
     [written],
