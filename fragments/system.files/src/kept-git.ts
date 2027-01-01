@@ -129,11 +129,19 @@ export async function historiesOf(kept: FilesApi, handle: string) {
   return out;
 }
 
+/** Whether a `.git` is kept at `path`: an empty file there is a place taken for a copy that never
+ * came. */
+async function keptAt(kept: FilesApi, path: string): Promise<boolean> {
+  const stats = await kept.stats(path);
+  return stats?.kind === "directory" || !!stats?.size;
+}
+
 /** Copies the `.git` at `path` from one kept storage to another that has none there: all of it, or
  * nothing. One made there meanwhile stays, and nothing is copied: its place is taken with one
  * statement of the database, which fails where anything is. */
 export async function adoptGit(from: FilesApi, to: FilesApi, path: string): Promise<boolean> {
-  if (await to.exists(path)) return false;
+  if (await keptAt(to, path)) return false;
+  await to.remove(path);
   const arriving = `${ARRIVING}/${crypto.randomUUID()}`;
   try {
     await to.mkdir(arriving);
@@ -144,7 +152,11 @@ export async function adoptGit(from: FilesApi, to: FilesApi, path: string): Prom
     }
     await to.mkdir(parentOf(path));
     if (!(await to.createExclusive?.(path, []))) return false;
-    return await to.move(arriving, path);
+    try {
+      return await to.move(arriving, path);
+    } finally {
+      if (!(await keptAt(to, path))) await to.remove(path);
+    }
   } finally {
     await to.remove(arriving);
   }
@@ -177,7 +189,7 @@ export class WithKeptGit implements FilesApi {
 
   async #isKept(git: string): Promise<boolean> {
     if (this.#known.has(git)) return true;
-    const kept = await this.#kept.exists(git);
+    const kept = await keptAt(this.#kept, git);
     if (kept) this.#known.add(git);
     return kept;
   }

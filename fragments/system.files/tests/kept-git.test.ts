@@ -180,6 +180,21 @@ test("a history is copied whole, or not at all, and onto no other one", async ()
   await to.write("/notes/.git/HEAD", bytes("own"));
   expect(await adoptGit(from, to, "/notes/.git")).toBe(false);
   expect(await textOf(to, "/notes/.git/HEAD")).toBe("own");
+  // one whose last step fails leaves its place free
+  await to.remove("/notes");
+  const replacing = to.move;
+  to.move = async () => {
+    throw new Error("gone");
+  };
+  await expect(adoptGit(from, to, "/notes/.git")).rejects.toThrow("gone");
+  expect(await to.exists("/notes/.git")).toBe(false);
+  to.move = replacing;
+  // and so does one that stopped there
+  await write("/notes/.git", []);
+  expect(await new WithKeptGit(through(new Picked()), through(to)).exists("/notes/.git")).toBe(
+    false,
+  );
+  expect(await adoptGit(from, to, "/notes/.git")).toBe(true);
   // one made while the other is copied
   await to.remove("/notes");
   to.write = async (path, content) => {
