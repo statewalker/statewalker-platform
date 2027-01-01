@@ -40,7 +40,7 @@ A capability gives no right by itself: `access` and `expose` decide who may call
 
 ## Categories and subjects
 
-A fragment of ours takes its words from this list, and a new subject is added to `scripts/command-words.ts`. A fragment made elsewhere may have subjects of its own, in one of these categories.
+A fragment of ours takes its words from this list, kept in `scripts/command-words.ts`. [Adding a word](#adding-a-word) says when it may grow.
 
 <!-- generated:words, by pnpm run docs -->
 
@@ -55,6 +55,63 @@ A fragment of ours takes its words from this list, and a new subject is added to
 | **Workspace** | the application itself | `fragments`: the fragments installed<br>`help`: the help<br>`settings`: settings, language and look<br>`workbench`: the page: its views, tabs and notices |
 
 <!-- /generated:words -->
+
+## Adding a word
+
+Five principles decide every case:
+
+1. **Use a word that exists, as long as it tells the truth.** Each new word makes the others harder to choose from, for people and for agents.
+2. **A word names what people work with**, not the fragment, the product or the technology behind it. S3 and Azure are both `storages`.
+3. **One thing, one word.** A word that overlaps another, or means the same, isn't added.
+4. **What a token may do never grows unseen.** A word that grants something is judged as a right, not as a label.
+5. **A word keeps its meaning for good.** Tokens, places and menus name it.
+
+| Word | How open | Who decides | Where |
+| --- | --- | --- | --- |
+| Category | nearly closed | the owner of the platform, as a recorded decision | `CATEGORIES`, the test, and a broad word of views with its place, menu group and translations |
+| Subject | open | the author, in the pull request that brings its first command | `CATEGORIES`, in one category |
+| Action | closed | the owner of the platform, as a recorded decision | `CAPABILITY_ACTIONS` of core.sdk |
+| Detail (`git.write.branches`) | open | the author and the reviewer | the command's tag alone |
+| Mark (`agents.ask-first`) | only with code that reads it | the author and the reviewer | `MARKS`, and a constant in the `api.ts` of the fragment that reads it |
+
+### A category
+
+Add one only when all of these hold:
+
+- at least three subjects, of more than one fragment, fit no category without bending its meaning;
+- a person would look for them together, as something they do in the application;
+- it can be told from every other category in one short sentence.
+
+Don't add one for a single fragment, a product, a technology, or a use case such as a household or research. A use case is a perspective: it chooses among the places there are. If one category has grown too long to read, look first for subjects that belong elsewhere.
+
+### A subject
+
+Add one when its commands are about a thing that no subject names. To be sure, ask: **would somebody let an agent do this, and not what the nearest subject holds?** If so, it is a subject of its own. `trash` is one: who may change files need not be able to empty the trash.
+
+Don't add one:
+
+- for an action (`export`, `import`): that is an action or a detail of the thing exported;
+- for a part of a subject: that is a detail;
+- for a fragment, because it is new. Two fragments about the same thing share the subject, as `sync` does;
+- when it fits two categories. Then it is two things, or its name is too wide.
+
+It is small letters, digits and hyphens, the plural for things one counts (`reports`), and never an action, a mark or a category's name with another meaning.
+
+### A detail
+
+Add one when a capability holds more than about fifteen commands, or when somebody would grant one part without the other: `scripts.read.data` and `scripts.read.access`. A token for `scripts.read.*` still covers both, so a detail can be added later. One level is enough.
+
+### An action
+
+The five cover what a command can do to its subject. When a command seems to need a sixth, it usually does two things, and is better as two commands. A new action would change what every token is asked for.
+
+### Changing or removing a word
+
+Once tokens for outside agents exist, **renaming a word, or moving a command to another capability, is a change of rights**: its pull request says so, and a token given before doesn't follow by itself. A word that is no longer used leaves the list, and isn't used again for something else.
+
+### A fragment made elsewhere
+
+It takes one of the seven categories. It uses a subject of ours when its commands are about the same thing, else a subject of its own. It makes no category and no action: a tag with an unknown action is no capability, and grants nothing.
 
 ## Capabilities
 

@@ -380,9 +380,9 @@ export const PublishRelease = command("publish", {
 /** Opens the caller's Fragments view. */
 export const ShowFragments = command("show", {
   title: "Fragments",
-  keywords: ["feature", "install", "extension", "plugin", "add-on"],
   categories: ["Workspace"],
   tags: ["fragments"],
+  keywords: ["feature", "install", "extension", "plugin", "add-on"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

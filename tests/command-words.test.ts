@@ -3,7 +3,7 @@
 // Tags are to choose the commands of an outside agent's token, so a capability must hold what it says.
 
 import { beforeAll, expect, test } from "vitest";
-import { isCapability, VIEW_TAGS } from "../packages/core.sdk/src/index.js";
+import { CAPABILITY_ACTIONS, isCapability, VIEW_TAGS } from "../packages/core.sdk/src/index.js";
 import { CATEGORIES, CATEGORY_OF, MARKS, PLACING, tagsPage } from "../scripts/command-words.js";
 import { readDeclarations } from "./declaration-rules-support.js";
 
@@ -17,6 +17,10 @@ interface Labelled {
 
 /** The broad words of views (`VIEW_TAGS`), each a category's name in small letters. */
 const BROAD = new Set<string>(VIEW_TAGS);
+/** Each category's name in small letters -> the category. */
+const LOWER: Record<string, string> = Object.fromEntries(
+  Object.keys(CATEGORIES).map((c) => [c.toLowerCase(), c]),
+);
 /** Views that stand elsewhere than their category: what waits for a review is activity, of chats. */
 const STANDS_APART = ["org.statewalker.chat/reviews"];
 /** Open something and need more than "read": an owner's own views, and what moves the page about. */
@@ -80,6 +84,30 @@ test("the list has no word that no command uses", () => {
   // the words of views are those of the categories
   const names = Object.keys(CATEGORIES).map((c) => c.toLowerCase());
   expect([...BROAD].filter((b) => !names.includes(b))).toEqual([]);
+});
+
+test("the list grows by its rules (command-tags.md, Adding a word)", () => {
+  // a category or an action more is the decision of the platform's owner: recorded, then changed here
+  expect(Object.keys(CATEGORIES)).toEqual([
+    "Files",
+    "Notes",
+    "Assistant",
+    "Development",
+    "Sharing",
+    "Activity",
+    "Workspace",
+  ]);
+  expect(CAPABILITY_ACTIONS).toEqual(["read", "write", "run", "share", "manage"]);
+  const subjects = Object.values(CATEGORIES).flatMap((c) => Object.keys(c.subjects));
+  expect(subjects.filter((s, i) => subjects.indexOf(s) !== i)).toEqual([]); // in one category
+  for (const s of subjects) expect(s).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+  const actions: readonly string[] = CAPABILITY_ACTIONS;
+  expect(subjects.filter((s) => actions.includes(s))).toEqual([]);
+  // a category's name as a subject is of that category
+  expect([...CATEGORY_OF].filter(([s, c]) => s in LOWER && LOWER[s] !== c)).toEqual([]);
+  // one level of detail
+  const deep = commands.flatMap((c) => c.tags ?? []).filter((t) => t.split(".").length > 3);
+  expect(deep).toEqual([]);
 });
 
 test("the page names each capability with its commands (pnpm run docs)", async () => {
