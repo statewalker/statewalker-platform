@@ -404,6 +404,14 @@ export const steps = {
       .run(ListDocuments, { collection: params.collection })
       .then((r) => r.collection);
     const reasons = new Map(failed.map((f) => [f.unit, f.reason]));
+    // a row without its name says nothing: its other cells go with it
+    if (draft.layout.shape === "table")
+      for (const [name, ...cells] of draft.layout.rows) {
+        if (typeof name !== "number" || !reasons.has(name)) continue;
+        for (const cell of cells)
+          if (cell !== null && !reasons.has(cell))
+            reasons.set(cell, "The name of its row was left out.");
+      }
     const { left } = begun;
     const notes = [
       ["page.unread", left.unread],

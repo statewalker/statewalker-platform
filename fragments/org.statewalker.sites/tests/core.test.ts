@@ -280,6 +280,7 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(escaped("as `<user>/<name>`, run by `hub.ts` or `x[1]`")).toBe(
     "as \\<user\\>/\\<name\\>, run by `hub.ts` or x\\[1\\]",
   );
+  expect(escaped("` - <x>` y")).toBe("\\- \\<x\\> y");
   // and what stood on both sides of such a mark begins no expression
   const dollar = "$";
   expect(escaped(`\`<a>${dollar}\`{b}, \`<x>${dollar}{y}\`, \`${dollar}{z}\``)).toBe(

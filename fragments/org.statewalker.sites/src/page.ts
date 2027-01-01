@@ -94,7 +94,8 @@ function marked(text: string, start: boolean): string {
   let plain = "";
   let first = start;
   const close = () => {
-    out += escapedPart(plain, first);
+    // a line begins with its first letter: a mark after a space would still be one
+    out += escapedPart(first ? plain.trimStart() : plain, first);
     first = false;
     plain = "";
   };

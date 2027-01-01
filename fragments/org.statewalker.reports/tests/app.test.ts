@@ -148,7 +148,11 @@ test("a table is a CSV too; a cell that is not confirmed says so", async () => {
         { text: "500", facts: [2] },
         { text: "", facts: [] },
       ],
-      [{ text: "Eve", facts: [] }],
+      [
+        { text: "Ben", facts: [] },
+        { text: "500", facts: [2] },
+        { text: "", facts: [] },
+      ],
     ],
   });
   const { uri, text } = await make("table");
@@ -156,7 +160,11 @@ test("a table is a CSV too; a cell that is not confirmed says so", async () => {
   expect(plain).toContain(
     "| Who | Paid | Mood |\n| --- | --- | --- |\n| Anna | 300 | *left out* |\n| Ben | 500 |  |",
   );
-  expect(plain.split("*Left out")[0]).not.toContain("Eve");
+  expect(plain.split("*Left out")[0]?.match(/\| Ben \|/g)).toHaveLength(1);
+  // its other cells go with the name of a row, and are listed too
+  expect(plain.split("*Left out")[1]).toMatch(
+    /- Ben, Paid: 500 *\n *The name of its row was left out/,
+  );
   expect(plain).toContain("- Anna, Mood: glad  \n  The texts do not say it");
   expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid,Mood\r\nAnna,300,\r\nBen,500,\r\n");
 }, 60_000);
