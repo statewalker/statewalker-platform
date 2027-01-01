@@ -300,9 +300,22 @@ test("a command that fails shows in its member's Problems until they take it off
     input: s.object({}),
     output: s.object({}),
   });
+  // a check of the files open that fails whenever the view reads: nobody ran it, and it lists
+  // nothing, or the view would read for ever
+  const Check = declare("test.broken").command("check", {
+    title: "Check",
+    input: s.object({ uri: s.string() }),
+    output: s.object({}),
+    tags: ["code.problems"],
+  });
+  let checks = 0;
   const broken = defineFragment({
     id: "test.broken",
     contributes: [
+      command(Check, async () => {
+        checks++;
+        throw new Error("no server for it");
+      }),
       command(Break, async () => {
         throw new Error("no space left");
       }),
@@ -310,13 +323,25 @@ test("a command that fails shows in its member's Problems until they take it off
   });
   const app = await start(["w"], [broken]);
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  await app.ok(app.alice, ShowWorkbench, {});
   const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
   const model = () => tab.model(surfaceId) as Json;
   await tab.until(() => Array.isArray(model()?.failures));
   expect(model().failures).toEqual([]);
+  await app.write(app.alice, "resource://w/a.md", "a\n");
+  const file = { uri: "resource://w/a.md" };
+  const editor = await app.ok<{ surfaceId: string }>(app.alice, OpenResource, file);
+  await tab.act(WORKBENCH_VIEW, "activate", { id: editor.surfaceId });
+  await new Promise((done) => setTimeout(done, 300));
+  await tab.act(surfaceId, "refresh");
+  expect(checks).toBeGreaterThan(0);
+  const at = model().stale ?? 0;
+  await new Promise((done) => setTimeout(done, 300));
+  expect(model().stale ?? 0).toBe(at);
+  expect(model().failures).toEqual([]);
 
   await app.run(app.alice, Break, {});
-  await tab.until(() => (model().stale ?? 0) > 0);
+  await tab.until(() => (model().stale ?? 0) > at);
   await tab.act(surfaceId, "refresh");
   await tab.until(() => model().failures.length === 1);
   const [failure] = model().failures;

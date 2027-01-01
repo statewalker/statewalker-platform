@@ -223,7 +223,7 @@ import {
   inputFailure,
   RUNTIME_MESSAGES,
   RUNTIME_TEXTS,
-  refOf,
+  toldOf,
 } from "./command-checks.js";
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
@@ -1141,17 +1141,7 @@ export class RuntimeCell {
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
     // its commands run with their input, result and failures checked (command-checks.ts)
-    const registry = new CheckedRegistry(() => workspace, {
-      person: (caller) => {
-        try {
-          const { user, level, agent } = this.principal(caller);
-          return agent === undefined ? { user, administers: level === "admin" } : undefined;
-        } catch {
-          return undefined; // a caller who is no member any more
-        }
-      },
-      add: (user, failed) => this.#failedRuns.add(user, failed),
-    });
+    const registry = new CheckedRegistry(() => workspace);
     const workspace: Workspace = new Workspace({
       id: config.id,
       registry,
@@ -1376,6 +1366,7 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      hub.failed = (e, caller) => void this.#listFailed(e, caller);
       hub.inPlace = (command) =>
         this.#perspectives().some(({ places }) =>
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
@@ -1538,6 +1529,20 @@ export class RuntimeCell {
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
   #failedRuns = new FailedRuns();
+
+  /** Lists a failure that reached the person `caller` is, a command's they ran or a view's action,
+   * and answers what they are told. None for an agent, nor for one that is no member any more. */
+  async #listFailed(e: unknown, caller: string | undefined) {
+    if (!caller) return undefined;
+    try {
+      const { user, level, agent } = this.principal(caller);
+      const told = agent === undefined ? await toldOf(e, level === "admin") : undefined;
+      if (told) this.#failedRuns.add(user, told);
+      return told;
+    } catch {
+      return undefined;
+    }
+  }
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
@@ -3316,9 +3321,7 @@ export class RuntimeCell {
       if (e instanceof CommandFailure) {
         const failure = e.toJSON();
         // the person who ran it is answered what their own list says: no other way carries it
-        const ref = method === "run" && who?.agent === undefined ? refOf(e) : undefined;
-        const own =
-          who && ref ? this.#failedRuns.list(who.user).find((f) => f.id === ref) : undefined;
+        const own = method === "run" ? await this.#listFailed(e, token) : undefined;
         if (own) failure.message = own.message;
         return { status: failureStatus(e.code), error: failure.message, failure };
       }

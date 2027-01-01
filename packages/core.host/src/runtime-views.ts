@@ -279,6 +279,7 @@ function declarative(
   declared: WeakMap<ViewType, DeclarativeType<CommandScope>>,
   placed: ReadonlyMap<string, Placed>,
   onLoaded: (id: string) => void,
+  onFailed: (e: unknown, caller: string | undefined) => void,
 ): DeclarativeType<CommandScope> {
   let out = declared.get(type);
   if (!out) {
@@ -317,7 +318,10 @@ function declarative(
               // it waited its turn: the id it came under may be another connection's by now
               if (askers.has(rest.input) && askers.get(rest.input) !== context.caller)
                 throw new Error(GONE);
-              return run({ ...rest, scope: context });
+              const done = run({ ...rest, scope: context });
+              // the page says it; who ran it finds it again in their list
+              done.catch((e) => onFailed(e, context.caller));
+              return done;
             },
           ]),
         ),
@@ -416,7 +420,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
         const type = Object.hasOwn(own, name) ? own[name] : types(name);
-        return type && declarative(type, declared, placed, (id) => this.#loaded(id));
+        const failed = (e: unknown, caller: string | undefined) => this.failed(e, caller);
+        return type && declarative(type, declared, placed, (id) => this.#loaded(id), failed);
       },
       context: scope,
       // View objects are shared, so an action acts for the connection that ran it.
@@ -942,6 +947,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** Whether a place of the application names a command (`Application.places`). */
   inPlace: (command: string) => boolean = () => false;
+  /** Hears that an action failed, with its error and whose it was. */
+  failed: (e: unknown, caller: string | undefined) => void = () => {};
 
   /** Opens `ref`, told to be one of the command `by` when a place of the application names that. */
   async #openBy(ref: ViewRef, by: string | undefined): Promise<string> {
