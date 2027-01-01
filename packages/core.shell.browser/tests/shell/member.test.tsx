@@ -7,7 +7,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { onMayWrite } from "../../src/shell/member.js";
-import { Workbench } from "../../src/shell/workbench.js";
+import { pickOn, Workbench } from "../../src/shell/workbench.js";
 
 const OWN = "workbench-dialogs-cleo";
 const menus = {
@@ -123,4 +123,20 @@ it("starts again once somebody who only read may write, and at no other change",
   to("read");
   to("admin");
   expect(again).toHaveBeenCalledTimes(1);
+});
+
+it("a key right after a click waits until the runtime took what was picked", async () => {
+  const { run } = page("write");
+  const ran = () => run.mock.calls.map(([, { name }]) => name);
+  let taken = () => {};
+  run.mockImplementationOnce(() => new Promise<void>((resolve) => (taken = resolve)));
+  void pickOn({ run } as unknown as ClientStub, "explorer", "click", { uri: "a.md" });
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(ran()).toEqual(["click"]);
+  taken();
+  await vi.waitFor(() => expect(ran()).toEqual(["click", "run"]));
+  // nothing waits: at once
+  fireEvent.keyDown(document.body, { key: "n", altKey: true });
+  expect(ran()).toEqual(["click", "run", "run"]);
 });

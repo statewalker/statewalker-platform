@@ -30,6 +30,7 @@ export {
   type MenuItem,
   menuEntries,
   PAGE,
+  pickOn,
   runCommand,
   runOn,
   useCoarse,

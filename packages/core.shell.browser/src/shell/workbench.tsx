@@ -194,6 +194,31 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
   void askOn(client, surfaceId, name, context);
 };
 
+/** How long a key waits for what was picked just before it (ms). */
+const PICK_WAIT = 2000;
+/** What was picked and the runtime has not taken yet. */
+const picks = new Set<Promise<unknown>>();
+
+/** `runOn` for an action that picks what commands act on (a click on a file, the cursor's keys): a
+ * key pressed right after it runs its command once the runtime knows of it, not on what was picked
+ * before. */
+export function pickOn(client: ClientStub, surfaceId: string, name: string, context: Json = {}) {
+  const asked = Promise.resolve(askOn(client, surfaceId, name, context));
+  const taken: Promise<void> = asked.then(
+    () => void picks.delete(taken),
+    () => void picks.delete(taken),
+  );
+  picks.add(taken);
+  return asked;
+}
+
+/** Runs `then` once what was picked is taken: at once when nothing waits. */
+function afterPicks(then: () => void): void {
+  if (!picks.size) return then();
+  const late = new Promise((r) => setTimeout(r, PICK_WAIT));
+  void Promise.race([Promise.all(picks), late]).then(then);
+}
+
 /** The workbench object's menus, without what the page's member may not run. */
 export function useMenus(client: ClientStub, menus: Json): Json {
   const level = useLevel(client);
@@ -1009,7 +1034,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       const item = (inDocument ? everywhere : keyed).find((i) => i.key && matches(i.key, e));
       if (!item) return;
       e.preventDefault();
-      run(item);
+      afterPicks(() => run(item));
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
