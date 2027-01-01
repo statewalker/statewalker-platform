@@ -66,8 +66,11 @@ export function incomingOf(files: string[], folders: string[] = []): Incoming[] 
   return [...out].map(([name, folder]) => ({ name, folder }));
 }
 
+/** The most files asked about one by one. */
+const EACH = 20;
+
 /** The name each entry gets in `folder`: its own, a free one, or none when it is left out. What is
- * there already is `onClash`'s, or asked once for all. */
+ * there already is `onClash`'s, or asked: once for all, or for each. */
 export async function place(
   ctx: Ctx,
   folder: string,
@@ -86,15 +89,22 @@ export async function place(
   }
   const taken = [...kinds.keys()];
   let choice: string | undefined = onClash;
+  let each: Record<string, string | boolean> = {};
   if (taken.length && !choice) {
     const names = listed(taken);
+    const title =
+      taken.length === 1
+        ? await ctx.t("clash.title", '"{name}" exists', { name: taken[0] })
+        : await ctx.t("upload.clash.title", "{count} of them exist already", {
+            count: taken.length,
+          });
+    const words = {
+      replace: await ctx.t("clash.replace", "Replace"),
+      keep: await ctx.t("clash.keep", "Keep Both"),
+      skip: await ctx.t("clash.skip", "Skip"),
+    };
     const answer = await ask(ctx, {
-      title:
-        taken.length === 1
-          ? await ctx.t("clash.title", '"{name}" exists', { name: taken[0] })
-          : await ctx.t("upload.clash.title", "{count} of them exist already", {
-              count: taken.length,
-            }),
+      title,
       message: await ctx.t(
         "upload.clash.message",
         "{folder} already has: {names}. Replace, keep both, or skip?",
@@ -103,24 +113,44 @@ export async function place(
       choices: [
         {
           id: "replace",
-          label: await ctx.t("clash.replace", "Replace"),
+          label: words.replace,
           variant: "destructive",
         },
-        { id: "keep", label: await ctx.t("clash.keep", "Keep Both"), variant: "primary" },
-        { id: "skip", label: await ctx.t("clash.skip", "Skip") },
+        { id: "keep", label: words.keep, variant: "primary" },
+        { id: "skip", label: words.skip },
+        ...(taken.length > 1 && taken.length <= EACH
+          ? [{ id: "each", label: await ctx.t("clash.each", "Choose for Each…") }]
+          : []),
       ],
     });
     choice = answer.choice;
+    if (choice === "each") {
+      const options = Object.entries(words).map(([value, label]) => ({ value, label }));
+      const one = await ask(ctx, {
+        title,
+        // by number: a file may have any name
+        inputs: taken.map((name, i) => ({
+          name: `file-${i}`,
+          label: name,
+          type: "select" as const,
+          value: "keep",
+          options,
+        })),
+      });
+      if (one.choice !== "ok") choice = "cancel";
+      else each = Object.fromEntries(taken.map((name, i) => [name, one.values[`file-${i}`] ?? ""]));
+    }
   }
   const out: [string, string][] = [];
   // names no other of them may get: "a copy.txt" may come in beside "a.txt"
   const given = new Set(incoming.map((i) => i.name));
   for (const { name, folder: isFolder } of incoming) {
     const kind = kinds.get(name);
+    const chosen = choice === "each" ? each[name] : choice;
     // a file never takes a folder's place, nor a folder a file's
     const fits = (kind === "directory") === isFolder;
-    if (!kind || (choice === "replace" && fits)) out.push([name, name]);
-    else if (choice === "keep" || choice === "replace") {
+    if (!kind || (chosen === "replace" && fits)) out.push([name, name]);
+    else if (chosen === "keep" || chosen === "replace") {
       const free = await freeName(ctx, folder, name, given);
       given.add(free);
       out.push([name, free]);

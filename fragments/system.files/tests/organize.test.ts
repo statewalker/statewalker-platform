@@ -22,6 +22,7 @@ import {
   OpenResource,
   ReadFile,
   Rename,
+  Upload,
   WriteFile,
 } from "../src/api.js";
 import { testRuntime } from "./app.js";
@@ -391,4 +392,28 @@ test("a folder brings nothing to a place the caller may not write", async () => 
       expect(await names()).toEqual("docs/a.md" in there ? ["docs", "in"] : ["in"]);
       expect(await text("in/docs/my%20locked/x.md")).toBe("new");
     }
+});
+
+test("an upload with several names taken can be answered file by file", async () => {
+  const { run, answer, names } = await runtime();
+  for (const name of ["a.md", "b.md", "c.md"])
+    await run(WriteFile, { uri: `resource://notes/${name}`, text: "old" });
+  const files = ["a.md", "b.md", "c.md"].map((path) => ({ name: path, base64: btoa("new") }));
+  const sent = run(Upload, { uri: "resource://notes", files });
+  expect((await answer("each")).choices.map((c: Json) => c.id)).toContain("each");
+  const asked = await answer("ok", { "file-0": "replace", "file-1": "keep", "file-2": "skip" });
+  expect(asked.inputs.map((i: Json) => i.label)).toEqual(["a.md", "b.md", "c.md"]);
+  await sent;
+  expect(await names("resource://notes")).toEqual(["a.md", "b copy.md", "b.md", "c.md"]);
+  const text = async (name: string) =>
+    (await run(ReadFile, { uri: `resource://notes/${name}` })).text;
+  expect([await text("a.md"), await text("b.md"), await text("c.md")]).toEqual([
+    "new",
+    "old",
+    "old",
+  ]);
+
+  const one = run(Upload, { uri: "resource://notes", files: files.slice(0, 1) });
+  expect((await answer("cancel")).choices.map((c: Json) => c.id)).not.toContain("each");
+  await one;
 });

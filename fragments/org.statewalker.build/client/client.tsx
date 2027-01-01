@@ -19,6 +19,8 @@ import {
 
 interface Model {
   labels?: Record<string, string>;
+  /** None until they are read for this member: a view opened again as the workspace was replaced
+   * has its texts alone. */
   builds?: BuildInfo[];
   problems?: ProjectProblem[];
   error?: string;
@@ -54,10 +56,11 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
     (a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"),
   );
 
-  // a build moved on (the runtime marks the view stale): read it again, as this member
+  // not read yet, or a build moved on (the runtime marks the view stale): read it, as this member
+  const unread = !!m.labels && !m.builds;
   useEffect(() => {
-    if (m.stale) runOn(client, surfaceId, "refresh", {});
-  }, [m.stale, client, surfaceId]);
+    if (m.stale || unread) runOn(client, surfaceId, "refresh", {});
+  }, [m.stale, unread, client, surfaceId]);
 
   const button = (icon: string, label: string, run: () => void) => (
     <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={run}>
@@ -158,7 +161,9 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
         </ul>
       ) : (
         <p className="px-2 pb-2 text-muted-foreground">
-          {t("view.noprojects", "No project here has a builder.")}
+          {m.builds
+            ? t("view.noprojects", "No project here has a builder.")
+            : t("view.looking", "Looking at the projects…")}
         </p>
       )}
     </div>

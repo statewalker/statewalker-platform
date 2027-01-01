@@ -607,6 +607,23 @@ export function Saved({ editing, t }: { editing: Editing; t: Translate }) {
   );
 }
 
+/** On a phone, whose toolbar has no room for `Saved`: what is typed is not saved by itself, as it is
+ * in other files. */
+export function NotSaved({ editing, t }: { editing: Editing; t: Translate }) {
+  if (!editing.editable || !editing.unsaved) return null;
+  return (
+    <div
+      data-not-saved=""
+      className="flex items-center justify-between gap-2 border-t px-3 py-1.5 text-sm md:hidden"
+    >
+      <span role="status">{t("edit.unsaved")}</span>
+      <Button size="sm" disabled={editing.saving} onClick={() => void editing.save()}>
+        {t("edit.save")}
+      </Button>
+    </div>
+  );
+}
+
 /** The address of a link on the selected text. */
 export function LinkDialog(p: { t: Translate; editor: DocxEditorController; onClose(): void }) {
   const { t, editor } = p;
