@@ -7,10 +7,10 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
   cn,
   Icon,
-  NativeSelect,
   PointMenu,
   ToolbarButton,
   Toolbar as ToolbarRow,
+  ToolbarSelect,
 } from "@statewalker/core.ui.view-shadcn";
 import { useCallback, useRef, useState } from "react";
 import { useFitting } from "./fitting.js";
@@ -161,7 +161,7 @@ export function ToolItem({
     return (
       <span data-fit={tool.id} className={cn("flex shrink-0 items-center", gap)}>
         {value.type === "choice" ? (
-          <NativeSelect
+          <ToolbarSelect
             aria-label={title}
             title={title}
             className="h-7 w-auto max-w-36 py-0 text-sm"
@@ -178,7 +178,7 @@ export function ToolItem({
                 {c.label}
               </option>
             ))}
-          </NativeSelect>
+          </ToolbarSelect>
         ) : value.type === "number" ? (
           <NumberValue title={title} value={value} enabled={tool.enabled !== false} />
         ) : value.type === "color" ? (
