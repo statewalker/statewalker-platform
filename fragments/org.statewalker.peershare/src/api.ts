@@ -75,43 +75,78 @@ export type Sharer = Infer<typeof SharerSchema>;
 /** The caller's Sharer. */
 export const GetSharer = command("sharer", {
   title: "PeerShare",
+  categories: ["Sharing"],
+  tags: ["peershare.read"],
   access: "read",
   output: SharerSchema,
 });
 /** The name Guests see ("Dirk's services"). */
 export const SetName = command("set-name", {
   title: "Set the Sharer's Name",
+  categories: ["Sharing"],
+  tags: ["peershare.manage"],
   input: { name: s.string({ maxLength: 200, description: "The name Guests see" }) },
   output: SharerSchema,
 });
 /** A new Service; the first one is the Default. Refused when its target cannot be shared that way. */
 export const AddService = command("add-service", {
   title: "Add a Shared Service",
+  categories: ["Sharing"],
+  tags: ["peershare.share"],
   input: Draft,
   output: s.object({ id: ServiceId }),
   errors: { refused: Refused },
 });
 export const EditService = command("edit-service", {
   title: "Edit a Shared Service",
+  categories: ["Sharing"],
+  tags: ["peershare.share"],
   input: { id: ServiceId, ...Draft },
   output: ServiceSchema,
   errors: { refused: Refused },
 });
 export const RemoveService = command("remove-service", {
   title: "Remove a Shared Service",
+  categories: ["Sharing"],
+  tags: ["peershare.share"],
   input: { id: ServiceId },
+  output: SharerSchema,
+  errors: { refused: Refused },
+});
+/** Brings back a Service that was removed, as it was: paused when it was. */
+export const RestoreService = command("restore-service", {
+  title: "Bring a Shared Service Back",
+  categories: ["Sharing"],
+  tags: ["peershare.share"],
+  input: {
+    service: s.object(
+      {
+        id: s.string({ maxLength: 300 }),
+        name: s.string({ maxLength: 200 }),
+        kind: s.enum(SERVICE_KINDS),
+        target: s.string({ maxLength: 2048 }),
+        enabled: s.boolean(),
+        isDefault: s.boolean(),
+      },
+      { description: "The Service, as it was" },
+    ),
+  },
   output: SharerSchema,
   errors: { refused: Refused },
 });
 /** Pauses a Service (Guests are told so) or resumes it. */
 export const ToggleService = command("toggle-service", {
   title: "Pause or Resume a Shared Service",
+  categories: ["Sharing"],
+  tags: ["peershare.share"],
   input: { id: ServiceId, enabled: s.boolean({ description: "Shown to Guests" }) },
   output: ServiceSchema,
   errors: { refused: Refused },
 });
 export const SetDefault = command("set-default", {
   title: "Make a Service the Default",
+  categories: ["Sharing"],
+  tags: ["peershare.manage"],
   input: { id: ServiceId },
   output: SharerSchema,
   errors: { refused: Refused },
@@ -120,6 +155,8 @@ const Surface = s.object({ surfaceId: s.string({ description: "The view's surfac
 /** Opens the caller's Sharer view, where sharing runs while it is open. */
 export const ShowSharer = command("show", {
   title: "PeerShare",
+  categories: ["Sharing"],
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });
@@ -127,6 +164,8 @@ export const ShowSharer = command("show", {
  * reaches the runtime: the page keeps it. */
 export const ShowGuest = command("guest", {
   title: "PeerShare Invite",
+  categories: ["Sharing"],
+  tags: ["peershare", "sharing"],
   access: "read",
   output: Surface,
 });
@@ -149,6 +188,7 @@ export interface SharersApi {
   add(user: string, draft: ServiceDraft): Promise<{ id: string } | RefusedDraft>;
   edit(user: string, id: string, draft: ServiceDraft): Promise<SharedService | RefusedDraft>;
   remove(user: string, id: string): Promise<Sharer | RefusedDraft>;
+  restore(user: string, service: SharedService): Promise<Sharer | RefusedDraft>;
   toggle(user: string, id: string, enabled: boolean): Promise<SharedService | RefusedDraft>;
   setDefault(user: string, id: string): Promise<Sharer | RefusedDraft>;
 }

@@ -1,5 +1,6 @@
 {
   "menus.settings.system.fragments/show": "Fragments",
+  "keywords.system.fragments/show": "fonction, installer, extension, module",
   "offer.here": "{version} est installée",
   "offer.none": "Rien trouvé.",
   "offer.passed": "Ignorés : {passed}",
@@ -56,5 +57,6 @@
   "add.no-folder": "Cet espace de travail n’a pas encore de dossier.",
   "add.folder.title": "Ajouter un dépôt de fragments",
   "add.folder.label": "Dossier",
-  "add.folder.help": "Un dépôt git, ou un dossier qui contient des dépôts git ou leurs archives (bundles)."
+  "add.folder.help": "Un dépôt git, ou un dossier qui contient des dépôts git ou leurs archives (bundles).",
+  "repository.removed": "Dépôt retiré : {uri}"
 }

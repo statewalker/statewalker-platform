@@ -52,6 +52,8 @@ export interface ServersApi {
   ): Promise<KeptServer | Failed<"too-many", { most: number }> | OwnerOnly>;
   refresh(id: string, key: Key): Promise<KeptServer | Unreached | NotTheirs>;
   remove(id: string): Promise<KeptServer | NotTheirs>;
+  /** One that was removed within a day, and had no key. */
+  restore(id: string): Promise<KeptServer | Failed<"too-many", { most: number }> | NotTheirs>;
   call(call: ToolCall, key: Key): Promise<Answer | Failed<"no-answer", { reason: string }>>;
 }
 export const Servers = declare(ID).adapter<ServersApi>("servers");

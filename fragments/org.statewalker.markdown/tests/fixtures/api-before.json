@@ -13,6 +13,8 @@
     "kind": "command",
     "id": "org.statewalker.markdown/outline",
     "title": "Outline",
+    "categories": ["Notes"],
+    "tags": ["notes.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -53,7 +55,7 @@
     "title": "Recent notes",
     "description": "Lists the notes opened last.",
     "categories": ["Notes"],
-    "tags": ["notes.inspect"],
+    "tags": ["notes.read"],
     "keywords": ["recent", "history", "documents"],
     "access": "read",
     "expose": ["agent"],
@@ -75,6 +77,8 @@
     "kind": "command",
     "id": "org.statewalker.markdown/save",
     "title": "Save",
+    "categories": ["Notes"],
+    "tags": ["notes.write"],
     "input": {
       "type": "object",
       "properties": {

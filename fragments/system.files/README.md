@@ -39,6 +39,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `rename` | Rename… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-a-name`, `exists`, `cannot-move`, `rename-root` |
 | `move` | Move | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `exists`, `not-moved` |
 | `delete` | Delete | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
+| `delete-for-good` | Delete for Good… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
 | `duplicate` | Duplicate | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-selection`, `not-duplicated` |
 | `copy` | Copy | read |  | `no-selection` |
 | `cut` | Cut | write |  | `no-selection` |
@@ -52,6 +53,10 @@ The files of every application: reading and writing the storage behind each Moun
 | `mount` | Mount a project | write |  | `mounted`, `not-a-mount-point`, `mount-point-taken` |
 | `edit-mount` | Edit Mount | write |  | `no-mount`, `not-a-mount-point`, `mount-point-taken` |
 | `unmount` | Unmount… | write |  | `unavailable`, `bad-uri`, `no-mount` |
+| `list-trash` | List the Trash | read |  |  |
+| `restore-from-trash` | Restore from the Trash | write |  | `bad-uri`, `storage-unavailable`, `not-in-trash`, `not-yours`, `taken`, `not-restored` |
+| `empty-trash` | Empty Trash… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-in-trash`, `not-yours` |
+| `show-trash` | Trash | read |  |  |
 | `storage-types` | Storage Types | read | agent, mcp |  |
 | `mount-storage` | Mount Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `mounted` |
 | `configure-mount` | Configure Storage… | write |  | `unavailable`, `bad-uri`, `no-storage-type`, `missing-parameter`, `bad-parameter`, `vault-refused`, `not-a-mount-point`, `mount-point-taken`, `no-mount`, `secret-again` |
@@ -62,11 +67,12 @@ The files of every application: reading and writing the storage behind each Moun
 
 **View types**
 
-`system.files/rendition-viewer`, `system.files/file-link`, `system.files/no-viewer`, `system.files/text-editor`
+`system.files/rendition-viewer`, `system.files/file-link`, `system.files/no-viewer`, `system.files/text-editor`, `system.files/trash`
 
 **Menu items and keys**
 
 - `system.explorer/context`: Open as Project… (`open-as-project`)
+- View: Trash (`show-trash`)
 
 **Adapters and resource views**
 
@@ -104,9 +110,13 @@ The files of every application: reading and writing the storage behind each Moun
 | `system.files/scan-interval` | `2000` | no |
 | `system.files/project-depth` | `4` | no |
 
+**Default path rules**
+
+- `resource://**/.statewalker-trash`: hidden
+
 **Halves**
 
-- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `export`, `import`.
+- Server part (its fragment instance): `rpc`, `poll`, `unwatch`, `reopen`, `wakeForTrash`, `alarm`, `export`, `import`.
 - Client half (`client.ts`): the components `CodeEditor`, `FileDownload`.
 
 **Requires**

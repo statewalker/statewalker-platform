@@ -115,5 +115,17 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     const title = "a menu item is in Title Case";
     expect(run(title, { menus: [item("f/show", "Beds of the Garden…")] })).toEqual([]);
     expect(run(title, { menus: [item("f/show", "File sync")] })).toEqual(["f/show: File sync"]);
+    const tag = "a command that opens a view says by a tag what the view is for";
+    const opens = (...tags: string[]) => ({
+      menus,
+      commands: [
+        { fragment: "f", value: { id: "f/show", tags, output: { properties: { surfaceId: {} } } } },
+      ],
+    });
+    expect(run(tag, opens("beds"))).toEqual(["f/show"]);
+    expect(run(tag, opens("notes", "files"))).toEqual(["f/show"]);
+    expect(run(tag, opens("beds.write", "files"))).toEqual(["f/show"]);
+    expect(run(tag, opens("beds", "files"))).toEqual([]);
+    expect(run(tag, { ...opens(), menus: [] })).toEqual([]);
   });
 });

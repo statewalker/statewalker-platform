@@ -93,6 +93,8 @@ const NotEndpoint = s.object(
 /** Adds a connection and mounts it; asks for its fields unless all are given. */
 export const AddConnection = command("add-connection", {
   title: "Add S3 Storage…",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: { id: s.optional(StorageId), ...Fields },
   output: Saved,
   errors: {
@@ -111,6 +113,8 @@ export type S3ConnectionInput = ArgsOf<typeof AddConnection>;
  * stored one, unless the endpoint, bucket, prefix or key id changed. */
 export const EditConnection = command("edit-connection", {
   title: "Edit S3 Storage…",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: {
     id: Known,
     ask: s.optional(s.boolean({ description: "Ask for the fields in a dialog (default true)" })),
@@ -131,6 +135,8 @@ export const EditConnection = command("edit-connection", {
 
 export const RemoveConnection = command("remove-connection", {
   title: "Remove S3 Storage",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: {
     id: Known,
     confirm: s.optional(s.boolean({ description: "Ask the person to confirm (default true)" })),
@@ -142,6 +148,8 @@ export const RemoveConnection = command("remove-connection", {
 /** Lists the bucket once with the stored key. */
 export const TestConnection = command("test-connection", {
   title: "Test S3 Connection",
+  categories: ["Files"],
+  tags: ["storages.run"],
   input: { id: Known },
   output: Status,
   errors: { "not-found": NotFound },
@@ -149,6 +157,8 @@ export const TestConnection = command("test-connection", {
 
 export const ListConnections = command("list-connections", {
   title: "S3 storages",
+  categories: ["Files"],
+  tags: ["storages.read"],
   access: "read",
   input: s.object({}),
   output: s.object({ connections: s.array(Info) }),
@@ -156,6 +166,8 @@ export const ListConnections = command("list-connections", {
 
 export const ShowStorages = command("show-storages", {
   title: "S3 Storages",
+  categories: ["Files"],
+  tags: ["storages"],
   access: "read",
   // a menu item may pass more (none of its own)
   input: s.object({}),

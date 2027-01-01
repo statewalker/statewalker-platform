@@ -53,3 +53,15 @@ test("what is missing is said, and a dialog asks for the key", async () => {
   expect(await setting).toEqual({ ok: true });
   expect(await app.run(api.GetAgentsStatus)).toMatchObject({ needs: "key" });
 }, 60_000);
+
+test("the key is forgotten only once its owner says so", async () => {
+  const app = await testApplication([l10n, workbench, agents], { owner: "alice" });
+  const tab = new Subscriber("alice", await app.connect());
+  await app.run(ShowWorkbench);
+  const dialog = () => tab.model(dialogsView("alice"))?.dialog;
+  const forgetting = app.run(api.ClearProviderKey, {});
+  await tab.until(() => dialog());
+  expect(dialog().message).toMatch(/cannot be undone/);
+  await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice: "cancel", values: {} });
+  expect(await forgetting).toEqual({ ok: false });
+});

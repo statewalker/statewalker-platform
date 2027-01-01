@@ -2,6 +2,18 @@
 // (`labels`), and the sidecar has the other languages under the same keys.
 
 export const TEXTS = {
+  "schedule.removed": "Schedule removed: {file}",
+  "variable.forget.title": "Remove the secret {name}?",
+  "variable.forget.message":
+    "Its value leaves the vault and nobody is shown it again: this cannot be undone.",
+  "variable.forget.yes": "Remove Secret",
+  "variable.removed": "Variable removed: {name}",
+  "source.forget.title": "Remove the data source {name}?",
+  "source.forget.key":
+    "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
+  "source.forget.name": "The project no longer names it. This cannot be undone.",
+  "source.forget.yes": "Remove Source",
+  "source.removed": "Data source removed: {name}",
   "view.title": "Scripts",
   "view.noproject":
     "No project with scripts. Turn on the kind “Scripts” of a project: each of its TypeScript files with a default export is then a script.",

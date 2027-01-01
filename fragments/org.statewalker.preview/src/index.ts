@@ -45,7 +45,7 @@ export default defineFragment({
       },
       {
         menu: [
-          { menu: "view", group: "development", order: 1, icon: "play" },
+          { menu: "view", order: 1, icon: "play" },
           { menu: "run", title: "Run Project", group: "start", key: "Ctrl+F5", icon: "play" },
         ],
       },

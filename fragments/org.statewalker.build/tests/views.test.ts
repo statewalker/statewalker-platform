@@ -137,15 +137,14 @@ test("a command tagged FIXES gets the project of the build that fails; without o
   expect(asked).toEqual([{ project: SITE }]);
 });
 
-test("a build that starts failing, and one that recovers, is a notification to its member, with no project in it", async () => {
+test("a build that starts failing, and one that recovers, is a notification to its member, with the project's name", async () => {
   const app = await project();
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
   const notes = () => ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []) as Json[];
   await app.ok(app.alice, Build, { project: "site" });
   await tab.until(() => notes().some((n) => n.level === "error"));
   const failed = notes().find((n) => n.level === "error");
-  expect(failed.message).toBe("Upper case: the build failed (1 error)");
-  expect(failed.message).not.toContain("site");
+  expect(failed.message).toBe("site (Upper case): the build failed (1 error)");
   expect(failed.actions).toEqual([{ label: "Problems", command: ShowProblems.id }]);
   // another failing build says nothing again
   await app.write(app.alice, `${SITE}/a.txt`, "still an ERROR\n");
@@ -155,7 +154,7 @@ test("a build that starts failing, and one that recovers, is a notification to i
   await app.write(app.alice, `${SITE}/secret/s.txt`, "fixed\n");
   await tab.until(() => notes().some((n) => n.level === "success"));
   expect(notes().find((n) => n.level === "success").message).toBe(
-    "Upper case: the build succeeded",
+    "site (Upper case): the build succeeded",
   );
 });
 
@@ -206,10 +205,10 @@ test("each member is notified of the errors they see: none of a file hidden from
   await bobTab.until(() => notesOf(bobTab, "bob").some((n) => n.level === "error"));
   // alice reads both failing files, bob only a.txt: his count leaves secret/ out
   expect(notesOf(aliceTab, "alice").map((n) => n.message)).toEqual([
-    "Upper case: the build failed (2 errors)",
+    "site (Upper case): the build failed (2 errors)",
   ]);
   expect(notesOf(bobTab, "bob").map((n) => n.message)).toEqual([
-    "Upper case: the build failed (1 error)",
+    "site (Upper case): the build failed (1 error)",
   ]);
   // each member's notifications reach their own page alone; none goes to every page
   expect(aliceTab.model(dialogsView("bob"))).toBeUndefined();
@@ -226,7 +225,9 @@ test("each member is notified of the errors they see: none of a file hidden from
   await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "success"));
   await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR again\n");
   await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "error"));
-  expect(notesOf(aliceTab, "alice").at(-1).message).toBe("Upper case: the build failed (1 error)");
+  expect(notesOf(aliceTab, "alice").at(-1).message).toBe(
+    "site (Upper case): the build failed (1 error)",
+  );
   expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["success"]);
   expect(broadcast()).toEqual([]);
 });

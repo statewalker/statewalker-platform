@@ -97,6 +97,12 @@
       "import": "./dist/baseline.js",
       "default": "./dist/baseline.js"
     },
+    "./editor-text": {
+      "source": "./src/editor-text.ts",
+      "types": "./dist/editor-text.d.ts",
+      "import": "./dist/editor-text.js",
+      "default": "./dist/editor-text.js"
+    },
     "./language-server": {
       "source": "./src/language-server.ts",
       "types": "./dist/language-server.d.ts",

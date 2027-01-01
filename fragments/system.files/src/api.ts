@@ -23,6 +23,8 @@ const { command, adapter, change, key } = declare(ID);
 export const CODE_EDITOR = "CodeEditor";
 /** A button that saves a file (`uri`) on the person's computer, its label `text`. */
 export const DOWNLOAD_BUTTON = "FileDownload";
+/** Instead of an editor: that nothing here shows the file, or that it is too long, and Download. */
+export const NO_VIEWER = "system.files/no-viewer";
 /** The setting that says which editor opens a Markdown file, by its id. */
 export const MARKDOWN_EDITOR_SETTING = "system.files/markdown-editor";
 
@@ -368,6 +370,8 @@ const resultOf =
 
 export const SaveFile = command("save", {
   title: "Save",
+  categories: ["Files"],
+  tags: ["files.write.content"],
   input: s.strict({ uri: Uri, text: described(s.string(), "The file's new text") }),
   output: described(s.string(), "What was saved, in words"),
   errors: storage,
@@ -400,7 +404,7 @@ export const ReadFile = command("read", {
   description:
     "Reads a file of a project as text, or its bytes. Use it for text files and code; read-document reads PDF, Word, Excel and other documents.",
   categories: ["Files"],
-  tags: ["files.read"],
+  tags: ["files.read.content"],
   keywords: ["open", "content", "text", "show", "cat"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -459,7 +463,7 @@ export const ReadDocument = command("read-document", {
   description:
     "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, e-books, Markdown) as Markdown, whole or one section of it.",
   categories: ["Files"],
-  tags: ["files.read"],
+  tags: ["files.read.content"],
   keywords: ["pdf", "word", "excel", "powerpoint", "epub", "open", "content", "convert"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -692,7 +696,7 @@ export const EditDocument = command("edit-document", {
   description:
     "Changes places of a document, and leaves the rest of the file as it is. Word: words, paragraphs, headings, lists, tables and cells. Excel: cells, formulas, new rows and sheets (`set-cells`, `add-rows`, `add-sheet`); CSV: cells and rows. PowerPoint: the words of slides and notes (`replace` only). Read the document first (read-document) and name its sections by their keys, a slide too. A part of a text file, Markdown too, is changed with `edit`.",
   categories: ["Files"],
-  tags: ["files.write"],
+  tags: ["files.write.content"],
   keywords: [
     ...["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
     ...["excel", "xlsx", "csv", "cell", "formula", "row", "sheet", "powerpoint", "pptx", "slide"],
@@ -740,7 +744,7 @@ export const NewDocument = command("new-document", {
   description:
     "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
-  tags: ["files.write"],
+  tags: ["files.write.content"],
   keywords: [
     "word",
     "docx",
@@ -779,7 +783,7 @@ export const WriteFile = command("write", {
   description:
     "Writes a file with the given text or bytes, creating its folders. It replaces what the file holds.",
   categories: ["Files"],
-  tags: ["files.write"],
+  tags: ["files.write.content"],
   keywords: ["save", "create", "edit", "change", "content"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -803,7 +807,7 @@ export const EditFile = command("edit", {
   description:
     "Replaces exact texts of a text file, and leaves the rest as it is. Prefer it to writing the whole file again when a part of it changes. Read the file first. A Word document is changed with edit-document.",
   categories: ["Files"],
-  tags: ["files.write"],
+  tags: ["files.write.content"],
   keywords: ["change", "replace", "patch", "modify", "fix", "code"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -842,7 +846,7 @@ export const StatFile = command("stat", {
   title: "What is at a URI",
   description: "Says whether a file or a folder is at an address, with its size, type and date.",
   categories: ["Files"],
-  tags: ["files.inspect"],
+  tags: ["files.read.info"],
   keywords: ["exists", "size", "date", "metadata"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -858,7 +862,7 @@ export const ListFiles = command("list", {
   title: "List a folder",
   description: "Lists the files and folders in a folder, or the projects when no folder is given.",
   categories: ["Files"],
-  tags: ["files.inspect"],
+  tags: ["files.read.info"],
   keywords: ["browse", "directory", "ls", "folder"],
   access: "read",
   embed: "at-once",
@@ -875,6 +879,8 @@ export const FILES_FOUND = key("files");
  * reach has none. */
 export const FindFiles = command("find-files", {
   title: "Files of the projects",
+  categories: ["Files"],
+  tags: ["files.read.info"],
   access: "read",
   input: s.strict({}),
   output: s.object({
@@ -896,7 +902,7 @@ export const MimeType = command("mime-type", {
   title: "MIME type",
   description: "Says the media type of a file, from its name.",
   categories: ["Files"],
-  tags: ["files.inspect"],
+  tags: ["files.read.info"],
   keywords: ["type", "format", "extension"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -963,6 +969,8 @@ const AskedEditor = optional(s.string(), "The editor (its provider id); asked wh
  * the view gives, reloaded when its file changes. */
 export const OpenResource = command("open", {
   title: "Open",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.strict({
     uri: Target("The file, folder or view URI; the selection's when absent"),
@@ -981,6 +989,8 @@ export const OpenResource = command("open", {
  * `![Plan](plan.pdf)`), or by itself. */
 export const ShowFile = command("show-file", {
   title: "Show a file",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   embed: "at-once",
   input: s.strict({
@@ -993,6 +1003,8 @@ export const ShowFile = command("show-file", {
 /** Picks one of the file's editors in a dialog (or `editor`). */
 export const OpenWith = command("open-with", {
   title: "Open With…",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
   output: s.union([Shown, Cancelled]),
@@ -1001,6 +1013,8 @@ export const OpenWith = command("open-with", {
 /** Asks for a URI (or takes `path`) and opens it. */
 export const OpenFile = command("open-file", {
   title: "Open File…",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.strict({ path: optional(s.string(), "The resource URI to open; asked when absent") }),
   output: s.union([Shown, Cancelled]),
@@ -1010,6 +1024,8 @@ export const OpenFile = command("open-file", {
  * view: Editor, mime, extensions, title })`); `name` is its title in the interface language. */
 export const EditorsFor = command("editors-for", {
   title: "Editors for a file",
+  categories: ["Files"],
+  tags: ["files.read.info"],
   access: "read",
   input: s.strict({ uri: Uri }),
   output: s.object({
@@ -1025,7 +1041,7 @@ export const ViewsOf = command("views-of", {
   description:
     "Lists the forms a file can be read in besides its own, such as a page made from Markdown, each with its address.",
   categories: ["Files"],
-  tags: ["files.read"],
+  tags: ["files.read.info"],
   keywords: ["convert", "format", "open as"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -1036,6 +1052,8 @@ export const ViewsOf = command("views-of", {
 /** Makes `editor` (asked when absent) the default of the file's extension. */
 export const ConfigureDefaultEditor = command("configure-default-editor", {
   title: "Configure Default Editor…",
+  categories: ["Files"],
+  tags: ["files.manage"],
   input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
   output: s.union([s.object({ pattern: s.string(), editor: s.string() }), Cancelled]),
   errors: {
@@ -1068,6 +1086,8 @@ export const LARGEST_FILE = 100 * 1024 * 1024;
  * size; those it then writes, as bytes, where the answer says they wait (`waiting`). */
 export const Upload = command("upload", {
   title: "Upload Files…",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(
@@ -1096,6 +1116,8 @@ export const Upload = command("upload", {
  * about once for all. For a page that then sends the files in several uploads. */
 export const PlaceFiles = command("place-files", {
   title: "Names for an upload",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(s.array(s.string()), "The files' names or paths in the folder"),
@@ -1112,6 +1134,8 @@ export const PlaceFiles = command("place-files", {
  * whose bytes the page reads from the content route. */
 export const Download = command("download", {
   title: "Download",
+  categories: ["Files"],
+  tags: ["files.read.content"],
   access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent") }),
   output: s.object({
@@ -1140,7 +1164,7 @@ export const NewFile = command("new-file", {
   description:
     "Makes a new empty file in a folder and opens it. The name is asked for when it is not given.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["create", "add"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -1154,7 +1178,7 @@ export const NewFolder = command("new-folder", {
   title: "New Folder…",
   description: "Makes a new folder. The name is asked for when it is not given.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["create", "add", "directory"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -1169,7 +1193,7 @@ export const Rename = command("rename", {
   description:
     "Gives a file or a folder another name in the same folder. The name is asked for when it is not given.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["name", "change", "title"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -1193,7 +1217,7 @@ export const Move = command("move", {
   description:
     "Moves one file or folder to another address, or into a folder. Open editors follow it.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["relocate", "reorganize", "rename"],
   expose: ["agent", "mcp"],
   input: s.strict({ from: Uri, to: described(s.string(), "The target folder, or the new URI") }),
@@ -1204,13 +1228,30 @@ export const Move = command("move", {
     "not-moved": error({ uri: s.string() }, "{uri} was not moved"),
   },
 });
-/** Deletes `uri` (or `uris`, or the selection) after a dialog, unless `confirm` is false or the
- * setting "Confirm delete" is off; its open editors close. */
+const Deletion = s.union([
+  s.object({
+    deleted: s.array(s.string()),
+    trashed: optional(s.array(s.string()), "How restore-from-trash names what went there"),
+    failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
+  }),
+  Cancelled,
+]);
+const deleting = {
+  ...storage,
+  ...asking,
+  "no-selection": NoSelection,
+  "delete-root": error({ uri: s.string() }, "{uri} is a project's root (Unmount it instead)"),
+  "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
+};
+/** Moves `uri` (or `uris`, or the selection) to the trash of its storage, and offers Undo; its open
+ * editors close. It asks first, with "Delete for Good" as another answer, unless `confirm` is false or
+ * the setting "Confirm delete" is off. */
 export const Delete = command("delete", {
   title: "Delete",
-  description: "Deletes files or folders, after asking the person.",
+  description:
+    "Moves files or folders to the trash, from where the person can bring them back for 30 days.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["remove", "erase", "trash"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -1220,28 +1261,109 @@ export const Delete = command("delete", {
       s.boolean(),
       "false: does not ask once more, for an agent whose call was approved already",
     ),
+    notice: optional(s.boolean(), "false: no notice with Undo, for a command that offers its own"),
   }),
-  output: s.union([
-    s.object({
-      deleted: s.array(s.string()),
-      failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
-    }),
-    Cancelled,
-  ]),
+  output: Deletion,
+  errors: deleting,
+});
+/** Deletes `uri` (or `uris`, or the selection) with no trash, after a question; `confirm: false`
+ * asks nothing, unless an agent calls. */
+export const DeleteForGood = command("delete-for-good", {
+  title: "Delete for Good…",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: {
+    uri: s.optional(s.string({ description: "The entry; the selection's when absent" })),
+    uris: s.optional(Uris),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: Deletion,
+  errors: deleting,
+});
+
+// ---- the trash (statewalker-platform#902) -----------------------------------------------------
+
+/** The folder at a storage's root that keeps what was deleted: hidden from every caller. */
+export const TRASH = ".statewalker-trash";
+/** Something went to a trash, came back or was erased. */
+export const TrashChanged = change<Record<never, never>>("trash-changed");
+export const TRASH_TYPE = key("trash");
+
+const TrashRefs = s.array(s.string({ maxLength: 300 }), {
+  description: "Entries, as `list-trash` names them",
+});
+const NotInTrash = error({}, "It is no longer in the trash");
+const NotYours = error({ name: s.string() }, "You may not change {name}");
+const TrashedSchema = s.object({
+  ref: s.string(),
+  uri: s.string({ description: "Where it was" }),
+  kind: s.enum(["file", "directory"]),
+  size: s.number({ description: "In bytes" }),
+  deleted: s.number({ description: "When (ms)" }),
+  gone: s.number({ description: "When it goes for good (ms)" }),
+  by: s.optional(s.string({ description: "Who deleted it" })),
+});
+/** An entry of the trash. */
+export type Trashed = Infer<typeof TrashedSchema>;
+/** What was deleted and can come back, of every storage, the newest first: only what was where the
+ * caller may look. */
+export const ListTrash = command("list-trash", {
+  title: "List the Trash",
+  categories: ["Files"],
+  tags: ["trash.read"],
+  access: "read",
+  input: {},
+  output: s.object({ entries: s.array(TrashedSchema) }),
+});
+/** Puts entries back where they were; one whose name was taken since goes beside it ("a copy.md"). */
+export const RestoreFromTrash = command("restore-from-trash", {
+  title: "Restore from the Trash",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: { refs: TrashRefs },
+  output: s.object({
+    restored: s.array(s.string()),
+    left: s.optional(s.integer({ description: "How many did not come back" })),
+  }),
   errors: {
     ...storage,
-    ...asking,
-    "no-selection": NoSelection,
-    "delete-root": error({ uri: s.string() }, "{uri} is a project's root (Unmount it instead)"),
-    "not-deleted": error({ uri: s.string() }, "Cannot delete {uri}"),
+    "not-in-trash": NotInTrash,
+    "not-yours": NotYours,
+    taken: error({ name: s.string() }, "Another {name} is there now: rename it first"),
+    "not-restored": error({ name: s.string() }, "{name} did not come back"),
   },
 });
+/** Erases entries for good, or all that the caller may change, after a question. */
+export const EmptyTrash = command("empty-trash", {
+  title: "Empty Trash…",
+  categories: ["Files"],
+  tags: ["trash.write"],
+  access: "write",
+  input: {
+    refs: s.optional(TrashRefs),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.object({ erased: s.integer() }),
+  errors: { ...storage, ...asking, "not-in-trash": NotInTrash, "not-yours": NotYours },
+});
+/** Opens the caller's view of the trash. */
+export const ShowTrash = command("show-trash", {
+  title: "Trash",
+  categories: ["Files"],
+  tags: ["trash", "files"],
+  access: "read",
+  input: {},
+  output: s.object({ surfaceId: s.string() }),
+});
+
 /** A copy beside it, under a free name ("a copy.md"). */
 export const Duplicate = command("duplicate", {
   title: "Duplicate",
   description: "Makes a copy of a file or a folder beside it, under a free name.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["copy", "clone"],
   expose: ["agent", "mcp"],
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
@@ -1260,6 +1382,8 @@ const Picked = s.strict({
 });
 export const Copy = command("copy", {
   title: "Copy",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   access: "read",
   input: Picked,
   output: Clipboard,
@@ -1267,6 +1391,8 @@ export const Copy = command("copy", {
 });
 export const Cut = command("cut", {
   title: "Cut",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   input: Picked,
   output: Clipboard,
   errors: { "no-selection": NoSelection },
@@ -1275,6 +1401,8 @@ export const Cut = command("cut", {
  * free name. */
 export const Paste = command("paste", {
   title: "Paste",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     onClash: OnClashSchema,
@@ -1291,7 +1419,7 @@ export const CopyTo = command("copy-to", {
   title: "Copy to a folder",
   description: "Copies files and folders into a folder, across projects too.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["duplicate", "many"],
   expose: ["agent", "mcp"],
   input: Transfer,
@@ -1302,7 +1430,7 @@ export const MoveTo = command("move-to", {
   title: "Move to a folder",
   description: "Moves several files and folders into a folder, across projects too.",
   categories: ["Files"],
-  tags: ["files.organize"],
+  tags: ["files.write.organize"],
   keywords: ["relocate", "reorganize", "many"],
   expose: ["agent", "mcp"],
   input: Transfer,
@@ -1313,6 +1441,8 @@ export const MoveTo = command("move-to", {
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = command("copy-path", {
   title: "Copy Path",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
   output: AtUri,
@@ -1331,6 +1461,8 @@ const MountPoint = optional(
  * `resource://<mountPoint>/…` (both `name` when absent). */
 export const Mount = command("mount", {
   title: "Mount a project",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: s.strict({
     name: described(
       s.string({ pattern: new RegExp(`^[a-z0-9][a-z0-9-]{0,${MAX_MOUNT_NAME - 1}}$`) }),
@@ -1353,6 +1485,8 @@ export const Mount = command("mount", {
  * close, as for a move. */
 export const EditMount = command("edit-mount", {
   title: "Edit Mount",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: s.strict({
     name: described(s.string(), "The mount's project name"),
     title: optional(s.string(), "Its new name for people"),
@@ -1368,6 +1502,8 @@ export const EditMount = command("edit-mount", {
 /** Takes a project out of the workspace (its files stay in their storage). */
 export const Unmount = command("unmount", {
   title: "Unmount…",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),
@@ -1406,6 +1542,8 @@ export type StorageTypeInfo = Infer<typeof StorageTypeSchema>;
 export const ListStorageTypes = command("storage-types", {
   title: "Storage Types",
   description: "Lists the kinds of storage that can be mounted here, with their parameters.",
+  categories: ["Files"],
+  tags: ["storages.read"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({}),
@@ -1457,6 +1595,8 @@ const forming = {
  * It stays mounted when it does not answer (`status`): `ConfigureMount` and `Reconnect` mend it. */
 export const MountStorage = command("mount-storage", {
   title: "Mount Storage…",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: s.strict({
     type: optional(s.string(), "The kind of storage (storage-types lists them); asked when absent"),
     uri: optional(s.string(), "The folder to mount it in; the top of the tree when absent"),
@@ -1477,6 +1617,8 @@ export const MountStorage = command("mount-storage", {
  * is given. A password left out or empty keeps the stored one, unless the store it opens changed. */
 export const ConfigureMount = command("configure-mount", {
   title: "Configure Storage…",
+  categories: ["Files"],
+  tags: ["storages.manage"],
   input: s.strict({
     name: MountName,
     uri: MountUri,
@@ -1500,6 +1642,8 @@ export const ConfigureMount = command("configure-mount", {
 export const Reconnect = command("reconnect", {
   title: "Reconnect",
   description: "Opens a mounted storage anew, after it was out of reach or changed elsewhere.",
+  categories: ["Files"],
+  tags: ["storages.run"],
   expose: ["agent", "mcp"],
   input: s.strict({ name: MountName, uri: MountUri }),
   output: Mounted,
@@ -1563,7 +1707,7 @@ export const Changes = command("changes", {
   title: "Changes",
   description: "Lists the latest changes of files: which were added, changed or removed.",
   categories: ["Files"],
-  tags: ["files.inspect"],
+  tags: ["files.read.info"],
   keywords: ["history", "recent", "modified", "watch"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -1576,6 +1720,8 @@ export const Changes = command("changes", {
  * answers how. */
 export const WatchFiles = command("watch", {
   title: "Watch files",
+  categories: ["Files"],
+  tags: ["files.read.info"],
   access: "read",
   input: s.strict({ uri: Uri, open: optional(s.boolean(), "false: stop this runtime's watch") }),
   output: s.object({ watching: s.enum(["watcher", "scan", "none"]) }),
@@ -1607,8 +1753,8 @@ export const Projects = resultOf<{ projects: ProjectData[] }>()(
   command("projects", {
     title: "Projects",
     description: "Lists the projects, with their names and folders.",
-    categories: ["Projects"],
-    tags: ["projects.inspect"],
+    categories: ["Files"],
+    tags: ["projects.read"],
     keywords: ["workspace", "folders"],
     access: "read",
     expose: ["agent", "mcp"],
@@ -1621,8 +1767,8 @@ export const ProjectOf = resultOf<{ project?: ProjectData }>()(
   command("project-of", {
     title: "Project of a resource",
     description: "Finds the project that a file or a folder belongs to.",
-    categories: ["Projects"],
-    tags: ["projects.inspect"],
+    categories: ["Files"],
+    tags: ["projects.read"],
     keywords: ["workspace", "owner"],
     access: "read",
     expose: ["agent", "mcp"],
@@ -1638,8 +1784,8 @@ export const OpenAsProject = resultOf<{ project: ProjectData } | { cancelled: tr
   command("open-as-project", {
     title: "Open as Project…",
     description: "Makes a folder a project: gives it a name and says what kind of project it is.",
-    categories: ["Projects"],
-    tags: ["projects.organize"],
+    categories: ["Files"],
+    tags: ["projects.write"],
     keywords: ["create", "workspace", "manifest"],
     expose: ["agent", "mcp"],
     input: s.strict({
@@ -1697,8 +1843,8 @@ export const Nature = adapter<NatureSpec>("nature");
 export const Natures = command("natures", {
   title: "Natures",
   description: "Lists the kinds of project known here, and those a folder looks like.",
-  categories: ["Projects"],
-  tags: ["projects.inspect"],
+  categories: ["Files"],
+  tags: ["projects.read"],
   keywords: ["kind", "type", "detect"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -1717,8 +1863,8 @@ export const SetNatures = resultOf<{ project: ProjectData }>()(
     title: "Set the Kinds of a Project",
     description:
       "Says what kind of project a project is, over what its files show. The kinds decide which builders and tools it gets.",
-    categories: ["Projects"],
-    tags: ["projects.organize"],
+    categories: ["Files"],
+    tags: ["projects.write"],
     keywords: ["nature", "type", "enable", "disable", "configure"],
     access: "write",
     expose: ["agent", "mcp"],
@@ -1935,7 +2081,7 @@ export const FilesInfo = command("info", {
   description:
     "Tells what is known about files: their state, their progress, their properties and what they are about.",
   categories: ["Files"],
-  tags: ["files.inspect"],
+  tags: ["files.read.info"],
   keywords: ["metadata", "properties", "status", "details"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -1949,6 +2095,8 @@ export const FilesInfo = command("info", {
  * the file has no such version. */
 export const BaselineOf = command("baseline", {
   title: "A file's base version",
+  categories: ["Files"],
+  tags: ["files.read.content"],
   access: "read",
   input: s.strict({ uri: Uri }),
   output: s.object({ text: s.optional(s.string()) }),
@@ -1956,6 +2104,8 @@ export const BaselineOf = command("baseline", {
 /** The actions fragments offer on `uris` together. */
 export const FileActionsFor = command("actions-for", {
   title: "Actions on files",
+  categories: ["Files"],
+  tags: ["files.read.info"],
   access: "read",
   input: s.strict({ uris: InfoUris }),
   output: s.object({ actions: s.array(ActionSchema) }),

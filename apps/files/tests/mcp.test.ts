@@ -115,7 +115,7 @@ test("asking with no page connected fails unavailable; confirm: false runs", asy
   const mcp = await client(alice);
   const asked = await mcp.callTool({
     name: "system_files__delete",
-    arguments: { uri: "resource://notes/a.md" },
+    arguments: { uri: "resource://notes/a.md", confirm: true },
   });
   expect(asked.isError).toBe(true);
   expect((asked.content as Json)[0].text).toMatch(/unavailable/);

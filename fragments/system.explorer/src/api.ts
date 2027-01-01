@@ -71,6 +71,8 @@ const NoMount = s.object({}, { description: "Nothing is mounted to show" });
 
 export const ShowExplorer = command("show-explorer", {
   title: "Explorer",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: None,
   output: Shown,
@@ -79,6 +81,8 @@ export const ShowExplorer = command("show-explorer", {
 /** A drop: asks Copy or Move (or takes `op`), then copy-to or move-to. */
 export const Drop = command("drop", {
   title: "Drop",
+  categories: ["Files"],
+  tags: ["files.write.organize"],
   input: {
     from: s.array(s.string(), { description: "The dropped entries' URIs" }),
     to: s.string({
@@ -101,6 +105,8 @@ export const Drop = command("drop", {
 
 export const Refresh = command("refresh", {
   title: "Refresh",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: None,
   output: Ok,
@@ -108,6 +114,8 @@ export const Refresh = command("refresh", {
 
 export const CollapseAll = command("collapse-all", {
   title: "Collapse All",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: None,
   output: Ok,
@@ -117,6 +125,8 @@ export const CollapseAll = command("collapse-all", {
  * with its own open folders, selection and scroll window. */
 export const NewExplorer = command("new-explorer", {
   title: "New Explorer",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: At("The folder it is rooted at (a file's folder); the selection's when absent"),
   output: Shown,
@@ -127,6 +137,8 @@ export const NewExplorer = command("new-explorer", {
  * expanded. */
 export const Reveal = command("reveal", {
   title: "Reveal in Explorer",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.object({ uri: s.string({ minLength: 1, description: "The entry to select" }) }),
   output: Ok,
@@ -135,6 +147,8 @@ export const Reveal = command("reveal", {
 
 export const Properties = command("properties", {
   title: "File Properties",
+  categories: ["Files"],
+  tags: ["about", "files"],
   access: "read",
   input: At("The entry to show; the selection's when absent"),
   output: Shown,
@@ -145,6 +159,8 @@ export const Properties = command("properties", {
  * context menu), with what other fragments know of it (system.files' `FilesInfo`). */
 export const FileInfo = command("file-info", {
   title: "File Info",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: s.object({ uri: s.string({ minLength: 1, description: "The entry to tell about" }) }),
   output: s.object({
@@ -163,6 +179,8 @@ export const FileInfo = command("file-info", {
 /** A file panel on the folder `uri` (or the first project's root), beside the others. */
 export const NewPanel = command("new-panel", {
   title: "New File Panel",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: At("The folder it shows; the first mount's root when absent"),
   output: Shown,
@@ -172,6 +190,8 @@ export const NewPanel = command("new-panel", {
 /** A file panel on the selection's folder. */
 export const OpenPanel = command("open-panel", {
   title: "Open in File Panel",
+  categories: ["Files"],
+  tags: ["files"],
   access: "read",
   input: At("The folder it shows (a file's folder); the selection's when absent"),
   output: Shown,
@@ -183,6 +203,8 @@ export const OpenPanel = command("open-panel", {
  * before keeps its own. */
 export const ShowPanes = command("show-panes", {
   title: "Two File Panes",
+  categories: ["Files"],
+  tags: ["files"],
   input: {
     start: s.optional(s.string({ description: "The folder of the first pane, at the start" })),
     end: s.optional(s.string({ description: "The folder of the second pane, at the end" })),

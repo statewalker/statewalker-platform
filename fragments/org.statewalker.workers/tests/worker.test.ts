@@ -113,6 +113,15 @@ inWorkerd("the log tells what was asked, written and thrown, with its place", as
   ]);
   await on.clearLog({});
   expect((await on.readLog({})).lines).toEqual([]);
+  expect(await problems()).toEqual([]);
+  // Undo
+  await on.restoreLog({});
+  expect((await on.readLog({})).lines).toEqual(lines);
+  // one cleared before is gone for good
+  await on.clearLog({});
+  await on.clearLog({});
+  await on.restoreLog({});
+  expect((await on.readLog({})).lines).toEqual([]);
 });
 
 /** Makes the project of `worker`, with these classes and more settings. */
@@ -431,7 +440,9 @@ inWorkerd("variables of its own; a secret comes from the owner's vault", async (
     }),
   );
   expect(byAgent.status).toBe(403);
-  expect(await on.removeVariable({ name: "KEY" })).toEqual({ removed: true });
+  // it can't be read back: a question first, which nobody is here to answer
+  await expect(on.removeVariable({ name: "KEY" })).rejects.toMatchObject({ code: "internal" });
+  expect(await on.removeVariable({ name: "KEY", confirm: false })).toEqual({ removed: true });
   expect(await env()).toEqual(["Metz", "k 1"]);
   // the data stays
   expect(await (await ask("/total")).text()).toBe("Total: 2");

@@ -32,6 +32,7 @@ import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
+import { withoutTrash } from "./trash-paths.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -53,6 +54,9 @@ export interface StorageApi {
   unwatch(spec: FilesSpec): Promise<void>;
   /** Opens `spec` anew: what was kept of it, and its watch, are dropped. */
   reopen(spec: FilesSpec): Promise<void>;
+  /** The trash has something to erase at `at` (ms): the alarm comes then, or when it was to, if that
+   * is sooner. */
+  wakeForTrash(at: number): Promise<void>;
 }
 export const Storage = adapterToken<StorageApi>(`${ID}/storage`);
 
@@ -103,6 +107,7 @@ export const adapters = () => [
       poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
       reopen: (spec) => server.reopen(spec),
+      wakeForTrash: (at) => server.wakeForTrash(at),
     };
   }),
 
@@ -134,7 +139,7 @@ export const adapters = () => [
             });
           },
       });
-      const files = servedHere(project)?.() ?? newFilesRpcClient({ rpc });
+      const files = withoutTrash(servedHere(project)?.() ?? newFilesRpcClient({ rpc }));
       return {
         files,
         spec,

@@ -162,7 +162,7 @@ A view is opened by a command, so a menu item, an agent or a program can open it
 
 ```ts
     command(ShowHello, async (ctx) => ({ surfaceId: await ctx.get(Views).open(Hello) }), {
-      menu: { menu: "view", group: "development", order: 4, icon: "info" },
+      menu: { menu: "view", order: 4, icon: "info" },
     }),
 ```
 
