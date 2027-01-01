@@ -538,7 +538,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await bell.click();
     await page
       .locator("[data-notice]")
-      .filter({ hasText: "Your answer was sent: Approve this?" })
+      .filter({ hasText: "You approved: Approve this?" })
       .waitFor();
     await notice.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");

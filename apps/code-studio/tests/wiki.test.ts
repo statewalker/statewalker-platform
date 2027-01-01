@@ -159,10 +159,12 @@ test.each(HOSTS)(
         })),
       };
       const { job } = await run(WriteSite, { uri: SITE });
-      const ended = await until(async () => {
-        const j = await run(GetJob, { job });
-        return j.ended !== undefined && j;
-      }, "the site written");
+      const endOf = (id: string, what: string) =>
+        until(async () => {
+          const j = await run(GetJob, { job: id });
+          return j.ended !== undefined && j;
+        }, what);
+      const ended = await endOf(job, "the site written");
       expect(ended.error).toBeUndefined();
       const page = await read("About/budget.md");
       expect(page).toContain("The budget agreed is 1200 euros. [1](../docs/contract.md");
@@ -221,8 +223,13 @@ test.each(HOSTS)(
         uri: `${WORKS}/docs/contract.md`,
         text: "# Contract\n\nThe budget agreed is 1500 euros.\n",
       });
-      expect(await agent(WriteSite, { uri: SITE })).toContain("RESULT");
-      await until(async () => (await read("About/budget.md")).includes("1500"), "written again");
+      // a refusal (the site is being written) is a RESULT too: the job it started, and how it ended
+      const again = await agent(WriteSite, { uri: SITE });
+      const jobAgain = /RESULT: \{"job":"([^"]+)"/.exec(again)?.[1];
+      expect(jobAgain, again).toBeTruthy();
+      expect((await endOf(jobAgain as string, "the site written again")).error).toBeUndefined();
+      const told = JSON.stringify(await run(SiteStatus, { uri: SITE }));
+      expect(await read("About/budget.md"), told).toContain("1500");
       await until(
         async () => (await read("About/build/budget.html")).includes("1500"),
         "built again",
