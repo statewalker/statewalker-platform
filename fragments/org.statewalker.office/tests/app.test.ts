@@ -95,6 +95,14 @@ test("a presentation opens in PPTX Editor when it is asked for, and no older fil
   const { surfaceId } = await run(OpenWith, { uri, editor: `${ID}/pptx-editor` });
   await tab.until(() => tab.model(surfaceId)?.rev);
   expect(tab.components(surfaceId)).toContainEqual({ id: "viewer", component: PPTX_EDITOR });
+  // and the viewer, which draws charts, opens all that it does
+  for (const ending of ["pptm", "ppsx", "potx"]) {
+    const other = `resource://notes/deck.${ending}`;
+    await run(WriteFile, { uri: other, text: "x" });
+    const { editors } = await run(EditorsFor, { uri: other });
+    const ids = editors.map(({ id }: { id: string }) => id);
+    expect(ids.slice(0, 2)).toEqual([`${ID}/slides-viewer`, `${ID}/pptx-editor`]);
+  }
   const old = "resource://notes/old.odp";
   await run(WriteFile, { uri: old, text: "x" });
   const others = await run(EditorsFor, { uri: old });

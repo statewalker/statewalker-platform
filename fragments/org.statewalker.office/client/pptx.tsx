@@ -21,6 +21,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
   type ComponentProps as PropsOf,
   type RefObject,
+  type SyntheticEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -46,6 +47,7 @@ import {
   useViewTools,
   type Zoom,
 } from "./frame.js";
+import { withNotesMaster } from "./notes-master.js";
 import { act, PptxMenu, titlesOf, usePptxTools } from "./pptx-tools.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
@@ -88,6 +90,8 @@ const PANES = String.raw`[&_.pptx-rail]:rounded-none! [&_.pptx-rail]:border-e [&
 
 /** The pane takes typed notes to the presentation once a click leaves it: this is that click. */
 const keepNotes = () => document.dispatchEvent(new PointerEvent("pointerdown"));
+
+const inNotes = (e: SyntheticEvent) => !!(e.target as Element).closest(".pptx-notes");
 
 /** Where what is selected on the slide stands, for its tools. */
 function useSelected(view: HTMLElement | null, editor: PptxEditorInstance | null) {
@@ -153,6 +157,8 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const [loaded, setLoaded] = useState({ documents: 0, edits: 0, damaged: false });
   /** The edits at this moment: a save writes these, though more are typed before they are drawn. */
   const edits = useRef(0);
+  /** A word of the notes is being composed (Chinese, Japanese, Korean). */
+  const composing = useRef(false);
   const [view, setView] = useState<HTMLElement | null>(null);
   const editing = useSaving(
     {
@@ -162,6 +168,8 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
       canUndo: loaded.edits > 0,
       viewOnlyReason: loaded.damaged,
       async edited() {
+        // a word being composed would be broken off: it is an edit once it is chosen
+        if (!composing.current) keepNotes();
         const bytes = editor?.save();
         if (!bytes) throw new Error(t("viewer.failed"));
         return bytes.buffer;
@@ -178,7 +186,7 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
     given.current = opened;
   }, [opened]);
   const texts = useMemo(() => textsIn(t), [t]);
-  const bytes = useMemo(() => opened && new Uint8Array(opened.bytes), [opened]);
+  const bytes = useMemo(() => opened && withNotesMaster(new Uint8Array(opened.bytes)), [opened]);
   if (!bytes) return <Loading t={t} />;
   return (
     <PptxEditor.Root
@@ -201,6 +209,7 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
         t={t}
         editor={loaded.documents ? editor : null}
         editing={editing}
+        composing={composing}
         damaged={loaded.damaged}
         view={view}
         setView={setView}
@@ -237,6 +246,7 @@ function Presentation(p: {
   t: Translate;
   editor: PptxEditorInstance | null;
   editing: Editing;
+  composing: RefObject<boolean>;
   damaged: boolean;
   view: HTMLElement | null;
   setView(element: HTMLElement | null): void;
@@ -249,6 +259,7 @@ function Presentation(p: {
   const [linking, setLinking] = useState(false);
   const [finding, setFinding] = useState(false);
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(typing.current), []);
   const save = useRef(editing.save);
   save.current = editing.save;
   const [menu, setMenu] = useState<{ x: number; y: number; slides: boolean }>();
@@ -318,6 +329,10 @@ function Presentation(p: {
     }),
     [editor, p.edits, slide, go],
   );
+  const notesSoon = () => {
+    clearTimeout(typing.current);
+    if (!p.composing.current) typing.current = setTimeout(keepNotes, 500);
+  };
   const notDrawn = useNotDrawn(p.view, slide, p.edits);
   useDocument(surfaceId, {
     tools,
@@ -409,9 +424,17 @@ function Presentation(p: {
           });
         }}
         onInput={(e) => {
-          if (!(e.target as Element).closest(".pptx-notes")) return;
+          if (!inNotes(e)) return;
+          editing.onTyped();
+          notesSoon();
+        }}
+        onCompositionStart={(e) => {
+          p.composing.current = inNotes(e);
           clearTimeout(typing.current);
-          typing.current = setTimeout(keepNotes, 500);
+        }}
+        onCompositionEnd={(e) => {
+          p.composing.current = false;
+          if (inNotes(e)) notesSoon();
         }}
         onKeyDownCapture={(e) => {
           // the page leaves the keys of a text typed in to its editor
@@ -433,7 +456,8 @@ function Presentation(p: {
             {strip ? <PptxEditor.SlideRail toggle={false} preset={false} /> : null}
             <div className="flex min-w-0 flex-1 flex-col">
               <PptxEditor.Content className="min-h-0 flex-1" />
-              {notes ? <PptxEditor.NotesPane showFormatButtons={false} /> : null}
+              {/* notes typed before the slides are read would be of none */}
+              {notes && editor ? <PptxEditor.NotesPane showFormatButtons={false} /> : null}
             </div>
           </div>
           <PptxEditor.Slideshow />
