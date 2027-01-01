@@ -280,6 +280,8 @@ export async function scenario({
     agent.components(ED).some((c) => c.component === "RichTextEditor"),
     "the rich-text editor",
   );
+  // the other connection may have it first, and the text comes after the components
+  await tab.until(() => typeof tab.model(ED)?.text === "string");
   const typed = "# Edited\n\n## In the page\n";
   await ok(tab.write(ED, "/text", typed));
   await agent.until(() => agent.model(ED).text === typed);
