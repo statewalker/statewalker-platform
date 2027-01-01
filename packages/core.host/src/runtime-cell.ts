@@ -1249,9 +1249,16 @@ export class RuntimeCell {
     return ((await this.#profile().call("getSetting", [USER_MOUNTS])) ?? []) as MountDeclaration[];
   }
 
-  async #writeMounts(mounts: MountDeclaration[]): Promise<void> {
-    await this.#profile().call("setSetting", [USER_MOUNTS, mounts.length ? mounts : null]);
-    this.#mounts = mounts;
+  /** Changes one of the user's mounts, in their profile's own step: their other runtimes may be
+   * changing theirs, which `#refreshMounts` brings here once this one is done. `mount`: what it is
+   * from now on; null: it is gone. */
+  async #writeMount(name: string, mount: MountDeclaration | null, added = false): Promise<void> {
+    await this.#profile().call("setNamed", [USER_MOUNTS, name, mount, added]);
+    const mounts = this.#mounts ?? [];
+    const known = mounts.some((m) => m.name === name);
+    if (!mount) this.#mounts = mounts.filter((m) => m.name !== name);
+    else if (known) this.#mounts = mounts.map((m) => (m.name === name ? mount : m));
+    else this.#mounts = [...mounts, mount];
   }
 
   /** Reads the user's mounts once a wake (before anything uses the workspace). */
@@ -2954,16 +2961,14 @@ export class RuntimeCell {
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, declaration);
+    const ofUser = isUserMount(declaration);
     if (caller && typeof declaration === "object" && declaration.ofRuntime)
       throw new AuthError(403, "Only the runtime itself mounts what its fragments keep");
     const name = nameOf(declaration);
-    if (isUserMount(declaration)) {
+    if (ofUser) {
       this.#profileWrite(caller);
-      const mounts = await this.#readMounts();
-      // another of the owner's runtimes has it, and this one may not show it: not this one
-      if (mounts.some((m) => m.name === name))
-        throw new Error(`"${name}" is a mount of ${this.config.owner} already`);
-      await this.#writeMounts([...mounts, declaration]);
+      // another of the owner's runtimes may have one of this name, which this one may not show
+      await this.#writeMount(name, declaration, true);
     } else {
       const config = this.config;
       if (!config.mounts.some((p) => nameOf(p) === name)) {
@@ -2972,6 +2977,7 @@ export class RuntimeCell {
       }
     }
     this.#ws.addMount(declaration);
+    if (ofUser) await this.#refreshMounts();
     return this.#allMounts();
   }
 
@@ -3021,9 +3027,8 @@ export class RuntimeCell {
         this.kv.put("config", config);
       }
     }
-    if (this.#userMounts().some((m) => m.name === name)) {
-      const mounts = await this.#readMounts();
-      await this.#writeMounts(mounts.map((m) => (m.name === name ? project.options : m)));
+    if (mine) {
+      await this.#writeMount(name, project.options);
     } else {
       const config = this.config;
       config.mounts = config.mounts.map((p) => (nameOf(p) === name ? project.options : p));
@@ -3031,16 +3036,17 @@ export class RuntimeCell {
     }
     // after both writes: a user's mount's own declarations are read from its new options
     this.#ws.setDeclaredProjects(this.#declared());
+    if (mine) await this.#refreshMounts();
     return this.#allMounts();
   }
 
   async removeMount(name: string, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, this.#ws.mounts().find((m) => m.name === name)?.options);
-    if (this.#userMounts().some((m) => m.name === name)) {
+    const mine = this.#userMounts().some((m) => m.name === name);
+    if (mine) {
       this.#profileWrite(caller);
-      const mounts = await this.#readMounts();
-      await this.#writeMounts(mounts.filter((m) => m.name !== name));
+      await this.#writeMount(name, null);
     } else {
       const config = this.config;
       config.mounts = config.mounts.filter((p) => nameOf(p) !== name);
@@ -3048,6 +3054,7 @@ export class RuntimeCell {
     }
     this.#dropShown(name); // once it is sure to leave
     this.#ws.removeMount(name);
+    if (mine) await this.#refreshMounts();
     return this.#allMounts();
   }
 
