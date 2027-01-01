@@ -436,9 +436,8 @@ export async function scenario({
   );
   assert.equal(archive.entries.length, 3);
   await assert.rejects(run(MoveTo, { from: [DOCS], to: DOCS }), /inside itself/);
-  assert.deepEqual(await run(Delete, { uri: `${ROOT}/archive`, confirm: false }), {
-    deleted: [`${ROOT}/archive`],
-  });
+  const { deleted } = (await run(Delete, { uri: `${ROOT}/archive`, confirm: false })) as Json;
+  assert.deepEqual(deleted, [`${ROOT}/archive`]);
   await agent.until(
     () => !rowsOf(agent).some((u: string) => u.includes("/archive") || u.endsWith("/plan.md")),
   );
@@ -571,7 +570,7 @@ export async function scenario({
   await tab.until(() => rowsOf(tab).includes(ASKED) && !tab.model(dialogsView("alice"))?.dialog);
   show("answered: the file is made and opened", tab.model(EXP).selected);
 
-  // Delete asks (the setting "Confirm delete"): Cancel keeps the file, Delete deletes it.
+  // Delete asks (the setting "Confirm delete"): Cancel keeps the file, Delete moves it to the trash.
   const cancelledDelete = run(Delete, { uri: ASKED });
   await answer((await dialog(agent)).id, "cancel");
   assert.deepEqual(await cancelledDelete, { cancelled: true });
@@ -580,7 +579,7 @@ export async function scenario({
   const confirm = await dialog(agent);
   show("Delete asks", confirm.title);
   await answer(confirm.id, "delete");
-  assert.deepEqual(await confirmedDelete, { deleted: [ASKED] });
+  assert.deepEqual(((await confirmedDelete) as Json).deleted, [ASKED]);
 
   // A name clash on a copy asks Replace / Keep Both / Skip.
   await run(CopyTo, { from: [README], to: DOCS });
@@ -645,7 +644,9 @@ export async function scenario({
   const confirmSetting = () => prefs().settings.find((x: Json) => x.key === CONFIRM);
   await ok(tab.act("settings", "set", { key: CONFIRM, value: false, scope: "user" }));
   await tab.until(() => confirmSetting().user === false && confirmSetting().from === "profile");
-  assert.deepEqual(await run(Delete, { uri: `${ROOT}/inbox` }), { deleted: [`${ROOT}/inbox`] });
+  assert.deepEqual(((await run(Delete, { uri: `${ROOT}/inbox` })) as Json).deleted, [
+    `${ROOT}/inbox`,
+  ]);
   await ok(tab.act("settings", "set", { key: CONFIRM, value: true, scope: "workspace" }));
   await tab.until(
     () => confirmSetting().workspace === true && confirmSetting().from === "workspace",

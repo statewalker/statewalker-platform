@@ -173,7 +173,7 @@ test("the owner changes the list; an agent looks and proposes", async () => {
   await m.addRepository({ uri });
   await m.addRepository({ uri: SHELF, scope: "user", first: true });
   expect((await m.listRepositories({})).repositories.map((r) => r.uri)).toEqual([SHELF, uri]);
-  await m.removeRepository({ uri: SHELF });
+  await m.removeRepository({ uri: SHELF, confirm: false });
   await expect(m.removeRepository({ uri: SHELF })).rejects.toThrow("No such repository");
 
   const agent = asAgent(await app.host.login("alice"), "assistant");
@@ -222,7 +222,7 @@ test("the owner alone sets the repositories, also an editor's setting of the sam
   await app.call("share", "carol", "admin");
   for (const scope of ["workspace", "user"])
     expect(await as("carol", api.AddRepository.id, { uri: theirs, scope })).toBe(403);
-  expect(await as("carol", api.RemoveRepository.id, { uri: own })).toBe(403);
+  expect(await as("carol", api.RemoveRepository.id, { uri: own, confirm: false })).toBe(403);
   const key = `${api.ID}/${api.REPOSITORIES}`;
   await as("bob", "system.workbench/set-setting", { key, value: [theirs] });
   expect(await m.listRepositories({})).toEqual({
@@ -314,3 +314,39 @@ test("the view lists what came with the application, finds it, and takes a folde
   await tab.until(() => model().places.length);
   expect(model().places[0].uri).toBe(SHELF);
 }, 60_000);
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
+test("a repository removed comes back by Undo where it was", async () => {
+  const { app, m } = await setUp();
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  for (const uri of [`${SHELF}/a`, `${SHELF}/b`]) await m.addRepository({ uri });
+  await app.run(ShowWorkbench);
+  const kept = m.removeRepository({ uri: `${SHELF}/a` });
+  await answer(tab, "alice", `Remove the repository ${SHELF}/a?`, "cancel");
+  expect((await kept).repositories).toHaveLength(2);
+  await m.removeRepository({ uri: `${SHELF}/a`, confirm: false });
+  await undo(tab, "alice", `Repository removed: ${SHELF}/a`);
+  await expect
+    .poll(async () => (await m.listRepositories({})).repositories.map((r) => r.uri))
+    .toEqual([`${SHELF}/a`, `${SHELF}/b`]);
+});

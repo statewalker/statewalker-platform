@@ -10,6 +10,7 @@ import buildRuntime from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import collections from "@statewalker/fragment.collections";
 import { MakeCollection } from "@statewalker/fragment.collections/api";
+import markdown from "@statewalker/fragment.markdown";
 import filesRuntime from "@statewalker/system.files";
 import { DocumentEditor, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -44,6 +45,7 @@ const fragments = [
   jobs,
   modelFragment,
   collections,
+  markdown,
   await fragmentPackage(new URL("..", import.meta.url)),
 ];
 const N = "resource://notes";
@@ -80,6 +82,8 @@ async function start() {
   return { app, c, write, read, collection, ended, make };
 }
 const bodyOf = (text: string) => text.replace(/\n\[\/\/\]: .*\n$/, "");
+/** What the page says, and after it what it leaves out. */
+const partsOf = (text: string) => bodyOf(text).split("*Left out") as [string, string?];
 
 test("a summary: its statements cite exact words, what is not in them is left out and counted", async () => {
   const { make, c, collection } = await start();
@@ -101,13 +105,20 @@ test("a summary: its statements cite exact words, what is not in them is left ou
   const body = bodyOf(text);
   expect(body).toMatch(/^# Summary: House\n\n## All\n\n/);
   expect(body).toContain(
-    'The budget agreed is 1200 euros. [3](../papers/contract.md#p1 "The budget agreed is 1200 euros.")',
+    'The budget agreed is 1200 euros. [3](../papers/contract.md#contract "The budget agreed is 1200 euros.")',
   );
   expect(body).toMatch(
-    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md#p1\): “The budget/,
+    /\n3\. \[notes\/papers\/contract\.md, lines? .*\]\(\.\.\/papers\/contract\.md#contract\): “The budget/,
   );
-  for (const out of ["green", "1300", "new", "nice"]) expect(body).not.toContain(out);
-  expect(body).toContain("clearly say it: 3.");
+  const [said, left] = partsOf(text);
+  for (const out of ["green", "1300", "new", "nice"]) expect(said).not.toContain(out);
+  // each thing left out, with why; invented words were no fact at all
+  expect(left).toContain("clearly say it: 3.");
+  expect(left).toContain(
+    "- The budget agreed is 1300 euros.  \n  1300 does not stand in its sources.",
+  );
+  expect(left).toContain("- The roof is new.  \n  The texts do not say it");
+  expect(left).not.toContain("green");
   // the many small requests use the fast model; each is this fragment's
   expect(model.asked.map((a) => [a.tool, a.options?.use, a.options?.for])).toEqual([
     ["facts", "fast", api.ID],
@@ -122,7 +133,7 @@ test("a summary: its statements cite exact words, what is not in them is left ou
   ]);
 }, 60_000);
 
-test("a table is a CSV too; a cell that is not confirmed is empty", async () => {
+test("a table is a CSV too; a cell that is not confirmed says so", async () => {
   const { make, read } = await start();
   model.report = () => ({
     columns: ["Who", "Paid", "Mood"],
@@ -137,15 +148,24 @@ test("a table is a CSV too; a cell that is not confirmed is empty", async () => 
         { text: "500", facts: [2] },
         { text: "", facts: [] },
       ],
-      [{ text: "Eve", facts: [] }],
+      [
+        { text: "Ben", facts: [] },
+        { text: "500", facts: [2] },
+        { text: "", facts: [] },
+      ],
     ],
   });
   const { uri, text } = await make("table");
   const plain = bodyOf(text).replace(/ \[\d+\]\([^)]*\)/g, "");
   expect(plain).toContain(
-    "| Who | Paid | Mood |\n| --- | --- | --- |\n| Anna | 300 |  |\n| Ben | 500 |  |",
+    "| Who | Paid | Mood |\n| --- | --- | --- |\n| Anna | 300 | *left out* |\n| Ben | 500 |  |",
   );
-  expect(plain).not.toContain("Eve");
+  expect(plain.split("*Left out")[0]?.match(/\| Ben \|/g)).toHaveLength(1);
+  // its other cells go with the name of a row, and are listed too
+  expect(plain.split("*Left out")[1]).toMatch(
+    /- Ben, Paid: 500 *\n *The name of its row was left out/,
+  );
+  expect(plain).toContain("- Anna, Mood: glad  \n  The texts do not say it");
   expect(await read(uri.replace(".md", ".csv"))).toBe("Who,Paid,Mood\r\nAnna,300,\r\nBen,500,\r\n");
 }, 60_000);
 
@@ -203,7 +223,7 @@ test("a timeline is in order; questions, a quiz and a mind map", async () => {
   });
   const questions = cited((await make("questions")).text);
   expect(questions).toContain("## What is the budget?\n\n1200 euros.");
-  expect(questions).not.toContain("Who built it");
+  expect(partsOf(questions)[0]).not.toContain("Who built it");
   model.report = () => ({
     questions: [
       {
@@ -235,7 +255,37 @@ test("a timeline is in order; questions, a quiz and a mind map", async () => {
     '```mermaid\nmindmap\n  root(("Mind Map: House"))\n    n0["roof red"]\n    n1["euros"]\n      n2["budget"]\n```',
   );
   expect(map).toContain("- euros\n  - budget\n");
-  expect(map).not.toContain("garden");
+  expect(partsOf(map)[0]).not.toContain("garden");
+}, 60_000);
+
+test("whom an offer is from stands above its words: a comparison keeps its cells", async () => {
+  const { make, write } = await start();
+  await write(
+    "papers/bank.txt",
+    "Nordic Roofing, offer of 22 January\nThe guarantee is 20 years.\n",
+  );
+  await write(
+    "papers/contract.md",
+    "# Slateworks\n\n## Terms\n\nThe guarantee is 15 years.\n\n## Dates\n\nWe start in May.\n",
+  );
+  model.report = (facts) => {
+    const cell = (text: string, of: string) => ({
+      text,
+      facts: [facts.findIndex((f) => f.includes(of)) + 1],
+    });
+    return {
+      columns: ["Offer", "Guarantee", "Start"],
+      rows: [
+        [cell("Nordic Roofing", "Nordic"), cell("20 years", "20"), { text: "", facts: [] }],
+        [cell("Slateworks", "15"), cell("15 years", "15"), cell("May", "May")],
+      ],
+    };
+  };
+  const text = bodyOf((await make("table")).text).replace(/ \[\d+\]\([^)]*\)/g, "");
+  expect(text).toContain("| Nordic Roofing | 20 years |  |\n| Slateworks | 15 years | May |");
+  const asked = model.asked.find((a) => a.tool === "verdicts")?.user ?? "";
+  expect(asked).toContain('heading="Nordic Roofing, offer of 22 January">\nThe guarantee is 20');
+  expect(asked).toContain('heading="Slateworks › Dates">\nWe start in May.');
 }, 60_000);
 
 test("when its documents change it is outdated; made again it is replaced, one a person changed is kept", async () => {
@@ -487,13 +537,28 @@ test("one that failed stays on the list with its reason, until tried again or re
   expect((await c.listReports({})).failed).toEqual([]);
 }, 90_000);
 
-test("a report is deleted without a question; its notice's Undo brings it back as it was", async () => {
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
+test("a report is deleted once its question is answered; its notice's Undo brings it back as it was", async () => {
   const { app, c, make, read } = await start();
   await app.run(ShowWorkbench);
   const tab = new Subscriber("alice", await app.connect("alice"));
   const { uri, text } = await make("summary");
   const { reports } = await c.listReports({});
-  await c.removeReport({ report: uri });
+  const kept = c.removeReport({ report: uri });
+  await answer(tab, "alice", "Delete the report “Summary: House”?", "cancel");
+  expect(await kept).toEqual({ cancelled: true });
+  expect((await c.listReports({})).reports).toEqual(reports);
+  const gone = c.removeReport({ report: uri });
+  await answer(tab, "alice", "Delete the report “Summary: House”?");
+  await gone;
   expect((await c.listReports({})).reports).toEqual([]);
   // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
   const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];

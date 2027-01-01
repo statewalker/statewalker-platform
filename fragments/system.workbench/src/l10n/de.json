@@ -44,6 +44,18 @@
   "page.views": "Ansichten",
   "page.views.all": "Alle Ansichten",
   "page.views.find": "Ansicht suchen",
+  "page.perspectives": "Perspektiven",
+  "page.perspectives.find": "Perspektive suchen",
+  "page.perspectives.shown": "gerade gezeigt",
+  "page.perspectives.button": "Perspektive: {title}. Eine andere wählen",
+  "page.perspectives.choose": "Perspektive wählen…",
+  "page.layout.reset": "Anordnung zurücksetzen",
+  "page.places.new": "{place}, mit etwas Neuem",
+  "page.places.arrived": "Neu in {place}: {views}",
+  "page.places.others": "Weitere Ansichten",
+  "page.places.go": "Zeigen",
+  "page.views.arrived": "Neu unter Alle Ansichten: {views}",
+  "page.views.new": "{view}, neu",
   "page.centre.empty": "Geöffnete Dateien und Ansichten erscheinen hier.",
   "page.side.left": "Linke Seite",
   "page.side.right": "Rechte Seite",
@@ -375,5 +387,6 @@
   "views.you": "Sie",
   "menus.view.system.workbench/outline": "Gliederung",
   "views.appearance": "Darstellung",
-  "notice.undo": "Rückgängig"
+  "notice.undo": "Rückgängig",
+  "question.undo": "Sie können das in der folgenden Benachrichtigung rückgängig machen."
 }

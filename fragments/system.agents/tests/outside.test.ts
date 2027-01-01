@@ -145,7 +145,7 @@ test.each(HOSTS)(
       expect(calls).toHaveLength(2);
 
       // the owner's own, not for everyone: no tool of bob's agent
-      await run(alice, RemoveServer, { id: server.id });
+      await run(alice, RemoveServer, { id: server.id, confirm: false });
       const given = { name: "Hers", address, key: WIKI_KEY, everyone: false };
       const own = (await run(alice, AddServer, given)).server.tools[0].command;
       expect(await said(alice, call(own, { page: "Hers" }))).toContain("PAGE Hers");

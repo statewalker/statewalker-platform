@@ -1,13 +1,13 @@
 // Undo after a removal, in one wording and one place: what a fragment's command removes is told with
-// a button that brings it back, instead of a question before.
+// a button that brings it back. And the question before every removal, whether it can come back or not.
 
-import type { Ctx } from "@statewalker/core.sdk";
+import { CommandFailure, type Ctx } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, type NotificationAction, Workbench } from "./api.js";
+import { type DialogAnswer, ID, type NotificationAction, Workbench } from "./api.js";
 
 /** Tells whoever removed something that it is gone (`said`), with a button that brings it back: it
- * runs `undo` with `args`, for as long as the notification stands. What is removed so asks nothing
- * first; what can't be brought back asks instead (`ask`), and says so. */
+ * runs `undo` with `args`, for as long as the notification stands. The question comes first all the
+ * same (`confirmed`). */
 export async function offerUndo(
   ctx: Ctx,
   said: string,
@@ -25,4 +25,48 @@ export async function offerUndo(
     ...(user && { user }),
     actions: [{ label: t("notice.undo", "Undo"), command: undo.id, args }, ...others],
   });
+}
+
+/** Asks whoever removes something, before it goes: whether they said yes. `message` says what is lost,
+ * `undo` that the notice after it offers Undo, and `yes` what the button does ("Forget Key"). In band
+ * when the call's client answers that way, else in a dialog for them alone. Fails `nobody-to-ask`
+ * where no page can show it: a command that agents may run declares that error, and each takes
+ * `confirm: false` for a caller who asked already. */
+export async function confirmed(
+  ctx: Ctx,
+  question: { title: string; message?: string; undo?: boolean; yes: string },
+): Promise<boolean> {
+  const { title, yes } = question;
+  const { workspace } = ctx;
+  const t = await workspace.require(L10n).translator(ID);
+  const message = [
+    question.message,
+    question.undo && t("question.undo", "You can undo it from the notification that follows."),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  if (ctx.ask) return (await ctx.ask({ title, message })).accepted;
+  const nobody = () =>
+    new CommandFailure(ID, {
+      code: "nobody-to-ask",
+      message: `No page to ask "${title}"`,
+      data: {},
+    });
+  if (!workspace.registry.has(Workbench.id)) throw nobody();
+  const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
+  const answer: DialogAnswer = await workspace
+    .require(Workbench)
+    .ask({
+      ...(user && { answeredBy: user }),
+      title,
+      message,
+      choices: [
+        { id: "yes", label: yes, variant: "destructive" },
+        { id: "cancel", label: t("page.dialog.cancel", "Cancel") },
+      ],
+    })
+    .catch((e: unknown) => {
+      throw String((e as Error)?.message).startsWith("unavailable") ? nobody() : e;
+    });
+  return answer.choice === "yes";
 }

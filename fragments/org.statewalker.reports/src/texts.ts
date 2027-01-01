@@ -10,6 +10,8 @@ export const TEXTS: Record<string, string> = {
   "page.sources": "Sources",
   "page.answers": "Answers",
   "page.leftOut": "Left out, because the documents do not clearly say it: {count}.",
+  "page.leftOutMore": "and {count} more",
+  "page.cell": "left out",
   "page.unread": "Documents that hold no text to read: {count}.",
   "page.cut": "Documents read only in part, because there is too much text: {count}.",
   "page.more": "The collection has more documents: only the first {count} were read.",

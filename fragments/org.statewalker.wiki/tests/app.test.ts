@@ -250,7 +250,9 @@ test("a search answers only what the caller may read: hidden documents and wikis
   // carol, an editor, may delete her own only
   const carol = "carol";
   await call(alice, "share", "carol", "editor");
-  await expect(run(carol, DeleteSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  await expect(run(carol, DeleteSnapshot, { id: saved.id, confirm: false })).rejects.toThrow(
+    /no snapshot/i,
+  );
   // her own answer, saved before a rule hid what it cites, no longer shows that part
   await run(alice, WriteFile, {
     uri: "resource://notes/guide/later.md",
@@ -335,7 +337,7 @@ test("a saved answer is found by its question and opened; deleted, it comes back
   const { surfaceId } = await run({ id: found[0].command }, found[0].args);
   await tab.until(() => tab.model(surfaceId)?.snapshot?.id === id);
   await run(ShowWorkbench);
-  await run(DeleteSnapshot, { id });
+  await run(DeleteSnapshot, { id, confirm: false });
   expect((await run(ListSnapshots)).snapshots).toEqual([]);
   const notice = () => tab.model(dialogsView("test"))?.notifications?.[0] as Json;
   await tab.until(() => notice());

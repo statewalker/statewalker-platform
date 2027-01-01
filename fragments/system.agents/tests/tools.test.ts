@@ -324,12 +324,18 @@ test.each(HOSTS)(
       await new Promise((r) => setTimeout(r, 1000));
       await turn("what would you do?", true, "third");
       expect(texts(await builds).join("\n")).toContain("answered: built");
-      // built, by the same conversation, which knows the plan
+      // built, by the same conversation, which knows the plan; no command answers the text it read
+      // before (statewalker/statewalker-platform#996)
+      const shown = async () => (await run(alice, ReadFile, { uri })).text;
+      expect(await shown()).toBe("A-TEXT\n");
       const from = model.requests.length;
       expect(await said(bash("echo it is built > /notes/a.md"), false)).not.toMatch(
         /failed|denied/i,
       );
       expect(await now()).toBe("it is built\n".length);
+      expect(await shown()).toBe("it is built\n");
+      await turn('CALL write {"path":"/notes/a.md","content":"written"}', false);
+      expect(await shown()).toBe("written");
       expect(JSON.stringify(model.requests.slice(from))).toContain("sleep 3");
     });
   },

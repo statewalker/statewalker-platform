@@ -7,10 +7,14 @@ import { command, commandToken, defineFragment } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
-import { ProjectFiles, ReadFile, WriteFile } from "../src/api.js";
+import { Changes, ProjectChanges, ProjectFiles, ReadFile, WriteFile } from "../src/api.js";
 import { testRuntime } from "./app.js";
 
-type Op = { op: "copy" | "move" | "remove" | "read"; from: string; to?: string };
+type Op = {
+  op: "copy" | "move" | "remove" | "read" | "write" | "mkdir";
+  from: string;
+  to?: string;
+};
 const Act = commandToken("test.probe/act", {
   title: "Act",
   access: "read",
@@ -32,6 +36,13 @@ const probe = defineFragment({
           const chunks: Uint8Array[] = [];
           for await (const c of files.read(from)) chunks.push(c);
           return { ok: true, text: Buffer.concat(chunks).toString() };
+        }
+        if (op === "write") await files.write(from, [new TextEncoder().encode(to)]);
+        if (op === "mkdir") await files.mkdir(from);
+        if (op === "write" || op === "mkdir") {
+          const { user, agent } =
+            workspace.require(ProjectChanges).writer(`resource://notes${from}`) ?? {};
+          return { ok: true, text: `${user} ${agent}` };
         }
         if (op === "remove") return { ok: await files.remove(from) };
         return { ok: await files[op](from, String(to)) };
@@ -79,4 +90,35 @@ test("an agent's folder copy or move onto a folder holding a hidden entry is ref
   expect((await run(ReadFile, { uri: "resource://notes/src/private.md" })).text).toBe(
     "OVERWRITTEN",
   );
+});
+
+test("what an agent's own file tools write is told at once, once, with its writer (#996)", async () => {
+  const { act, run } = await project();
+  const uri = (path: string) => `resource://notes/${path}`;
+  const told = async (op: Op) => {
+    const { seq } = await run(Changes, {});
+    const answer = await act(op);
+    const { batches } = await run(Changes, { since: seq });
+    return { answer, uris: batches.flatMap((b) => b.uris).sort() };
+  };
+  // read before: the text that was kept is not answered again
+  expect((await run(ReadFile, { uri: uri("docs/a.md") })).text).toBe("a");
+  expect(await told({ op: "write", from: "/docs/a.md", to: "new" })).toEqual({
+    answer: { ok: true, text: "alice a" },
+    uris: [uri("docs/a.md")],
+  });
+  expect((await run(ReadFile, { uri: uri("docs/a.md") })).text).toBe("new");
+  expect((await told({ op: "write", from: "/b c.md", to: "b" })).uris).toEqual([uri("b c.md")]);
+  expect((await told({ op: "copy", from: "/b c.md", to: "/d.md" })).uris).toEqual([uri("d.md")]);
+  expect((await told({ op: "move", from: "/d.md", to: "/e.md" })).uris).toEqual([
+    uri("d.md"),
+    uri("e.md"),
+  ]);
+  expect((await told({ op: "remove", from: "/e.md" })).uris).toEqual([uri("e.md")]);
+  expect((await told({ op: "mkdir", from: "/new" })).uris).toEqual([uri("new")]);
+  // a tool makes the folder of each file it writes: one that is there is no change
+  expect((await told({ op: "mkdir", from: "/docs" })).uris).toEqual([]);
+  // nor is what was refused, or a file that is not there
+  expect((await told({ op: "write", from: "/docs/private.md", to: "x" })).uris).toEqual([]);
+  expect((await told({ op: "remove", from: "/none.md" })).uris).toEqual([]);
 });

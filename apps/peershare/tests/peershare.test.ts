@@ -18,7 +18,7 @@ import {
   sharerView,
   ToggleService,
 } from "@statewalker/fragment.peershare/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
 
@@ -65,7 +65,7 @@ test("a Sharer's name and Services are kept, and survive a sleep", async () => {
     target: "https://handbook.example.org",
   });
   expect(edited).toMatchObject({ id: "docs", name: "Handbook", isDefault: true });
-  const after = await run(RemoveService, { id: "docs" });
+  const after = await run(RemoveService, { id: "docs", confirm: false });
   expect(after.services).toEqual([
     expect.objectContaining({ id: "dev-server", isDefault: true, enabled: false }),
   ]);
@@ -82,7 +82,9 @@ test("a target a kind cannot share is refused, and says why", async () => {
   await expect(
     run(AddService, { name: " ", kind: "bridged", target: "http://localhost:3000" }),
   ).rejects.toThrow("A Service needs a name");
-  await expect(run(RemoveService, { id: "nope" })).rejects.toThrow("No such Service");
+  await expect(run(RemoveService, { id: "nope", confirm: false })).rejects.toThrow(
+    "No such Service",
+  );
 });
 
 test("no command is an agent's tool", async () => {
@@ -90,6 +92,13 @@ test("no command is an agent's tool", async () => {
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.includes("peershare"))).toEqual([]);
 });
+
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
 
 test("the Sharer view gives the page the Services, the relay and the Invite page; its actions change them", async () => {
   const { h, run } = await peershareRuntime();
@@ -124,7 +133,10 @@ test("the Sharer view gives the page the Services, the relay and the Invite page
   expect(tab.model(surfaceId).status).toBe("");
   await tab.act(surfaceId, "toggle", { id: "app", enabled: false });
   await tab.until(() => tab.model(surfaceId).services[0].enabled === false);
-  await tab.act(surfaceId, "remove", { id: "app" });
+  await run(ShowWorkbench);
+  const removed = tab.act(surfaceId, "remove", { id: "app" });
+  await yes(tab, "Remove the service App?");
+  await removed;
   await tab.until(() => tab.model(surfaceId).services.length === 0);
   h.sleep();
 });
@@ -165,7 +177,9 @@ test("each member has their own Sharer", async () => {
   await call(alice, "share", "bob", "editor");
   await run(alice, AddService, { name: "Mine", kind: "bridged", target: "http://localhost:1" });
   expect((await run(bob, GetSharer)).services).toEqual([]);
-  await expect(run(bob, RemoveService, { id: "mine" })).rejects.toThrow("No such Service");
+  await expect(run(bob, RemoveService, { id: "mine", confirm: false })).rejects.toThrow(
+    "No such Service",
+  );
   expect((await run(alice, GetSharer)).services).toHaveLength(1);
 });
 

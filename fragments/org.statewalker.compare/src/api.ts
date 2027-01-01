@@ -53,6 +53,8 @@ const errors = {
 /** Opens the caller's comparison of two versions, the older one first. */
 export const Compare = command("show", {
   title: "Compare",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: {
     before: SideSchema,
@@ -81,8 +83,8 @@ export type SideText = Infer<typeof SideTextSchema>;
 export const ReadSide = command("read", {
   title: "Compare: Read a Version",
   description: "Reads one version of a document as text, to compare it with another.",
-  categories: ["Versions"],
-  tags: ["versions.compare"],
+  categories: ["Files"],
+  tags: ["versions.read"],
   keywords: ["diff", "document", "text"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -149,8 +151,8 @@ export const CompareFolders = command("folders", {
   title: "Compare Folders: List the Files",
   description:
     "Compares two versions of a folder, and the version both come from when there is one: tells which files are changed, new, deleted or in conflict.",
-  categories: ["Versions"],
-  tags: ["versions.compare"],
+  categories: ["Files"],
+  tags: ["versions.read"],
   keywords: ["diff", "three-way", "merge", "folder", "directory"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -177,6 +179,8 @@ export const CompareFolders = command("folders", {
 /** Opens the caller's comparison of two folders, or of three. */
 export const ShowFolders = command("show-folders", {
   title: "Compare Folders",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: s.strict({
     ...FoldersInput,
@@ -191,6 +195,8 @@ export const ShowFolders = command("show-folders", {
 /** Asks which folder to compare a folder with, and which one both come from, then compares them. */
 export const CompareWith = command("compare-with", {
   title: "Compare With…",
+  categories: ["Files"],
+  tags: ["versions"],
   access: "read",
   input: s.strict({ uri: s.string({ description: "The folder, by its URI" }) }),
   output: s.union([s.object({ surfaceId: s.string() }), s.object({ cancelled: s.literal(true) })]),

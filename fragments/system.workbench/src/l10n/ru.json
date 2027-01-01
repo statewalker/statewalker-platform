@@ -44,6 +44,18 @@
   "page.views": "Виды",
   "page.views.all": "Все виды",
   "page.views.find": "Найти вид",
+  "page.perspectives": "Перспективы",
+  "page.perspectives.find": "Найти перспективу",
+  "page.perspectives.shown": "показана сейчас",
+  "page.perspectives.button": "Перспектива: {title}. Выбрать другую",
+  "page.perspectives.choose": "Выбрать перспективу…",
+  "page.layout.reset": "Сбросить расположение",
+  "page.places.new": "{place}, есть новое",
+  "page.places.arrived": "Новое в разделе «{place}»: {views}",
+  "page.places.others": "Другие виды",
+  "page.places.go": "Показать",
+  "page.views.arrived": "Новое во «Всех видах»: {views}",
+  "page.views.new": "{view}, новое",
   "page.centre.empty": "Здесь появятся открытые файлы и виды.",
   "page.side.left": "Левая сторона",
   "page.side.right": "Правая сторона",
@@ -375,5 +387,6 @@
   "views.you": "Вы",
   "menus.view.system.workbench/outline": "Структура",
   "views.appearance": "Внешний вид",
-  "notice.undo": "Отменить"
+  "notice.undo": "Отменить",
+  "question.undo": "Это можно будет отменить в уведомлении, которое появится."
 }

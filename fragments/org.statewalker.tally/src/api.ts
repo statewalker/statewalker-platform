@@ -36,6 +36,7 @@ export const CountTally = command("count", {
 /** Opens the Tally view. */
 export const ShowTally = command("show", {
   title: "Tally",
+  tags: ["notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });

@@ -50,5 +50,8 @@
   "views.collections": "Sammlungen",
   "view.ask": "Zu diesen Dokumenten fragen",
   "view.delete": "Löschen",
-  "removed": "Sammlung gelöscht: {title}"
+  "removed": "Sammlung gelöscht: {title}",
+  "remove.title": "Sammlung „{title}“ löschen?",
+  "remove.message": "Ihre Dokumente bleiben, wo sie sind.",
+  "remove.yes": "Sammlung löschen"
 }

@@ -59,12 +59,26 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     expect(run(command, at({ expose: [] }))).toEqual([]);
   });
 
+  test("names a command of agents that asks, and doesn't say when nobody is there", () => {
+    const rule = "a command that agents may run and that asks says when nobody is there to ask";
+    const confirmed = (..._: unknown[]) => true;
+    const asks = (more: object) => ({
+      commands: [
+        { fragment: "f", value: { id: "f/remove-bed", run: () => confirmed("sure?"), ...more } },
+      ],
+    });
+    expect(run(rule, asks({ expose: ["agent"] }))).toEqual(["f/remove-bed"]);
+    expect(run(rule, asks({ expose: ["agent"], errors: { "nobody-to-ask": {} } }))).toEqual([]);
+    expect(run(rule, asks({}))).toEqual([]);
+  });
+
   test("what is removed", () => {
-    const rule = "what a command removes can come back, or it asks first";
+    const rule = "a command asks before it removes something";
     const removes = (id: string, run: unknown) => ({
       commands: [{ fragment: "f", value: { id, title: "Remove", run } }],
     });
     const offerUndo = (..._: unknown[]) => {};
+    const confirmed = (..._: unknown[]) => true;
     expect(
       run(
         rule,
@@ -75,6 +89,12 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
       run(
         rule,
         removes("f/remove-bed", () => offerUndo("back")),
+      ),
+    ).toEqual(["f/remove-bed"]);
+    expect(
+      run(
+        rule,
+        removes("f/remove-bed", () => confirmed("sure?") && offerUndo("back")),
       ),
     ).toEqual([]);
     expect(
@@ -115,5 +135,17 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
     const title = "a menu item is in Title Case";
     expect(run(title, { menus: [item("f/show", "Beds of the Garden…")] })).toEqual([]);
     expect(run(title, { menus: [item("f/show", "File sync")] })).toEqual(["f/show: File sync"]);
+    const tag = "a command that opens a view says by a tag what the view is for";
+    const opens = (...tags: string[]) => ({
+      menus,
+      commands: [
+        { fragment: "f", value: { id: "f/show", tags, output: { properties: { surfaceId: {} } } } },
+      ],
+    });
+    expect(run(tag, opens("beds"))).toEqual(["f/show"]);
+    expect(run(tag, opens("notes", "files"))).toEqual(["f/show"]);
+    expect(run(tag, opens("beds.write", "files"))).toEqual(["f/show"]);
+    expect(run(tag, opens("beds", "files"))).toEqual([]);
+    expect(run(tag, { ...opens(), menus: [] })).toEqual([]);
   });
 });

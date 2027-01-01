@@ -32,6 +32,8 @@ export function useFitting(
   const [count, setCount] = useState(Number.POSITIVE_INFINITY);
   const widths = useRef(new Map<string, number>());
   const others = useRef(BUTTON);
+  /** What the widths were measured for. */
+  const measured = useRef("");
   const names = ids.join("\n");
   const always = kept.join("\n");
   useLayoutEffect(() => {
@@ -39,10 +41,17 @@ export function useFitting(
     if (!element) return;
     const buttons = names ? names.split("\n") : [];
     const measure = () => {
+      // a button's width depends on what is shown before it: for the same row the widest counts,
+      // else two counts could take turns for ever
+      const now = `${element.clientWidth}\n${names}\n\n${always}`;
+      const again = measured.current === now;
+      measured.current = now;
       for (const button of element.querySelectorAll<HTMLElement>("[data-fit]")) {
         const { marginInlineStart } = getComputedStyle(button);
         const width = button.offsetWidth + (Number.parseFloat(marginInlineStart) || 0) + GAP;
-        if (button.offsetWidth) widths.current.set(button.dataset.fit ?? "", width);
+        const id = button.dataset.fit ?? "";
+        const was = again ? (widths.current.get(id) ?? 0) : 0;
+        if (button.offsetWidth) widths.current.set(id, Math.max(width, was));
       }
       const more = element.querySelector<HTMLElement>("[data-fit-more]")?.offsetWidth;
       if (more) others.current = more + GAP;

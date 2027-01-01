@@ -33,5 +33,14 @@
   "help.worker.text": "Ein Projekt, dessen `wrangler.json` in `main` ein Modul nennt, hat einen **Worker**: Ihren eigenen Code, der Anfragen beantwortet, mit Durable Objects, die Daten behalten. Er läuft hier, hinter der Vorschau.\n\n- **Datei › Neu › Neues Projekt…** macht eines, das läuft, aus **Web-App mit Server**.\n- **Ausführen › Projekt ausführen** öffnet die Seite in der Vorschau. Wofür das Projekt keine Datei hat, das beantwortet der Worker.\n- Speichern Sie eine Datei, und der Worker startet mit dem neuen Code. Seine Daten bleiben.\n- **Ansicht › Worker** zeigt sein Protokoll, seine Fehler und seine Durable Objects. Ein Fehler beim Ausführen steht auch unter Probleme, an seiner Zeile.\n- **Variable setzen…** gibt ihm einen Wert oder ein Geheimnis, das er in `env` liest. Ein Geheimnis liegt im Tresor des Eigentümers.\n- **Daten löschen…** leert seine Durable Objects endgültig.\n\nEr beantwortet eine Anfrage im Ganzen: kein WebSocket, höchstens 25 MB und 60 Sekunden. Läuft die Anwendung in einem Browser-Tab, läuft der Worker, solange der Tab offen ist.",
   "help.worker.keywords": "Server, Backend, API, Worker, Durable Object, wrangler, Variable, Geheimnis, Protokoll",
   "template.web-app.title": "Web-App mit Server",
-  "template.web-app.description": "eine Seite, ein Worker und ein Durable Object, das die Daten behält"
+  "template.web-app.description": "eine Seite, ein Worker und ein Durable Object, das die Daten behält",
+  "log.cleared": "Protokoll geleert: {name}",
+  "variable.forget.title": "Das Geheimnis {name} entfernen?",
+  "variable.forget.message": "Sein Wert verlässt den Tresor und wird niemandem mehr gezeigt. Das kann nicht rückgängig gemacht werden.",
+  "variable.forget.yes": "Geheimnis entfernen",
+  "variable.removed": "Variable entfernt: {name}",
+  "log.clear.title": "Protokoll von {name} leeren?",
+  "log.clear.yes": "Protokoll leeren",
+  "variable.remove.title": "Variable {name} entfernen?",
+  "variable.remove.yes": "Variable entfernen"
 }

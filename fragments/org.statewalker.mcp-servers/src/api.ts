@@ -57,6 +57,8 @@ export const AddServer = command("add", {
   title: "Add MCP server…",
   description:
     "Adds an outside MCP server by its address, for the caller alone or, by the owner, for everyone. Its tools become commands that agents use.",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
   input: {
     name: s.optional(s.string({ minLength: 1, maxLength: 60, description: "What to call it" })),
     address: s.optional(s.string({ maxLength: 2000, description: "Its address (https)" })),
@@ -96,6 +98,8 @@ export const AddServer = command("add", {
 export const ListServers = command("list", {
   title: "MCP servers",
   description: "The outside MCP servers for everyone here and the caller's own, with their tools.",
+  categories: ["Assistant"],
+  tags: ["servers.read"],
   access: "read",
   input: {},
   output: s.object({ servers: s.array(ServerSchema) }),
@@ -106,6 +110,8 @@ export const RefreshServer = command("refresh", {
   title: "Refresh MCP server",
   description:
     "Reads the list of a server's tools again. The tools agents have change only then, never by themselves.",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
   input: { id: Id },
   output: s.object({ server: ServerSchema }),
   errors: { ...connecting, "not-found": NotFound, "owner-only": OwnerOnly },
@@ -115,15 +121,36 @@ export const RefreshServer = command("refresh", {
 export const RemoveServer = command("remove", {
   title: "Remove MCP server",
   description: "Forgets a server, its tools and its key.",
-  input: { id: Id },
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
+  input: {
+    id: Id,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({ servers: s.array(ServerSchema) }),
   errors: { "not-found": NotFound, "owner-only": OwnerOnly },
+});
+
+/** Brings back a server that was removed, with the tools it had, within a day. */
+export const RestoreServer = command("restore", {
+  title: "Bring MCP Server Back",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
+  input: { id: Id },
+  output: s.object({ servers: s.array(ServerSchema) }),
+  errors: {
+    "not-found": NotFound,
+    "owner-only": OwnerOnly,
+    "too-many": s.object({ most: s.integer() }, { description: "No more than {most} servers" }),
+  },
 });
 
 /** Opens the MCP servers view. */
 export const ShowServers = command("show", {
   title: "MCP servers",
   description: "Shows the outside MCP servers that agents use here.",
+  categories: ["Assistant"],
+  tags: ["servers"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

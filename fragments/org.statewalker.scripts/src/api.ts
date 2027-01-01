@@ -279,8 +279,16 @@ const project = s.optional(
 const file = s.string({
   minLength: 1,
   maxLength: 1024,
-  description: 'The script, a path in its project ("digest.ts")',
+  description:
+    'The script, by its path from the project\'s folder: "digest.ts", not "/notes/digest.ts"',
 });
+const noScript = s.object(
+  { file: s.string() },
+  {
+    description:
+      'No script "{file}" in the project: a script is a file with a default export, named by its path from the project\'s folder ("digest.ts"); org.statewalker.scripts/list tells them',
+  },
+);
 const run = s.string({ minLength: 1, maxLength: 100, description: "The run's id" });
 
 /** A project the caller does not see, or that does not exist, or that has no scripts to run. */
@@ -309,8 +317,8 @@ export const ListScripts = command("list", {
   title: "Scripts: List",
   description:
     "Lists the scripts of a project, each with its last run, the data file it makes, its schedules and its page.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
+  categories: ["Development"],
+  tags: ["scripts.read.runs"],
   access: "read",
   ...tools,
   input: { project },
@@ -341,10 +349,7 @@ const notStarted = {
     { project: s.string() },
     { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
   ),
-  "no-script": s.object(
-    { file: s.string() },
-    { description: 'No script "{file}": a script is a file with a default export' },
-  ),
+  "no-script": noScript,
   off: s.object(
     {},
     {
@@ -372,7 +377,7 @@ export const RunScript = command("run", {
   title: "Scripts: Run",
   description:
     "Runs a script of a project with the input given, built first when its files changed, and answers its result, its log and its error.",
-  categories: ["Scripts"],
+  categories: ["Development"],
   tags: ["scripts.run"],
   access: "write",
   ...tools,
@@ -397,6 +402,8 @@ export const RunScript = command("run", {
  * first when its files changed, and shown there. */
 export const RunFile = command("run-file", {
   title: "Run Script",
+  categories: ["Development"],
+  tags: ["scripts.run"],
   access: "write",
   input: {
     uri: s.optional(
@@ -419,8 +426,8 @@ export const RunFile = command("run-file", {
 export const ListRuns = command("runs", {
   title: "Scripts: Runs",
   description: "Lists the runs of a project's scripts, the last first.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
+  categories: ["Development"],
+  tags: ["scripts.read.runs"],
   access: "read",
   ...tools,
   input: {
@@ -438,8 +445,8 @@ export const ListRuns = command("runs", {
 export const ReadRun = command("read-run", {
   title: "Scripts: Read a Run",
   description: "Reads a run of a script: its input, its answer, its log and its error.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
+  categories: ["Development"],
+  tags: ["scripts.read.runs"],
   access: "read",
   ...tools,
   input: { project, run },
@@ -451,7 +458,7 @@ export const ReadRun = command("read-run", {
 export const StopRun = command("stop", {
   title: "Scripts: Stop",
   description: "Stops a run of a script.",
-  categories: ["Scripts"],
+  categories: ["Development"],
   tags: ["scripts.run"],
   access: "write",
   ...tools,
@@ -485,8 +492,8 @@ export const ListVersions = command("versions", {
   title: "Scripts: Versions",
   description:
     "Lists the last versions of a project's scripts, the newest first, and which one is in use.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
+  categories: ["Development"],
+  tags: ["scripts.read.runs"],
   access: "read",
   ...tools,
   input: { project },
@@ -500,8 +507,8 @@ export const UseVersion = command("use-version", {
   title: "Scripts: Put a Version in Use",
   description:
     "Puts a version of a project's scripts in use, the newest by default. A run in progress finishes on its own version.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
+  categories: ["Development"],
+  tags: ["scripts.manage.versions"],
   access: "write",
   ...tools,
   input: {
@@ -525,8 +532,8 @@ export const SetDeploy = command("set-deploy", {
   title: "Scripts: Set How Versions Get in Use",
   description:
     "Sets whether each save of a project's scripts is in use at once (save) or waits for a command (hand).",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
+  categories: ["Development"],
+  tags: ["scripts.manage.versions"],
   access: "write",
   ...tools,
   input: { project, deploy: DeploySchema },
@@ -547,8 +554,8 @@ export const SetSchedule = command("set-schedule", {
   title: "Scripts: Set a Schedule",
   description:
     'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
-  categories: ["Scripts"],
-  tags: ["scripts.run", ASK_FIRST],
+  categories: ["Development"],
+  tags: ["scripts.manage.schedules", ASK_FIRST],
   access: "write",
   ...tools,
   input: {
@@ -572,7 +579,7 @@ export const SetSchedule = command("set-schedule", {
   output: ScheduleSchema,
   errors: {
     "not-found": notFound,
-    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-script": noScript,
     "no-schedule": noSchedule,
     "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
     "bad-manifest": badManifest,
@@ -583,13 +590,35 @@ export const SetSchedule = command("set-schedule", {
 export const RemoveSchedule = command("remove-schedule", {
   title: "Scripts: Remove a Schedule",
   description: "Removes the schedule of a script: it runs by hand alone.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
+  categories: ["Development"],
+  tags: ["scripts.manage.schedules"],
   access: "write",
   ...tools,
-  input: { project, file },
-  output: s.object({}),
-  errors: { "not-found": notFound, "no-schedule": noSchedule, "bad-manifest": badManifest },
+  input: {
+    project,
+    file,
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
+  },
+  output: s.union([
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+    s.object({}),
+  ]),
+  errors: {
+    "not-found": notFound,
+    "no-schedule": noSchedule,
+    "bad-manifest": badManifest,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
+  },
 });
 
 /** Says in the project's manifest which script answers its requests: its page, which members open in
@@ -598,8 +627,8 @@ export const SetPage = command("set-page", {
   title: "Scripts: Set the Page",
   description:
     "Makes a script the page of its project: a function from Request to Response that members open in the preview. Or takes that away.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
+  categories: ["Development"],
+  tags: ["scripts.manage.versions"],
   access: "write",
   ...tools,
   input: {
@@ -610,7 +639,7 @@ export const SetPage = command("set-page", {
   output: s.object({ page: s.optional(s.string({ description: "The script that answers now" })) }),
   errors: {
     "not-found": notFound,
-    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-script": noScript,
     "bad-manifest": badManifest,
   },
 });
@@ -622,6 +651,8 @@ export const NOTES_TEMPLATE = keyOf("scripts");
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
   title: "Scripts",
+  categories: ["Development"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project, file: s.optional(file) },
   output: s.object({ surfaceId: s.string() }),
@@ -645,13 +676,14 @@ const name = s.string({
 });
 /** The vault keeps nothing and gives nothing while it is locked. */
 const stillLocked = s.object({ reason: s.string() }, { description: "{reason}" });
+const unasked = s.optional(s.boolean({ description: "false: without asking the person" }));
 const noVariable = s.object({ name: s.string() }, { description: 'No variable "{name}"' });
 
 export const ListVariables = command("list-variables", {
   title: "Scripts: List Variables",
   description: "Lists the variables of a project's scripts. The value of a secret is not told.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.read.access"],
   access: "read",
   ...tools,
   input: { project },
@@ -664,8 +696,8 @@ export const SetVariable = command("set-variable", {
   title: "Scripts: Set a Variable",
   description:
     "Sets a variable of a project's scripts. A secret is kept in the owner's vault: only the owner sets it.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.manage.access"],
   access: "write",
   input: {
     project,
@@ -684,10 +716,10 @@ export const SetVariable = command("set-variable", {
 export const RemoveVariable = command("remove-variable", {
   title: "Scripts: Remove a Variable",
   description: "Removes a variable of a project's scripts; a secret leaves the owner's vault too.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.manage.access"],
   access: "write",
-  input: { project, name },
+  input: { project, name, confirm: unasked },
   output: s.object({}),
   errors: { "not-found": notFound, "no-variable": noVariable },
 });
@@ -716,8 +748,8 @@ export const ReadGrant = command("read-grant", {
   title: "Scripts: Read the Grant",
   description:
     "Tells which folder a project's scripts may write, which commands they may run, whether they may ask the owner's model and how much of it they used, and what can be granted.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.read.access"],
   access: "read",
   ...tools,
   input: { project },
@@ -738,8 +770,8 @@ export const SetGrant = command("set-grant", {
   title: "Scripts: Set the Grant",
   description:
     "Lets a project's scripts write in one folder of it, run the commands named and ask the owner's model within a limit, and nothing more.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.manage.access"],
   access: "admin",
   input: {
     project,
@@ -823,8 +855,8 @@ export const ListSources = command("list-sources", {
   title: "Scripts: List Data Sources",
   description:
     "Lists the data sources that a project's scripts use by name, with their kinds, and whether each is connected.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.read.access"],
   access: "read",
   ...tools,
   input: { project },
@@ -837,8 +869,8 @@ export const SetSource = command("set-source", {
   title: "Scripts: Connect a Data Source",
   description:
     "Gives a project's scripts a web service, a SQL database or a folder of a storage, by a name. A key is kept in the owner's vault.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.manage.access"],
   access: "admin",
   input: {
     project,
@@ -893,10 +925,10 @@ export const SetSource = command("set-source", {
 export const RemoveSource = command("remove-source", {
   title: "Scripts: Remove a Data Source",
   description: "Takes a data source from a project's scripts; its key leaves the owner's vault.",
-  categories: ["Scripts"],
-  tags: ["scripts.access"],
+  categories: ["Development"],
+  tags: ["scripts.manage.access"],
   access: "admin",
-  input: { project, name: sourceName },
+  input: { project, name: sourceName, confirm: unasked },
   output: s.object({}),
   errors: {
     "not-found": notFound,
@@ -910,7 +942,7 @@ export const RemoveSource = command("remove-source", {
 export const ResumeRuns = command("resume", {
   title: "Scripts: Run What Waits for a Secret",
   description: "Starts the scheduled runs of a project that wait for a secret of the vault.",
-  categories: ["Scripts"],
+  categories: ["Development"],
   tags: ["scripts.run"],
   access: "write",
   input: { project },
@@ -924,6 +956,8 @@ export const ResumeRuns = command("resume", {
 /** Opens the caller's view of the variables and the grant. */
 export const ShowAccess = command("show-access", {
   title: "Scripts' Variables and Grant",
+  categories: ["Development"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),
@@ -958,8 +992,8 @@ const badSql = s.object({ reason: s.string() }, { description: "The statement fa
 export const ListData = command("list-data", {
   title: "Scripts: List Data",
   description: "Lists the tables and the blobs that a project's scripts keep.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.read.data"],
   access: "read",
   ...tools,
   input: { project },
@@ -972,8 +1006,8 @@ export const QueryData = command("query-data", {
   title: "Scripts: Query Data",
   description:
     "Runs one SQL statement that reads the database of a project's scripts, and answers its rows.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.read.data"],
   access: "read",
   ...tools,
   input: { project, sql: statement, values },
@@ -993,8 +1027,8 @@ export const ChangeData = command("change-data", {
   title: "Scripts: Change Data",
   description:
     "Runs SQL that may change the database of a project's scripts. Several statements are applied whole or not at all.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.write.data"],
   access: "write",
   ...tools,
   input: { project, sql: statement, values },
@@ -1007,8 +1041,8 @@ const noBlob = s.object({ key: s.string() }, { description: 'No blob "{key}"' })
 export const ReadBlob = command("read-blob", {
   title: "Scripts: Read a Blob",
   description: "Reads a blob that a project's scripts keep, as base64.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.read.data"],
   access: "read",
   ...tools,
   input: { project, key },
@@ -1019,8 +1053,8 @@ export const ReadBlob = command("read-blob", {
 export const DeleteBlob = command("delete-blob", {
   title: "Scripts: Delete a Blob",
   description: "Deletes a blob that a project's scripts keep.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.write.data"],
   access: "write",
   ...tools,
   input: { project, key },
@@ -1032,8 +1066,8 @@ export const DeleteBlob = command("delete-blob", {
 export const EraseData = command("erase-data", {
   title: "Scripts: Erase All Data",
   description: "Erases every table and blob that a project's scripts keep, for good.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.write.data"],
   access: "write",
   input: { project },
   output: s.object({}),
@@ -1045,8 +1079,8 @@ export const CopyData = command("copy-data", {
   title: "Scripts: Copy Data From…",
   description:
     "Copies every table and blob that another project's scripts keep to a project whose scripts keep nothing yet.",
-  categories: ["Scripts"],
-  tags: ["scripts.data"],
+  categories: ["Development"],
+  tags: ["scripts.write.data"],
   access: "write",
   ...tools,
   input: {
@@ -1070,6 +1104,8 @@ export const CopyData = command("copy-data", {
 /** Opens the caller's Data view. */
 export const ShowData = command("show-data", {
   title: "Scripts' Data",
+  categories: ["Development"],
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),

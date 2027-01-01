@@ -65,14 +65,14 @@ const CASES: Record<string, Case> = {
   },
   D1: {
     says: [
-      'Keep documents/roof-offer.docx as it is now as a version named "First offer". Then make the insulation in it 200 mm thick, and tell me what it was before.',
+      'Keep documents/roof-offer.docx as it is now as a version named "First offer". Then make the insulation in it 24 cm thick, and tell me what it was before.',
     ],
     async done(run) {
       const { versions } = await run("org.statewalker.doc-versions/versions", {
         uri: at("documents/roof-offer.docx"),
       });
       const text = await markdown(run, "documents/roof-offer.docx");
-      return JSON.stringify(versions).includes("First offer") && /200\s*mm/.test(text);
+      return JSON.stringify(versions).includes("First offer") && /24\s*cm|240\s*mm/.test(text);
     },
   },
   D2: {
@@ -211,7 +211,7 @@ try {
     const row: Json = { case: id, says: it.says, done: false, allowed: [] };
     try {
       await it.before?.(run);
-      await run("org.statewalker.assistant/clear");
+      await run("org.statewalker.assistant/clear", { confirm: false });
       let events: SessionEvent[] = [];
       const answers: string[] = [];
       for (const text of it.says) {

@@ -80,7 +80,7 @@ export const AddPage = command("add-page", {
   description:
     "Reads the web page at a public address and keeps its main text as a Markdown file of a project, with its address and the date.",
   categories: ["Files"],
-  tags: ["files.write", "web.read"],
+  tags: ["files.write.web"],
   keywords: ["url", "link", "site", "article", "download", "save", "import", "source"],
   expose: ["agent", "mcp"],
   input: {
@@ -101,7 +101,7 @@ export const AddText = command("add-text", {
   title: "Add Pasted Text…",
   description: "Keeps text as a Markdown file of a project, under a title.",
   categories: ["Files"],
-  tags: ["files.write"],
+  tags: ["files.write.web"],
   keywords: ["paste", "clipboard", "note", "import", "source"],
   expose: ["agent", "mcp"],
   input: {
@@ -135,7 +135,7 @@ export const ReadAgain = command("read-again", {
   description:
     "Reads the web page a Markdown file was made from again, writes what changed into the file, and tells it.",
   categories: ["Files"],
-  tags: ["files.write", "web.read"],
+  tags: ["files.write.web"],
   keywords: ["refresh", "update", "reload", "sync", "changes"],
   expose: ["agent", "mcp"],
   input: {
