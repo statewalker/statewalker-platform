@@ -28,42 +28,59 @@ const PAPERS: Readonly<Record<string, readonly [number, number]>> = {
   Legal: [12240, 20160],
 };
 const SIDES = ["top", "bottom", "left", "right"] as const;
+const MARGIN = {
+  top: "marginTop",
+  bottom: "marginBottom",
+  left: "marginLeft",
+  right: "marginRight",
+} as const;
+/** Whether some pages lie and others stand. */
+const sidewaysMixed = (editor: Editor) =>
+  new Set(editor.getPageGeometry().map(({ box }) => box.width > box.height)).size > 1;
 
 export function PageSetupDialog(p: { t: Translate; editor: Editor; onClose(): void }) {
   const { t, editor } = p;
   const [was] = useState(() => editor.getPageSetup());
   const upright = was ? [was.pageWidthTwips, was.pageHeightTwips].sort((a, b) => a - b) : [0, 0];
-  const [paper, setPaper] = useState(
-    () =>
-      Object.keys(PAPERS).find((name) =>
-        PAPERS[name]?.every((side, i) => Math.abs(side - (upright[i] ?? 0)) < 30),
-      ) ?? "",
-  );
+  const before =
+    Object.keys(PAPERS).find((name) =>
+      PAPERS[name]?.every((side, i) => Math.abs(side - (upright[i] ?? 0)) < 30),
+    ) ?? "";
+  const [paper, setPaper] = useState(before);
   const [landscape, setLandscape] = useState(was?.orientation === "landscape");
   const [margins, setMargins] = useState<Record<string, string>>(() =>
     Object.fromEntries(SIDES.map((side) => [side, cm(was?.marginsTwips[side] ?? 0)])),
   );
   if (!was) return null;
+  /** Only what was changed: a document's sections may have papers and margins of their own. */
   const apply = () => {
-    const [short = 0, long = 0] = PAPERS[paper] ?? upright;
-    const margin = (side: (typeof SIDES)[number]) => {
-      const typed = Number.parseFloat((margins[side] ?? "").replace(",", "."));
-      // as it was, to the twentieth of a point, unless another one was typed
-      return Number.isNaN(typed) || margins[side] === cm(was.marginsTwips[side])
-        ? was.marginsTwips[side]
-        : Math.round(Math.max(0, typed) * CM);
-    };
-    editor.exec({
-      type: "setPageSetup",
-      pageWidth: landscape ? long : short,
-      pageHeight: landscape ? short : long,
-      orientation: landscape ? "landscape" : "portrait",
-      marginTop: margin("top"),
-      marginBottom: margin("bottom"),
-      marginLeft: margin("left"),
-      marginRight: margin("right"),
-      scope: "document",
+    const turned = landscape !== (was.orientation === "landscape");
+    const sides = PAPERS[paper];
+    if (sides && paper !== before) {
+      const [short, long] = sides;
+      editor.exec({
+        type: "setPageSetup",
+        pageWidth: landscape ? long : short,
+        pageHeight: landscape ? short : long,
+        // pages that lie among upright ones stay as they are: the paper is for the section at the cursor
+        scope: !turned && sidewaysMixed(editor) ? "section" : "document",
+        ...(turned ? { orientation: landscape ? "landscape" : "portrait" } : {}),
+      });
+    } else if (turned)
+      // without a size each section turns its own paper
+      editor.exec({
+        type: "setPageSetup",
+        orientation: landscape ? "landscape" : "portrait",
+        scope: "document",
+      });
+    const typed = SIDES.flatMap((side) => {
+      const value = Number.parseFloat((margins[side] ?? "").replace(",", "."));
+      return Number.isNaN(value) || margins[side] === cm(was.marginsTwips[side])
+        ? []
+        : [[MARGIN[side], Math.round(Math.max(0, value) * CM)]];
     });
+    if (typed.length)
+      editor.exec({ type: "setPageSetup", ...Object.fromEntries(typed), scope: "document" });
     p.onClose();
   };
   const select = "h-9 w-full";

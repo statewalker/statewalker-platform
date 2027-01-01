@@ -121,6 +121,8 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   const editor = useRef<Editor | null>(null);
   /** How many documents the engine has loaded, and the edits made in this one. */
   const [loaded, setLoaded] = useState({ documents: 0, edits: 0 });
+  /** The edits at this moment: a save writes these, though more are typed before they are drawn. */
+  const edits = useRef(0);
   const hidden = useMemo(() => reviewed(new Uint8Array(file.bytes)), [file.bytes]);
   // what is not shown of a document would not be known to be there: it is only read
   const own = useMemo(() => (hidden ? { ...file, readOnly: true } : file), [file, hidden]);
@@ -129,6 +131,7 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     {
       id: "docx-editor",
       model: loaded.edits,
+      now: () => edits.current,
       canUndo: loaded.edits > 0,
       async edited() {
         if (!editor.current) throw new Error(t("viewer.failed"));
@@ -173,11 +176,14 @@ function Opened({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           })}
       onReady={(ready) => {
         editor.current = ready;
+        edits.current = 0;
         setLoaded(({ documents }) => ({ documents: documents + 1, edits: 0 }));
         if (given.current && !ready.snapshot().openFailure) onImported(given.current);
       }}
       onChange={({ source }) => {
-        if (!source) setLoaded((now) => ({ ...now, edits: now.edits + 1 }));
+        if (source) return;
+        const made = ++edits.current;
+        setLoaded((now) => ({ ...now, edits: made }));
       }}
     >
       <Document
