@@ -155,6 +155,7 @@ export const Run = command("run", {
   description:
     "Reads the files that an .extraction.json names with the owner's fast model and fills its tables, as a job: Parquet files in a folder beside it, with a database that names them. Nothing is asked twice for the same text and field.",
   categories: ["Files"],
+  tags: ["extractions.run"],
   keywords: ["extract", "extraction", "table", "fields", "structured data", "parquet"],
   input: { definition: Uri },
   output: s.object({
@@ -179,6 +180,7 @@ export const Ask = command("ask", {
   description:
     "Tells how much the model would read for a definition, and fills its tables on a yes.",
   categories: ["Files"],
+  tags: ["extractions.run"],
   input: { definition: Uri },
   output: s.object({ job: s.optional(s.string()), cancelled: s.optional(s.literal(true)) }),
 });
@@ -202,6 +204,7 @@ export const Try = command("try", {
   title: "Try a Definition on a Few Files",
   description: `Reads a few of the files that an .extraction.json names (the first 3 when none are given, ${MAX_TRIED} at most) and answers their rows with the words behind each value. It asks the model each time, and keeps nothing.`,
   categories: ["Files"],
+  tags: ["extractions.run"],
   keywords: ["extract", "extraction", "test", "sample"],
   input: {
     definition: Uri,
@@ -252,6 +255,7 @@ export const Status = command("status", {
   description:
     "Tells how the files of an .extraction.json stand, and how much the model would read if its tables were filled now. It asks no model.",
   categories: ["Files"],
+  tags: ["extractions.read"],
   access: "read",
   input: { definition: Uri },
   output: s.object({

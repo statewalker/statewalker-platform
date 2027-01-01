@@ -65,7 +65,7 @@ export const PageInfo = s.object({
 export const NewSite = command("new", {
   title: "Write a Site from Files…",
   description: "Makes a new site: proposes its contents from the files it is to be written from.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "create", "generate", "documentation"],
   expose: ["agent", "mcp"],
@@ -119,7 +119,7 @@ export const NewSite = command("new", {
 export const WriteSite = command("write", {
   title: "Write the Site",
   description: "Writes the pages of a site that are not up to date, from its files.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "generate", "update", "regenerate"],
   expose: ["agent", "mcp"],
@@ -137,6 +137,8 @@ export const WriteSite = command("write", {
 /** Asks for a remark, then writes the page again with it. */
 export const RewritePage = command("rewrite", {
   title: "Rewrite with a Remark…",
+  categories: ["Assistant"],
+  tags: ["sites.write"],
   input: s.strict({ uri: Site }),
   output: s.union([s.object({ job: s.string() }), s.object({ cancelled: s.literal(true) })]),
   errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
@@ -146,6 +148,8 @@ export const RewritePage = command("rewrite", {
  * `coverage-report.md` which of them it uses, and which of its statements they support. */
 export const MeasureSite = command("measure", {
   title: "Measure What It Uses of Its Files…",
+  categories: ["Assistant"],
+  tags: ["sites.write"],
   input: s.strict({ uri: Site }),
   output: s.union([s.object({ job: s.string() }), s.object({ cancelled: s.literal(true) })]),
   errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
@@ -155,6 +159,8 @@ export const MeasureSite = command("measure", {
  * its report. */
 export const AddFacts = command("add-facts", {
   title: "Add the Facts Left Out",
+  categories: ["Assistant"],
+  tags: ["sites.write"],
   input: s.strict({ uri: Site }),
   output: s.object({ job: s.string({ description: "The job that writes them" }) }),
   errors: {
@@ -178,7 +184,7 @@ export const CheckSite = command("check", {
   title: "Check the Health of a Site",
   description:
     "Looks for what a site (a wiki) lacks and proposes it: new topics for files it does not use, links between its pages, statements a newer file contradicts. Changes no page: `status` lists the proposals, `decide` settles them.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "health", "lint", "orphan", "stale", "contradiction", "maintain"],
   expose: ["agent", "mcp"],
@@ -194,7 +200,7 @@ export const DecideProposals = command("decide", {
   title: "Decide on the Proposals for a Site",
   description:
     "Does the proposals of a site's health check that are accepted: adds the topic, links the pages, or writes the page again. Those refused are not proposed again.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "accept", "refuse", "proposal", "topic", "link"],
   expose: ["agent", "mcp"],
@@ -224,7 +230,7 @@ export const BuildSite = command("build", {
   title: "Build as a Notebook Site",
   description:
     "Builds a site as a project of notebooks of its own: pages with a menu and a search, to preview and deploy. From then on it is built as its pages change.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "notebook", "publish", "deploy", "preview"],
   expose: ["agent", "mcp"],
@@ -259,8 +265,8 @@ export const BuildSite = command("build", {
 export const SiteStatus = command("status", {
   title: "Site Status",
   description: "Lists the pages of a site and tells which are written, out of date or failed.",
-  categories: ["Sites"],
-  tags: ["sites.inspect"],
+  categories: ["Assistant"],
+  tags: ["sites.read"],
   keywords: ["website", "wiki", "progress"],
   access: "read",
   embed: "at-once",
@@ -323,7 +329,7 @@ export const EditContents = command("edit", {
   title: "Edit the Contents of a Site",
   description:
     "Makes one change to the contents of a site: adds, renames, moves or removes a topic, or changes the files it reads.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "topic", "outline", "table of contents"],
   expose: ["agent", "mcp"],
@@ -352,7 +358,7 @@ export const AddPage = command("add-page", {
   title: "Add a Page to a Site",
   description:
     "Keeps a text, an answer for example, as a page of a site (a wiki), with numbered citations of the exact words of the files it rests on.",
-  categories: ["Sites"],
+  categories: ["Assistant"],
   tags: ["sites.write"],
   keywords: ["website", "wiki", "file an answer", "save", "keep", "cite"],
   expose: ["agent", "mcp"],
@@ -406,6 +412,8 @@ export const AddPage = command("add-page", {
 /** Opens a site's contents to edit: the tree of its topics, and the files it reads. */
 export const ShowContents = command("contents", {
   title: "Contents of a Site",
+  categories: ["Assistant"],
+  tags: ["sites"],
   access: "read",
   input: s.strict({ uri: Site }),
   output: s.object({ surfaceId: s.string() }),
@@ -440,6 +448,8 @@ export interface TopicRow {
 /** Opens a site to read as a website: its pages with a menu, on an address of their own. */
 export const ReadSite = command("read", {
   title: "Read as a Website",
+  categories: ["Assistant"],
+  tags: ["sites"],
   access: "read",
   input: s.strict({ uri: Site }),
   output: s.object({ surfaceId: s.string() }),
@@ -488,8 +498,8 @@ export type SiteInfo = Infer<typeof SiteInfoSchema>;
 export const ListSites = command("list", {
   title: "List Sites",
   description: "Lists the sites (wikis written from files).",
-  categories: ["Sites"],
-  tags: ["sites.inspect"],
+  categories: ["Assistant"],
+  tags: ["sites.read"],
   keywords: ["website", "wiki"],
   access: "read",
   embed: "at-once",
@@ -501,6 +511,8 @@ export const ListSites = command("list", {
 /** Opens the caller's Sites view. */
 export const ShowSites = command("show", {
   title: "Sites",
+  categories: ["Assistant"],
+  tags: ["sites", "assistant"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

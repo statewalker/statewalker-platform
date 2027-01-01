@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { command, contribute, defineFragment } from "../src/index.js";
 import { Registry } from "../src/registry.js";
 import { declare } from "../src/schema.js";
-import { isTag, isUnderTag } from "../src/tokens.js";
+import { isCapability, isTag, isUnderTag } from "../src/tokens.js";
 
 const ID = "org.example.garage";
 const { command: declared } = declare(ID);
@@ -87,4 +87,34 @@ test("a command of one user is listed for them alone, and taken out again", () =
   add(`${ID}/hers`);
   remove();
   expect(listed()).toEqual([Park.id, `${ID}/hers`]);
+});
+
+test("a capability is a subject with one of five actions, and no other tag is one", () => {
+  for (const tag of [
+    "git.read",
+    "git.write.branches",
+    "sql-tables.run",
+    "deploy.share",
+    "s3.manage",
+  ])
+    expect(isCapability(tag), tag).toBe(true);
+  // for finding and placing; marks the code reads; a server's own name; reserved; not a tag
+  for (const tag of [
+    "git",
+    "read",
+    "files.organize",
+    "agents.ask-first",
+    "code.fix",
+    "git.branches.read",
+  ])
+    expect(isCapability(tag), tag).toBe(false);
+  for (const tag of [
+    "outside.read",
+    "outside.write.x",
+    "level.read",
+    "fragment.read",
+    "Git.read",
+    "",
+  ])
+    expect(isCapability(tag), tag).toBe(false);
 });

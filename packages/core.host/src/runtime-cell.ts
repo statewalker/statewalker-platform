@@ -87,7 +87,6 @@ import type {
 import {
   Access,
   AgentGate,
-  type ApplicationPlace,
   type AskCaller,
   adapterToken,
   applicationBundles,
@@ -124,6 +123,7 @@ import {
   OF_MEMBERS,
   PageFiles,
   Peers,
+  type Perspective,
   PLATFORM_VERSION,
   type Principal,
   PublicAddresses,
@@ -237,6 +237,7 @@ import {
   type TakeAnswer,
   takesFrom,
 } from "./parts.js";
+import { perspectivesOf } from "./perspectives.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
@@ -1362,8 +1363,8 @@ export class RuntimeCell {
       );
       this.#hubObject = hub;
       hub.inPlace = (command) =>
-        !!this.#resolve(this.config).application.places?.some((p) =>
-          p.views.some((view) => placeCommands(view).includes(command)),
+        this.#perspectives().some(({ places }) =>
+          places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
         );
       hub.onServed = () => this.#membersChanged();
       await this.#ready(); // the user's mounts, before the views reopen on them
@@ -4581,17 +4582,15 @@ export class RuntimeCell {
     return this.#handle(uri).require(Settings).set(key, value);
   }
 
-  /** The application's places with the views of the fragments that run; one left with none goes. */
-  #places(places: readonly ApplicationPlace[]): ApplicationPlace[] {
-    const { registry } = this.#ws;
-    return places.flatMap((place) => {
-      const views = place.views.flatMap((view) => {
-        const shown = placeCommands(view).filter((command) => registry.command(command));
-        if (!shown.length) return [];
-        return [typeof view === "object" && "tabs" in view ? { ...view, tabs: shown } : view];
-      });
-      return views.length ? [{ ...place, views }] : [];
-    });
+  /** The perspectives of the workspace: its own application's first, then those of the applications
+   * installed into it. */
+  #perspectives(): Perspective[] {
+    const config = this.config;
+    return perspectivesOf(
+      this.#resolve(config).application,
+      this.fragmentIds(config).flatMap((id) => this.#catalog.fragments.get(id) ?? []),
+      this.#ws.registry,
+    );
   }
 
   async describe() {
@@ -4600,6 +4599,7 @@ export class RuntimeCell {
     const resolved = this.#resolve(config);
     const upgrade = this.#upgrade(config);
     const app = resolved.application;
+    const perspectives = this.#perspectives();
     return {
       ...config,
       resolved: config.resolved ?? {},
@@ -4617,7 +4617,9 @@ export class RuntimeCell {
         ),
       ],
       // the places its views are grouped in, with those this runtime can show
-      ...(app.places ? { places: this.#places(app.places) } : {}),
+      ...(perspectives[0] ? { places: perspectives[0].places } : {}),
+      // with several, each person chooses one
+      ...(perspectives.length > 1 ? { perspectives } : {}),
       mounts: this.#allMounts(),
       projects: config.projects ?? [],
       fragments: this.fragmentIds(config),

@@ -218,7 +218,7 @@ export const commands = () => [
       });
       return surfaceId ? { surfaceId } : fail(ShowHistory, "no-project", {});
     },
-    { menu: { menu: "view", group: "development", icon: "git-branch" } },
+    { menu: { menu: "view", icon: "git-branch" } },
   ),
   command(Init, async (scope, { project, branch }) => {
     const at = projectOf(scope, await projectNamed(scope, project));

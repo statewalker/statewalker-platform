@@ -156,7 +156,7 @@ export const commands = () => [
   command(RemoveCollection, async (ctx, { collection }) => {
     const { title } = await theOne(ctx, RemoveCollection, collection);
     const { text = "" } = await ctx.runtime.run(ReadFile, { uri: collection });
-    await ctx.runtime.run(Delete, { uri: collection, confirm: false });
+    await ctx.runtime.run(Delete, { uri: collection, confirm: false, notice: false });
     await offerUndo(
       ctx,
       await ctx.t("removed", "Collection deleted: {title}", { title }),
@@ -205,6 +205,6 @@ export const commands = () => [
           .open({ id: collectionsView(user), type: COLLECTIONS_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "assistant", order: 2, icon: "library" } },
+    { menu: { menu: "view", order: 2, icon: "library" } },
   ),
 ];

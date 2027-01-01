@@ -18,7 +18,7 @@ import type { Adaptable, Level } from "./adaptable.js";
 import type { AskCaller, MenuGroup, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
 import type { CallPlace, Principal } from "./runtime-api.js";
-import type { CommandAccess, CommandLabels, HttpRoute } from "./tokens.js";
+import { type CommandAccess, type CommandLabels, type HttpRoute, takesTag } from "./tokens.js";
 import type { SlotFilling, ViewType } from "./views.js";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
@@ -187,16 +187,26 @@ export class Registry {
 
   /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order;
    * `source` (who contributed it) is whose texts translate its title, `access` what its command
-   * asks of who runs it, `keywords` the command's: other words it is looked for by. */
+   * asks of who runs it, `keywords` the command's: other words it is looked for by. One that names
+   * no group is in the first that takes a tag of its command. */
   menus(
     menu?: string,
   ): (MenuItem & { source: string; access: CommandAccess; keywords?: readonly string[] })[] {
+    const groups = new Map<string, MenuGroup[]>();
+    const groupsOf = (id: string) => {
+      const known = groups.get(id) ?? this.menuGroups(id).filter((g) => g.takes?.length);
+      groups.set(id, known);
+      return known;
+    };
     return this.#menus.flatMap((m) => {
       const command = this.#commands.get(m.command);
       if (!command || (menu && m.menu !== menu)) return [];
       const { kind: _, ...item } = m as MenuItem & { source: string; kind?: string };
-      const { access, keywords } = command;
-      return [{ ...item, access, ...(keywords?.length ? { keywords } : {}) }];
+      const { access, keywords, tags } = command;
+      const group = item.group ?? groupsOf(m.menu).find((g) => takesTag(g.takes, tags))?.id;
+      return [
+        { ...item, ...(group ? { group } : {}), access, ...(keywords?.length ? { keywords } : {}) },
+      ];
     });
   }
 

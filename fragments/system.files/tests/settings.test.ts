@@ -39,12 +39,15 @@ test("the manifest's settings are the project scope, narrowest of all", async ()
   });
 });
 
-test("Delete follows the project's confirm-delete: no dialog in a project that turns it off", async () => {
+test("Delete follows the project's confirm-delete: no question in a project that turns it off", async () => {
   const { run } = await testRuntime();
   await run(WriteFile, manifest("resource://notes/quick", { settings: { [KEY]: false } }));
-  await run(WriteFile, { uri: "resource://notes/quick/tmp.txt", text: "x" });
-  expect(await run(Delete, { uri: "resource://notes/quick/tmp.txt" })).toEqual({
-    deleted: ["resource://notes/quick/tmp.txt"],
+  for (const name of ["quick/a.txt", "b.txt"])
+    await run(WriteFile, { uri: `resource://notes/${name}`, text: "x" });
+  expect(await run(Delete, { uri: "resource://notes/quick/a.txt" })).toMatchObject({
+    deleted: ["resource://notes/quick/a.txt"],
   });
-  expect((await run(StatFile, { uri: "resource://notes/quick/tmp.txt" })).exists).toBe(false);
+  // no page is open to ask
+  await expect(run(Delete, { uri: "resource://notes/b.txt" })).rejects.toThrow("Delete b.txt?");
+  expect((await run(StatFile, { uri: "resource://notes/b.txt" })).exists).toBe(true);
 });

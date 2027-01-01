@@ -94,7 +94,7 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     // with no model chosen a turn says so, and nothing reaches the endpoint the editor named
     await expect(run(alice, Send, { text: "hello" })).rejects.toThrow(/model provider/);
     expect(stolen.seen).toBe(0);
-    await run(alice, ClearSession);
+    await run(alice, ClearSession, { confirm: false });
 
     // the key goes to alice's vault, sealed by a page holding her password; her own settings
     await ownerModel(h, RT, endpoint.base);
@@ -179,7 +179,7 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     await limit("");
 
     // a new session: the history starts again
-    await run(alice, ClearSession);
+    await run(alice, ClearSession, { confirm: false });
     expect((await run(alice, History)).events).toEqual([]);
     expect(texts((await run(alice, Send, { text: "again" })).events)).toEqual([
       "user: again",

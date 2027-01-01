@@ -314,3 +314,26 @@ test("the view lists what came with the application, finds it, and takes a folde
   await tab.until(() => model().places.length);
   expect(model().places[0].uri).toBe(SHELF);
 }, 60_000);
+
+/** Presses Undo in the notification that says `said`, on `user`'s page. */
+async function undo(tab: Subscriber, user: string, said: string) {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const notice = (): any => tab.model(box)?.notifications?.find((n: any) => n.message === said);
+  await tab.until(() => notice());
+  const [{ label, command, args }] = notice().actions;
+  expect(label).toBe("Undo");
+  await tab.act(box, "run", { command, args });
+}
+
+test("a repository removed comes back by Undo where it was", async () => {
+  const { app, m } = await setUp();
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  for (const uri of [`${SHELF}/a`, `${SHELF}/b`]) await m.addRepository({ uri });
+  await m.removeRepository({ uri: `${SHELF}/a` });
+  await undo(tab, "alice", `Repository removed: ${SHELF}/a`);
+  await expect
+    .poll(async () => (await m.listRepositories({})).repositories.map((r) => r.uri))
+    .toEqual([`${SHELF}/a`, `${SHELF}/b`]);
+});

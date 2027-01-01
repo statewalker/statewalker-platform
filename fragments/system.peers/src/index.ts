@@ -18,6 +18,7 @@ import {
   type PeersApi,
   via,
 } from "@statewalker/core.sdk";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import { ANY_PEER, Expose, ID, ListPeers, PeerList, Unexpose } from "./api.js";
 import type { server } from "./server.js";
 
@@ -38,7 +39,22 @@ export default defineFragment({
     // the list, as the caller (an admin, for the commands that change it)
     adapter(PeerList, forward("list", "expose", "unexpose")),
     command(Expose, via(PeerList, "expose"), { args: trimmed }),
-    command(Unexpose, via(PeerList, "unexpose"), { args: trimmed }),
+    command(Unexpose, async (ctx, given) => {
+      const [peer] = trimmed(given);
+      const list = ctx.get(PeerList);
+      const had = (await list.list()).includes(peer);
+      const left = await list.unexpose(peer);
+      if (had)
+        await offerUndo(
+          ctx,
+          peer === ANY_PEER
+            ? await ctx.t("unexposed.any", "Other computers no longer reach this workspace")
+            : await ctx.t("unexposed", "{peer} no longer reaches this workspace", { peer }),
+          Expose,
+          { peer },
+        );
+      return left;
+    }),
     command(ListPeers, via(PeerList, "list")),
   ],
 });

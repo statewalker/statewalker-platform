@@ -67,6 +67,7 @@ import {
   WorkbenchChanged,
 } from "./api.js";
 import { chooseLook, ownLook, sharedLook } from "./look.js";
+import { perspectiveOf } from "./perspective.js";
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
@@ -212,6 +213,8 @@ export const views = () => [
       "menuBar",
       // the views the settings' groups show: drawn in the dialog, never as tabs
       "settingsViews",
+      // the fragments that run: with another list the page asks anew what its places are
+      "fragments",
     ],
     async load(object, ctx) {
       const { workspace } = ctx;
@@ -245,6 +248,7 @@ export const views = () => [
         activity: items.filter((m) => m.menu === ACTIVITYBAR),
         start: items.filter((m) => m.menu === STARTBAR),
       };
+      object.data.fragments = workspace.registry.fragments();
       const state = stateOf(ctx);
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;
@@ -302,6 +306,7 @@ export const views = () => [
       "level",
       "look",
       "chosen",
+      "perspective",
     ],
     async load(object, ctx) {
       const user = object.params.user;
@@ -314,6 +319,7 @@ export const views = () => [
       object.data.focus = member ? state.focusedOf(member) : null;
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
+      object.data.perspective = await perspectiveOf(ctx, member);
       // how the page looks to them, and what of it they chose themselves
       object.data.chosen = member ? await ownLook(ctx, member) : {};
       object.data.look = { ...(await sharedLook(ctx)), ...(object.data.chosen as object) };

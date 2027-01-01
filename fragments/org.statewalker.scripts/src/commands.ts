@@ -22,6 +22,7 @@ import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
 import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import { showAccess } from "./access-view.js";
 import { asksAi } from "./ai.js";
 import {
@@ -300,6 +301,14 @@ function connectionOf(
   return { kind, protocol, ...url, key };
 }
 
+/** What `SetSource` takes to connect `to` again. */
+function givenOf(to: Connection) {
+  if (to.kind === "folder") return { kind: to.kind, address: to.uri, writes: to.writes };
+  const address = to.url ?? "";
+  if (to.kind === "database") return { kind: to.kind, address, protocol: to.protocol };
+  return { kind: to.kind, address, writes: to.writes, ...(to.header && { header: to.header }) };
+}
+
 /** The data file that a script makes, as a list shows it. */
 const makesOf = (file: string, made: ScriptsState["made"][string] = { failed: false }) => {
   const path = madeBy(file);
@@ -430,6 +439,20 @@ export const commands = (): Contribution[] => [
       return fail(RemoveSchedule, "not-found", { project: project.name });
     if (refused) return fail(RemoveSchedule, refused, {});
     await followSchedules(ctx, project.uri);
+    const had = schedules.find((s) => s.file === file);
+    if (had)
+      await offerUndo(
+        ctx,
+        await ctx.t("schedule.removed", TEXTS["schedule.removed"], { file }),
+        SetSchedule,
+        {
+          project: project.uri,
+          file,
+          every: had.every,
+          ...(had.timeZone && { timeZone: had.timeZone }),
+          on: had.on,
+        },
+      );
     return {};
   }),
   command(SetPage, async (ctx, { project: name, file, on = true }) => {
@@ -453,7 +476,7 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showScripts(ctx, whose(ctx), { project, file }) };
     },
-    { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
+    { menu: [{ menu: "view", order: 3, icon: "square-terminal" }] },
   ),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
@@ -478,15 +501,34 @@ export const commands = (): Contribution[] => [
     const its = { name: given.name, secret, ...(!secret && { value: given.value }) };
     return (await scripts.setVariable(its)) ? its : fail(SetVariable, "too-many", {});
   }),
-  command(RemoveVariable, async (ctx, { project: name, name: variable }) => {
+  command(RemoveVariable, async (ctx, { project: name, name: variable, confirm = true }) => {
     const { project, scripts } = await scriptsOf(ctx, RemoveVariable, name);
     asPerson(ctx);
     mayWrite(ctx, project.uri);
     const had = (await scripts.variables()).find((v) => v.name === variable);
     if (!had) return fail(RemoveVariable, "no-variable", { name: variable });
-    if (had.secret)
+    if (had.secret) {
+      if (
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("variable.forget.title", TEXTS["variable.forget.title"], {
+            name: variable,
+          }),
+          message: await ctx.t("variable.forget.message", TEXTS["variable.forget.message"]),
+          yes: await ctx.t("variable.forget.yes", TEXTS["variable.forget.yes"]),
+        }))
+      )
+        return {};
       await ctx.get(Vault).remove(await secretKey(ctx, project.uri, variable), as(ctx));
+    }
     await scripts.removeVariable(variable);
+    if (had.value !== undefined)
+      await offerUndo(
+        ctx,
+        await ctx.t("variable.removed", TEXTS["variable.removed"], { name: variable }),
+        SetVariable,
+        { project: project.uri, name: variable, value: had.value, secret: false },
+      );
     return {};
   }),
   command(ListSources, async (ctx, { project: name }) => {
@@ -546,15 +588,28 @@ export const commands = (): Contribution[] => [
     if (refused) return fail(SetSource, refused, {});
     return { name, kind: to.kind, connected: true, to };
   }),
-  command(RemoveSource, async (ctx, { project: at, name }) => {
+  command(RemoveSource, async (ctx, { project: at, name, confirm = true }) => {
     const { project, scripts } = await scriptsOf(ctx, RemoveSource, at);
     asPerson(ctx, "admin");
     const had = (await scripts.sources())[name];
     const own = await ctx.workspace.requireFor(Projects, undefined).of(project.uri);
     const named = Object.hasOwn(sourcesOf(own?.manifest), name);
     if (!had && !named) return fail(RemoveSource, "no-source", { name });
-    if (had && "key" in had && had.key)
-      await ctx.get(Vault).remove(await secretKey(ctx, project.uri, name), as(ctx));
+    const keyed = !!had && "key" in had && had.key;
+    // connected without a key: it comes back whole
+    if (
+      confirm &&
+      (keyed || !had) &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("source.forget.title", TEXTS["source.forget.title"], { name }),
+        message: keyed
+          ? await ctx.t("source.forget.key", TEXTS["source.forget.key"])
+          : await ctx.t("source.forget.name", TEXTS["source.forget.name"]),
+        yes: await ctx.t("source.forget.yes", TEXTS["source.forget.yes"]),
+      }))
+    )
+      return {};
+    if (keyed) await ctx.get(Vault).remove(await secretKey(ctx, project.uri, name), as(ctx));
     await scripts.setSource(name, undefined);
     const refused =
       named &&
@@ -563,6 +618,13 @@ export const commands = (): Contribution[] => [
     if (refused === "not-a-project")
       return fail(RemoveSource, "not-found", { project: project.name });
     if (refused) return fail(RemoveSource, refused, {});
+    if (had && !keyed)
+      await offerUndo(
+        ctx,
+        await ctx.t("source.removed", TEXTS["source.removed"], { name }),
+        SetSource,
+        { project: project.uri, name, ...givenOf(had) },
+      );
     return {};
   }),
   command(ReadGrant, async (ctx, { project }) => {
@@ -602,7 +664,7 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showAccess(ctx, whose(ctx), project?.uri) };
     },
-    { menu: [{ menu: "view", group: "development", order: 5, icon: "lock" }] },
+    { menu: [{ menu: "view", order: 5, icon: "lock" }] },
   ),
   command(ListData, async (ctx, { project }) => {
     const { data } = await dataOf(ctx, ListData, project);
@@ -656,6 +718,6 @@ export const commands = (): Contribution[] => [
       const project = await chosen(ctx, name);
       return { surfaceId: await showData(ctx, whose(ctx), project?.uri) };
     },
-    { menu: [{ menu: "view", group: "development", order: 4, icon: "database" }] },
+    { menu: [{ menu: "view", order: 4, icon: "database" }] },
   ),
 ];
