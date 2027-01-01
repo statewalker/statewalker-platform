@@ -57,6 +57,9 @@ export interface Env {
   /** "1": whoever owns an app runtime may bring people in to this host, with an invite made on its
    * page. Without it, only the host's keeper makes invites (`statewalker-invite`). */
   AUTH_INVITES?: string;
+  /** Who may bring applications here from another host (moving.ts): "1", whoever is signed in; or
+   * names, by commas or spaces. Without it, nobody. */
+  AUTH_ARRIVALS?: string;
   /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
   RUNTIME_REMOVAL_DAYS?: string;
 }

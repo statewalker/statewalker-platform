@@ -3,9 +3,14 @@
 // alarm.
 
 import { mkdirSync } from "node:fs";
+import type { CellRuntime } from "@statewalker/cellb";
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
+import { arrivals, type MovingHost } from "@statewalker/core.host/moving";
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
+import { registerHostRoom } from "@statewalker/core.sdk/files";
+import { roomIn } from "./backends.js";
 import { type CellHost, cellHost } from "./cell-host.js";
+import { cellMoving, moveLog } from "./moving.js";
 import { shippedIn } from "./shipped.js";
 
 export type { Kind } from "./cell-host.js";
@@ -15,6 +20,8 @@ export function localHost(
   {
     data,
     shipped,
+    arrive,
+    env,
     ...options
   }: {
     debug?: boolean;
@@ -29,12 +36,35 @@ export function localHost(
     bindings?: HostBindings;
     /** The folder of the application's shipped files (core.sdk shipped.ts). */
     shipped?: string;
+    /** How long an application a browser takes waits for its last step (`arrivals`). */
+    arrive?: { claimMs?: number };
   } = {},
-): CellHost {
-  if (data) mkdirSync(data, { recursive: true });
-  return cellHost(catalog, {
+): CellHost & { moving(): Promise<Required<MovingHost>> } {
+  if (data) {
+    mkdirSync(data, { recursive: true });
+    registerHostRoom(() => roomIn(data));
+  }
+  /** What answers moves (core.host moving.ts), once those a stop left half way are put right. */
+  let arriving: Promise<ReturnType<typeof arrivals>> | undefined;
+  const arrived = () => {
+    arriving ??= moving().then(async (its) => {
+      const ends = arrivals(its, moveLog(data), { ...arrive, sites: host.env });
+      await ends.recover();
+      return ends;
+    });
+    return arriving;
+  };
+  const host = cellHost(catalog, {
     ...options,
+    env: { AUTH_ARRIVALS: "1", ...env },
     openSql: nodeSqliteOpener(data),
     ...(shipped ? { shipped: shippedIn(shipped) } : {}),
+    before: async (request) => (await arrived()).answer(request),
+  });
+  const moving = async () => cellMoving((await host.cells()) as CellRuntime, host.worker);
+  // its `env` is a getter: added to, not copied
+  return Object.assign(host, {
+    /** What moves an application from here to another host (core.host/moving `departures`). */
+    moving,
   });
 }

@@ -142,6 +142,8 @@ export interface CellHostOptions {
   bindings?: HostBindings;
   /** The application's shipped files (core.sdk shipped.ts). */
   shipped?: ShippedFetcher;
+  /** What the host around the Worker answers itself: undefined for a request that is the Worker's. */
+  before?: (request: Request) => Promise<Response | undefined>;
 }
 
 /** What a host of the cells offers. */
@@ -149,7 +151,7 @@ export type CellHost = ReturnType<typeof cellHost>;
 
 export function cellHost(
   catalog: Catalog,
-  { debug = false, openSql, env: extra = {}, bindings = {}, shipped }: CellHostOptions,
+  { debug = false, openSql, env: extra = {}, bindings = {}, shipped, before }: CellHostOptions,
 ) {
   const sql = tracked(openSql);
   const hostDb = sql.opener(HOST_DB);
@@ -349,7 +351,13 @@ export function cellHost(
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
-    fetch: async (request: Request, peer?: string) => edge(request, await envOf(), peer),
+    fetch: async (request: Request, peer?: string) =>
+      (await before?.(request)) ?? edge(request, await envOf(), peer),
+    /** The same, always the Worker's own answer. */
+    worker: async (request: Request) => edge(request, await envOf()),
+    /** CellB's runtime (a `CellRuntime`), once it is up. Not in its type: what a fragment's tests
+     * import would carry CellB's declarations with it (org.statewalker.build-fragment). */
+    cells: (): Promise<unknown> => cells(),
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(

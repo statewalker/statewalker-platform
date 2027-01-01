@@ -39,6 +39,7 @@ import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
+import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
 import { ResultView } from "./result-view.js";
 import { SettingsDialog } from "./settings-dialog.js";
@@ -300,6 +301,7 @@ export function pageRegistry(
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
+    Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
     Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });
