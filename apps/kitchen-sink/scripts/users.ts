@@ -443,11 +443,17 @@ const WORK: { what: string; needs: string[]; work: (s: Session) => Promise<unkno
     },
   },
   {
-    what: "todos and a collection",
-    needs: [TODOS, COLLECTIONS],
+    what: "todos",
+    needs: [TODOS],
     async work(s) {
       for (let n = 0; n < 5; n++)
         await s.run("org.statewalker.todos/add", { text: s.mark(`todo-${n}`) });
+    },
+  },
+  {
+    what: "a collection",
+    needs: [COLLECTIONS],
+    async work(s) {
       await s.write(`${NOTES}/shelf/book.md`, `# Book\n\n${s.mark("book")}\n`);
       const collection = { title: s.mark("collection"), files: [`${NOTES}/shelf`] };
       await s.run("org.statewalker.collections/make", collection);
