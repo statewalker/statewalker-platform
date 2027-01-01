@@ -284,7 +284,10 @@ test("whom an offer is from stands above its words: a comparison keeps its cells
   const text = bodyOf((await make("table")).text).replace(/ \[\d+\]\([^)]*\)/g, "");
   expect(text).toContain("| Nordic Roofing | 20 years |  |\n| Slateworks | 15 years | May |");
   const asked = model.asked.find((a) => a.tool === "verdicts")?.user ?? "";
-  expect(asked).toContain('heading="Nordic Roofing, offer of 22 January">\nThe guarantee is 20');
+  // how the document begins: the words that name whose offer it is
+  expect(asked).toContain(
+    'heading="Nordic Roofing, offer of 22 January / The guarantee is 20 years.">\nThe guarantee is 20',
+  );
   expect(asked).toContain('heading="Slateworks › Dates">\nWe start in May.');
 }, 60_000);
 

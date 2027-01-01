@@ -299,7 +299,7 @@ test("a page links each statement to the exact words, and reads as text whatever
   expect(hashOf("a")).not.toBe(hashOf("b"));
 });
 
-test("the first line and the headings above some words are theirs", () => {
+test("how a document begins and the headings above some words are theirs", () => {
   const piece = (section: string, text: string, part = 0) => ({
     ...{ section, part, text, title: "", place: {} },
   });
@@ -311,11 +311,20 @@ test("the first line and the headings above some words are theirs", () => {
     piece("c", "### Terms"),
     piece("d", "## Zinc\n\ny"),
   ];
-  expect(headsOf(pieces, "c")).toEqual(["Offer of 3 May, for Claire", "Offers", "Slate", "Terms"]);
-  expect(headsOf(pieces, "d")).toEqual(["Offer of 3 May, for Claire", "Offers", "Zinc"]);
+  const opening = "Offer of 3 May, for Claire / more";
+  expect(headsOf(pieces, "c")).toEqual([opening, "Offers", "Slate", "Terms"]);
+  expect(headsOf(pieces, "d")).toEqual([opening, "Offers", "Zinc"]);
   expect(headsOf(pieces, "gone")).toEqual([]);
   const table = [{ ...piece("s", "| QuickRoof | 2026 |\n| a | b |"), place: { sheet: "Offer" } }];
-  expect(headsOf(table, "s")).toEqual(["QuickRoof 2026", "Offer"]);
+  expect(headsOf(table, "s")).toEqual(["QuickRoof 2026 / a b", "Offer"]);
+  // no half of a number at its end
+  const [long = ""] = headsOf([piece("s", "a 1234".repeat(99).replaceAll("a", " a"))], "s");
+  expect(long.length).toBeLessThanOrEqual(400);
+  expect(long).toMatch(/ 1234$|a$/);
+  // the columns' names say what a row's numbers are; code says nothing of the kind
+  const data = (text: string) => [{ ...piece("p1", text), code: true }];
+  expect(headsOf(data("```csv\nmonth,roof\nMay,85\n```"), "p1")).toEqual(["month,roof"]);
+  expect(headsOf(data("```ts\nimport a;\n```"), "p1")).toEqual([]);
 });
 
 test("a date of the heading is no number of the model's; no quote rests on the heading alone", () => {
@@ -336,6 +345,37 @@ test("a date of the heading is no number of the model's; no quote rests on the h
   // digits within a word are a name's
   expect(unknownNumbers("A2UI and i18n, B2B", new Set())).toEqual([]);
   expect(unknownNumbers("EUR200, 3D and v2", new Set())).toEqual(["200", "3", "2"]);
+});
+
+test("a number worked out in steps: each is checked, and uses the facts' numbers or those before it", () => {
+  const offer = fact(
+    "a",
+    "Roof 17,800 euros, scaffolding 2,900, battens 60 each; VAT is 10 percent.",
+  );
+  const facts = new Map([
+    ["a", offer],
+    ["b", fact("b", "12 square metres are rotten.")],
+  ]);
+  const check = (text: string, computed: object) =>
+    codeCheck({ text, facts: ["a", "b"], computed } as never, facts, () => true);
+  const battens = { op: "product", of: ["12", "60"], result: "720" };
+  const total = { op: "sum", of: ["17,800", "2,900", "720"], result: "21,420" };
+  expect(
+    check("21,420 euros, 720 of them for battens.", { ...total, steps: [battens] }),
+  ).toBeUndefined();
+  expect(check("21,420 euros.", total)).toContain("720) are not all in its sources");
+  expect(check("21,420 euros.", { ...total, steps: [{ ...battens, result: "730" }] })).toBe(
+    "730 is not what its numbers make (720).",
+  );
+  const vat = { op: "percent", of: ["10 percent", "17,800"], result: "1,780" };
+  expect(check("1,780 euros of VAT.", vat)).toBeUndefined();
+  expect(check("1,780 euros of VAT.", { ...vat, of: ["17,800"] })).toContain("is not what");
+  const claim = claimOf(
+    { text: "x", facts: ["a"], computed: { ...total, steps: [battens] } } as never,
+    facts,
+  );
+  expect(claim.note).toContain("720 was worked out (product) from 12 and 60");
+  expect(claim.note).toContain("21,420 was worked out (sum)");
 });
 
 test("a tick in a report saved before names of code were shown as code is still found", () => {
