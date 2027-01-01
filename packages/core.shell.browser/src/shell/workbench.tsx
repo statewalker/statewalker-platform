@@ -63,6 +63,8 @@ export interface MenuItem {
   title: string;
   /** What its command asks of who runs it. */
   access?: CommandAccess;
+  /** Other words it is looked for by. */
+  keywords?: string[];
   group?: string;
   order?: number;
   when?: string[];
@@ -138,23 +140,28 @@ export function useLook(client: ClientStub): { look: Json; chosen: Json } {
 /** Until when a view that comes to the front takes the keys (ms): a command was just run here (a menu,
  * a key, the list of commands), and what it shows is where the person goes on. */
 let followsUntil = 0;
+/** Whether that command was a dialog's answer. */
+let answered = false;
 /** Whoever does something else meanwhile stays where they are. */
 const stays = () => {
   followsUntil = 0;
   for (const type of ["keydown", "pointerdown"]) removeEventListener(type, stays, true);
 };
-function follows() {
+function follows(answer: boolean) {
   followsUntil = Date.now() + 8000;
+  answered = answer;
   // the key or the click that runs it is on its way still
   setTimeout(() => {
     for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
   });
 }
 /** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
- * asked for it, once (`ran`). One that comes from elsewhere meanwhile (a file clicked just before the
- * command) does not. Never on a touch screen, where a field that takes them opens the keyboard. */
+ * asked for it, once (`ran`), or this page's own call did (`own`), which goes on with the answer just
+ * given here. One that comes from elsewhere meanwhile (a file clicked just before the command) does
+ * not. Never on a touch screen, where a field that takes them opens the keyboard. */
 export function takesKeys(model: unknown): boolean {
-  if (!(model as Json)?.focus?.ran) return false;
+  const focus = (model as Json)?.focus;
+  if (!focus?.ran && !(focus?.own && answered)) return false;
   const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
   stays();
   return takes;
@@ -162,7 +169,8 @@ export function takesKeys(model: unknown): boolean {
 
 /** Runs an action of a view object; answers whether the runtime took it. */
 export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
-  if (name === "run" || (name === "answer" && context.choice !== "cancel")) follows();
+  const answer = name === "answer" && context.choice !== "cancel";
+  if (name === "run" || answer) follows(answer);
   return client.run(surfaceId, {
     name,
     context: name === "run" ? { page: PAGE, ...context } : context,
@@ -842,6 +850,7 @@ function commandPicker(
         id: `${m.id}:${item.command}:${i}`,
         label: item.title,
         detail: m.title,
+        words: item.keywords,
         icon: item.icon,
         hint: item.key,
         choose: () => run(item),
@@ -881,6 +890,7 @@ function viewPicker(menu: Json, run: (item: MenuItem) => void) {
       id: `${item.command}:${i}`,
       label: item.title,
       ...(detail ? { detail } : {}),
+      words: item.keywords,
       icon: item.icon,
       hint: item.key,
       choose: () => run(item),

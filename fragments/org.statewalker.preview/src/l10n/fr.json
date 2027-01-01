@@ -15,6 +15,7 @@
   "view.nopage": "Ce projet n’a pas de page à afficher.",
   "view.noprojects": "Aucun projet à prévisualiser.",
   "view.nosessions": "Aucune origine de session ici : l’hôte de la page n’en sert aucune, rien ne peut être prévisualisé.",
+  "view.elsewhere": "Une autre fenêtre ou un autre onglet de votre navigateur montre cette page. Fermez-la là-bas, puis rouvrez-la ici.",
   "view.open": "Ouvrir dans un nouvel onglet",
   "view.path": "Adresse dans le site",
   "view.phone": "Largeur de téléphone",

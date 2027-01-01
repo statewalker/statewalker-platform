@@ -14,7 +14,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
 import { ToolControls, useDocument, useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
+import { Alert, AlertDescription, Button, cn } from "@statewalker/core.ui.view-shadcn";
 import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
@@ -92,6 +92,10 @@ export function FileComparison({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** The colours of what went and what came. */
+const REMOVED = "color-mix(in oklab, var(--destructive) 28%, transparent)";
+const ADDED = "color-mix(in oklab, oklch(0.65 0.17 150) 35%, transparent)";
+
 /** Marks as the page's other signs of added and removed: green and red, light over the text. */
 const MARKS = EditorView.theme({
   "&.cm-merge-a .cm-changedLine, .cm-deletedChunk": {
@@ -101,13 +105,13 @@ const MARKS = EditorView.theme({
     backgroundColor: "color-mix(in oklab, oklch(0.65 0.17 150) 14%, transparent)",
   },
   "&.cm-merge-a .cm-changedText": {
-    background: "color-mix(in oklab, var(--destructive) 28%, transparent)",
+    background: REMOVED,
   },
   ".cm-deletedChunk .cm-deletedText": {
-    background: "color-mix(in oklab, var(--destructive) 28%, transparent)",
+    background: REMOVED,
   },
   "&.cm-merge-b .cm-changedText": {
-    background: "color-mix(in oklab, oklch(0.65 0.17 150) 35%, transparent)",
+    background: ADDED,
   },
   ".cm-collapsedLines": {
     background: "var(--muted)",
@@ -273,9 +277,26 @@ function Sides(p: {
           <ArrowDownIcon />
         </Button>
       </ToolControls>
-      <div className="grid grid-cols-2 border-b bg-muted/40 text-sm font-medium">
+      <div
+        className={cn(
+          "border-b bg-muted/40 text-sm font-medium",
+          narrow ? "flex flex-wrap" : "grid grid-cols-2",
+        )}
+      >
         {p.labels.map((label, i) => (
-          <div key={i === 0 ? "before" : "after"} className="truncate px-3 py-1">
+          <div key={i === 0 ? "before" : "after"} className="min-w-0 truncate px-3 py-1">
+            {
+              // one text: the colour its lines have, not a side, tells which version they are of
+              narrow ? (
+                <span
+                  aria-hidden
+                  className="me-2 inline-block w-5 rounded-sm text-center"
+                  style={{ backgroundColor: i ? ADDED : REMOVED }}
+                >
+                  {i ? "+" : "−"}
+                </span>
+              ) : null
+            }
             {label}
             {(i ? p.after : p.before).kind === "absent" ? (
               <span className="ms-2 font-normal text-muted-foreground">

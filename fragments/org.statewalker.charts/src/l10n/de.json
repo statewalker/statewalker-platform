@@ -4,6 +4,7 @@
   "ask.file": "Tabelle",
   "ask.next": "Weiter",
   "ask.title": "Ein Diagramm erstellen",
+  "ask.workbook": "{name} ist eine Arbeitsmappe, die ein Diagramm nicht lesen kann: Speichern Sie ihr Blatt zuerst als .csv-Datei.",
   "error.bad-address": "Keine Datei eines Projekts: {file}",
   "error.bad-uri": "Keine Ressourcen-URI dieses Arbeitsbereichs: {uri}",
   "error.found-elsewhere": "Es gibt keine Datei {file} im Ordner {folder}. Meinten Sie {meant}?",

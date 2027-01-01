@@ -57,6 +57,8 @@
   "visitors.nobody": "Niemand",
   "visitors.new": "Einen neuen geheimen Link erstellen: Der alte gilt nicht mehr",
   "visitors.address": "Name in der Adresse",
+  "visitors.bad": "In einer Adresse kann „{address}“ nicht stehen: nur Kleinbuchstaben, Ziffern und -.",
+  "visitors.taken": "Die Adresse „{address}“ ist vergeben.",
   "visitors.help": "Kleinbuchstaben, Ziffern und -. Standard: {name}",
   "visitors.ok": "Speichern",
   "view.visitors": "Besucher…",

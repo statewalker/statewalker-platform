@@ -871,6 +871,10 @@ export const FindFiles = command("find-files", {
         name: s.string(),
         paths: described(s.array(s.string()), "Each file's path in the project"),
         truncated: described(s.boolean(), "Whether the project has more files than these"),
+        copy: optional(
+          s.string(),
+          "What it is a copy of files as, in the interface language, where nobody writes: a deployment, a version",
+        ),
       }),
     ),
   }),

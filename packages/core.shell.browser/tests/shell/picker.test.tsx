@@ -188,6 +188,10 @@ it("finds by every word, accents and case aside, a name starting with it first",
   expect(names("notes")).toEqual(["Notes.md", "my-notes.md", "keynotes.md", "Été.md"]);
   expect(names("ete NOTES")).toEqual(["Été.md"]);
   expect(names("zzz")).toEqual([]);
+  // by other words too, one that is meant before a name that holds it (statewalker-platform#1040)
+  const views = [item("PeerShare Invite"), { ...item("Team"), words: ["invite", "people"] }];
+  expect(found(views, "invite").map((i) => i.label)).toEqual(["Team", "PeerShare Invite"]);
+  expect(found(views, "peop").map((i) => i.label)).toEqual(["Team"]);
 });
 
 it("remembers the files last opened, the last one first, per runtime", () => {

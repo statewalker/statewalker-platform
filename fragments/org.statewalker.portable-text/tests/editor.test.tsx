@@ -273,3 +273,22 @@ test("a table is edited in its cells, and one nobody touched stays as it is", as
   expect(screen.getAllByRole("table")).toHaveLength(2);
   expect(screen.getByText("a").closest("td, th")).not.toBeNull();
 });
+
+test("letters typed on a last block that is no text start a new line under it", async () => {
+  const { editor, send, value, becomes } = await opened("One\n\n---\n");
+  const path = [{ _key: String(value().at(-1)?._key) }];
+  await send({ type: "focus" });
+  await send({
+    type: "select",
+    at: { anchor: { path, offset: 0 }, focus: { path, offset: 0 } },
+  } as never);
+  await waitFor(() => expect(editor().getSnapshot().context.selection?.focus.path).toEqual(path));
+  act(() => screen.getByTestId("pt-editable").focus());
+  const none = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+  await send({
+    type: "keyboard.keydown",
+    originEvent: { key: "N", code: "KeyN", ...none },
+  } as never);
+  await send({ type: "insert.text", text: "ow" } as never);
+  await becomes("One\n\n---\n\nNow\n");
+});

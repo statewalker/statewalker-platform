@@ -31,6 +31,7 @@
   "leave.message": "Sie verlieren den Zugriff sofort, auch auf Ihren anderen Seiten. Was Sie erstellt haben, bleibt hier. Um zurückzukommen, bitten Sie einen Eigentümer, Sie wieder hinzuzufügen.",
   "leave.title": "Diesen Arbeitsbereich verlassen?",
   "menus.view.system.members/show": "Team",
+  "keywords.system.members/show": "einladen, jemanden einladen, hinzufügen, personen, mitglieder, benutzer, rollen, teilen",
   "outcome.accepted": "Beigetreten am {when}",
   "outcome.cancelled": "Zurückgezogen von {by} am {when}",
   "outcome.declined": "Abgelehnt am {when}",
