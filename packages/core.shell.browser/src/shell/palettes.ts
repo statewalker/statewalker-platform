@@ -31,13 +31,22 @@ const isPlace = (p: unknown): p is PalettePlace =>
 const NONE: Readonly<Record<string, PalettePlace>> = {};
 
 export class Palettes {
-  readonly #key: string;
-  #kept: Kept;
+  readonly #runtime: () => string;
+  #loaded: Kept | undefined;
   readonly #listeners = new Set<() => void>();
 
-  constructor(runtime: string) {
-    this.#key = `statewalker.tool-palettes:${runtime}`;
-    this.#kept = this.#load();
+  /** `runtime` is asked at the first use: a page knows it only once the person is signed in. */
+  constructor(runtime: () => string) {
+    this.#runtime = runtime;
+  }
+
+  get #key(): string {
+    return `statewalker.tool-palettes:${this.#runtime()}`;
+  }
+
+  get #kept(): Kept {
+    this.#loaded ??= this.#load();
+    return this.#loaded;
   }
 
   #load(): Kept {
@@ -82,7 +91,7 @@ export class Palettes {
   }
 
   #set(kept: Kept): void {
-    this.#kept = kept;
+    this.#loaded = kept;
     try {
       if (Object.keys(kept).length) localStorage.setItem(this.#key, JSON.stringify(kept));
       else localStorage.removeItem(this.#key);
@@ -93,4 +102,4 @@ export class Palettes {
   }
 }
 
-export const pagePalettes = new Palettes(RUNTIME);
+export const pagePalettes = new Palettes(() => RUNTIME);

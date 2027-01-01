@@ -132,13 +132,21 @@ it("a place is that of the kind of document, in this browser, until a reset", ()
   cleanup();
   show(TEXT);
   expect(palette()).toBeNull();
-  const again = () => new Palettes("one/two");
+  const again = () => new Palettes(() => "one/two");
   again().float("drawing", "marks", { x: 5.4, y: -3 });
   expect(again().of("drawing")).toEqual({ marks: { x: 5, y: 0 } });
   again().reset();
   expect(again().of("drawing")).toEqual({});
   localStorage.setItem("statewalker.tool-palettes:one/two", '{"drawing":{"marks":{"x":"far"}}}');
   expect(again().of("drawing")).toEqual({});
+});
+
+it("places are kept for the runtime the page opens, though it is known only after the page loads", () => {
+  let runtime = "";
+  const palettes = new Palettes(() => runtime);
+  runtime = "anna/home";
+  palettes.float("drawing", "marks", { x: 4, y: 5 });
+  expect(localStorage.getItem("statewalker.tool-palettes:anna/home")).toContain("marks");
 });
 
 it("on a phone the strip is a bar, and nothing floats", () => {
