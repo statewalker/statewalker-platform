@@ -150,8 +150,8 @@ const TABLE = { type: "insertTable", rows: 3, cols: 3 } satisfies Command;
 type Chosen = "style" | "font" | "size" | "color" | "highlight" | "spacing";
 const CHOICES: Record<Chosen, { slot: ChromeSlotId; label: LabelKey; menuOnly?: boolean }> = {
   style: { slot: "styles.style", label: "edit.style" },
-  font: { slot: "font.family", label: "edit.font" },
-  size: { slot: "font.size", label: "edit.fontSize" },
+  font: { slot: "font.family", label: "edit.font", menuOnly: true },
+  size: { slot: "font.size", label: "edit.fontSize", menuOnly: true },
   color: { slot: "text.color", label: "edit.color", menuOnly: true },
   highlight: { slot: "text.highlight", label: "edit.highlight", menuOnly: true },
   spacing: { slot: "list.lineSpacing", label: "edit.lineSpacing", menuOnly: true },
