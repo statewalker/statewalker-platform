@@ -166,10 +166,12 @@ Fragments: `org.statewalker.search`.
 5. Keep the answer to 3 as a note, with its sources.
 6. Make a report from the collection.
 7. Turn on the summaries of the project, having seen what they will cost, and see what each document is about.
+8. Describe a table of the offers in `documents/offers.extraction.json` (who, price, date), see what filling it will
+   cost, fill it, and ask it in SQL for the prices.
 
 **Done when** the answer names its source, the source opens at its words, from the kept note too, and the answer to 4 is "not in these documents". The overview names a
 document by what it is about, and only those Dan may read.
-Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`.
+Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`, `org.statewalker.extractions`.
 
 #### F3. A wiki of what we know (Dan)
 
@@ -369,6 +371,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
+| [`org.statewalker.extractions`](../fragments/org.statewalker.extractions) | F2 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |

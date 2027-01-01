@@ -462,6 +462,9 @@ catalogs:
     htmlparser2:
       specifier: ^10.1.0
       version: 10.1.0
+    hyparquet-writer:
+      specifier: ^0.18.13
+      version: 0.18.13
     idb-keyval:
       specifier: ^6.3.0
       version: 6.3.0
@@ -1400,6 +1403,9 @@ importers:
       '@statewalker/fragment.doc-versions':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.doc-versions
+      '@statewalker/fragment.extractions':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.extractions
       '@statewalker/fragment.file-sync':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.file-sync
@@ -3550,16 +3556,52 @@ importers:
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
+      '@statewalker/fragment.collections':
+        specifier: workspace:^
+        version: link:../org.statewalker.collections
       '@statewalker/fragment.sites':
         specifier: workspace:^
         version: link:../org.statewalker.sites
+      '@statewalker/fragment.sql-tables':
+        specifier: workspace:^
+        version: link:../org.statewalker.sql-tables
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      hyparquet-writer:
+        specifier: 'catalog:'
+        version: 0.18.13
     devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/fragment.office':
+        specifier: workspace:^
+        version: link:../org.statewalker.office
+      '@statewalker/fragment.pdf':
+        specifier: workspace:^
+        version: link:../org.statewalker.pdf
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -13182,6 +13224,12 @@ packages:
   humanize-ms@1.2.1:
     resolution: {integrity: sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ==}
 
+  hyparquet-writer@0.18.13:
+    resolution: {integrity: sha512-brKCsqQuqCtbgkamO3q4foNWzQ12yLbtm8XRePBxoLRtVYXMKeSD88Qbhbv1NE9WGBsdLioseoFe5Ykwp0TatQ==}
+
+  hyparquet@1.35.4:
+    resolution: {integrity: sha512-Nz0S5m7oNLEczDMt53JHbKbyCNdwqo5szGbHgRSvTfN1XSlyDQyFxTbxxuxx1iyrJTqJqP6dfuhmKxUQdWiAdg==}
+
   iconv-lite@0.6.3:
     resolution: {integrity: sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==}
     engines: {node: '>=0.10.0'}
@@ -21296,6 +21344,12 @@ snapshots:
   humanize-ms@1.2.1:
     dependencies:
       ms: 2.1.3
+
+  hyparquet-writer@0.18.13:
+    dependencies:
+      hyparquet: 1.35.4
+
+  hyparquet@1.35.4: {}
 
   iconv-lite@0.6.3:
     dependencies:

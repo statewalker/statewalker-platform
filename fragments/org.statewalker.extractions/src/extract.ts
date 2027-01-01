@@ -64,6 +64,8 @@ type By = Evidence["by"];
 interface Value extends Found {
   by: By;
   confirmed?: true;
+  /** The part of the document it was read in: the same words may stand in others too. */
+  within: string;
 }
 /** What is known of one field of one row. */
 interface Cell {
@@ -306,7 +308,12 @@ class Work {
       const list = Array.isArray(given) ? given : given ? [given] : [];
       const rows = (each === undefined ? list.slice(0, 1) : list).map(
         (row): Cells =>
-          new Map(fields.map((field) => [field.name, this.#cell(field, own(row, field.name), by)])),
+          new Map(
+            fields.map((field) => [
+              field.name,
+              this.#cell(field, own(row, field.name), by, part.text),
+            ]),
+          ),
       );
       read.set(
         name,
@@ -323,11 +330,11 @@ class Work {
     return read;
   }
 
-  #cell(field: Field, answer: unknown, by: By): Cell {
+  #cell(field: Field, answer: unknown, by: By, within: string): Cell {
     const { found, wrong, near } = checked(field, answer, this.#holds);
     return {
       field,
-      found: found.map((f) => ({ ...f, by })),
+      found: found.map((f) => ({ ...f, by, within })),
       ...(wrong ? { problem: { kind: "wrong", message: wrong, ...(near ? { near } : {}) } } : {}),
     };
   }
@@ -349,20 +356,22 @@ class Work {
       ...(part.before ? [`What stands just before:\n${this.#fenced(part.before)}`] : []),
       this.#fenced(part.text),
     ].join("\n\n");
-    await this.#again("reader", whole, wrong());
+    await this.#again("reader", part, whole, wrong());
     if (!this.#larger) return;
     const left = wrong().map((w) => {
       const near = w.cell.problem?.near;
-      const place = near && around(this.#text, near);
+      const place = near && this.#place(near, part.text);
       return place ? { ...w, place } : w;
     });
     await this.#again(
       "larger",
+      part,
       "",
       left.filter((w) => "place" in w),
     );
     await this.#again(
       "larger",
+      part,
       whole,
       left.filter((w) => !("place" in w)),
     );
@@ -370,6 +379,7 @@ class Work {
 
   async #again(
     by: By,
+    part: Part,
     material: string,
     wrong: readonly { table: string; row: Cells; cell: Cell; place?: string }[],
   ) {
@@ -383,6 +393,11 @@ class Work {
           `The value of ${told(cell.field)}`,
           this.#where(table, row, cell),
           `What was wrong:\n${this.#fenced(cell.problem?.message ?? "")}`,
+          ...(cell.found.length
+            ? [
+                `These values are right already. Answer only with what is missing:\n${this.#fenced(JSON.stringify(given(cell)))}`,
+              ]
+            : []),
           ...(place ? [`Where to look:\n${this.#fenced(place)}`] : []),
         ].join("\n"),
         schema: answerSchema(cell.field),
@@ -390,9 +405,10 @@ class Work {
     );
     wrong.forEach(({ cell }, i) => {
       if (answers[i] === undefined) return;
-      const next = this.#cell(cell.field, answers[i], by);
-      // of a list, what was right before is not lost when it is still not all right
-      if (!next.problem || next.found.length > cell.found.length) cell.found = next.found;
+      const next = this.#cell(cell.field, answers[i], by, part.text);
+      // only the wrong entry of a list was asked for: what was right before stays
+      if (cell.field.list) cell.found = united(cell.found, next.found);
+      else if (!next.problem) cell.found = next.found;
       if (next.problem) cell.problem = next.problem;
       else delete cell.problem;
     });
@@ -428,14 +444,15 @@ class Work {
       "larger",
       "Someone read a document and answered yes to questions about it. For each, say what the words " +
         "given prove: true when they prove the yes, false when they prove the opposite, null when they " +
-        "prove neither. Words that are only near the subject prove nothing.",
+        "prove neither. Words that are only near the subject prove nothing. Words that stand in several " +
+        "places are shown at each: one that proves the yes is enough.",
       "",
       yes.map(({ table, row, cell, found }) => ({
         text: [
           told(cell.field),
           this.#where(table, row, cell),
           `The words given:\n${this.#fenced(found.quote)}`,
-          `Where they stand:\n${this.#fenced(around(this.#text, found.quote) ?? found.quote)}`,
+          `Where they stand:\n${this.#fenced(this.#place(found.quote, found.within) ?? found.quote)}`,
         ].join("\n"),
         schema: { type: ["boolean", "null"] },
       })),
@@ -497,7 +514,7 @@ class Work {
           told(cell.field),
           ...of.map(
             (v, i) =>
-              `${i + 1}:\n${this.#fenced(`${JSON.stringify(v.value)}\n\n${around(this.#text, v.quote) ?? v.quote}`)}`,
+              `${i + 1}:\n${this.#fenced(`${JSON.stringify(v.value)}\n\n${this.#place(v.quote, v.within) ?? v.quote}`)}`,
           ),
         ].join("\n"),
         schema: { type: ["integer", "null"] },
@@ -550,13 +567,7 @@ class Work {
         else
           for (const [field, cell] of row) {
             const known = like.get(field) as Cell;
-            if (cell.field.list)
-              known.found = [
-                ...known.found,
-                ...cell.found.filter(
-                  (f) => !known.found.some((k) => sameKey(k.value) === sameKey(f.value)),
-                ),
-              ];
+            if (cell.field.list) known.found = united(known.found, cell.found);
             else if (!known.found.length && cell.found.length) like.set(field, cell);
           }
       }
@@ -568,9 +579,13 @@ class Work {
     const values = [...row.values()].flatMap((c) =>
       c.found.length ? [[c.field.name, given(c)]] : [],
     );
-    const quote = [...row.values()].find((c) => c.found.length)?.found[0]?.quote ?? "";
-    return `${JSON.stringify(Object.fromEntries(values))}\n\n${around(this.#text, quote) ?? quote}`;
+    const found = [...row.values()].find((c) => c.found.length)?.found[0];
+    const place = found && (this.#place(found.quote, found.within) ?? found.quote);
+    return `${JSON.stringify(Object.fromEntries(values))}\n\n${place ?? ""}`;
   }
+
+  /** Words with what stands around them, in the part they were read in if they stand there. */
+  #place = (quote: string, within: string) => around(within, quote) ?? around(this.#text, quote);
 
   // ---- what is given back ----------------------------------------------------------------------------
 
@@ -611,6 +626,12 @@ class Work {
 
 const given = ({ field, found }: Cell): Row[string] =>
   field.list && found.length ? found.map((f) => f.value) : (found[0]?.value ?? null);
+
+/** The entries of a list, each value once. */
+const united = (known: readonly Value[], more: readonly Value[]): Value[] => [
+  ...known,
+  ...more.filter((f) => !known.some((k) => sameKey(k.value) === sameKey(f.value))),
+];
 
 /** Whether two rows can be one: nothing they both tell differs, and something is the same. */
 function maybeSame(a: Cells, b: Cells): boolean {
