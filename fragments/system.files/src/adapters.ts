@@ -16,6 +16,7 @@ import {
   REOPEN_STORAGE,
   Vault,
 } from "@statewalker/core.sdk";
+import { LIST_PAGE } from "@statewalker/core.sdk/files";
 import { type FilesApi, tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
@@ -139,7 +140,9 @@ export const adapters = () => [
             });
           },
       });
-      const files = withoutTrash(servedHere(project)?.() ?? newFilesRpcClient({ rpc }));
+      const files = withoutTrash(
+        servedHere(project)?.() ?? newFilesRpcClient({ rpc, pageSize: LIST_PAGE }),
+      );
       return {
         files,
         spec,

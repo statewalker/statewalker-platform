@@ -140,6 +140,11 @@ const InTheWay = s.object(
   { description: "{file} is in the place of a table, and was not made from a definition" },
 );
 
+const OutOfReach = s.object(
+  { projects: s.string() },
+  { description: "{projects} can't be read now, and the tables need its files: try again later" },
+);
+
 const Cost = {
   files: s.integer({ minimum: 0, description: "The files with text that the model has to read" }),
   tokens: s.integer({ minimum: 0, description: "About how many tokens of text these are at most" }),
@@ -170,6 +175,7 @@ export const Run = command("run", {
     nothing: Nothing,
     busy: Busy,
     "in-the-way": InTheWay,
+    "out-of-reach": OutOfReach,
     "no-model": NoModel,
   },
 });
@@ -183,6 +189,7 @@ export const Ask = command("ask", {
   tags: ["extractions.run"],
   input: { definition: Uri },
   output: s.object({ job: s.optional(s.string()), cancelled: s.optional(s.literal(true)) }),
+  errors: { "out-of-reach": OutOfReach },
 });
 
 const ValueSchema = s.json<Value | Value[] | null>({
@@ -269,6 +276,12 @@ export const Status = command("status", {
     }),
     more: s.optional(
       s.boolean({ description: "A project has more files than are looked at: some are not seen" }),
+    ),
+    unreachable: s.optional(
+      s.array(s.string(), {
+        description:
+          "Projects that may hold some of the files and can't be read now: no run starts",
+      }),
     ),
   }),
   errors: { "not-found": NotFound, "not-a-definition": NotOne },
