@@ -3,6 +3,7 @@
 // those of a site, or a site would cite itself, and those that fewer people may read than the site.
 
 import { Access, Projects, plainUri, uriPath, type Workspace } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import {
   CONTENT,
   type ContentRow,
@@ -15,12 +16,14 @@ import {
 import { FileContent } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
-import { chosen } from "./masks.js";
 import type { Fact } from "./page.js";
+import { type Repository, repositoryOf } from "./repository.js";
 import { Finder, hashOf, plain } from "./words.js";
 
 /** The most files a site reads, and letters of them. */
 export const LIMITS = { files: 1000, letters: 20_000_000 };
+
+const TABLE = /\.(?:csv|tsv|json)$/i;
 
 /** The address of a folder or a file named as it is: what an address reads otherwise is escaped. */
 export const addressOf = uriPath;
@@ -46,6 +49,8 @@ export interface Corpus {
   files: string[];
   /** Chosen, and not read: no text can be had from them, or the limit was reached. */
   unread: string[];
+  /** The tables among those chosen, read or not: a chart is drawn of them. */
+  tables: ReadonlySet<string>;
   passages: readonly PassageOf[];
   finder: Finder<PassageOf>;
   /** Whether a passage, by its fingerprint, is still in it. */
@@ -78,8 +83,9 @@ export async function siteAt(ws: Workspace, uri: string): Promise<SitePlace | un
     // a text read before its whole folder went is still remembered
     const page = ws.resource(addressOf(`${folder}/${CONTENTS}`)).requireFor(FileContent, undefined);
     if (!(await page.exists())) continue;
-    const project = await projectOf(ws, folder);
-    if (!project || project === folder) continue;
+    // a site may be a project itself (notebooks.ts): its files are those of the one around it
+    const project = await projectOf(ws, folder.slice(0, folder.lastIndexOf("/")));
+    if (!project) continue;
     return {
       uri: folder,
       name: folder.slice(folder.lastIndexOf("/") + 1),
@@ -90,16 +96,30 @@ export async function siteAt(ws: Workspace, uri: string): Promise<SitePlace | un
   return undefined;
 }
 
-/** The sites of a project, by the contents pages among the files the chain read. */
+/** The folders of the projects right inside the one at `project`, whose files the chain reads apart. */
+async function within(ws: Workspace, project: string): Promise<string[]> {
+  if (!ws.registry.has(Projects.id)) return [];
+  const uris = (await ws.require(Projects).list({})).map((p) =>
+    plainUri(p.uri).replace(/\/+$/, ""),
+  );
+  return uris.flatMap((uri) =>
+    uri !== project && under(uri, project) ? [uri.slice(project.length + 1)] : [],
+  );
+}
+
+/** The sites of a project, by the contents pages among the files the chain read, and those that are
+ * projects in it. */
 export async function sitesIn(ws: Workspace, project: string): Promise<SitePlace[]> {
   const rows = await ws.requireFor(Products, undefined).rows<ContentRow>(project, CONTENT);
   const folders = rows.flatMap(({ path }) =>
     path.endsWith(`/${CONTENTS}`) ? [path.slice(0, -CONTENTS.length - 1)] : [],
   );
+  const all = [...new Set([...folders, ...(await within(ws, project))])];
   const found = await Promise.all(
-    folders.map((f) => siteAt(ws, addressOf(`${project}/${f}`)).catch(() => undefined)),
+    all.map((f) => siteAt(ws, addressOf(`${project}/${f}`)).catch(() => undefined)),
   );
-  return found.flatMap((site) => site ?? []);
+  // of a project inside this one, its own sites
+  return found.flatMap((site) => (site?.project === project ? [site] : []));
 }
 
 /** What was read of each project's files, while the runtime is awake. */
@@ -139,6 +159,18 @@ function mayRead(ws: Workspace, site: Pick<SitePlace, "uri" | "project">, sites:
 const counted = new WeakMap<Workspace, Set<string>>();
 const SOON = 500;
 
+const code = new WeakMap<Corpus, Promise<Repository | undefined>>();
+/** The files as a repository of code; undefined: they are none. */
+export function codeOf(ws: Workspace, site: Pick<SitePlace, "project">, corpus: Corpus) {
+  const known =
+    code.get(corpus) ??
+    repositoryOf(corpus.passages, (path) =>
+      textAt(ws, `${site.project}/${path}`).catch(() => undefined),
+    );
+  code.set(corpus, known);
+  return known;
+}
+
 /** How many of the project's files each source takes, or leaves out of what the others take.
  * Undefined while the files are still read for the first time; `later` is called after that. */
 export async function countOf(
@@ -172,7 +204,11 @@ export async function countOf(
   const may = mayRead(ws, site, sites);
   const takes = sources.filter((s) => !s.startsWith("!"));
   const files = content.flatMap(({ path }) => (chosen(takes, path) && may(path) ? [path] : []));
-  return sources.map((s) => files.filter((path) => chosen([s.replace(/^!/, "")], path)).length);
+  return sources.map(
+    (s) =>
+      files.filter((path) => (s.startsWith("!") ? !chosen([...takes, s], path) : chosen([s], path)))
+        .length,
+  );
 }
 
 /** The files `sources` name in the site's project, brought up to date first. `site`: who may read
@@ -226,6 +262,7 @@ export async function corpusOf(
     key,
     files: taken,
     unread: wanted.map((r) => r.path).filter((path) => !read.has(path)),
+    tables: new Set(wanted.map((r) => r.path).filter((path) => TABLE.test(path))),
     passages,
     has: (passage) => hashesOf.has(passage),
     finder: new Finder(passages, (p) => `${p.path} ${p.piece.title} ${p.piece.text}`),

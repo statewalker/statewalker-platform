@@ -7,7 +7,7 @@
 
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Badge, Button, Icon } from "@statewalker/core.ui.view-shadcn";
+import { Alert, AlertDescription, Button, Icon, Status } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect } from "react";
 import {
@@ -24,18 +24,17 @@ interface Model {
   error?: string;
   /** A build moved on (the runtime marks the view): the panel reads it again. */
   stale?: number;
+  /** The application has a command that asks for help with a project. */
+  fixes?: boolean;
 }
 
-const STATE_VARIANT: Record<
-  BuildInfo["state"],
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  idle: "outline",
-  queued: "secondary",
-  running: "secondary",
-  ok: "secondary",
-  failed: "destructive",
-};
+const TONE = {
+  idle: "idle",
+  queued: "busy",
+  running: "busy",
+  ok: "good",
+  failed: "bad",
+} as const satisfies Record<BuildInfo["state"], string>;
 
 /** "resource://w/site/src/a.ts" → "site/src/a.ts:3:7": a project's name and the place in it. */
 const where = (p: ProjectProblem, builds: BuildInfo[]) => {
@@ -80,7 +79,10 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
               className="flex w-full cursor-pointer items-start gap-2 px-2 py-1 text-start hover:bg-accent disabled:cursor-default"
               disabled={!p.path && !p.line}
               onClick={() =>
-                void openFile(p.uri, p.line ? { place: { startLine: p.line } } : undefined)
+                void openFile(p.uri, {
+                  ownTab: true,
+                  ...(p.line ? { place: { startLine: p.line } } : {}),
+                })
               }
             >
               <span title={t(`severity.${p.severity}`, p.severity)}>
@@ -127,15 +129,20 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
             >
               <span className="font-medium">{b.name}</span>
               <span className="text-muted-foreground">{b.title}</span>
-              <Badge variant={STATE_VARIANT[b.state]}>
+              <Status tone={TONE[b.state]}>
                 {t(`state.${b.state}`, b.state)}
                 {b.state === "running" && b.executed ? ` (${b.executed})` : ""}
                 {b.errors ? ` · ${b.errors}` : ""}
-              </Badge>
+              </Status>
               {b.error ? (
                 <span className="text-destructive [overflow-wrap:anywhere]">{b.error}</span>
               ) : null}
               <span className="ms-auto flex">
+                {m.fixes && (b.errors || b.state === "failed")
+                  ? button("bot", t("builds.fix", "Fix with the assistant"), () =>
+                      act("fix", { project: b.project }),
+                    )
+                  : null}
                 {button("hammer", t("builds.build", "Build"), () =>
                   act("build", { project: b.project, builder: b.builder }),
                 )}
@@ -165,6 +172,6 @@ export function activate(renderer: ClientRenderer): void {
     match: (id) => id.startsWith(PROBLEMS_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Problems"),
     icon: "alert",
-    zone: "aside",
+    zone: "below",
   });
 }

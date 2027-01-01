@@ -18,6 +18,14 @@ export const CONTENTS = "contents.md";
 export const REPORT = "verification.md";
 /** How much of its files it uses (coverage.ts). */
 export const COVERAGE = "coverage-report.md";
+/** What a check of its health proposes (health.ts), and what was done with it (log.ts): names no
+ * page gets from its title. */
+export const HEALTH = "_health.md";
+export const LOG = "_log.md";
+/** What these two hold when the site wrote them: a person's file of that name is left alone. */
+export const KEPT_BY_SITE = "[//]: # (kept by the site)";
+/** The files of a site's folder that are no page of it. */
+export const OWN: readonly string[] = [CONTENTS, REPORT, COVERAGE, HEALTH, LOG];
 
 /** Something to write about: a page, or a section of one. */
 export interface Topic {
@@ -95,7 +103,7 @@ export function pageFile(href: string): string | undefined {
   }
   name = name.replace(/^\.\//, "").normalize();
   if (!/^[^/\\:#?]+\.md$/i.test(name) || name.startsWith(".")) return undefined;
-  return [CONTENTS, REPORT, COVERAGE].includes(name.toLowerCase()) ? undefined : name;
+  return OWN.includes(name.toLowerCase()) ? undefined : name;
 }
 
 /** An item's title, its page's address if it links one, and what follows. */
@@ -199,6 +207,8 @@ export interface Proposed {
   title: string;
   description?: string;
   sections?: { title: string; description?: string }[];
+  /** The title of the page it stands below. */
+  under?: string;
 }
 
 /** A file's name for a title, unlike those in `taken`. */
@@ -240,12 +250,20 @@ export function writeContents(
     `# ${oneLine(title)}`,
     "",
   ];
-  for (const page of pages) {
+  // each page once: one that would stand below itself, or below none, stands at the top
+  const left = new Set(pages);
+  const add = (page: Proposed, indent: string) => {
+    left.delete(page);
     lines.push(
-      `- [${titleOf(page.title)}](${encodeURI(fileFor(page.title, taken))})${said(page.description)}`,
+      `${indent}- [${titleOf(page.title)}](${encodeURI(fileFor(page.title, taken))})${said(page.description)}`,
     );
     for (const s of page.sections ?? [])
-      lines.push(`  - ${titleOf(s.title)}${said(s.description)}`);
-  }
+      lines.push(`${indent}  - ${titleOf(s.title)}${said(s.description)}`);
+    for (const below of pages)
+      if (left.has(below) && below.under === page.title) add(below, `${indent}  `);
+  };
+  const titles = new Set(pages.map((p) => p.title));
+  for (const page of pages) if (!page.under || !titles.has(page.under)) add(page, "");
+  for (const page of pages) if (left.has(page)) add(page, "");
   return `${lines.join("\n")}\n`;
 }

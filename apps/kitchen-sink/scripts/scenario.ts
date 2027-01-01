@@ -1,0 +1,218 @@
+// The kitchen sink's part of the cross-host scenario: its fragments used together, on the sample
+// files its page writes into a new workspace. Each step crosses fragments: an offer in Word is read,
+// changed and has versions; a web app is tested, built and committed; a folder is copied to another
+// storage; a script runs; the search finds what is in all of it. Then all is still there after the
+// host restarted.
+
+import { readFileSync } from "node:fs";
+import type { HostRun } from "@statewalker/devkit.app.node/hosts";
+import { kitchenSinkApp } from "../application.ts";
+import samples from "../web/assets/samples/index.json" with { type: "json" };
+import { root } from "./build.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: the commands' answers, as JSON
+type Json = any;
+
+export const RT = "alice/kitchen-sink";
+const NOTES = "resource://notes";
+const OFFER = `${NOTES}/documents/roof-offer.docx`;
+
+const same = (what: string, found: unknown, expected: unknown) => {
+  if (JSON.stringify(found) !== JSON.stringify(expected))
+    throw new Error(`${what}: ${JSON.stringify(found)}, not ${JSON.stringify(expected)}`);
+  console.log(`   ${what}`);
+};
+
+/** Asks again until `done` says yes. */
+async function until<T>(what: string, ask: () => Promise<T>, done: (found: T) => boolean) {
+  const end = Date.now() + 60_000;
+  for (;;) {
+    const found = await ask();
+    if (done(found)) return found;
+    if (Date.now() > end) throw new Error(`${what}: still ${JSON.stringify(found).slice(0, 500)}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+export async function kitchenSinkSteps({ api, restart }: Pick<HostRun, "api" | "restart">) {
+  const run = (id: string, args: object = {}): Promise<Json> => api("runtime", RT, "run", id, args);
+
+  console.log("\nEvery fragment in one workspace, with the sample files");
+  await api("runtime", RT, "create", { id: RT, owner: "alice", application: kitchenSinkApp.id });
+  const { fragments } = await run("system.fragments/list");
+  const present = new Set(fragments.map((f: Json) => f.id));
+  same(
+    `${kitchenSinkApp.fragments.length} fragments run`,
+    kitchenSinkApp.fragments.filter((id) => !present.has(id)),
+    [],
+  );
+  for (const path of samples)
+    await run("system.files/write", {
+      uri: `${NOTES}/${path}`,
+      base64: readFileSync(`${root}web/assets/samples/${path}`).toString("base64"),
+    });
+
+  console.log("\nDocuments: read, changed, and their versions");
+  for (const [path, words] of [
+    ["documents/roof-offer.docx", "insulation"],
+    ["documents/budget.xlsx", "roof"],
+    ["documents/plan.pptx", "cabin"],
+    ["documents/stove-manual.pdf", "stove"],
+  ] as const) {
+    const { markdown } = await run("system.files/read-document", { uri: `${NOTES}/${path}` });
+    if (!markdown.toLowerCase().includes(words)) throw new Error(`${path} is read as: ${markdown}`);
+    console.log(`   ${path} is read as text`);
+  }
+  await run("org.statewalker.doc-versions/save", { uri: OFFER });
+  await run("system.files/edit-document", {
+    uri: OFFER,
+    edits: [{ do: "replace", old: "30 April", new: "15 May" }],
+  });
+  await run("org.statewalker.doc-versions/save", { uri: OFFER });
+  const versions = async () =>
+    (await run("org.statewalker.doc-versions/versions", { uri: OFFER })).versions.length;
+  same("the offer changed in place has two versions", await versions(), 2);
+
+  console.log("\nA project: tested, built, committed");
+  const project = `${NOTES}/web`;
+  const tests = await run("org.statewalker.build-tests/run", { project: "web" });
+  same("its tests pass", [tests.passed, tests.failed], [4, 0]);
+  const { builds } = await run("org.statewalker.build/build", { project: "web" });
+  same(
+    "its builds have no problem",
+    builds.filter((b: Json) => b.state !== "ok"),
+    [],
+  );
+  await run("org.statewalker.git/init", { project });
+  await run("org.statewalker.git/commit", { project, message: "The web app" });
+  const log = async () =>
+    (await run("org.statewalker.git/log", { project })).commits.map((c: Json) => c.message.trim());
+  same("its history has the commit", await log(), ["The web app"]);
+
+  console.log("\nA script runs in a Worker of its own");
+  await run("org.statewalker.build/build", { project: "tools" });
+  const script = await run("org.statewalker.scripts/run", {
+    project: "tools",
+    file: "visits.ts",
+    input: ["Alice", "Bob", "Alice"],
+  });
+  same("it ends well", script.state, "ok");
+
+  console.log("\nData files asked in SQL: a table of numbers joined with a tab of the budget");
+  const { rows } = await run("org.statewalker.sql-tables/query", {
+    files: [`${NOTES}/data/temperatures.csv`, `${NOTES}/documents/budget.xlsx`],
+    sql: `select count(*), (select sum(Spent) from Budget where Item <> 'Total') from temperatures`,
+  });
+  same("months, and what was spent", rows, [[12, 13030]]);
+
+  console.log("\nA page made of queries, read with no page open: the budget of one work");
+  const { content } = await run("org.statewalker.sql-pages/read", {
+    file: `${NOTES}/documents/budget.sql`,
+    choices: { item: "Roof" },
+  });
+  same(
+    "its parts",
+    content.map((b: Json) => b.type),
+    ["title", "choice", "number", "number", "number", "chart", "table", "link"],
+  );
+  same(
+    "planned, spent and left",
+    content.flatMap((b: Json) => b.numbers?.map((n: Json) => n.value) ?? []),
+    [12600, 3780, 8820],
+  );
+
+  console.log("\nA page that takes input, and a form of it that changes the data");
+  await run("org.statewalker.build/build", { project: "tools" });
+  const supplies = async (choices: object) => {
+    const page = await run("org.statewalker.sql-pages/read", {
+      file: `${NOTES}/tools/supplies.sql`,
+      choices,
+    });
+    const of = (type: string) => page.content.filter((b: Json) => b.type === type);
+    return { table: of("table")[0].rows, form: of("form")[0], problems: of("problem") };
+  };
+  const { table: second, form, problems } = await supplies({ page: 3 });
+  same("the third page of twelve supplies", [second.length, problems], [2, []]);
+  const added = await run("org.statewalker.scripts/run", {
+    project: form.project,
+    file: form.action,
+    input: { item: "Brass nails", room: "Kitchen", amount: 30 },
+  });
+  same("its action ran", [added.state, added.answer], ["ok", '"Brass nails: added."']);
+  const { table: found } = await supplies({ search: "NAILS" });
+  same("the search finds the new row", found, [
+    ["Brass nails", "Kitchen", 30, "no"],
+    ["Roof nails", "Roof", 500, "no"],
+  ]);
+
+  console.log("\nA site of notebooks that ask the same tables");
+  const figures = `${NOTES}/figures`;
+  const write = (path: string, text: string) =>
+    run("system.files/write", { uri: `${figures}/${path}`, text });
+  // no packages in it: nothing is fetched here
+  const builders = [{ id: "org.statewalker.build-notebooks", packages: "cdn" }];
+  await write(".project/manifest.json", JSON.stringify({ name: "figures", builders }));
+  await write("days.csv", "day,sold\n1,20\n2,22\n");
+  await write(
+    "index.md",
+    "# Sold\n\n```sql save\nselect sum(sold) from days\n```\n\n```sql\nfrom days\n```\n",
+  );
+  const { builds: made } = await run("org.statewalker.build/build", { project: "figures" });
+  same("its build has no problem", [made[0]?.state, made[0]?.problems ?? 0], ["ok", 0]);
+  const out = `${figures}/build`;
+  const { text: cells } = await run("system.files/read", { uri: `${out}/index.html.js` });
+  const answer = /saved\("\.\/([^"]+)"/.exec(cells)?.[1];
+  const { text: saved } = await run("system.files/read", { uri: `${out}/${answer}` });
+  same("an answer saved in it", JSON.parse(saved).rows, [[42]]);
+  const engine = await run("system.files/stat", { uri: `${out}/_sql/duckdb.wasm.gzip` });
+  same("and the engine, for what a page asks", engine.exists, true);
+
+  console.log("\nA folder kept the same on another storage");
+  await run("system.files/mount", { name: "backup", backend: "sqlite", root: "backup" });
+  await run("org.statewalker.folder-sync/pair", {
+    a: `${NOTES}/cabin`,
+    b: "resource://backup/cabin",
+    create: true,
+  });
+  const read = async (uri: string) =>
+    (await run("system.files/read", { uri }).catch(() => ({ text: "" }))).text as string;
+  const copy = "resource://backup/cabin/diary.md";
+  await until(
+    "the copy",
+    () => read(copy),
+    (text) => text.includes("Diary of the cabin"),
+  );
+  await run("system.files/write", { uri: copy, text: "# Diary of the cabin\n\nA zephyr came.\n" });
+  await until(
+    "the change",
+    () => read(`${NOTES}/cabin/diary.md`),
+    (t) => t.includes("zephyr"),
+  );
+  console.log("   copied, and a change of the copy comes back");
+
+  console.log("\nThe search finds it all");
+  const find = async (query: string) => {
+    const { results } = await run("org.statewalker.search/search", { query });
+    return JSON.stringify(results);
+  };
+  await run("org.statewalker.search/reindex");
+  await until(
+    "the changed diary",
+    () => find("zephyr"),
+    (found) => found.includes("diary.md"),
+  );
+  await until(
+    "the changed offer",
+    () => find("15 May"),
+    (found) => found.includes("offer.docx"),
+  );
+  console.log("   the changed diary, and the offer in Word");
+
+  await restart();
+  console.log("\nAfter a restart");
+  same(
+    "the versions, the history and the copy are there",
+    [await versions(), await log(), (await read(copy)).includes("zephyr")],
+    [2, ["The web app"], true],
+  );
+}

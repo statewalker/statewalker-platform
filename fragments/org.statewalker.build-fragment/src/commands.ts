@@ -1,8 +1,8 @@
 // What a person does with a fragment's builds: a stable version made of committed sources, and the
 // development builds run in this workspace, once its owner agrees.
 
-import { type Ctx, childUri, command, Fragments, fail } from "@statewalker/core.sdk";
-import { Build, type BuildInfo } from "@statewalker/fragment.build/api";
+import { type Ctx, childUri, command, Fragments, fail, nameOf } from "@statewalker/core.sdk";
+import { Build, type BuildInfo, NewProject } from "@statewalker/fragment.build/api";
 import { GetStatus, ListRemotes } from "@statewalker/fragment.git/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import {
@@ -12,12 +12,21 @@ import {
   ProposeFragment,
   ShowFragments,
 } from "@statewalker/system.fragments/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
-import { ID, Release, RunHere } from "./api.js";
+import { ID, NewFeature, Release, RunHere } from "./api.js";
+import { FEATURE } from "./templates.js";
 
 const no = (reason: string): never => {
   throw new Error(reason);
 };
+
+/** How a refusal names the project a command was about: the one given, else the one worked in. */
+function calledOf(ctx: Ctx, given: string | undefined): string {
+  const user = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
+  const about = given ?? ctx.get(Workbench).projectOf(user ?? "");
+  return about ? `The project ${nameOf(about)}` : "This project";
+}
 
 /** Builds `project` now; throws when it is no fragment, or has errors. */
 async function built(ctx: Ctx, project: string | undefined): Promise<BuildInfo> {
@@ -25,7 +34,9 @@ async function built(ctx: Ctx, project: string | undefined): Promise<BuildInfo> 
   if (!("value" in r)) return no(r.error.message);
   const [build] = r.value.builds;
   if (!build)
-    return no(`Its manifest does not name the builder ${ID}: it is no fragment's project`);
+    return no(
+      `${calledOf(ctx, project)} is no fragment: its hidden file .project/manifest.json has to say "builders": ["${ID}"]. "New Feature (Fragment)…" in the File menu makes a project that has it`,
+    );
   if (build.state !== "ok")
     return no(build.error ?? `${build.name} was not built: the Problems view says why`);
   return build;
@@ -81,6 +92,15 @@ async function addressOf(ctx: Ctx, uri: string): Promise<string> {
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const commands = [
+  command(
+    NewFeature,
+    async (ctx) => {
+      const r = await ctx.command(NewProject).settle({ template: FEATURE.id });
+      if (!("value" in r)) return fail(NewFeature, "refused", { reason: r.error.message });
+      return "project" in r.value ? { project: r.value.project } : {};
+    },
+    { menu: { menu: "file", group: "new", order: 4, icon: "package" } },
+  ),
   command(
     Release,
     async (ctx, { project: given }) => {

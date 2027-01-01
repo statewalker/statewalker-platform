@@ -184,11 +184,27 @@ export interface WorkerLoader {
     getEntrypoint(name?: string): {
       fetch(input: string | Request, init?: RequestInit): Promise<Response>;
     };
+    /** A Durable Object class that its module exports, to run in one of `ctx.facets`, which reads
+     * `props` as its `ctx.props`. */
+    getDurableObjectClass?(name: string, options?: { props?: unknown }): unknown;
     /** Ends the Worker at once, whatever it does: its calls fail, and the next `get(id)` loads its
      * code anew. Absent where the host ends none (workerd, Cloudflare). In a browser tab, loaded
      * code shares the host's thread: code that never yields can't be ended there. */
     dispose?(): void;
   };
+}
+
+/** The Durable Objects that run inside an instance, each with a SQLite storage of its own beside the
+ * instance's (workerd's, Cloudflare's and CellB's `ctx.facets`): what runs the Durable Object classes
+ * of a Worker the fragment loaded. A facet keeps its storage by its name, whatever code it runs. It
+ * can set no alarm: the instance does (`ctx.alarm`). */
+export interface InstanceFacets {
+  /** The facet `name`, started with `start` unless it runs already: its stub. */
+  get(name: string, start: () => Promise<{ class: unknown; id?: unknown }>): unknown;
+  /** Ends it, its storage kept: the next `get` starts it, on other code if need be. */
+  abort(name: string, reason: unknown): void;
+  /** Ends it and erases its storage. */
+  delete?(name: string): void | Promise<void>;
 }
 
 /** The host bindings a fragment declares (`Fragment.bindings`). */
@@ -209,6 +225,8 @@ export interface BindingDeclarations {
 /** What a host has of the bindings fragments may declare, by name. */
 export interface HostBindings {
   loader?: WorkerLoader;
+  /** The facets of the instance's Durable Object, for a fragment that has the loader. */
+  facets?: InstanceFacets;
   /** The catalog's Workflows, by their binding (`workflowBindingOf`). */
   workflows?: Readonly<Record<string, Workflow>>;
   /** The catalog's Durable Object namespaces, by their binding (`objectBindingOf`). */
@@ -224,9 +242,13 @@ export function bindingsOf(
   fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
-): Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> {
-  const out: Pick<ServerContext, "loader" | "workflows" | "objects" | "shipped"> = {};
-  if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
+  creating?: (workflow: string, ids: string[]) => void,
+): Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> {
+  const out: Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> = {};
+  if (fragment?.bindings?.loader && host?.loader) {
+    out.loader = host.loader;
+    if (host.facets) out.facets = host.facets;
+  }
   const id = fragment?.id;
   if (id && fragment?.bindings?.shipped && host?.shipped)
     out.shipped = shippedFiles(host.shipped, id);
@@ -237,7 +259,9 @@ export function bindingsOf(
         const name = workflowNameIn(fragment, workflow);
         const binding = bound(name);
         if (!binding) throw new Error(`"${id}": this host runs no Workflow "${name}"`);
-        return scopedWorkflow(binding, appRuntime, id, name) as never;
+        return scopedWorkflow(binding, appRuntime, id, name, {
+          ...(creating ? { creating: (ids: string[]) => creating(name, ids) } : {}),
+        }) as never;
       },
     };
   const objects: Record<string, ObjectNamespace> = {};
@@ -258,6 +282,9 @@ export interface ServerContext<D = {}> {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
+  /** The Durable Objects that run inside this instance, on code its loader loaded. With the loader
+   * only; undefined for a fragment installed at run time, whose instance is a facet itself. */
+  facets?: InstanceFacets;
   /** The fragment's Workflows, reached by value with `workflowOf(ctx, Flow)` (the class or
    * `workflow(fn)` its server part declares), each with Cloudflare's instance API, its instance
    * ids this app runtime's own; undefined where the host runs none. */
@@ -867,6 +894,9 @@ export interface SettingSpec {
   /** A choice's values, or a function giving them when the settings dialog loads (the locales the
    * bundles cover, say). Labels are translated as `settings.<key>.choices.<value>`. */
   choices?: readonly Choice[] | ((workspace: Workspace) => Promise<readonly Choice[]>);
+  /** `"user"`: it is read from the user's own settings alone, whatever the workspace has. The dialog
+   * shows and sets it there, and offers no value for the workspace. */
+  scope?: "user";
   /** Lower first within its group; then by contribution order. */
   order?: number;
   /** The keys it was stored under before a rename (local, like `key`): a scope with no value
@@ -1578,7 +1608,8 @@ export function contribute(
   if (fragment.answer) answer(fragment.answer);
   const namespace = fragment.sidecarOf ?? fragment.id;
   /** The context of a call: the scope, adapters as its caller, the fragment's texts. */
-  const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace, fragment.id);
+  const ctxOf = (s: CommandScope, command?: string): Ctx =>
+    contextOf(s, namespace, fragment.id, command);
   /** What an adapter's factory gets, acting as `caller` (none: the runtime). */
   const adapterLink = (workspace: Workspace, caller: string | undefined): AdapterLink => ({
     id: fragment.id,
@@ -1679,8 +1710,14 @@ export function contribute(
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller, ask, page, at) =>
-          c.run(ctxOf(withCaller(scope, caller, ask, page, at)), args),
+        run: async (args, caller, ask, page, at) => {
+          const result = await c.run(ctxOf(withCaller(scope, caller, ask, page, at), c.id), args);
+          // a view that the command had another part open is its too
+          const { surfaceId } = (result ?? {}) as { surfaceId?: unknown };
+          if (typeof surfaceId === "string" && registry.has(Views.id))
+            scope.workspace.require(Views).shown?.(surfaceId, c.id);
+          return result;
+        },
       });
       for (const m of c.menus ?? []) registry.addMenu({ ...m, source: fragment.id });
     }
@@ -1727,8 +1764,8 @@ function onPage<T>(value: T, { page, caller, runtime }: CommandScope): T {
 }
 
 /** `scope` as a call's context (`Ctx`): its adapters as its caller, kept for the call, and the
- * texts of `namespace`. */
-function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
+ * texts of `namespace`. `command`: the one that runs. */
+function contextOf(scope: CommandScope, namespace: string, id: string, command?: string): Ctx {
   const bound = new Map<string, unknown>();
   let texts: Promise<(key: string, english: string, params?: object) => string> | undefined;
   return {
@@ -1739,8 +1776,12 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
       if (found === undefined)
         throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
       const value = onPage(found, scope);
-      if (token.id === Views.id && (scope.target || scope.within)) {
-        const at: CallPlace = { target: scope.target, within: scope.within };
+      if (token.id === Views.id && (scope.target || scope.within || command)) {
+        const at: CallPlace = {
+          ...(scope.target ? { target: scope.target } : {}),
+          ...(scope.within ? { within: scope.within } : {}),
+          ...(command ? { by: command } : {}),
+        };
         const views = value as unknown as ViewsApi;
         // a view opened in a slot is a copy: what the call then does by the id it gave is done to it
         const copies = new Map<string, string>();

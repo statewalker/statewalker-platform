@@ -1,0 +1,107 @@
+# The kitchen sink on a server
+
+From a Linux server with Docker to the first person signed in, then how to copy and upgrade it.
+
+It runs in a container of its own: people's scripts run in it, and such code can read all that the
+container holds, its keys too. So let in only people you trust, and keep nothing else in it. The host
+is CellB on Node: one process, which keeps everything in the volume `data`.
+
+You need Docker with Compose, 4 GB of memory, 10 GB of disk, and a domain name that points to the
+server (here `kitchen.example.org`). For the pages of projects (the Preview, deployed sites, "Read as a website"), every
+name below `s.kitchen.example.org` points there too: a DNS record `*.s.kitchen.example.org`.
+
+## Install
+
+**1. Build it.** This takes a few minutes. The address is part of the build.
+
+```sh
+git clone --depth 1 https://github.com/statewalker/statewalker-platform.git
+cd statewalker-platform/apps/kitchen-sink/server
+echo HOST=kitchen.example.org > .env
+docker compose build
+```
+
+**2. Its keys and settings.**
+
+```sh
+docker compose run --rm app init /data/kitchen-sink https://kitchen.example.org
+docker compose run --rm --entrypoint sh app -c 'sed -i \
+  -e s/^SESSION_ZONE=.*/SESSION_ZONE=s.kitchen.example.org/ \
+  -e s/^STATEWALKER_SCRIPTS=.*/STATEWALKER_SCRIPTS=on/ \
+  /data/kitchen-sink/settings.env'
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `SESSION_ZONE` | The domain of the projects' own pages. Empty: no Preview opens |
+| `PUBLIC_ORIGIN` | The addresses of deployments opened to visitors, such as `https://{name}.sites.example.org`, best on another domain. They need a DNS record, a certificate and a block in the Caddyfile, as those of `SESSION_ZONE`. Empty: a deployment opens to nobody but its members |
+| `TRUSTED_PROXIES` | The address (or the networks, `172.64.0.0/13`, by commas) of the web server in front, if it is neither on this machine nor on its private network. It is believed on where a visitor comes from |
+| `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
+| `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
+| `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |
+| `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
+| `PRIVATE_NETWORK` | `1`: it may call the machine's own network, for a model that runs there |
+
+**3. Start it.** It answers on port 8090 of this machine after about half a minute.
+
+```sh
+docker compose up -d
+docker compose logs -f
+```
+
+**4. The web server in front.** Add the [Caddyfile](Caddyfile) to yours, with your address. The names below `s.` need a
+wildcard certificate, which Caddy gets with the module and a token of your DNS provider.
+
+If Caddy runs in a container too, the application joins a Docker network of the two, and nothing
+else that its scripts should not reach. Write this file beside `compose.yaml`, then
+`docker compose up -d`, and in the Caddyfile `kitchen-sink:8080` for `127.0.0.1:8090`:
+
+```yaml
+# compose.override.yaml
+services:
+  app:
+    networks:
+      default:
+      proxy:
+        aliases: [kitchen-sink]
+networks:
+  proxy:
+    external: true
+    name: <the network Caddy is on>
+```
+
+**5. The first person.** This prints a link that works once, for seven days:
+
+```sh
+docker compose run --rm app invite /data/kitchen-sink ann
+```
+
+Whoever opens it signs in as `ann`, with a key that stays in their browser. Add `--recover` for
+somebody who lost it: they keep what others shared with them.
+
+## Back up
+
+The server stops for the copy, which holds everything: keep it as secret as the server.
+
+```sh
+docker compose stop
+docker compose run --rm app backup /data/kitchen-sink /data/copy.tar.gz
+docker compose cp app:/data/copy.tar.gz ./kitchen-sink-$(date +%Y%m%d).tar.gz
+docker compose run --rm --entrypoint rm app /data/copy.tar.gz
+docker compose up -d
+```
+
+## Upgrade
+
+Back up, then build the new version and start it. The volume stays.
+
+```sh
+git pull
+docker compose build && docker compose up -d
+```
+
+## Limits
+
+- One process on one machine: while it restarts, for about half a minute, nobody can work.
+- The container can reach the internet. `PRIVATE_NETWORK=0` keeps requests of the workspaces off
+  your own network, but not the code of a script that means harm.

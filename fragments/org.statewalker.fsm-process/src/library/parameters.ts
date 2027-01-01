@@ -6,6 +6,7 @@ export const PARAMETERS = [
   "employee",
   "currency",
   "urgent",
+  "approver",
   "name",
   "loud",
   "greeting",

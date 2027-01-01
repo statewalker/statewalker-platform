@@ -31,14 +31,18 @@
     "@statewalker/fragment.charts": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.collections": "workspace:^",
+    "@statewalker/fragment.compare": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.mcp-servers": "workspace:^",
     "@statewalker/fragment.ocr": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.reports": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
+    "@statewalker/fragment.summaries": "workspace:^",
+    "@statewalker/fragment.web-pages": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
@@ -65,6 +69,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
+    "workerd": "catalog:",
     "wrangler": "catalog:"
   }
 }

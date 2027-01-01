@@ -18,7 +18,7 @@ import {
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
-import { previewView, ShowPage, ShowPreview, sessionName } from "../src/api.js";
+import { PreviewSource, previewView, ShowPage, ShowPreview, sessionName } from "../src/api.js";
 import { RT, start } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -75,12 +75,12 @@ test("a member's preview: theirs alone, of a project they see, its session origi
       name: "web",
       output: `${WEB}/build`,
       built: false,
-      session: sessionName("bob", WEB),
+      session: sessionName(RT, "bob", WEB),
       projects: [{ uri: WEB, name: "web" }],
     }),
   );
   expect(m.session).toMatch(/^pv-[a-z0-9]+$/);
-  expect(sessionName("alice", WEB)).not.toBe(m.session);
+  expect(sessionName(RT, "alice", WEB)).not.toBe(m.session);
   expect(aliceTab.model(surfaceId)).toBeUndefined();
   expect((await app.run(app.bob, ShowPreview, { project: "nope" })).status).toBe(404);
 });
@@ -193,6 +193,8 @@ test("the view's actions run as its member: another project, a build", async () 
     JSON.stringify({ name: "other" }),
   );
   await app.write(app.alice, "resource://w/other/index.html", "<p>other</p>\n");
+  for (let i = 0; i < 60; i++)
+    await app.write(app.alice, `resource://w/other/p${i}.html`, `${i}\n`);
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
   const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {
     project: "web",
@@ -202,7 +204,19 @@ test("the view's actions run as its member: another project, a build", async () 
   await tab.until(() => (tab.model(surfaceId) as Json)?.name === "other");
   expect((tab.model(surfaceId) as Json).built).toBe(false);
   await tab.act(surfaceId, "build");
+  // the action ends as the build starts: the view tells of the build while it runs
+  await tab.until(() => (tab.model(surfaceId) as Json)?.building === true);
   await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
+  // (a page asks again as the builds move on)
+  await expect
+    .poll(
+      async () => {
+        await tab.act(surfaceId, "builds");
+        return (tab.model(surfaceId) as Json).ended;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
   const r = await serveOutput(reader(app, app.alice), "resource://w/other/build", get("/"));
   expect(await r.text()).toBe("<p>other</p>\n");
 });
@@ -414,7 +428,19 @@ test("the page one file becomes, to show beside its text: of a build that makes 
       }),
     ],
   });
-  const app = await project([pages]);
+  // a fragment that answers for the project (its scripts): the page beside a notebook asks it too
+  const answers = defineFragment({
+    id: "org.example.answers",
+    contributes: [
+      provide(PreviewSource, {
+        level: "workspace",
+        create: () => ({
+          page: async () => ({ version: "", files: { "now.json": `${WEB}/now.ts` } }),
+        }),
+      }),
+    ],
+  });
+  const app = await project([pages, answers]);
   const note = `${WEB}/notes/a.md`;
   await app.write(app.alice, note, "# A\n");
   const page = (token: string, uri: string) =>
@@ -423,8 +449,20 @@ test("the page one file becomes, to show beside its text: of a build that makes 
   const { surfaceId } = (await page(app.bob, note)).value ?? { surfaceId: "" };
   await tab.until(() => !!(tab.model(surfaceId) as Json)?.only);
   expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
+  // the panel follows as soon as it is there: it stays at its page
+  await tab.act(surfaceId, "follow", {});
+  await tab.act(surfaceId, "builds", {});
+  expect(tab.model(surfaceId)).toMatchObject({ project: WEB, only: "/notes/a.html" });
+  expect((tab.model(surfaceId) as Json).page ?? null).toBeNull();
+  await app.write(app.alice, `${WEB}/build/notes/a.html`, "<p>A</p>");
+  await page(app.bob, note);
+  await tab.until(() => !!(tab.model(surfaceId) as Json).page);
+  expect((tab.model(surfaceId) as Json).page).toMatchObject({
+    fragment: "org.example.answers",
+    files: { "now.json": `${WEB}/now.ts` },
+  });
   // an origin of its own beside the project's preview
-  expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName("bob", WEB));
+  expect((tab.model(surfaceId) as Json).session).not.toBe(sessionName(RT, "bob", WEB));
   // its address holds, whatever its name
   const sharp = `${WEB}/notes/C%23 50%25.md`;
   await app.write(app.alice, sharp, "# C\n");

@@ -74,6 +74,8 @@ async function examples(RT = "alice/examples") {
     return json.value;
   };
   await call("create", { id: RT, owner: "alice", application: processExamplesApp.id });
+  // the voters of the TeamPoll example: a ballot goes to a member
+  for (const voter of ["Ada", "Bob", "Cy"]) await call("share", voter, "write");
   const run = (command: { id: string }, args: object = {}) => call("run", command.id, args);
   const t = new Subscriber("tab", await h.connectWith(alice, RT));
   return { run, t };

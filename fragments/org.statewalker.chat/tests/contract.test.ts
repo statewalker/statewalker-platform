@@ -53,12 +53,22 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("its menu items and key are as before", () => {
+test("its menu items and key", () => {
   const menus = (fragment.contributes ?? []).flatMap(
     (c) => (c as { menus?: MenuContribution[] }).menus ?? [],
   );
   expect(menus.map((m) => [m.menu, m.title, m.command, m.group, m.icon, m.key])).toEqual([
     ["file", "New Chat", api.NewSession.id, "new", undefined, "Ctrl+Alt+C"],
+    ["system.workbench/start", "New Chat", api.StartChat.id, undefined, "square-pen", undefined],
+    [
+      "system.explorer/context",
+      "Ask About This File",
+      api.AskAbout.id,
+      "open",
+      "messages-square",
+      undefined,
+    ],
+    ["view", "Changes to Review", api.ShowReviews.id, "assistant", "shield-check", undefined],
     ["view", "Chats", api.ShowSessions.id, "assistant", "messages-square", undefined],
   ]);
 });
@@ -90,9 +100,13 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "find",
     "rename",
     "rest",
+    "mode",
     "remove",
+    "restore",
+    "alarm",
     "events",
     "adopt",
     "append",
+    "turned",
   ]);
 });

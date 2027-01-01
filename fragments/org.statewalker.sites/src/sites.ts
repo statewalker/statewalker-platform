@@ -11,11 +11,20 @@ import {
   Settings,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
 import { Products } from "@statewalker/fragment.build/api";
+import { MAX_BYTES } from "@statewalker/fragment.charts/api";
+import { rowsOf, tooLarge } from "@statewalker/fragment.charts/rows";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
-import { FileContent, FileInfoChanged, ProjectChanges } from "@statewalker/system.files/api";
+import {
+  FileContent,
+  FileInfoChanged,
+  ProjectChanges,
+  ProjectFiles,
+} from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { alsoLine, oursOf, pagesLinked, withAlso } from "./also.js";
 import {
   ID,
   type PageState,
@@ -24,22 +33,37 @@ import {
   SitesChanged,
   type WriteParams,
 } from "./api.js";
-import { CONTENTS, type Contents, parseContents, REPORT, type SitePage } from "./contents.js";
+import { type DataFolder, followTables } from "./charts.js";
+import { commitOf, type Runs } from "./commits.js";
+import {
+  CONTENTS,
+  type Contents,
+  HEALTH,
+  KEPT_BY_SITE,
+  LOG,
+  parseContents,
+  REPORT,
+  type SitePage,
+} from "./contents.js";
 import {
   addressOf,
   type Corpus,
+  codeOf,
   corpusOf,
   type SitePlace,
   siteAt,
   sitesIn,
   textAt,
 } from "./corpus.js";
-import { chosen } from "./masks.js";
+import { type Accepted, Healths, type Proposal, renew } from "./health.js";
+import { type Doer, filesNamed, logged, pagesNamed, unnamed } from "./log.js";
 import { Measuring, type SiteNow } from "./measuring.js";
-import type { PageTexts } from "./page.js";
+import { asNotebooks, isNotebooks, readersIn } from "./notebooks.js";
+import { blockHashes, escaped, type PageTexts, withoutCode } from "./page.js";
 import { renderReport } from "./report.js";
 import { newRun, Writer } from "./run.js";
 import {
+  emptyPage,
   emptyState,
   type PageRecord,
   readState,
@@ -79,9 +103,13 @@ export async function sayIn(ws: Workspace): Promise<Say> {
       : TEXTS[key].replace(/\{(\w+)\}/g, (whole, name) => String(vars[name] ?? whole));
 }
 
-const pageTexts = (say: Say): PageTexts => ({
+export const pageTexts = (say: Say): PageTexts => ({
   sources: say("page.sources"),
   nothing: say("page.nothing"),
+  data: (file) => say("page.data", { file }),
+  modules: say("page.modules"),
+  flow: (sources) => say("page.flow", { sources }),
+  also: (pages) => say("page.also", { pages }),
   place(p) {
     if (p.page !== undefined) return say("place.page", { page: p.page });
     if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
@@ -90,10 +118,20 @@ const pageTexts = (say: Say): PageTexts => ({
         ? p.sheet
         : say("place.sheet", { sheet: p.sheet, from: p.startRow, to: p.endRow ?? p.startRow });
     if (p.startLine !== undefined)
-      return say("place.lines", { from: p.startLine, to: p.endLine ?? p.startLine });
+      return p.endLine === undefined || p.endLine === p.startLine
+        ? say("place.line", { from: p.startLine })
+        : say("place.lines", { from: p.startLine, to: p.endLine });
     return "";
   },
 });
+
+/** The pages that stand so, each with why. */
+const waitingIn = (say: Say, pages: readonly PageStatus[], states: readonly PageState[]) =>
+  pages.flatMap(({ page, state, error }) =>
+    states.includes(state)
+      ? [{ ...page, why: say(`state.${state}.text` as TextKey, { error }) }]
+      : [],
+  );
 
 export class Sites {
   #ws: Workspace;
@@ -112,6 +150,16 @@ export class Sites {
     write: (name, text) => this.#file(site, name).write(text),
   }));
 
+  readonly health = new Healths((site, project) => ({
+    read: (name) => textAt(this.#ws, `${site}/${name}`),
+    write: (name, text) => this.#file(site, name).write(text),
+    changed: async (path) => {
+      const { mount, path: at } = this.#ws.resource(addressOf(`${project}/${path}`));
+      const stats = await mount.require(ProjectFiles).files.stats(`/${at}`);
+      return stats?.kind === "file" ? stats.lastModified : undefined;
+    },
+  }));
+
   constructor(ws: Workspace) {
     this.#ws = ws;
   }
@@ -119,6 +167,27 @@ export class Sites {
   #jobs = (): SiteJobsApi => this.#ws.requireFor(SiteJobs, undefined);
   #file = (site: string, name: string) =>
     this.#ws.resource(addressOf(`${site}/${name}`)).requireFor(FileContent, undefined);
+
+  /** The tables among a site's sources, and their copies in its folder. `save`: as whoever writes. */
+  #data(
+    site: SitePlace,
+    corpus: Corpus,
+    save: DataFolder["save"] = (file, text) => this.#file(site.uri, file).write(text),
+  ): DataFolder {
+    const ws = this.#ws;
+    return {
+      read: (file) => textAt(ws, `${site.uri}/${file}`),
+      save,
+      remove: async (file) => void (await this.#file(site.uri, file).remove()),
+      rows: async (path) => {
+        if (!corpus.tables.has(path)) return undefined;
+        const bytes = await this.#file(site.project, path).bytes();
+        if (!bytes || bytes.length > MAX_BYTES) return undefined;
+        const rows = rowsOf(path, bytes);
+        return Array.isArray(rows) && !tooLarge(rows) ? rows : undefined;
+      },
+    };
+  }
 
   async setting(key: string, fallback: string): Promise<string> {
     const ws = this.#ws;
@@ -242,7 +311,8 @@ export class Sites {
     jobs: SiteJobsApi = this.#jobs(),
   ): Promise<{ job: string } | { busy: string }> {
     const ws = this.#ws;
-    const measure = params.mode === "measure";
+    // neither brings a page up to date: a change of files still starts what does
+    const aside = params.mode === "measure" || params.mode === "health";
     const job = await this.active(params.site);
     if (job) {
       const begun = (await this.state(params.site)).run?.job === job.id;
@@ -250,13 +320,15 @@ export class Sites {
       await ws.require(Jobs).cancel(job.id);
       await this.#jobs().ended(params.site, job.id);
     }
-    // a measurement brings no page up to date: a change of files still starts what does
-    if (!measure) this.#started.set(params.site, Date.now());
+    if (!aside) this.#started.set(params.site, Date.now());
     const id = await jobs.start(title, params);
-    if (measure && job) this.#pending.add(params.site);
+    if (aside && job) this.#pending.add(params.site);
     this.#tell(params.site);
     return { job: id };
   }
+
+  /** Has a site written once the job that runs on it ends. */
+  later = (site: SitePlace): void => void this.#pending.add(site.uri);
 
   /** Whether `job` writes the site: another one may have taken its place. */
   async #owns(site: string, job: string): Promise<boolean> {
@@ -283,9 +355,162 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
-  ): Promise<Worked> => this.#inTurn(params.site, () => this.#work(job, params, caller, user));
+    runtime: Runs,
+  ): Promise<Worked> =>
+    this.#inTurn(params.site, () => this.#work(job, params, caller, user, runtime));
   finish = (job: string, params: WriteParams & { error?: string }) =>
     this.#inTurn(params.site, () => this.#finish(job, params));
+
+  /** Remembers the text a page was added with. */
+  given = (site: string, file: string, text: string, sources: string): Promise<void> =>
+    this.#inTurn(site, async () => {
+      const state = await this.state(site);
+      state.pages[file] = {
+        ...emptyPage(),
+        given: { blocks: blockHashes(text, sources), sources },
+      };
+      await this.#keep(site, state);
+      this.#tell(site);
+    });
+
+  /** Adds a line to a site's log. */
+  note = (
+    site: SitePlace,
+    by: Doer,
+    what: (say: Say, contents: Contents) => readonly string[],
+  ): Promise<void> =>
+    this.#inTurn(site.uri, async () => this.#note(await this.now(site), by, what));
+
+  async #note(
+    { site, contents, corpus, say }: Pick<SiteNow, "site" | "contents" | "corpus" | "say">,
+    by: Doer,
+    what: (say: Say, contents: Contents) => readonly string[],
+  ): Promise<void> {
+    const before = await textAt(this.#ws, `${site.uri}/${LOG}`);
+    // a person's own file of that name
+    if (before?.trim() && !before.includes(KEPT_BY_SITE)) return;
+    const kept = before && unnamed(before, corpus.files, say);
+    const lines = what(say, contents).filter(Boolean);
+    const title = contents.title || site.name;
+    const text = lines.length
+      ? logged(kept, { title, at: Date.now(), by, what: lines, say })
+      : kept;
+    if (text !== undefined && text !== before) await this.#file(site.uri, LOG).write(text);
+  }
+
+  /** Who a job is of. */
+  async #doer(job: string): Promise<Doer> {
+    const ws = this.#ws;
+    if (!ws.registry.has(Jobs.id)) return {};
+    const info = await ws
+      .require(Jobs)
+      .get(job)
+      .catch(() => undefined);
+    return { user: info?.starter ?? "", ...(info?.agent && { agent: info.agent }) };
+  }
+
+  /** What is proposed for a site, as far as it can still be done. */
+  proposals = async (site: SitePlace): Promise<{ now: SiteNow; proposals: Proposal[] }> => {
+    const now = await this.now(site);
+    return { now, proposals: await this.health.proposals(now) };
+  };
+
+  /** Does what was accepted, but for the topics, which its contents have by now (`added`: their
+   * pages), and never proposes again what was refused. For `caller`: whether pages are to be
+   * written. */
+  decide = (
+    site: SitePlace,
+    { links, claims, topics }: Accepted,
+    o: { refused: readonly string[]; added: readonly string[]; by: Doer; caller?: string },
+  ): Promise<boolean> =>
+    this.#inTurn(site.uri, async () => {
+      const now = await this.now(site);
+      const renewed = claims.filter((p) => renew(now, p));
+      const led = new Map<string, string[]>();
+      for (const { a, b } of links)
+        for (const [from, to] of [[a, b] as const, [b, a] as const])
+          led.set(from, [...(led.get(from) ?? []), to]);
+      const linked: string[] = [];
+      for (const [file, to] of led)
+        if (await this.#lead(now, file, to, o.caller)) linked.push(file);
+      await this.#keep(site.uri, now.state);
+      const done = [...links, ...claims, ...topics].map((p) => p.id);
+      await this.health.settle(now, done, o.refused);
+      await this.#health(now);
+      const pages = [...new Set(renewed.map((p) => p.file))];
+      await this.#note(now, o.by, (say, contents) => [
+        o.added.length ? say("log.topics", { pages: pagesNamed(contents, o.added) }) : "",
+        linked.length ? say("log.linked", { pages: pagesNamed(contents, linked) }) : "",
+        pages.length ? say("log.renewed", { pages: pagesNamed(contents, pages) }) : "",
+        o.refused.length ? say("log.refused", { count: o.refused.length }) : "",
+      ]);
+      this.#tell(site.uri);
+      return renewed.length > 0 || o.added.length > 0;
+    });
+
+  /** Has a page lead to others: at once, with no request to the model. */
+  async #lead(
+    { site, contents, state, say }: SiteNow,
+    file: string,
+    to: readonly string[],
+    caller?: string,
+  ): Promise<boolean> {
+    const uri = `${site.uri}/${file}`;
+    const text = await textAt(this.#ws, uri);
+    if (text === undefined) return false;
+    state.pages[file] ??= emptyPage();
+    const record = state.pages[file] as PageRecord;
+    const files = [...new Set([...(record.also?.files ?? []), ...to])];
+    const sources = (record.saved ?? record.given)?.sources ?? say("page.sources");
+    // those its own text leads to need no other link
+    const before = record.also?.line;
+    const theirs = pagesLinked(before ? text.replace(before, "") : text);
+    const line = alsoLine(files, contents, (pages) => say("page.also", { pages }), theirs);
+    const next = withAlso(text, before, line, sources);
+    if (next === text) return false;
+    if (caller) this.#ws.require(Access).assert(addressOf(uri), "write", { caller });
+    await this.#ws.resource(addressOf(uri)).requireFor(FileContent, caller).write(next);
+    record.also = { files, line };
+    for (const page of [record.saved, record.given])
+      if (page)
+        page.blocks = [
+          ...new Set([...page.blocks, ...oursOf({ ...record, also: { files, line } })]),
+        ];
+    // the page is as it was saved, but for this line
+    if (record.saved?.hash === hashOf(text)) record.saved.hash = hashOf(next);
+    return true;
+  }
+
+  /** The report of a site's health, as the site is now. */
+  async #health(now: SiteNow): Promise<void> {
+    const { pages } = await this.status(now.site);
+    await this.health.report(now, waitingIn(now.say, pages, ["planned", "failed"]));
+  }
+
+  /** Takes what would run as code out of the pages written before `${` was kept out of them, for
+   * `caller`; false while the site is being written. */
+  withoutCode = (site: SitePlace, caller?: string): Promise<boolean> =>
+    this.#inTurn(site.uri, async () => {
+      const state = await this.state(site.uri);
+      const { run } = state;
+      const found = [];
+      for (const [file, { saved }] of Object.entries(state.pages)) {
+        const text = saved && (await textAt(this.#ws, `${site.uri}/${file}`));
+        const next = saved && text !== undefined && withoutCode(text, saved);
+        if (next) found.push({ file, saved, next, same: hashOf(text) === saved.hash });
+      }
+      if (!found.length) return true;
+      if (run && (await this.active(site.uri))?.id === run.job) return false;
+      for (const { file, saved, next, same } of found) {
+        const uri = addressOf(`${site.uri}/${file}`);
+        await this.#ws.resource(uri).requireFor(FileContent, caller).write(next.text);
+        saved.blocks = next.blocks;
+        if (same) saved.hash = hashOf(next.text);
+      }
+      await this.#keep(site.uri, state);
+      this.#tell(site.uri);
+      return true;
+    });
 
   async #begin(job: string, params: WriteParams): Promise<Begun> {
     if (!(await this.#owns(params.site, job))) return { ok: false };
@@ -294,6 +519,13 @@ export class Sites {
       const site = await siteAt(this.#ws, addressOf(params.site));
       if (!site) return { ok: false };
       await this.measuring.begin(job, await this.now(site));
+      this.#tell(site.uri);
+      return { ok: true };
+    }
+    if (params.mode === "health") {
+      const site = await siteAt(this.#ws, addressOf(params.site));
+      if (!site) return { ok: false };
+      await this.health.begin(job, await this.now(site));
       this.#tell(site.uri);
       return { ok: true };
     }
@@ -329,6 +561,7 @@ export class Sites {
     params: WriteParams,
     caller: string | undefined,
     user: string,
+    runtime: Runs,
   ): Promise<Worked> {
     const log: string[] = [];
     const over = (error?: string): Worked => ({
@@ -339,12 +572,13 @@ export class Sites {
       ...(error !== undefined && { error }),
     });
     const ws = this.#ws;
-    if (params.mode === "measure")
+    if (params.mode === "measure" || params.mode === "health")
       try {
         const [site, model] = await Promise.all([siteAt(ws, addressOf(params.site)), this.model()]);
         if (!site) return over();
         if (!model) return over("No model answers");
-        return await this.measuring.work(job, await this.now(site), model, user);
+        const aside = params.mode === "health" ? this.health : this.measuring;
+        return await aside.work(job, await this.now(site), model, user);
       } catch (e) {
         return over(failure(e));
       }
@@ -363,10 +597,17 @@ export class Sites {
       ]);
       if (!model) throw new Error("No model answers");
       const at = run.at;
+      const corpus = await corpusOf(ws, site, contents.sources);
+      const repository = await codeOf(ws, site, corpus);
+      const save = async (file: string, text: string) => {
+        const uri = addressOf(`${site.uri}/${file}`);
+        if (caller) ws.require(Access).assert(uri, "write", { caller });
+        await this.#file(site.uri, file).write(text);
+      };
       const writer = new Writer({
         site,
         contents,
-        corpus: await corpusOf(ws, site, contents.sources),
+        corpus,
         state,
         params,
         model,
@@ -374,14 +615,15 @@ export class Sites {
         texts: pageTexts(say),
         limit: Number(limit),
         read: (file) => textAt(ws, `${site.uri}/${file}`),
-        save: async (file, text) => {
-          const uri = addressOf(`${site.uri}/${file}`);
-          if (caller) ws.require(Access).assert(uri, "write", { caller });
-          await this.#file(site.uri, file).write(text);
-        },
+        save,
+        ...(repository && { repository }),
+        commit: () => commitOf(runtime, ws, site.project),
+        ...((await isNotebooks(ws, site)) && { charts: this.#data(site, corpus, save) }),
+        chartTitle: ({ x, y, by }) =>
+          by ? say("chart.title.by", { x, y, by }) : say("chart.title", { x, y }),
         log: (line) => log.push(line),
       });
-      const next = await writer.step();
+      let next = await writer.step();
       // the same step ran elsewhere meanwhile (this runtime was given up for asleep): its word
       // stands, and the run goes on from there
       if ((await textAt(ws, `${site.uri}/${STATE}`)) !== before) {
@@ -390,6 +632,11 @@ export class Sites {
       }
       await this.#keep(site.uri, state);
       if (run.at !== at) this.#tell(site.uri);
+      // the pages are done: what came since, and rests in no topic, may ask for a new one
+      if (next === "done" && !params.only && !params.facts) {
+        const now = { site, contents, corpus, state, say };
+        if (await this.health.fresh(now, model, user, (line) => log.push(line))) next = "more";
+      }
       return {
         done: next === "done",
         pages: Math.min(run.at, run.pages.length),
@@ -412,6 +659,7 @@ export class Sites {
       this.#tell(site.uri);
       return null;
     }
+    if (params.mode === "health") return this.#checked(job, params);
     const state = await this.state(params.site);
     const { run } = state;
     if (run?.job !== job) return null;
@@ -425,8 +673,14 @@ export class Sites {
     for (const record of Object.values(state.pages)) {
       const said = (record.saved?.written ?? []).flatMap(([, w]) => statementsOf(w));
       const facts = said.flatMap((s) => s.facts.map((id) => record.facts[id]));
-      if (facts.some((f) => !f || !corpus.stands(f))) record.mark ??= "outdated";
+      const tables = record.charts?.drawn.map((c) => c.path) ?? [];
+      if (facts.some((f) => !f || !corpus.stands(f)) || !tables.every((t) => corpus.tables.has(t)))
+        record.mark ??= "outdated";
       forget(record, corpus);
+    }
+    if (Object.keys(state.data ?? {}).length) {
+      const readers = new Set([...Object.keys(state.pages), ...(await readersIn(ws, site))]);
+      await followTables(state, this.#data(site, corpus), [...readers]);
     }
     await this.#keep(site.uri, state);
     await this.#jobs().ended(site.uri, job);
@@ -440,19 +694,34 @@ export class Sites {
           folder: site.folder,
           contents,
           state,
-          waiting: pages.flatMap(({ page, state, error }) =>
-            ["planned", "outdated", "failed", "edited"].includes(state)
-              ? [{ ...page, why: say(`state.${state}.text` as TextKey, { error }) }]
-              : [],
-          ),
+          waiting: waitingIn(say, pages, ["planned", "outdated", "failed", "edited"]),
           unread: corpus.unread,
           stands: corpus.stands,
           say,
         }),
       );
     }
+    if (params.mode === "write" && (await isNotebooks(ws, site)))
+      await asNotebooks(ws, site, contents, Object.keys(state.pages)).catch((e) =>
+        console.error(`${ID}: the menu of ${site.uri} was not brought up to date:`, e),
+      );
     await this.measuring.refresh(await this.now(site));
     const count = run.written.length;
+    const by = await this.#doer(job);
+    const { came, proposed } = await this.health.written(
+      await this.now(site),
+      !params.only && !params.facts && !params.error,
+    );
+    await this.#health(await this.now(site));
+    await this.#note({ site, contents, corpus, say }, by, () => [
+      came.length
+        ? say("log.read", { count: came.length, files: filesNamed(site.folder, came) })
+        : "",
+      count ? say("log.written", { count, pages: pagesNamed(contents, run.written) }) : "",
+      params.mode === "mark" && marked ? say("log.marked", { count: marked }) : "",
+      params.error ? say("log.failed", { error: escaped(params.error) }) : "",
+    ]);
+    if (proposed) this.#propose(site, title, proposed);
     const text = params.error
       ? say("notice.failed", { site: title, error: params.error })
       : params.mode === "mark"
@@ -480,6 +749,52 @@ export class Sites {
       );
     this.#tell(site.uri);
     return { written: count, left: run.left };
+  }
+
+  /** Ends a check of its health. */
+  async #checked(job: string, params: WriteParams & { error?: string }): Promise<null> {
+    const site = await siteAt(this.#ws, addressOf(params.site));
+    if (!site) return null;
+    const count = await this.health.finish(job, await this.now(site), params.error);
+    if (count === undefined) return null;
+    const now = await this.now(site);
+    const by = await this.#doer(job);
+    await this.#health(now);
+    await this.#note(now, by, (say) => [
+      params.error
+        ? say("log.failed", { error: escaped(params.error) })
+        : say("log.checked", { count }),
+    ]);
+    await this.#jobs().ended(site.uri, job);
+    // whoever started it is told of its end by the jobs' own notice
+    if (count && !by.user) this.#propose(site, now.contents.title || site.name, count);
+    this.#tell(site.uri);
+    return null;
+  }
+
+  /** Tells the members that there is something to decide on. */
+  #propose(site: SitePlace, title: string, count: number): void {
+    const ws = this.#ws;
+    if (!ws.registry.has(Workbench.id)) return;
+    void sayIn(ws).then((say) =>
+      ws
+        .require(Workbench)
+        .notify(
+          "info",
+          ({ sees }) =>
+            sees(addressOf(site.uri)) ? say("notice.proposed", { site: title, count }) : undefined,
+          {
+            setting: `${ID}/${NOTIFY}`,
+            actions: [
+              {
+                label: say("notice.report"),
+                command: "system.files/open",
+                args: { uri: addressOf(`${site.uri}/${HEALTH}`) },
+              },
+            ],
+          },
+        ),
+    );
   }
 
   /** The explorer asks again about a site's pages, and the Sites view about the sites. */
@@ -608,6 +923,13 @@ export class Sites {
 function forget(record: PageRecord, corpus: Corpus): void {
   for (const [id, fact] of Object.entries(record.facts))
     if (!corpus.stands(fact)) delete record.facts[id];
+  if (record.charts)
+    record.charts.dropped = record.charts.dropped.filter((c) => corpus.tables.has(c.path));
+  if (record.flow) {
+    const stands = (s: { facts: string[] }) => s.facts.every((id) => record.facts[id]);
+    record.flow.steps = record.flow.steps.filter(stands);
+    record.flow.dropped = record.flow.dropped.filter(stands);
+  }
   for (const topic of Object.values(record.topics)) {
     topic.seen = topic.seen.filter(corpus.has);
     topic.facts = topic.facts.filter((id) => record.facts[id]);

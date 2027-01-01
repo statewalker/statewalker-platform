@@ -5,6 +5,7 @@
 // (`commandTransport`). What a server says in Markdown is cleaned.
 
 import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { redo, undo } from "@codemirror/commands";
 import { forEachDiagnostic } from "@codemirror/lint";
 import type { EditorView } from "@codemirror/view";
 import { expect, test, vi } from "vitest";
@@ -174,6 +175,7 @@ test("a standard language server: problems, completions, formatting and definiti
   dispose();
 });
 
+type RenameAsk = { text: string; offset: number; name: string };
 const newName = (view: EditorView, name: string) => {
   const form = view.dom.querySelector("form") as HTMLFormElement;
   (form.elements.namedItem("name") as HTMLInputElement).value = name;
@@ -199,6 +201,55 @@ test("a new name: the server's changes of this file; none when other files have 
   await vi.waitFor(() => expect(shared.view.dom.textContent).toContain("Other files use"));
   expect(shared.view.state.doc.toString()).toBe("a");
   shared.dispose();
+});
+
+test("a name given in every file: Undo and Redo take the others along, and a refusal goes", async () => {
+  const { transport } = jsonServer();
+  const rename = vi.fn(async ({ text, offset, name }: RenameAsk) => {
+    if (!/^\w+$/.test(name)) throw new Error(`${name} is not a name`);
+    const old = /^\w+/.exec(text.slice(offset))?.[0] ?? "";
+    return [{ from: offset, to: offset + old.length, text: name }];
+  });
+  const { view, act, dispose } = editorWith("greet()", transport, { rename });
+  act("rename");
+  newName(view, "say hello");
+  await vi.waitFor(() => expect(view.dom.textContent).toContain("is not a name"));
+  act("rename");
+  newName(view, "welcome");
+  await vi.waitFor(() => expect(view.state.doc.toString()).toBe("welcome()"));
+  expect(view.dom.textContent).not.toContain("is not a name");
+  view.dispatch({ changes: { from: 9, insert: ";" }, userEvent: "input.type" });
+  rename.mockClear();
+
+  undo(view);
+  expect(rename).not.toHaveBeenCalled(); // what was typed since, alone
+  undo(view);
+  expect(view.state.doc.toString()).toBe("greet()");
+  await vi.waitFor(() =>
+    expect(rename.mock.calls).toEqual([[{ text: "welcome()", offset: 0, name: "greet" }]]),
+  );
+  redo(view);
+  expect(view.state.doc.toString()).toBe("welcome()");
+  await vi.waitFor(() =>
+    expect(rename.mock.lastCall).toEqual([{ text: "greet()", offset: 0, name: "welcome" }]),
+  );
+
+  // Redo right after Undo waits for the other files that Undo writes
+  let written = () => {};
+  rename.mockClear();
+  rename.mockImplementationOnce(async () => {
+    await new Promise<void>((done) => {
+      written = done;
+    });
+    return [];
+  });
+  undo(view);
+  redo(view);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(rename).toHaveBeenCalledTimes(1);
+  written();
+  await vi.waitFor(() => expect(rename).toHaveBeenCalledTimes(2));
+  dispose();
 });
 
 test("a server made of a command: each request brings the text; only what it can do is asked", async () => {
@@ -314,4 +365,28 @@ test("while one types, completions are asked for and problems are not, until the
   const before = asked.filter((a) => a.startsWith("diagnostic")).length;
   await new Promise((done) => setTimeout(done, 700));
   expect(asked.filter((a) => a.startsWith("diagnostic")).length).toBe(before);
+});
+
+test("a file to check again while it is being checked is checked once more", async () => {
+  const uri = "resource://w/a.ts";
+  const answers: ((items: unknown[]) => void)[] = [];
+  const ask = vi.fn(
+    () => new Promise((done) => answers.push((items) => done({ items }))) as Promise<unknown>,
+  );
+  const server = commandTransport({}, ask);
+  const told: unknown[] = [];
+  server.subscribe((message) => told.push(JSON.parse(message).params?.diagnostics));
+  server.send(
+    JSON.stringify({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, text: "a", version: 1 } },
+    }),
+  );
+  server.recheck(uri); // another file was mended
+  await new Promise((done) => setTimeout(done, 800));
+  expect(ask).toHaveBeenCalledTimes(1);
+  answers[0]?.(["red"]);
+  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2), { timeout: 3000 });
+  answers[1]?.([]);
+  await vi.waitFor(() => expect(told).toEqual([["red"], []]));
 });

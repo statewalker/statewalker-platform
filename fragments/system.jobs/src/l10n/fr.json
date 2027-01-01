@@ -25,6 +25,7 @@
   "waits.ask-user": "Réponse attendue",
   "waits.approval": "Approbation attendue",
   "notify.complete": "La tâche « {title} » est terminée",
+  "notify.outcome": "« {title} » est terminé : {outcome}",
   "notify.errored": "La tâche « {title} » a échoué : {error}",
   "notify.cancelled": "La tâche « {title} » a été annulée",
   "notify.open": "Ouvrir",
@@ -43,8 +44,12 @@
   "cancel.message": "Le travail s’arrête. Ce qui est déjà fait est conservé.",
   "cancel.yes": "Annuler la tâche",
   "cancel.no": "La garder",
-  "settings.notify.title": "Une tâche que vous avez lancée se termine",
+  "settings.notify.title": "Une tâche que vous avez lancée échoue ou est annulée",
   "settings.notify.choices.toast": "Afficher et lister",
   "settings.notify.choices.bell": "Lister seulement",
-  "settings.notify.choices.off": "Désactivé"
+  "settings.notify.choices.off": "Désactivé",
+  "settings.notify-done.title": "Une tâche que vous avez lancée est terminée",
+  "settings.notify-done.choices.toast": "Afficher et lister",
+  "settings.notify-done.choices.bell": "Lister seulement",
+  "settings.notify-done.choices.off": "Désactivé"
 }

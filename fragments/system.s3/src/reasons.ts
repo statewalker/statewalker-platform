@@ -49,7 +49,7 @@ export async function explain(
     case "silent":
       return ctx.t(
         "reason.silent",
-        "No answer from {endpoint}. Check the address. If this application runs in your browser, the bucket must also allow this page's address (CORS).",
+        "No answer from {endpoint}. Check the address. If this application runs in your browser, the bucket must also allow this page's address (CORS): Help › “Connect an S3 bucket” has the rule to copy.",
         { endpoint },
       );
     default:

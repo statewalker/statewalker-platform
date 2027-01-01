@@ -5,8 +5,18 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { dialogsView, FindThings, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { AddTodo, ClearTodos, ListTodos, MAX_TEXT, ShowTodos, TODOS_VIEW } from "../src/api.js";
+import {
+  AddTodo,
+  ClearTodos,
+  FinishTodo,
+  ListTodos,
+  MAX_TEXT,
+  ShowTodos,
+  TODOS_VIEW,
+} from "../src/api.js";
 
 // its runtime half and its server part, paired by its package's entries (`.`, `./server`)
 const todos = await fragmentPackage(new URL("..", import.meta.url));
@@ -33,17 +43,36 @@ test("a blank or too long todo is refused, and says why", async () => {
   app.sleep();
 });
 
-test("agents list and add todos, never clear them", async () => {
+test("a todo is finished by its text, put back, and one that is not there is refused", async () => {
+  const app = await todosApp();
+  for (const text of ["milk", "bread"]) await app.run(AddTodo, { text });
+  expect(await app.run(FinishTodo, { text: "milk" })).toEqual({ items: ["bread"], done: ["milk"] });
+  app.sleep();
+  expect(await app.run(ListTodos)).toEqual({ items: ["bread"], done: ["milk"] });
+  await expect(app.run(FinishTodo, { text: "milk" })).rejects.toMatchObject({
+    code: "no-such-todo",
+    message: 'The list has no todo "milk"',
+  });
+  expect(await app.run(FinishTodo, { text: "milk", done: false })).toEqual({
+    items: ["bread", "milk"],
+  });
+  await app.run(FinishTodo, { text: "bread" });
+  expect(await app.run(ClearTodos)).toEqual({ items: [] });
+  app.sleep();
+});
+
+test("agents list, add and finish todos, never clear them", async () => {
   const app = await todosApp();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.startsWith("org_statewalker_todos__")).sort()).toEqual([
     "org_statewalker_todos__add",
+    "org_statewalker_todos__finish",
     "org_statewalker_todos__list",
   ]);
   app.sleep();
 });
 
-test("the Todos view adds the text typed, follows another caller's add, and clears", async () => {
+test("the Todos view adds the text typed, follows another caller's add, finishes, and clears", async () => {
   const app = await todosApp();
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await app.run(ShowTodos);
@@ -55,7 +84,73 @@ test("the Todos view adds the text typed, follows another caller's add, and clea
   expect(tab.model(surfaceId).items).toEqual(["eggs"]);
   await app.run(AddTodo, { text: "jam" });
   await tab.until(() => tab.model(surfaceId).items.length === 2);
+  // each row's button: the first todo is done, then not done after all
+  const [eggs] = tab.model(surfaceId).rows;
+  await tab.act(surfaceId, "finish", { text: eggs.text, done: eggs.done });
+  await tab.until(() => tab.model(surfaceId).items.length === 1);
+  const finished = tab.model(surfaceId).rows[1];
+  expect(finished).toMatchObject({ text: "eggs", shown: "✓ eggs", label: "Not done", done: false });
+  await tab.act(surfaceId, "finish", { text: finished.text, done: finished.done });
+  await tab.until(() => tab.model(surfaceId).items.length === 2);
   await tab.act(surfaceId, "clear");
   await tab.until(() => tab.model(surfaceId).items.length === 0);
+  app.sleep();
+});
+
+test("Clear is there while there is something to clear, and its notice puts all of it back", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await app.run(ShowTodos);
+  await tab.until(() => tab.model(surfaceId)?.empty === "Nothing to do");
+  expect(tab.model(surfaceId).clearable).toEqual([]);
+  for (const text of ["milk", "bread", "eggs"]) await app.run(AddTodo, { text });
+  await app.run(FinishTodo, { text: "bread" });
+  await tab.until(() => tab.model(surfaceId).clearable.length === 2);
+  await tab.act(surfaceId, "clear");
+  expect(await app.run(ListTodos)).toEqual({ items: [] });
+  await app.run(AddTodo, { text: "new" });
+  const notes = () => tab.model(dialogsView("alice"))?.notifications ?? [];
+  await tab.until(() => notes().length === 1);
+  const { command, args } = notes()[0].actions[0];
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk", "eggs", "new"], done: ["bread"] });
+  app.sleep();
+});
+
+test("Clear Finished leaves what is still to do; Undo puts the finished back", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await app.run(ShowTodos);
+  for (const text of ["milk", "bread"]) await app.run(AddTodo, { text });
+  await tab.until(() => tab.model(surfaceId)?.clearable.length === 1);
+  await app.run(FinishTodo, { text: "bread" });
+  await tab.until(() => tab.model(surfaceId).clearable.length === 2);
+  const [first] = tab.model(surfaceId).clearable;
+  expect(first).toEqual({ label: "Clear Finished", finished: true });
+  await tab.act(surfaceId, "clear", { finished: first.finished });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk"] });
+  const notes = () => tab.model(dialogsView("alice"))?.notifications ?? [];
+  await tab.until(() => notes().length === 1);
+  const { command, args } = notes()[0].actions[0];
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  expect(await app.run(ListTodos)).toEqual({ items: ["milk"], done: ["bread"] });
+  app.sleep();
+});
+
+test("todos are found by their words, the finished too, each opening the list", async () => {
+  const app = await testApplication([l10n, workbench, todos], { owner: "alice" });
+  for (const text of ["Buy milk", "Call Ada", "Return the milk bottle"])
+    await app.run(AddTodo, { text });
+  await app.run(FinishTodo, { text: "Buy milk" });
+  const todo = { kind: "Todo", icon: "list-todo", command: ShowTodos.id };
+  expect(await app.run(FindThings, { query: "MILK" })).toEqual({
+    found: [
+      { title: "Return the milk bottle", ...todo },
+      { title: "✓ Buy milk", ...todo },
+    ],
+  });
+  await expect(app.run(FindThings, { query: " " })).rejects.toThrow();
   app.sleep();
 });

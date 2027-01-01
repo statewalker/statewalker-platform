@@ -3,6 +3,10 @@
 // it goes on after a restart). It goes with the folder: synced, versioned and shared with it. A
 // member may have changed the file: what does not read as it should is as if it were not there.
 
+import { WEB } from "./addresses.js";
+import type { Also } from "./also.js";
+import type { PageCharts } from "./charts.js";
+import type { PageFlow } from "./diagrams.js";
 import type { Fact, Statement, Written } from "./page.js";
 import { hashOf } from "./words.js";
 
@@ -49,6 +53,15 @@ export interface PageRecord {
   changes: Change[];
   /** A person's paragraphs the sources do not support, each with why. */
   unsupported: Change[];
+  /** Its charts, in a site of notebooks; none: not chosen yet, or its tables changed under them. */
+  charts?: PageCharts;
+  /** The flow drawn on a page about code; none: not looked for. */
+  flow?: PageFlow;
+  /** A page added with its text (`add-page`): its blocks as they were added, which the page gives
+   * up when it is asked to be written from the site's files. */
+  given?: { blocks: string[]; sources: string };
+  /** The other pages it leads to. */
+  also?: Also;
 }
 
 /** Two statements of the site that cannot both be true. */
@@ -75,6 +88,8 @@ export type Phase =
   | "support"
   | "coherence"
   | "rewrite"
+  | "charts"
+  | "flow"
   | "save"
   | "put"
   | "yours";
@@ -109,6 +124,8 @@ export interface SiteState {
   version: 1;
   pages: Record<string, PageRecord>;
   conflicts: Conflict[];
+  /** The tables the charts read, by the name of their copy in the site's `data`. */
+  data?: Record<string, { path: string; columns: string[] }>;
   run?: Run;
   /** When its pages were last checked against its files. */
   checked?: number;
@@ -125,6 +142,10 @@ export const emptyPage = (): PageRecord => ({
 
 export type Shape = (value: unknown) => boolean;
 export const str: Shape = (v) => typeof v === "string";
+const like =
+  (form: RegExp): Shape =>
+  (v) =>
+    typeof v === "string" && form.test(v);
 export const num: Shape = (v) => typeof v === "number";
 export const each =
   (is: Shape): Shape =>
@@ -162,6 +183,7 @@ const savedShape = has({
   written: each((v) => Array.isArray(v) && str(v[0]) && written(v[1])),
   at: num,
 });
+const steps = { from: str, to: str, does: str, facts: each(str) };
 const pageShape = has({
   topics: record(
     has({ searches: each(str), seen: each(str), facts: each(str), wanted: maybe(each(str)) }),
@@ -173,7 +195,16 @@ const pageShape = has({
       quote: str,
       path: str,
       section: str,
-      place: record(() => true),
+      place: has({
+        ...Object.fromEntries(
+          ["startLine", "endLine", "page", "startRow", "endRow", "slide"].map((k) => [
+            k,
+            maybe(num),
+          ]),
+        ),
+        sheet: maybe(str),
+      }),
+      at: maybe(has({ commit: like(/^[0-9a-f]{40,64}$/), web: maybe(like(WEB)) })),
     }),
   ),
   saved: maybe(savedShape),
@@ -182,6 +213,32 @@ const pageShape = has({
   checked: num,
   changes,
   unsupported: changes,
+  given: maybe(has({ blocks: each(str), sources: str })),
+  also: maybe(has({ files: each(str), line: str })),
+  flow: maybe(
+    has({
+      topic: str,
+      steps: each(has(steps)),
+      dropped: each(has({ ...steps, reason: str })),
+    }),
+  ),
+  charts: maybe(
+    has({
+      drawn: each(
+        has({
+          topic: str,
+          path: str,
+          data: str,
+          kind: str,
+          x: str,
+          y: str,
+          by: maybe(str),
+          title: str,
+        }),
+      ),
+      dropped: each(has({ title: str, path: str, reason: str })),
+    }),
+  ),
 });
 const runShape = has({
   job: str,
@@ -223,6 +280,11 @@ export function readState(text: string | undefined): SiteState {
       if (pageShape(page)) state.pages[file] = page;
   if (each(has({ a: end, b: end, reason: str }))(kept.conflicts))
     state.conflicts = kept.conflicts as Conflict[];
+  if (kept.data && record(has({ path: str, columns: each(str) }))(kept.data))
+    state.data = Object.fromEntries(
+      // the runtime writes and removes these: a name leads nowhere else
+      Object.entries(kept.data).filter(([name]) => /^[\p{L}\p{N}_-]+\.csv$/u.test(name)),
+    );
   if (runShape(kept.run)) state.run = kept.run;
   if (num(kept.checked)) state.checked = kept.checked;
   return state;

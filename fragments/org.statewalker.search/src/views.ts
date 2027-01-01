@@ -14,8 +14,8 @@ import {
   typedUri,
   viewType,
 } from "@statewalker/core.sdk";
-import { OpenResource } from "@statewalker/system.files/api";
-import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
+import { FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
+import { FindThings, ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
   FindSimilar,
   INDEXES_PANEL,
@@ -53,6 +53,7 @@ const hitLabels = async (ctx: Ctx) => ({
   byWords: await ctx.t("view.byWords", "Words"),
   byParts: await ctx.t("view.byParts", "Parts"),
   byMeaning: await ctx.t("view.byMeaning", "Meaning"),
+  summary: await ctx.t("view.summary", "Summary"),
 });
 
 /** The texts of a list of the lines found (`SEARCH_LINES`). */
@@ -132,6 +133,7 @@ export const views = () => [
       "matchCase",
       "results",
       "lines",
+      "things",
       "partial",
       "busy",
       "status",
@@ -148,6 +150,7 @@ export const views = () => [
       object.data.matchCase ??= false;
       object.data.results ??= null;
       object.data.lines ??= null;
+      object.data.things ??= [];
       object.data.partial ??= false;
       object.data.busy ??= false;
       object.data.status ??= "";
@@ -161,19 +164,30 @@ export const views = () => [
         : undefined;
       object.data.current = current ? shownPath(current) : "";
       object.data.labels = {
-        onlyIn: await ctx.t("view.onlyIn", "Only in {project}"),
+        onlyIn: await ctx.t("view.onlyIn", "Only in the folder {project}"),
         query: await ctx.t("view.query", "Search the projects"),
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
         pattern: await ctx.t("view.pattern", "Pattern"),
         matchCase: await ctx.t("view.matchCase", "Match case"),
-        patternQuery: await ctx.t("view.patternQuery", "A regular expression: TODO|FIXME"),
+        patternQuery: await ctx.t("view.patternQuery", "What the lines look like: [0-9]+ March"),
         patternHint: await ctx.t(
           "view.patternHint",
-          "Finds each line that matches. Without groups, and with one repetition: import .*react",
+          "Finds each line that looks so, as a regular expression says: [0-9] is any digit, .* anything, | means or. One + or * at the most, and no parentheses.",
         ),
         ...(await lineLabels(ctx)),
+        noneUnder: await ctx.t("view.noneUnder", "Only {folder} was searched."),
+        everywhere: await ctx.t("view.everywhere", "Search Everywhere"),
+        noneHint: await ctx.t(
+          "view.noneHint",
+          "Try fewer or other words. Clear the field to see which files are not read.",
+        ),
+        "ready.date": await ctx.t("view.ready.date", "A date"),
+        "ready.amount": await ctx.t("view.ready.amount", "An amount of money"),
+        "ready.email": await ctx.t("view.ready.email", "An e-mail address"),
+        things: await ctx.t("view.things", "Chats, todos and more"),
+        inFiles: await ctx.t("view.inFiles", "In the files"),
         empty: await ctx.t("view.empty", "Type words to find them in the projects' files."),
         reading: await ctx.t("view.reading", "What search reads"),
         readingHint: await ctx.t(
@@ -212,10 +226,18 @@ export const views = () => [
               limit: MAX_LINES,
             });
             object.data.results = null;
+            object.data.things = [];
             object.data.lines = found.lines;
             object.data.partial = found.partial;
           } else {
-            const found = await ctx.runtime.run(Search, { query, ...where, limit: 50 });
+            const [found, things] = await Promise.all([
+              ctx.runtime.run(Search, { query, ...where, limit: 50 }),
+              // what is no file is in no folder
+              query.trim() && !under && ctx.workspace.registry.command(FindThings.id)
+                ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND] })
+                : { found: [] },
+            ]);
+            object.data.things = things.found;
             object.data.results = found.results;
             object.data.lines = null;
           }
@@ -225,6 +247,7 @@ export const views = () => [
         } catch (e) {
           object.data.results = null;
           object.data.lines = null;
+          object.data.things = [];
           object.data.status = failure(e);
         } finally {
           object.data.busy = false;
@@ -267,7 +290,7 @@ export const views = () => [
   viewType({
     type: INDEXES_TYPE,
     title: "Indexes",
-    icon: "database",
+    icon: "file-search",
     place: [
       { beside: SEARCH_TYPE, side: "tab" },
       { beside: "system.explorer/explorer", side: "tab" },

@@ -4,7 +4,19 @@
 import type { PortableTextBlock } from "@portabletext/editor";
 import type { InstanceContext } from "@statewalker/core.sdk/client";
 import { fileIconName } from "@statewalker/core.ui.view-shadcn";
-import { hrefTo, isNote, nameOfNote, pathOf, splitHref } from "@statewalker/system.files/addresses";
+import {
+  best,
+  hrefTo,
+  isNote,
+  isPicture,
+  nameOfNote,
+  pathOf,
+  placeAt,
+  SHOWN,
+  sectionIn,
+  slugsOf,
+  splitHref,
+} from "@statewalker/system.files/addresses";
 import { FindFiles, OpenResource, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { headingsOf, readDocument, withoutProperties } from "./document.js";
 import { t } from "./i18n.js";
@@ -21,7 +33,6 @@ export interface Target {
 }
 
 const FRESH = 5000;
-const SHOWN = 8;
 /** The largest note read for its headings and its preview, in bytes. */
 const MAX_READ = 2_000_000;
 /** The most letters of a note drawn in a preview or inside another note: reading Markdown takes
@@ -31,56 +42,6 @@ const DRAWN = 10_000;
 const HEADINGS = 500;
 const LINE = 500;
 
-/** The ids GitHub gives a note's headings, in their order. */
-export function slugsOf(labels: readonly string[]): string[] {
-  const seen = new Map<string, number>();
-  return labels.map((label) => {
-    const slug = label
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
-      .replace(/ /g, "-");
-    const n = seen.get(slug) ?? 0;
-    seen.set(slug, n + 1);
-    return n ? `${slug}-${n}` : slug;
-  });
-}
-
-/** How well `text` answers `words`: 0 when one of them is not in it. */
-function score(words: readonly string[], name: string, path: string): number {
-  let sum = 1;
-  for (const word of words) {
-    const at = name.indexOf(word);
-    if (at === 0) sum += 4;
-    else if (at > 0) sum += /[\p{L}\p{N}]/u.test(name[at - 1] ?? "") ? 2 : 3;
-    else if (path.includes(word)) sum += 1;
-    else return 0;
-  }
-  return sum;
-}
-
-/** The best of `items` for what was typed; among equals notes first, then short names. */
-export function best<T extends { label: string; detail?: string; note?: boolean }>(
-  query: string,
-  items: readonly T[],
-): T[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return items
-    .map((item) => {
-      const name = item.label.toLowerCase();
-      return { item, score: score(words, name, `${item.detail ?? ""}/${name}`.toLowerCase()) };
-    })
-    .filter((x) => x.score)
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        Number(!!b.item.note) - Number(!!a.item.note) ||
-        a.item.label.length - b.item.label.length,
-    )
-    .slice(0, SHOWN)
-    .map((x) => x.item);
-}
-
-const PICTURE = /\.(png|jpe?g|gif|svg|webp|avif|bmp)$/i;
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
 interface Heading {
@@ -235,12 +196,11 @@ export class Links {
   async shown(query: string): Promise<Target[]> {
     if (query.includes("#")) return query.trim().startsWith("#") ? [] : this.targets(query);
     const { paths, from, to } = await this.#here();
-    return best(query, [
-      ...paths.filter((path) => PICTURE.test(path)).map((path) => file(path, to)),
-      ...notes(paths, to)
-        .filter((note) => note.key !== from)
-        .map((note) => ({ ...note, note: false })),
-    ]);
+    const pictures = paths.filter(isPicture).map((path) => file(path, to));
+    // the pictures first: a note is shown rarely, and has its name typed
+    const others =
+      query.trim() || !pictures.length ? notes(paths, to).filter((note) => note.key !== from) : [];
+    return [...best(query, pictures), ...best(query, others)].slice(0, SHOWN);
   }
 
   /** The file a link leads to, written in the note at `base` (this one); undefined for the web, and
@@ -295,10 +255,10 @@ export class Links {
   /** Goes where a link of the note at `base` leads, one that is drawn and not edited. */
   async follow(href: string, base = this.#uri, newTab = false): Promise<void> {
     if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
-    else if (href.startsWith("#")) await this.open(base, newTab);
+    else if (href.startsWith("#")) await this.open(base, newTab, sectionIn(href));
     else {
       const place = await this.placeOf(href, base);
-      if (place) await this.open(place.uri, newTab);
+      if (place) await this.open(place.uri, newTab, sectionIn(href));
     }
   }
 
@@ -316,9 +276,10 @@ export class Links {
     return withoutProperties(new TextDecoder().decode(bytes?.subarray(0, MAX_READ)));
   }
 
-  /** In the note's own tab, whose Back returns to it, or in a new one. */
-  async open(uri: string, newTab = false): Promise<void> {
-    if (this.#context.open) await this.#context.open(uri, { newTab });
+  /** At its section or lines ("L4-L9"), in the note's own tab, whose Back returns to it, or in a new one. */
+  async open(uri: string, newTab = false, section?: string): Promise<void> {
+    const place = section ? { place: placeAt(section) } : {};
+    if (this.#context.open) await this.#context.open(uri, { newTab, ...place });
     else await this.#context.run(OpenResource.id, { uri });
   }
 

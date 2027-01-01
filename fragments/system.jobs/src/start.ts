@@ -13,21 +13,35 @@ import { ENDED } from "./texts.js";
 
 const LEVEL = { complete: "success", errored: "error", cancelled: "warning" } as const;
 
+/** A job that went well in less time than this (ms), and waited for nothing, is not told: whoever
+ * started it still looks at it, and an edit's builds would fill the bell. */
+export const TOLD = { after: 5_000 };
+
 export function start(ctx: Ctx): (() => void) | undefined {
   const { workspace } = ctx;
   if (!workspace.registry.has(Jobs.id)) return undefined;
+  /** The running jobs that waited for a person or a time: their starter may be elsewhere. */
+  const waited = new Set<string>();
+  const brief = (job: JobEvent["job"]) =>
+    !waited.has(job.id) && (job.ended ?? Date.now()) - job.created < TOLD.after;
   const notify = async ({ job }: JobEvent) => {
     if (!job.starter || !workspace.registry.has(Workbench.id)) return;
-    const level = LEVEL[job.status as keyof typeof LEVEL];
+    const { outcome } = job;
+    // what its own words say of it may be a refusal: no sign of success
+    const told = job.status === "complete" && !!outcome;
+    const level = told ? "info" : LEVEL[job.status as keyof typeof LEVEL];
     if (!level) return;
-    const key = `notify.${job.status}`;
+    if (job.status === "complete" && brief(job)) return;
+    const key = `notify.${told ? "outcome" : job.status}`;
     const message = await ctx.t(key, ENDED[key] ?? "{title}", {
       title: job.title,
       error: job.error ?? "",
+      outcome: outcome ?? "",
     });
     ctx.get(Workbench).notify(level, message, {
       user: job.starter,
-      setting: `${ID}/notify`,
+      // what went well waits in the bell; what did not is shown
+      setting: `${ID}/${job.status === "complete" ? "notify-done" : "notify"}`,
       actions: [
         {
           label: await ctx.t("notify.open", ENDED["notify.open"] ?? "Open"),
@@ -41,7 +55,11 @@ export function start(ctx: Ctx): (() => void) | undefined {
   const off = ctx.get(Jobs).onChange((event) => {
     progress.heard(event);
     workspace.publish(JobsChanged, { job: event.job.id });
-    if (event.ended) notify(event).catch((e) => console.error(`${ID}: a starter was not told:`, e));
+    const { job } = event;
+    if (job.waitsOn || job.status === "waiting") waited.add(job.id);
+    if (!event.ended) return;
+    notify(event).catch((e) => console.error(`${ID}: a starter was not told:`, e));
+    waited.delete(job.id);
   });
   return () => {
     off();

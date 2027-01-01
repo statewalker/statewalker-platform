@@ -13,5 +13,6 @@
   "state.pass": "Bestanden",
   "state.fail": "Fehlgeschlagen",
   "state.skip": "Übersprungen",
+  "view.waits": "Nicht ausgeführt: Der Build ist fehlgeschlagen. Das sind die Ergebnisse davor.",
   "state.running": "Läuft"
 }

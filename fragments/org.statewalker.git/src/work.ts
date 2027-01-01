@@ -9,6 +9,7 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import {
   ChangeType,
   CheckoutStage,
+  CheckoutStatus,
   Git,
   type GitOptions,
   isPushSuccessful,
@@ -18,7 +19,7 @@ import {
   RefNotFoundError,
   RevisionError,
 } from "@statewalker/vcs-commands";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {
   type Branches,
   Clone,
@@ -103,6 +104,41 @@ async function mergingOf(git: Git): Promise<string | undefined> {
   );
 }
 
+/** A change a commit may record. */
+export interface Change extends Pick<StatusEntry, "path" | "staged" | "unstaged"> {
+  /** The name a renamed file had. */
+  from?: string;
+}
+
+/** Every change, each file of a new folder too. */
+async function changesOf(git: Git): Promise<Change[]> {
+  const { files } = await git.status().setUntrackedFiles("all").call();
+  const changes = new Map<string, Change>();
+  // (a path removed from the index and still in the working tree has two lines)
+  for (const { path, index, worktree, renamedFrom } of files) {
+    const its = changes.get(path) ?? { path };
+    if (!" ?!".includes(index)) its.staged = index;
+    if (!" !".includes(worktree)) its.unstaged = worktree;
+    if (renamedFrom) its.from = renamedFrom;
+    if (its.staged || its.unstaged) changes.set(path, its);
+  }
+  return [...changes.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const INDEX = "/.git/index";
+
+/** Runs `work`, which writes the index: one that fails leaves the index as it was. */
+async function keepingIndex<T>(files: FilesApi, work: () => Promise<T>): Promise<T> {
+  const before = await tryReadFile(files, INDEX);
+  try {
+    return await work();
+  } catch (e) {
+    if (before) await files.write(INDEX, [before]);
+    else await files.remove(INDEX);
+    throw e;
+  }
+}
+
 /** The status, every entry of it; `ignored` too: what the ignore rules leave out, a folder as one
  * entry ("node_modules/"), none entered. */
 export async function statusOf(git: Git, ignored = false): Promise<Status & { ignored: string[] }> {
@@ -144,12 +180,32 @@ export async function statusOf(git: Git, ignored = false): Promise<Status & { ig
 /** Every change staged (`git add -A`), or only `paths`. */
 export async function stage(git: Git, paths: string[]) {
   const patterns = paths.length ? paths : ["."];
-  const add = git.add();
-  for (const p of patterns) add.addFilepattern(p);
-  await add.call();
+  const add = async (names: string[]) => {
+    const command = git.add();
+    for (const p of names) command.addFilepattern(p);
+    await command.call();
+  };
+  try {
+    await add(patterns);
+  } catch (e) {
+    // a tracked file that the ignore rules name since: the update below stages it
+    const { tracked, others } = await trackedOf(git, patterns);
+    if (!tracked.length) throw e;
+    if (others.length) await add(others);
+  }
   const update = git.add().setUpdate(true);
   for (const p of patterns) update.addFilepattern(p);
   await update.call();
+}
+
+/** Of `paths`, the changed files git has already, and the others. */
+async function trackedOf(git: Git, paths: string[]) {
+  const { entries } = await statusOf(git);
+  const known = new Set(entries.filter((e) => e.state !== "untracked").map((e) => e.path));
+  return {
+    tracked: paths.filter((p) => known.has(p)),
+    others: paths.filter((p) => !known.has(p)),
+  };
 }
 
 /** The latest commits of HEAD, or, with `range`, those of one commit that another has not. */
@@ -318,10 +374,23 @@ async function cleaned(git: Git, paths: string[]): Promise<string[]> {
 
 /** The operations, each on an open repository. */
 export const operations = {
-  status: async ({ git }: Repo, _: Record<string, never>): Promise<Done<Status>> => {
-    const { ignored, ...status } = await statusOf(git);
-    return { value: status };
+  status: async ({ git }: Repo, asked: { ignored?: boolean }): Promise<Done<Status>> => {
+    const { ignored, ...status } = await statusOf(git, asked.ignored);
+    return { value: asked.ignored ? { ...status, ignored } : status };
   },
+
+  /** What a commit would record, and what a merge under way merges. */
+  changes: async ({ git }: Repo, _: Record<string, never>) => {
+    const merging = await mergingOf(git);
+    return { value: { changes: await changesOf(git), ...(merging ? { merging } : {}) } };
+  },
+
+  /** The files of a new folder, which the status tells of whole ("src/"). */
+  inside: async ({ git }: Repo, { folder }: { folder: string }): Promise<Done<string[]>> => ({
+    value: (await changesOf(git)).flatMap((c) =>
+      c.unstaged === "?" && c.path !== folder && c.path.startsWith(folder) ? [c.path] : [],
+    ),
+  }),
 
   /** What the files panels show of a repository: its status, what it ignores, the names of its
    * remotes and its last commit. */
@@ -338,25 +407,39 @@ export const operations = {
     const diff = git.diff();
     if (staged) diff.setCached(true);
     if (path) diff.setPathFilter(path);
+    // whatever the repository's configuration says, in the form `visibleDiff` reads
+    diff.setOptions({ defaultPrefix: true, submoduleFormat: "short", color: false });
     return { value: { text: await diff.callText() } };
   },
 
+  /** `only`: the files the commit may record; with another in the index, nothing is recorded and
+   * the index stays as it was. */
   commit: async (
-    { git }: Repo,
+    { git, files }: Repo,
     {
       message,
       paths,
+      only,
       staged,
       amend,
       name,
       email,
     }: Record<"message" | "name" | "email", string> & {
       paths: string[];
+      only?: string[];
       staged?: boolean;
       amend?: boolean;
     },
   ) => {
-    if (!staged) await stage(git, paths);
+    if (only)
+      await keepingIndex(files, async () => {
+        if (!staged) await stage(git, paths);
+        const may = new Set(only);
+        for (const { path, from, staged: ready } of await changesOf(git))
+          if (ready && !(may.has(path) && (!from || may.has(from))))
+            throw new Error("it would record a file that its question did not name");
+      });
+    else if (!staged) await stage(git, paths);
     const commit = git.commit().setMessage(message).setCommitter(name, email);
     // an amended commit keeps its author, as git's
     if (amend) commit.setAmend(true);
@@ -541,7 +624,14 @@ export const operations = {
     const checkout = git.checkout().setName(theirs ? afterRemote(theirs) : name);
     if (create || theirs) checkout.setCreateBranch(true);
     if (theirs) checkout.setStartPoint(theirs);
-    await checkout.call();
+    const done = await checkout.call();
+    // it answers a refusal, and throws none
+    if (done.status === CheckoutStatus.CONFLICTS)
+      throw new Error(
+        done.conflicts.length
+          ? `${done.conflicts.join(", ")}: changed here and not committed, and ${name} has another version. Commit or discard the changes first`
+          : (done.message ?? `${name} could not be checked out`),
+      );
     if (theirs) await git.branchSetUpstream().setUpstream(theirs).call();
     const after = await headOf(git);
     return {

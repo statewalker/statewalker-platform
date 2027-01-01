@@ -18,8 +18,9 @@
     "url": "git+https://github.com/statewalker/statewalker-platform.git"
   },
   "scripts": {
-    "build": "pnpm -r run build",
+    "build": "pnpm --filter \"!@statewalker/statewalker-platform-monorepo\" --filter \"!./apps/*\" run build && pnpm --filter \"./apps/*\" run build",
     "test": "pnpm -r run test && pnpm run test:repo",
+    "test:changed": "pnpm --filter \"[origin/main]\" --filter \"!@statewalker/statewalker-platform-monorepo\" run build && pnpm --filter \"[origin/main]\" --filter \"!@statewalker/statewalker-platform-monorepo\" run test && pnpm run test:repo",
     "typecheck": "pnpm -r run typecheck && tsc -p tests && tsc -p site",
     "lint": "biome check --write .",
     "lint:check": "biome check . && node scripts/check-no-react.mjs",

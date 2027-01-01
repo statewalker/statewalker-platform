@@ -1,6 +1,7 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
 import { command, fail, Views, via } from "@statewalker/core.sdk";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   type Answer,
   Ask,
@@ -9,6 +10,7 @@ import {
   ListSnapshots,
   ListWikis,
   Reindex,
+  RestoreSnapshot,
   RunReport,
   SaveAnswer,
   SearchWiki,
@@ -20,6 +22,7 @@ import {
 import { ask } from "./ask.js";
 import { find, whose, wikisFor } from "./find.js";
 import { refresh, statsOf } from "./indexer.js";
+import { tellStep } from "./steps.js";
 
 /** The default and the largest number of sections a search answers. */
 const LIMIT = 10;
@@ -27,9 +30,10 @@ const MAX_LIMIT = 50;
 
 export const commands = () => [
   command(ListWikis, async (ctx) => ({ wikis: await statsOf(ctx, await wikisFor(ctx)) })),
-  command(SearchWiki, async (ctx, { query, wiki, limit }) => {
+  command(SearchWiki, async (ctx, { query, wiki, limit, size }) => {
     const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-    const found = await find(ctx, String(query ?? ""), wiki, n);
+    const found = await find(ctx, String(query ?? ""), wiki, n, size);
+    if (size !== undefined) return { results: found };
     return { results: found.map(({ text: _text, ...result }) => result) };
   }),
   command(Reindex, async (ctx, { wiki, force }) => {
@@ -37,7 +41,11 @@ export const commands = () => [
     for (const w of await wikisFor(ctx, wiki)) reports.push(await refresh(ctx, w, !!force));
     return { wikis: reports };
   }),
-  command(Ask, async (ctx, { question, wiki }) => ask(ctx, String(question ?? ""), wiki)),
+  command(Ask, async (ctx, { question, wiki, collection, steps }) =>
+    ask(ctx, String(question ?? ""), { wiki, collection }, (step) => {
+      if (steps) tellStep(ctx.workspace, whose(ctx), steps, step);
+    }),
+  ),
   command(SaveAnswer, async (ctx, { answer }) => {
     const a = answer as Partial<Answer> | undefined;
     if (
@@ -54,7 +62,7 @@ export const commands = () => [
       .filter(Boolean);
     if (!asked.length) fail(RunReport, "no-questions", {});
     const answers: Answer[] = [];
-    for (const q of asked) answers.push(await ask(ctx, q, wiki));
+    for (const q of asked) answers.push(await ask(ctx, q, { wiki }));
     const name = String(title ?? "").trim() || asked[0] || "";
     return ctx.get(WikiStore).saveSnapshot(whose(ctx), "report", name, answers);
   }),
@@ -66,21 +74,33 @@ export const commands = () => [
     args: ({ id }, ctx) => [whose(ctx), String(id)],
   }),
   command(DeleteSnapshot, async (ctx, { id }) => {
-    if (!(await ctx.get(WikiStore).deleteSnapshot(whose(ctx), String(id))))
-      fail(DeleteSnapshot, "no-snapshot", { id: String(id) });
+    const title = await ctx.get(WikiStore).deleteSnapshot(whose(ctx), id);
+    if (title === null) return fail(DeleteSnapshot, "no-snapshot", { id });
+    await offerUndo(
+      ctx,
+      await ctx.t("viewer.deleted", "Saved answer deleted: {title}", { title }),
+      RestoreSnapshot,
+      { id },
+    );
     return { ok: true as const };
   }),
+  command(RestoreSnapshot, async (ctx, { id }) =>
+    (await ctx.get(WikiStore).restoreSnapshot(whose(ctx), id))
+      ? { ok: true as const }
+      : fail(RestoreSnapshot, "no-snapshot", { id }),
+  ),
   command(
     ShowWiki,
-    async (ctx) => {
+    async (ctx, { snapshot: wanted }) => {
+      const snapshot = wanted && (await ctx.runtime.run(GetSnapshot, { id: wanted }));
       // the wikis as the caller sees them: a view loads as the runtime, which sees every one
       const { wikis } = await ctx.runtime.run(ListWikis, {});
       const user = whose(ctx);
       const id = wikiView(user);
-      return {
-        surfaceId: await ctx.get(Views).open({ id, type: WIKI_TYPE, params: { user, wikis } }),
-      };
+      const surfaceId = await ctx.get(Views).open({ id, type: WIKI_TYPE, params: { user, wikis } });
+      if (snapshot) await ctx.get(Views).update(surfaceId, { snapshot, source: null });
+      return { surfaceId };
     },
-    { menu: { menu: "view", group: "notes", order: 1, icon: "library" } },
+    { menu: { menu: "view", group: "notes", order: 1, icon: "book-open" } },
   ),
 ];

@@ -1,0 +1,61 @@
+{
+  "a setting says what it does": [
+    "org.statewalker.build/notify",
+    "org.statewalker.folder-sync/every",
+    "org.statewalker.folder-sync/notify",
+    "org.statewalker.fsm-process/notify",
+    "org.statewalker.scripts/days",
+    "org.statewalker.scripts/lines",
+    "org.statewalker.scripts/minutes",
+    "org.statewalker.scripts/seconds",
+    "org.statewalker.sites/limit",
+    "org.statewalker.sites/notify",
+    "org.statewalker.sites/quiet",
+    "system.explorer/folders-first",
+    "system.jobs/notify",
+    "system.jobs/notify-done",
+    "system.workbench/theme"
+  ],
+  "a command that agents may run says what it does": [],
+  "the help explains what the View menu opens": [
+    "org.statewalker.build-tests/show",
+    "org.statewalker.build/show",
+    "org.statewalker.folder-sync/show",
+    "org.statewalker.git/show",
+    "org.statewalker.mcp-servers/show",
+    "org.statewalker.notes-export/show",
+    "org.statewalker.preview/show",
+    "org.statewalker.sites/show",
+    "org.statewalker.todos/show",
+    "org.statewalker.wiki/show",
+    "system.fragments/show",
+    "system.jobs/show",
+    "system.s3/show-storages",
+    "system.workbench/outline"
+  ],
+  "an icon of the View menu names one thing": [],
+  "a command has one name, its own title and in every menu": [
+    "org.statewalker.preview/show: Preview | Run Project",
+    "system.explorer/new-explorer: New Explorer | Open in New Explorer"
+  ],
+  "a place of an application names commands that there are": [],
+  "a menu item is in Title Case": [
+    "org.statewalker.file-sync/show: File sync",
+    "org.statewalker.mcp-servers/show: MCP servers"
+  ],
+  "an icon that a menu names is drawn": [],
+  "what a command removes can come back, or it asks first": [
+    "org.statewalker.assistant/clear",
+    "org.statewalker.mcp-servers/remove",
+    "org.statewalker.peershare/remove-service",
+    "org.statewalker.scripts/remove-schedule",
+    "org.statewalker.scripts/remove-source",
+    "org.statewalker.scripts/remove-variable",
+    "org.statewalker.search/remove-index",
+    "org.statewalker.workers/clear-log",
+    "org.statewalker.workers/remove-variable",
+    "system.agents/clear-key",
+    "system.fragments/remove-repository",
+    "system.peers/unexpose"
+  ]
+}

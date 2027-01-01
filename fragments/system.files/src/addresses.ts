@@ -20,6 +20,26 @@ export function splitHref(href: string): [address: string, rest: string] {
   return at < 0 ? [href, ""] : [href.slice(0, at), href.slice(at)];
 }
 
+/** The section a link names after its `#` ("plan.md#the-budget"), by its key. */
+export function sectionIn(href: string): string | undefined {
+  const at = href.indexOf("#");
+  const key = at < 0 ? "" : href.slice(at + 1);
+  try {
+    return decodeURIComponent(key) || undefined;
+  } catch {
+    return key;
+  }
+}
+
+/** Where a link leads in a file: a section, or lines of it as "#L4-L9" names them. */
+export function placeAt(
+  section: string,
+): { section: string } | { startLine: number; endLine?: number } {
+  const [, from, to] = /^L(\d+)(?:-L?(\d+))?$/.exec(section) ?? [];
+  if (!from) return { section };
+  return { startLine: Number(from), ...(to && { endLine: Number(to) }) };
+}
+
 /** The path an address in the file `from` leads to, in the project whose address is `root`
  * ("resource://notes"); undefined when it leaves the project (the web),
  * or stays in the file (`#part`). */
@@ -53,6 +73,60 @@ export const isNote = (path: string) => /\.(md|markdown)$/i.test(path);
 export const nameOfNote = (path: string) =>
   path.slice(path.lastIndexOf("/") + 1).replace(/\.(md|markdown)$/i, "");
 
+export const isPicture = (path: string) => /\.(png|jpe?g|gif|svg|webp|avif|bmp)$/i.test(path);
+
+/** How many files or headings are offered for what is typed. */
+export const SHOWN = 8;
+
+/** The ids GitHub gives a note's headings, in their order. */
+export function slugsOf(labels: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return labels.map((label) => {
+    const slug = label
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+      .replace(/ /g, "-");
+    const n = seen.get(slug) ?? 0;
+    seen.set(slug, n + 1);
+    return n ? `${slug}-${n}` : slug;
+  });
+}
+
+/** How well `text` answers `words`: 0 when one of them is not in it. */
+function score(words: readonly string[], name: string, path: string): number {
+  let sum = 1;
+  for (const word of words) {
+    const at = name.indexOf(word);
+    if (at === 0) sum += 4;
+    else if (at > 0) sum += /[\p{L}\p{N}]/u.test(name[at - 1] ?? "") ? 2 : 3;
+    else if (path.includes(word)) sum += 1;
+    else return 0;
+  }
+  return sum;
+}
+
+/** The best of `items` for what was typed; among equals notes first, then short names. */
+export function best<T extends { label: string; detail?: string; note?: boolean }>(
+  query: string,
+  items: readonly T[],
+): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return items
+    .map((item) => {
+      const name = item.label.toLowerCase();
+      return { item, score: score(words, name, `${item.detail ?? ""}/${name}`.toLowerCase()) };
+    })
+    .filter((x) => x.score)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(!!b.item.note) - Number(!!a.item.note) ||
+        a.item.label.length - b.item.label.length,
+    )
+    .slice(0, SHOWN)
+    .map((x) => x.item);
+}
+
 /** The longest title of a section, and the longest key made of one. */
 export const MAX_TITLE = 300;
 
@@ -83,3 +157,15 @@ export function headingAt(key: string, titles: readonly string[]): number {
   const keyOf = sectionKeys();
   return titles.findIndex((title) => keyOf(title) === key);
 }
+
+/** A line of Markdown in the words its page shows: no marks of a heading, a bullet or a quote, links and
+ * pictures by their texts, nothing around what is bold or code. For lists of places in notes. */
+export const plainLine = (line: string): string =>
+  line
+    .replace(/^\s*(?:(?:>|#{1,6}|[-*+])\s+)*(\d+[.)]\s+)?(?:\[[ xX]\]\s+)?/, "$1")
+    .replace(/!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, to, as) => as || to)
+    // one cut at its end has no bracket that closes it
+    .replace(/!?\[([^\]]*)\]\((?:<[^>]*>|[^()\s<]|\([^()]*\)|\s+["'][^"']*["'])*(?:\)|…?$)/g, "$1")
+    .replace(/(`+)(.+?)\1/g, "$2")
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)\1/g, "$2")
+    .replace(/(^|[^\p{L}\p{N}*_])([*_])(?=\S)([^*_]+?)\2(?![\p{L}\p{N}])/gu, "$1$3");

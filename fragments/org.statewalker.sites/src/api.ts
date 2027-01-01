@@ -32,9 +32,22 @@ const Site = s.string({
 });
 const NoSite = s.object({ uri: s.string() }, { description: "{uri} is no site" });
 const ReadOnly = s.object({ uri: s.string() }, { description: "You may not change {uri}" });
+/** As system.agents' `NoModel`, written here: the packages these tests run on need this one built
+ * before that one, and its types would be missing then. */
 const NoModel = s.object(
-  {},
-  { description: "No model answers: its owner chooses one, and its key, in Settings" },
+  {
+    why: s.string({ description: "What is missing, in the language of whoever asks" }),
+    actions: s.optional(
+      s.array(
+        s.object({
+          label: s.string(),
+          command: s.string(),
+          args: s.optional(s.record(s.unknown())),
+        }),
+      ),
+    ),
+  },
+  { description: "{why}" },
 );
 const Busy = s.object({ job: s.string() }, { description: "This site is being written already" });
 
@@ -95,6 +108,10 @@ export const NewSite = command("new", {
     exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
     "read-only": ReadOnly,
     "no-model": NoModel,
+    unanswered: s.object(
+      { reason: s.string() },
+      { description: "The model did not propose the contents. Try again. ({reason})" },
+    ),
   },
 });
 
@@ -155,6 +172,89 @@ export const AddFacts = command("add-facts", {
   },
 });
 
+/** Looks for what the site could have and lacks: a topic for files nothing in it rests on, links
+ * between pages about the same things, statements a newer file contradicts. */
+export const CheckSite = command("check", {
+  title: "Check the Health of a Site",
+  description:
+    "Looks for what a site (a wiki) lacks and proposes it: new topics for files it does not use, links between its pages, statements a newer file contradicts. Changes no page: `status` lists the proposals, `decide` settles them.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "health", "lint", "orphan", "stale", "contradiction", "maintain"],
+  expose: ["agent", "mcp"],
+  input: s.strict({ uri: Site }),
+  output: s.object({ job: s.string({ description: "The job that checks it" }) }),
+  errors: { "no-site": NoSite, "read-only": ReadOnly, "no-model": NoModel, busy: Busy },
+});
+
+const Ids = (description: string) => s.optional(s.array(s.string(), { description }));
+/** Does what is accepted of the proposals, and never proposes again what is refused. With neither,
+ * those ticked in `_health.md` are accepted once the person agrees. */
+export const DecideProposals = command("decide", {
+  title: "Decide on the Proposals for a Site",
+  description:
+    "Does the proposals of a site's health check that are accepted: adds the topic, links the pages, or writes the page again. Those refused are not proposed again.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "accept", "refuse", "proposal", "topic", "link"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Site,
+    accept: Ids("The proposals to do, by the `id` that `status` gives them"),
+    refuse: Ids("Those not to do, now or later"),
+  }),
+  output: s.object({
+    cancelled: s.optional(s.literal(true)),
+    job: s.optional(s.string({ description: "The job that writes the pages that need it" })),
+  }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": ReadOnly,
+    none: s.object({}, { description: "Nothing is proposed for this site" }),
+    gone: s.object(
+      { id: s.string() },
+      { description: "{id} is no proposal, or no longer: read the status again" },
+    ),
+    many: s.object({}, { description: "The site has as many topics as it can" }),
+  },
+});
+
+/** Makes the site a project of notebooks, or follows its contents, and builds it. */
+export const BuildSite = command("build", {
+  title: "Build as a Notebook Site",
+  description:
+    "Builds a site as a project of notebooks of its own: pages with a menu and a search, to preview and deploy. From then on it is built as its pages change.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "notebook", "publish", "deploy", "preview"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Site,
+    show: s.optional(s.boolean({ description: "Open it in the preview" })),
+  }),
+  output: s.object({
+    project: s.string({ description: "The project's folder, by which others name it" }),
+    ok: s.boolean({ description: "Whether it was built with no error" }),
+  }),
+  errors: {
+    "no-site": NoSite,
+    "read-only": ReadOnly,
+    "in-project": s.object(
+      { uri: s.string(), project: s.string() },
+      {
+        description:
+          "{uri} is in the project {project}, and a project holds no other. Write the site in a folder beside that project",
+      },
+    ),
+    busy: Busy,
+    "no-builder": s.object({}, { description: "Nothing here builds notebooks" }),
+    "bad-manifest": s.object(
+      { uri: s.string() },
+      { description: "{uri} is damaged: it is to be put right by hand" },
+    ),
+  },
+});
+
 /** A site's pages, and where each stands. */
 export const SiteStatus = command("status", {
   title: "Site Status",
@@ -180,6 +280,14 @@ export const SiteStatus = command("status", {
         description: s.string({ description: "What should go in it" }),
         page: s.optional(s.string({ description: "Its page's URI; a section without" })),
       }),
+    ),
+    proposals: s.array(
+      s.object({
+        id: s.string({ description: "Names it in `decide`" }),
+        kind: s.enum(["topic", "link", "claim"]),
+        text: s.string({ description: "What would be done" }),
+      }),
+      { description: "What a check of its health, or new files, had proposed" },
     ),
   }),
   errors: { "no-site": NoSite },
@@ -233,6 +341,65 @@ export const EditContents = command("edit", {
     section: s.object({}, { description: "A section stands under a page" }),
     many: s.object({}, { description: "The site has as many topics as it can" }),
     sources: s.object({}, { description: "Name one file or folder to read at least" }),
+  },
+});
+
+const NotCited = (why: string) => s.object({ uri: s.string() }, { description: why });
+/** Adds a page a person or an agent has the text of, an answer say, with what it rests on: exact
+ * words of files, checked before anything is written. It is a person's page from then on. What is
+ * not given is asked for in a dialog: which site, and the title. */
+export const AddPage = command("add-page", {
+  title: "Add a Page to a Site",
+  description:
+    "Keeps a text, an answer for example, as a page of a site (a wiki), with numbered citations of the exact words of the files it rests on.",
+  categories: ["Sites"],
+  tags: ["sites.write"],
+  keywords: ["website", "wiki", "file an answer", "save", "keep", "cite"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: s.optional(Site),
+    title: s.string({ description: "The page's title; the site's contents list it" }),
+    text: s.string({
+      description:
+        "Paragraphs, lists, headings and bold words in Markdown. [1] after a sentence names the first of `sources` as what it rests on",
+    }),
+    sources: s.array(
+      s.strict({
+        uri: s.string({ description: "A file of the site's project" }),
+        section: s.optional(
+          s.string({ description: "The key of its section, as a search gave it" }),
+        ),
+        words: s.string({ description: "The words of the file, copied letter by letter" }),
+      }),
+      { description: "What the text rests on, in the order of its numbers; one at least" },
+    ),
+    confirm: s.optional(
+      s.boolean({ description: "Ask for the site and the title (default when `uri` is absent)" }),
+    ),
+  }),
+  output: s.union([
+    s.object({ uri: s.string({ description: "The page" }) }),
+    s.object({ cancelled: s.literal(true) }),
+  ]),
+  errors: {
+    "no-site": NoSite,
+    "no-sites": s.object(
+      {},
+      {
+        description: "There is no site to add it to: make one first, with Write a Site from Files",
+      },
+    ),
+    "read-only": ReadOnly,
+    title: s.object({}, { description: "Give the page a title" }),
+    many: s.object({}, { description: "The site has as many topics as it can" }),
+    "no-sources": s.object({}, { description: "Name one source at least" }),
+    "no-source": s.object(
+      { number: s.integer() },
+      { description: "The text names source {number}, which is not given" },
+    ),
+    "not-a-source": NotCited("{uri} is no file of the site's project"),
+    "not-held": NotCited("{uri} does not hold the words quoted"),
+    "not-for-all": NotCited("Not everyone who reads the site may read {uri}"),
   },
 });
 
@@ -296,6 +463,7 @@ export const SITE_STATES = [
   /** The assistant writes its pages now. */
   "writing",
   "measuring",
+  "checking",
   /** Pages were not written: the model did not answer. */
   "failed",
   /** Its contents page has a line that cannot be followed. */
@@ -344,11 +512,11 @@ export const sitesView = (user: string) => `sites:${encodeURIComponent(user)}`;
 /** A site was made, moved on, or went. */
 export const SitesChanged = change("sites-changed");
 
-/** What a job does with a site: "write" its pages, only "mark" those its files changed, or
- * "measure" what it uses of its files. */
+/** What a job does with a site: "write" its pages, only "mark" those its files changed,
+ * "measure" what it uses of its files, or check its "health". */
 export interface WriteParams {
   site: string;
-  mode: "write" | "mark" | "measure";
+  mode: "write" | "mark" | "measure" | "health";
   /** Only this page's file, written even when it is current. */
   only?: string;
   remark?: string;

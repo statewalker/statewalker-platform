@@ -3,6 +3,8 @@
 // half decides what a caller may do, takes a document apart and puts it together again, and
 // reaches the server part through `VersionStorage` (src/repository.ts), as the runtime.
 
+import type { Writer } from "@statewalker/core.sdk";
+
 /** A part as a version holds it: its git blob id and its size. */
 export interface Stored {
   id: string;
@@ -35,6 +37,13 @@ export interface Author {
 
 /** Who saves the versions the change stream takes (the runtime's own work). */
 export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
+/** A user as the author of a version (an address of no mailbox), with the agent that wrote for them. */
+export const authorNamed = ({ user, agent }: Writer): Author => ({
+  name: agent === undefined ? user : `${user} (${agent})`,
+  email: `${user}@users.noreply.statewalker`,
+});
+/** The message of the versions the change stream takes. */
+export const CHANGED = "Changed";
 
 /** Bytes `at` … `at + length` of a blob. */
 export interface Piece {
@@ -85,6 +94,9 @@ export interface VersionsServerApi {
   ): Promise<(Numbered & { taken: boolean }) | { missing: string[] }>;
   /** Names a version; an empty name takes it away. */
   name(uri: string, version: Numbered, name: string, author: Author): Promise<void>;
+  /** The document `from`, or the folder of documents, is at `to` now: the versions go with it. Those
+   * of a document that was at `to` before are set aside. */
+  move(from: string, to: string): Promise<void>;
   /** A part's change as unified diff text; null: absent on that side. */
   diff(uri: string, path: string, older: Side | null, newer: Side | null): Promise<string>;
 }

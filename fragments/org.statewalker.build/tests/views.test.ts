@@ -15,7 +15,7 @@ import {
   WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { Build, problemsView, ShowProblems } from "../src/api.js";
+import { Build, FIXES, problemsView, ShowProblems } from "../src/api.js";
 import { start, until } from "./app.js";
 import { UPPER } from "./stand-in.js";
 
@@ -105,6 +105,38 @@ test("the view's actions run as its member: a viewer's build is refused, an owne
   expect((aliceTab.model(mine.surfaceId) as Json).error).toBe("");
 });
 
+test("a command tagged FIXES gets the project of the build that fails; without one, none is offered", async () => {
+  const asked: { project: string }[] = [];
+  const Help = declare("test.help").command("help", {
+    title: "Help",
+    tags: [FIXES],
+    input: { project: s.string() },
+    output: s.object({}),
+  });
+  const help = defineFragment({
+    id: "test.help",
+    contributes: [
+      command(Help, async (_ctx, input) => {
+        asked.push(input);
+        return {};
+      }),
+    ],
+  });
+  const plain = await start(["w"]);
+  const none = new Subscriber("alice", await plain.h.connectWith(plain.alice, "alice/build"));
+  const shown = await plain.ok<{ surfaceId: string }>(plain.alice, ShowProblems, {});
+  await none.until(() => (none.model(shown.surfaceId) as Json)?.labels);
+  expect((none.model(shown.surfaceId) as Json).fixes).toBe(false);
+
+  const app = await start(["w"], [help]);
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
+  await tab.until(() => (tab.model(surfaceId) as Json)?.fixes);
+  await tab.act(surfaceId, "fix", { project: SITE });
+  await until(async () => asked.length > 0);
+  expect(asked).toEqual([{ project: SITE }]);
+});
+
 test("a build that starts failing, and one that recovers, is a notification to its member, with no project in it", async () => {
   const app = await project();
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
@@ -149,7 +181,8 @@ test("a build's notifications follow their setting: failing and recovering, not 
   await tab.until(() => notes().some((n) => n.level === "error"));
   await fixed("fixed\n");
   await tab.until(() => notes().some((n) => n.level === "success"));
-  expect(notes()).toHaveLength(2);
+  // the recovery takes the place of the failure
+  expect(notes()).toHaveLength(1);
   expect(notes().every((n) => n.quiet === true)).toBe(true);
 });
 
@@ -192,11 +225,9 @@ test("each member is notified of the errors they see: none of a file hidden from
   await app.write(app.alice, `${SITE}/secret/s.txt`, "fixed\n");
   await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "success"));
   await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR again\n");
-  await aliceTab.until(
-    () => notesOf(aliceTab, "alice").filter((n) => n.level === "error").length === 2,
-  );
+  await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "error"));
   expect(notesOf(aliceTab, "alice").at(-1).message).toBe("Upper case: the build failed (1 error)");
-  expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["error", "success"]);
+  expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["success"]);
   expect(broadcast()).toEqual([]);
 });
 

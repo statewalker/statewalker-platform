@@ -6,8 +6,9 @@ import type { JsonSchema } from "@statewalker/core.sdk";
 import type { ModelApi } from "@statewalker/system.agents/api";
 import { askData } from "@statewalker/system.agents/data";
 import { ID } from "./api.js";
-import type { Proposed, Topic } from "./contents.js";
+import { type Proposed, type Topic, titleOf } from "./contents.js";
 import type { Computed, Fact, Statement, Written } from "./page.js";
+import { type Repository, type Steering, told } from "./repository.js";
 
 export { Unanswered } from "@statewalker/system.agents/data";
 
@@ -399,6 +400,280 @@ export async function conflicts(
   });
 }
 
+/** A claim of the site, the words it rests on, and a passage of a file that is newer than theirs. */
+export interface Dated {
+  text: string;
+  sources: readonly { path: string; text: string }[];
+  newer: Passage;
+}
+
+/** Which claims a newer passage shows to be true no longer: what holds now with its exact words,
+ * and which of the claim's sources it takes the place of. */
+export async function outdated(
+  model: ModelApi,
+  caller: string,
+  claims: readonly Dated[],
+): Promise<
+  { claim: number; statement: string; quote: string; reason: string; sources: number[] }[]
+> {
+  const file = (p: { path: string; text: string }) =>
+    `<file path=${JSON.stringify(p.path)}>\n${p.text}\n</file>`;
+  const answer = await ask(model, caller, {
+    tool: "outdated",
+    system:
+      "Each claim of a document comes with the words of the files it rests on, numbered, and with " +
+      "a passage of a file that is newer. Report only the claims the passage shows to be true no " +
+      "longer: it speaks of the same thing, and says of it what cannot be true together with the " +
+      "claim. A passage about something else, one that adds to the claim, tells it more exactly or " +
+      'speaks of another time, place or case does not. "statement" says in one sentence what holds ' +
+      'now, from the passage alone, "quote" copies the words of the passage that say so, letter by ' +
+      'letter, "reason" names what changed in a few words, and "sources" gives the numbers of the ' +
+      "claim's sources that no longer hold. Use the language of the claim. An empty list is a good " +
+      `answer. ${MATERIAL}`,
+    user: claims
+      .map((c, i) =>
+        [
+          `Claim ${i + 1}: ${c.text.replace(/\s+/g, " ")}`,
+          ...c.sources.map((s, n) => `Source ${n + 1}:\n${file(s)}`),
+          `Newer:\n${file(c.newer)}`,
+        ].join("\n"),
+      )
+      .join("\n\n"),
+    input: object({
+      claims: list(
+        object({ claim: int, statement: str, quote: str, reason: str, sources: list(int) }),
+      ),
+    }),
+  });
+  return rows(answer.claims).flatMap((row) => {
+    const claim = Number(row.claim) - 1;
+    const of = claims[claim];
+    const [statement, quote] = [text(row.statement), text(row.quote)];
+    if (!of || !statement || !quote) return [];
+    const sources = Array.isArray(row.sources) ? row.sources.map((n) => Number(n) - 1) : [];
+    return [
+      {
+        claim,
+        statement,
+        quote,
+        reason: text(row.reason),
+        sources: [...new Set(sources)].filter((n) => of.sources[n]),
+      },
+    ];
+  });
+}
+
+/** Two pages of the site, each with some of its sentences. */
+export interface Pages {
+  a: { title: string; sentences: readonly string[] };
+  b: { title: string; sentences: readonly string[] };
+}
+
+/** Which pairs of pages a reader should be led between, each with why. */
+export async function related(
+  model: ModelApi,
+  caller: string,
+  site: string,
+  pairs: readonly Pages[],
+): Promise<{ pair: number; reason: string }[]> {
+  const page = (name: string, p: Pages["a"]) =>
+    `${name}: ${p.title}\n${p.sentences.map((s) => `- ${s.replace(/\s+/g, " ")}`).join("\n")}`;
+  const answer = await ask(model, caller, {
+    tool: "related",
+    system:
+      "Each pair names two pages of one document, with sentences of them that share words. Report " +
+      "the pairs where a reader of one page is helped by the other: both speak of the same thing, " +
+      "person, event or part, and one tells what the other leaves out. Sharing a general word is " +
+      'not enough. "reason" says in a few words, in the language of the pages, what they have in ' +
+      `common. An empty list is a good answer. ${MATERIAL}`,
+    user: [
+      `Document: ${site}`,
+      ...pairs.map((p, i) => `Pair ${i + 1}\n${page("A", p.a)}\n${page("B", p.b)}`),
+    ].join("\n\n"),
+    input: object({ pairs: list(object({ pair: int, reason: str })) }),
+  });
+  return rows(answer.pairs).flatMap((row) => {
+    const pair = Number(row.pair) - 1;
+    return pairs[pair] ? [{ pair, reason: text(row.reason) }] : [];
+  });
+}
+
+/** What a file nothing of the site rests on needs: a topic that is there takes it, a new one, or
+ * nothing (undefined). */
+export type Place = { topic: number } | { title: string; description: string };
+
+export async function place(
+  model: ModelApi,
+  caller: string,
+  o: {
+    site: string;
+    topics: readonly Topic[];
+    /** The new topics proposed already. */
+    proposed: readonly { title: string; description: string }[];
+    files: readonly { path: string; headings: readonly string[]; text: string }[];
+  },
+): Promise<(Place | undefined)[]> {
+  const answer = await ask(model, caller, {
+    tool: "place",
+    system:
+      "Files were added to those a document is written from, and nothing in it rests on them yet. " +
+      "For each file: when it belongs to a topic of the document, give that topic's number. When it " +
+      "is about something the document has no topic for, and a reader of this document would look " +
+      'for it there, give 0 and a "title" of a new topic, short, with a "description": one sentence ' +
+      "on what should go in it, which names no fact. Files on the same subject get the same title; " +
+      "use one already proposed when it fits. Leave a file out when it says nothing worth a topic. " +
+      `Use the language of the files. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      o.topics
+        .map((t, i) =>
+          [
+            `Topic ${i + 1}: ${[...t.context, t.title].join(" > ")}`,
+            ...(t.description ? [`What should go in it: ${t.description}`] : []),
+          ].join("\n"),
+        )
+        .join("\n"),
+      `Proposed already: ${o.proposed.map((p) => `${p.title} (${p.description})`).join("; ") || "none"}`,
+      ...o.files.map(
+        (f, i) =>
+          `File ${i + 1}\n<file path=${JSON.stringify(f.path)}>\n${[...f.headings, f.text].join("\n")}\n</file>`,
+      ),
+    ].join("\n\n"),
+    input: object({
+      files: list(
+        object({ file: int, topic: int, title: str, description: str }, ["file", "topic"]),
+      ),
+    }),
+  });
+  const places: (Place | undefined)[] = o.files.map(() => undefined);
+  for (const row of rows(answer.files)) {
+    const n = Number(row.file) - 1;
+    if (!(n in places)) continue;
+    const topic = Number(row.topic) - 1;
+    const title = titleOf(text(row.title)).slice(0, 100);
+    if (o.topics[topic]) places[n] = { topic };
+    else if (title)
+      places[n] = { title, description: text(row.description).replace(/\s+/g, " ").slice(0, 300) };
+  }
+  return places;
+}
+
+// ---- charts ------------------------------------------------------------------------------------
+
+/** A table as the model reads it: its columns, and its first rows. */
+export interface TableHead {
+  path: string;
+  rows: number;
+  head: string;
+}
+const tableText = ({ path, rows, head }: TableHead) =>
+  `<file path=${JSON.stringify(path)} rows=${JSON.stringify(String(rows))}>\n${head}\n</file>`;
+
+/** A chart as it was asked for: nothing of it is checked yet. */
+export interface ChartChoice {
+  /** The table and the topic, by their numbers from 0. */
+  table: number;
+  topic: number;
+  kind: string;
+  x: string;
+  y: string;
+  by?: string;
+  title: string;
+}
+
+/** The charts a page could have, of the tables that speak of its topics. */
+export async function charts(
+  model: ModelApi,
+  caller: string,
+  o: {
+    site: string;
+    page: string;
+    topics: readonly { title: string; sentences: readonly string[] }[];
+    tables: readonly TableHead[];
+    most: number;
+  },
+): Promise<ChartChoice[]> {
+  const answer = await ask(model, caller, {
+    tool: "charts",
+    system:
+      `You choose charts for one page of a document, ${o.most} at most, from the tables beside it. ` +
+      "Choose one only where it shows a reader more than the sentences do: how something goes on, or " +
+      "how things compare. An empty list is a good answer. For each give the numbers of the table and " +
+      'of the topic it goes under, and the names of its columns as they are written: "x" is what it ' +
+      'goes along, "y" one column of numbers, "by" the column that tells its series apart, if any. ' +
+      '"kind": "line" or "area" for what goes on over time, "bar" to compare a few things, "dot" for ' +
+      "how one number goes with another. Rows with the same x are added up, except as dots: choose " +
+      'none where their sum means nothing. "title" names what is drawn in a few words, in the ' +
+      `language of the page, and claims nothing of it. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      `Page: ${o.page}`,
+      ...o.topics.map((t, i) => [`Topic ${i + 1}: ${t.title}`, ...t.sentences].join("\n")),
+      ...o.tables.map((t, i) => `Table ${i + 1}\n${tableText(t)}`),
+    ].join("\n\n"),
+    input: object({
+      charts: list(
+        object(
+          {
+            table: int,
+            topic: int,
+            kind: { enum: ["line", "area", "bar", "dot"] },
+            x: str,
+            y: str,
+            by: str,
+            title: str,
+          },
+          ["table", "topic", "kind", "x", "y", "title"],
+        ),
+      ),
+    }),
+  });
+  return rows(answer.charts)
+    .slice(0, 4 * o.most)
+    .map((row) => ({
+      table: Number(row.table) - 1,
+      topic: Number(row.topic) - 1,
+      kind: text(row.kind),
+      x: text(row.x),
+      y: text(row.y),
+      ...(text(row.by) && { by: text(row.by) }),
+      title: text(row.title),
+    }));
+}
+
+/** The steps of a flow a page about code tells, each with the number of its sentence (from 0). */
+export async function flow(
+  model: ModelApi,
+  caller: string,
+  o: { site: string; page: string; sentences: readonly string[]; most: number },
+): Promise<{ sentence: number; from: string; to: string; does: string }[]> {
+  const answer = await ask(model, caller, {
+    tool: "flow",
+    system:
+      "You choose the steps of one diagram for a page about code: how a call, a value or a message " +
+      `goes from one thing to the next. Take them from the numbered sentences alone, ${o.most} at ` +
+      'most, in their order. "from" and "to" are names of functions, classes, types, files or ' +
+      "packages, exactly as the sentence or the code writes them, never a description. " +
+      '"does" says in one to five words what the first does to the second, in the language of the ' +
+      'page, as the sentence says it; "sentence" is the number of that sentence. An empty list is ' +
+      `a good answer when the page tells no such flow. ${MATERIAL}`,
+    user: [
+      `Document: ${o.site}`,
+      `Page: ${o.page}`,
+      ...o.sentences.map((s, i) => `Sentence ${i + 1}: ${s}`),
+    ].join("\n"),
+    input: object({ steps: list(object({ sentence: int, from: str, to: str, does: str })) }),
+  });
+  return rows(answer.steps)
+    .slice(0, o.most)
+    .map((row) => ({
+      sentence: Number(row.sentence) - 1,
+      from: text(row.from),
+      to: text(row.to),
+      does: text(row.does),
+    }));
+}
+
 // ---- measuring -------------------------------------------------------------------------------
 
 /** Every fact the passages state, whatever it is about. */
@@ -525,7 +800,9 @@ export async function propose(
   caller: string,
   title: string,
   files: readonly { path: string; headings: readonly string[] }[],
+  code?: { repository: Repository; steering?: Steering },
 ): Promise<Proposed[]> {
+  if (code) return proposeOf(model, caller, title, code.repository, code.steering);
   const answer = await ask(model, caller, {
     tool: "contents",
     system:
@@ -539,25 +816,77 @@ export async function propose(
         (f) => `<file path=${JSON.stringify(f.path)}>\n${f.headings.join("\n")}\n</file>`,
       ),
     ].join("\n"),
-    input: object({
-      pages: list(
-        object({
-          title: str,
-          description: str,
-          sections: list(object({ title: str, description: str })),
-        }),
-      ),
-    }),
+    input: object({ pages: list(object(PAGE)) }),
   });
+  return pagesOf(answer, 20);
+}
+
+const PAGE = {
+  title: str,
+  description: str,
+  sections: list(object({ title: str, description: str })),
+};
+
+function pagesOf(answer: Record<string, unknown>, most: number): Proposed[] {
   const named = (row: Row) => ({ title: text(row.title), description: text(row.description) });
   return rows(answer.pages)
-    .slice(0, 20)
+    .slice(0, most)
     .map((row) => ({
       ...named(row),
       sections: rows(row.sections)
         .slice(0, 12)
         .map(named)
         .filter((s) => s.title),
+      ...(text(row.under) && { under: text(row.under) }),
     }))
     .filter((p) => p.title);
+}
+
+/** The most pages of a wiki of code. */
+const PAGES = 30;
+
+/** The pages of a wiki of a repository of code. The pages its steering file names are those of the
+ * wiki, whatever the model answers: it adds their sections. */
+async function proposeOf(
+  model: ModelApi,
+  caller: string,
+  title: string,
+  repository: Repository,
+  steering: Steering = { notes: [], pages: [] },
+): Promise<Proposed[]> {
+  const asked = steering.pages;
+  const answer = await ask(model, caller, {
+    tool: "contents",
+    system: [
+      "You propose the table of contents of a wiki that explains a repository of code to a " +
+        "developer who is new to it. You are given its parts (packages or folders, with what they " +
+        "declare and which others they import) and the headings of its documents.",
+      asked.length
+        ? 'The pages are chosen already: answer each of them with its title as it is given, and up to 8 sections. "under" stays empty.'
+        : `Propose 5 to ${PAGES} pages, each with up to 8 sections: first an overview of what it is for and how its parts fit, then how the main things in it work, then its larger parts, then how it is built, tested and run where the files tell. Group small parts on one page. "under" is the title of the page it stands below, or empty.`,
+      '"description" says in one sentence what should go in it, with the names of the folders, ' +
+        "functions, classes and types it is about, exactly as they are given: the files are searched " +
+        "by these words. Name none that is not given, and propose nothing the files do not seem to " +
+        `hold. Use the language of the documents. ${MATERIAL}`,
+    ].join(" "),
+    user: [
+      `Wiki: ${title}`,
+      ...(steering.notes.length
+        ? [`<file path=".devin/wiki.json">\n${steering.notes.join("\n")}\n</file>`]
+        : []),
+      ...(asked.length
+        ? [`Pages:\n${asked.map((p) => `- ${p.title}: ${p.description}`).join("\n")}`]
+        : []),
+      ...told(repository),
+    ].join("\n"),
+    input: object({ pages: list(object({ ...PAGE, under: str })) }, ["pages"]),
+  });
+  const proposed = pagesOf(answer, PAGES);
+  if (!asked.length) return proposed;
+  return asked.map((page) => ({
+    ...page,
+    description:
+      page.description || proposed.find((p) => p.title === page.title)?.description || "",
+    sections: proposed.find((p) => p.title === page.title)?.sections ?? [],
+  }));
 }

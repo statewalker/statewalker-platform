@@ -12,6 +12,7 @@ import {
   serializeDocx,
 } from "@extend-ai/react-docx";
 import type { EditorTool } from "@statewalker/core.sdk/client";
+import { unsavedEdits } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -49,6 +50,9 @@ interface Baseline extends Partial<Unedited> {
 const baselineOf = (bytes: Uint8Array): Baseline => ({ own: bytes, disk: bytes, told: {} });
 /** Edits of a closed document, by its URI, for as long as the page is open. */
 const drafts = new Map<string, Promise<{ baseline: Baseline; edited: ArrayBuffer }>>();
+
+/** How long a document closed with edits may take to be drawn again before its person is told. */
+const REDRAWN_MS = 2000;
 
 const leaving = (e: BeforeUnloadEvent) => e.preventDefault();
 /** Asks before the page is left while anything is unsaved: `by` holds something, or not. */
@@ -232,22 +236,29 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         uri,
         editedOf(now, bytesNow.current).then((edited) => ({ baseline: kept, edited })),
       );
-      tell("info", t("edit.draft").replace("{name}", name));
+      // not when it is only drawn anew (a tab moved): it takes its edits again at once
+      setTimeout(() => {
+        if (drafts.has(uri)) tell("info", t("edit.draft").replace("{name}", name));
+      }, REDRAWN_MS);
     },
     // only when the document is closed, not when a text changes
     [uri],
   );
 
   const busy = useRef(false);
-  /** `over`: the file that this save replaces, when it is not the one edited (Keep mine);
+  /** Whether it was written. `over`: the file that this save replaces, when it is not the one edited (Keep mine);
    * `accepted`: what the person was asked already. */
   const write = useCallback(
     async (options: { over?: Uint8Array; accepted?: readonly Question["ask"][] } = {}) => {
       const page = currentPage();
-      if (!page || busy.current) return;
+      if (!page || busy.current) return false;
       busy.current = true;
       let done = false;
       setSaving(true);
+      const asked = (question: Question) => {
+        setQuestion(question);
+        return false;
+      };
       const again = (ask: Question["ask"]) => () =>
         void write({ ...options, accepted: [...(options.accepted ?? []), ask] });
       try {
@@ -269,17 +280,17 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
           (kind) => (lost[kind] ?? 0) > (base.told[kind] ?? 0),
         );
         if (missing.length && !options.accepted?.includes("lost"))
-          return setQuestion({ ask: "lost", lost: missing, go: again("lost") });
+          return asked({ ask: "lost", lost: missing, go: again("lost") });
         const checked = (await page.run(PrepareSave.id, {
           uri,
           rev: revisionOf(options.over ?? base.disk),
         })) as { state: "ready" | "changed"; version?: "kept" | "none" | "failed" };
         if (checked.state === "changed") {
           const theirs = await page.content.read(uri);
-          return setQuestion({ ask: "conflict", theirs: theirs ?? new Uint8Array() });
+          return asked({ ask: "conflict", theirs: theirs ?? new Uint8Array() });
         }
         if (checked.version === "failed" && !options.accepted?.includes("version"))
-          return setQuestion({ ask: "version", go: again("version") });
+          return asked({ ask: "version", go: again("version") });
         // known before the file's change comes back, which is then no news
         baseline.current = { ...base, disk: bytes, told: lost };
         try {
@@ -300,8 +311,15 @@ export function useEditing(editor: DocxEditorController, file: OfficeFile, t: Tr
         busy.current = false;
         setSaving(false);
       }
+      return done;
     },
     [uri],
+  );
+
+  // whoever works on the file (a version of it, a restore) can save them first
+  useEffect(
+    () => (unsaved ? unsavedEdits.hold(uri, () => write()) : undefined),
+    [unsaved, uri, write],
   );
 
   return {

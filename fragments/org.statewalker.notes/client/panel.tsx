@@ -4,7 +4,7 @@
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import { useModel } from "@statewalker/core.shell.browser";
 import { TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
-import { nameOfNote } from "@statewalker/system.files/addresses";
+import { nameOfNote, plainLine } from "@statewalker/system.files/addresses";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useState } from "react";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -84,6 +84,7 @@ export function Place({
   text?: string;
   aside?: string;
 }) {
+  const words = text && plainLine(text);
   return (
     <TreeItem value={id}>
       <TreeItemContent>
@@ -92,13 +93,13 @@ export function Place({
             {name}
             {aside ? <span className="ps-2 text-xs text-muted-foreground">{aside}</span> : null}
           </span>
-          {text ? (
+          {words ? (
             <span
               className="truncate text-xs font-normal text-muted-foreground"
               dir="auto"
-              title={text}
+              title={words}
             >
-              {text}
+              {words}
             </span>
           ) : null}
         </span>

@@ -18,6 +18,7 @@ import filesRuntime from "@statewalker/system.files";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragmentsRuntime from "../src/index.js";
@@ -144,11 +145,11 @@ test("the first repository in the user's order gives a fragment, and what it nee
 test("what cannot be put together says why, and a repository that does not answer is passed over", async () => {
   const { m } = await setUp();
   await m.addRepository({ uri: "http://127.0.0.1:9/gone.git" });
-  await m.addRepository({ uri: "resource://nowhere/x" });
+  await m.addRepository({ uri: "resource://nowhere/my fragments" });
   await m.addRepository({ uri: server.url("a/.git") });
   const { problems } = await m.searchFragments({});
   expect(problems.map((p) => p.repository)).toEqual([
-    "resource://nowhere/x",
+    "resource://nowhere/my fragments",
     "http://127.0.0.1:9/gone.git",
   ]);
   await expect(m.planInstall({ wanted: [{ id: A, range: "^1.2.0" }] })).rejects.toThrow(
@@ -271,4 +272,45 @@ test("a host of its own fragments alone says so, and its view offers nothing to 
   expect(model().places).toEqual([
     { uri: server.url("b/.git"), may: [{ uri: server.url("b/.git") }] },
   ]);
+}, 60_000);
+
+test("the view lists what came with the application, finds it, and takes a folder chosen in a dialog", async () => {
+  const { app, m } = await setUp();
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  await app.run(ShowWorkbench);
+  const { surfaceId } = await m.showFragments({});
+  const model = () => tab.model(surfaceId) as Json;
+  await tab.until(() => model()?.labels);
+
+  // folded, then each by its title and what it gives
+  expect(model().ownList).toEqual([]);
+  await tab.act(surfaceId, "fold");
+  await tab.until(() => model().ownList.length);
+  expect(model().ownList).toContainEqual(
+    expect.objectContaining({ title: "Files", detail: "system.files" }),
+  );
+  await tab.act(surfaceId, "fold");
+  await tab.until(() => !model().ownList.length);
+
+  // the search goes through them too
+  await tab.write(surfaceId, "/query", "files");
+  await tab.act(surfaceId, "search");
+  await tab.until(() => model().found.length);
+  expect(model().found[0].title).toMatch(/Files · comes with the application/);
+
+  // what is no address says what to write
+  await tab.write(surfaceId, "/uri", "lab");
+  await tab.act(surfaceId, "add");
+  await tab.until(() => model().status);
+  expect(model().status).toMatch(/^Write the address of a git repository/);
+
+  const chosen = tab.act(surfaceId, "folder");
+  const dialogs = dialogsView("alice");
+  await tab.until(() => (tab.model(dialogs) as Json)?.dialog);
+  const { dialog } = tab.model(dialogs) as Json;
+  expect(dialog.inputs[0].options).toContainEqual({ value: SHELF, label: "shelf" });
+  await tab.act(dialogs, "answer", { id: dialog.id, choice: "ok", values: { folder: SHELF } });
+  await chosen;
+  await tab.until(() => model().places.length);
+  expect(model().places[0].uri).toBe(SHELF);
 }, 60_000);

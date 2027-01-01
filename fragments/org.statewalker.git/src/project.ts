@@ -5,8 +5,10 @@
 // (./repositories.ts).
 //
 // Access (the access ADR, amended by #858): the caller must reach `<root>/.git` for what the
-// command does (read, or write), so a hidden `.git` (agents, by the fragment's default rule) is a
-// 404 and a read-only one a 403. What a command reports is only what the caller sees: paths they
+// command does (read, or write): a hidden `.git` is a 404 and a read-only one a 403. The fragment's
+// default rule hides it from agents, whose file tools never see it. The commands that tell the
+// history, and a commit their person allowed, are open to them all the same (`open`), unless a rule
+// of the owner's closes `.git`. What a command reports is only what the caller sees: paths they
 // may not see are dropped. A command that changes the working tree or the index (commit, restore,
 // switch, pull) acts on the whole project, so it is refused (403) while the project holds an
 // entry the caller may not write, as moving a folder is (`system.files`' ops).
@@ -20,6 +22,7 @@ import {
   childUri,
   fail,
   type Mount,
+  Projects,
   type Workspace,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
@@ -50,6 +53,8 @@ export interface GitProject {
   workspace: Workspace;
   /** The mount it is in. */
   mount: Mount;
+  /** Whose call it is worked on for, if anybody's: what git writes there is theirs. */
+  caller?: string;
 }
 
 type Written = (workspace: Workspace, root: string) => void;
@@ -84,14 +89,29 @@ export function serial<T>(workspace: Workspace, project: string, fn: () => Promi
 
 /** The project a command names, a mount's name or a folder's URI; the declared error
  * `unknown-project` for an unknown one. */
-export function projectOf(at: { workspace: Workspace }, name: string): GitProject {
+export function projectOf(at: { workspace: Workspace; caller?: string }, name: string): GitProject {
   if (typeof name !== "string" || !name) throw new Error("A project's name is needed");
   try {
-    return projectIn(at.workspace, name);
+    return { ...projectIn(at.workspace, name), ...(at.caller ? { caller: at.caller } : {}) };
   } catch (e) {
     if (e instanceof AuthError || e instanceof CommandFailure) throw e;
     return fail(GetStatus, "unknown-project", { project: name });
   }
+}
+
+/** What a command names a project by, as `projectOf` takes it: a project's own name ("web", as its
+ * manifest or its folder gives it, and as the builds and the scripts take it) is its folder's URI,
+ * among the projects its caller sees. A mount's name and an address stay as they are, and so does a
+ * name that no project has, or several. */
+export async function projectNamed(
+  { workspace, caller }: Pick<CommandScope, "workspace" | "caller">,
+  name: string,
+): Promise<string> {
+  if (/^resource:\/\//.test(name) || workspace.mounts().some((m) => m.name === name)) return name;
+  if (!workspace.registry.has(Projects.id)) return name;
+  const all = await workspace.require(Projects).list(caller ? { caller } : {});
+  const [found, ...others] = all.filter((p) => p.name === name);
+  return found && !others.length ? found.uri : name;
 }
 
 function projectIn(workspace: Workspace, name: string): GitProject {
@@ -155,8 +175,18 @@ export function accessOf(scope: Pick<CommandScope, "workspace" | "caller">, proj
     assert(path: string, need: "read" | "write") {
       if (caller) scope.workspace.require(Access).assert(uriOf(path), need, { caller });
     },
-    assertGit(need: "read" | "write") {
-      if (caller) scope.workspace.require(Access).assert(uriOf(GIT_DIR), need, { caller });
+    /** Throws unless the repository is theirs to `need`; `open`: also where only a fragment's
+     * default rule hides it, as for agents. */
+    assertGit(need: "read" | "write", open = false) {
+      if (!caller) return;
+      const all = scope.workspace.require(Access);
+      const git = uriOf(GIT_DIR);
+      if (open && access?.(git) === "hidden" && visible("")) {
+        const at = all.of({ caller, defaults: false })(git);
+        if (at === "read" && need === "write") throw new AuthError(403, `You may only read ${git}`);
+        if (at !== "hidden") return;
+      }
+      all.assert(git, need, { caller });
     },
   };
 }

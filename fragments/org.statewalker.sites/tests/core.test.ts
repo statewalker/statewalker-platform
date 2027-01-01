@@ -1,17 +1,17 @@
 // What needs no model: the contents page, the masks, the search, the checks by code, and a page as
 // it is saved and read again.
 
+import { chosen } from "@statewalker/core.sdk/access";
 import { expect, test } from "vitest";
+import { linkTo } from "../src/addresses.js";
 import { fileFor, isContents, parseContents, writeContents } from "../src/contents.js";
 import { emptyCoverage, takeTicks } from "../src/coverage.js";
-import { chosen } from "../src/masks.js";
 import {
   blockHashes,
   escaped,
   type Fact,
   type Kept,
   keptBlocks,
-  linkTo,
   quoteOf,
   renderPage,
 } from "../src/page.js";
@@ -196,6 +196,10 @@ test("code refuses a statement with no source, a wrong one, another number or a 
 const texts = {
   sources: "Sources",
   nothing: "Nothing found in the sources",
+  data: (file: string) => `Data: ${file}`,
+  modules: "Imports",
+  also: (p: string) => `See also: ${p}`,
+  flow: (sources: string) => sources,
   place: ({ startLine, endLine }: { startLine?: number; endLine?: number }) =>
     `lines ${startLine}–${endLine}`,
 };

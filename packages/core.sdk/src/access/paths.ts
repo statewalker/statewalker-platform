@@ -13,7 +13,8 @@
 //   and a value that is itself such a URI is gone.
 
 import { type Level, principalsOf, type Role, roleOf } from "./levels.js";
-import { heldTo } from "./scope.js";
+import { holdsAll } from "./masks.js";
+import { agentOf, heldTo, pathOf, WITHOUT_COLLECTIONS } from "./scope.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
@@ -156,21 +157,28 @@ export function covers(
   for (const rule of [...rules, ...defaults]) {
     const c = compiled(rule);
     const base = resourceOf(rule.path).replace(/\/+$/, "");
-    const literal = base.split("*")[0] ?? "";
     const namesFrom = c.test(source);
     // a hiding rule covers a copy only when it hides the whole folder (a bundle mixes sources)
     if (rule.mode === "hidden" && namesFrom && !c.test(target)) return false;
-    const mayNameUnder =
-      c.test(target) ||
-      base.startsWith(`${target}/`) ||
-      (base.includes("*") && (literal.startsWith(target) || target.startsWith(literal)));
-    if (rule.mode !== "hidden" && mayNameUnder && !namesFrom) return false;
+    if (rule.mode !== "hidden" && mayNameUnder(c, base, target) && !namesFrom) return false;
   }
   return true;
 }
 
-/** Whether a rule hides `uri` from someone without hiding all of `folder`, which holds it: what is
- * shown to whoever sees the folder is then not to come from there. */
+/** Whether `rule`, whose path is `base`, may name `target` or something under it. */
+const mayNameUnder = (c: { test(uri: string): boolean }, base: string, target: string): boolean => {
+  const literal = base.split("*")[0] ?? "";
+  return (
+    c.test(target) ||
+    base.startsWith(`${target}/`) ||
+    (base.includes("*") && (literal.startsWith(target) || target.startsWith(literal)))
+  );
+};
+
+/** Whether a rule hides `uri` from someone who may see `folder`, or something in it: what is shown to
+ * whoever sees the folder is then not to come from there. In its own folder, a rule that hides all of
+ * the folder does not count. For a folder elsewhere, a rule does not count where one of the owner's
+ * hides that folder from the same people, and no closer rule may show some of it again. */
 export function hidesWithin(
   rules: readonly PathRule[],
   defaults: readonly PathRule[],
@@ -179,11 +187,40 @@ export function hidesWithin(
 ): boolean {
   const source = resourceOf(uri);
   const target = resourceOf(folder).replace(/\/+$/, "");
-  return [...rules, ...defaults].some((rule) => {
-    const c = compiled(rule);
-    return rule.mode === "hidden" && c.test(source) && !c.test(target);
-  });
+  const hiding = [...rules, ...defaults]
+    .map((rule) => ({ rule, ...compiled(rule) }))
+    .filter((c) => c.mode === "hidden" && c.test(source));
+  if (source === target || source.startsWith(`${target}/`))
+    return hiding.some((r) => !r.test(target));
+  const owners = rules.map((rule) => ({
+    rule,
+    base: resourceOf(rule.path).replace(/\/+$/, ""),
+    ...compiled(rule),
+  }));
+  const there = owners.filter((c) => c.mode === "hidden" && c.test(target));
+  const shows = owners.filter((c) => c.mode !== "hidden" && mayNameUnder(c, c.base, target));
+  /** Whether `o` names whoever `r` does. */
+  const names = ({ user, role, agent }: PathRule, r: PathRule) =>
+    (user === undefined || user === r.user) &&
+    (role === undefined || role === r.role) &&
+    (!agent || !!r.agent);
+  return hiding.some(
+    (r) =>
+      !there.some(
+        (o) =>
+          names(o.rule, r.rule) &&
+          // (also one that shows the source as well: it does not lift `r` in every layer of
+          // `pathAccess`, a rule by user name or a default)
+          !shows.some((c) => c.length > o.length),
+      ),
+  );
 }
+
+/** What a subject may do at most where no rule applies: its user's level, or reading for an agent that
+ * only reads (`onlyReading`). The rules for a role are still its user's (`Subject.level`): what is
+ * hidden from an editor is hidden from an editor's agent that reads. */
+export const reachOf = ({ level, agent }: Subject): Level =>
+  agentOf(agent ?? "").reads ? "read" : level;
 
 /**
  * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
@@ -206,7 +243,8 @@ export function hidesWithin(
  * to another person, a rule that hides something from it must not stop hiding.
  *
  * And an agent held to chosen files (`withinFiles`, ./scope) reaches no other, whatever the rules
- * give: the folders on the way to them it may only list.
+ * give: the folders on the way to them it may only list. One that only reads (`onlyReading`) writes
+ * nowhere.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -214,6 +252,7 @@ export function pathAccess(
   defaults: readonly PathRule[] = [],
 ): (uri: string) => Access {
   const role = roleOf(subject.level);
+  const level = reachOf(subject);
   const principals = principalsOf(subject);
   const applies = (r: PathRule) =>
     (r.role === undefined || r.role === role) && (!r.agent || !!subject.agent);
@@ -236,7 +275,7 @@ export function pathAccess(
     const reach = held?.(resource) ?? "all";
     if (reach === "none") return "hidden";
     const u = first(user, resource);
-    let access: Access = u ? lower(subject.level, u.mode) : subject.level;
+    let access: Access = u ? lower(level, u.mode) : level;
     if (agent) {
       const a = first(agent, resource);
       if (a) access = lower(access, a.mode);
@@ -257,6 +296,36 @@ export function pathAccess(
     if (named) access = lower(access, named.mode);
     return reach === "list" ? lower(access, "read") : access;
   };
+}
+
+/** Whether `agent` is held to a part of the folder at `uri` only. What runs or shows the whole folder
+ * as the runtime's own work (a project's scripts) would then tell it of the rest. */
+export function heldToPart(agent: string | undefined, uri: string): boolean {
+  const { within } = agent === undefined ? { within: [] } : agentOf(agent);
+  const path = pathOf(resourceOf(uri));
+  return !within.every((files) => holdsAll(files, path));
+}
+
+/** Of `folders` (projects), those of which the caller of `scope` is not an agent held to a part: what
+ * a command makes of the whole folder, and tells of it, is for these only. One that lacks the files of
+ * `WITHOUT_COLLECTIONS` alone holds the folder; what may write in it for the agent asks `heldToPart`.
+ * The files that a build wrote are no command's: who holds an agent leaves them out. */
+export function notHeldToPart<T extends { uri: string }>(
+  scope: {
+    caller?: string;
+    runtime: { principal(options: { caller: string }): { agent?: string } };
+  },
+  folders: readonly T[],
+): T[] {
+  const { agent } = scope.caller ? scope.runtime.principal({ caller: scope.caller }) : {};
+  if (agent === undefined) return [...folders];
+  const within = agentOf(agent).within.map((files) =>
+    files.filter((file) => file !== WITHOUT_COLLECTIONS),
+  );
+  return folders.filter(({ uri }) => {
+    const path = pathOf(resourceOf(uri));
+    return within.every((files) => holdsAll(files, path));
+  });
 }
 
 /** A mount that shows other folders' files (`MountDeclaration.shows`), at `root`. */

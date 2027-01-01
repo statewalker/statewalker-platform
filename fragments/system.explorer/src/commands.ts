@@ -4,14 +4,21 @@
 // (state.ts, `FileSelection`) and puts them in its menus (menus.ts). Their order here keeps the
 // order of the menus' items (contribution order, within each group).
 
-import { type CommandToken, type Ctx, command, fail, Views } from "@statewalker/core.sdk";
+import {
+  type CommandToken,
+  type Ctx,
+  command,
+  fail,
+  nameOf,
+  shownPath,
+  Views,
+} from "@statewalker/core.sdk";
 import { CopyTo, MoveTo } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTEXT_MENU,
   CollapseAll,
   Drop,
-  EXPLORER_VIEW,
   FileInfo,
   NewExplorer,
   NewPanel,
@@ -28,14 +35,7 @@ import {
 } from "./api.js";
 import { aboutFile } from "./file-info.js";
 import { kindOf, type Located, locate, parentUri, within } from "./paths.js";
-import {
-  EXPLORER_TYPE,
-  PANE_TYPE,
-  PANEL_TYPE,
-  PROPERTIES_TYPE,
-  State,
-  showExplorer,
-} from "./state.js";
+import { EXPLORER_TYPE, PANE_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.js";
 import { topOf } from "./tree.js";
 
 const cancelled = { cancelled: true as const };
@@ -56,7 +56,13 @@ function found<A, R>(
 }
 
 const describe = async (ctx: Ctx, uris: string[]) =>
-  uris.length === 1 ? (uris[0] ?? "") : ctx.t("items", "{count} items", { count: uris.length });
+  uris.length === 1
+    ? nameOf(uris[0] ?? "")
+    : ctx.t("items", "{count} items", { count: uris.length });
+
+/** The files as the caller works with them. */
+export const deskOf = (ctx: Pick<Ctx, "workspace" | "caller">) =>
+  ctx.workspace.require(State).ofCaller(ctx.caller);
 
 /** One more explorer on `folder`: `explorer-<n>`, n one more than the highest open. */
 async function openExplorer(ctx: Ctx, folder: string) {
@@ -67,8 +73,9 @@ async function openExplorer(ctx: Ctx, folder: string) {
       ...(await views.list()).map((id) => Number(id.match(/^explorer-(\d+)$/)?.[1] ?? 0)),
     ) + 1;
   const id = `explorer-${n}`;
-  ctx.get(State).lastView = id;
-  return views.open({ id, type: EXPLORER_TYPE, params: { root: folder } });
+  const desk = deskOf(ctx);
+  desk.lastView = id;
+  return views.open({ id, type: EXPLORER_TYPE, params: { ...desk.params, root: folder } });
 }
 
 /** A new file panel on `folder`: `panel-<n>`, n one more than the highest open. */
@@ -78,8 +85,9 @@ async function openPanel(ctx: Ctx, folder: string) {
     Math.max(0, ...(await views.list()).map((id) => Number(id.match(/^panel-(\d+)$/)?.[1] ?? 0))) +
     1;
   const id = `panel-${n}`;
-  ctx.get(State).lastView = id;
-  return views.open({ id, type: PANEL_TYPE, params: { folder } });
+  const desk = deskOf(ctx);
+  desk.lastView = id;
+  return views.open({ id, type: PANEL_TYPE, params: { ...desk.params, folder } });
 }
 
 /** The folder `uri` names (a file's folder), else the selection's: `not-found` for a URI no mount
@@ -91,11 +99,11 @@ async function folderOf<A, R>(
 ) {
   if (!ctx.workspace.mounts().length) fail(token, "no-mount", {});
   if (uri) found(token, ctx, uri);
-  return ctx.get(State).folder(uri);
+  return deskOf(ctx).folder(uri);
 }
 
 export const commands = () => [
-  command(ShowExplorer, async (ctx) => ({ surfaceId: await showExplorer(ctx.workspace) }), {
+  command(ShowExplorer, async (ctx) => ({ surfaceId: await deskOf(ctx).showExplorer() }), {
     menu: { menu: "view", group: "files", key: "Alt+E", icon: "files" },
   }),
 
@@ -114,7 +122,7 @@ export const commands = () => [
         .get(Workbench)
         .ask({
           title,
-          message: await ctx.t("drop.message", "Into {folder}", { folder: target }),
+          message: await ctx.t("drop.message", "Into {folder}", { folder: shownPath(target) }),
           choices: [
             { id: "copy", label: await ctx.t("drop.copy", "Copy"), variant: "primary" },
             { id: "move", label: await ctx.t("drop.move", "Move") },
@@ -155,9 +163,9 @@ export const commands = () => [
     CollapseAll,
     async (ctx) => {
       const views = ctx.get(Views);
-      const view = await views.get(ctx.get(State).lastExplorer);
-      if (!view) await showExplorer(ctx.workspace);
-      await views.update(view?.id ?? EXPLORER_VIEW, {
+      const desk = deskOf(ctx);
+      const view = await desk.lastExplorer();
+      await views.update(view?.id ?? (await desk.showExplorer()), {
         expanded: [],
         closed: view?.params.root ? [view.params.root] : topOf(ctx.workspace).map((e) => e.uri),
       });
@@ -172,24 +180,23 @@ export const commands = () => [
   ),
 
   command(Reveal, async (ctx, { uri }) => {
-    await ctx.get(State).reveal(found(Reveal, ctx, uri).uri);
+    await deskOf(ctx).reveal(found(Reveal, ctx, uri).uri);
     return { ok: true as const };
   }),
 
   command(
     Properties,
     async (ctx, { uri }) => {
-      const state = ctx.get(State);
+      const desk = deskOf(ctx);
       if (uri) {
         found(Properties, ctx, uri);
-        await state.reveal(uri);
-        state.active = state.lastView; // the file named, not the editor in front
+        await desk.reveal(uri);
+        desk.active = desk.lastView; // the file named, not the editor in front
       }
       // An open panel is not loaded again by open: the change reloads it, with the selection
       // reveal just made.
-      ctx.workspace.publish(ShownChanged, { view: state.active });
-      const surfaceId = await ctx.get(Views).open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE });
-      return { surfaceId };
+      ctx.workspace.publish(ShownChanged, { view: desk.active ?? "" });
+      return { surfaceId: await desk.open(PROPERTIES_VIEW, PROPERTIES_TYPE) };
     },
     {
       menu: [
@@ -265,6 +272,6 @@ export const commands = () => [
         await views.open({ id, type: PANE_TYPE, params: { folder: folders[i] } });
       return { surfaceId: PANES[0] };
     },
-    { menu: { menu: "view", group: "files", order: 2, icon: "columns-2" } },
+    { menu: { menu: "file", group: "open", icon: "columns-2" } },
   ),
 ];

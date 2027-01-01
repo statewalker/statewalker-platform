@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { describe, expect, test } from "vitest";
 import {
   type Branches,
@@ -12,11 +13,16 @@ import {
   type CommitInfo,
   CreateBranch,
   Diff,
+  Discard,
   GetStatus,
   Init,
   ListBranches,
+  ListCommitFiles,
+  ListRemotes,
   Log,
+  Push,
   Restore,
+  Stage,
   type Status,
   Switch,
 } from "../src/api.js";
@@ -143,6 +149,25 @@ describe("a repository the fragment makes", () => {
     expect((await ok<Status>(alice, GetStatus, { project: "p" })).clean).toBe(true);
   });
 
+  test("init leaves out what the builds write, unless the project has a .gitignore", async () => {
+    const { alice, ok } = await start(["p", "q"]);
+    const write = (uri: string, text: string) =>
+      ok(alice, { id: "system.files/write" }, { uri: `resource://${uri}`, text });
+    for (const p of ["p", "q"]) {
+      await write(`${p}/.project/manifest.json`, `{"name":"${p}","output":"dist/www"}`);
+      await write(`${p}/dist/www/index.html`, "<p>built</p>");
+      await write(`${p}/index.html`, "<p>source</p>");
+    }
+    await write("q/.gitignore", "*.log\n");
+    const untracked = async (project: string) =>
+      (await ok<Status>(alice, GetStatus, { project })).entries.map((e) => e.path);
+    await ok(alice, Init, { project: "p" });
+    expect(await untracked("p")).not.toContain("dist/");
+    expect(await untracked("p")).toEqual(expect.arrayContaining([".gitignore", "index.html"]));
+    await ok(alice, Init, { project: "q" });
+    expect(await untracked("q")).toContain("dist/");
+  });
+
   test("a project that is no repository says so", async () => {
     const { alice, run } = await start(["p"]);
     const r = await run(alice, GetStatus, { project: "p" });
@@ -175,12 +200,44 @@ describe("a repository the fragment makes", () => {
 });
 
 describe("access", () => {
-  test("an agent sees no .git: every command is a 404, unless the owner grants it", async () => {
+  test("an agent is told the history, and may do no more unless the owner grants it", async () => {
     const dir = cliRepository();
     const { h, agent, run } = await start([onDisk(dir)]);
-    expect((await run(agent, GetStatus, { project: "p" })).status).toBe(404);
-    expect((await run(agent, Log, { project: "p" })).status).toBe(404);
-    expect((await run(agent, Commit, { project: "p", message: "x" })).status).toBe(404);
+    const p = { project: "p" };
+    const reads: [{ id: string }, object][] = [
+      [GetStatus, p],
+      [Diff, p],
+      [Log, p],
+      [ListBranches, p],
+      [ListCommitFiles, { ...p, id: git(dir, "rev-parse", "HEAD").trim() }],
+    ];
+    for (const [c, args] of reads) expect((await run(agent, c, args)).status, c.id).toBe(200);
+    // a commit nobody allowed, what undoes, and the rest
+    const head = git(dir, "rev-parse", "HEAD");
+    const others: [{ id: string }, object][] = [
+      [Commit, { ...p, message: "x" }],
+      [Commit, { ...p, message: "x", amend: true }],
+      [Stage, { ...p, paths: ["a.txt"] }],
+      [Discard, { ...p, paths: ["a.txt"] }],
+      [Restore, { ...p, paths: ["a.txt"] }],
+      [Switch, { ...p, name: "other", create: true }],
+      [CreateBranch, { ...p, name: "other" }],
+      [ListRemotes, p],
+      [Push, p],
+    ];
+    for (const [c, args] of others) expect((await run(agent, c, args)).status, c.id).toBe(404);
+    expect(git(dir, "rev-parse", "HEAD")).toBe(head);
+    // one held to chosen files is told nothing of the others
+    const held = withinFiles(agent, ["p/**/*.txt"]);
+    for (const [c, args] of reads) expect((await run(held, c, args)).status, c.id).toBe(404);
+    // its files stay hidden from them
+    const config = { uri: "resource://p/.git/config" };
+    expect((await run(agent, { id: "system.files/read" }, config)).status).toBe(404);
+    // a rule of the owner's closes the history too
+    await h.api("runtime", "alice/git", "setRules", [
+      { path: "resource://p/.git", mode: "hidden", agent: true },
+    ]);
+    for (const [c, args] of reads) expect((await run(agent, c, args)).status, c.id).toBe(404);
     await h.api("runtime", "alice/git", "setRules", [
       { path: "resource://p/.git", mode: "read", agent: true },
     ]);
@@ -203,6 +260,33 @@ describe("access", () => {
     expect(bobs.entries.map((e) => e.path)).toEqual(["a.txt", "new.txt"]);
     expect((await run(bob, Commit, { project: "p", message: "x" })).status).toBe(403);
     expect((await run(bob, Restore, { project: "p", paths: ["a.txt"] })).status).toBe(403);
+    // a diff says the same whatever the repository's configuration
+    put(dir, "secret/key.txt", "HIDDEN\n");
+    put(dir, "a.txt", "SHOWN\n");
+    const settings = [
+      ["diff.srcPrefix=a/pub/", "diff.dstPrefix=b/pub/"],
+      ["diff.noprefix=true"],
+      ["diff.mnemonicPrefix=true"],
+      ["color.ui=always"],
+      ["diff.submodule=log"],
+    ];
+    await ok(alice, Commit, { project: "p", message: "both", paths: ["secret"] });
+    put(dir, "secret/key.txt", "HIDDEN too\n");
+    for (const its of settings) {
+      const each = its.map((one) => one.split("="));
+      for (const [key = "", value = ""] of each) git(dir, "config", key, value);
+      const { text } = await ok<{ text: string }>(bob, Diff, { project: "p" });
+      expect(text, String(its)).toContain("+SHOWN");
+      expect(text, String(its)).not.toMatch(/HIDDEN|secret/);
+      for (const [key = ""] of each) git(dir, "config", "--unset", key);
+    }
+    git(dir, "checkout", "-q", "--", ".");
+    // which commits changed a hidden file is not told either
+    await ok(alice, Commit, { project: "p", message: "third" });
+    const log = async (who: string) =>
+      (await ok<{ commits: CommitInfo[] }>(who, Log, { project: "p", path: "secret/key.txt" }))
+        .commits.length;
+    expect([await log(alice), await log(bob)]).toEqual([1, 0]);
   });
 
   test("a viewer reads the history and changes nothing", async () => {

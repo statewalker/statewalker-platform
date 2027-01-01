@@ -13,6 +13,8 @@ import type {
 } from "@statewalker/core.sdk/client";
 import { connectionViewOf, type ViewPlace } from "@statewalker/core.sdk/views";
 
+import { appPlaces } from "./app-places.js";
+
 /** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
  * shows, the explorer's window of rows; statewalker/statewalker-root#909): its view is a surface
  * the page has (`has`), and its client is this page's id (`clientId`), alone or under its user
@@ -38,6 +40,7 @@ function tabOf(model: unknown):
       place?: unknown;
       in?: unknown;
       filled?: unknown;
+      by?: unknown;
     }
   | undefined {
   const tab = (model as { surface?: unknown } | undefined)?.surface;
@@ -50,6 +53,8 @@ const items = new Map<string, PageItem[]>();
 const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
 /** The places it gives them in place of an area (`LayoutView.place`). */
 const wished = new Map<string, readonly ViewPlace[]>();
+/** The surfaces it lists in the assistant's column. */
+const listing = new Set<string>();
 /** The surfaces the application's layout opened, in its order (the phone's first tab in front). */
 let laidOut: readonly string[] = [];
 
@@ -69,6 +74,12 @@ export const pageSurfaces = {
     if (typeof at === "string") placed.set(surfaceId, at);
     else wished.set(surfaceId, at);
   },
+  /** Lists a surface in the assistant's column, not among the page's panels. */
+  list(surfaceId: string): void {
+    listing.add(surfaceId);
+  },
+  /** Whether a surface is listed there. */
+  inColumn: (surfaceId: string): boolean => listing.has(surfaceId),
   /** The dock area the application's layout gave a surface, if any. */
   layoutZone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> | undefined {
     return placed.get(surfaceId);
@@ -82,6 +93,11 @@ export const pageSurfaces = {
     const type = tabOf(model)?.type;
     return typeof type === "string" ? type : undefined;
   },
+  /** The command that opened a surface, when a place of the application names it (`/surface`). */
+  by(model: unknown): string | undefined {
+    const by = tabOf(model)?.by;
+    return typeof by === "string" ? by : undefined;
+  },
   /** Where a surface's view type would like its views to open, in order (`/surface`). */
   places(model: unknown): readonly ViewPlace[] {
     const places = tabOf(model)?.place;
@@ -91,7 +107,11 @@ export const pageSurfaces = {
    * when the layout gives it an area. */
   wishes(surfaceId: string, model: unknown): readonly ViewPlace[] {
     if (placed.has(surfaceId)) return [];
-    return [...(wished.get(surfaceId) ?? []), ...this.places(model)];
+    return [
+      ...(wished.get(surfaceId) ?? []),
+      ...appPlaces.wishes(this.by(model)),
+      ...this.places(model),
+    ];
   },
   /** The slot of another view a surface is shown in (`/surface`): drawn there, never a panel. */
   slot(
@@ -124,11 +144,14 @@ export const pageSurfaces = {
   zone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> {
     return placed.get(surfaceId) ?? this.info(surfaceId)?.zone ?? "main";
   },
-  /** The id of the page's home view, if a client half named one. */
+  /** The id of the page's home view, if a client half named one: by its id, or as the one of the
+   * page's views that it matches (a member's own). */
   home(): string | undefined {
-    const home = surfaces.find((s) => s.home && typeof s.match === "string");
-    return typeof home?.match === "string" ? home.match : undefined;
+    const match = surfaces.find((s) => s.home)?.match;
+    return typeof match === "function" ? pageSurfaces.open().find(match) : match;
   },
+  /** The ids of the page's views, once it runs. */
+  open: (): readonly string[] => [],
   /** A tab's title: what its client half says, else its view type's (`/surface`). */
   title(surfaceId: string, model: unknown, t: PageTranslate): string | undefined {
     const title = this.info(surfaceId)?.title;

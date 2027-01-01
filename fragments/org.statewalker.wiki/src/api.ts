@@ -9,6 +9,8 @@
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
+import { MAX_SIZE, MIN_SIZE } from "@statewalker/fragment.search/api";
+import type { ModelApi } from "@statewalker/system.agents/api";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.wiki";
@@ -45,6 +47,8 @@ export interface SearchResult extends SectionPlace {
   snippet: string;
   /** How an answer cites it: `[[/<path>#<section>]]`. */
   cite: string;
+  /** Its text, or what `size` leaves of it, when the search asked for it. */
+  text?: string;
 }
 
 /** What indexing a wiki did. */
@@ -57,7 +61,7 @@ export interface IndexReport {
 }
 
 /** A section an answer cites. */
-export type Citation = Omit<SearchResult, "score">;
+export type Citation = Omit<SearchResult, "score" | "text">;
 
 /** A question's answer (wiki.core's Answer): its text cites sections as `[[/<path>#<section>]]`;
  * `citations` holds only those that resolve to a section found. `model` when the model provider
@@ -118,7 +122,11 @@ const CitationShape = {
   cite: s.string(),
 };
 const CitationSchema = s.object(CitationShape);
-const SearchResultSchema = s.object({ ...CitationShape, score: s.number() });
+const SearchResultSchema = s.object({
+  ...CitationShape,
+  score: s.number(),
+  text: s.optional(s.string()),
+});
 const ReportSchema = s.object({
   id: s.string(),
   documents: Count,
@@ -132,6 +140,7 @@ const AnswerSchema = s.object({
   citations: s.array(CitationSchema),
   mode: s.enum(["model", "extractive"]),
   wiki: s.optional(s.string()),
+  collection: s.optional(s.string()),
   unread: s.optional(Count),
   at: s.number(),
 });
@@ -192,6 +201,13 @@ export const SearchWiki = command("search", {
     query: s.string({ description: "Words to look for" }),
     wiki: s.optional(WikiId),
     limit: s.optional(s.number({ description: "At most this many sections (default 10)" })),
+    size: s.optional(
+      s.integer({
+        minimum: MIN_SIZE,
+        maximum: MAX_SIZE,
+        description: `With the sections' texts, at most about this many characters together (${MIN_SIZE} to ${MAX_SIZE}): short ones whole, long ones cut around what was found`,
+      }),
+    ),
   },
   output: s.object({ results: s.array(SearchResultSchema) }),
   errors: {
@@ -211,10 +227,12 @@ export const Reindex = command("reindex", {
   errors: { "no-wiki": NoWiki },
 });
 
-/** Answers a question from the wikis' sections (one wiki, or all). */
+/** Answers a question from the wikis' sections (one wiki, or all), searching again with other words
+ * when the first do not answer it. `steps`: a key its steps are told to (src/steps.ts). */
 export const Ask = command("ask", {
   title: "Ask the Wikis",
-  description: "Answers a question from the documents of the wikis, with citations.",
+  description:
+    "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
   categories: ["Wikis"],
   tags: ["wikis.ask"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],
@@ -225,9 +243,24 @@ export const Ask = command("ask", {
   input: {
     question: s.string({ description: "The question" }),
     wiki: s.optional(WikiId),
+    collection: s.optional(
+      s.string({
+        description:
+          "Answers from the documents of a collection instead: its file's URI (org.statewalker.collections/list), of any project",
+      }),
+    ),
+    steps: s.optional(s.string({ description: "Of the wiki viewer: where its steps are told" })),
   },
   output: AnswerSchema,
-  errors: { "no-wiki": NoWiki, "no-question": NoQuestion, unavailable: Unavailable },
+  errors: {
+    "no-wiki": NoWiki,
+    "no-collection": s.object(
+      { collection: s.string() },
+      { description: "No collection {collection}" },
+    ),
+    "no-question": NoQuestion,
+    unavailable: Unavailable,
+  },
 });
 /** Saves an answer as a snapshot. */
 export const SaveAnswer = command("save-answer", {
@@ -271,20 +304,29 @@ export const GetSnapshot = command("snapshot", {
   output: SnapshotSchema,
   errors: { "no-snapshot": NoSnapshot },
 });
-/** Deletes a saved answer or report of the caller's. */
+/** Deletes a saved answer or report of the caller's. Its notice offers Undo; after a day it is gone. */
 export const DeleteSnapshot = command("delete-snapshot", {
-  title: "Delete",
+  title: "Delete a Saved Answer",
   input: s.object({ id: SnapshotId }),
   output: s.object({ ok: s.literal(true) }),
   errors: { "no-snapshot": NoSnapshot },
 });
 
-/** Opens the wiki viewer. */
+/** Brings a deleted answer or report back (the Undo of its notice). */
+export const RestoreSnapshot = command("restore-snapshot", {
+  title: "Bring a Deleted Answer Back",
+  input: s.object({ id: SnapshotId }),
+  output: s.object({ ok: s.literal(true) }),
+  errors: { "no-snapshot": NoSnapshot },
+});
+
+/** Opens the wiki viewer, at a saved answer when one is named. */
 export const ShowWiki = command("show", {
   title: "Wiki",
   access: "read",
-  input: s.object({}),
+  input: s.object({ snapshot: s.optional(SnapshotId) }),
   output: s.object({ surfaceId: s.string() }),
+  errors: { "no-snapshot": NoSnapshot },
 });
 
 // ---- the adapter, the change and the viewer
@@ -304,10 +346,28 @@ export interface WikiStoreApi {
   /** `GetSnapshot`'s declared error "no-snapshot", as data, for no such snapshot of `user`'s (an
    * error crossing RPC keeps none of its fields). */
   snapshot(user: string, id: string): Promise<Snapshot | Failed<"no-snapshot", { id: string }>>;
-  /** Whether there was one to delete. */
-  deleteSnapshot(user: string, id: string): Promise<boolean>;
+  /** Takes it away; its title, or null when there is none. */
+  deleteSnapshot(user: string, id: string): Promise<string | null>;
+  /** Brings a deleted one back, within a day; whether it could. */
+  restoreSnapshot(user: string, id: string): Promise<boolean>;
 }
 export const WikiStore = adapter<WikiStoreApi>("store");
+
+/** Answers for another fragment, which chooses the files and the model: what `Ask` does, as the
+ * runtime's own work. Who uses it checks what its caller may read. */
+export interface AnswersApi {
+  /** The answer from the files under `folders` (URIs) that `taken` takes, with the sections it cites;
+   * undefined where nothing there matches. It may ask `model` a few times. */
+  from(
+    question: string,
+    files: {
+      folders: readonly string[];
+      taken(uri: string): boolean;
+      model: ModelApi["step"];
+    },
+  ): Promise<{ text: string; citations: Citation[] } | undefined>;
+}
+export const Answers = adapter<AnswersApi>("answers");
 
 /** A member's saved answers and reports changed: their viewer reloads. */
 export const SnapshotsChanged = change<{ user: string }>("snapshots-changed");

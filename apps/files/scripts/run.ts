@@ -94,11 +94,6 @@ else if (command === "screenshots") {
       name: "5-rich-text",
       act: async (page) => {
         await tree(page);
-        await call(page, "system.workbench/set-setting", {
-          key: "system.files/markdown-editor",
-          value: "org.statewalker.portable-text/editor",
-          scope: "workspace",
-        });
         await call(page, "system.files/write", {
           uri: "resource://notes/rich.md",
           text: "# Rich text\n\nA paragraph with **bold** and a [link](welcome.md).\n\n- one\n- two\n",
@@ -128,6 +123,10 @@ else if (command === "screenshots") {
       name: "7-conflict",
       act: async (page) => {
         await tree(page);
+        await call(page, "system.workbench/set-setting", {
+          key: "system.files/markdown-editor",
+          value: "org.statewalker.markdown/editor",
+        });
         await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
         const editor = page.locator('[data-panel="editor:resource://notes/welcome.md"]');
         await editor.locator(".cm-content").first().fill("# Mine\n\nTyped in this tab.\n");
@@ -180,7 +179,6 @@ else if (command === "screenshots") {
         await call(page, "system.files/open", { uri: `${site}/src/main.ts` });
         await call(page, "org.statewalker.git/show", { project: site, panel: true });
         await page.locator(".cm-change").first().waitFor();
-        await page.locator('[data-sign="M"]').first().waitFor();
       },
     },
     // a version of a folder under git open beside it (statewalker-platform#831)
@@ -227,7 +225,7 @@ else if (command === "screenshots") {
           .getByRole("menuitem", { name: "ملف" })
           .click();
         await page.getByRole("menuitem", { name: "جديد" }).click();
-        await page.getByRole("menuitem", { name: "New File…" }).click();
+        await page.getByRole("menuitem", { name: "New File…" }).press("Enter");
         await page.getByRole("dialog").waitFor();
       },
     },

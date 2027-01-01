@@ -85,6 +85,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
       fields: ["project", "peer", "mode", "link", "folder"],
       data: [
         "labels",
+        "titles",
         "self",
         "connected",
         "shares",
@@ -115,8 +116,13 @@ export const views = (mesh: () => MeshLink | undefined) => {
           project: j.project,
           line: `${shownPath(j.project)} ← ${j.peer}`,
         }));
-        object.data.noShares = shares.length ? "" : labels["shares.none"];
-        object.data.noJoined = joined.length ? "" : labels["joined.none"];
+        // nothing to share with: the view says that, and shows no empty lists
+        object.data.titles = {
+          shares: mesh() || shares.length ? labels.shares : "",
+          joined: mesh() || joined.length ? labels.joined : "",
+        };
+        object.data.noShares = shares.length || !mesh() ? "" : labels["shares.none"];
+        object.data.noJoined = joined.length || !mesh() ? "" : labels["joined.none"];
         object.data.made ??= "";
         object.data.shareStatus ??= "";
         object.data.shareError ??= "";
@@ -148,7 +154,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
         ]),
         text("title", bind("/title"), "h4"),
         text("self", bind("/self"), "caption"),
-        text("sharesTitle", bind("/labels/shares"), "h5"),
+        text("sharesTitle", bind("/titles/shares"), "h5"),
         text("noShares", bind("/noShares"), "caption"),
         list("shares", "share", "/shares"),
         row("share", ["shareLine", "unshare"]),
@@ -175,7 +181,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
         text("shareError", bind("/shareError"), "caption"),
         // the link made, shown once, with a Copy button (#370, #371)
         { id: "made", component: "CopyText", text: bind("/made"), label: bind("/labels/link") },
-        text("joinedTitle", bind("/labels/joined"), "h5"),
+        text("joinedTitle", bind("/titles/joined"), "h5"),
         text("noJoined", bind("/noJoined"), "caption"),
         list("joined", "joinedRow", "/joined"),
         row("joinedRow", ["joinedLine", "sync", "leave"]),

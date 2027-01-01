@@ -1,7 +1,7 @@
 // The Portable Text fragment on its own test application (statewalker-platform#338): the fragment
 // and what it requires (system.files' FileContent, system.l10n's L10n), with system.workbench.
 // Tested through the runtime: a Markdown note opened in the rich-text editor (system.files' Open
-// with this editor) shows its text and saves an edit to the file; a reader is refused the editor. The
+// with this editor) shows its text and saves an edit to the file; a reader opens it to read. The
 // Markdown <-> Portable Text conversion runs in the page (tests/markdown.test.ts).
 
 import { Subscriber } from "@statewalker/core.host/testing";
@@ -54,24 +54,37 @@ test("the settings for links and cells reach the editor, which can still be writ
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(OpenResource, { uri: NOTE, editor: EDITOR });
   await tab.until(() => tab.model(surfaceId)?.text);
-  expect(tab.model(surfaceId).options).toEqual({ fromTop: "yes", cells: "ask" });
+  expect(tab.model(surfaceId).options).toEqual({
+    fromTop: "yes",
+    source: "",
+    cells: "ask",
+    // what Markdown files open in where nothing else was chosen; no build makes a page of this one
+    first: "yes",
+    shows: "",
+  });
   const body = tab.components(surfaceId).find((c) => c.id === "body");
   expect(body).toMatchObject({ fromTop: { "@path": "/options/fromTop" } });
   // cells run without a question only where the setting says so
   await run(SetSetting, { key: `${ID}/${RUN_CELLS}`, value: true });
   await tab.until(() => tab.model(surfaceId).options.cells === "");
+  // another editor chosen for Markdown files: an open one hears of it
+  await run(SetSetting, { key: "system.files/markdown-editor", value: "system.files/text-editor" });
+  await tab.until(() => tab.model(surfaceId).options.first === "");
   // the page writes nothing of a component marked so
   expect(JSON.stringify(body)).not.toContain("readOnly");
 }, 60_000);
 
-test("a reader is refused the editor, and the note stays as it was", async () => {
+test("a reader opens the note in the editor and changes nothing", async () => {
   const { app, run } = await richTextRuntime();
   await app.call("share", "carol", "read");
   await run(WriteFile, { uri: NOTE, text: "# Dear Ada\n" });
-  // carol reads the note, but opening an editor is a member's who may write
-  expect((await app.runAs("carol", ReadFile, { uri: NOTE })).text).toBe("# Dear Ada\n");
-  await expect(app.runAs("carol", OpenResource, { uri: NOTE, editor: EDITOR })).rejects.toThrow(
-    /may not/,
-  );
+  const tab = new Subscriber("tab", await app.connect("carol"));
+  const opened = await app.runAs("carol", OpenResource, { uri: NOTE, editor: EDITOR });
+  const { surfaceId } = opened as Json;
+  await tab.until(() => tab.model(surfaceId)?.text === "# Dear Ada\n");
+  const typed = await tab.stub.write(surfaceId, "/text", "# Dear Bob\n");
+  expect(typed).toMatchObject({ accepted: false, refusal: "not-writable" });
+  const saved = await tab.stub.run(surfaceId, { name: "save", context: {} });
+  expect(saved).toMatchObject({ accepted: false, refusal: "not-writable" });
   expect((await run(ReadFile, { uri: NOTE })).text).toBe("# Dear Ada\n");
 }, 60_000);

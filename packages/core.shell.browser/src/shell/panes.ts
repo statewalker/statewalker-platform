@@ -51,6 +51,7 @@ export const goOpposite = (pane: string): void => dock?.cross(pane);
 
 /** What takes the keys in a view, the first there is. */
 const TAKES = [
+  '[role="tree"][tabindex="0"]',
   '[role="grid"][tabindex="0"]',
   ".cm-content",
   '[contenteditable="true"]',
@@ -59,9 +60,25 @@ const TAKES = [
   '[tabindex="0"]',
 ].join();
 
+/** When the person last pressed a key or a button here. */
+let acted = 0;
+if (typeof document !== "undefined")
+  for (const type of ["keydown", "pointerdown"])
+    document.addEventListener(type, () => (acted = Date.now()), true);
+
+/** Whether the keys, which nothing had, went to `now` by themselves since `since`: a dialog that closed
+ * gave them back to where it was opened from. The view asked for still takes them from there. */
+const givenBack = (at: Element | null, now: Element | null, since: number) =>
+  (!at || at === document.body) && acted < since && !now?.closest('[role="dialog"]');
+
 /** Gives the keys to the view in the panel `id` once it is drawn: to its list or its text, else to
  * the panel itself. */
-export function focusIn(root: HTMLElement, id: string, until = Date.now() + 1500): void {
+export function focusIn(
+  root: HTMLElement,
+  id: string,
+  within = 1500,
+  until = Date.now() + within,
+): void {
   const panel = root.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(id)}"][data-panel]`);
   const all = [...(panel?.querySelectorAll<HTMLElement>(TAKES) ?? [])];
   const best = TAKES.split(",").flatMap((one) => all.filter((e) => e.matches(one)))[0];
@@ -77,6 +94,7 @@ export function focusIn(root: HTMLElement, id: string, until = Date.now() + 1500
   const at = document.activeElement;
   if (Date.now() < until)
     setTimeout(() => {
-      if (document.activeElement === at) focusIn(root, id, until);
+      const now = document.activeElement;
+      if (now === at || givenBack(at, now, until - within)) focusIn(root, id, within, until);
     }, 50);
 }

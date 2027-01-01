@@ -1,16 +1,17 @@
 # @statewalker/fragment.office
 
-Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer, and an assistant changes one by command or makes one from Markdown; the other formats are only read. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
+Opens office files in viewers drawn in the page: Word documents, Excel workbooks, CSV tables and PowerPoint presentations. Whoever may write a Word document edits it in its viewer, an assistant changes Word, Excel, CSV and PowerPoint files by command and makes them from Markdown; the viewers of the other formats only show them. The engines are Extend's (`@extend-ai/react-docx`, `react-xlsx`, `react-pptx`, MIT): WebAssembly in the page, which sends the file nowhere. It also reads the content of Word, Excel, PowerPoint and OpenDocument files as documents, for the assistant and the other fragments. It has no server part.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
 **Commands** (`org.statewalker.office/<name>`)
 
-| Command | Title | Access | Exposed to |
-| --- | --- | --- | --- |
-| `can-edit` | Office: May Edit | read |  |
-| `prepare-save` | Office: Before a Save | write |  |
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `read-cells` | Read the Cells of a Sheet | read | agent, mcp | `not-a-table`, `no-sheet`, `no-range`, `unreadable` |
+| `can-edit` | Office: May Edit | read |  |  |
+| `prepare-save` | Office: Before a Save | write |  |  |
 
 **View types**
 
@@ -26,6 +27,9 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 | `system.workbench/help-source` | workspace | any |  |
 | `system.files/markdown` | resource | ..docx, ..docm, ..dotx, ..dotm, ..xlsx, ..xlsm, ..xltx, ..xltm, ..pptx, ..pptm, ..ppsx, ..potx, ..odt, ..ott, ..ods, ..ots, ..odp, ..otp |  |
 | `system.files/document-editor` | resource | ..docx, ..docm, ..dotx, ..dotm |  |
+| `system.files/document-editor` | resource | ..xlsx, ..xlsm |  |
+| `system.files/document-editor` | resource | ..pptx, ..pptm |  |
+| `system.files/document-editor` | resource | ..csv, ..tsv |  |
 
 **Halves**
 
@@ -51,6 +55,12 @@ Opens office files in viewers drawn in the page: Word documents, Excel workbooks
 - **Changing a Word document by command** (`src/word/`): the fragment gives a `DocumentEditor` (system.files) for `.docx`, `.docm`, `.dotx` and `.dotm`, on every host and without the engines, so `edit-document` replaces words, adds paragraphs, headings, lists and tables written in Markdown, takes out a paragraph or a table, and fills a table's cell. A place is named by a section of `read-document` and the words themselves. Only the text of the change is written: the rest of the document's part, and every other part, stays as it is, byte for byte. New text takes the look of the words it replaces, and new paragraphs the document's own styles and lists. A list written next to a list joins it.
 - What such a change refuses: words that are not there or are in several places; words that Word works out itself (a field's result, a control tied to data); a page or column break among the replaced words; words in a drawn shape or a locked control; a signed document; and, unless the edit says `lose`, taking out a paragraph, table or cell that holds more than words, with the list of what would be lost. A comment, a note or a picture among replaced words stays. The words of footnotes can be replaced; headers and footers can't be changed. The changes are not recorded as tracked changes, also where the document asks for them. `org.statewalker.doc-versions` keeps the document as it was first, where the application has it.
 - **A Word document made from Markdown** (`new-document`, `.docx`): headings, paragraphs, bold, italic, struck text, code, quotes, lists in lists, tables, links and pictures (PNG, JPEG, GIF), with Word's own styles, so its outline works. A picture that is not found is left out and named in the answer. A link to a file beside the document becomes plain text.
+- **An Excel workbook made from Markdown** (`new-document`, `.xlsx`): a sheet for each table, named by the heading over it, its first row kept in sight with a filter. A number, a percentage or a date (`2026-03-01`) is one there and is shown as it is written; everything else stays text ("007", "1,200"), and nothing becomes a formula. A cell that is one link leads there. A Markdown text without tables is a sheet of its lines. The text outside the tables, and pictures, are left out and named in the answer.
+- **A presentation made from Markdown** (`new-document`, `.pptx`): the first title is the title page, with the paragraph under it when it is short; each heading of the first two levels, and each line (`---`), begins a slide. Text, lists, code, tables and pictures are placed one under another, and what does not fit goes on on the next slide under the same title, a table with its first row again. How much fits is reckoned from the number of letters, with no font measured. A table keeps its first 28 columns. Links in titles and in a table's cells become text.
+- **Changing a workbook by command** (`src/excel/`, `.xlsx` and `.xlsm`): `edit-document` sets cells by their names (`set-cells`: numbers, texts, dates, shares, formulas), adds rows under the last one in its look (`add-rows`), and adds a sheet (`add-sheet`). A table made with "Format as Table" grows with its rows. Styles, charts, macros and the other sheets keep their bytes. `read-cells` gives the names: a sheet as a table with the columns' letters and the rows' numbers, a formula beside its result, and a range of it when asked. Excel works out the formulas when it opens the file: those that depend on a changed cell, also through others, a name or a table, lose the result they had and are read as formulas until then; the answer and the approval say how many.
+- What a change of a workbook refuses: a cell merged into another; a cell filled with others by one formula; the name of a table's column; a protected sheet and a signed file; rows under a sheet that ends with its totals; a formula Excel could not read, one that names a sheet or a table that is not there, one whose results fill more cells (`FILTER`, `SORT`, `LET`), and one that reaches outside of the file (`WEBSERVICE`). Rows are not put between others, and the copies a pivot table keeps are refreshed in Excel.
+- **Changing a CSV file by command** (`src/csv/`, `.csv` and `.tsv`): the same `set-cells` and `add-rows`. Only the fields that change are written, with the file's own separator, quotes, line ends and encoding. It takes no formulas, and in an older encoding (a Windows one) no letter that the encoding has not.
+- **Changing a presentation by command** (`src/powerpoint/`, `.pptx` and `.pptm`): `edit-document` replaces words of slides, of their tables and of their notes (`replace`), which keep their look. A slide is named by its section in `read-document`. Words in a field (a date, a slide's number) and in a shape that keeps a second copy of its text are refused; charts, SmartArt and pictures are not read, and stay. Slides are neither added nor taken out.
 - A file is not trusted: reading one stops at 100 MB, 32 MB unpacked, 2 seconds, 2 million characters or 200,000 paragraphs, runs and cells (empty ones between others too), and says it is too large. The older `.doc`, `.xls` and `.ppt` are not read this way; a file with a password says it is protected.
 - Each viewer is a module of its own, loaded the first time such a file is opened, with its engine (8 to 15 MB of WebAssembly, and the fonts the file needs). The page's build writes the engines' workers and WebAssembly beside its chunks (`@statewalker/devkit.app.node`).
 
@@ -84,6 +94,21 @@ await app.run(WriteFile, { uri: "resource://notes/people.csv", text: "id;name\n0
 await app.run(OpenResource, { uri: "resource://notes/people.csv" }); // { surfaceId } of its viewer
 ```
 
+A workbook's cells are read by their names, then set:
+
+```ts
+const budget = "resource://notes/budget.xlsx";
+await app.run(NewDocument, { uri: budget, markdown: "| Item | Euros |\n| --- | --- |\n| Tea | 3 |\n" });
+await app.run(ReadCells, { uri: budget }); // cells: "| | A | B |\n…| 2 | Tea | 3 |"
+await app.run(EditDocument, {
+  uri: budget,
+  edits: [
+    { do: "set-cells", cells: [{ cell: "B2", value: 4 }] },
+    { do: "add-rows", rows: [["Sum", "=SUM(B2:B2)"]] },
+  ],
+}); // { changed: 2, stale: 1, … }: Excel works out one formula when it opens the file
+```
+
 With `EditDocument`, `NewDocument` and `ReadDocument` of `@statewalker/system.files/api`, a document is made, read and changed by command:
 
 ```ts
@@ -110,6 +135,10 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 - `tests/word-file.test.ts` (jsdom): what a save keeps of the file, on documents and exports written by hand.
 - `tests/editing.test.tsx` (jsdom, the engine replaced by a stand-in): unsaved edits, saving, conflicts, failures, a document closed and opened again.
 - `tests/word-edit.test.ts`: each change made in a Word document and the rest of its text the same, byte for byte; what is refused, and why; a document made from Markdown read back.
+- `tests/make.test.ts`: workbooks and presentations made from Markdown and read back: numbers, dates and text, sheet names, long texts and tables over several slides with nothing lost, pictures.
+- `tests/excel-edit.test.ts`: cells read by their names and set in the file's own parts, all else the same byte for byte; the formulas that lose their results; rows into a table; what is refused; formulas read and moved.
+- `tests/csv-edit.test.ts`: only the fields that change are written; separators, quotes, line ends and encodings kept.
+- `tests/powerpoint-edit.test.ts`: words replaced over their runs in slides, tables and notes, in the look they have.
 - `tests/edit-document.test.ts`: `edit-document` and `new-document` on the test application: the version kept first, changes sent at once, pictures beside the document, and what fails.
 - `tests/csv.test.ts`: CSV text into rows (quotes, separators, encodings), and rows into a workbook.
 - `tests/client.test.tsx` (jsdom, the engines replaced by stand-ins): the client half registers the declared components; a file is read through the content route, and again at a new revision; one that cannot be read says so; the page number and the zoom steps, in the toolbox; the "…" menu lists the actions offered on the file and runs the chosen one, and is absent without any.
@@ -120,5 +149,5 @@ An application includes it by listing `org.statewalker.office` in its `Applicati
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.compare`](../org.statewalker.compare), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files).
+- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research).
 <!-- layer:end -->

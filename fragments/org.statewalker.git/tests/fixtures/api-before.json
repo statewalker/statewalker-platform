@@ -14,7 +14,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "name": {
           "type": "string",
@@ -83,7 +83,7 @@
     "title": "Git: Commit",
     "description": "Records the changes of a project, all or some files, with a message.",
     "categories": ["Git"],
-    "tags": ["git.commit"],
+    "tags": ["git.commit", "agents.ask-first"],
     "keywords": ["save", "changes", "version control"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -92,7 +92,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "message": {
           "type": "string",
@@ -186,7 +186,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "name": {
           "type": "string",
@@ -261,7 +261,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "name": {
           "type": "string",
@@ -354,7 +354,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "path": {
           "type": "string",
@@ -430,7 +430,11 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
+        },
+        "ignored": {
+          "type": "boolean",
+          "description": "Also what .gitignore leaves out"
         }
       },
       "required": ["project"],
@@ -476,6 +480,12 @@
               }
             },
             "required": ["path", "state"]
+          }
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "upstream": {
@@ -546,7 +556,7 @@
     "kind": "command",
     "id": "org.statewalker.git/init",
     "title": "Git: Init",
-    "description": "Makes a project a git repository.",
+    "description": "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
     "categories": ["Git"],
     "tags": ["git.commit"],
     "keywords": ["repository", "create", "version control"],
@@ -557,7 +567,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "branch": {
           "type": "string",
@@ -606,7 +616,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         }
       },
       "required": ["project"],
@@ -695,7 +705,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "max": {
           "type": "integer",
@@ -760,7 +770,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         }
       },
       "required": ["project"],
@@ -839,7 +849,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "max": {
           "type": "integer",
@@ -947,7 +957,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "remote": {
           "type": "string",
@@ -1070,7 +1080,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "remote": {
           "type": "string",
@@ -1206,7 +1216,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "name": {
           "type": "string",
@@ -1277,7 +1287,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "paths": {
           "type": "array",
@@ -1358,7 +1368,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "id": {
           "type": "string",
@@ -1421,7 +1431,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "path": {
           "type": "string",
@@ -1478,7 +1488,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "name": {
           "type": "string",
@@ -1548,7 +1558,7 @@
         "project": {
           "type": "string",
           "minLength": 1,
-          "description": "The project: a mount's name (notes) or a project folder's URI"
+          "description": "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top"
         },
         "message": {
           "type": "string",

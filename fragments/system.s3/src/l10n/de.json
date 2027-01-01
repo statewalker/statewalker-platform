@@ -1,5 +1,5 @@
 {
-  "menus.view.system.s3/show-storages": "S3-Speicher",
+  "menus.settings.system.s3/show-storages": "S3-Speicher",
   "form.cancel": "Abbrechen",
   "note.mounted": "S3-Speicher „{id}“ eingehängt",
   "note.unavailable": "S3-Speicher „{id}“ ist nicht verfügbar: {error}",
@@ -30,7 +30,7 @@
   "reason.bucket": "Unter {endpoint} gibt es keinen Bucket „{bucket}“.",
   "reason.denied": "Dieser Schlüssel darf den Bucket „{bucket}“ nicht auflisten.",
   "reason.region": "Der Bucket „{bucket}“ liegt in einer anderen Region.",
-  "reason.silent": "Keine Antwort von {endpoint}. Prüfen Sie die Adresse. Läuft diese Anwendung in Ihrem Browser, muss der Bucket auch die Adresse dieser Seite erlauben (CORS).",
+  "reason.silent": "Keine Antwort von {endpoint}. Prüfen Sie die Adresse. Läuft diese Anwendung in Ihrem Browser, muss der Bucket auch die Adresse dieser Seite erlauben (CORS): Hilfe › „Einen S3-Bucket verbinden“ enthält die Regel zum Kopieren.",
   "storages.s3.title": "S3-Bucket",
   "storages.s3.help": "Ein Bucket von Amazon S3 oder einem kompatiblen Speicher (MinIO, RustFS). Der geheime Schlüssel liegt in Ihrem Tresor und wird nie wieder angezeigt.",
   "storages.s3.endpoint.label": "Endpunkt",
@@ -39,5 +39,9 @@
   "storages.s3.prefix.label": "Ordner im Bucket (optional)",
   "storages.s3.pathStyle.label": "Pfad-Adressen (MinIO, RustFS)",
   "storages.s3.accessKeyId.label": "Zugriffsschlüssel-ID",
-  "storages.s3.secretAccessKey.label": "Geheimer Zugriffsschlüssel"
+  "storages.s3.secretAccessKey.label": "Geheimer Zugriffsschlüssel",
+  "error.no-s3": "Dieser Server verbindet keine S3-Speicher",
+  "help.bucket.title": "Einen S3-Bucket verbinden",
+  "help.bucket.text": "Datei › Speicher einhängen… fragt nach dem Bucket, seiner Adresse und seinen Schlüsseln und sagt, was falsch ist, wenn er nicht antwortet.\n\nLäuft diese Anwendung in Ihrem Browser, muss der Bucket auch die Adresse der Seite erlauben. Das ist seine **CORS**-Regel. Fügen Sie in den Einstellungen des Buckets diese Regel ein und setzen Sie die Adresse dieser Seite an die Stelle von `https://files.example.com`:\n\n```json\n[\n  {\n    \"AllowedOrigins\": [\"https://files.example.com\"],\n    \"AllowedMethods\": [\"GET\", \"PUT\", \"POST\", \"DELETE\", \"HEAD\"],\n    \"AllowedHeaders\": [\"*\"],\n    \"ExposeHeaders\": [\"ETag\", \"Content-Length\", \"Content-Range\", \"Last-Modified\"]\n  }\n]\n```\n\nGeben Sie die Schlüssel eines Kontos an, das nur diesen Bucket benutzen darf.",
+  "help.bucket.keywords": "cors, aws, minio, r2, Cloud, Speicher, Netzwerkfehler, keine Antwort"
 }

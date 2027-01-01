@@ -2,7 +2,7 @@
   "menus.file.system.files/new-file": "Neue Datei…",
   "menus.file.system.files/new-folder": "Neuer Ordner…",
   "menus.file.system.explorer/new-panel": "Neues Dateifenster",
-  "menus.view.system.explorer/show-panes": "Zwei Dateibereiche",
+  "menus.file.system.explorer/show-panes": "Zwei Dateibereiche",
   "menus.commands.system.explorer/refresh": "Aktualisieren",
   "menus.edit.system.files/cut": "Ausschneiden",
   "menus.edit.system.files/copy": "Kopieren",
@@ -122,7 +122,7 @@
   "help.open.text": "Klicken Sie auf eine Datei, oder drücken Sie `Strg+O` und tippen Sie einen Teil des Namens. Sie öffnet sich im Editor oder Betrachter für ihre Art.\n\n- **Öffnen mit…** im Rechtsklick-Menü öffnet sie in einem anderen, neben dem ersten.\n- **Standardeditor festlegen…** bestimmt, womit sich Dateien dieser Art künftig öffnen.\n- Ein Editor speichert beim Tippen.\n- Hat jemand die Datei inzwischen geändert, sagt es der Editor und lässt Sie wählen, welcher Text bleibt.",
   "help.open.keywords": "Editor, Betrachter, speichern, Konflikt, Text, schnell öffnen",
   "help.panels.title": "Dateifenster und Eigenschaften",
-  "help.panels.text": "Ein Dateifenster zeigt einen Ordner als Liste, mit Größen und Daten. Öffnen Sie zwei nebeneinander und ziehen Sie Dateien vom einen ins andere. **Miniaturen** im Menü **„…“** zeigt stattdessen Bilder und erste Seiten.\n\n**Zwei Dateibereiche** im Menü **Ansicht** zeigt zwei Ordner nebeneinander. Eine Datei, die aus dem einen geöffnet wird, erscheint im anderen über dessen Liste, und die Tastatur bleibt im ersten:\n\n- `Enter` öffnet, `F4` öffnet zum Bearbeiten, `Ctrl+Enter` öffnet einen Ordner im gegenüberliegenden Bereich oder eine Datei in einem weiteren Tab.\n- `Escape` schließt die Datei, und die verdeckte Liste ist wieder da. In einer Datei führt es zurück zur Liste.\n- `Tab` wechselt in den gegenüberliegenden Bereich.\n- `F5` kopiert und `F6` verschiebt die Auswahl in den gegenüberliegenden Ordner. Die Schaltflächen unter der Liste tun dasselbe.\n\nDie Namen kommen zuerst: Größen, Daten und andere Angaben erscheinen, wenn daneben Platz ist. **Dateiinfo** im Kontextmenü zeigt alles über eine Datei oder einen Ordner.\n\n**Dateieigenschaften** im Menü **Ansicht** folgt der gewählten Datei: Größe und Daten, eine Vorschau und was andere Teile der Anwendung über sie wissen, etwa ihre Versionen.",
+  "help.panels.text": "Ein Dateifenster zeigt einen Ordner als Liste, mit Größen und Daten. Öffnen Sie zwei nebeneinander und ziehen Sie Dateien vom einen ins andere. **Miniaturen** im Menü **„…“** zeigt stattdessen Bilder und erste Seiten.\n\n**Zwei Dateibereiche** im Menü **Datei** zeigt zwei Ordner nebeneinander. Eine Datei, die aus dem einen geöffnet wird, erscheint im anderen über dessen Liste, und die Tastatur bleibt im ersten:\n\n- `Enter` öffnet, `F4` öffnet zum Bearbeiten, `Ctrl+Enter` öffnet einen Ordner im gegenüberliegenden Bereich oder eine Datei in einem weiteren Tab.\n- `Escape` schließt die Datei, und die verdeckte Liste ist wieder da. In einer Datei führt es zurück zur Liste.\n- `Tab` wechselt in den gegenüberliegenden Bereich.\n- `F5` kopiert und `F6` verschiebt die Auswahl in den gegenüberliegenden Ordner. Die Schaltflächen unter der Liste tun dasselbe.\n\nDie Namen kommen zuerst: Größen, Daten und andere Angaben erscheinen, wenn daneben Platz ist. **Dateiinfo** im Kontextmenü zeigt alles über eine Datei oder einen Ordner.\n\n**Dateieigenschaften** im Menü **Ansicht** folgt der gewählten Datei: Größe und Daten, eine Vorschau und was andere Teile der Anwendung über sie wissen, etwa ihre Versionen.",
   "help.panels.keywords": "Details, Größe, Datum, Vorschau, Miniaturen, zwei Fenster, zwei bereiche",
   "help.storages.title": "Einen Speicher einhängen",
   "help.storages.text": "Ein Speicher ist ein Ort, der Dateien enthält. Der Explorer zeigt alle als einen Baum, und ein neuer kann in jeden Ordner davon.\n\n- Zeigen Sie auf einen Ordner und drücken Sie **Speicher hier einhängen**, oder öffnen Sie sein Kontextmenü. Die Schaltfläche über dem Baum tut dasselbe ganz oben.\n- Wählen Sie eine Art: im Arbeitsspeicher, der Speicher dieses Browsers, ein Ordner Ihres Computers, eine Datenbank, ein S3-Bucket und andere. Ein Formular fragt, was diese Art braucht.\n- **Neu verbinden**, an einem Speicher, öffnet ihn neu. Nach einem Neustart fragt der Browser vielleicht erneut nach dem Zugriff auf einen Ordner Ihres Computers.\n- **Konfigurieren…** zeigt dasselbe Formular noch einmal, um Name, Ort oder Zugang zu ändern.\n\nDie Einstellungen der Dateien listen alle Speicher mit denselben Schaltflächen auf. **Aushängen…** nimmt einen Speicher aus dem Baum und lässt seine Dateien, wo sie sind.",
@@ -148,5 +148,9 @@
   "info.contains": "Enthält",
   "info.location": "Ort",
   "info.storage": "Speicher",
-  "info.opensIn": "Öffnet mit"
+  "info.opensIn": "Öffnet mit",
+  "menus.file.system.explorer/new-explorer": "Neuer Explorer",
+  "menus.system.explorer/context.system.explorer/new-explorer": "In neuem Explorer öffnen",
+  "settingsGroups.files.mounts.title": "Speicher",
+  "settingsGroups.files.mounts.description": "Jeder Speicher und der Ordner des Baums, in dem er liegt. Binden Sie einen weiteren ein, ändern Sie einen oder verbinden Sie ihn neu."
 }

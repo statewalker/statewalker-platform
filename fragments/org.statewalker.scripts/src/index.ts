@@ -13,7 +13,7 @@ import {
   Views,
 } from "@statewalker/core.sdk";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { Builder, ProblemSource, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { answerLent, instanceStorage, lend } from "@statewalker/fragment.build/builder";
 import { PreviewSource } from "@statewalker/fragment.preview/api";
 import { FileMoves, Nature, ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
@@ -22,11 +22,13 @@ import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
 import { accessViews } from "./access-view.js";
 import {
   ACCESS_PANEL,
+  BUILT_NATURE,
   DATA_PANEL,
   DEFAULT_LIMITS,
   ID,
   type Limits,
-  ReadGuide,
+  MadeData,
+  Releases,
   SCRIPTS_PANEL,
   Scripts,
   type ScriptsApi,
@@ -35,19 +37,24 @@ import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
 import { ASKED, answerAsked, following } from "./following.js";
-import { INSTRUCTIONS } from "./guide.js";
+import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
+import { madeData } from "./made-data.js";
 import { followMoves } from "./moves.js";
-import { previewSource } from "./page.js";
+import { notMade, previewSource } from "./page.js";
 import { pipeline } from "./pipeline.js";
+import { releases } from "./releases.js";
+import { scriptTypes } from "./script-types.js";
 import { Building, type BuildingApi, dataKey, deployOf } from "./scripts.js";
 import type { server } from "./server.js";
+import { TEMPLATES } from "./templates.js";
 import { counting, views } from "./views.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
 const BUILDER = { id: ID, title: "Scripts", version: "1" };
 const NATURE = { id: ID, title: "Scripts", fragments: ["org.statewalker.build", ID] };
+const BUILT = { id: BUILT_NATURE, title: "Scripts of a release", fragments: [ID] };
 
 /** The settings: one for each limit. */
 const LIMITS: { key: keyof Limits; title: string; choices: Record<string, string> }[] = [
@@ -79,7 +86,8 @@ const SETTINGS = Object.fromEntries(
 export default defineFragment({
   id: ID,
   title: "Scripts",
-  requires: [Build, L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
+  // (where builds are, its builder is one of them; a release needs none)
+  requires: [L10n, Nature, ProjectFiles, ProjectManifests, Projects, Views, Workbench],
   bindings: { loader: true },
   client: { source: "../client/client.tsx", components: [SCRIPTS_PANEL, DATA_PANEL, ACCESS_PANEL] },
   // the project's files, while its server part bundles them; its schedules, when one is
@@ -97,6 +105,7 @@ export default defineFragment({
     };
   },
   contributes: [
+    scriptTypes(),
     adapter<ScriptsApi, typeof server>(Scripts, (f) => ({
       of: async (uri) => f.instance(await f.server.keyOf(uri)).server,
       data: async (uri) => f.instance(dataKey(await f.server.keyOf(uri))).server,
@@ -117,6 +126,8 @@ export default defineFragment({
           const how = await deploy();
           return lend(files, (token) => server.build(uri, token, scripts, how));
         },
+        notMade: async (uri) => (await of(uri)).notMade(),
+        touched: async (uri, paths) => (await of(uri)).touched(paths),
         versions: async (uri) => (await of(uri)).versions(),
         follow: async (uri, now) => (await of(uri)).follow(uri, now),
         told: async (uri, file) => (await of(uri)).told(file),
@@ -124,6 +135,40 @@ export default defineFragment({
         state: async (uri) => (await of(uri)).state(),
         resume: async (uri) => (await of(uri)).resumeNow(),
         toldWaiting: async (uri) => (await of(uri)).toldWaiting(),
+        take: async (uri) => (await (await of(uri)).take()) ?? undefined,
+        install: async (uri, bundle, now, by) =>
+          (await of(uri)).install(uri, bundle ?? null, now, by),
+        portable: async (uri) => (await (await of(uri)).portable()) ?? undefined,
+        tables: async (uri) => runtime.instance(dataKey(await key(uri))).server.tablesOf(),
+        blobs: async (uri) =>
+          (await runtime.instance(dataKey(await key(uri))).server.blobs("")).map((b) => b.key),
+        blob: async (uri, blob) => runtime.instance(dataKey(await key(uri))).server.getBlob(blob),
+        answer: async (uri, request, by) => {
+          const its = await of(uri);
+          return by.makes ? its.load(by, request.headers) : its.answer(request, by);
+        },
+        kept: async (uri) => {
+          const [its, data] = [await of(uri), runtime.instance(dataKey(await key(uri))).server];
+          const { version, schedules } = await its.state();
+          return {
+            ...(version && { version }),
+            tables: (await data.tables()).length,
+            blobs: (await data.blobs("")).length,
+            variables: (await its.variables()).length,
+            sources: Object.keys(await its.sources()).length,
+            schedules: schedules.filter((s) => s.on).length,
+          };
+        },
+        secrets: async (uri) => {
+          const its = await of(uri);
+          const variables = (await its.variables()).filter((v) => v.secret).map((v) => v.name);
+          const sources = Object.entries(await its.sources());
+          return [
+            ...variables,
+            ...sources.flatMap(([name, to]) => ("key" in to && to.key ? [name] : [])),
+          ];
+        },
+        erase: (uri) => runtime.server.eraseAll(uri),
         committed: async (uri, version, commit) => (await of(uri)).committed(version, commit),
       };
     }),
@@ -147,6 +192,16 @@ export default defineFragment({
     provide(FileMoves, { level: "workspace", create: () => followMoves }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => scriptsHelp }) }),
     provide(Nature, { level: "workspace", facts: NATURE, create: () => NATURE }),
+    provide(Nature, { level: "workspace", facts: BUILT, create: () => BUILT }),
+    ...TEMPLATES.map((template) =>
+      provide(ProjectTemplate, { level: "workspace", create: () => template }),
+    ),
+    provide(MadeData, { level: "workspace", create: madeData }),
+    provide(Releases, { level: "workspace", create: releases }),
+    provide(ProblemSource, {
+      level: "workspace",
+      create: (workspace) => ({ problems: (uri) => notMade(workspace, uri) }),
+    }),
     provide(PreviewSource, {
       level: "workspace",
       create: (workspace) => previewSource({ workspace }),
@@ -154,7 +209,7 @@ export default defineFragment({
     // where agents work: how they come to write scripts
     provide(AgentPlugin, {
       level: "workspace",
-      create: () => ({ name: "scripts", instructions: INSTRUCTIONS, tools: [ReadGuide.id] }),
+      create: () => ({ name: "scripts", skills: [SKILL] }),
     }),
     ...commands(),
     ...views(),

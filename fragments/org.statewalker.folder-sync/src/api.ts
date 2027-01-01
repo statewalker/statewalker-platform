@@ -3,6 +3,7 @@
 // and looked at whole from time to time, for what changed outside the application.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
 export const ID = "org.statewalker.folder-sync";
 const { command, adapter, change, key } = declare(ID);
@@ -83,6 +84,9 @@ export const PairFolders = command("pair", {
     a: s.string({ description: "The first folder, by its URI" }),
     b: s.string({ description: "The second folder, by its URI" }),
     create: s.optional(s.boolean({ description: "Make the second folder when it is missing" })),
+    show: s.optional(
+      s.boolean({ description: "Open the synchronized folders in the caller's page" }),
+    ),
   }),
   output: s.object({ pair: PairInfo }),
   errors: PAIRING,
@@ -147,6 +151,14 @@ export const SyncNow = command("sync", {
  * other replaces it. */
 export const ResolveConflict = command("resolve", {
   title: "Choose a Version",
+  description:
+    "Settles a file changed in both synchronized folders: the version to keep replaces the other. Read both first, and tell the person how they differ. The copy is made in the background: `list` tells when nothing waits.",
+  categories: ["Files"],
+  // the other version is lost: an agent's call asks its person, even where writes are allowed
+  tags: ["files.sync", ASK_FIRST],
+  keywords: ["conflict", "both changed", "keep", "synchronise"],
+  access: "write",
+  expose: ["agent", "mcp"],
   input: s.strict({
     uri: s.string({ description: "The file, in either folder" }),
     keep: s.enum(["this", "other"], {
@@ -154,13 +166,20 @@ export const ResolveConflict = command("resolve", {
     }),
     pair: s.optional(s.string({ description: "The pair's id, when the file is in several" })),
   }),
-  output: s.object({ uri: Uri }),
+  output: s.object({
+    uri: Uri,
+    cancelled: s.optional(s.boolean({ description: "The person said no: nothing changed" })),
+  }),
   errors: {
     "no-conflict": s.object(
       { uri: s.string() },
       { description: "{uri} waits for no choice between two versions" },
     ),
     "read-only": ReadOnly,
+    "nobody-to-ask": s.object(
+      { uri: s.string() },
+      { description: "A person must agree before a version of {uri} is replaced" },
+    ),
   },
 });
 

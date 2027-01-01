@@ -3,22 +3,31 @@
 // asked to let in, by an invite that the host signed, and answers for every other name itself.
 
 import { appendFileSync, readFileSync } from "node:fs";
+import { publicNameAt } from "@statewalker/core.host";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { readInvite } from "@statewalker/core.sdk/access/tokens";
 
 type Fetch = (request: Request) => Promise<Response>;
 
 /** The sign-in routes that ask about the name in their body (core.host's edge). */
-const BY_NAME = /^\/auth\/(sign-in|devices(\/remove)?|link(\/(open|state|answer))?)$/;
+const BY_NAME =
+  /^\/auth\/(sign-in|devices(\/remove)?|passkeys\/(add|remove|open)|link(\/(open|state|answer))?)$/;
 /** Of those, the ones that answer "gone" for a ticket they do not know. */
 const BY_TICKET = /^\/auth\/link\/(state|answer)$/;
 
 /** `fetch`, for the names listed in `file` (one a line). An enrolment adds its invite's name first,
  * so nobody who holds a name is missing from the list. */
-export function forNames(file: string, publicKey: string, fetch: Fetch): Fetch {
+export function forNames(
+  file: string,
+  publicKey: string,
+  fetch: Fetch,
+  /** The host's `PUBLIC_ORIGIN`, and the page's own host: a site's paths are its own. */
+  sites?: { origin: string; own?: string },
+): Fetch {
   const names = new Set(readFileSync(file, "utf8").split("\n").filter(Boolean));
   return async (request) => {
-    const { pathname } = new URL(request.url);
+    const { pathname, hostname } = new URL(request.url);
+    if (publicNameAt(sites?.origin, hostname, sites?.own) !== undefined) return fetch(request);
     const enrolls = pathname === "/auth/enroll";
     if (!enrolls && !BY_NAME.test(pathname)) return fetch(request);
     const text = await request.text();

@@ -18,14 +18,21 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys).toEqual([`${api.ID}/page`, `${api.ID}/show`]);
+  expect(keys).toEqual([
+    `${api.ID}/page`,
+    `${api.ID}/show`,
+    `${api.ID}/read-page`,
+    `${api.ID}/use-page`,
+  ]);
 });
 
-test("a session's name is a DNS label, stable per member and project", () => {
-  const a = api.sessionName("alice", "resource://w/web");
+test("a session's name is a DNS label, stable per workspace, member and project", () => {
+  const a = api.sessionName("a/notes", "alice", "resource://w/web");
   expect(a).toMatch(/^pv-[a-z0-9]{1,8}$/);
-  expect(api.sessionName("alice", "resource://w/web")).toBe(a);
-  expect(api.sessionName("bob", "resource://w/web")).not.toBe(a);
+  expect(api.sessionName("a/notes", "alice", "resource://w/web")).toBe(a);
+  expect(api.sessionName("a/notes", "bob", "resource://w/web")).not.toBe(a);
+  // the same project's address in another workspace: its page must not read what this one stored
+  expect(api.sessionName("b/notes", "alice", "resource://w/web")).not.toBe(a);
 });
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
@@ -72,8 +79,22 @@ test("its tokens and keys are those of the API before declare(ID) and s.*", () =
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;
   const now = api as Record<string, unknown>;
-  /** Declared since (statewalker/statewalker-root#1151). */
-  const since = ["PageChanged", "PreviewSource"];
+  /** Declared since (statewalker/statewalker-root#1151, #1172, #1239). */
+  const since = [
+    "PageChanged",
+    "PreviewSource",
+    "ReadPage",
+    "MAX_PAGE_TEXT",
+    "MAX_PAGE_LINES",
+    "MAX_PAGE_LINE",
+    "UsePage",
+    "MAX_CONTROLS",
+    "MAX_OPTIONS",
+    "MAX_CONTROL_TEXT",
+    "MAX_STEPS",
+    "MAX_TYPED",
+    "MAX_CHANGED",
+  ];
   expect(
     Object.keys(now)
       .filter((k) => typeof now[k] !== "function" && !since.includes(k))

@@ -17,6 +17,7 @@ import type {
   EditorTool,
   GoToPlace,
   InstanceContext,
+  WriteAnswer,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, FragmentScope, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
@@ -29,13 +30,16 @@ import {
 } from "@statewalker/webrun-views-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AppearanceSettings } from "./appearance-settings.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
+import { useLevel } from "./member.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
+import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
 import { ResultView } from "./result-view.js";
 import { SettingsDialog } from "./settings-dialog.js";
@@ -43,8 +47,15 @@ import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
 import { ClosedView, Embed, Slot } from "./view-slot.js";
 import { instanceState } from "./view-states.js";
-import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
+import { Toolbar, useModel, Workbench, WorkbenchDialog } from "./workbench.js";
 import { YouSettings } from "./you-settings.js";
+
+/** The value at `path` ("/text") of a surface's data model. */
+const valueAt = (model: unknown, path: string) =>
+  path
+    .split("/")
+    .filter(Boolean)
+    .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], model);
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -90,9 +101,10 @@ function Text(p: ComponentProps) {
   );
 }
 
-/** A value meant to be copied (a share link), as `CopyValue` draws it. */
+/** A value meant to be copied (a share link), as `CopyValue` draws it; with `opens`, an address that
+ * is a link too. */
 function CopyText({ props }: ComponentProps) {
-  return <CopyValue text={str(props.text)} label={str(props.label)} />;
+  return <CopyValue text={str(props.text)} label={str(props.label)} opens={props.opens === true} />;
 }
 
 /** A2UI's Image, webrun-views-react's own (`max-w-full`), in a row box that keeps a Column from
@@ -159,6 +171,12 @@ function domComponent(
       ),
     );
     const key = JSON.stringify(values);
+    const level = useLevel(p.client);
+    // nobody types in a file of a place that is only read (its view says so)
+    const locked = useModel(p.client, p.surfaceId).locked === true;
+    const reading = level === "read" || locked;
+    /** Whom the instance shown now was made for. */
+    const madeFor = useRef(reading);
     /** The slots it draws in elements of its own (`InstanceContext.embed`). */
     const [embeds, setEmbeds] = useState<
       readonly { id: number; at: HTMLElement; name: string; instead: string }[]
@@ -167,7 +185,13 @@ function domComponent(
     const instance = useMemo(
       () => ({
         ...context,
-        write: (prop: string, value: unknown) => void latest.current.write(prop, value),
+        write: (prop: string, value: unknown) =>
+          latest.current.write(prop, value) as Promise<WriteAnswer> | undefined,
+        server: (prop: string) => {
+          const { client, surfaceId, pathOf } = latest.current;
+          const path = pathOf(prop);
+          return path === undefined ? undefined : valueAt(client.serverModel(surfaceId), path);
+        },
         action: (name: string, ctx: Record<string, unknown> = {}) =>
           void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
         open: (uri: string, options: { newTab?: boolean; place?: DocumentPlace } = {}) =>
@@ -195,12 +219,13 @@ function domComponent(
     );
     // biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt or updated when a property changes (key)
     useEffect(() => {
-      if (live.current?.update) return live.current.update(values);
+      if (live.current?.update && madeFor.current === reading) return live.current.update(values);
       live.current?.dispose?.();
-      const made = render(values, instance);
+      madeFor.current = reading;
+      const made = render(values, { ...instance, reading });
       live.current = made instanceof HTMLElement ? { element: made } : made;
       host.current?.replaceChildren(live.current.element);
-    }, [key]);
+    }, [key, reading]);
     useEffect(
       () => () => {
         live.current?.dispose?.();
@@ -252,9 +277,11 @@ export function pageRegistry(
     Text: { render: Text },
     CopyText: {
       render: CopyText,
-      schema: schema("CopyText", { text: def("DynamicString"), label: def("DynamicString") }, [
-        "text",
-      ]),
+      schema: schema(
+        "CopyText",
+        { text: def("DynamicString"), label: def("DynamicString"), opens: { type: "boolean" } },
+        ["text"],
+      ),
     },
     CopyButton: {
       render: CopyButton,
@@ -280,7 +307,9 @@ export function pageRegistry(
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
+    Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
+    Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });
   type Render = (p: ComponentProps) => ReactNode;
   const rendererWith = (scoped: (component: Render) => Render): ClientRenderer => ({

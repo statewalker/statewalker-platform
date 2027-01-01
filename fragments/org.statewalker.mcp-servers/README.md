@@ -24,7 +24,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 
 **Menu items and keys**
 
-- View: MCP servers (`show`)
+- the settings dialog: MCP servers (`show`)
 
 **Adapters and resource views**
 
@@ -60,7 +60,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
   answer has at most 100,000 characters, and an image or a sound is only named.
 - Outside tools are not commands of the agent's shell, where a pipe would drop that mark.
 - An agent held to chosen files (a chat that rests on a collection) has no outside tools: it answers from those files alone.
-- The view "MCP servers" (one per member, View menu) lists the servers with the tools that read and
+- The view "MCP servers" (one per member, in the settings) lists the servers with the tools that read and
   those that write, with Add, Refresh and Remove.
 
 ### Keys
@@ -140,5 +140,5 @@ its server part in the catalog.
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -61,15 +61,17 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { nameOf } from "@statewalker/core.sdk";
-import type {
-  DocumentOutline,
-  EditorTool,
-  GoToPlace,
-  InstanceState,
+import {
+  type DocumentOutline,
+  type EditorTool,
+  type GoToPlace,
+  type InstanceState,
+  textEdits,
 } from "@statewalker/core.sdk/client";
 import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
 import { outlineExtension } from "./outline.js";
+import { tabWalk } from "./tab-walk.js";
 
 /** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
 export interface EditorLanguage {
@@ -81,7 +83,8 @@ export interface EditorLanguage {
     | "json"
     | "css"
     | "html"
-    | "xml";
+    | "xml"
+    | "sql";
   readonly name: string;
 }
 
@@ -94,6 +97,7 @@ const LANGUAGES: Record<EditorLanguage["id"], string> = {
   css: "CSS",
   html: "HTML",
   xml: "XML",
+  sql: "SQL",
 };
 
 const BY_EXTENSION: Record<string, EditorLanguage["id"]> = {
@@ -114,6 +118,7 @@ const BY_EXTENSION: Record<string, EditorLanguage["id"]> = {
   htm: "html",
   svg: "xml",
   xml: "xml",
+  sql: "sql",
 };
 
 const BY_MIME: Record<string, EditorLanguage["id"]> = {
@@ -128,6 +133,7 @@ const BY_MIME: Record<string, EditorLanguage["id"]> = {
   "image/svg+xml": "xml",
   "application/xml": "xml",
   "text/xml": "xml",
+  "application/sql": "sql",
 };
 
 /** The last path segment of a `file:///…` URI (or a path), decoded. */
@@ -161,6 +167,7 @@ const IN_MARKDOWN = (
     ["css", []],
     ["html", ["htm"]],
     ["xml", ["svg"]],
+    ["sql", []],
   ] as const
 ).map(([name, alias]) =>
   LanguageDescription.of({
@@ -200,6 +207,10 @@ async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
     case "xml": {
       const m = await import("@codemirror/lang-html");
       return m.html();
+    }
+    case "sql": {
+      const m = await import("@codemirror/lang-sql");
+      return m.sql({ dialect: m.PostgreSQL });
     }
     default:
       return [];
@@ -329,7 +340,8 @@ const remote = Annotation.define<boolean>();
 
 export interface CodeEditor {
   readonly view: EditorView;
-  /** The text from elsewhere: applied as the smallest change, not reported to `onChange`. */
+  /** The text from elsewhere: applied as the smallest changes, not reported to `onChange`, and
+   * not taken back by this editor's Undo. */
   setText(text: string): void;
   /** The file's base version may have moved: it is asked for again. */
   rebase(): void;
@@ -354,6 +366,7 @@ const PAIRED = new Set<EditorLanguage["id"]>([
   "css",
   "html",
   "xml",
+  "sql",
 ]);
 
 /** How long the status bar waits for the cursor to rest, in ms. */
@@ -364,6 +377,8 @@ const REST = 120;
 export interface CodeEditorOptions {
   /** What is edited, told to a screen reader (`labelOf` a file's URI). */
   label?: string;
+  /** Nobody types in it (the page's `context.reading`): it has no Save, nor what changes the text. */
+  readOnly?: boolean | undefined;
   extensions?: readonly Extension[];
   /** The file's base version (`baselineOf`): the lines that differ from it are marked. */
   baseline?: Baseline;
@@ -451,7 +466,7 @@ export function createCodeEditor(
       // these open a panel of the editor's, which takes the focus
       if (command !== openSearchPanel && command !== gotoLine) view.focus();
     };
-    options.tools([
+    const changing: EditorTool[] = [
       ...(callbacks.onSave
         ? [
             {
@@ -485,6 +500,9 @@ export function createCodeEditor(
         enabled: redoes,
         run: act(redo),
       },
+    ];
+    options.tools([
+      ...(options.readOnly ? [] : changing),
       {
         id: "find",
         label: ["tools.find", "Find…"],
@@ -518,7 +536,7 @@ export function createCodeEditor(
         menuOnly: true,
         run: act(unfoldAll),
       },
-      ...(options.more ?? []),
+      ...(options.readOnly ? [] : (options.more ?? [])),
       ...(options.acts ?? []).map((tool) => ({ ...tool, run: () => tool.run(view) })),
       ...status,
     ]);
@@ -536,6 +554,7 @@ export function createCodeEditor(
       drawSelection(),
       dropCursor(),
       EditorState.allowMultipleSelections.of(true),
+      EditorState.readOnly.of(!!options.readOnly),
       indentOnInput(),
       bracketMatching(),
       PAIRED.has(language.id) ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
@@ -549,7 +568,7 @@ export function createCodeEditor(
           key: "Mod-s",
           preventDefault: true,
           run: () => {
-            callbacks.onSave?.();
+            if (!options.readOnly) callbacks.onSave?.();
             return true;
           },
         },
@@ -573,6 +592,7 @@ export function createCodeEditor(
         ...foldKeymap,
         indentWithTab,
       ]),
+      tabWalk,
       syntaxHighlighting(highlight),
       mode.of([]),
       language.id === "markdown" ? EditorView.lineWrapping : [],
@@ -619,17 +639,15 @@ export function createCodeEditor(
       // `\r` and its `\n`, which the editor would read as one more line.
       const next = text.replace(/\r\n?/g, "\n");
       if (next === now) return;
-      let from = 0;
-      while (from < now.length && from < next.length && now[from] === next[from]) from++;
-      let a = now.length;
-      let b = next.length;
-      while (a > from && b > from && now[a - 1] === next[b - 1]) {
-        a--;
-        b--;
-      }
+      // each place apart, so the cursor stays between two of them; never undone here: it is
+      // someone else's (#915)
       view.dispatch({
-        changes: { from, to: a, insert: next.slice(from, b) },
-        annotations: [remote.of(true), Transaction.remote.of(true)],
+        changes: textEdits(now, next),
+        annotations: [
+          remote.of(true),
+          Transaction.remote.of(true),
+          Transaction.addToHistory.of(false),
+        ],
       });
       const back = pending && options.state ? cursorFor(view.state, options.state) : undefined;
       pending = false;

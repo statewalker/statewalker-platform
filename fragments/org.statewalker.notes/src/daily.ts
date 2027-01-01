@@ -16,6 +16,15 @@ export const addressIn = (root: string, path: string) =>
         .join("/")
         .replace(/[%#?]/g, encodeURIComponent);
 
+/** The day a file is the note of, by its name, in ms; undefined for any other file. */
+export function dayOf(name: string): number | undefined {
+  const date = /^(\d{4}-\d{2}-\d{2})\.md$/.exec(name)?.[1];
+  const day = Date.parse(`${date}T00:00:00Z`);
+  return date && !Number.isNaN(day) && new Date(day).toISOString().startsWith(date)
+    ? day
+    : undefined;
+}
+
 /** Opens the note of `date` (the caller's own day, which only their page knows), made when it isn't
  * there. */
 export async function openDaily(ctx: Ctx, date = new Date().toISOString().slice(0, 10)) {
@@ -43,7 +52,8 @@ export async function openDaily(ctx: Ctx, date = new Date().toISOString().slice(
       text: text.replace(/\{\{[ \t]*(?:date|title)[ \t]*\}\}/g, date),
     });
   }
-  await runtime.run(OpenFile, { path: uri });
-  return { uri, created: !exists };
+  const shown = await runtime.run(OpenFile, { path: uri });
+  // the page that asked gives the keys to what its command shows
+  return { uri, created: !exists, ...("surfaceId" in shown ? shown : {}) };
 }
 const TEXT = "# {{date}}\n\n";

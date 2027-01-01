@@ -21,8 +21,9 @@
 //                   (cellb-host.js) and its isolate's (cellb-isolate.js), the page's own assets (assets/, from web/assets/), the
 //                   fragments' assets (fragments/<id>/assets/: icons, a sidecar's per language),
 //                   the Worker for the browser (worker.js, by cellb's bundleWorkerForBrowser),
-//                   wrangler.json, and the files the page loads at run time
-//                   (`vendor`: EmbedPDF, sqlite3.wasm)
+//                   wrangler.json, the files the page loads at run time
+//                   (`vendor`: EmbedPDF, sqlite3.wasm), and the ServiceWorker that keeps all of it
+//                   for use without a network (offline.js)
 //   buildCloudflare(prefix)  cloudflare/: the Cloudflare deployment (statewalker-root#742), its
 //                   configurations generated from the catalog (@statewalker/core.host.workerd): the
 //                   app runtime's Worker (cloudflare/<prefix>/) and one Worker per fragment with a
@@ -42,6 +43,7 @@
 // Packages resolve from the application (its package.json), not from here.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
@@ -56,6 +58,8 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { KeptBuild } from "@statewalker/core.host.browser/offline";
 import {
   type CloudflareConfig,
   catalogWorkflows,
@@ -71,6 +75,8 @@ import {
   declaredContributions,
   newCatalog,
   objectsOf,
+  STYLE_NAMES,
+  type StyleName,
   stateDeclarationOf,
 } from "@statewalker/core.sdk";
 import { rolldown } from "rolldown";
@@ -174,6 +180,19 @@ const NO_MAP = [
   btoa(JSON.stringify({ version: 3, sources: [], names: [], mappings: "" })),
 ].join("");
 
+/** The files of the build `dir` with their hashes, and the version they make together. */
+export function keptBuild(dir: string): KeptBuild {
+  const hashOf = (data: Buffer | string) => createHash("sha256").update(data).digest("base64");
+  const files = Object.fromEntries(
+    readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((f) => !f.endsWith(".map") && !statSync(`${dir}/${f}`).isDirectory())
+      .map((f) => f.split(sep).join("/"))
+      .sort()
+      .map((f) => [f, hashOf(readFileSync(`${dir}/${f}`))]),
+  );
+  return { version: hashOf(JSON.stringify(files)).slice(0, 16), files };
+}
+
 /** The files a fragment declares, copied; a declared file missing, or a file not declared,
  * fails the build (the runtime knows only the declared ones). */
 export function copyAssets(from: string, fragment: AnyFragment, to: string): void {
@@ -195,6 +214,28 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
   for (const file of declared) {
     mkdirSync(dirname(`${to}/${file}`), { recursive: true });
     copyFileSync(`${from}/${file}`, `${to}/${file}`);
+  }
+}
+
+/** The fonts of the named style `style` (core.shell.browser `./styles`), copied to
+ * `<to>/fonts/<name>/`: the stylesheet that names them and the files it names. */
+export async function copyStyleFonts(root: string, style: StyleName, to: string): Promise<void> {
+  const shell = createRequire(`${root}package.json`).resolve(
+    "@statewalker/core.shell.browser/styles",
+  );
+  const { STYLES }: { STYLES: Record<StyleName, { fontFiles: readonly string[] }> } = await import(
+    pathToFileURL(shell).href
+  );
+  // the fonts are the shell's dependencies, not the application's
+  const require = createRequire(shell);
+  for (const font of STYLES[style]?.fontFiles ?? []) {
+    const sheet = require.resolve(`@fontsource-variable/${font}/wght.css`);
+    const css = readFileSync(sheet, "utf8");
+    const out = `${to}/fonts/${font}`;
+    mkdirSync(`${out}/files`, { recursive: true });
+    writeFileSync(`${out}/wght.css`, css);
+    for (const [, file] of css.matchAll(/url\(\.\/(files\/[\w.-]+)\)/g))
+      copyFileSync(`${dirname(sheet)}/${file}`, `${out}/${file}`);
   }
 }
 
@@ -339,7 +380,13 @@ export { default } from "${entry}";
   async function writeRelease(): Promise<void> {
     mkdirSync(`${root}workerd`, { recursive: true });
     if (!app.runtimeRelease) return;
-    const release = await buildRuntimeRelease({ ...app.runtimeRelease, from: root });
+    // an app runtime opens its storages itself: it has the application's backends, as its Worker has
+    const backends = `${root}src/hosts/backends.ts`;
+    const release = await buildRuntimeRelease({
+      ...app.runtimeRelease,
+      from: root,
+      ...(existsSync(backends) && { setup: backends }),
+    });
     writeFileSync(`${root}workerd/runtime-release.json`, JSON.stringify(release));
     if (!app.runtimeRelease.servers) return;
     const shared = await buildSharedModules(
@@ -536,6 +583,14 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     if (existsSync(`${root}web/assets`))
       cpSync(`${root}web/assets`, `${out}/assets`, { recursive: true });
 
+    // The fonts of the named styles its applications' brands stand on (statewalker/statewalker-root#1211)
+    // or a person may choose in them
+    const styles = [...catalog.applications.values()].flatMap(({ branding }) => [
+      ...(branding?.style ? [branding.style] : []),
+      ...(branding?.personal?.styles === true ? STYLE_NAMES : (branding?.personal?.styles ?? [])),
+    ]);
+    for (const style of new Set(styles)) await copyStyleFonts(root, style, out);
+
     // The fragments' assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
     for (const { folder, fragment } of fragments)
       copyAssets(`${folder}/assets`, fragment, `${out}/fragments/${fragment.id}/assets`);
@@ -578,6 +633,19 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
           ...(workflows.length ? { workflows: [...(wrangler.workflows ?? []), ...workflows] } : {}),
         }),
       ),
+    );
+    // last, as it names every other file: the ServiceWorker that keeps the page for use without a
+    // network (statewalker/statewalker-root#1224)
+    const kept = keptBuild(out);
+    const offline = `${out}/offline.js`;
+    await bundle(
+      require.resolve("@statewalker/core.host.browser/offline-worker"),
+      offline,
+      "browser",
+    );
+    writeFileSync(
+      offline,
+      `self.statewalkerBuild = ${JSON.stringify(kept)};\n${readFileSync(offline, "utf8")}`,
     );
   }
 

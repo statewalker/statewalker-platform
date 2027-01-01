@@ -8,6 +8,7 @@
 // 2) the zones are mirrored, and the arrangement is kept apart (`…:<mode>:rtl`): nothing migrates.
 
 import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.sdk/client";
+import { appPlaces } from "./app-places.js";
 import type { TextDirection } from "./direction.js";
 import { CHOSEN_ZONES, type ChosenZone } from "./view-place.js";
 
@@ -21,23 +22,40 @@ export const deviceMode = ({ narrow, coarse }: { narrow: boolean; coarse: boolea
 const keyOf = (runtime: string, mode: DeviceMode, dir: TextDirection) =>
   `statewalker.layout:${runtime}:${mode}${dir === "rtl" ? ":rtl" : ""}`;
 
+/** In an application with places the arrangement is one place's, kept apart: one kept before there
+ * were places is that of the first, and stays as it was for when there are none. */
+const ofPlaces = (key: string) => `${key}:places`;
+
 /** This browser's layouts, per runtime, mode and direction; nothing when storage is refused (a private
  * window), and the page then opens the default arrangement. */
 export const layouts = {
-  load(runtime: string, mode: DeviceMode, dir: TextDirection = "ltr"): unknown {
+  load(
+    runtime: string,
+    mode: DeviceMode,
+    dir: TextDirection = "ltr",
+    places = appPlaces.on,
+  ): unknown {
     try {
       const key = keyOf(runtime, mode, dir);
-      const text = sessionStorage.getItem(key) ?? localStorage.getItem(key);
+      const kept = (at: string) => sessionStorage.getItem(at) ?? localStorage.getItem(at);
+      const text = (places ? kept(ofPlaces(key)) : null) ?? kept(key);
       return text ? JSON.parse(text) : undefined;
     } catch {
       return undefined;
     }
   },
-  save(runtime: string, mode: DeviceMode, layout: unknown, dir: TextDirection = "ltr"): void {
+  save(
+    runtime: string,
+    mode: DeviceMode,
+    layout: unknown,
+    dir: TextDirection = "ltr",
+    places = appPlaces.on,
+  ): void {
     const text = JSON.stringify(layout);
+    const key = keyOf(runtime, mode, dir);
     for (const storage of ["sessionStorage", "localStorage"] as const)
       try {
-        globalThis[storage].setItem(keyOf(runtime, mode, dir), text);
+        globalThis[storage].setItem(places ? ofPlaces(key) : key, text);
       } catch {
         // storage refused or full: the layout is not remembered
       }
@@ -172,9 +190,9 @@ export interface PlacedPanel {
 
 /** Where DockView adds a panel (`addPanel`'s `position`), from its zone, its group, the panels on
  * the dock and the page's direction. The editors are the main views of no group. `side`: at the
- * editors' start (home, or the first), else below the last side view; `aside`: at the editors'
- * end (or home's), the second one below the first and the next ones its tabs, so the centre gives
- * way to one column; a view of a group (statewalker-platform#356): within the group, else split
+ * editors' start (home, or the first); `aside`: at the editors' end (or home's); `below`: under the
+ * editors. The next ones of each are its tabs, so one shows at a time and the centre gives way to
+ * one column; a view of a group (statewalker-platform#356): within the group, else split
  * off in its direction from the group it names or the editors; another main view: within the
  * editors, else at home's end. The start is the left, or the right under right-to-left; a
  * group's `"end"` (and the old `"right"`, read as `"end"`) the other side. */
@@ -191,15 +209,14 @@ export function placeOf(
   const editor = panels.find((p) => p.zone === "main" && !p.group);
   const home = homeId ? panels.find((p) => p.id === homeId) : undefined;
   if (zone === "side") {
-    const lastSide = panels.filter((p) => p.zone === "side").pop();
-    if (id === homeId || !lastSide)
-      return editor && { referencePanel: editor.id, direction: start };
-    return { referencePanel: lastSide.id, direction: "below" };
+    const mate = panels.findLast((p) => p.zone === "side" && p.id !== id);
+    if (mate) return { referencePanel: mate.id, direction: "within" };
+    return editor && { referencePanel: editor.id, direction: start };
   }
-  if (zone === "aside") {
-    const asides = panels.filter((p) => p.zone === "aside");
-    const last = asides.at(-1);
-    if (last) return { referencePanel: last.id, direction: asides.length > 1 ? "within" : "below" };
+  if (zone === "aside" || zone === "below") {
+    const mate = panels.findLast((p) => p.zone === zone);
+    if (mate) return { referencePanel: mate.id, direction: "within" };
+    if (zone === "below") return editor && { referencePanel: editor.id, direction: "below" };
     const ref = editor ?? home;
     return ref && { referencePanel: ref.id, direction: end };
   }
@@ -222,9 +239,10 @@ export function edgeOf(
   zone: NonNullable<SurfaceInfo["zone"]>,
   panels: readonly PlacedPanel[],
   dir: TextDirection = "ltr",
-): { referencePanel: string; direction: "within" } | { direction: "left" | "right" } {
+): { referencePanel: string; direction: "within" } | { direction: "left" | "right" | "below" } {
   const mate = zone === "side" ? undefined : panels.findLast((p) => p.zone === zone);
   if (mate) return { referencePanel: mate.id, direction: "within" };
+  if (zone === "below") return { direction: "below" };
   const atStart =
     zone === "side" ||
     (zone === "main" &&

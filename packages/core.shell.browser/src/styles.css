@@ -24,31 +24,61 @@
 @source "../../webrun-views-react/src";
 
 :root {
-  --radius: 0.625rem;
+  /* The page's one accent: the application's own (`--sw-brand-accent`, brand.tsx), as dark as white
+     text on it needs, whatever the brand gave. */
+  --sw-accent: oklch(from var(--sw-brand-accent, oklch(0.52 0.19 262)) clamp(0.3, l, 0.52) min(c, 0.19) h);
+  /* the ground of the row, the icon or the tool that is chosen */
+  --selected: color-mix(in oklab, var(--sw-accent) 12%, var(--background));
+  --radius: 0.5rem;
+  /* the tabs' height and text, and the corners of a floating window */
+  --sw-tab-height: 2.125rem;
+  --sw-tab-text: 0.8125rem;
+  --sw-window-radius: 0.625rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.205 0.008 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.205 0.008 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
+  --popover-foreground: oklch(0.205 0.008 262);
+  --primary: var(--sw-accent);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.005 262);
+  --secondary-foreground: oklch(0.25 0.01 262);
+  --muted: oklch(0.955 0.005 262);
   /* 4.5:1 also on the muted and accent backgrounds */
-  --muted-foreground: oklch(0.505 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --muted-foreground: oklch(0.48 0.015 262);
+  --accent: oklch(0.935 0.008 262);
+  --accent-foreground: oklch(0.25 0.01 262);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --border: oklch(0.9 0.006 262);
+  --input: oklch(0.87 0.008 262);
+  --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
+  /* the header, the bars and the columns: a tint, so that the documents stand out in white */
+  --sidebar: oklch(0.972 0.004 262);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: oklch(0.205 0.008 262);
+  --sidebar-border: var(--border);
+  /* the message a person sends in a chat */
+  --message: var(--primary);
+  --message-foreground: var(--primary-foreground);
+  --message-border: transparent;
+  /* What is drawn on the bars has the bars' own colours, the documents' unless a brand gives
+     others: `sw-bar` below puts them in the place of the page's. */
+  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-selected: var(--selected);
+  --sidebar-card: var(--card);
+  --sidebar-card-foreground: var(--card-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-hover: var(--accent);
+  --sidebar-hover-foreground: var(--accent-foreground);
+  --sidebar-raised: var(--background);
+  --sidebar-muted: var(--muted);
+  --sidebar-input: var(--input);
+  --sidebar-destructive: var(--destructive);
+  /* what the names of the open files stand on */
+  --tabs: var(--sidebar);
   /* a chart's series, in this order, which keeps neighbours apart for the colour-blind too: a
      theme that changes one checks them all again */
   --chart-1: #257de0;
@@ -62,29 +92,32 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  /* light enough for the dark grounds, under dark text */
+  --sw-accent: oklch(from var(--sw-brand-accent, oklch(0.68 0.15 262)) clamp(0.7, l, 0.82) min(c, 0.15) h);
+  --selected: color-mix(in oklab, var(--sw-accent) 22%, var(--background));
+  --background: oklch(0.17 0.006 262);
+  --foreground: oklch(0.97 0.003 262);
+  --card: oklch(0.215 0.008 262);
+  --card-foreground: oklch(0.97 0.003 262);
+  --popover: oklch(0.235 0.008 262);
+  --popover-foreground: oklch(0.97 0.003 262);
+  --primary: var(--sw-accent);
+  --primary-foreground: oklch(0.17 0.006 262);
+  --secondary: oklch(0.255 0.008 262);
+  --secondary-foreground: oklch(0.97 0.003 262);
+  --muted: oklch(0.255 0.008 262);
+  --muted-foreground: oklch(0.73 0.012 262);
+  --accent: oklch(0.3 0.012 262);
+  --accent-foreground: oklch(0.97 0.003 262);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --border: oklch(0.31 0.01 262);
+  --input: oklch(0.38 0.012 262);
+  --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
+  --sidebar: oklch(0.215 0.008 262);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: oklch(0.97 0.003 262);
+  --sidebar-border: var(--border);
   --chart-1: #338ced;
   --chart-2: #e76624;
   --chart-3: #00a888;
@@ -104,19 +137,141 @@
   }
 }
 
+/* A bar of the page, and a view that stands on the bars' ground: what is drawn there takes the bars'
+   colours, whatever its classes name (`text-foreground`, `hover:bg-accent`). */
+.sw-bar,
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+  --selected: var(--sidebar-selected);
+  --card: var(--sidebar-card);
+  --card-foreground: var(--sidebar-card-foreground);
+  --accent: var(--sidebar-hover);
+  --accent-foreground: var(--sidebar-hover-foreground);
+  --muted: var(--sidebar-muted);
+  --border: var(--sidebar-border);
+  --input: var(--sidebar-input);
+  --destructive: var(--sidebar-destructive);
+  color: var(--foreground);
+}
+.sw-bar {
+  --background: var(--sidebar-raised);
+  background-color: var(--sidebar);
+}
+/* the ground a style gives a conversation is the documents' */
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --canvas: none;
+}
+
+/* What a brand's shapes draw another way (`data-sw-shape` on the root element, brand.tsx). The
+   corners of buttons, rows and messages are the theme's `rounded-control`, `-row`, `-message`. */
+@layer base {
+  svg[data-icon] {
+    stroke-width: var(--sw-icon-stroke, 1.75);
+  }
+}
+/* the documents are a sheet on the page's ground, the bars are drawn on the ground itself */
+[data-sw-shape~="sheet"] .sw-page {
+  background: var(--ground, var(--sidebar));
+}
+[data-sw-shape~="sheet"] .sw-page .sw-bar {
+  background: transparent;
+  border-color: transparent;
+}
+/* a drawer lies over the page: it brings the ground with it */
+[data-sw-shape~="sheet"] .sw-page [role="dialog"].sw-bar {
+  background: var(--ground, var(--sidebar));
+}
+[data-sw-shape~="sheet"] .sw-sheet {
+  margin-inline-end: 0.5rem;
+  border-radius: var(--sw-sheet-radius);
+  overflow: hidden;
+  background: var(--background);
+  box-shadow: 0 1px 3px rgb(30 60 120 / 0.12);
+}
+/* the names of the open files: rounded labels without edges */
+[data-sw-shape~="tab"] .dockview-theme-shadcn [data-place="main"] .dv-tab.dv-tab {
+  margin: 4px 2px;
+  height: calc(100% - 8px);
+  border-radius: var(--sw-tab-radius);
+  box-shadow: none;
+}
+[data-sw-shape~="tab"] .dockview-theme-shadcn [data-place="main"] {
+  --dv-activegroup-visiblepanel-tab-background-color: var(--selected);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--muted);
+}
+/* The assistant's page (`data-sw-frame`): a chat in the middle has its name alone above it, the
+   others are in the column's list. */
+[data-sw-frame="assistant"] .dv-tab.dv-inactive-tab:has([data-listed]) {
+  display: none;
+}
+[data-sw-frame="assistant"] .dv-tabs-and-actions-container:has([data-listed]) {
+  --dv-tabs-and-actions-container-background-color: var(--background);
+  border-bottom-color: transparent;
+}
+[data-sw-frame="assistant"] .dockview-theme-shadcn .dv-tab.dv-tab.dv-tab:has([data-listed]) {
+  background: transparent;
+  box-shadow: none;
+}
+/* a chat where nothing was said has no name yet */
+[data-sw-frame="assistant"] .dv-groupview:has([data-chat-start="new"]) .dv-tab:has([data-listed]),
+[data-sw-frame="assistant"] .dv-groupview:has([data-chat-start="new"]) .dv-tab:has([data-listed]) * {
+  visibility: hidden;
+}
+.sw-greeting {
+  font-family: var(--font-heading, inherit);
+  letter-spacing: -0.01em;
+}
+[data-sw-frame="assistant"] .sw-chat {
+  width: 100%;
+  max-width: var(--sw-text-width, 48rem);
+  margin-inline: auto;
+}
+/* a conversation, no wider than a text is read, over the ground a style may give it */
+[data-sw-shape~="textWidth"] .sw-chat {
+  width: 100%;
+  max-width: var(--sw-text-width);
+  margin-inline: auto;
+}
+[data-panel]:has(> * .sw-chat:not([data-in-slot] *)) {
+  background: var(--canvas, none);
+}
+/* the box a message is written in, its buttons inside: in a style that says so, and in the
+   assistant's page */
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer {
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--input);
+  border-radius: var(--sw-composer-radius, 1rem);
+  background: var(--card);
+  box-shadow: var(--composer-shadow, none);
+}
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer:focus-within {
+  border-color: var(--ring);
+}
+:is([data-sw-shape~="composer"], [data-sw-frame="assistant"]) .sw-composer textarea {
+  min-height: 2.25rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 /* DockView, themed by the shadcn tokens: pass `theme={{ name: "shadcn", className:
    "dockview-theme-shadcn" }}`. Every color is a token, so .dark switches it too. */
 .dockview-theme-shadcn {
   color-scheme: light;
   --dv-paneview-active-outline-color: var(--ring);
-  --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: 2.25rem;
-  --dv-tabs-and-actions-container-background-color: var(--muted);
+  --dv-tabs-and-actions-container-font-size: var(--sw-tab-text);
+  --dv-tabs-and-actions-container-height: var(--sw-tab-height);
+  --dv-tabs-and-actions-container-background-color: var(--tabs);
   --dv-group-view-background-color: var(--background);
   --dv-activegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--muted);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--muted-foreground);
@@ -134,12 +289,9 @@
   --dv-icon-hover-background-color: var(--accent);
   --dv-context-menu-background-color: var(--popover);
   --dv-context-menu-color: var(--popover-foreground);
-  --dv-floating-box-shadow: 0 10px 30px color-mix(in oklch, var(--foreground) 15%, transparent);
-  --dv-floating-border: 1px solid var(--border);
-  --dv-floating-group-border: 1px solid var(--border);
-  --dv-floating-titlebar-height: 22px;
-  --dv-floating-titlebar-background-color: var(--muted);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--border);
+  --dv-floating-box-shadow: 0 16px 40px rgb(15 20 35 / 0.22), 0 2px 6px rgb(15 20 35 / 0.12);
+  --dv-floating-border: 1px solid var(--input);
+  --dv-floating-group-border: 0;
   --dv-floating-group-dragging-opacity: 0.6;
   --dv-overlay-z-index: 999;
   --dv-tab-font-size: inherit;
@@ -175,12 +327,72 @@ button.h-7.justify-start {
   min-height: 1.75rem;
 }
 
-.dockview-theme-shadcn .dv-tab {
-  border-inline-end: 1px solid var(--border);
-  padding-inline: 0.75rem;
+.dockview-theme-shadcn .dv-resize-container {
+  border-radius: var(--sw-window-radius);
+  overflow: hidden;
 }
+
+.dockview-theme-shadcn .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--border);
+}
+.dockview-theme-shadcn .dv-tab {
+  padding-inline: 0.625rem;
+}
+/* no lines between the tabs: the one in front has edges */
+.dockview-theme-shadcn .dv-tab::before,
+.dockview-theme-shadcn .dv-tab::after {
+  display: none;
+}
+/* The document in front is a sheet: white to its text, a line of the accent on top. */
 .dockview-theme-shadcn .dv-tab.dv-active-tab {
+  box-shadow:
+    inset 0 2px 0 var(--muted-foreground),
+    1px 0 0 var(--border),
+    -1px 0 0 var(--border);
+}
+.dockview-theme-shadcn .dv-active-group .dv-tab.dv-active-tab {
+  box-shadow:
+    inset 0 2px 0 var(--primary),
+    1px 0 0 var(--border),
+    -1px 0 0 var(--border);
+}
+/* At the sides and below, a view's name is underlined, on the tint of the page's bars, and what it
+   lists stands on the tint too. */
+.dockview-theme-shadcn [data-place]:not([data-place="main"]) {
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
+}
+.dockview-theme-shadcn [data-place]:not([data-place="main"]) .dv-tab.dv-active-tab {
+  box-shadow: inset 0 -2px 0 var(--muted-foreground);
+}
+.dockview-theme-shadcn
+  .dv-active-group[data-place]:not([data-place="main"])
+  .dv-tab.dv-active-tab {
   box-shadow: inset 0 -2px 0 var(--primary);
+}
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) {
+  --background: var(--sidebar);
+  --dv-group-view-background-color: var(--sidebar);
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  /* made again of the bars' colours: the dock's own are made of the page's */
+  --dv-activegroup-visiblepanel-tab-color: var(--foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
+  --dv-separator-border: var(--border);
+  --dv-icon-hover-background-color: var(--accent);
+}
+.dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) [data-panel] {
+  padding: 0.5rem;
+}
+/* One view at the page's start, chosen in the icon bar: its name alone, its buttons beside it. */
+.dockview-theme-shadcn [data-place="start"] .dv-tab.dv-inactive-tab,
+.dockview-theme-shadcn .dv-tab:has([data-centre]) {
+  display: none;
+}
+.dockview-theme-shadcn [data-place="start"][data-place] .dv-tab.dv-active-tab.dv-tab {
+  box-shadow: none;
+  font-weight: 600;
 }
 
 /*
@@ -221,6 +433,7 @@ button.h-7.justify-start {
  * fragments/markdown/client/index.css. */
 .sw-markdown {
   color: var(--foreground);
+  font-family: var(--font-prose, inherit);
   font-size: 15px;
   line-height: 1.65;
   overflow-wrap: break-word;
@@ -233,6 +446,9 @@ button.h-7.justify-start {
   margin-bottom: 1em;
 }
 /* A view shown in the text is not dressed as the text (`data-in-slot`). */
+.sw-markdown [data-in-slot] {
+  font-family: var(--font-sans);
+}
 @scope (.sw-markdown) to ([data-in-slot]) {
   :scope h1,
   :scope h2,
@@ -240,6 +456,7 @@ button.h-7.justify-start {
   :scope h4,
   :scope h5,
   :scope h6 {
+    font-family: var(--font-heading, inherit);
     font-weight: 700;
     line-height: 1.25;
     margin: 1.6em 0 0.6em;
@@ -364,6 +581,7 @@ button.h-7.justify-start {
   :scope h4,
   :scope h5,
   :scope h6 {
+    font-family: var(--font-heading, inherit);
     font-weight: 700;
     line-height: 1.25;
     margin: 1.4em 0 0.5em;
@@ -579,24 +797,66 @@ button.h-7.justify-start {
   color: var(--foreground);
   text-decoration: underline;
 }
-/* A live cell: its result, and the button that opens its code in the margin beside it. */
+/* A live cell: its result, and its buttons in the margin beside it. */
 .sw-pt-cell {
   position: relative;
   color: var(--foreground);
 }
-.sw-pt-cell-code {
+.sw-pt-cell-tools {
   position: absolute;
-  inset-inline-end: 100%;
+  inset-inline-start: 100%;
   top: 0;
-  margin-inline-end: 4px;
+  margin-inline-start: 4px;
+  display: flex;
+  flex-direction: column;
   opacity: 0.45;
 }
-.sw-pt-cell:hover .sw-pt-cell-code,
+.sw-pt-cell:hover .sw-pt-cell-tools,
+.sw-pt-cell-tools:focus-within,
+.sw-pt-cell[data-open] .sw-pt-cell-tools {
+  opacity: 1;
+}
+/* The pin waits for the cell to be worked in: a short cell has no room for two buttons. */
+.sw-pt-cell:not(:hover, :focus-within, [data-open]) .sw-pt-cell-tools > :nth-child(2) {
+  visibility: hidden;
+}
+.sw-pt-cell:is(:hover, :focus-within) .sw-pt-cell-tools {
+  z-index: 1;
+}
+/* The button of a shown view (./nodes.tsx). */
+.sw-pt-cell-code {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 0;
+  margin-inline-start: 4px;
+  opacity: 0.45;
+}
+.sw-pt-cell:hover > .sw-pt-cell-code,
 .sw-pt-cell-code:focus-visible {
   opacity: 1;
 }
-.sw-pt-cell .sw-pt-language,
-.sw-pt-cell .sw-pt-pre {
+/* A cell that shows nothing: a line that says what it is, and opens it. */
+.sw-pt-cell-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  text-align: start;
+  opacity: 0.75;
+}
+.sw-pt-cell-line:is(:hover, :focus-visible) {
+  background: var(--muted);
+  opacity: 1;
+}
+.sw-pt-cell > .sw-pt-language,
+.sw-pt-cell > .sw-pt-pre:not(.sw-pt-language + *) {
   margin-top: 6px;
 }
 .sw-pt-source:focus-visible {
@@ -657,11 +917,49 @@ button.h-7.justify-start {
   padding: 6px 12px;
   text-align: start;
 }
-.sw-pt-callout {
-  border-inline-start: 3px solid var(--primary);
-  background: var(--muted);
+/* A special block (`> [!NOTE]`), in the rich text and in a Markdown preview: its kind's colour on its
+   edge, its title and, faintly, its ground. */
+.sw-callout {
+  --tone: light-dark(#0969da, #6cb6ff);
+  border-inline-start: 3px solid var(--tone);
+  background: color-mix(in oklab, var(--tone) 7%, transparent);
   border-radius: 4px;
-  padding: 8px 12px;
+  margin: 0 0 1em;
+  padding: 10px 14px;
+}
+.sw-callout[data-tone="tip"] {
+  --tone: light-dark(#1a7f37, #57c46b);
+}
+.sw-callout[data-tone="important"] {
+  --tone: light-dark(#8250df, #b392f0);
+}
+.sw-callout[data-tone="warning"] {
+  --tone: light-dark(#8f5f00, #dba83a);
+}
+.sw-callout[data-tone="caution"] {
+  --tone: light-dark(#cf222e, #ff8a80);
+}
+.sw-callout-title,
+.sw-callout-title button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.sw-callout-title {
+  margin-bottom: 4px;
+}
+.sw-callout-title button {
+  border-radius: 4px;
+  min-height: 0;
+}
+.sw-callout-title button:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+.sw-callout > :last-child {
+  margin-bottom: 0;
 }
 
 /* The style menu shows each style as it looks. */
@@ -746,12 +1044,18 @@ button.h-7.justify-start {
 header > [data-surface] {
   gap: 0;
 }
-/* An editor's menus (six and more) do not fit beside the brand on a phone: they take the second row
-   whole, and the bell stays on the first, not on a third. */
+/* A phone's header is one row: the menus' button, then the name. */
 @media (width < 48rem) {
-  header > [data-surface]:has([role="menubar"] > :nth-child(6)) {
-    flex-basis: 100%;
-    order: 1;
+  header > [data-surface] {
+    order: -1;
+  }
+  /* the assistant's page starts with its column's button: the menus stand at the end, by the bell */
+  [data-sw-frame="assistant"] header > [data-surface] {
+    order: 0;
+    margin-inline-start: auto;
+  }
+  [data-sw-frame="assistant"] header > [data-surface] ~ * {
+    margin-inline-start: 0;
   }
 }
 

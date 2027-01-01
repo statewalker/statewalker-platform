@@ -63,7 +63,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - TypeScript is loaded on the first request, never when the instance starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
   - The project's code and its `tsconfig.json` are held in memory. The options a project's `tsconfig.json` sets win over the defaults: ES2022 with the DOM, bundler resolution, JSX, strict.
 - **Types of npm packages** (`src/packages.ts`, `src/specifiers.ts`). An import of a package has its completions, types and errors, though nothing is installed.
-  - They come from the project's own `node_modules` when the package is there, as the caller sees it; else from the npm registry, in one archive per package, of which only the declarations and the `package.json` are kept.
+  - They come from the project's own `node_modules` when the package is there, as the caller sees it; else from a fragment that knows them (`ModuleTypes`: the fragment builder has the platform's own packages); else from the npm registry, in one archive per package, of which only the declarations and the `package.json` are kept.
   - An import names a package as Node does (`preact/hooks`), with `npm:` (`npm:preact@10`) or at `https://esm.sh/`. The version is the import's, else the one a `package.json` above the file asks for, else the latest. TypeScript resolves the import by its own rules, `exports` included, and the packages those types import are taken too.
   - A package without types has those of `@types/<name>`, at its major version. An import of a Node module (`node:fs`) brings `@types/node`; a file with JSX, those of its runtime (`react`, or the `jsxImportSource` of `tsconfig.json`); and the `types` of `tsconfig.json` their packages, `@cloudflare/workers-types` for one.
   - Completions, symbols and formatting never wait for them. The other questions wait up to 6 seconds, and are then answered with what there is.
@@ -77,6 +77,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
   - Its code files are re-read only when the change stream says the project changed, and then only the files whose size or time moved.
   - Each caller's service gets only the files the caller may read under their path rules, an agent's included. A hidden file is neither in their program nor named in an answer, and it is refused (404) exactly as a missing file is.
   - One service is kept per caller and project, for the last eight.
+- Help for code inside another file, such as a cell of a note: `lsp` takes a `language` with the `text`, and reads it as a module beside the file. Its client half gives system.files' `./code-help` completions, types and problems from it, asked with the code that runs around the piece (`typeScriptHelp`).
 - An `Editor` for `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`, ranked above the files fragment's text editor. It is the view type `org.statewalker.typescript/editor`, drawn by `TypeScriptEditor`.
   - It works like the text editor: the text is a shared draft, and Save (or a pause in typing) writes it through `FileContent`. Save is refused to a member who may only read.
 - Client half (`client/client.ts`): `TypeScriptEditor` is the files fragment's CodeMirror (`./code-editor`) with this service as its language server (`./language-server` of the files fragment):
@@ -165,5 +166,5 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.build-fragment`](../org.statewalker.build-fragment), [`org.statewalker.scripts`](../org.statewalker.scripts), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

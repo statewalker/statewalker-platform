@@ -10,14 +10,14 @@
 
 import assert from "node:assert/strict";
 import { HOSTS, type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { Build, ListProblems } from "@statewalker/fragment.build/api";
+import { Build, ListProblems, NewProject } from "@statewalker/fragment.build/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
 import {
   ChangeData,
   ID,
   ListRuns,
   ListScripts,
-  NewProject,
+  NOTES_TEMPLATE,
   QueryData,
   ReadRun,
   RunScript,
@@ -163,8 +163,8 @@ await runOnHost(app, host, async (run) => {
   const thrown = await script("fail.ts", 2);
   assert.ok(thrown.error);
   const { stack, ...error } = thrown.error;
-  // CellB on a server's process bundles loaded code anew, and keeps no places of it
-  const place = server ? {} : { path: "lib/throw.ts", line: 2, column: 20 };
+  // Bun's engine tells where the class is named, the others where "new" is
+  const place = { path: "lib/throw.ts", line: 2, column: host === "bun" ? 24 : 20 };
   assert.deepEqual(error, { message: "RangeError: too many", ...place }, JSON.stringify(thrown));
   say(`an error at its place: ${stack?.split("\n").join(" ")}`);
 
@@ -311,7 +311,7 @@ await runOnHost(app, host, async (run) => {
   say("a mistake leaves the last good version in use");
 
   // a project of the template, its folder renamed: it keeps its data, also over a restart
-  await command(NewProject, { uri: "resource://w", name: "mine" });
+  await command(NewProject, { uri: "resource://w", name: "mine", template: NOTES_TEMPLATE });
   const mine = { project: "resource://w/mine" };
   const listed = await command<{ page?: string; schedules: Schedule[] }>(ListScripts, mine);
   assert.equal(listed.page, "main.ts");

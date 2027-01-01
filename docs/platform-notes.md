@@ -537,7 +537,8 @@ and handlers still work on a plain copy, `{ id, type, params, data, fields }`. T
   `data` once, when the surface opens; afterwards only field writes travel. So a type now lists
   its app-owned keys in `data` (the tree, the outline, the status), and each becomes a
   `continuous` field. Subscribers' writes to those keys are refused by the hub's access policy
-  (`not-writable`: `title`). The keys in `fields` stay `draft` fields, the last writer winning.
+  (`not-writable`: `title`). The keys in `fields` stay `draft` fields, the last writer winning, but for those
+  in `texts`: a write over someone else's change is refused, and `draftText` merges the two.
 - **What `load` or an action changed is written back with `hub.write` by `app`**, key by key,
   compared with the copy it started from. A reload therefore never writes back a field it did not
   change, even when an action ran meanwhile. A write caused by a subscriber's action names that
@@ -1521,7 +1522,7 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   (`Menu({ at, items, onClose })`, `Dialog({ title, description, footer, onEscape })`) over the
   package's DropdownMenu and Dialog: a menu opens at a point through a zero-size anchor, not
   modal; a dialog ignores clicks outside (it waits for an answer) and focuses its first input or
-  `data-primary` button, as before. The Dialog now also shows Radix's close button (= Escape).
+  `data-first` button (none when it interrupts). The Dialog now also shows Radix's close button (= Escape).
 - `web/styles.css` imports `@statewalker/ui.view.shadcn/styles`, so Tailwind finds the
   package's classes.
 

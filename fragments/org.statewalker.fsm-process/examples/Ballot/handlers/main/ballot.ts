@@ -1,9 +1,13 @@
-// The Ballot process's handler: asks the voter, naming them and the question.
+// The Ballot process's handler: asks the voter, by name, the question.
 type Context = {
   variables: { voter?: string; question?: string };
-  form(id: string, overrides?: { message?: string }): unknown;
+  form(id: string, overrides?: { message?: string; to?: { kind: "person"; id: string } }): unknown;
 };
 
 export function Cast(ctx: Context) {
-  ctx.form("ballot", { message: `${ctx.variables.voter}: ${ctx.variables.question}` });
+  const { voter, question } = ctx.variables;
+  ctx.form("ballot", {
+    ...(question ? { message: question } : {}),
+    ...(voter ? { to: { kind: "person", id: voter } } : {}),
+  });
 }

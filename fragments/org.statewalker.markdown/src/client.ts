@@ -22,8 +22,8 @@ import {
   type InstanceContext,
   type OutlineEntry,
 } from "@statewalker/core.sdk/client";
-import { headingAt } from "@statewalker/system.files/addresses";
-import { OpenResource } from "@statewalker/system.files/api";
+import { headingAt, placeAt } from "@statewalker/system.files/addresses";
+import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
 import { breakpointGutter, toggleBreakpointAt } from "@statewalker/system.files/breakpoint-gutter";
 import { cellsDrawer } from "@statewalker/system.files/cells";
 import {
@@ -32,6 +32,8 @@ import {
   labelOf,
   languageOf,
 } from "@statewalker/system.files/code-editor";
+import { provideDiagrams } from "@statewalker/system.files/diagrams";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import {
   ID,
   MARKDOWN_EDITOR,
@@ -42,7 +44,9 @@ import {
   OutlineOf,
   PAGE_SLOT,
 } from "./api.js";
+import { drawDiagrams } from "./diagrams.js";
 import { formatting, formattingKeys } from "./formatting.js";
+import { linking } from "./linking.js";
 import { createRenderer, headingSources, placesOf } from "./render.js";
 import { tick, todoLines } from "./tasks.js";
 
@@ -94,7 +98,12 @@ function preview(
   /** Where its cells run: beside it, in the page. */
   const host = el("div", "sw-markdown contents");
   const live = cells && cellsDrawer()?.({ ask: cells === "ask", host });
-  const render = createRenderer(uri, { embeds: !!context.embed, remote, cells: !!live });
+  const render = createRenderer(uri, {
+    embeds: !!context.embed,
+    remote,
+    cells: !!live,
+    diagrams: true,
+  });
   const places = placesOf((at, slot) => context.embed?.(at, slot) ?? (() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether `node` is of this text, and not of a view shown among it. */
@@ -158,6 +167,7 @@ function preview(
     draw(render(text));
     tickable(text);
     places.drawn(element);
+    void drawDiagrams(own("[data-diagram]"));
     live?.show(text, [...element.querySelectorAll<HTMLElement>(":scope > [data-cell]")]);
     if (focused >= 0) boxes()[focused]?.focus();
     for (const h of own(HEADINGS)) h.id = slug(h.textContent ?? "");
@@ -177,9 +187,13 @@ function preview(
     if (!a || !isOwn(a)) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
-      const uri = a.dataset.fileUri;
+      const { fileUri: uri, fileSection: section } = a.dataset;
       // in the preview's own tab, or in a new one, as a browser's links do
-      if (context.open) void context.open(uri, { newTab: e.ctrlKey || e.metaKey });
+      if (context.open)
+        void context.open(uri, {
+          newTab: e.ctrlKey || e.metaKey,
+          ...(section ? { place: placeAt(section) } : {}),
+        });
       else void context.run(OpenResource.id, { uri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();
@@ -268,12 +282,14 @@ function note(props: MarkdownNoteProps, context: InstanceContext): ClientElement
 const NOT_SHOWN = new Set(["empty", "unknown", "refused", "failed"]);
 
 export function activate(renderer: ClientRenderer): void {
+  provideDiagrams(drawDiagrams);
   renderer.define(MARKDOWN_NOTE, note, ["text", "uri", "title"]);
   renderer.define(
     MARKDOWN_EDITOR,
     (props: MarkdownEditorProps, context) => {
       const text = props.text ?? "";
-      let { base } = props;
+      let { base, rich } = props;
+      let first = props.first === "yes";
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
@@ -282,7 +298,8 @@ export function activate(renderer: ClientRenderer): void {
         props.uri,
         context,
         (was, line, done) => {
-          const change = was === draft.text ? tick(was, line, done) : undefined;
+          const change =
+            was.replace(/\r\n?/g, "\n") === draft.text ? tick(was, line, done) : undefined;
           const { doc } = editor.view.state;
           const at = change && change.line < doc.lines ? doc.line(change.line + 1) : undefined;
           // as if typed there: sent, saved after the pause, and undone by Undo; never on a line
@@ -343,7 +360,9 @@ export function activate(renderer: ClientRenderer): void {
       });
       let labels = layoutsOf(props);
       const saved = localStorage.getItem(LAYOUT_KEY) as Layout | null;
-      let layout: Layout = saved && saved in labels ? saved : "split";
+      // a phone has no room for both: the text is read first
+      const narrow = globalThis.matchMedia?.("(max-width: 767px)").matches;
+      let layout: Layout = saved && saved in labels ? saved : narrow ? "preview" : "split";
       /** The editor's own tools, and with them the layouts: which one is on changes with neither. */
       let told: readonly EditorTool[] = [];
       const tell = () =>
@@ -361,6 +380,34 @@ export function activate(renderer: ClientRenderer): void {
               run: () => show(id),
             }),
           ),
+          ...(rich
+            ? [
+                {
+                  id: "rich-text",
+                  label: ["tools.rich-text", "Rich Text"],
+                  icon: "text-cursor-input",
+                  group: "layout",
+                  menu: "view",
+                  run: () => {
+                    draft.flush();
+                    void context.run(OpenResource.id, { uri: props.uri, editor: rich });
+                  },
+                } satisfies EditorTool,
+                {
+                  id: "default-editor",
+                  label: ["tools.default-editor", "Default Markdown Editor"],
+                  group: "layout",
+                  menu: "view",
+                  menuOnly: true,
+                  pressed: first,
+                  run: () =>
+                    void context.run(SetSetting.id, {
+                      key: MARKDOWN_EDITOR_SETTING,
+                      value: `${ID}/editor`,
+                    }),
+                } satisfies EditorTool,
+              ]
+            : []),
         ]);
       const show = (to: Layout) => {
         layout = to;
@@ -383,16 +430,17 @@ export function activate(renderer: ClientRenderer): void {
             shown.later(t);
           },
           onSave: () => {
-            draft.flush();
-            context.action("save");
+            draft.sent(() => context.action("save"));
           },
         },
         {
           label: labelOf(props.uri),
+          readOnly: context.reading,
           baseline: baselineOf(context, props.uri),
           state: context.state,
           extensions: [
             formattingKeys,
+            linking(props.uri, context),
             ...(paged
               ? [
                   breakpointGutter(props.uri),
@@ -442,6 +490,8 @@ export function activate(renderer: ClientRenderer): void {
           draft.remote(next.text ?? "");
           if (next.base !== base) editor.rebase();
           base = next.base;
+          rich = next.rich;
+          first = next.first === "yes";
           labels = layoutsOf(next as unknown as MarkdownEditorProps);
           tell();
         },
@@ -455,6 +505,17 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "editLabel", "splitLabel", "previewLabel", "cells", "base", "page"],
+    [
+      "text",
+      "uri",
+      "editLabel",
+      "splitLabel",
+      "previewLabel",
+      "cells",
+      "base",
+      "page",
+      "rich",
+      "first",
+    ],
   );
 }

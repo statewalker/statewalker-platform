@@ -3,8 +3,18 @@
 // page's member: a document they may not read is not named to them.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, useModel, useViewState } from "@statewalker/core.shell.browser";
-import { Button, Icon, Input, ScrollArea, Textarea } from "@statewalker/core.ui.view-shadcn";
+import {
+  type Dropped,
+  droppedFiles,
+  openFile,
+  useDrop,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
+import { Button, cn, Icon, Input, ScrollArea, Textarea } from "@statewalker/core.ui.view-shadcn";
+import { AddPage, AddText } from "@statewalker/fragment.web-pages/api";
+import { sendFiles } from "@statewalker/system.explorer/drop-files";
+import { type FileAction, FileActionsFor } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -13,15 +23,32 @@ import {
   COLLECTIONS_PANEL,
   type Collection,
   type CollectionDocument,
+  type FindsNothing,
   ListCollections,
   ListDocuments,
   MakeCollection,
+  OwnFolder,
+  RemoveCollection,
 } from "../src/api.js";
 
 type Labels = Record<string, string>;
 
 /** Runs a command as the page's member; held from the page's start. */
 let run: ClientContext["run"] | undefined;
+
+/** The summaries' command, by its id: they are another fragment's, which builds on this one, and an
+ * application may have none. */
+const OVERVIEW = "org.statewalker.summaries/overview";
+interface Overview {
+  state: string;
+  summary?: string;
+  questions?: string[];
+  entries: { uri: string; summary?: string }[];
+}
+/** Opens a chat that rests on a collection: the chat's command, by its id, for the same reason. */
+const NEW_CHAT = "org.statewalker.chat/new";
+/** As many as an overview tells at most. */
+const ALL = { limit: 200, size: 50_000 };
 
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -73,8 +100,11 @@ function Form({
   change,
   save,
   cancel,
+  empty,
 }: {
   draft: Draft;
+  /** Whether it may be saved with no paths. */
+  empty?: boolean;
   labels: Labels;
   change: (draft: Draft) => void;
   save: (draft: Draft) => Promise<void>;
@@ -120,7 +150,7 @@ function Form({
         <Button
           type="submit"
           size="sm"
-          disabled={busy || !draft.title.trim() || !linesOf(draft.files).length}
+          disabled={busy || !draft.title.trim() || !(empty || linesOf(draft.files).length)}
         >
           {labels.save}
         </Button>
@@ -154,6 +184,16 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
     reload();
     await openFile(made.uri);
   };
+  const [refused, setRefused] = useState("");
+  const remove = async (collection: string) => {
+    try {
+      await run?.(RemoveCollection.id, { collection });
+      setRefused("");
+      reload();
+    } catch (e) {
+      setRefused(messageOf(e));
+    }
+  };
   return (
     <ScrollArea className="h-full [&>div>div]:!block">
       <div className="flex flex-col gap-3 p-1">
@@ -164,6 +204,7 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
               labels={labels}
               change={setDraft}
               save={make}
+              empty
               cancel={() => setDraft(null)}
             />
           ) : (
@@ -178,23 +219,35 @@ export function CollectionsPanel({ client, surfaceId }: ComponentProps) {
               {labels.new}
             </Button>
           ))}
-        <Alert>{failed}</Alert>
+        <Alert>{failed || refused}</Alert>
         {!answer && !failed && <p className="text-sm text-muted-foreground">{labels.loading}</p>}
         {answer && !answer.collections.length && !draft && (
           <p className="text-sm text-muted-foreground">{labels.none}</p>
         )}
         <ul className="flex flex-col">
           {answer?.collections.map(({ uri, title, files }) => (
-            <li key={uri}>
+            <li key={uri} className="flex items-center gap-1">
               <button
                 type="button"
                 title={uri}
-                className="flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                className="flex min-w-0 flex-1 flex-col rounded-md px-2 py-1.5 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 onClick={(e) => void openFile(uri, { newTab: e.ctrlKey || e.metaKey })}
               >
                 <span className="truncate font-medium">{title}</span>
                 <span className="truncate text-muted-foreground text-xs">{files.join(", ")}</span>
               </button>
+              {model.reader !== true && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  title={labels.delete}
+                  aria-label={`${labels.delete}: ${title}`}
+                  onClick={() => void remove(uri)}
+                >
+                  <Icon name="trash-2" plain />
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -215,6 +268,7 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     collection: Collection;
     documents: CollectionDocument[];
     partial: boolean;
+    nothing?: FindsNothing[];
   }>(ListDocuments.id, { collection }, model.rev);
   const [draft, setDraft] = useViewState<Draft | null>(surfaceId, "change", null, isDraft);
   const states = new Set(answer?.documents.map((d) => d.state));
@@ -224,6 +278,19 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     const timer = setInterval(reload, soon);
     return () => clearInterval(timer);
   }, [soon, reload]);
+  // what the documents are about, where an owner has them summed up
+  const { answer: about, reload: tell } = useAnswer<Overview>(
+    OVERVIEW,
+    { uri: collection, ...ALL },
+    `${model.rev} ${answer?.documents.length}`,
+  );
+  const making = about?.state === "making";
+  useEffect(() => {
+    if (!making) return;
+    const timer = setInterval(tell, WAITING_MS);
+    return () => clearInterval(timer);
+  }, [making, tell]);
+  const summaries = new Map(about?.entries.map((e) => [e.uri, e.summary]));
   const save = async ({ title, files }: Draft) => {
     const before = answer?.collection.files ?? [];
     const after = linesOf(files);
@@ -236,6 +303,61 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     setDraft(null);
     reload();
   };
+  /** Takes `instead` where the collection says `file`, which finds nothing. */
+  const mend = async (file: string, instead: string) => {
+    setRefused("");
+    try {
+      await run?.(ChangeCollection.id, { collection, add: [instead], remove: [file] });
+      reload();
+    } catch (e) {
+      setRefused(messageOf(e));
+    }
+  };
+  const [adding, setAdding] = useState(false);
+  const [refused, setRefused] = useState("");
+  /** Runs `add` with the collection's own folder, and shows what it takes then. */
+  const add = async (into: (folder: string) => Promise<unknown>) => {
+    setAdding(true);
+    setRefused("");
+    try {
+      const own = (await run?.(OwnFolder.id, { collection })) as { folder: string } | undefined;
+      if (own) await into(own.folder);
+    } catch (e) {
+      setRefused(messageOf(e));
+    } finally {
+      setAdding(false);
+      reload();
+    }
+  };
+  const send = (files: Dropped) =>
+    add((folder) =>
+      sendFiles(files, folder, (count) =>
+        String(labels.sending ?? "").replace("{count}", String(count)),
+      ),
+    );
+  const { over, props: dropped } = useDrop(
+    { client, surfaceId },
+    collection || undefined,
+    (files) => {
+      const read = droppedFiles(files); // now, in the drop
+      void read.then(send, (e) => setRefused(messageOf(e)));
+    },
+    true,
+  );
+  const asks = model.asks === true;
+  const ask = (draft?: string) => {
+    setRefused("");
+    void Promise.resolve(run?.(NEW_CHAT, { collection, ...(draft ? { draft } : {}) })).catch((e) =>
+      setRefused(messageOf(e)),
+    );
+  };
+  const chooser = useRef<HTMLInputElement>(null);
+  // what other fragments add to a folder: a web page, a pasted text
+  const offered = useAnswer<{ actions: FileAction[] }>(
+    FileActionsFor.id,
+    { uris: [collection.replace(/\/[^/]*$/, "")] },
+    0,
+  ).answer?.actions.filter(({ command }) => command === AddPage.id || command === AddText.id);
   if (!answer)
     return failed ? (
       <Alert>{failed}</Alert>
@@ -244,7 +366,10 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
     );
   const { title, files } = answer.collection;
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className={cn("flex min-h-full flex-col gap-3 rounded-md", over && "bg-accent")}
+      {...dropped}
+    >
       {draft ? (
         <Form
           draft={draft}
@@ -277,7 +402,93 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
           </div>
         </div>
       )}
-      <Alert>{failed}</Alert>
+      {!!answer.nothing?.length && !draft && (
+        <ul aria-label={title} className="flex flex-col gap-1 text-sm">
+          {answer.nothing.map(({ file, instead }) => (
+            <li key={file} className="flex flex-wrap items-center gap-2">
+              <Icon name="alert" plain className="size-4 shrink-0 text-destructive" />
+              <span className="min-w-0 break-words">{labels.nothing?.replace("{file}", file)}</span>
+              {instead && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal text-start"
+                  onClick={() => void mend(file, instead)}
+                >
+                  {labels.instead?.replace("{file}", instead)}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        <input
+          ref={chooser}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])].map((file) => ({ path: file.name, file }));
+            e.target.value = "";
+            if (files.length) void send({ files, folders: [] });
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={adding}
+          onClick={() => chooser.current?.click()}
+        >
+          <Icon name="upload" plain />
+          {labels.addFiles}
+        </Button>
+        {offered?.map(({ command, title, icon }) => (
+          <Button
+            key={command}
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={adding}
+            onClick={() => void add((folder) => Promise.resolve(run?.(command, { folder })))}
+          >
+            {icon && <Icon name={icon} plain />}
+            {title}
+          </Button>
+        ))}
+      </div>
+      {answer.documents.length > 0 && (
+        <p className="text-sm text-muted-foreground">{labels.drop}</p>
+      )}
+      <Alert>{refused || failed}</Alert>
+      {about?.summary && (
+        <section aria-label={labels.summary} className="flex flex-col gap-1">
+          <h3 className="text-muted-foreground text-xs">{labels.summary}</h3>
+          <p className="text-sm">{about.summary}</p>
+        </section>
+      )}
+      {asks && answer.documents.length > 0 && (
+        <div className="flex flex-col items-start gap-1">
+          <Button type="button" size="sm" variant="outline" onClick={() => ask()}>
+            <Icon name="messages-square" plain />
+            {labels.ask}
+          </Button>
+          {about?.questions?.map((question) => (
+            <Button
+              key={question}
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-auto max-w-full whitespace-normal py-1.5 text-start"
+              onClick={() => ask(question)}
+            >
+              {question}
+            </Button>
+          ))}
+        </div>
+      )}
       <p className="text-sm text-muted-foreground">
         {answer.documents.length
           ? labels.documents?.replace("{count}", String(answer.documents.length))
@@ -294,6 +505,11 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
             >
               <span className="min-w-0 break-all">{document.path}</span>
               <span className="text-muted-foreground text-xs">{saidOf(document, labels)}</span>
+              {summaries.get(document.uri) && (
+                <span className="line-clamp-2 w-full text-muted-foreground text-xs">
+                  {summaries.get(document.uri)}
+                </span>
+              )}
             </button>
           </li>
         ))}

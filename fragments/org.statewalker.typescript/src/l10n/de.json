@@ -1,5 +1,5 @@
 {
-  "editor.saved": "{uri} gespeichert",
+  "editor.saved": "{name} gespeichert",
   "error.no-libs": "Die Bibliotheken von TypeScript sind auf diesem Host nicht eingerichtet: Es gibt keinen Sprachdienst",
   "error.no-method": "„{method}“ wird hier nicht beantwortet",
   "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
@@ -10,5 +10,7 @@
   "error.changed": "{file} hat sich inzwischen geändert, und nichts wurde umbenannt: Versuchen Sie es noch einmal",
   "editor.newName": "Neuer Name",
   "settings.package-types.title": "Typen von npm-Paketen holen",
-  "settings.package-types.description": "Holt die Typen der Pakete, die ein Projekt importiert und nicht selbst enthält, von der npm-Registry, die so deren Namen erfährt"
+  "settings.package-types.description": "Holt die Typen der Pakete, die ein Projekt importiert und nicht selbst enthält, von der npm-Registry, die so deren Namen erfährt",
+  "settingsGroups.org.statewalker.typescript.title": "TypeScript",
+  "editor.rename": "Umbenennen"
 }

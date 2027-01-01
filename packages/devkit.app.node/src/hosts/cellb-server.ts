@@ -11,11 +11,14 @@
 
 import { createServer } from "node:http";
 import { loadProject, PRIVATE_NETWORK } from "@statewalker/cellb/node";
-import { socketPort } from "@statewalker/core.host";
+import { socketPort, tellVisitor } from "@statewalker/core.host";
 import { acceptWebSocket, bridge } from "../ws-server.js";
 
 const [folder, data, port = "8797"] = process.argv.slice(2);
 if (!folder || !data) throw new Error("usage: cellb-server.ts <project folder> <data dir> [port]");
+
+// what `canTake` answers with: the free space of the disk that holds the objects
+process.env.STATEWALKER_DATA ??= data;
 
 // a model or a service on this machine is reached too: the default allows public addresses only
 const project = await loadProject(folder, { data, network: PRIVATE_NETWORK });
@@ -29,6 +32,7 @@ const server = createServer(async (req, res) => {
     for await (const c of req) chunks.push(c as Buffer);
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    tellVisitor(headers, req.socket.remoteAddress, process.env.TRUSTED_PROXIES);
     const response = await project.fetch(
       new Request(`http://${req.headers.host ?? "local"}${req.url ?? "/"}`, {
         method: req.method,

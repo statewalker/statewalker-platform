@@ -33,6 +33,10 @@ export interface MountDeclaration {
   /** It shows other folders' files, and keeps none of its own (a git version of a folder, a
    * comparison of folders): see `ShownFolders`. */
   shows?: ShownFolders;
+  /** A fragment of this runtime keeps its files (a deployment), so it is the runtime's own, in its
+   * export and not in the owner's profile, whatever its backend. Only a runtime's own work mounts
+   * one, never a caller. */
+  ofRuntime?: true;
   [option: string]: unknown;
 }
 
@@ -84,6 +88,8 @@ const MIME: Record<string, string> = {
   txt: "text/plain",
   text: "text/plain",
   log: "text/plain",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
   ts: "text/typescript",
   tsx: "text/typescript",
   mts: "text/typescript",

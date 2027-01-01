@@ -9,15 +9,25 @@ import {
 } from "@extend-ai/react-xlsx";
 import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
-import { Tabs, TabsList, TabsTrigger } from "@statewalker/core.ui.view-shadcn";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@statewalker/core.ui.view-shadcn";
+import { OpenWith } from "@statewalker/system.files/api";
 import { decodeText, parseCsv } from "@statewalker/system.files/csv";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rowOfLine, workbookOf } from "./csv.js";
 import {
+  currentPage,
   Failed,
   Frame,
   Loading,
+  notify,
   type OfficeFile,
   type Translate,
   useDark,
@@ -42,6 +52,15 @@ interface Book {
   rows?: string[][];
 }
 
+/** The Text Editor of system.files, which writes what this view only shows. */
+const TEXT_EDITOR = "system.files/text-editor";
+/** Whether a key would write in a cell, in a program that changes the table. */
+const writes = (e: KeyboardEvent) =>
+  !e.ctrlKey &&
+  !e.metaKey &&
+  !e.altKey &&
+  (e.key.length === 1 ? e.key !== " " : ["F2", "Backspace", "Delete"].includes(e.key));
+
 /** The workbook to show: the file itself, or the one made of a CSV's rows. */
 function workbook({ name, bytes }: OfficeFile): Book | undefined {
   if (!/\.(csv|tsv)$/i.test(name)) return { bytes };
@@ -54,6 +73,12 @@ function workbook({ name, bytes }: OfficeFile): Book | undefined {
 function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const book = useMemo(() => workbook(file), [file]);
+  /** What comes after the cells: Tab goes on from there. */
+  const after = useRef<HTMLDivElement>(null);
+  /** The cells have the keys, which came by the keyboard: they say how to leave them. */
+  const [keyed, setKeyed] = useState(false);
+  /** Someone tried to write in it. */
+  const [tried, setTried] = useState(false);
   if (!book) return <Failed>{t("viewer.tooLarge")}</Failed>;
   return (
     <XlsxViewerProvider
@@ -69,24 +94,96 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
         t={t}
         uri={file.uri}
         bar={<SheetZoom surfaceId={surfaceId} t={t} />}
-        foot={<SheetTabs />}
+        foot={
+          <div ref={after} tabIndex={-1} className="-outline-offset-2">
+            {tried ? (
+              <ReadOnlyNote
+                t={t}
+                uri={book.rows && file.uri}
+                close={() => {
+                  setTried(false);
+                  after.current?.focus();
+                }}
+              />
+            ) : null}
+            {keyed ? (
+              <p role="status" className="border-t px-3 py-1 text-xs text-muted-foreground">
+                {t("sheet.leave")}
+              </p>
+            ) : null}
+            <SheetTabs />
+          </div>
+        }
       >
         <SheetDocument surfaceId={surfaceId} t={t} rows={book.rows} />
-        <XlsxViewer
-          className="min-h-0 min-w-0 flex-1"
-          height="100%"
-          experimentalCanvas
-          isDark={dark}
-          readOnly
-          allowResizeInReadOnly
-          rounded={false}
-          showDefaultToolbar={false}
-          loadingState={<Loading t={t} />}
-          errorState={<Failed>{t("viewer.unreadable")}</Failed>}
-          fileTooLargeState={<Failed>{t("viewer.tooLarge")}</Failed>}
-        />
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears what the grid in it lets by */}
+        <div
+          className="flex min-h-0 min-w-0 flex-1"
+          onDoubleClick={() => setTried(true)}
+          onFocus={(e) => setKeyed(e.target.matches(":focus-visible"))}
+          onBlur={() => setKeyed(false)}
+          onKeyDownCapture={(e) => {
+            // the engine keeps Tab for its cells: Escape is the way out of them
+            // (a menu of its own has its own Escape)
+            const menu = e.currentTarget.querySelector(
+              "[role=menu], [role=dialog], [role=listbox]",
+            );
+            if (e.key !== "Escape" || menu || !after.current) return;
+            // one that is drawn elsewhere on the page tells its keys here too
+            if (!e.currentTarget.contains(e.target as Node)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            // a press outside the cells is what tells the engine that the keys are no longer its
+            // own: until then it takes them from the whole page
+            document.body.dispatchEvent(new Event("pointerdown"));
+            (
+              after.current.querySelector<HTMLElement>("[role=tab][aria-selected=true]") ??
+              after.current
+            ).focus();
+          }}
+          onKeyDown={(e) => writes(e) && setTried(true)}
+        >
+          <XlsxViewer
+            className="min-h-0 min-w-0 flex-1"
+            height="100%"
+            experimentalCanvas
+            isDark={dark}
+            readOnly
+            allowResizeInReadOnly
+            rounded={false}
+            showDefaultToolbar={false}
+            loadingState={<Loading t={t} />}
+            errorState={<Failed>{t("viewer.unreadable")}</Failed>}
+            fileTooLargeState={<Failed>{t("viewer.tooLarge")}</Failed>}
+          />
+        </div>
       </Frame>
     </XlsxViewerProvider>
+  );
+}
+
+/** Said to whoever tries to write in the table; `uri`: the file that can be written as a text. */
+function ReadOnlyNote({ t, uri, close }: { t: Translate; uri?: string; close(): void }) {
+  return (
+    <Alert role="status" className="rounded-none border-x-0 border-b-0">
+      <AlertDescription className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1">{t("sheet.readOnly")}</span>
+        {uri ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void currentPage()?.run(OpenWith.id, { uri, editor: TEXT_EDITOR }).catch(notify)
+            }
+          >
+            {t("sheet.asText")}
+          </Button>
+        ) : null}
+        <Button variant="ghost" size="sm" onClick={close}>
+          {t("sheet.close")}
+        </Button>
+      </AlertDescription>
+    </Alert>
   );
 }
 

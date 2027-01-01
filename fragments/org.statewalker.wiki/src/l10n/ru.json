@@ -1,5 +1,7 @@
 {
   "ask.nothing": "В вики нет ничего по этому вопросу.",
+  "ask.nothingHere": "В подборке ничего не нашлось по этому вопросу.",
+  "error.no-collection": "Нет подборки {collection}",
   "error.no-query": "Нечего искать",
   "error.no-question": "Нечего спросить",
   "error.no-questions": "Отчёту нужен вопрос",
@@ -12,6 +14,8 @@
   "viewer.answerKind": "Ответ",
   "viewer.ask": "Спросить",
   "viewer.asking": "Поиск по вики…",
+  "viewer.reading": "Читаю найденные разделы: {count}",
+  "viewer.again": "Ищу ещё раз: {words}",
   "viewer.delete": "Удалить",
   "viewer.documents": "документов: {count}",
   "viewer.empty": "Задайте вопрос, чтобы увидеть ответ и его источники.",
@@ -23,10 +27,12 @@
   "viewer.none": "Вики пока нет: каждая папка верхнего уровня проекта — это вики.",
   "viewer.open": "Открыть",
   "viewer.question": "Спросить вики",
-  "viewer.quoted": "Цитаты из вики: поставщик модели не настроен.",
+  "viewer.quoted": "Цитаты из вики, не ответ.",
+  "viewer.noSource": "Нет источника: этот ответ не ссылается ни на один ваш документ, проверьте его, прежде чем использовать. Сохранить его нельзя.",
   "viewer.reindex": "Переиндексировать",
   "viewer.report": "Отчёт",
   "viewer.save": "Сохранить",
+  "viewer.kept": "Сохранено: в разделе «Сохранённые»",
   "viewer.saved": "Сохранённые",
   "viewer.show": "Показать",
   "viewer.sources": "Источники",
@@ -37,6 +43,7 @@
   "question.about": "Что у нас есть по теме {topic}?",
   "question.todo": "Что ещё не сделано в моём списке задач?",
   "question.folder": "О чём папка {title}?",
+  "viewer.keep": "Добавить в сайт…",
   "viewer.kind": "не содержит текста",
   "viewer.more": "и ещё {count}",
   "viewer.protected": "защищён паролем",
@@ -49,5 +56,7 @@
   "viewer.notCovered": "Не прочитано документов: {count}. Ответ их не учитывает.",
   "viewer.nothing": "Ничего не найдено.",
   "views.ask-result": "Ответ вики",
-  "views.search-result": "Поиск по вики"
+  "views.search-result": "Поиск по вики",
+  "viewer.deleted": "Сохранённый ответ удалён: {title}",
+  "found.kind": "Сохранённый ответ"
 }

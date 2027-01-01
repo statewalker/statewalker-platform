@@ -5,12 +5,18 @@
 // not here: a fragment adds its items with its commands (`command(Token, run, { menu })`,
 // `@statewalker/core.sdk`), the workbench shows them.
 
+import type { CommandToken } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
 const { adapter, change, command, key } = declare(ID);
-/** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
+/** The page's theme, "light", "dark" or "system" (as the device's): a setting, set in the User scope.
+ * There it is the caller's own: in the owner's profile, and for any other member in this workspace. */
 export const THEME_SETTING = key("theme");
+/** A named style and an accent colour (`#rrggbb`) of the person's own, where the application lets them
+ * choose (`branding.personal`); "" is the application's. Set in the User scope, as the theme is. */
+export const STYLE_SETTING = key("style");
+export const ACCENT_SETTING = key("accent");
 /** Whether the menu bar shows; hidden, one button opens its menus. */
 export const MENU_BAR_SETTING = key("menu-bar");
 
@@ -20,6 +26,9 @@ export const STATUSBAR = key("statusbar");
 /** The activity bar at the page's side: a fragment's `menu()` items there are icon buttons (a view
  * to show, say), named by their titles. */
 export const ACTIVITYBAR = key("activitybar");
+/** What one starts with, at the top of the column of an assistant's page (`Application.frame`): a
+ * fragment's `menu()` items there are rows with their names (New Chat). */
+export const STARTBAR = key("start");
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
@@ -34,6 +43,11 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** Where the page's application runs, and the way elsewhere: a group of the settings dialog, filled
+ * by the page. */
+export const PLACE_VIEW = "place";
+/** The person's own style and accent, which the page draws in the settings' Appearance. */
+export const APPEARANCE_VIEW = "appearance";
 /** The type of the Outline panel, for a view that opens as a tab beside it (`place: { beside }`). */
 export const OUTLINE_TYPE = key("outline");
 /** A member's Outline panel (`params.user`: served to that member alone), filled by the page: the
@@ -47,9 +61,13 @@ export interface DialogInput {
   value?: string | boolean;
   /** text by default; password is never shown back; checkbox gives a boolean; select one of
    * `options`; folder is a folder of the person's computer, picked in the page that answers, its
-   * value the key that page keeps its handle under (a `page-local` storage's `handle`). */
-  type?: "text" | "password" | "checkbox" | "select" | "folder";
+   * value the key that page keeps its handle under (a `page-local` storage's `handle`); multiline
+   * is a text of several lines. */
+  type?: "text" | "multiline" | "password" | "checkbox" | "select" | "folder";
   placeholder?: string;
+  /** What of a text's `value` is selected as the dialog opens: "stem", a file's name without its
+   * extension. */
+  select?: "stem";
   /** A line under the field. */
   help?: string;
   /** The page asks for it before it takes the primary choice. */
@@ -73,6 +91,9 @@ export interface DialogSpec {
    * member's page. When absent, the member whose page the asking call came from, else anyone
    * connected (the workbench view). */
   answeredBy?: string;
+  /** It comes by itself, while the person may be typing something else (an agent asks): nothing in it
+   * takes the keys, so that none answers it before it is read. */
+  interrupts?: boolean;
   title: string;
   message?: string;
   /** What saying yes would change, line by line: a line that begins with "- " goes, one with "+ "
@@ -101,6 +122,19 @@ export interface NotificationAction {
   label: string;
   command: string;
   args?: Record<string, unknown>;
+}
+
+/** What a notification tells of a command that failed: its message, and the buttons its declared
+ * error gives (`actions` in the error's data, such as the one that opens the settings that are
+ * missing). */
+export function noticeOf(e: unknown): { message: string; actions?: NotificationAction[] } {
+  const message = String((e as Error)?.message ?? e);
+  const given = (e as { data?: { actions?: unknown } } | null)?.data?.actions;
+  const actions = (Array.isArray(given) ? given : []).filter(
+    (a): a is NotificationAction =>
+      typeof a?.label === "string" && typeof a.command === "string" && a.command !== "",
+  );
+  return actions.length ? { message, actions } : { message };
 }
 
 /** The settings group where a fragment declares how each kind of its notifications shows. */
@@ -177,8 +211,9 @@ export interface WorkbenchApi {
   focusOutput(output: unknown, on: { user: string | undefined; page: unknown }): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
   readonly active: string | null;
-  /** Called with each view a page brings to the front; returns what stops it. */
-  onActive(listener: (surfaceId: string) => void): () => void;
+  /** Called with each view a page brings to the front, and whose page it is (none: of no one);
+   * returns what stops it. */
+  onActive(listener: (surfaceId: string, user?: string) => void): () => void;
   /** The project `user` works in, by its folder's URI: that of the file they last brought to the
    * front, or the one they chose since (`workOn`). Undefined until then, and after a restart. The
    * views of a member that show one project follow it (`ProjectChosen`). */
@@ -188,6 +223,39 @@ export interface WorkbenchApi {
 }
 
 export const Workbench = adapter<WorkbenchApi>("api");
+
+/** Something a person made that is no file, or a file by its name: found by what it is called or
+ * says, and opened by a command. */
+export interface FoundThing {
+  title: string;
+  /** What it is, in the reader's language ("Chat", "Todo"). */
+  kind: string;
+  icon?: string;
+  /** What tells it from another of the same title: the passage that holds the words, a folder. */
+  detail?: string;
+  /** What opens it. */
+  command: string;
+  args?: Record<string, unknown>;
+}
+
+/** What a `Findable` looks with: it acts as who asks. */
+export interface FindScope {
+  run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
+  /** The texts of a fragment, by its id, in the reader's language. */
+  texts(fragment: string): Promise<(key: string, english: string) => string>;
+}
+
+/** Tells the search and the list of Ctrl+P about what a fragment keeps that is no file. */
+export interface FindableApi {
+  /** What tells it from the others: "<fragment id>/<name>". */
+  id: string;
+  /** The things whose title or text holds `query`, the best first, at most `limit`. Answer only
+   * what who asks may read: what a command of yours tells them (`scope.run`). */
+  find(scope: FindScope, query: string, limit: number): Promise<readonly FoundThing[]>;
+}
+
+/** Provided by any number of fragments (`provide(Findable, …)`), on the workspace. */
+export const Findable = adapter<FindableApi>("findable");
 
 /** Tells what a call of one command would change, for the person who is asked to allow it: an
  * approval shows it instead of the call's arguments. A fragment provides one at the workspace level
@@ -200,6 +268,17 @@ export interface CallPreviewApi {
   changes(args: Record<string, unknown>, by: { caller?: string }): Promise<string | undefined>;
 }
 export const CallPreview = adapter<CallPreviewApi>("call-preview");
+
+/** Ends a call of one command that an agent made, when its person stops the agent's turn. A fragment
+ * provides one at the workspace level for a command that goes on for a while and does something the
+ * person sees; without one, the call goes on to its end. */
+export interface CallStopApi {
+  /** The command's id. */
+  command: string;
+  /** Ends the calls of `user`'s agent with these arguments; none may run any more. */
+  stop(args: Record<string, unknown>, by: { user: string }): void;
+}
+export const CallStop = adapter<CallStopApi>("call-stop");
 
 /** A setting known only once the runtime runs, declared as `setting()` declares one. */
 export interface ComputedSetting {
@@ -311,6 +390,12 @@ export const ShowSettings = command("settings", {
   input: { group: s.optional(s.string({ description: "The settings group to open at (its id)" })) },
   output: Shown,
 });
+/** Opens the settings at where the application runs, from which it moves to a server. */
+export const MoveApplication = command("move-application", {
+  title: "Move This Application…",
+  input: {},
+  output: Shown,
+});
 /** Opens the Outline panel: the headings, declarations or other parts of the document worked in,
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {
@@ -383,7 +468,7 @@ export const SetSetting = command("set-setting", {
 });
 /** Sets the interface language (the User scope unless told), or asks it in a dialog. */
 export const SetLanguage = command("set-language", {
-  title: "Set the display language",
+  title: "Display Language…",
   input: {
     locale: s.optional(
       s.string({
@@ -407,13 +492,21 @@ export const SetLanguage = command("set-language", {
     ),
   },
 });
-/** Switches the theme between light and dark, for the user (the User scope). */
+/** Switches the theme between light and dark, for whoever runs it (the User scope). */
 export const ToggleTheme = command("toggle-theme", {
-  title: "Toggle dark mode",
-  input: {},
+  title: "Toggle Dark Mode",
+  access: "read", // it changes how the page looks to whoever runs it, nothing else
+  input: {
+    shown: s.optional(
+      s.enum(["light", "dark"], {
+        description: "The theme on show, which only a page knows when it is the system's",
+      }),
+    ),
+  },
   output: s.object({ theme: s.enum(["light", "dark"]) }),
 });
-/** A notification, from anyone (an agent, say). No actions here: a button runs a command as
+/** A notification for whoever runs it (their page, their agent), and for everyone when the
+ * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as
  * whoever clicks it, so only a fragment's own code (the `Workbench` adapter) adds them, never a
  * caller of this command (an agent). */
 export const Notify = command("notify", {
@@ -427,6 +520,30 @@ export const Notify = command("notify", {
     }),
   },
   output: s.object({ ok: s.literal(true) }),
+});
+
+/** What the fragments found by a text, each thing with the command that opens it (`Findable`). */
+export const FindThings = command("find-things", {
+  title: "Find Files, Chats and More",
+  access: "read",
+  input: {
+    query: s.string({ pattern: /\S/, description: "A part of a title or of what was said" }),
+    without: s.optional(
+      s.array(s.string(), { description: "What is not asked: the ids of their providers" }),
+    ),
+  },
+  output: s.object({
+    found: s.array(
+      s.object({
+        title: s.string({ description: "Its name" }),
+        kind: s.string({ description: "What it is" }),
+        icon: s.optional(s.string({ description: "Its icon" })),
+        detail: s.optional(s.string({ description: "The passage found, or its folder" })),
+        command: s.string({ description: "The command that opens it" }),
+        args: s.optional(s.record(s.unknown(), { description: "Its arguments" })),
+      }),
+    ),
+  }),
 });
 
 /** The workbench view object changed (a notification, a dialog, a focus): it reloads. */

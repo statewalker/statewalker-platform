@@ -15,7 +15,20 @@
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.typescript";
-const { command } = declare(ID);
+const { adapter, command } = declare(ID);
+
+/** Declares the types of a module that the platform gives to code which runs on it, for no project
+ * holds that module and no registry has it:
+ *
+ *   provide(ModuleTypes, { level: "workspace", create: () => ({ package: "@acme/lib", files: () => ({ … }) }) })
+ */
+export interface ModuleTypesApi {
+  /** The package's name, or several. */
+  package: string | readonly string[];
+  /** The declarations (`.d.ts`) and the package.json of the package `name`, by path. */
+  files(name: string): Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+}
+export const ModuleTypes = adapter<ModuleTypesApi>("module-types");
 
 /** The page component of the TypeScript editor (client/client.ts, on CodeMirror): `text` is bound
  * to the view object's draft field, `uri` names the file. */
@@ -28,6 +41,8 @@ export interface TypeScriptEditorProps {
   base?: string;
   /** What Rename Symbol asks for, in the interface language. */
   newName?: string;
+  /** What its button says. */
+  rename?: string;
 }
 
 /** Where something is in a file: an offset, and its 1-based line and column. */
@@ -331,13 +346,19 @@ export const FormatText = command("format", {
 
 /** A request of the Language Server Protocol about one file: how an editor that speaks it (the
  * page's, by `commandTransport` of system.files/language-server) works with this service. It keeps
- * nothing between two requests: each brings the text it is about. ./lsp.ts says which it answers. */
+ * nothing between two requests: each brings the text it is about. With `language`, the text is code
+ * that stands inside a file of another kind (a block of a note): it is read as a module beside it. ./lsp.ts says which it answers. */
 export const LanguageServerRequest = command("lsp", {
   title: "Language Server Request",
   access: "read",
   input: {
     ...FileInput,
     method: s.string({ description: "The protocol's method: textDocument/hover" }),
+    language: s.optional(
+      s.enum(["javascript", "typescript"], {
+        description: "What `text` is written in, when it is code inside a file of another kind",
+      }),
+    ),
     params: s.optional(s.unknown({ description: "The method's parameters" })),
   },
   output: s.object({

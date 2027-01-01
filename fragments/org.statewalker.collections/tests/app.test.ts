@@ -8,7 +8,14 @@ import { fragmentPackage, testApplication } from "@statewalker/core.host.node/te
 import { commandsOf } from "@statewalker/core.sdk";
 import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { Reindex, Search } from "@statewalker/fragment.search/api";
-import { Delete, OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  Delete,
+  FileActionsFor,
+  OpenResource,
+  ReadFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 
@@ -73,6 +80,131 @@ test("a collection is made as a file, listed, changed, and gone with its file", 
   await app.run(Delete, { uri: PAPERS, confirm: false } as never);
   expect(await c.listCollections({})).toEqual({ collections: [] });
 }, 60_000);
+
+test("a collection is deleted without a question; its notice's Undo brings it back as it was", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const made = await c.makeCollection({ title: "My Papers", files: ["notes/papers"] });
+  await c.removeCollection({ collection: PAPERS });
+  expect(await c.listCollections({})).toEqual({ collections: [] });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  expect(notice().message).toBe("Collection deleted: My Papers");
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect.poll(() => c.listCollections({})).toEqual({ collections: [made] });
+  // one there already is not written over
+  await expect(c.restoreCollection(args)).rejects.toMatchObject({ code: "exists" });
+  await expect(c.removeCollection({ collection: `${N}/plan.md` })).rejects.toMatchObject({
+    code: "not-a-collection",
+  });
+}, 60_000);
+
+test("one written by hand comes back as it was, whatever its title and what else it holds", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const text = JSON.stringify({ title: "", files: ["notes/papers"], color: "green" });
+  await app.run(WriteFile, { uri: PAPERS, text } as never);
+  await c.removeCollection({ collection: PAPERS });
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const notice = () => (tab.model(dialogsView("alice")) as any)?.notifications?.[0];
+  await tab.until(() => notice());
+  const [{ command, args }] = notice().actions;
+  await tab.act(dialogsView("alice"), "run", { command, args });
+  await expect
+    // biome-ignore lint/suspicious/noExplicitAny: what a command answers is any JSON here
+    .poll(async () => ((await app.run(ReadFile, { uri: PAPERS } as never)) as any)?.text)
+    .toBe(text);
+  await expect(c.restoreCollection({ collection: PAPERS, text: "no" })).rejects.toMatchObject({
+    code: "not-a-collection",
+  });
+}, 60_000);
+
+test("a line that finds nothing is told, with the file it may have meant", async () => {
+  const { c } = await start();
+  const files = ["notes/plan.md", "a.md", "notes/typo.docx", "notes/**/*.xlsx", "!notes/none"];
+  await c.makeCollection({ title: "My Papers", files: ["notes/papers", ...files] });
+  const { nothing } = await c.listDocuments({ collection: PAPERS });
+  expect(nothing).toEqual([
+    { file: "a.md", instead: "notes/papers/a.md" },
+    { file: "notes/typo.docx" },
+    { file: "notes/**/*.xlsx" },
+  ]);
+}, 60_000);
+
+test("files are added from their menu to a collection, or to a new one", async () => {
+  const { app, c } = await start();
+  await app.run(ShowWorkbench);
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+  const dialog = () => (tab.model(dialogsView("alice")) as any)?.dialog;
+  const answer = (values: object) =>
+    tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice: "ok", values });
+  const plan = `${N}/plan.md`;
+  const { actions } = await app.run(FileActionsFor, { uris: [plan] });
+  const add = actions.find((a: { command: string }) => a.command === api.AddTo.id);
+  expect(add).toMatchObject({ title: "Add to Collection…", args: { uris: [plan] } });
+  const first = c.addTo({ uris: [plan] });
+  await tab.until(() => dialog());
+  await answer({ title: " " });
+  await tab.until(() => dialog()?.problem);
+  await answer({ title: "My Papers" });
+  expect(await first).toEqual({ collection: PAPERS });
+  const second = c.addTo({ uris: [`${N}/papers`] });
+  await tab.until(() => dialog()?.inputs.length === 2);
+  await answer({ collection: PAPERS, title: "" });
+  await second;
+  expect((await c.getCollection({ collection: PAPERS })).files).toEqual([
+    "notes/plan.md",
+    "notes/papers",
+  ]);
+}, 60_000);
+
+test("a collection's own folder is made once, beside its file, and taken", async () => {
+  const { app, write, c } = await start();
+  await c.makeCollection({ title: "My Papers", files: ["notes/**/*.pdf"] });
+  const folder = `${N}/collections/my-papers`;
+  expect(await c.ownFolder({ collection: PAPERS })).toEqual({ folder });
+  await write("collections/my-papers/new.md", "# New");
+  expect(await c.ownFolder({ collection: PAPERS })).toEqual({ folder });
+  const { collection, documents } = await c.listDocuments({ collection: PAPERS });
+  expect(collection.files).toEqual(["notes/**/*.pdf", "notes/collections/my-papers"]);
+  expect(pathsOf({ documents })).toEqual([
+    "notes/collections/my-papers/new.md",
+    "notes/papers/b.pdf",
+  ]);
+  await app.call("share", "bob", "viewer");
+  await expect(app.runAs("bob", api.OwnFolder, { collection: PAPERS })).rejects.toThrow();
+}, 60_000);
+
+test("a collection that leaves its own folder out: nothing is added to it", async () => {
+  const { c } = await start();
+  for (const [i, out] of ["!notes/collections", "!notes/**/own-1/**"].entries()) {
+    const files = ["notes/**", out];
+    const { uri } = await c.makeCollection({ title: `Own ${i}`, files });
+    await expect(c.ownFolder({ collection: uri })).rejects.toMatchObject({ code: "left-out" });
+    expect((await c.getCollection({ collection: uri })).files).toEqual(files);
+  }
+}, 60_000);
+
+test("a collection made with nothing named takes what is added to its own folder", async () => {
+  const { app, write, c } = await start();
+  const made = await c.makeCollection({ title: "New roof", files: [] });
+  const uri = `${N}/collections/new-roof.collection.json`;
+  expect(made).toEqual({ uri, title: "New roof", files: ["notes/collections/new-roof"] });
+  expect(pathsOf(await c.listDocuments({ collection: uri }))).toEqual([]);
+  expect(await c.ownFolder({ collection: uri })).toEqual({ folder: `${N}/collections/new-roof` });
+  await write("collections/new-roof/a.md", "x");
+  expect(pathsOf(await c.listDocuments({ collection: uri }))).toEqual([
+    "notes/collections/new-roof/a.md",
+  ]);
+  // who writes nowhere makes none
+  await app.call("share", "bob", "viewer");
+  await expect(app.runAs("bob", api.MakeCollection, { title: "x", files: [] })).rejects.toThrow();
+});
 
 test("what is refused", async () => {
   const { app, write, c } = await start();
@@ -155,16 +287,16 @@ test("each document says what the search has of it", async () => {
 
 test("an agent held to a collection finds and reads its documents alone", async () => {
   const { app, c } = await start([...base, ...search]);
-  const { files } = await c.makeCollection({
+  const { uri, files } = await c.makeCollection({
     title: "My Papers",
     files: ["notes/papers", "!notes/papers/drafts"],
   });
   const token = withinFiles(asAgent(await app.host.login("alice"), "assistant"), files);
-  const run = async (command: { id: string }, args: object) => {
+  const run = async (command: { id: string }, args: object, by = token) => {
     const res = await app.host.fetch(
       new Request("http://local/api/runtime/run", {
         method: "POST",
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${by}` },
         body: JSON.stringify({ name: app.runtime, args: [command.id, args] }),
       }),
     );
@@ -178,6 +310,9 @@ test("an agent held to a collection finds and reads its documents alone", async 
   ]);
   expect((await run(ReadFile, { uri: `${N}/papers/a.md` })).value.text).toContain("zebra");
   expect((await run(ReadFile, { uri: `${N}/plan.md` })).value?.text || "").toBe("");
+  // an agent that may read the collection's file finds it
+  const own = withinFiles(asAgent(await app.host.login("alice"), "assistant"), ["notes"]);
+  expect((await run(api.ListCollections, {}, own)).value.collections).toMatchObject([{ uri }]);
 }, 60_000);
 
 test("an agent held to a whole project can't choose there what it is held to", async () => {

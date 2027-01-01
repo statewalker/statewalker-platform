@@ -22,7 +22,13 @@ import {
   sessionView,
 } from "@statewalker/fragment.chat/api";
 import { MakeCollection } from "@statewalker/fragment.collections/api";
-import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
+import { GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
+import {
+  ID as AGENTS,
+  GetAgentsStatus,
+  GetModelUsage,
+  SetProviderKey,
+} from "@statewalker/system.agents/api";
 import { EditDocument, NewDocument, ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -189,6 +195,11 @@ test.each(HOSTS)(
         ]),
       );
       expect(step?.tools).not.toContain("org_statewalker_wiki_ask");
+      // so are the search's and the reading of a document, with the guide on how to find something
+      expect(step?.system).toContain("go from what costs little to what costs much");
+      expect(step?.tools).toEqual(
+        expect.arrayContaining(GUIDE_TOOLS.map((id) => id.replace(/[./]/g, "_"))),
+      );
       expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
@@ -232,6 +243,11 @@ test.each(HOSTS)(
       const read = await say(`CALL bash ${cat}`);
       expect(read).toContain("absorption");
       expect(read).not.toContain("The sky");
+      // what its shell opened is known with its answer, and nothing else the harness looked at
+      const { events: known } = await run(SessionHistory, { id: c.id });
+      expect(known.flatMap((e: Json) => e.read ?? [])).toEqual(["resource://notes/physics/sea.md"]);
+      expect(known.map((e: Json) => !!e.anew).indexOf(true, 1)).toBe(-1);
+      expect(known[0].anew).toBe(true);
       // the application's commands in the shell are held to them too
       const line = JSON.stringify({ command: "wiki-search rayleigh" });
       const piped = await say(`CALL bash ${line}`);
@@ -255,7 +271,9 @@ test.each(HOSTS)(
       const changing = run(SendMessage, priced("3 euros"));
       await page.until(() => page.model(bench)?.dialog, 30_000);
       const { dialog } = page.model(bench);
-      expect(dialog.message).toBe(`An agent asks to run ${EditDocument.id}.`);
+      expect(dialog.message).toBe(
+        `An agent asks to run "${EditDocument.title}" (${EditDocument.id}).`,
+      );
       expect(dialog.changes).toBe(
         `${report}\n\nPrices\n- Tea costs 3 euros.\n+ Tea costs 4 euros.`,
       );
@@ -285,6 +303,28 @@ test.each(HOSTS)(
         "is no longer what the user was asked",
       );
       expect((await run(ReadDocument, { uri: report })).markdown).toContain("Coffee costs 4 euros");
+
+      // a cell of a workbook: the approval shows it before and after, and what depends on it
+      const budget = "resource://notes/budget.xlsx";
+      const markdown = "| Item | Euros |\n| --- | --- |\n| Tea | 3 |\n";
+      await run(NewDocument, { uri: budget, markdown });
+      const sum = { do: "set-cells", cells: [{ cell: "B4", value: "=SUM(B2:B3)" }] };
+      await run(EditDocument, { uri: budget, edits: [sum] });
+      const counted = run(SendMessage, {
+        id: w.id,
+        text: `CALL run_command ${JSON.stringify({
+          command: EditDocument.id,
+          args: {
+            uri: budget,
+            edits: [{ do: "set-cells", cells: [{ cell: "B2", value: 4.5 }] }],
+          },
+        })}`,
+      });
+      await page.until(() => page.model(bench)?.dialog, 30_000);
+      const cells = page.model(bench).dialog;
+      expect(cells.changes).toMatch(/!B2\n- 3\n\+ 4\.5\n1 formula depends on these cells/);
+      await page.act(bench, "answer", { id: cells.id, choice: "allow" });
+      expect(texts((await counted).events).join("\n")).toContain('"stale":1');
 
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
@@ -334,6 +374,9 @@ test.each(HOSTS)(
       // compacted: its oldest messages become a summary, the last 8 stay whole, and it keeps
       // answering
       const long = `LONG ${"x".repeat(420_000)}`;
+      const requests = async () =>
+        (await run(GetModelUsage)).lines.reduce((n: number, l: Json) => n + l.requests, 0);
+      const before = await requests();
       from = model.requests.length;
       await run(SendMessage, { id: a.id, text: long });
       for (let i = 1; i <= 6; i++)
@@ -342,6 +385,8 @@ test.each(HOSTS)(
         );
       const since = model.requests.slice(from);
       expect(since.some((r) => r.summary)).toBe(true);
+      // and the requests it took to shorten it are requests too
+      expect((await requests()) - before).toBe(since.length);
       const lastAsked = since.filter((r) => !r.summary && !r.classifier).at(-1);
       expect(lastAsked?.messages.some((m) => m.text.startsWith("LONG"))).toBe(false);
       expect(lastAsked?.messages.at(-1)?.text).toBe("note 6");

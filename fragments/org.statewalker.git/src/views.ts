@@ -65,6 +65,7 @@ import {
 } from "./api.js";
 import { repositoriesSeen } from "./file-status.js";
 import { onRepositoryWritten, projectOf } from "./project.js";
+import { withRepo } from "./repositories.js";
 import { TEXTS } from "./texts.js";
 import { versionsSeen } from "./version-folders.js";
 import { compares } from "./versions.js";
@@ -188,6 +189,8 @@ interface Shown {
 }
 /** How many commits it lists at first; "Show more" lists four times as many. */
 const FIRST = 100;
+/** How many files of a new folder it lists. */
+const MAX_INSIDE = 200;
 const shownIn = (data: Record<string, unknown>): Shown => ({
   selected: String(data.selected ?? ""),
   path: String(data.path ?? ""),
@@ -237,6 +240,15 @@ export async function dataOf(
           }))
         ).text
       : "";
+  // a new folder is one entry: what a commit would take of it
+  const inside =
+    entry?.state === "untracked" && selected.endsWith("/")
+      ? await withRepo(ctx, project, "read", async (repo) => {
+          const files = await repo.run("inside", { folder: selected });
+          const told = await Promise.all(files.slice(0, MAX_INSIDE).map((f) => repo.tells(f)));
+          return { files: files.filter((_, i) => told[i]), more: files.length > MAX_INSIDE };
+        }).catch(() => undefined)
+      : undefined;
   // what the remote has more, as last fetched
   const { commits: incoming } =
     status?.upstream?.behind && !path
@@ -265,6 +277,7 @@ export async function dataOf(
     checkpoints: checkpoints.checkpoints,
     selected: entry ? selected : "",
     diff,
+    inside: inside ?? null,
     comparable: compares(ctx),
     error,
   };
@@ -314,7 +327,9 @@ export const views = () => {
       const project = String(
         given.project ?? object.data.project ?? (object.params as { project?: string }).project,
       );
-      let error = "";
+      // read again by itself (`auto`: the files changed, as a refused action too may change them):
+      // what was refused stays said until the member does something else
+      let error = given.auto === true ? String(object.data.refused ?? "") : "";
       try {
         await fn(ctx, project, given);
       } catch (e) {
@@ -323,6 +338,7 @@ export const views = () => {
       const its = object.data.project === project ? shownIn(object.data) : {};
       const { show } = given as { show?: Shown };
       Object.assign(object.data, await dataOf(ctx, project, { ...its, ...show }));
+      object.data.refused = error;
       if (error) object.data.error = error;
     };
   const userOf = (object: ActionContext["object"]) =>
@@ -370,8 +386,10 @@ export const views = () => {
         "checkpoints",
         "selected",
         "diff",
+        "inside",
         "comparable",
         "error",
+        "refused",
         "stale",
         "follows",
         "current",
@@ -436,7 +454,7 @@ export const views = () => {
           object.data.chosen = folder;
         },
         stage: acting((ctx, project, { paths }) =>
-          ctx.runtime.run(Stage, { project, paths: strings(paths) }),
+          ctx.runtime.run(Stage, { project, paths: strings(paths), ask: true }),
         ),
         unstage: acting((ctx, project, { paths }) =>
           ctx.runtime.run(Unstage, { project, paths: strings(paths) }),

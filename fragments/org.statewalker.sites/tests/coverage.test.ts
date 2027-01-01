@@ -173,6 +173,7 @@ test("it is offered once a page is written, to those who may write; one job at a
     "Write the Site",
     "Edit the Contents",
     "Measure What It Uses of Its Files…",
+    "Check Its Health",
   ]);
   expect((await measure(a, "cancel")).answer).toEqual({ cancelled: true });
   let open = () => {};

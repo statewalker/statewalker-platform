@@ -1,4 +1,4 @@
-// The commands that change and make documents that are no text (Word), each by the `DocumentEditor`
+// The commands that change and make documents that are no text (Word, Excel, PowerPoint), each by the `DocumentEditor`
 // of the file's type: what it answers is written here, after a version of the file as it was is
 // kept, and only when nobody else changed the file meanwhile.
 
@@ -19,9 +19,11 @@ import {
   type DocumentEdit,
   DocumentEditor,
   EditDocument,
+  type EditFile,
   FileContent,
   NewDocument,
   type Pictures,
+  type WriteFile,
 } from "./api.js";
 import { notEdited, unreadableReason } from "./content/document.js";
 import { Refusal, refusing } from "./failures.js";
@@ -103,11 +105,12 @@ async function edited(by: Asking, uri: string, edits: readonly DocumentEdit[]) {
   if ((await files.stats(path))?.kind !== "file") throw new Refusal("not-a-file", { uri }, "{uri}");
   mayWrite(by, uri);
   const editor = resource.get(DocumentEditor);
-  if (!editor) throw new Refusal("not-a-document", { uri }, "{uri}");
+  const edit = editor?.edit;
+  if (!edit) throw new Refusal("not-a-document", { uri }, "{uri}");
   // from the storage itself: what is kept of it may be older
   const read = async () => (await tryReadFile(files, path)) ?? new Uint8Array();
   const before = await read();
-  const result = await telling(uri, () => editor.edit(before, edits, picturesFor(by, uri)));
+  const result = await telling(uri, () => edit(before, edits, picturesFor(by, uri)));
   return { resource, editor, before, read, ...result };
 }
 
@@ -121,13 +124,15 @@ async function makeable(by: Asking, uri: string) {
   return { resource, make };
 }
 
-const same = (a: Uint8Array, b: Uint8Array) =>
+export const same = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 const leftOf = (left: string[]) => (left.length ? { left } : {});
 
-/** The changes of one file come one after another. */
+/** The changes of one file, however its URI is written, come one after another. */
 const running = new WeakMap<object, Map<string, Promise<unknown>>>();
-function inTurn<T>({ workspace }: Asking, uri: string, run: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(by: Asking, given: string, run: () => Promise<T>): Promise<T> {
+  const { workspace } = by;
+  const { uri } = locate(by, given);
   const files = running.get(workspace) ?? new Map<string, Promise<unknown>>();
   running.set(workspace, files);
   const mine = (files.get(uri) ?? Promise.resolve()).then(run, run);
@@ -199,9 +204,59 @@ export function changeLines(uri: string, places: readonly ChangedPlace[]): strin
   return lines.join("\n");
 }
 
+/** The most lines compared one by one, on each side. */
+const MAX_COMPARED = 1500;
+
+/** What stands in place of `before` in `after`, line by line: each run of lines that differ. */
+export function changedLines(before: string, after: string): ChangedPlace[] {
+  const [was, is] = [before.split(/\r?\n/), after.split(/\r?\n/)];
+  let start = 0;
+  while (start < was.length && start < is.length && was[start] === is[start]) start++;
+  let end = 0;
+  while (end < Math.min(was.length, is.length) - start && was.at(-1 - end) === is.at(-1 - end))
+    end++;
+  const a = was.slice(start, was.length - end);
+  const b = is.slice(start, is.length - end);
+  const places: ChangedPlace[] = [];
+  const add = (line: number, gone: string[], come: string[]) => {
+    if (gone.length + come.length)
+      places.push({
+        edit: places.length + 1,
+        where: `Line ${line}`,
+        ...(gone.length ? { before: gone.join("\n") } : {}),
+        ...(come.length ? { after: come.join("\n") } : {}),
+      });
+  };
+  if (a.length > MAX_COMPARED || b.length > MAX_COMPARED) {
+    add(start + 1, a, b);
+    return places;
+  }
+  // how many lines of the rest of both stay, from each line on
+  const width = b.length + 1;
+  const stay = new Uint16Array((a.length + 1) * width);
+  const at = (i: number, j: number) => stay[i * width + j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      stay[i * width + j] =
+        a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  let [i, j] = [0, 0];
+  while (i < a.length || j < b.length) {
+    const [fromA, fromB] = [i, j];
+    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i] === b[j]))
+      if (i < a.length && (j >= b.length || at(i + 1, j) >= at(i, j + 1))) i++;
+      else j++;
+    add(start + fromA + 1, a.slice(fromA, i), b.slice(fromB, j));
+    while (i < a.length && j < b.length && a[i] === b[j]) {
+      i++;
+      j++;
+    }
+  }
+  return places;
+}
+
 /** `make`, its refusals the errors of the command it is for. */
-async function asCall<T>(
-  token: typeof EditDocument | typeof NewDocument,
+export async function asCall<T>(
+  token: typeof EditDocument | typeof EditFile | typeof NewDocument | typeof WriteFile,
   make: () => Promise<T>,
 ): Promise<T> {
   try {
@@ -222,8 +277,16 @@ const previews = () => [
       changes: (args, { caller }) =>
         asCall(EditDocument, async () => {
           const { uri, edits } = args as ArgsOf<typeof EditDocument>;
-          const { places, left } = await edited({ workspace, caller }, uri, edits);
-          return changeLines(uri, places) + left.map((what) => `\nLeft out: ${what}`).join("");
+          const { places, left, stale } = await edited({ workspace, caller }, uri, edits);
+          return [
+            changeLines(uri, places),
+            ...left.map((what) => `Left out: ${what}`),
+            ...(stale
+              ? [
+                  `${stale === 1 ? "1 formula depends" : `${stale} formulas depend`} on these cells: worked out again when the file is opened`,
+                ]
+              : []),
+          ].join("\n");
         }),
     }),
   }),
@@ -247,7 +310,7 @@ export const documents = () => [
     EditDocument,
     refusing(EditDocument, (ctx, { uri, edits }) =>
       inTurn(ctx, uri, async () => {
-        const { resource, editor, before, read, bytes, places, left } = await edited(
+        const { resource, editor, before, read, bytes, places, left, stale } = await edited(
           ctx,
           uri,
           edits,
@@ -262,7 +325,14 @@ export const documents = () => [
         }
         if (!same(before, await read())) return fail(EditDocument, "changed-meanwhile", { uri });
         await resource.require(FileContent).write(bytes);
-        return { uri, size: bytes.length, changed: places.length, version, ...leftOf(left) };
+        return {
+          uri,
+          size: bytes.length,
+          changed: places.length,
+          version,
+          ...leftOf(left),
+          ...(stale ? { stale } : {}),
+        };
       }),
     ),
   ),

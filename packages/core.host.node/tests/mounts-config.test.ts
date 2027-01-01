@@ -6,6 +6,7 @@
 
 import {
   type Application,
+  type Ctx,
   command,
   commandToken,
   defineFragment,
@@ -205,4 +206,115 @@ test("a mount's storage is changed in place; one kept by the runtime does not be
   await expect(change("notes", { backend: "node", root: "/x" })).rejects.toThrow();
   const { mounts: after } = (await h.api("runtime", RT, "describe")) as { mounts: unknown[] };
   expect(after).toEqual(["notes", { name: "tmp", files: { backend: "memory", root: "b" } }]);
+});
+
+test("a mount whose files a fragment keeps is the runtime's own, on any backend, and no caller's to declare", async () => {
+  const release = {
+    name: "release",
+    ofRuntime: true as const,
+    files: { backend: "node", root: "/x" },
+  };
+  const Add = commandToken("org.example.none/add", {
+    title: "Add",
+    input: s.json<{ own: boolean }>({ type: "object" }),
+    output: s.json<null>({}),
+  });
+  let own: Ctx["runtime"] | undefined;
+  const keeper = defineFragment({
+    id: "org.example.none",
+    start: ({ runtime }) => {
+      own = runtime;
+    },
+    contributes: [
+      command(Add, async (ctx, input) => {
+        await (input.own ? own : ctx.runtime)?.addMount(release);
+        return null;
+      }),
+    ],
+  });
+  const h = localHost(newCatalog([app], [keeper]));
+  const mounts = ["notes"];
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id, mounts });
+  const add = (own: boolean) => h.api("runtime", RT, "run", Add.id, { own }, "alice");
+  await expect(add(false)).rejects.toThrow("Only the runtime itself");
+  await add(true);
+  // in its configuration, so in its export; not in the owner's profile, which other runtimes share
+  const exported = (await h.api("runtime", RT, "exportRuntime")) as { mounts: unknown[] };
+  expect(exported.mounts).toEqual(["notes", release]);
+  const second = "alice/second";
+  await h.api("runtime", second, "create", {
+    id: second,
+    owner: "alice",
+    application: app.id,
+    mounts,
+  });
+  const other = (await h.api("runtime", second, "describe")) as { mounts: unknown[] };
+  expect(other.mounts).toEqual(["notes"]);
+});
+
+test("mounts that several runtimes of a user change at the same time are all kept", async () => {
+  const Files = commandToken("org.example.none/files", {
+    title: "Files",
+    input: s.json<{ add?: string; move?: string; title?: string; drop?: string }>({
+      type: "object",
+    }),
+    output: s.json<string[]>({}),
+  });
+  const more = defineFragment({
+    id: "org.example.none",
+    contributes: [
+      command(Files, async ({ runtime, workspace }, { add, move, title, drop }) => {
+        if (add) await runtime.addMount({ name: add, files: { backend: "node", root: `/${add}` } });
+        if (move) await runtime.updateMount(move, { mountPoint: `moved/${move}` });
+        if (title) await runtime.updateMount(title, { title: "Titled" });
+        if (drop) await runtime.removeMount(drop);
+        return workspace.mounts().map((m) => m.mountPoint);
+      }),
+    ],
+  });
+  const h = localHost(newCatalog([app], [more]));
+  const alice = await h.login("alice");
+  const runtimes = ["alice/a", "alice/b", "alice/c"];
+  for (const id of runtimes)
+    await h.api("runtime", id, "create", { id, owner: "alice", application: app.id, mounts: [] });
+  const each = (change: (n: number) => object) =>
+    Promise.all(runtimes.map((id, n) => h.api("runtime", id, "run", Files.id, change(n), alice)));
+  const kept = async () => {
+    const mounts = (await h.api("profile", "alice", "getSetting", "runtime/mounts")) as {
+      name: string;
+      mountPoint?: string;
+    }[];
+    return mounts.map((m) => m.mountPoint ?? m.name).sort();
+  };
+  await each((n) => ({ add: `disk-${n}` }));
+  expect(await kept()).toEqual(["disk-0", "disk-1", "disk-2"]);
+  await each((n) => ({ move: `disk-${n}` }));
+  expect(await kept()).toEqual(["moved/disk-0", "moved/disk-1", "moved/disk-2"]);
+  // two go while another comes
+  await each((n) => (n ? { drop: `disk-${n}` } : { add: "disk-3" }));
+  expect(await kept()).toEqual(["disk-3", "moved/disk-0"]);
+  // a runtime that changes its mounts has those the others added and removed meanwhile, too
+  const [, b] = await each((n) => (n === 1 ? { add: "disk-4" } : {}));
+  expect((b as string[]).sort()).toEqual(["disk-3", "disk-4", "moved/disk-0"]);
+  // one changes its place, another its title: both stay
+  await each((n) => [{ move: "disk-3" }, { title: "disk-3" }, {}][n] as object);
+  const mounts = (await h.api("profile", "alice", "getSetting", "runtime/mounts")) as object[];
+  expect(mounts).toContainEqual(
+    expect.objectContaining({ name: "disk-3", mountPoint: "moved/disk-3", title: "Titled" }),
+  );
+  // two changes of one runtime that overlap, each way they can, while another adds one: what it
+  // shows is what is kept
+  const run = (id: string, change: object) => h.api("runtime", id, "run", Files.id, change, alice);
+  for (let gap = 0; gap < 60; gap++) {
+    await run("alice/b", { add: "x" });
+    await run("alice/b", { add: "y" });
+    await run("alice/a", { add: "z" });
+    const first = run("alice/b", { move: "x" });
+    for (let i = 0; i < gap; i++) await Promise.resolve();
+    await Promise.all([first, run("alice/b", { move: "y" })]);
+    expect(((await run("alice/b", {})) as string[]).sort(), `${gap} turns apart`).toEqual(
+      await kept(),
+    );
+    for (const drop of ["x", "y", "z"]) await run("alice/b", { drop });
+  }
 });

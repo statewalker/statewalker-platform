@@ -74,6 +74,47 @@ async function show(ctx: Ctx, folders: Folders, page?: string) {
   return { surfaceId };
 }
 
+/** The two folders as a comparison reads best: a folder that only shows what others hold, such as a
+ * version of a project, is the older one, so what came since is new. */
+function inOrder(workspace: Workspace, left: string, right: string) {
+  const shows = (uri: string) => !!workspace.resource(uri).mount.shows;
+  return shows(left) && !shows(right) ? { left: right, right: left } : { left, right };
+}
+
+/** How many folders are offered to compare one with. */
+const MOST = 50;
+
+/** The folders `uri` may be compared with, the likeliest first: what it is a version of, the same
+ * folder in the other storages, those beside it, and the storages. Only those the caller sees. */
+async function likely(ctx: Ctx, uri: string): Promise<{ value: string; label: string }[]> {
+  const { workspace } = ctx;
+  const { mount, path } = workspace.resource(uri);
+  const inside = path.replace(/^\/+|\/+$/g, "");
+  const at = (root: string, path: string) => (path ? `${root}/${path}` : root);
+  const relative = uri.slice(mount.root.length).replace(/^\/+/, "");
+  const others = workspace.mounts().filter((other) => other !== mount);
+  const found = [
+    ...(mount.shows?.folders ?? []).map((folder) => at(trimmed(folder), relative)),
+    ...(relative ? others.map((other) => at(other.root, relative)) : []),
+  ];
+  const above = inside.split("/").slice(0, -1).join("/");
+  const parent = trimmed(at(mount.root, relative.split("/").slice(0, -1).join("/")));
+  if (inside)
+    for await (const { kind, name } of (await folderOf(ctx, parent))?.list("/") ?? [])
+      if (kind === "directory" && !name.startsWith(".")) found.push(childUri(parent, name));
+  found.push(...others.map((other) => other.root));
+  if (above) found.push(parent);
+  const uris = [...new Set(found)].filter((other) => other !== uri).slice(0, MOST);
+  const seen = await Promise.all(uris.map((other) => folderOf(ctx, other).catch(() => undefined)));
+  return uris.flatMap((value, i) => (seen[i] ? [{ value, label: said(workspace, value) }] : []));
+}
+
+/** A folder as the explorer shows it: its storage by its title. */
+function said(workspace: Workspace, uri: string): string {
+  const { mount } = workspace.resource(uri);
+  return `${mount.title}${shownPath(uri).slice(shownPath(mount.root).length)}`;
+}
+
 type Say = (key: keyof typeof TEXTS, vars?: Record<string, string>) => Promise<string> | string;
 
 /** The menu of folders chosen in the explorer: two or three are compared, one asks for the others. */
@@ -88,10 +129,10 @@ const folderActions = () =>
         const t = await workspace.require(L10n).translator(ID);
         const say = (key: keyof typeof TEXTS) => t(key, TEXTS[key]);
         const action = (title: string, command: string, args: Record<string, unknown>) =>
-          [{ title, icon: "columns-2", command, args }] satisfies FileAction[];
+          [{ title, icon: "columns-2", group: "open", command, args }] satisfies FileAction[];
         if (!second) return action(say("action.with"), CompareWith.id, { uri: first });
         if (!third)
-          return action(say("action.two"), ShowFolders.id, { left: first, right: second });
+          return action(say("action.two"), ShowFolders.id, inOrder(workspace, first, second));
         // (which one is the base is a choice of the view)
         return action(say("action.three"), ShowFolders.id, {
           base: first,
@@ -102,9 +143,18 @@ const folderActions = () =>
     }),
   });
 
-/** The folder a path is typed for: beside `uri` when it has no slash. */
-const typedFolder = (text: string, uri: string) => {
+/** The folder a path is typed for: beside `uri` when it has no slash. A storage may be named as the
+ * explorer shows it ("Browser Storage/documents"). */
+const typedFolder = (workspace: Workspace, text: string, uri: string) => {
   const typed = text.trim();
+  const [first = "", ...rest] = typed.split("/").filter(Boolean);
+  const named = workspace.mounts().filter((mount) => mount.title === first);
+  const known = workspace.mounts().some((mount) => mount.mountPoint.split("/")[0] === first);
+  if (typed.includes("/") && named.length === 1 && !known)
+    return [
+      (named[0] as { root: string }).root,
+      ...rest.map((name) => name.replace(/[%?#]/g, encodeURIComponent)),
+    ].join("/");
   if (!typed || typed.includes("/")) return typedUri(typed);
   const above = trimmed(uri).split("/").slice(0, -1).join("/");
   return above.length > "resource://".length ? childUri(above, typed) : typedUri(typed);
@@ -114,21 +164,34 @@ async function compareWith(ctx: Ctx, uri: string) {
   if (await areFolders(ctx, [uri])) return fail(CompareWith, "not-a-folder", { uri });
   const say: Say = (key, vars) => ctx.t(key, TEXTS[key], vars);
   const user = userOf(ctx);
+  const { workspace } = ctx;
+  const options = await likely(ctx, uri);
   let problem: string | undefined;
   let values: Record<string, string | boolean> = {};
   for (;;) {
     const answer = await ctx.get(Workbench).ask({
       ...(user && { answeredBy: user }),
-      title: await say("with.title", { folder: shownPath(uri) }),
+      title: await say("with.title", { folder: said(workspace, uri) }),
       message: await say("with.message"),
       ...(problem && { problem }),
       inputs: [
+        ...(options.length
+          ? [
+              {
+                name: "listed",
+                label: await say("with.other"),
+                type: "select" as const,
+                value: String(values.listed ?? options[0]?.value),
+                options,
+              },
+            ]
+          : []),
         {
           name: "other",
-          label: await say("with.other"),
+          label: await say(options.length ? "with.typed" : "with.other"),
           value: String(values.other ?? ""),
-          placeholder: shownPath(uri),
-          required: true,
+          placeholder: shownPath(options[0]?.value ?? uri),
+          ...(options.length ? {} : { required: true }),
         },
         {
           name: "base",
@@ -144,11 +207,14 @@ async function compareWith(ctx: Ctx, uri: string) {
     });
     if (answer.choice !== "ok") return { cancelled: true as const };
     values = answer.values;
-    const right = typedFolder(String(values.other ?? ""), uri);
-    const base = typedFolder(String(values.base ?? ""), uri);
+    // a path typed wins over the list
+    const right =
+      typedFolder(workspace, String(values.other ?? ""), uri) || String(values.listed ?? "");
+    const base = typedFolder(workspace, String(values.base ?? ""), uri);
     const uris = [right, base].filter(Boolean);
     const missing = right ? await areFolders(ctx, uris) : "";
-    if (missing === undefined) return show(ctx, { left: uri, right, ...(base && { base }) });
+    if (missing === undefined)
+      return show(ctx, base ? { left: uri, right, base } : inOrder(workspace, uri, right));
     problem = await say("with.missing", { folder: missing && shownPath(missing) });
   }
 }

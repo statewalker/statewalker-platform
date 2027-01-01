@@ -6,7 +6,14 @@
 
 import { fromBase64 } from "@statewalker/core.sdk";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { PAGE, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
+import {
+  PAGE,
+  runOn,
+  unsavedEdits,
+  useModel,
+  useUnsaved,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -125,6 +132,16 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   // the document changed (the runtime marks the view stale), or the view came back without its
   // data (the runtime started again): read it, as this member
   const { uri, stale } = m;
+  // edits of the document its file does not hold yet: it is saved before a version of it, or
+  // another one in its place
+  const unsaved = useUnsaved(uri ?? "");
+  const onFile = (then: () => void) => {
+    if (!unsaved || !uri) return then();
+    unsavedEdits.save(uri).then(
+      (saved) => (saved ? then() : setFailed(t("view.saveFirst"))),
+      (e: Error) => setFailed(e.message),
+    );
+  };
   const filled = typeof m.error === "string";
   useEffect(() => {
     if (uri && (stale || !filled)) read(RefreshVersions.id, { uri });
@@ -144,7 +161,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
   const error = failed || m.error;
   // the member's data comes after the view
   if (!filled && !failed) return null;
-  const canSave = m.writable && !m.unreadable && (m.changed || !versions.length);
+  const canSave = m.writable && !m.unreadable && (unsaved || m.changed || !versions.length);
 
   return (
     <div className="flex flex-col gap-3 p-3 text-sm">
@@ -162,7 +179,9 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
               ? t("view.unreadable")
               : !versions.length
                 ? t("view.empty")
-                : t(m.changed ? "view.changed" : "view.same")}
+                : unsaved
+                  ? t("view.unsaved")
+                  : t(m.changed ? "view.changed" : "view.same")}
       </p>
       {first ? (
         <Button size="sm" variant="ghost" onClick={() => setFirst(undefined)}>
@@ -173,8 +192,10 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            act("save", { name });
-            setName("");
+            onFile(() => {
+              act("save", { name });
+              setName("");
+            });
           }}
         >
           <Input
@@ -229,7 +250,8 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
                   {[
                     v.name ? t("versions.number", { n: v.number }) : undefined,
                     when(v.at),
-                    v.kind === "auto" ? undefined : v.author,
+                    // (the runtime's own work names nobody)
+                    v.author === "auto" ? undefined : v.author,
                     originOf(v, t),
                   ]
                     .filter(Boolean)
@@ -313,7 +335,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
             <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (restoring) act("restore", { id: restoring.id });
+                if (restoring) onFile(() => act("restore", { id: restoring.id }));
                 setRestoring(undefined);
               }}
             >

@@ -1,14 +1,17 @@
 // The todos fragment, in the fragment declaration API: the user's todo list in its server part,
 // reached only through its `Todos` adapter; a Todos view, its tab's title and icon its view type's
-// (so no client half), reloaded by the change the server part announces; commands agents list and
-// add with (never clear). Its contributions are data (an array). It never imports the server part
+// (so no client half), reloaded by the change the server part announces; commands agents list,
+// add and finish with (never clear). Its contributions are data (an array). It never imports the server part
 // (src/server.ts, the `./server` entry): the host pairs the two halves.
 
 import {
   adapter,
+  type Ctx,
   command,
   defineFragment,
+  fail,
   forward,
+  isFailed,
   provide,
   Views,
   viewType,
@@ -16,17 +19,28 @@ import {
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { AgentContext, Questions } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Findable } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddTodo,
   ClearTodos,
+  FinishTodo,
   ID,
   ListTodos,
+  RestoreTodos,
   ShowTodos,
   TODOS_VIEW,
   Todos,
   TodosChanged,
   TodosView,
 } from "./api.js";
+import { listOf } from "./lists.js";
+
+/** Both lists, as the caller reads them. */
+const listed = async (ctx: Pick<Ctx, "get">, items?: string[]) => {
+  const todos = ctx.get(Todos);
+  return listOf(items ?? (await todos.list()), await todos.finished());
+};
 
 export default defineFragment({
   id: ID,
@@ -34,35 +48,69 @@ export default defineFragment({
   requires: [L10n, Views],
   contributes: [
     // the gateway: forwards these methods to the server part, as each call's caller
-    adapter(Todos, forward("list", "add", "clear")),
+    adapter(Todos, forward("list", "add", "finished", "finish", "clear", "restore")),
 
     // handlers: each answers the list as `{ items }`
-    command(ListTodos, async (ctx) => ({ items: await ctx.get(Todos).list() })),
-    command(AddTodo, async (ctx, { text }) => ({ items: await ctx.get(Todos).add(text) })),
-    command(ClearTodos, async (ctx) => ({ items: await ctx.get(Todos).clear() })),
+    command(ListTodos, (ctx) => listed(ctx)),
+    command(AddTodo, async (ctx, { text }) => listed(ctx, await ctx.get(Todos).add(text))),
+    command(FinishTodo, async (ctx, { text, done = true }) => {
+      const items = await ctx.get(Todos).finish(text, done);
+      return isFailed(items) ? fail(FinishTodo, "no-such-todo", { text }) : listed(ctx, items);
+    }),
+    command(ClearTodos, async (ctx, { finished = false }) => {
+      const { items: all, done = [] } = await listed(ctx);
+      const items = finished ? [] : all;
+      const cleared = await listed(ctx, await ctx.get(Todos).clear(finished));
+      if (items.length + done.length) {
+        const said = finished
+          ? await ctx.t("cleared.finished", "Finished todos cleared")
+          : await ctx.t("cleared", "Todos cleared");
+        await offerUndo(ctx, said, RestoreTodos, { items, done });
+      }
+      return cleared;
+    }),
+    command(RestoreTodos, async (ctx, { items, done }) =>
+      listed(ctx, await ctx.get(Todos).restore(items, done)),
+    ),
     command(ShowTodos, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TodosView) }), {
-      menu: { menu: "view", group: "notes", order: 2, icon: "list" },
+      menu: { menu: "view", group: "notes", order: 2, icon: "list-todo" },
     }),
 
     // the Todos view: one object per runtime. The text typed (a field subscribers write) and Add
-    // add a todo; Clear clears the list, for the user only (no agent has the command)
+    // add a todo; a todo's button finishes it, or puts a finished one back; Clear Finished and Clear All clear the list,
+    // for the user only (no agent has the command)
     viewType({
       type: TodosView.type,
       title: "Todos",
-      icon: "list",
+      icon: "list-todo",
       place: { zone: "aside", width: 320 },
       on: [TodosChanged],
       fields: ["text"],
-      data: ["labels", "items", "rows", "empty", "status"],
+      data: ["labels", "items", "rows", "clearable", "empty", "status"],
       async load(object, ctx) {
-        const items = await ctx.get(Todos).list();
+        const { items, done = [] } = await listed(ctx);
+        const [finish, reopen] = [
+          await ctx.t("view.done", "Done"),
+          await ctx.t("view.notDone", "Not done"),
+        ];
         object.data.labels = {
           text: await ctx.t("view.text", "New todo"),
           add: await ctx.t("view.add", "Add"),
-          clear: await ctx.t("view.clear", "Clear"),
         };
+        // each button is there while there is something it clears
+        object.data.clearable = [
+          ...(done.length
+            ? [{ label: await ctx.t("view.clear-finished", "Clear Finished"), finished: true }]
+            : []),
+          ...(items.length
+            ? [{ label: await ctx.t("view.clear-all", "Clear All"), finished: false }]
+            : []),
+        ];
         object.data.items = items;
-        object.data.rows = items.map((text) => ({ text }));
+        object.data.rows = [
+          ...items.map((text) => ({ text, shown: text, label: finish, done: true })),
+          ...done.map((text) => ({ text, shown: `✓ ${text}`, label: reopen, done: false })),
+        ];
         object.data.empty = items.length ? "" : await ctx.t("view.empty", "Nothing to do");
         object.data.status ??= "";
         object.fields.text ??= "";
@@ -75,9 +123,11 @@ export default defineFragment({
         ...act("add", bind("/labels/add"), "add", {}, "primary"),
         text("empty", bind("/empty"), "caption"),
         list("rows", "todo", "/rows"),
-        text("todo", bind("text")),
-        row("actions", ["clear"]),
-        ...act("clear", bind("/labels/clear"), "clear"),
+        row("todo", ["what", "finish"], { justify: "spaceBetween", align: "center" }),
+        text("what", bind("shown")),
+        ...act("finish", bind("label"), "finish", { text: bind("text"), done: bind("done") }),
+        list("actions", "clear", "/clearable"),
+        ...act("clear", bind("label"), "clear", { finished: bind("finished") }),
         text("status", bind("/status"), "caption"),
       ],
       actions: {
@@ -91,8 +141,15 @@ export default defineFragment({
             object.data.status = String((e as Error).message ?? e);
           }
         },
-        async clear({ ctx }) {
-          await ctx.runtime.run(ClearTodos, {});
+        /** Finishes a todo, or puts it back; one that is gone already says so. */
+        async finish({ object, input, ctx }) {
+          const finished = await ctx
+            .command(FinishTodo)
+            .settle({ text: String(input.text ?? ""), done: input.done !== false });
+          object.data.status = "value" in finished ? "" : finished.error.message;
+        },
+        async clear({ input, ctx }) {
+          await ctx.runtime.run(ClearTodos, { finished: input.finished === true });
         },
       },
     }),
@@ -104,7 +161,23 @@ export default defineFragment({
       create: () => ({
         view: TODOS_VIEW,
         description: "The user's todo list",
-        describe: async (ctx) => ({ items: await ctx.get(Todos).list() }),
+        describe: (ctx) => listed(ctx),
+      }),
+    }),
+    // found by the search and by Ctrl+P
+    provide(Findable, {
+      level: "workspace",
+      create: () => ({
+        id: TODOS_VIEW,
+        find: async ({ run, texts }, query) => {
+          const { items, done = [] } = await run(ListTodos, {});
+          const t = await texts(ID);
+          const kind = t("found.kind", "Todo");
+          const wanted = query.toLowerCase();
+          return [...items, ...done.map((text) => `✓ ${text}`)]
+            .filter((text) => text.toLowerCase().includes(wanted))
+            .map((title) => ({ title, kind, icon: "list-todo", command: ShowTodos.id }));
+        },
       }),
     }),
     // what a new session can ask, once there is something to do

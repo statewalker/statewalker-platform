@@ -2,5 +2,17 @@
   "builder.title": "Fragment",
   "menus.run.org.statewalker.build-fragment/release": "Stabile Version erstellen",
   "menus.run.org.statewalker.build-fragment/run-here": "In diesem Arbeitsbereich ausführen",
-  "run.reason": "Aus dem Projekt {project} gebaut"
+  "run.reason": "Aus dem Projekt {project} gebaut",
+  "menus.file.org.statewalker.build-fragment/new": "Neue Funktion (Fragment)…",
+  "template.feature.title": "Funktion dieser Anwendung (Fragment)",
+  "template.feature.description": "ein Befehl im Menü Ansicht, der in diesem Arbeitsbereich läuft",
+  "help.groups.features": "Eigene Funktionen",
+  "help.fragment.title": "Der Anwendung eine Funktion hinzufügen",
+  "help.fragment.text": "Ein **Fragment** ist eine Funktion der Anwendung: eigene Befehle, Menüs und Ansichten. Sie können hier eines schreiben, ohne etwas zu installieren.\n\n- **Neue Funktion (Fragment)…** im Menü Datei, unter Neu, legt ein Projekt an, das läuft: ein Befehl im Menü Ansicht.\n- **In diesem Arbeitsbereich ausführen** im Menü Ausführen baut es und bittet den Eigentümer des Arbeitsbereichs, es hier laufen zu lassen. Er stimmt einmal zu, in der Ansicht Fragmente. Bei jedem Speichern einer Datei ersetzt die neue Version die laufende.\n- Fehler stehen unter Probleme, mit ihrer Stelle in der Datei. Die letzte Version ohne Fehler läuft weiter.\n- **Stabile Version erstellen** im Menü Ausführen behält eine Version dauerhaft, sobald die Dateien committet sind.\n\nEin Projekt gehört zu einem Fragment, wenn seine versteckte Datei `.project/manifest.json` den Eintrag `\"builders\": [\"org.statewalker.build-fragment\"]` hat. Eine neue Funktion hat ihn von Anfang an.",
+  "help.fragment.keywords": "Fragment, Erweiterung, Plugin, Modul, entwickeln, Befehl, Menü",
+  "help.fragment-parts.title": "Eine Funktion mit Ansichten, Daten und Tests",
+  "help.fragment-parts.text": "Ein Fragment kann viel mehr enthalten als einen Befehl: einen Serverteil, der Daten behält, Ansichten und Tests für alles.\n\n- **Datei › Neu › Neues Projekt…** macht eines, das läuft, aus **Fragment der Plattform**.\n- `src/api.ts` sagt, was andere davon verwenden dürfen, `src/index.ts`, was seine Befehle tun und wie seine Ansichten aussehen, `src/server.ts` behält seine Daten.\n- Der Editor kennt die Typen der Plattform.\n- Seine Tests laufen wie in jedem Projekt. Einer kann eine kleine Anwendung mit dem Fragment starten, mit eigenen Daten.",
+  "help.fragment-parts.keywords": "Server, Ansicht, Daten, Test, Vorlage, Fragment",
+  "template.fragment.title": "Fragment der Plattform",
+  "template.fragment.description": "Befehle, ein Serverteil, eine Ansicht und Tests, hier zu installieren"
 }

@@ -16,6 +16,7 @@ import {
   Delete,
   Download,
   Duplicate,
+  type FileActionGroup,
   MountStorage,
   NewFile,
   NewFolder,
@@ -34,15 +35,27 @@ const FOLDERS = ["directory", "mount"];
 const ENTRIES = ["file", "directory"];
 const ANY = ["file", "directory", "mount"];
 
-/** The groups of the explorer's "…" menu and of its rows' context menu, in the same order. */
-const GROUPS = ["open", "new", "clipboard", "change", "transfer", "project", "about", "refresh"];
+/** The groups of the explorer's "…" menu and of its rows' context menu, by their order: every group
+ * an action of another fragment may name is one of them. */
+const GROUPS: Record<FileActionGroup | "refresh", number> = {
+  open: 10,
+  new: 20,
+  clipboard: 30,
+  change: 40,
+  transfer: 50,
+  // (the storages to mount, below, at 55)
+  versions: 60,
+  project: 70,
+  about: 80,
+  refresh: 90,
+};
 
 /** The kinds of storage to mount in a folder, one item each (views.ts `menusOf`). */
 export const STORAGE_GROUP = "storage";
 
 export const menuGroups = () => [
   ...[CONTEXT_MENU, TITLE_MENU].flatMap((menu) =>
-    GROUPS.map((id, i) => menuGroup({ menu, id, order: (i + 1) * 10 })),
+    Object.entries(GROUPS).map(([id, order]) => menuGroup({ menu, id, order })),
   ),
   menuGroup({
     menu: CONTEXT_MENU,

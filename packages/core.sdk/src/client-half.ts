@@ -6,6 +6,9 @@
 // its registry (core.shell.browser/src/components.tsx).
 
 import type { Contribution, RuntimeLink } from "./index.js";
+import { mergeTexts } from "./text-merge.js";
+
+export { mergeTexts, type TextEdit, textEdits } from "./text-merge.js";
 
 export interface ClientContext extends RuntimeLink {
   /** Runs a command of the app runtime the page is attached to; its reply is JSON. */
@@ -44,20 +47,32 @@ export interface ResourceContent {
   write(uri: string, bytes: Uint8Array): Promise<void>;
 }
 
+/** The runtime's answer to a write of a bound property. */
+export type WriteAnswer = { accepted: boolean; refusal?: string };
+
 /** What one instance of a component gets: the page's context, and its surface's input. */
 export interface InstanceContext extends ClientContext {
   /** Writes a bound property's value into its view object (a draft field every connection
-   * shares): what a TextField does with what is typed. */
-  write(prop: string, value: unknown): void;
+   * shares): what a TextField does with what is typed. A page gives the runtime's answer:
+   * `refusal: "stale"` when someone else changed a text (`ViewType.texts`) meanwhile. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a page without answers returns nothing
+  write(prop: string, value: unknown): void | Promise<WriteAnswer>;
+  /** The page's member only reads here: the runtime takes nothing they write, so an editor lets
+   * nobody type. The page makes the instance anew when that changes. */
+  readonly reading?: boolean;
+  /** A bound property's value as the runtime last sent it, without this page's own writes still on
+   * their way. Optional: a page that keeps no such value apart has none. */
+  server?(prop: string): unknown;
   /** Runs an action of the component's view object (`save`). */
   action(name: string, context?: Record<string, unknown>): void;
   /** Opens a file from this instance (a link followed in it): in its own tab, whose Back returns
    * here, or in a new tab; at `place`, when its editor knows how to go there. The page says a failure in a notification. Optional: a page without tabs
    * has none. */
   open?(uri: string, options?: { newTab?: boolean; place?: DocumentPlace }): Promise<void>;
-  /** Hears each change of the file at `uri`, whoever made it, until the returned function is called;
-   * also when a change may have been missed. Optional: a page without it tells of none. */
-  watch?(uri: string, changed: () => void): () => void;
+  /** Hears each change of the file at `uri`, or of any file under it when it ends with "/", whoever
+   * made it, until the returned function is called; also when a change may have been missed.
+   * `changed` is given the file's URI. Optional: a page without it tells of none. */
+  watch?(uri: string, changed: (uri: string) => void): () => void;
   /** Draws in `element` what the slot `name` of the component's view shows, and has the slot's own
    * call run (`ViewSlot.call`), its text there while nothing is shown, until the returned function is called. Optional: a page without
    * slots has none. */
@@ -135,6 +150,8 @@ export interface EditorTool {
   menu?: string;
   /** Only in its menu, with no button. */
   menuOnly?: boolean;
+  /** In the menu of the text under the pointer too: it acts on the name there. */
+  context?: boolean;
   /** Its keys ("Ctrl+B"), Ctrl being Cmd on a Mac. The page runs it for them while the focus is in
    * the editor's view, except in a field or an editable text, which handles its own keys. */
   key?: string;
@@ -251,7 +268,7 @@ export interface SurfaceInfo {
   /** Where the page places it: `main`, with the editors (the default); `side`, a column left of
    * them (the first one `home`, more stacked below the last); `aside`, a column on their right;
    * `settings`, inside the settings dialog, never a panel. */
-  zone?: "main" | "side" | "aside" | "settings";
+  zone?: "main" | "side" | "aside" | "below" | "settings";
   /** The column's width in pixels, for `side` and `aside`. */
   width?: number;
   /** For a `main` view: a group of the main area it opens in, as a tab, beside the editors' group
@@ -269,6 +286,9 @@ export interface SurfaceInfo {
   /** It shows an embedded page (an `<iframe>`): the page keeps it in place in the document, so it
    * isn't loaded again when its tab is hidden, floated or docked elsewhere. */
   embeds?: boolean;
+  /** Another view lists it (a chat, in the list of chats): in the assistant's page it is the one
+   * thing in the middle, without a tab while another one is in front. */
+  listed?: boolean;
 }
 
 /** A menu item a page runs itself. */
@@ -298,55 +318,107 @@ export interface ClientModule {
   start?(context: ClientContext): void | Promise<void>;
 }
 
-/** A text property bound to a draft field, edited in place (an editor's document): `local` sends
- * what was typed (batched, `flush` at once), `remote` takes a value from the surface and calls
- * `apply` only for another writer's text, never for the echo of this one's own writes, which may
- * arrive after newer typing. Typing not yet sent wins over another writer's text: `remote` sends
- * it at once and drops that text (statewalker/statewalker-root#906). `flush` writes nothing when
- * nothing was typed since: an editor that closes with an older text must not write it over a newer
- * one. */
+/** How often a text is sent again when others' changes overtake it each time, until more is typed. */
+const MOST_REFUSED = 50;
+
+/** A text property bound to a field several people write in place (an editor's document; its view
+ * type names the field in `texts`): `local` sends what was typed (batched, `flush` at once),
+ * `remote` hears that the surface's value may have changed. What another writer changed is put into
+ * the text at hand, typing not yet sent included, and `apply` gives the editor the result: nothing
+ * either typed is dropped (statewalker-platform#915). One write is on its way at a time; one that
+ * someone else's change overtook is refused by the runtime (`stale`), and is sent again with that
+ * change in it. `flush` writes nothing when nothing was typed since; `sent` runs its function once
+ * all that was typed has been taken (a Save). */
 export function draftText(
-  context: InstanceContext,
+  context: Pick<InstanceContext, "write" | "server">,
   prop: string,
   initial: string,
   apply: (text: string) => void,
 ) {
-  const sent: string[] = [];
-  let last = initial;
-  /** The field's text as this editor knows it: last read, or last written by it. */
-  let known = initial;
+  // an editor's line ends are its own: another kind of them is no change, and the text is written
+  // with those most of it had
+  const plain = (text: string) => text.replace(/\r\n?/g, "\n");
+  const windows = initial.split("\r\n").length * 2 > initial.split("\n").length + 1;
+  /** The text here, and the runtime's that it holds the changes of. */
+  let last = plain(initial);
+  let base = last;
+  /** The writes refused one after another. */
+  let refused = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const flush = () => {
+  /** The write waiting for its answer. */
+  let going: Promise<void> | undefined;
+  let disposed = false;
+  /** The runtime's text as the page last heard it, without the page's own write on its way. */
+  const theirs = (otherwise: string) => {
+    const text = context.server?.(prop);
+    return plain(typeof text === "string" ? text : otherwise);
+  };
+  /** The runtime's text is `text` now; `from`: what of this one's it was made from. */
+  const take = (text: string, from = base) => {
+    const next = mergeTexts(from, last, text);
+    base = text;
+    if (next === last) return;
+    last = next;
+    if (!disposed) apply(next);
+  };
+  const flush = (): Promise<void> | undefined => {
     clearTimeout(timer);
     timer = undefined;
-    if (last === known) return;
-    known = last;
-    sent.push(last);
-    if (sent.length > 64) sent.shift();
-    context.write(prop, last);
+    if (going) return going;
+    take(theirs(base));
+    if (last === base) return undefined;
+    const sent = last;
+    const answer = context.write(prop, windows ? sent.replaceAll("\n", "\r\n") : sent);
+    if (typeof answer?.then !== "function") {
+      // a page that gives no answer: taken as written
+      base = sent;
+      return undefined;
+    }
+    going = answer.then(
+      (outcome) => {
+        going = undefined;
+        if (outcome.accepted) {
+          refused = 0;
+          take(theirs(sent), sent);
+        } else if (outcome.refusal === "stale" && ++refused < MOST_REFUSED) take(theirs(base));
+        // refused for good (the view is gone, a reader): what was typed stays on the screen
+        else return;
+        return flush();
+      },
+      () => {
+        going = undefined;
+      },
+    );
+    return going;
   };
   return {
     get text() {
       return last;
     },
     local(text: string) {
-      last = text;
+      last = plain(text);
+      refused = 0;
       clearTimeout(timer);
       timer = setTimeout(flush, 120);
     },
-    flush,
-    remote(text: string) {
-      const echo = sent.indexOf(text);
-      if (echo >= 0) {
-        sent.splice(0, echo + 1);
-        return;
-      }
-      if (last !== known) return flush();
-      if (text === last) return;
-      last = known = text;
-      apply(text);
+    flush: () => void flush(),
+    /** Runs `then` once everything typed was taken; at once when nothing waits. */
+    sent(then: () => void) {
+      const waits = flush();
+      if (waits) void waits.then(then);
+      else then();
     },
-    dispose: () => clearTimeout(timer),
+    remote(text: string) {
+      // while a write waits, the page shows it as the value: its answer brings what came meanwhile
+      if (going) return;
+      take(theirs(text));
+      if (last !== base) timer ??= setTimeout(flush, 120);
+    },
+    /** The editor is gone; what it sent goes on until it is taken. */
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+    },
   };
 }
 

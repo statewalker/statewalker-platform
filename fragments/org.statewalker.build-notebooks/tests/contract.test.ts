@@ -1,11 +1,13 @@
 // The fragment's contract as a package: its id is its api's ID; it contributes one builder of
-// that id, which the build fragment runs, and the nature of a web page.
+// that id, which the build fragment runs, the nature of a web page, and the guide for agents.
 
 import { fileURLToPath } from "node:url";
 import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { declaredContributions } from "@statewalker/core.sdk";
-import { Builder } from "@statewalker/fragment.build/api";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { Nature } from "@statewalker/system.files/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { rolldown } from "rolldown";
 import { expect, test } from "vitest";
 import { ID, State } from "../src/api.js";
@@ -18,10 +20,18 @@ test("the fragment is org.statewalker.build-notebooks, its api's ID", () => {
   expect(fragment.id).toBe(ID);
 });
 
-test("it contributes its builder and its nature, keeping its state in its instance", () => {
+test("it contributes its builder, its templates, its help, its guide and its nature, keeping its state in its instance", () => {
   const ids = (declaredContributions(runtimeHalf) ?? []).map((c) => (c as { id?: string }).id);
   // its own adapter first: its instance, as the runtime (ADR fragment-declaration-api)
-  expect(ids).toEqual([State.id, Builder.id, Nature.id]);
+  expect(ids).toEqual([
+    State.id,
+    Builder.id,
+    ProjectTemplate.id,
+    ProjectTemplate.id,
+    HelpSource.id,
+    AgentPlugin.id,
+    Nature.id,
+  ]);
   expect(Object.keys(fragment.server ?? {})).toEqual(["rpc", "page", "module", "fetched"]);
 });
 
@@ -34,7 +44,7 @@ test("its builder's and its nature's facts are data, read with nothing created",
       (c as { facts?: unknown }).facts,
     ]),
   );
-  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "4" });
+  expect(facts[Builder.id]).toEqual({ id: ID, title: "Notebooks", version: "8" });
   expect(facts[Nature.id]).toEqual({
     id: ID,
     title: "Notebooks",

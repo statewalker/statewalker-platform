@@ -534,10 +534,13 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await page.screenshot({ path: `${shots}processes-request.png` });
     await asked.getByRole("button", { name: "Approve" }).click();
     await asked.waitFor({ state: "detached" });
-    // answered: the bell keeps the line, and has nothing to open any more
+    // answered: the bell says so, and keeps nothing that is over
     await bell.click();
-    await notice.waitFor();
-    await opens.waitFor({ state: "detached" });
+    await page
+      .locator("[data-notice]")
+      .filter({ hasText: "You approved: Approve this?" })
+      .waitFor();
+    await notice.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await front("review r0001");
     await run(1).getByTestId("run-status").getByText("completed").waitFor();
@@ -747,9 +750,60 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     console.log(
       `   the debugger by clicks: a paused run cancelled (${runId}), read-only in ${Date.now() - cancelled} ms`,
     );
+
     assert.deepEqual(errors, []);
   } finally {
     await page.context().close();
+  }
+}
+
+/** A request that comes while the person writes opens behind what they write in, which keeps the keys
+ * and every letter (statewalker-platform#1033); its notice tells of it. */
+export async function requestWhileWriting(browser: Browser, origin: string) {
+  for (const [where, width] of [
+    ["on a wide page", 1280],
+    ["on a phone", 390],
+  ] as const) {
+    const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage();
+    const RT = `dave/writes-${width}`;
+    try {
+      await page.goto(`${origin}/?host=browser&runtime=${RT}&app=${PROCESSES_APP}`);
+      await page.evaluate(() => (window as Json).pm.booted);
+      const run = (id: string, args: object) =>
+        page.evaluate(
+          ([rt, id, args]) => (window as Json).pm.call("runtime", rt, "run", id, args),
+          [RT, id, args] as const,
+        );
+      if (width < 600) await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("button", { name: "Start review" }).click();
+      const title = page.getByLabel("Title (required)");
+      await title.click();
+      const words = "every letter stays where it is typed";
+      const typing = page.keyboard.type(words, { delay: 100 });
+      await run(StartRun.id, { process: "review", params: { title: "While they write" } });
+      await page
+        .getByRole("button", { name: /Notifications/ })
+        .getByText("1")
+        .waitFor();
+      await typing;
+      await page.waitForTimeout(300);
+      assert.equal(await title.inputValue(), words, where);
+      assert.ok(await title.isVisible(), where);
+      if (width < 600) {
+        // answered, its view goes with the panel it opened in, and what was written is in front
+        await page.getByRole("button", { name: /Notifications/ }).click();
+        await page.getByRole("menuitem", { name: "Open", exact: true }).click();
+        const panel = page.locator("[data-drawer]");
+        await panel.getByRole("button", { name: "Approve", exact: true }).click();
+        await panel.waitFor({ state: "detached" });
+        assert.ok(await title.isVisible(), where);
+      }
+      console.log(
+        `   a request while the person writes takes neither the front nor a key, ${where}`,
+      );
+    } finally {
+      await page.context().close();
+    }
   }
 }
 

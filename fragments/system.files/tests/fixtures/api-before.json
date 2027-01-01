@@ -148,6 +148,7 @@
     "kind": "command",
     "id": "system.files/copy",
     "title": "Copy",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -191,6 +192,7 @@
     "kind": "command",
     "id": "system.files/copy-path",
     "title": "Copy Path",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -259,6 +261,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },
@@ -431,7 +448,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],
@@ -447,6 +464,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "failed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Those that could not be deleted; the others are"
             }
           },
           "required": ["deleted"]
@@ -545,9 +569,13 @@
         },
         "base64": {
           "type": "string"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Of a file larger than 8 MB, in place of base64"
         }
       },
-      "required": ["name", "base64"]
+      "required": ["name"]
     },
     "errors": {
       "bad-uri": {
@@ -585,6 +613,22 @@
         },
         "required": ["uri"],
         "description": "Not a file: {uri}"
+      },
+      "too-large": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": ["name", "size", "max"],
+        "description": "The file \"{name}\" is {size} MB. One of more than {max} MB can't be downloaded here"
       }
     }
   },
@@ -989,6 +1033,10 @@
               "truncated": {
                 "type": "boolean",
                 "description": "Whether the project has more files than these"
+              },
+              "copy": {
+                "type": "string",
+                "description": "What it is a copy of files as, in the interface language, where nobody writes: a deployment, a version"
               }
             },
             "required": ["uri", "name", "paths", "truncated"]
@@ -1316,6 +1364,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },
@@ -1928,6 +1991,7 @@
     "kind": "command",
     "id": "system.files/open-file",
     "title": "Open File…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2050,6 +2114,7 @@
     "kind": "command",
     "id": "system.files/open",
     "title": "Open",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2068,6 +2133,10 @@
         "focus": {
           "type": "boolean",
           "description": "false: opened, but not brought to the front"
+        },
+        "section": {
+          "type": "string",
+          "description": "The key of a section of the file: its place is in the answer"
         }
       },
       "required": [],
@@ -2078,6 +2147,39 @@
       "properties": {
         "surfaceId": {
           "type": "string"
+        },
+        "place": {
+          "type": "object",
+          "properties": {
+            "startLine": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "endLine": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sheet": {
+              "type": "string"
+            },
+            "startRow": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "endRow": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "slide": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": []
         }
       },
       "required": ["surfaceId"]
@@ -2171,6 +2273,7 @@
     "kind": "command",
     "id": "system.files/open-with",
     "title": "Open With…",
+    "access": "read",
     "input": {
       "type": "object",
       "properties": {
@@ -2320,6 +2423,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["uri", "reason"]
           }
         }
       },
@@ -2960,7 +3078,7 @@
   "Unmount": {
     "kind": "command",
     "id": "system.files/unmount",
-    "title": "Unmount",
+    "title": "Unmount…",
     "input": {
       "type": "object",
       "properties": {
@@ -2974,7 +3092,7 @@
         },
         "confirm": {
           "type": "boolean",
-          "description": "false: no dialog (an agent with no page)"
+          "description": "false: does not ask once more, for an agent whose call was approved already"
         }
       },
       "required": [],
@@ -3046,11 +3164,14 @@
               },
               "base64": {
                 "type": "string"
+              },
+              "size": {
+                "type": "number"
               }
             },
-            "required": ["name", "base64"]
+            "required": ["name"]
           },
-          "description": "The files: each its name, or its path in the folder (\"photos/a.jpg\"), and its bytes as base64"
+          "description": "The files: each its name, or its path in the folder (\"photos/a.jpg\"), and its bytes as base64; one that is larger than 8 MB its size instead, and its bytes are then written to the content route"
         },
         "folders": {
           "type": "array",
@@ -3076,6 +3197,22 @@
           "items": {
             "type": "string"
           }
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string"
+              }
+            },
+            "required": ["name", "uri"]
+          },
+          "description": "The files named without their bytes: where to write them"
         }
       },
       "required": ["uris"]
@@ -3352,6 +3489,9 @@
               },
               "destructive": {
                 "type": "boolean"
+              },
+              "group": {
+                "type": "string"
               },
               "submenu": {
                 "type": "object",
@@ -3660,10 +3800,10 @@
     "kind": "command",
     "id": "system.files/read-document",
     "title": "Read a document",
-    "description": "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, Markdown) as Markdown, whole or one section of it.",
+    "description": "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, e-books, Markdown) as Markdown, whole or one section of it.",
     "categories": ["Files"],
     "tags": ["files.read"],
-    "keywords": ["pdf", "word", "excel", "powerpoint", "open", "content", "convert"],
+    "keywords": ["pdf", "word", "excel", "powerpoint", "epub", "open", "content", "convert"],
     "access": "read",
     "expose": ["agent", "mcp"],
     "input": {

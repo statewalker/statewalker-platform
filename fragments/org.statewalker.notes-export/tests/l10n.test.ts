@@ -25,16 +25,27 @@ const ENGLISH: Record<string, string> = {
   exported: "Exported {count} notes",
   "job.title": "Export {count} notes",
   "job.batch": "Notes {from} to {to} of {total}",
-  "job.done": "Exported {count} notes",
+  "exported.one": "Exported 1 note",
+  "job.title.one": "Export 1 note",
+  "job.done": "Notes exported: {count}",
   "views.exports": "Exports",
   "view.exportNow": "Export Now",
   "view.exportJob": "Export as a job",
   "view.empty": "No exports yet",
-  "view.summary": "{count} notes, version {version}, {at}",
+  "view.summary": "{count} notes, {at} UTC",
+  "view.summary.one": "1 note, {at} UTC",
+  "view.open": "Open",
+  "file.title": "Notes of {day}",
+  "file.folder": "Exports",
 };
 const read = (locale: string) =>
   JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<string, string>;
-const KEYS = [...Object.keys(ENGLISH), "menus.view.org.statewalker.notes-export/show"].sort();
+const KEYS = [
+  ...Object.keys(ENGLISH),
+  "menus.file.org.statewalker.notes-export/show",
+  "error.not-found",
+  "error.no-project",
+].sort();
 
 test("the code says each English text the table holds", () => {
   const code = ["index.ts", "workflow.ts"]
@@ -73,8 +84,8 @@ test("in French, an export job's title and log are French", async () => {
     if (detail?.status === "complete") break;
     await new Promise((r) => setTimeout(r, 50));
   }
-  expect(detail?.title).toBe("Exporter 1 notes");
-  expect(detail?.log.map((l) => l.text)).toEqual(["Notes 1 à 1 sur 1", "1 notes exportées"]);
+  expect(detail?.title).toBe("Exporter 1 note");
+  expect(detail?.log.map((l) => l.text)).toEqual(["Notes 1 à 1 sur 1", "Notes exportées : 1"]);
 }, 60_000);
 
 test("in French, the notes view's Export says its message in the fragment's own French", async () => {
@@ -89,5 +100,5 @@ test("in French, the notes view's Export says its message in the fragment's own 
   const [action] = tab.model(surfaceId).actions as { key: string }[];
   await tab.act(surfaceId, "action", { key: action?.key });
   await tab.until(() => tab.model(surfaceId).status);
-  expect(tab.model(surfaceId).status).toBe("1 notes exportées");
+  expect(tab.model(surfaceId).status).toBe("1 note exportée");
 }, 60_000);

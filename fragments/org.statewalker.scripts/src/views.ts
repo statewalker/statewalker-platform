@@ -6,18 +6,21 @@
 import {
   type Contribution,
   type Ctx,
+  changeWhen,
   type ProjectData,
   Views,
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { Build, BuildStatus, NewProject } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
+  ID,
   ListRuns,
   ListScripts,
   ListVersions,
-  NewProject,
+  NOTES_TEMPLATE,
   ReadRun,
   RemoveSchedule,
   SCRIPTS_PANEL,
@@ -28,11 +31,12 @@ import {
   SetSchedule,
   ShowAccess,
   ShowData,
+  ShowScripts,
   StopRun,
   scriptsView,
   UseVersion,
 } from "./api.js";
-import { scriptProjects, startAlone, whose } from "./commands.js";
+import { runNow, scriptProjects, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
 
 /** How often the scripts moved since the runtime woke, by workspace: the open views are read again
@@ -48,9 +52,40 @@ export const movesOf = (workspace: Workspace): number => moves.get(workspace) ??
 
 /** What the view shows: a project, one of its scripts, one of that script's runs. */
 interface Shown {
+  /** What to say with it. */
+  error?: string;
   project?: string;
   file?: string;
   run?: string;
+}
+
+/** Whose view it is. */
+export const memberOf = ({ params }: { params?: unknown }): string =>
+  String((params as { user?: string } | undefined)?.user ?? "");
+
+/** The member of a view turned to another project. */
+export const mineChosen = changeWhen(ProjectChosen, ({ user }, p) => user === (p.user ?? ""));
+
+/** The project a view's member works in, which their view follows; "" when none is known. */
+export const currentOf = (ctx: Ctx, user: string): string =>
+  ctx.workspace.require(Workbench).projectOf(user) ?? "";
+
+/** The project a view turns to for `input`: the one its member picked in it, which is from then on
+ * the one they work in, the one they turned to elsewhere (`follow`), or the one it shows. */
+export async function turned(
+  ctx: Ctx,
+  user: string,
+  { project, follow }: Record<string, unknown>,
+  shown: unknown,
+): Promise<string | undefined> {
+  const has = async (uri: string) => (await scriptProjects(ctx)).some((p) => p.uri === uri);
+  const picked = word(project);
+  if (picked && picked !== shown && (await has(picked)))
+    ctx.workspace.require(Workbench).workOn(picked, user);
+  if (picked || !follow) return picked ?? word(shown);
+  const current = currentOf(ctx, user);
+  // one without scripts: the view stays where it is
+  return current && (await has(current)) ? current : word(shown);
 }
 
 export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
@@ -61,6 +96,14 @@ export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
   );
 }
 
+/** Whether the scripts of `project` wait for a build: "none" yet, one "running", "" when it ended. */
+async function buildOf(ctx: Ctx, project: string): Promise<"none" | "running" | ""> {
+  if (!ctx.workspace.registry.command(BuildStatus.id)) return "";
+  const { builds } = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
+  const state = builds.find((b) => b.builder === ID)?.state;
+  return state === "idle" ? "none" : state === "queued" || state === "running" ? "running" : "";
+}
+
 /** The view's data on `shown`, read as the caller; what is gone gives way to the first there is. */
 async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
@@ -68,13 +111,15 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
   const project = (projects.find((p) => p.uri === shown.project) ?? projects[0])?.uri;
   const none = {
     ...{ projects, project: "", scripts: [], runs: [], file: "", run: null, host: "on" },
-    ...{ versions: [], deploy: "save", schedules: [], page: "", opens: false },
+    ...{ versions: [], deploy: "save", schedules: [], page: "", opens: false, build: "" },
   };
   if (!project) return none;
   const { host, scripts, schedules, page = "" } = await run(ListScripts, { project });
   const { versions, deploy } = await run(ListVersions, { project });
   const file = (scripts.find((s) => s.file === shown.file) ?? scripts[0])?.file;
-  if (!file) return { ...none, project, host, versions, deploy };
+  // no script: there is none, or the project's build has yet to find them
+  if (!file)
+    return { ...none, project, host, versions, deploy, build: await buildOf(ctx, project) };
   const { runs } = await run(ListRuns, { project, file, limit: 20 });
   const id = (runs.find((r) => r.id === shown.run) ?? runs[0])?.id;
   return {
@@ -88,6 +133,7 @@ async function dataOf(ctx: Ctx, shown: Shown): Promise<Record<string, unknown>> 
     // an application may have no preview
     opens: !!ctx.workspace.registry.command(ShowPreview.id),
     scripts,
+    build: "",
     file,
     runs,
     run: id ? await run(ReadRun, { project, run: id }) : null,
@@ -99,12 +145,13 @@ export async function showScripts(
   ctx: Ctx,
   user: string,
   { project, file, run }: { project?: ProjectData; file?: string; run?: string },
+  error = "",
 ): Promise<string> {
   const views = ctx.get(Views);
   const id = scriptsView(user);
   const surfaceId = await views.open({ id, type: SCRIPTS_TYPE, params: user ? { user } : {} });
   const shown = { project: project?.uri, file, run };
-  await views.update(id, { ...(await dataOf(ctx, shown)), error: "" });
+  await views.update(id, { ...(await dataOf(ctx, shown)), error, seen: currentOf(ctx, user) });
   return surfaceId;
 }
 
@@ -135,24 +182,26 @@ export const views = (): Contribution[] => {
       const { data } = object;
       const given = (input ?? {}) as Record<string, unknown>;
       let shown: Shown = {
-        project: word(given.project) ?? word(data.project),
+        project: await turned(ctx, memberOf(object), given, data.project),
         file: word(given.file) ?? word(data.file),
         run: word(given.run) ?? word((data.run as { id?: string } | null)?.id),
       };
       let error = "";
       try {
         shown = await act(ctx, shown, given);
+        error = shown.error ?? "";
       } catch (e) {
         error = String((e as Error)?.message ?? e);
       }
-      Object.assign(data, await dataOf(ctx, shown), { error });
+      const seen = currentOf(ctx, memberOf(object));
+      Object.assign(data, await dataOf(ctx, shown), { error, seen });
     };
   return [
     viewType({
       type: SCRIPTS_TYPE,
       title: "Scripts",
       icon: "square-terminal",
-      on: [ScriptsChanged],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",
@@ -165,30 +214,36 @@ export const views = (): Contribution[] => {
         "page",
         "opens",
         "scripts",
+        "build",
         "file",
         "runs",
         "run",
         "error",
         "stale",
+        "current",
+        "seen",
       ],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
         object.data.title = labels["view.title"];
         object.data.stale = movesOf(ctx.workspace);
+        object.data.current = currentOf(ctx, memberOf(object));
       },
       components: () => [{ id: "root", component: SCRIPTS_PANEL }],
       actions: {
-        /** Reads the view again, on the project, the script or the run given. */
+        /** Reads the view again, on the project, the script or the run given, or (`follow`) the
+         * project worked in now. */
         show: acting(async (_, shown) => shown),
         run: acting(async (ctx, shown, { input }) => {
-          const { project, run } = await startAlone(
-            ctx,
-            shown.project,
-            shown.file ?? "",
-            typed(input),
-          );
-          return { project: project.uri, file: run.file, run: run.id };
+          const file = shown.file ?? "";
+          const { project, run, error } = await runNow(ctx, shown.project, file, typed(input));
+          return { project: project.uri, file: run.file, run: run.id, error };
+        }),
+        /** Builds the project shown, whose scripts nobody has looked for yet. */
+        build: acting(async (ctx, shown) => {
+          await ctx.runtime.run(Build, { project: shown.project, builder: ID });
+          return shown;
         }),
         stop: acting(async (ctx, shown) => {
           await ctx.runtime.run(StopRun, { project: shown.project, run: shown.run ?? "" });
@@ -246,8 +301,13 @@ export const views = (): Contribution[] => {
         }),
         /** Makes a project from the template, its name asked for. */
         create: acting(async (ctx, shown) => {
-          const made = await ctx.runtime.run(NewProject, {});
-          return "project" in made ? { project: made.project, file: "main.ts" } : shown;
+          const made = await ctx.runtime.run(NewProject, { template: NOTES_TEMPLATE });
+          if (!("project" in made)) return shown;
+          const now = { project: made.project, file: "main.ts" };
+          // its file was opened, on a phone over this view: back here, where it is run
+          const { surfaceId } = await ctx.runtime.run(ShowScripts, now);
+          ctx.get(Workbench).focus(surfaceId, { user: whose(ctx) });
+          return now;
         }),
         /** Opens the Data view of the project shown. */
         data: acting(async (ctx, shown) => {

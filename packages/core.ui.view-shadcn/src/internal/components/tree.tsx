@@ -454,9 +454,9 @@ function TreeItemContent({
     <div
       data-slot="tree-item-content"
       className={cn(
-        "flex min-h-7 cursor-default items-center gap-1 rounded-md py-0.5 pe-2 text-sm select-none",
+        "flex min-h-7 cursor-default items-center gap-1 rounded-row py-0.5 pe-2 text-sm select-none",
         "hover:bg-accent hover:text-accent-foreground",
-        "[[aria-selected=true]>&]:bg-accent [[aria-selected=true]>&]:font-medium [[aria-selected=true]>&]:text-accent-foreground",
+        "[[aria-selected=true]>&]:bg-selected [[aria-selected=true]>&]:font-medium [[aria-selected=true]>&]:text-foreground",
         "[:focus-visible>&]:ring-2 [:focus-visible>&]:ring-ring/50 [:focus-visible>&]:ring-inset",
         "[[aria-disabled=true]>&]:pointer-events-none [[aria-disabled=true]>&]:opacity-50",
         className,

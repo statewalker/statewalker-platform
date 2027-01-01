@@ -31,6 +31,7 @@
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import {
+  ADDRESSES_OBJECT,
   type AlarmPort,
   type AnyStub,
   dropTables,
@@ -65,7 +66,12 @@ export interface RuntimeRelease {
 }
 
 /** The Worker's text variables that the runtime reads, and so the only ones its facet gets. */
-const RUNTIME_VARIABLES = ["AUTH_PUBLIC_KEY", "RUNTIME_REMOVAL_DAYS"];
+const RUNTIME_VARIABLES = [
+  "AUTH_PUBLIC_KEY",
+  "AUTH_ARRIVALS",
+  "RUNTIME_REMOVAL_DAYS",
+  "PUBLIC_ORIGIN",
+];
 
 /** The facet's env: the variables the runtime reads, and stubs of its namespaces and its supervisor. */
 interface FacetEnv {
@@ -203,7 +209,7 @@ interface SupervisorEnv {
 }
 
 /** The namespaces the runtime's facet reaches, by binding: those the runtime calls. */
-const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE"];
+const NAMESPACES = ["FRAGMENT", "PROFILE", "STORE", "ADDRESSES"];
 
 /** Throws where the operator of this server has not turned installing on. What was installed before
  * they turned it off does not start: neither does its workspace, until they turn it on again. */
@@ -222,6 +228,8 @@ const CHANGES = ["install", "remove", "upgradeFragment", "consent"];
 /** How long new code waits for the calls that ran when it was asked for, once one of them is over
  * (ms): the others may include one that runs for minutes, which then ends with the old code. */
 const OTHERS = 10_000;
+/** How long the code that goes has to close its connections (ms). */
+const LEAVES = 1_000;
 
 /** What the runtime's own objects tell it or ask of it: often in the middle of the change of
  * another call, or of a view's action, which such a call's end does not end. */
@@ -238,7 +246,8 @@ interface Scope {
 
 /** Throws unless a facet of `scope` may call `method` of the object `name`: its runtime's
  * fragment instances, its owner's profile (and its runtime's own entry in the profiles of the
- * people it is shared with, and their public keys), and its owner's archives. */
+ * people it is shared with, and their public keys), its owner's archives, and its own public
+ * addresses. */
 function checkScope(
   { runtime, owner }: Scope,
   binding: string,
@@ -254,10 +263,12 @@ function checkScope(
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
-        : binding === "STORE" &&
-          name === STORE_OBJECT &&
-          args[0] === owner &&
-          ((method !== "use" && method !== "release") || args[1] === runtime);
+        : binding === "ADDRESSES"
+          ? name === ADDRESSES_OBJECT && !isEdgeOnly("addresses", method) && args[0] === runtime
+          : binding === "STORE" &&
+            name === STORE_OBJECT &&
+            args[0] === owner &&
+            ((method !== "use" && method !== "release") || args[1] === runtime);
   if (!allowed) throw new Error(`Not this app runtime's: ${binding} "${name}" ${method}`);
 }
 
@@ -325,6 +336,16 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
       const [version, id] = [this.#version, await this.#codeId(repository)];
       // its code may have changed meanwhile: the old one does not come back
       if (gone !== this.#gone || version !== this.#version) return this.#facet();
+      // the pages of the code that goes connect to the one that comes
+      const runs = this.#slot.running;
+      if (runs !== undefined && runs !== id && this.#last) {
+        this.#leaving ??= this.#leave(this.#last);
+        await this.#leaving;
+        // another call may have started the new code meanwhile
+        if (gone !== this.#gone || version !== this.#version || this.#slot.running !== runs)
+          return this.#facet();
+      }
+      this.#leaving = undefined;
       const facet = this.#slot.get(id, async () => {
         // a loaded worker is kept, with its env, under its id: installed code gets one for each
         // runtime and owner, never another user's with the same archives
@@ -336,6 +357,7 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         }));
         return { class: worker.getDurableObjectClass("AppRuntimeDO"), id: this.ctx.id };
       });
+      this.#last = facet;
       this.#adopted ??= this.#adopt(facet);
       try {
         await this.#adopted;
@@ -344,6 +366,26 @@ export function runtimeSupervisor(release: RuntimeRelease): RuntimeSupervisor {
         throw e;
       }
       return facet;
+    }
+
+    /** The facet as it was asked for last, and its end of its connections in progress. */
+    #last: Facet | undefined;
+    #leaving: Promise<void> | undefined;
+
+    /** Has `facet` close its connections, for a while: its code may answer no more, or be of an older
+     * release that knows no such call. */
+    async #leave(facet: Facet): Promise<void> {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        facet.call("leave", []).then(
+          () => {},
+          () => {},
+        ),
+        new Promise<void>((go) => {
+          timer = setTimeout(go, LEAVES);
+        }),
+      ]);
+      clearTimeout(timer);
     }
 
     /** That the facet has what this object kept for it. */

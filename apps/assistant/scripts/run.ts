@@ -25,15 +25,24 @@ else if (command === "browser") {
         .locator(".dv-tab")
         .filter({ hasText: new RegExp(`^${title}$`) })
         .first();
-    for (const title of ["New chat", "Todos", "Tally"]) await tab(title).waitFor();
+    const page = host.page;
+    const start = page.locator('[data-chat-start="new"]');
+    await start.waitFor();
+    // the todos and the tally wait at the end, a name each in the column
+    for (const title of ["Todos", "Tally"]) {
+      await host.page.getByRole("button", { name: title, exact: true }).click();
+      await tab(title).waitFor();
+    }
     const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
-    const chat = await x("New chat");
-    if (!((await x("Todos")) > chat && (await x("Tally")) > chat))
+    const chat = (await start.boundingBox())?.x ?? 0;
+    if (!((await x("Tally")) > chat))
       throw new Error("the todos and the tally are not aside, right of the chat");
-    console.log("   the chat, with the todos and the tally aside, each tab named by its view");
+    console.log(
+      "   a new chat in the middle, the todos and the tally aside from the column, each by its name",
+    );
     // at phone width, one view at a time: the layout's first, the chat, in front
     await host.page.setViewportSize({ width: 390, height: 800 });
-    const front = host.page.locator("nav[aria-label='Views'] button.bg-background");
+    const front = host.page.locator("nav[aria-label='Views'] button[aria-current]");
     await front.waitFor();
     const shown = (await front.textContent())?.trim();
     if (shown !== "New chat") throw new Error(`at phone width ${shown} is in front, not the chat`);
@@ -42,9 +51,9 @@ else if (command === "browser") {
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")
   await pageScreenshots(app, [
-    // its layout: the chat, with the todos and the tally aside
+    // its layout: the column of names and a new chat
     { name: "1-start" },
-    // in use: two todos, the tally at 2
+    // in use: two todos beside the chat, the tally at 2
     {
       name: "2-in-use",
       act: async (page) => {
@@ -57,6 +66,7 @@ else if (command === "browser") {
         await run("org.statewalker.todos/add", { text: "Write the report" });
         await run("org.statewalker.tally/increment");
         await run("org.statewalker.tally/increment");
+        await page.getByRole("button", { name: "Todos", exact: true }).click();
       },
     },
     // at phone width: one view at a time

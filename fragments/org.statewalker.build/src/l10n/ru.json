@@ -1,6 +1,7 @@
 {
   "builds.build": "Собрать",
   "builds.clean": "Очистить",
+  "builds.fix": "Исправить с помощником",
   "builds.rebuild": "Пересобрать всё",
   "builds.title": "Сборки",
   "chain.title": "Чтение файлов проекта {project}",
@@ -42,5 +43,15 @@
   "settings.notify.choices.off": "Выключено",
   "menus.run.org.statewalker.build/build": "Собрать проект",
   "menus.run.org.statewalker.build/rebuild": "Пересобрать проект",
-  "menus.run.org.statewalker.build/clean": "Очистить проект"
+  "menus.run.org.statewalker.build/clean": "Очистить проект",
+  "new.title": "Новый проект",
+  "new.name": "Имя",
+  "new.template": "Начать с",
+  "new.ok": "Создать",
+  "new.cancel": "Отмена",
+  "error.not-a-name": "Не имя: «{name}»",
+  "error.exists": "{uri} уже существует",
+  "error.no-storage": "Нет хранилища, где создать проект",
+  "error.no-template": "Нет шаблона «{template}». Есть: {templates}",
+  "menus.file.org.statewalker.build/new-project": "Новый проект…"
 }

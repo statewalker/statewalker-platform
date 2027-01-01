@@ -47,6 +47,8 @@ import {
   ID,
   outputFolder,
   type Problem,
+  ProblemSource,
+  type ProblemSourceSpec,
   ShowProblems,
   SOURCES,
 } from "./api.js";
@@ -566,7 +568,13 @@ export class Builds {
       await Promise.all(last.map((e) => e.run?.done.promise));
       const waiting = last.filter((e) => e.info.state === "queued" && !e.run);
       for (const e of waiting) e.info.state = "idle";
-      if (waiting.length) this.#notifyViews();
+      const old = last.filter((e) => e.outdated && !e.run && !e.info.waits);
+      for (const e of old) {
+        e.info.waits = true;
+        e.problems = [];
+        this.#count(e);
+      }
+      if (waiting.length || old.length) this.#notifyViews();
     }
   }
 
@@ -691,18 +699,38 @@ export class Builds {
   /** The problems of the entries, as `caller` may read them: a problem of a file they do not
    * see is left out (one about no file, of a project they see, stays). */
   problemsFor(entries: Entry[], scope: CommandScope) {
+    const seen = this.#seenBy(scope);
+    return entries.flatMap((e) => seen(e.project.uri, e.problems));
+  }
+
+  /** Those that other fragments know of (`ProblemSource`), as `caller` may read them. */
+  async problemsBeside(projects: ProjectData[], scope: CommandScope) {
+    const seen = this.#seenBy(scope);
+    const sources = this.#ws.registry
+      .match(this.#ws, ProblemSource.id)
+      .flatMap((p) => (p.create(this.#ws) as ProblemSourceSpec | undefined) ?? []);
+    const found = projects.flatMap(({ uri }) =>
+      sources.map(async (source) =>
+        seen(
+          uri,
+          await source.problems(uri).catch((e) => {
+            console.error(`${ID}: the problems beside the builds of ${uri} were not read:`, e);
+            return [];
+          }),
+        ),
+      ),
+    );
+    return (await Promise.all(found)).flat();
+  }
+
+  #seenBy(scope: CommandScope) {
     const access = scope.caller
       ? this.#ws.require(Access).of({ caller: scope.caller })
       : () => "admin" as const;
-    return entries.flatMap((e) =>
-      e.problems
-        .filter((p) => access(childUri(e.project.uri, p.path)) !== "hidden")
-        .map((p) => ({
-          ...p,
-          project: e.project.uri,
-          uri: childUri(e.project.uri, p.path),
-        })),
-    );
+    return (project: string, problems: Problem[]) =>
+      problems
+        .filter((p) => access(childUri(project, p.path)) !== "hidden")
+        .map((p) => ({ ...p, project, uri: childUri(project, p.path) }));
   }
 
   /** Hears every change of a build's state (a batch done, a build ended). */
@@ -941,6 +969,7 @@ export class Builds {
       if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
       const dirty = entry.dirty;
       entry.outdated = false;
+      delete entry.info.waits;
       if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
       else entry.excluded.clear();
       entry.dirty = new Set();
@@ -1329,6 +1358,8 @@ export class Builds {
           ? t("notify.none", NOTICES["notify.none"], { builder })
           : t("notify.ok", NOTICES["notify.ok"], { builder });
         const failing = new Set<string>();
+        // a line for each project's builder: "failed", then in its place "works again"
+        const subject = `${ID}/${key}`;
         ws.require(Workbench).notify(
           "error",
           ({ user, sees }) => {
@@ -1346,6 +1377,7 @@ export class Builds {
           },
           {
             setting: `${ID}/notify`,
+            key: subject,
             actions: [
               { label: t("notify.problems", NOTICES["notify.problems"]), command: ShowProblems.id },
             ],
@@ -1360,7 +1392,7 @@ export class Builds {
             told.delete(user);
             return sees(project.uri) ? okText : undefined;
           },
-          { setting: `${ID}/notify` },
+          { setting: `${ID}/notify`, key: subject },
         );
       })
       .catch((e) => console.error(`${ID}: a notification failed:`, e));

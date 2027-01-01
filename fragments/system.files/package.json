@@ -37,6 +37,12 @@
       "import": "./dist/addresses.js",
       "default": "./dist/addresses.js"
     },
+    "./project-paths": {
+      "source": "./src/project-paths.ts",
+      "types": "./dist/project-paths.d.ts",
+      "import": "./dist/project-paths.js",
+      "default": "./dist/project-paths.js"
+    },
     "./csv": {
       "source": "./src/csv.ts",
       "types": "./dist/csv.d.ts",
@@ -54,6 +60,18 @@
       "types": "./dist/cells.d.ts",
       "import": "./dist/cells.js",
       "default": "./dist/cells.js"
+    },
+    "./code-help": {
+      "source": "./src/code-help.ts",
+      "types": "./dist/code-help.d.ts",
+      "import": "./dist/code-help.js",
+      "default": "./dist/code-help.js"
+    },
+    "./diagrams": {
+      "source": "./src/diagrams.ts",
+      "types": "./dist/diagrams.d.ts",
+      "import": "./dist/diagrams.js",
+      "default": "./dist/diagrams.js"
     },
     "./embedded-calls": {
       "source": "./src/embedded-calls.ts",
@@ -133,6 +151,7 @@
     "@codemirror/lang-javascript": "catalog:",
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",
+    "@codemirror/lang-sql": "catalog:",
     "@codemirror/language": "catalog:",
     "@codemirror/lint": "catalog:",
     "@codemirror/lsp-client": "catalog:",

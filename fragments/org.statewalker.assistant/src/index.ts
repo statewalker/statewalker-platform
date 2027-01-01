@@ -20,13 +20,28 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.sdk";
+import { Search } from "@statewalker/fragment.search/api";
+import { GUIDE, GUIDE_TOOLS } from "@statewalker/fragment.search/guide";
 import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { MoreSettings, Workbench } from "@statewalker/system.workbench/api";
-import { ID, Suggested, suggested, Transcripts, TurnStreams, turnStreams } from "./api.js";
+import { HelpSource, MoreSettings, Workbench } from "@statewalker/system.workbench/api";
+import {
+  AgentPlugin,
+  AllowedCalls,
+  Drafts,
+  ID,
+  Suggested,
+  suggested,
+  Transcripts,
+  TurnStreams,
+  turnStreams,
+  WaitingCalls,
+} from "./api.js";
 import { commands } from "./commands.js";
-import { commandPolicies, DECISIONS, GROUP, LEVELS } from "./policy.js";
-import { gate, type Settings } from "./session.js";
+import { assistantHelp } from "./help.js";
+import { choicesOf, commandPolicies, GROUP, LEVELS } from "./policy.js";
+import { draftVersions, reviewCommands } from "./review.js";
+import { allowedCalls, gate, instructions, type Settings } from "./session.js";
 import { TOOLS } from "./tools.js";
 
 const policy = (level: keyof typeof LEVELS) =>
@@ -36,7 +51,7 @@ const policy = (level: keyof typeof LEVELS) =>
     title: LEVELS[level],
     description: `What an agent's call of ${level === "admin" ? "an" : "a"} ${level} command does`,
     type: "choice",
-    choices: DECISIONS,
+    choices: choicesOf(level),
   });
 
 export default defineFragment({
@@ -53,17 +68,40 @@ export default defineFragment({
   contributes: [
     // the Chat views' transcripts, as the caller
     adapter(Transcripts, forward("events", "append", "clear", "drop")),
+    // the calls that wait for their member's review, as the caller
+    adapter(WaitingCalls, forward("keep", "calls", "take", "settle", "forget", "dropCalls")),
+    // … and the files that the agent changed in its drafts
+    adapter(
+      Drafts,
+      forward("lately", "entries", "content", "put", "undraft", "decide", "told", "dropDraft"),
+    ),
+    // a draft's side of a comparison
+    draftVersions,
     // a running turn's progress, to the view action that streams it (#908)
     provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
     // what each member was last suggested, to their views
     provide(Suggested, { level: "workspace", create: () => suggested() }),
     ...commands(),
+    ...reviewCommands(),
+    // how to find something in the files, where there is a search: here, as the search fragment can't
+    // name this one's tokens
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: ({ registry }) => {
+        const there = registry.has(Search.id);
+        return {
+          name: "search",
+          instructions: there ? GUIDE : "",
+          tools: there ? [...GUIDE_TOOLS] : [],
+        };
+      },
+    }),
     settingsGroup({
       id: GROUP,
       title: "Agent policy",
       icon: "shield-check",
       description:
-        "What agents may run. A choice for one command wins over its level. A choice in Workspace can only be stricter than the owner's in User.",
+        "What agents may run. A choice for one command wins over its level. A choice for everyone here can only be stricter than the owner's own.",
       order: 40,
     }),
     policy("read"),
@@ -84,7 +122,11 @@ export default defineFragment({
     }),
     // … and one per command, once the runtime knows them
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),
-    // every MCP tool call passes the user's policy (approvals asked in band, as input requests)
-    provide(AgentGate, { level: "workspace", create: () => ({ pass: gate }) }),
+    // every MCP tool call passes the user's policy (approvals asked in band, as input requests), and
+    // an MCP client is told how things work here
+    provide(AgentGate, { level: "workspace", create: () => ({ pass: gate, instructions }) }),
+    // the calls it let through, for the commands that run for an agent only then
+    provide(AllowedCalls, { level: "workspace", create: allowedCalls }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => assistantHelp }) }),
   ],
 });

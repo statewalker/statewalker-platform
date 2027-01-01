@@ -3,6 +3,7 @@
 // Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
 
 import type { ShippedFetcher, WorkerLoader } from "@statewalker/core.sdk";
+import type { AddressesCell } from "./addresses.js";
 import type { ArchiveStoreCell } from "./archive-store.js";
 import type { FragmentCell } from "./fragment-cell.js";
 import type { ProfileCell } from "./profile-cell.js";
@@ -29,6 +30,9 @@ export interface Env {
   /** The host's archive store (archive-store.ts), one object named "host": fragments uploaded at
    * run time. Absent on a host that binds none: its runtimes have only the compiled-in catalog. */
   STORE?: CellNamespace<ArchiveStoreCell, MethodOf<"store">>;
+  /** The host's public addresses (addresses.ts), one object named "host". Absent on a host that binds
+   * none: nothing there is open to visitors. */
+  ADDRESSES?: CellNamespace<AddressesCell, MethodOf<"addresses">>;
   /** The host's Worker Loader (`worker_loaders`, statewalker-platform#413), given to the
    * fragments that declare `bindings: { loader: true }`; absent where the host has none. */
   LOADER?: WorkerLoader;
@@ -47,9 +51,19 @@ export interface Env {
   /** The host people see in their browser's address (`app.example.org`): what they sign when they
    * sign in names it. Without it, they sign in on this machine only (`localhost`, `127.0.0.1`). */
   AUTH_HOST?: string;
+  /** The origins of the public addresses, `https://{name}.sites.example.org`: a wildcard DNS name and
+   * certificate that lead here, best on a domain the workbench is not on. Without it, there are none. */
+  PUBLIC_ORIGIN?: string;
+  /** The addresses or networks (`172.64.0.0/13`), by commas, of proxies in front that are not on this
+   * machine or its private network: what they say of a visitor's address is believed
+   * (visitor-address.ts). */
+  TRUSTED_PROXIES?: string;
   /** "1": whoever owns an app runtime may bring people in to this host, with an invite made on its
    * page. Without it, only the host's keeper makes invites (`statewalker-invite`). */
   AUTH_INVITES?: string;
+  /** Who may bring applications here from another host (moving.ts): "1", whoever is signed in; or
+   * names, by commas or spaces. Without it, nobody. */
+  AUTH_ARRIVALS?: string;
   /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
   RUNTIME_REMOVAL_DAYS?: string;
 }

@@ -8,13 +8,15 @@ import type { ClientStub } from "@statewalker/webrun-views";
 import type { DockviewApi, IDockviewPanel } from "dockview-react";
 import type { TextDirection } from "./direction.js";
 import { choices, type DeviceMode, edgeOf, placeOf } from "./layouts.js";
+import { CENTRE } from "./panel.js";
 import { pageSurfaces } from "./surfaces.js";
 import { type ChosenZone, chosenPlace, type MetPlace, meetPlace } from "./view-place.js";
+import { writtenIn } from "./writing.js";
 
 /** What a docked panel is to the views opened after it: `beside`, one its view type's `place` put
  * next to another view, so no zone's own; else its zone. Kept in the panel's `params`, so in the
  * saved arrangement. */
-export type PanelZone = "main" | "side" | "aside" | "settings" | "beside";
+export type PanelZone = "main" | "side" | "aside" | "below" | "settings" | "beside";
 export interface PanelParams {
   surfaceId: string;
   zone?: PanelZone;
@@ -50,8 +52,10 @@ function panelZoneOf(met: MetPlace, api: DockviewApi): PanelZone | undefined {
   return mate ? zoneOf(mate) : "beside";
 }
 
-/** A side column's width when a person moves a view there and nothing says its width. */
+/** A side column's width when nothing says it. */
 const COLUMN_WIDTH = 320;
+/** The height of the views under the centre when nothing says it. */
+const BELOW_HEIGHT = 240;
 
 /** Where a view goes on the dock. */
 export interface Spot {
@@ -62,7 +66,7 @@ export interface Spot {
         referencePanel: string;
         direction: "left" | "right" | "above" | "below" | "within";
       }
-    | { direction: "left" | "right" };
+    | { direction: "left" | "right" | "below" };
   /** Kept in the panel's `params` when it isn't its surface's own zone. */
   zone?: PanelZone | undefined;
   width?: number | undefined;
@@ -109,8 +113,13 @@ export function spotFor(
     const zone = zoneOf(p);
     if (p.group.api.location.type !== "grid" || zone === "beside") return [];
     // one its type or the person put in the centre is there, not in its client half's group
+    // the page of an empty centre counts as what it is behind: a debugger's panels are no place for
+    // the editors
+    const named = p.id === CENTRE ? p.group.panels.find((other) => other !== p) : p;
     const group =
-      zone === "main" && !p.params?.zone ? pageSurfaces.info(viewIn(p))?.group?.id : undefined;
+      zone === "main" && named && (named !== p || !p.params?.zone)
+        ? pageSurfaces.info(viewIn(named))?.group?.id
+        : undefined;
     return [{ id: p.id, zone, group }];
   });
   const editor = placed.some((p) => p.zone === "main" && !p.group);
@@ -125,21 +134,22 @@ export function spotFor(
   }
   const zone = met?.zone ?? pageSurfaces.zone(surfaceId);
   const group = zone === "main" && !met ? info?.group : undefined;
-  // a view moved to the end joins the column there, if any
-  const column = chosen === "aside" ? placed.find((p) => p.zone === "aside") : undefined;
-  const position = column
-    ? { referencePanel: column.id, direction: "within" as const }
-    : (placeOf(id, zone, group, placed, homeId, dir) ??
-      (others.length ? edgeOf(zone, placed, dir) : undefined));
+  // the first view of the centre takes its place, whatever its group
+  const empty = placed.every((p) => p.zone !== "main" || p.id === CENTRE);
+  const centre = zone === "main" && empty && placed.find((p) => p.id === CENTRE);
+  const position: Spot["position"] =
+    (centre && { referencePanel: centre.id, direction: "within" }) ||
+    placeOf(id, zone, group, placed, homeId, dir) ||
+    (others.length ? edgeOf(zone, placed, dir) : undefined);
   return {
     ...(position ? { position } : {}),
     ...(met ? { zone } : {}),
     width:
       met?.width ??
-      (zone === "aside" || chosen === "side" ? info?.width : undefined) ??
+      (zone === "aside" || zone === "side" ? info?.width : undefined) ??
       // a column at the end takes no half of the editors' width
-      (zone === "aside" || (chosen && zone !== "main") ? COLUMN_WIDTH : undefined),
-    height: met?.height,
+      (zone === "aside" || zone === "side" ? COLUMN_WIDTH : undefined),
+    height: met?.height ?? (zone === "below" ? BELOW_HEIGHT : undefined),
     editor,
   };
 }
@@ -150,9 +160,9 @@ const paneOf = (api: DockviewApi, id: string | undefined): IDockviewPanel | unde
   return panel?.group.api.location.type === "grid" ? panel : undefined;
 };
 
-/** The pane last used, of `recent` (the panels, the last in front first). */
+/** The pane last used, of `recent` (the panels, the last in front first), else the one there is. */
 export const lastPane = (api: DockviewApi, recent: readonly string[]): string | undefined =>
-  recent.find((id) => paneOf(api, id));
+  [...recent, ...api.panels.map((p) => p.id)].find((id) => paneOf(api, id));
 
 /** The panel by which the side opposite the pane `id` is known: the other pane, else a file opened
  * from this one (`opener`), else any other file of the centre (opened from the explorer), docked in
@@ -205,28 +215,57 @@ export function sizeTo(
 }
 
 /** Whether a view opens behind those of the group it joins: the application's layout made it a tab
- * of one that opens with it (`fresh`), which stays in front. */
+ * of one that opens with it (`fresh`), which stays in front, or the person writes in this group. */
 export function opensBehind(
   api: DockviewApi,
   surfaceId: string,
-  { position }: Pick<Spot, "position">,
+  { position, floating }: Pick<Spot, "position" | "floating">,
   fresh: readonly string[],
 ): boolean {
-  if (!position || !("referencePanel" in position) || position.direction !== "within") return false;
+  if (floating) return false;
+  const writes = api.getPanel(writtenIn() ?? "")?.group;
+  // a panel without a position joins the group in front
+  if (!position) return !!writes && writes === api.activeGroup;
+  if (!("referencePanel" in position) || position.direction !== "within") return false;
+  if (writes && writes === api.getPanel(position.referencePanel)?.group) return true;
   const wished = pageSurfaces.layoutPlaces(surfaceId)?.some((p) => "beside" in p);
   return (
     !!wished && !!api.getPanel(position.referencePanel) && fresh.includes(position.referencePanel)
   );
 }
 
-/** The column at the end as wide as the application's layout says, once the centre has its first
- * view: until then it had the centre's place too. */
-export function columnsTo(api: DockviewApi) {
-  for (const panel of api.panels) {
-    if (zoneOf(panel) !== "aside" || panel.group.api.location.type !== "grid") continue;
-    const width = pageSurfaces.layoutPlaces(viewIn(panel))?.find((p) => "zone" in p)?.width;
-    if (width) panel.group.api.setSize({ width });
-  }
+/** Gives columns at the sides their widths. The last one of a row takes what the others leave when
+ * they are sized: from the left to the right, so that the centre does. */
+function sizeColumns(columns: { panel: IDockviewPanel; width: number }[], dir: TextDirection) {
+  const first = dir === "ltr" ? "side" : "aside";
+  const at = ({ panel }: { panel: IDockviewPanel }) => (zoneOf(panel) === first ? 0 : 1);
+  for (const { panel, width } of columns.sort((a, b) => at(a) - at(b)))
+    panel.group.api.setSize({ width });
+}
+const columnsOf = (api: DockviewApi) =>
+  api.panels.filter(
+    (p) => p.group.api.location.type === "grid" && ["side", "aside"].includes(zoneOf(p) ?? ""),
+  );
+
+/** Adds a panel with `add`; a new column (`width`, when its spot asks for one) takes its room from
+ * the centre, not from the columns that are there. */
+export function addBeside(
+  api: DockviewApi,
+  add: () => IDockviewPanel,
+  spot: Pick<Spot, "floating" | "width" | "height">,
+  dir: TextDirection,
+): IDockviewPanel {
+  const centre = api.panels.some(
+    (p) => p.group.api.location.type === "grid" && zoneOf(p) === "main",
+  );
+  const groups = new Map(columnsOf(api).map((panel) => [panel.group, panel]));
+  const columns = [...groups.values()].map((panel) => ({ panel, width: panel.group.api.width }));
+  const panel = add();
+  sizeTo(panel, spot);
+  const alone = panel.group.api.location.type === "grid" && panel.group.panels.length === 1;
+  if (centre && alone && columnsOf(api).includes(panel))
+    sizeColumns([...columns, { panel, width: panel.group.api.width }], dir);
+  return panel;
 }
 
 /** Moves an open panel to `spot`. It is never removed, so its view doesn't close. */
@@ -313,9 +352,33 @@ export function moveEntries(
     { text: start, zone: "side" },
     { text: ["tab.centre", "Move to the centre"], zone: "main" },
     { text: end, zone: "aside" },
+    { text: ["tab.below", "Move below"], zone: "below" },
     ...(floats
       ? []
       : [{ text: ["tab.float", "Float"] as [string, string], zone: "floating" as const }]),
     { text: ["tab.reset", "Reset location"], zone: undefined },
   ];
+}
+
+/** Where a view of the centre opens in the assistant's page: a chat (one `listed` by another view) in
+ * the middle, over the chat that is there; everything else beside it, over what is there. Undefined
+ * where nothing of the centre is open yet. `recent`: the panels, the last in front first. */
+export function assistantSpot(
+  api: DockviewApi,
+  surfaceId: string,
+  recent: readonly string[],
+  dir: TextDirection,
+): NonNullable<Spot["position"]> | undefined {
+  const isListed = (id: string) => !!pageSurfaces.info(id)?.listed;
+  const listed = isListed(surfaceId);
+  const at = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
+  const centre = api.panels
+    .filter((p) => p.id !== CENTRE && zoneOf(p) === "main" && p.group.api.location.type === "grid")
+    .sort((a, b) => at(a.id) - at(b.id));
+  const alike = centre.find((p) => isListed(viewIn(p)) === listed);
+  if (alike) return { referencePanel: alike.id, direction: "within" };
+  const [other] = centre;
+  if (!other) return undefined;
+  // the chat first, as one reads
+  return { referencePanel: other.id, direction: listed === (dir === "ltr") ? "left" : "right" };
 }

@@ -5,7 +5,7 @@
 import type { ViewPlace } from "@statewalker/core.sdk/views";
 import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import { type ReactNode, useEffect, useRef } from "react";
-import type { Side } from "./sides.js";
+import type { Column } from "./sides.js";
 import { meetPlace } from "./view-place.js";
 
 /** A view as a phone knows it. */
@@ -13,17 +13,18 @@ export interface PhoneView {
   id: string;
   type: string | undefined;
   /** Where its page puts it when its type has no wish: the layout's zone, its client half's. */
-  zone: "main" | "side" | "aside" | "settings";
+  zone: "main" | "side" | "aside" | "below" | "settings";
   /** Its type's wishes; none when the application's layout placed it. */
   places: readonly ViewPlace[];
 }
 
-/** Where a view is on a phone: in front, as files are, or in the drawer of a side. */
+/** Where a view is on a phone: in front, as files are, or in the drawer of a side; those below are
+ * at the end. */
 export function phonePlace(
   view: PhoneView,
   views: readonly PhoneView[],
   seen: readonly string[] = [],
-): "front" | Side {
+): "front" | Column {
   const others = views.filter((v) => v.id !== view.id && !seen.includes(v.id));
   const met = meetPlace(
     view.places,
@@ -35,7 +36,7 @@ export function phonePlace(
     return mate ? phonePlace(mate, views, [...seen, view.id]) : "front";
   }
   const zone = met?.zone ?? view.zone;
-  return zone === "side" ? "start" : zone === "aside" ? "end" : "front";
+  return zone === "side" ? "start" : zone === "aside" || zone === "below" ? "end" : "front";
 }
 
 /** A button of the bar or of a drawer: an icon with its name for a screen reader. */
@@ -43,6 +44,8 @@ export interface PhoneAction {
   id: string;
   label: string;
   icon: string;
+  /** Its name in the bar, where the whole one is long. */
+  short?: string;
   pressed?: boolean;
   run(): void;
 }
@@ -51,7 +54,7 @@ const Action = ({ action }: { action: PhoneAction }) => (
   <Button
     variant="ghost"
     size="icon"
-    className={cn("size-11 shrink-0", action.pressed && "bg-accent")}
+    className={cn("size-11 shrink-0", action.pressed && "bg-selected text-primary")}
     aria-label={action.label}
     aria-pressed={action.pressed}
     title={action.label}
@@ -61,20 +64,53 @@ const Action = ({ action }: { action: PhoneAction }) => (
   </Button>
 );
 
+/** A button of the bar, with its name. */
+const Named = ({ action, place }: { action: PhoneAction; place?: boolean }) => (
+  <button
+    type="button"
+    className={cn(
+      "flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      action.pressed && "text-primary",
+    )}
+    // the words it shows come first, for who says them to press it
+    aria-label={action.short ? `${action.short}: ${action.label}` : action.label}
+    aria-pressed={place ? undefined : action.pressed}
+    aria-current={(place && action.pressed) || undefined}
+    onClick={action.run}
+  >
+    <Icon name={action.icon} plain className="size-5" />
+    <span className="max-w-full truncate text-[11px] leading-4">
+      {action.short ?? action.label}
+    </span>
+  </button>
+);
+
 /** The bar at the foot of a phone's page. */
 export const PhoneBar = ({
   label,
   actions,
+  places,
 }: {
   label: string;
   actions: readonly PhoneAction[];
+  /** The places of the application, before the rest. */
+  places?: { label: string; actions: readonly PhoneAction[] } | undefined;
 }) => (
   <nav
     aria-label={label}
-    className="flex shrink-0 items-center justify-around gap-1 overflow-x-auto border-t bg-sidebar px-2 py-0.5 pb-[env(safe-area-inset-bottom)]"
+    className="sw-bar flex shrink-0 items-center overflow-x-auto border-t px-1 pb-[env(safe-area-inset-bottom)] [scrollbar-width:none]"
   >
+    {places ? (
+      <ul aria-label={places.label} className="flex flex-[6] items-center">
+        {places.actions.map((action) => (
+          <li key={action.id} className="flex min-w-0 flex-1">
+            <Named action={action} place />
+          </li>
+        ))}
+      </ul>
+    ) : null}
     {actions.map((action) => (
-      <Action key={action.id} action={action} />
+      <Named key={action.id} action={action} />
     ))}
   </nav>
 );
@@ -87,14 +123,19 @@ export function Drawer({
   views,
   closeLabel,
   onClose,
+  leave,
+  className,
   children,
 }: {
-  side: Side;
+  side: Column;
   /** The name of the view shown. */
   title: string;
   views: readonly PhoneAction[];
   closeLabel: string;
   onClose(): void;
+  /** Closes the view shown, for good; none for one that stays. */
+  leave?: { label: string; run(): void } | undefined;
+  className?: string;
   children: ReactNode;
 }) {
   const drawer = useRef<HTMLDivElement>(null);
@@ -125,7 +166,7 @@ export function Drawer({
         type="button"
         tabIndex={-1}
         aria-label={closeLabel}
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 bg-black/35"
         onClick={onClose}
       />
       <div
@@ -139,15 +180,26 @@ export function Drawer({
         className={cn(
           "relative flex h-full w-[min(85vw,24rem)] flex-col bg-background shadow-lg outline-none",
           side === "end" && "ms-auto",
+          className,
         )}
       >
         {views.length > 1 ? (
-          <div className="flex shrink-0 gap-1 overflow-x-auto px-2 py-1">
+          <div className="sw-bar flex shrink-0 gap-1 overflow-x-auto border-b px-2">
             {views.map((view) => (
               <Action key={view.id} action={view} />
             ))}
           </div>
         ) : null}
+        <div className="flex min-h-11 shrink-0 items-center ps-3 pe-1">
+          <strong className="min-w-0 flex-1 truncate font-semibold text-sm" dir="auto">
+            {title}
+          </strong>
+          {leave ? (
+            <Button variant="ghost" size="icon" aria-label={leave.label} onClick={leave.run}>
+              <Icon name="x" plain />
+            </Button>
+          ) : null}
+        </div>
         {children}
       </div>
     </div>

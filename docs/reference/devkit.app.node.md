@@ -74,7 +74,7 @@ A `HostApp` describes the application:
 
 `serverCommand(app, args)` installs the application on a server, on CellB on Node over its deployment build: `init`, `start`, `invite`, `backup` and `restore`, each on one folder that holds the installation's settings and data. [The Chat's guide](../../apps/chat/server/README.md) uses it. `startServer(app, folder)` is its `start` in this process.
 
-`pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`.
+`pageScreenshots(app, shots)` takes one picture per shot, `{ name, query?, viewport?, act? }`, into `tests/screenshots/`. `styleShots(runtime, act)` gives the shots of a page in every named style, light and dark, on a desktop and a phone, for an application that offers the styles.
 
 Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`, `minimalPdf`, `freePort`, `withChromium`, `launchChromium`, `cellbProject`, `authVars`, `serveLocalPage`.
 
@@ -87,7 +87,7 @@ Helpers for scenarios: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target`
 | `readArchive(dir)` | An archive read from its folder, as `uploadArchive` takes it |
 | `buildSharedModules(specifiers, { from })` | The platform's modules that archives import |
 | `modulesFor(shared, specifiers)` | The part of them that some modules need. Give a loaded Worker no more: each module costs memory |
-| `buildRuntimeRelease({ catalog, from, specifiers? })` | The runtime's own modules, for `runtimeSupervisor` |
+| `buildRuntimeRelease({ catalog, from, specifiers?, setup? })` | The runtime's own modules, for `runtimeSupervisor`. `setup` is a module its code imports first: the storage backends the application enables. An application's build passes its `src/hosts/backends.ts` when it has one |
 | `buildRepositoryArchives(folders, { out? })` | Archives of many fragments at once. `pnpm run archives` uses it for this repository |
 
 ## Checking a bundle

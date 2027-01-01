@@ -43,7 +43,13 @@ test("each kind of file opens in its viewer, by its uri; a write gives a new rev
     const { surfaceId } = await run(OpenResource, { uri });
     await tab.until(() => tab.model(surfaceId)?.rev);
     const model = tab.model(surfaceId);
-    expect(model).toMatchObject({ title: name, uri, labels: LABELS });
+    expect(model).toMatchObject({
+      title: name,
+      uri,
+      labels: LABELS,
+      // edited in its viewer by who may write it: the page tells the others
+      editable: /\.docx$/.test(name),
+    });
     expect(JSON.stringify(model)).not.toContain("secret");
     expect(tab.components(surfaceId)).toContainEqual({ id: "viewer", component });
     const before = model.rev;
@@ -61,6 +67,6 @@ test("a stranger opens no office file", async () => {
 
 test("every text is translated in every language", () => {
   // the help pages are checked with every fragment's (the repository's tests/help.test.ts)
-  const own = (texts: object) => Object.keys(texts).filter((key) => !key.startsWith("help."));
+  const own = (texts: object) => Object.keys(texts).filter((key) => !/^(help|error)\./.test(key));
   for (const texts of [de, fr, ru]) expect(own(texts)).toEqual(Object.keys(LABELS));
 });

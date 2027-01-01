@@ -20,6 +20,7 @@
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import type { AlarmPort, Env, RepositoryPort } from "@statewalker/core.host";
 import {
+  AddressesCell,
   ArchiveStoreCell,
   connectionOf,
   dispatch,
@@ -33,7 +34,13 @@ import {
   workflowBindings,
 } from "@statewalker/core.host";
 import { edge } from "@statewalker/core.host/edge";
-import { type Catalog, type HostBindings, objectBindings, shippedAt } from "@statewalker/core.sdk";
+import {
+  type Catalog,
+  type HostBindings,
+  type InstanceFacets,
+  objectBindings,
+  shippedAt,
+} from "@statewalker/core.sdk";
 import { bearer } from "@statewalker/core.sdk/access/tokens";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 import {
@@ -122,6 +129,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
       // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
       {
         loader: this.env.LOADER,
+        facets: (this.ctx as unknown as { facets?: InstanceFacets }).facets,
         shipped: shippedOf(this.env),
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),
@@ -157,6 +165,13 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     cell = new ArchiveStoreCell(this.ctx.storage);
   }
 
+  /** The host's public addresses (statewalker/statewalker-root#1166), one object named "host": an
+   * application binds it as `ADDRESSES` to open things to visitors, with `PUBLIC_ORIGIN`. */
+  class AddressesDO extends Cell {
+    kind = "addresses" as const;
+    cell = new AddressesCell(this.ctx.storage);
+  }
+
   /** What a fragment Worker's binding back (RUNTIME_SERVICE) reaches on Cloudflare: only the
    * app runtime methods an instance calls on every host (#428). */
   class RuntimeEntrypoint extends WorkerEntrypoint<Env> implements RuntimeService {
@@ -186,6 +201,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     FragmentDO,
     ProfileDO,
     ArchiveStoreDO,
+    AddressesDO,
     RuntimeEntrypoint,
     LoaderForward: loaderForwardClass(),
     FragmentWorkflow: fragmentWorkflowClass(
@@ -265,6 +281,8 @@ export interface RuntimeWorker {
   ProfileDO: DurableObjectClass;
   /** The host's archive store: bound as `STORE` by an application that installs from it. */
   ArchiveStoreDO: DurableObjectClass;
+  /** The host's public addresses: bound as `ADDRESSES` by an application that has visitors. */
+  AddressesDO: DurableObjectClass;
   /** The entrypoint a fragment Worker's binding back reaches on Cloudflare; an entry exports it
    * under this name. */
   RuntimeEntrypoint: new (

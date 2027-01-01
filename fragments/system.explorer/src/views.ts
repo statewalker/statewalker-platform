@@ -1,5 +1,7 @@
-// The explorer's view objects, each shared by every connection (two tabs, a phone and an agent
-// see the same tree, selection and panels, and any of them may act):
+// The explorer's view objects. The explorers, the panels and File Properties are a member's own
+// (`params.user`), shared by every connection of theirs (two tabs, a phone and an agent of theirs see
+// the same tree, selection and panels, and any of them may act); no other member's selection or open
+// folders change under their hand. Those the runtime opens for no one are everybody's.
 //
 //   explorer, explorer-<n>  the main explorer (the whole tree of folders, tree.ts: each mount at its
 //            mount point), and more explorers, each rooted at a folder (params.root). fields:
@@ -22,7 +24,7 @@
 //            at most MAX_WINDOW). data: offset and rows (that window's), at (the tree or list
 //            it was cut from: the window starts again at the top when it changes).
 //            actions: scroll {start, count}
-//   properties (one per workspace)  the selection of the view last used: name, kind, storage,
+//   properties (one per member)  the selection of the view last used: name, kind, storage,
 //            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
 //            reveal; Copy Path is a CopyButton, the page copying the URI in the click
 //   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several), look
@@ -41,7 +43,7 @@
 // entry (a panel several); no keyboard navigation inside the tree.
 
 import type { Ctx, Mount } from "@statewalker/core.sdk";
-import { type CommandToken, Settings, Views, viewType } from "@statewalker/core.sdk";
+import { type CommandToken, Projects, Settings, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
 import { connectionViewId, type View } from "@statewalker/core.sdk/views";
 import {
@@ -56,7 +58,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { noticeOf, Workbench } from "@statewalker/system.workbench/api";
 import {
   CONTEXT_MENU,
   Drop,
@@ -66,6 +68,7 @@ import {
   ShownChanged,
   TITLE_MENU,
 } from "./api.js";
+import { deskOf } from "./commands.js";
 import { STORAGE_GROUP } from "./menus.js";
 import { locate, nameOf } from "./paths.js";
 import {
@@ -459,21 +462,32 @@ function detach<A>(ctx: Ctx, token: CommandToken<A, unknown>, args: A, page?: un
   void ctx.runtime
     .run(token, args)
     .then((output) => workbench.focusOutput(output, { user, page }))
-    .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
+    .catch((e) => {
+      const { message, actions } = noticeOf(e);
+      workbench.notify("error", message, { ...(user && { user }), ...(actions && { actions }) });
+    });
 }
 
 /** A menu item's command, on `uri` (a context menu's entry) when given; the view it shows comes
- * to the front on the page that ran it (`page`). */
-const runItem = (ctx: Ctx, input: Record<string, unknown>) =>
+ * to the front on the page that ran it (`page`). One that takes several entries takes all of
+ * `selection`, where `uri` is one of them: what is marked is what it is for. */
+const runItem = (ctx: Ctx, input: Record<string, unknown>, selection: string[] = []) => {
+  const { properties } = (ctx.workspace.registry.command(String(input.command))?.input ?? {}) as {
+    properties?: object;
+  };
+  const several =
+    selection.length > 1 && selection.includes(String(input.uri)) && "uris" in (properties ?? {});
   detach(
     ctx,
     { kind: "command", id: String(input.command) } as CommandToken<object, unknown>,
     {
       ...((input.args as object) ?? {}),
       ...(input.uri ? { uri: String(input.uri) } : {}),
+      ...(several ? { uris: selection } : {}),
     },
     input.page,
   );
+};
 
 /** Opens the folders down to `uri`. */
 function openTo(object: View, uri: string) {
@@ -502,13 +516,25 @@ function toggle(object: View, uri: string) {
   toggled(object)(uri, true);
 }
 
+/** A folder clicked in a project makes it the one its member works in, as a file of it does: what
+ * they open next (its scripts, its preview) is of it. A folder of no project changes nothing. */
+async function workOn(ctx: Ctx, uri: string) {
+  if (!ctx.caller || !uri || !ctx.workspace.registry.has(Projects.id)) return;
+  const project = await ctx
+    .get(Projects)
+    .of(uri, { caller: ctx.caller })
+    .catch(() => undefined);
+  const { user } = ctx.runtime.principal({ caller: ctx.caller });
+  if (project) ctx.get(Workbench).workOn(project.uri, user ?? "");
+}
+
 /** This explorer is the view last used: commands take its selection, and File Properties shows
  * it once the action is done: the action's own object reloads behind it, and only then is the
  * change announced (an action works on a copy of the object, written back when it ends). */
 async function activate(ctx: Ctx, object: View) {
-  const state = ctx.get(State);
-  state.lastView = object.id;
-  state.active = object.id;
+  const desk = deskOf(ctx);
+  desk.lastView = object.id;
+  desk.active = object.id;
   void ctx
     .get(Views)
     .reload(object.id)
@@ -638,13 +664,16 @@ const folderList = {
     object.data.info = ctx.get(State).info;
   },
   watches: () => true,
+  readerActions: [
+    ...["use", "navigate", "open", "select", "toggle", "sort", "look", "run", "drop"],
+  ],
   actions: {
     /** The person works in it: the files commands act on its selection. */
     async use({ object, ctx }) {
-      ctx.get(State).use(object.id);
+      deskOf(ctx).use(object.id);
     },
     async navigate({ object, input, ctx }) {
-      ctx.get(State).lastView = object.id;
+      deskOf(ctx).lastView = object.id;
       const uri = String(input.uri);
       if (!isFolder(await kindAt(ctx.workspace, uri)))
         throw new Error(await ctx.t("error.notFolder", "{uri} is not a folder", { uri }));
@@ -652,7 +681,7 @@ const folderList = {
       object.fields.selection = [];
     },
     async open({ object, input, ctx }) {
-      ctx.get(State).lastView = object.id;
+      deskOf(ctx).lastView = object.id;
       const uri = String(input.uri);
       if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
       else {
@@ -661,13 +690,13 @@ const folderList = {
       }
     },
     async select({ object, input, ctx }) {
-      ctx.get(State).lastView = object.id;
+      deskOf(ctx).lastView = object.id;
       object.fields.selection = fromList(input.uris);
     },
     /** Ctrl+click: in or out of the selection, as it is here. The page may not have heard of the
      * click before yet. */
     async toggle({ object, input, ctx }) {
-      ctx.get(State).lastView = object.id;
+      deskOf(ctx).lastView = object.id;
       const uri = String(input.uri);
       const set = new Set<string>(object.fields.selection);
       if (!set.delete(uri)) set.add(uri);
@@ -683,10 +712,10 @@ const folderList = {
       object.fields.look = input.look === "thumbnails" ? "thumbnails" : "details";
     },
     async run({ object, input, ctx }) {
-      ctx.get(State).lastView = object.id;
+      deskOf(ctx).lastView = object.id;
       if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
         object.fields.selection = [String(input.uri)];
-      runItem(ctx, input);
+      runItem(ctx, input, object.fields.selection as string[]);
     },
     async drop({ input, ctx }) {
       detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
@@ -779,6 +808,11 @@ export const views = () => [
     },
     // Any change of any resource may change the tree.
     watches: () => true,
+    // it shows files; what its menus run asks for the caller's own access
+    readerActions: [
+      ...["click", "move", "right", "left", "toggle", "select", "go", "mode", "sort", "follow"],
+      ...["scroll", "run", "drop"],
+    ],
     components: () => [
       // the row of tools, the list's breadcrumb and the window of rows, drawn by the page as a
       // list as tall as the whole tree (client/files-components.tsx `FilesTree`), which sends the
@@ -795,25 +829,31 @@ export const views = () => [
         object.fields.selected = uri;
         object.fields.selection = [uri];
         object.fields.anchor = uri;
+        ctx.get(State).steered.delete(object.id);
+        if (isFolder(String(input.kind))) void workOn(ctx, uri);
         if (input.kind === "file") detach(ctx, OpenResource, { uri, reveal: false });
         else if (object.fields.mode === "list") enter(object, uri);
         else if (isFolder(String(input.kind))) toggle(object, uri);
       },
-      /** The cursor moves `by` rows (or to "first", "last"); `extend` (Shift) selects from the
-       * anchor to it, else it selects only the row it lands on. */
+      /** The cursor moves `by` rows (or to "first", "last"), or to the row `to` (Shift+click);
+       * `extend` (Shift) selects from the anchor to it, else it selects only the row it lands on. */
       async move({ object, input, ctx }) {
         await activate(ctx, object);
         const all = (await cachedTree(ctx, object)).filter((r) => r.kind !== "error");
         if (!all.length) return;
         const at = all.findIndex((r) => r.uri === object.fields.selected);
         const by = input.by;
+        const row = input.to ? all.findIndex((r) => r.uri === input.to) : undefined;
+        if (row !== undefined && row < 0) return;
         const to =
-          by === "first"
+          row ??
+          (by === "first"
             ? 0
             : by === "last"
               ? all.length - 1
-              : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0)));
+              : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0))));
         const uri = (all[to] as Row).uri;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (input.extend) {
           const a = all.findIndex((r) => r.uri === object.fields.anchor);
@@ -838,7 +878,10 @@ export const views = () => [
         if (object.fields.mode === "list") return enter(object, row.uri);
         if (!row.expanded) return toggle(object, row.uri);
         const child = all[i + 1];
-        if (child && child.depth > row.depth && child.kind !== "error") select(object, child.uri);
+        if (child && child.depth > row.depth && child.kind !== "error") {
+          ctx.get(State).steered.add(object.id);
+          select(object, child.uri);
+        }
       },
       /** Left: in the tree an open folder closes, else the cursor goes to the folder above; in
        * the list, the folder above is entered. */
@@ -854,13 +897,17 @@ export const views = () => [
         if (!row) return;
         if (isFolder(row.kind) && row.expanded) return toggle(object, row.uri);
         const parent = all.find((r) => r.uri === above(row.uri));
-        if (parent && row.depth > 0) select(object, parent.uri);
+        if (parent && row.depth > 0) {
+          ctx.get(State).steered.add(object.id);
+          select(object, parent.uri);
+        }
       },
       /** Space (the cursor's row) or Ctrl+click (`uri`): in or out of the selection; the
        * cursor goes there. */
       async toggle({ object, input, ctx }) {
         await activate(ctx, object);
         const uri: string = input.uri ? String(input.uri) : object.fields.selected;
+        if (uri !== object.fields.selected) ctx.get(State).steered.add(object.id);
         object.fields.selected = uri;
         if (!uri) return;
         const set = new Set<string>(object.fields.selection);
@@ -868,13 +915,14 @@ export const views = () => [
         object.fields.selection = [...set];
         object.fields.anchor = uri;
       },
-      /** Selects `uris` (every row, without `..` and errors, when absent; none with []). */
+      /** Selects `uris` (when absent every file and folder, without the storages they are in, `..`
+       * and errors; none with []). */
       async select({ object, input, ctx }) {
         await activate(ctx, object);
         object.fields.selection = Array.isArray(input.uris)
           ? input.uris.map(String)
           : (await cachedTree(ctx, object))
-              .filter((r) => r.kind !== "up" && r.kind !== "error")
+              .filter((r) => r.kind !== "up" && r.kind !== "error" && !r.root)
               .map((r) => r.uri);
       },
       /** A breadcrumb's folder: the list enters it; the tree opens down to it and selects it. */
@@ -904,16 +952,16 @@ export const views = () => [
       /** Follows the editor in front from now on (`on`), or no more. */
       async follow({ object, input, ctx }) {
         object.fields.follow = input.on === true;
-        const state = ctx.get(State);
-        const front = await ctx.get(Views).get(state.active);
+        const { active, user } = deskOf(ctx);
+        const front = active ? await ctx.get(Views).get(active) : undefined;
         const uri = front?.params.uri;
         // once the action is done: it works on a copy of the object, written back when it ends
-        if (object.fields.follow && typeof uri === "string" && uri)
+        if (object.fields.follow && front && typeof uri === "string" && uri)
           void ctx
             .get(Views)
             .reload(object.id)
             .then(
-              () => state.follow(front.params),
+              () => ctx.get(State).follow(front.params, user),
               (e) => console.warn(`the explorer does not follow ${uri}`, e),
             );
       },
@@ -923,14 +971,16 @@ export const views = () => [
         const id = connectionViewId(object.id, by);
         const window = windowOf(input);
         if (await views.get(id)) return views.update(id, { window });
-        await views.open({ id, type: EXPLORER_WINDOW_TYPE, of: object.id, client: by, params: {} });
+        // whose explorer it is, whose window it is
+        const params = object.params.user ? { user: object.params.user } : {};
+        await views.open({ id, type: EXPLORER_WINDOW_TYPE, of: object.id, client: by, params });
         await views.update(id, { window });
       },
       async run({ object, input, ctx }) {
         await activate(ctx, object);
         if (input.uri && !(object.fields.selection ?? []).includes(String(input.uri)))
           select(object, String(input.uri));
-        runItem(ctx, input);
+        runItem(ctx, input, object.fields.selection as string[]);
       },
       async drop({ input, ctx }) {
         detach(ctx, Drop, { from: fromList(input.from), to: String(input.to) });
@@ -960,6 +1010,7 @@ export const views = () => [
     },
     // reloaded after every change of its explorer, and of any resource (its rows may change)
     watches: () => true,
+    readerActions: ["scroll"],
     components: () => [],
     actions: {
       async scroll({ object, input }) {
@@ -1030,7 +1081,7 @@ export const views = () => [
     async load(object, ctx) {
       const { workspace, runtime } = ctx;
       const locale = await ctx.get(L10n).locale();
-      const [uri] = await ctx.get(State).shown();
+      const [uri] = await ctx.get(State).of(object.params.user).shown();
       object.data.uri = uri ?? "";
       // the buttons' row, once: none while there is nothing to open
       object.data.shown = uri ? [{}] : [];
@@ -1128,6 +1179,7 @@ export const views = () => [
       object.data.lines = lines.map((line) => ({ text: line }));
     },
     watches: () => true,
+    readerActions: ["open", "openWith", "reveal", "run"],
     components: () => [
       column("root", ["title", "lines", "details", "shown", "editors"]),
       text("title", bind("/title"), "h4"),

@@ -81,6 +81,7 @@ test("by a category and by tags; with nothing asked for, the categories", async 
   expect(builds.commands).toHaveLength(categories[0].commands);
   expect(ids(await app.ok(app.agent, FindCommands, { tags: ["files.write"] }))).toEqual([
     "system.files/write",
+    "system.files/edit",
     "system.files/edit-document",
     "system.files/new-document",
   ]);

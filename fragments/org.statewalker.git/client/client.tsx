@@ -52,7 +52,16 @@ import {
   Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type Branches,
   type Checkpoint,
@@ -94,6 +103,8 @@ interface Model {
   checkpoints?: Checkpoint[];
   selected?: string;
   diff?: string;
+  /** The files of the new folder that is selected; `more`: there are others. */
+  inside?: { files: string[]; more: boolean } | null;
   /** A comparison can be opened. */
   comparable?: boolean;
   error?: string;
@@ -106,7 +117,10 @@ type Act = (name: string, input?: Record<string, unknown>) => Promise<unknown>;
 
 const short = (id: string) => id.slice(0, 7);
 const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(at).toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /** The colour of git's letters, as the explorer has them. */
 const COLOURS: Record<string, string> = {
@@ -205,6 +219,7 @@ function FileRow({
   letter,
   word,
   selected,
+  expanded,
   onOpen,
   children,
 }: {
@@ -213,6 +228,8 @@ function FileRow({
   letter: string;
   word?: string;
   selected?: boolean;
+  /** Of a folder that unfolds: whether it is. */
+  expanded?: boolean;
   onOpen(): void;
   children?: ReactNode;
 }) {
@@ -230,8 +247,12 @@ function FileRow({
         type="button"
         title={from ? `${from} → ${path}` : path}
         className="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-sm pointer-coarse:min-h-10 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-expanded={expanded}
         onClick={onOpen}
       >
+        {expanded === undefined ? null : (
+          <Icon name={expanded ? "chevron-down" : "chevron-right"} plain />
+        )}
         <span className={cn("max-w-full shrink-0 truncate", COLOURS[letter])}>{name}</span>
         <span className="min-w-0 truncate text-muted-foreground text-xs">{parts.join("/")}</span>
       </button>
@@ -253,6 +274,10 @@ const Empty = ({ children }: { children: ReactNode }) => (
 );
 
 /** The branches: a press switches to one; each can be merged into the current one or deleted. */
+/** Whether git takes `name` for a branch (git-check-ref-format). */
+const isBranchName = (name: string) =>
+  !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/\.|^[./-]|[./]$|\.lock(\/|$)|^@$/.test(name);
+
 function BranchDialog({
   m,
   t,
@@ -272,6 +297,22 @@ function BranchDialog({
     onOpen(false);
     act(action, input);
   };
+  // a name of several words is one with dashes
+  const made = name.trim().replace(/\s+/g, "-");
+  const problem = !made
+    ? ""
+    : branches.includes(made)
+      ? t("branches.exists", "{name} exists already: choose it below.", { name: made })
+      : isBranchName(made)
+        ? ""
+        : t(
+            "branches.wrong",
+            "A branch's name can't have ~ ^ : ? * [ \\ or two dots, nor end in a dot or a slash.",
+          );
+  const told =
+    problem ||
+    (made !== name.trim() ? t("branches.becomes", "It will be named {name}.", { name: made }) : "");
+  const about = useId();
   const known = name.trim().toLowerCase();
   const matches = (b: string) => b.toLowerCase().includes(known);
   const row = (b: string, at: ReactNode) => (
@@ -300,21 +341,32 @@ function BranchDialog({
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!name.trim()) return;
-            doing("branch", { name: name.trim() });
+            if (!made || problem) return;
+            doing("branch", { name: made });
             setName("");
           }}
         >
           <Input
             aria-label={t("branches.new", "New branch")}
             placeholder={t("branches.new", "New branch")}
+            aria-invalid={!!problem}
+            aria-describedby={told ? about : undefined}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <Button type="submit" disabled={!name.trim() || branches.includes(name.trim())}>
+          <Button type="submit" disabled={!made || !!problem}>
             {t("branches.create", "Create")}
           </Button>
         </form>
+        {told ? (
+          <p
+            id={about}
+            role="status"
+            className={problem ? "text-destructive text-sm" : "text-muted-foreground text-sm"}
+          >
+            {told}
+          </p>
+        ) : null}
         <ScrollArea className="max-h-[50vh]">
           <ul className="flex flex-col">
             {branches.filter(matches).map((b) =>
@@ -323,15 +375,23 @@ function BranchDialog({
                 b === current ? null : (
                   <>
                     {current ? (
-                      <IconButton
-                        icon="git-merge"
-                        label={t("branches.merge", "Merge {name} into {current}", {
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        title={t("branches.merge", "Merge {name} into {current}", {
+                          name: b,
+                          current,
+                        })}
+                        aria-label={t("branches.merge", "Merge {name} into {current}", {
                           name: b,
                           current,
                         })}
                         disabled={!!m.status?.merging}
                         onClick={() => doing("merge", { name: b })}
-                      />
+                      >
+                        <Icon name="git-merge" plain />
+                        {t("branches.mergeShort", "Merge")}
+                      </Button>
                     ) : null}
                     <IconButton
                       icon="trash-2"
@@ -587,7 +647,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   });
   // the project's files changed (the runtime marks the view stale): read it again, as this member
   useEffect(() => {
-    if (m.stale) runOn(client, surfaceId, "refresh", {});
+    if (m.stale) runOn(client, surfaceId, "refresh", { auto: true });
   }, [m.stale, client, surfaceId]);
   // told of the project worked in, or shown again with none read yet: read as this member
   const follows = m.follows === true && !m.pinned;
@@ -630,20 +690,43 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   const open = (e: StatusEntry) =>
     m.comparable && !e.path.endsWith("/")
       ? act("compare", { path: e.path, page: PAGE })
-      : act("show", { show: { selected: e.path } });
+      : act("show", { show: { selected: m.selected === e.path ? "" : e.path } });
   const discard = (its: readonly StatusEntry[]) => act("discard", { paths: paths(its) });
-  const row = (e: StatusEntry, letter: string, actions: ReactNode) => (
-    <FileRow
-      key={e.path}
-      path={e.path}
-      letter={letter}
-      word={t(`state.${e.state}` as TextKey, e.state)}
-      selected={m.selected === e.path}
-      onOpen={() => open(e)}
-    >
-      {actions}
-    </FileRow>
-  );
+  const row = (e: StatusEntry, letter: string, actions: ReactNode) => {
+    const word = t(`state.${e.state}` as TextKey, e.state);
+    const folder = e.state === "untracked" && e.path.endsWith("/");
+    const unfolded = folder && m.selected === e.path && m.inside;
+    return (
+      <Fragment key={e.path}>
+        <FileRow
+          path={e.path}
+          letter={letter}
+          word={word}
+          selected={m.selected === e.path}
+          {...(folder ? { expanded: !!unfolded } : {})}
+          onOpen={() => open(e)}
+        >
+          {actions}
+        </FileRow>
+        {unfolded ? (
+          <li className="ps-4">
+            <ul aria-label={e.path}>
+              {unfolded.files.map((path) => (
+                <FileRow
+                  key={path}
+                  path={path}
+                  letter={letter}
+                  word={word}
+                  onOpen={() => act("edit", { path })}
+                />
+              ))}
+              {unfolded.more ? <li className="ps-1 text-muted-foreground text-sm">…</li> : null}
+            </ul>
+          </li>
+        ) : null}
+      </Fragment>
+    );
+  };
 
   const messageField = useRef<HTMLTextAreaElement>(null);
   const [cloning, setCloning] = useState(false);
@@ -921,7 +1004,10 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             </span>
             <span>
               {conflicts.length
-                ? t("merge.left", "Resolve the conflicts, then commit.")
+                ? t(
+                    "merge.left",
+                    "Resolve the conflicts, mark each file as resolved in its menu, then commit.",
+                  )
                 : t("merge.ready", "Every conflict is resolved: commit to finish.")}
             </span>
             <Button size="sm" variant="outline" className="self-start" onClick={() => act("abort")}>

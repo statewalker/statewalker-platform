@@ -31,7 +31,8 @@ import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { connectionPath, type Port, socketPort } from "@statewalker/core.host";
+import { connectionPath, type Port, publicNameAt, socketPort } from "@statewalker/core.host";
+import { arrivals } from "@statewalker/core.host/moving";
 import {
   catalogObjects,
   catalogWorkflows,
@@ -41,7 +42,7 @@ import {
   workerdConfig,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
-import { type Catalog, hostingOf } from "@statewalker/core.sdk";
+import { type Catalog, hostingOf, STYLE_NAMES } from "@statewalker/core.sdk";
 import { inviteLink } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -52,6 +53,7 @@ import {
   type Api,
   devLogin,
   type Fetcher,
+  fetchAt,
   type Mounted,
   nodeMount,
   type S3Target,
@@ -123,6 +125,9 @@ export interface HostRun {
 
 export type Scenario = (run: HostRun) => Promise<void>;
 
+/** The public addresses of a scenario's host. */
+export const SITES = "http://{name}.sites.localhost";
+
 /** The gateway's root key pair for one run (the Worker holds it, as secret bindings), and the
  * development issuer on. */
 export const authVars = (): Record<string, string> => {
@@ -131,6 +136,7 @@ export const authVars = (): Record<string, string> => {
     AUTH_PUBLIC_KEY: hex(keys.publicKey),
     AUTH_SECRET_KEY: hex(keys.secretKey),
     AUTH_DEV: "1",
+    PUBLIC_ORIGIN: SITES,
   };
 };
 
@@ -236,7 +242,11 @@ async function inProcessBackends(app: HostApp) {
 async function runNode(app: HostApp, scenario: Scenario) {
   await inProcessBackends(app);
   const { localHost } = await import("@statewalker/core.host.node");
-  const h = localHost(app.catalog, { debug: true, shipped: `${app.root}shipped` });
+  const h = localHost(app.catalog, {
+    debug: true,
+    shipped: `${app.root}shipped`,
+    env: { PUBLIC_ORIGIN: SITES },
+  });
   const login = devLogin(h.fetch);
   try {
     await scenario({
@@ -345,7 +355,8 @@ async function workerdHost(
   }
   return {
     fetch: (request) => {
-      const { pathname, search } = new URL(request.url);
+      const { pathname, search, hostname } = new URL(request.url);
+      if (publicNameAt(vars.PUBLIC_ORIGIN, hostname) !== undefined) return fetchAt(base, request);
       return fetch(new Request(`${base}${pathname}${search}`, request));
     },
     connect: (name, kind, token) =>
@@ -464,7 +475,10 @@ export async function runServer(
   };
   await start();
   try {
-    const fetcher: Fetcher = (req) => fetch(req.url.replace("http://local", `http://${base}`), req);
+    const fetcher: Fetcher = (req) =>
+      publicNameAt(SITES, new URL(req.url).hostname) !== undefined
+        ? fetchAt(`http://${base}`, req)
+        : fetch(req.url.replace("http://local", `http://${base}`), req);
     const login = devLogin(fetcher);
     const sockets: WebSocket[] = []; // closed before a restart: workerd waits for them to drain
     const restart = async () => {
@@ -493,6 +507,11 @@ export async function runServer(
       edge: { fetch: fetcher, login },
     });
     for (const ws of sockets.splice(0)) ws.close();
+  } catch (e) {
+    // wrangler prints a Worker's error a moment later, its stack read from the source maps: stopped at
+    // once, it prints that its esbuild is gone in place of what went wrong
+    await new Promise((r) => setTimeout(r, 2000));
+    throw e;
   } finally {
     await stop();
   }
@@ -601,11 +620,20 @@ export async function cellbHost(
 ): Promise<{ fetch: Fetcher; connect: Connect; close(): Promise<void> }> {
   const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   mkdirSync(data, { recursive: true });
+  // what `canTake` answers with: the free space of the disk that holds the objects
+  process.env.STATEWALKER_DATA ??= data;
   const project = await loadProject(cellbProject(app.root, folder, vars, app.catalog), {
     data,
     ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
   });
-  const fetch: Fetcher = (req) => project.fetch(req);
+  const worker: Fetcher = (req) => project.fetch(req);
+  // whole applications moved to and from here, running (core.host moving.ts), where AUTH_ARRIVALS lets them
+  const { cellMoving, moveLog } = await import("@statewalker/core.host.node");
+  const moves = arrivals(cellMoving(project.runtime, worker), moveLog(data), {
+    sites: vars ?? {},
+  });
+  await moves.recover();
+  const fetch: Fetcher = async (req) => (await moves.answer(req)) ?? worker(req);
   return {
     fetch,
     connect: async (name, kind, token) => {
@@ -677,6 +705,7 @@ export const servePage = (
   fetch?: Fetcher,
   connect?: Connect,
   known?: ServePageOptions["known"],
+  more: Pick<ServePageOptions, "listen" | "sessionZone" | "sites"> = {},
 ): Promise<Server> =>
   serveAppPage({
     root: app.root,
@@ -686,6 +715,7 @@ export const servePage = (
     ...(fetch ? { fetch } : {}),
     ...(connect ? { connect } : {}),
     ...(known ? { known } : {}),
+    ...more,
   });
 
 /** The application's page on this process's server, its runtimes in a local host
@@ -832,9 +862,12 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   let connect: Connect | undefined;
   // INVITE=<name>: people sign in as on a deployed host, and a link for <name> is printed
   const invited = process.env.INVITE;
-  const auth: Record<string, string> | undefined = invited
-    ? { ...authVars(), AUTH_DEV: "0", AUTH_INVITES: "1" }
-    : undefined;
+  // what is opened to visitors, each on `<name>.sites.localhost`
+  const origin = `http://{name}.sites.localhost:${port}`;
+  const auth: Record<string, string> = {
+    PUBLIC_ORIGIN: origin,
+    ...(invited ? { ...authVars(), AUTH_DEV: "0", AUTH_INVITES: "1" } : {}),
+  };
   if (kind === "node") {
     await inProcessBackends(app);
     const { localHost } = await import("@statewalker/core.host.node");
@@ -845,7 +878,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     const h = localHost(app.catalog, {
       data: `${app.root}data/serve-node`,
       shipped: `${app.root}shipped`,
-      ...(auth ? { env: auth } : {}),
+      env: auth,
     });
     handler = h.fetch;
     connect = async (name, kind, token) => {
@@ -855,16 +888,19 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   } else if (kind === "cellb") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-cellb`;
-    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, auth));
+    ({ fetch: handler, connect } = await cellbHost(app, `${data}-project`, data, {
+      AUTH_ARRIVALS: "1",
+      ...auth,
+    }));
   } else if (kind === "workerd") {
     await app.buildWorkerd({ devLogin: !invited });
     const data = `${app.root}data/serve-workerd`;
-    ({ fetch: handler, connect } = await workerdHost(app, data, auth ?? authVars()));
+    ({ fetch: handler, connect } = await workerdHost(app, data, { ...authVars(), ...auth }));
   } else if (kind !== "browser")
     throw new Error(`Unknown page host "${kind}": node, workerd, cellb or browser`);
-  const server = await servePage(app, port, handler, connect);
+  const server = await servePage(app, port, handler, connect, undefined, { sites: { origin } });
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
-  if (invited && auth && kind !== "browser") {
+  if (invited && kind !== "browser") {
     // a new link opens the name again: its person may have lost the browser that held their key
     const invite = issueInvite(auth.AUTH_SECRET_KEY as string, invited, { recover: true });
     console.log(
@@ -881,6 +917,39 @@ export interface PageShot {
   query?: string;
   act?(page: Page): Promise<void>;
   viewport?: { width: number; height: number };
+}
+
+/** A picture of the page in every named style, light and dark, at 1440 and at 390 px: `act` brings it to
+ * what is shown (`phone`: at 390 px). The styles are set as a person sets them, so the application
+ * offers them (`branding.personal.styles`); `runtime` is the page's. */
+export function styleShots(
+  runtime: string,
+  act?: (page: Page, phone: boolean) => Promise<void>,
+): PageShot[] {
+  const set = (page: Page, key: string, value: string) =>
+    page.evaluate(
+      ([rt, key, value]) =>
+        (window as Json).pm.call("runtime", rt, "run", "system.workbench/set-setting", {
+          key: `system.workbench/${key}`,
+          value,
+          scope: "user",
+        }),
+      [runtime, key, value] as const,
+    );
+  return STYLE_NAMES.flatMap((style) =>
+    ["light", "dark"].flatMap((theme) =>
+      [false, true].map((phone) => ({
+        name: `${style}-${theme}${phone ? "-phone" : ""}`,
+        query: `runtime=${runtime}`,
+        viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        act: async (page: Page) => {
+          await set(page, "style", style);
+          await set(page, "theme", theme);
+          await act?.(page, phone);
+        },
+      })),
+    ),
+  );
 }
 
 /**

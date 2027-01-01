@@ -65,21 +65,30 @@ function isBareId(arg: string): boolean {
 const FRAGMENT_NAMESPACE = /(^|\.)(FRAGMENT|INSTANCE|fragments)$/;
 
 /** The platform's namespaces (the app runtime's `RUNTIME`, `FRAGMENT` and `PROFILE`, the host's
- * archive store `STORE` (statewalker-root#980, its one object named by `STORE_OBJECT`), a fragment
+ * archive store `STORE` (statewalker-root#980, its one object named by `STORE_OBJECT`), its public
+ * addresses `ADDRESSES` (statewalker-root#1166, one object too, `ADDRESSES_OBJECT`), a fragment
  * Worker's `INSTANCE`, a Workflow's `fragments`, an instance's `runtimes`), or one picked by kind
  * (`env[BINDINGS[kind]]`): a namespace of its own, a fragment's binding, is the old model. */
 const isPlatformNamespace = (file: string, receiver: string) =>
   /[\])]$/.test(receiver) ||
   BY_KIND[file] === receiver ||
-  /^(RUNTIME|FRAGMENT|PROFILE|STORE|INSTANCE|fragments|runtimes)$/.test(
+  /^(RUNTIME|FRAGMENT|PROFILE|STORE|ADDRESSES|INSTANCE|fragments|runtimes)$/.test(
     (receiver.split(".").pop() ?? "").replace(/[?!]+$/, ""),
   );
 
 /** A local holding a namespace picked by kind, by file. */
 const BY_KIND: Record<string, string> = {
   // `disk(key)`: `runtime.env[BINDINGS[kind].binding]`, the object's SQL storage for tests
-  "packages/core.host.node/src/local-host.ts": "ns",
+  "packages/core.host.node/src/cell-host.ts": "ns",
 };
+
+/** The Durable Objects of a person's project (a Worker of its own, run by org.statewalker.workers in
+ * facets of the fragment's instance): their namespace has the project's names, and reaches no
+ * instance of the platform. */
+const PROJECT_OBJECTS = new Set([
+  "fragments/org.statewalker.workers/src/shim.ts", // the namespace as the project's code sees it
+  "fragments/org.statewalker.workers/src/web-app.ts", // the template of such a project
+]);
 
 /** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts, or
  * core.sdk's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
@@ -121,6 +130,7 @@ export function violations(file: string, text: string): string[] {
   const out: string[] = [];
   // a test's stubs and fixtures (a Durable Object of its own, keyed as it likes) are not routing
   if (/(^|\/)tests?\//.test(file) || /\.test\.tsx?$/.test(file)) return out;
+  if (PROJECT_OBJECTS.has(file)) return out;
   for (const { receiver, method, arg, line } of namedCalls(text)) {
     const at = `${file}:${line}: ${receiver}.${method}(${arg})`;
     if (isBareId(arg)) out.push(`${at}: a fragment's own id`);

@@ -9,16 +9,16 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `show-explorer` | Explorer | write |  |  |
+| `show-explorer` | Explorer | read |  |  |
 | `drop` | Drop | write |  | `not-found`, `bad-uri`, `storage-unavailable`, `unavailable`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
-| `refresh` | Refresh | write |  |  |
-| `collapse-all` | Collapse All | write |  |  |
-| `reveal` | Reveal in Explorer | write |  | `not-found` |
-| `properties` | Properties | write |  | `not-found` |
+| `refresh` | Refresh | read |  |  |
+| `collapse-all` | Collapse All | read |  |  |
+| `reveal` | Reveal in Explorer | read |  | `not-found` |
+| `properties` | File Properties | read |  | `not-found` |
 | `file-info` | File Info | read |  | `not-found` |
-| `open-panel` | Open in File Panel | write |  | `not-found`, `no-mount` |
-| `new-explorer` | New Explorer | write |  | `not-found`, `no-mount` |
-| `new-panel` | New File Panel | write |  | `not-found`, `no-mount` |
+| `open-panel` | Open in File Panel | read |  | `not-found`, `no-mount` |
+| `new-explorer` | New Explorer | read |  | `not-found`, `no-mount` |
+| `new-panel` | New File Panel | read |  | `not-found`, `no-mount` |
 | `show-panes` | Two File Panes | write |  | `not-found`, `no-mount` |
 
 **View types**
@@ -27,11 +27,11 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 **Menu items and keys**
 
-- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Mount Storage… (`system.files/mount-storage`); New Explorer (`new-explorer`); New File Panel (`new-panel`)
+- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Mount Storage… (`system.files/mount-storage`); New Explorer (`new-explorer`); New File Panel (`new-panel`); Two File Panes (`show-panes`)
 - Edit: Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`, key `Ctrl+D`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`, key `Alt+C`)
 - `system.explorer/title`: New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Refresh (`refresh`); Collapse All (`collapse-all`)
 - `system.explorer/context`: Open (`system.files/open`); Open With… (`system.files/open-with`); New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`); Configure Default Editor… (`system.files/configure-default-editor`); Reconnect (`system.files/reconnect`); Configure Storage… (`system.files/configure-mount`); Unmount… (`system.files/unmount`); File Info (`file-info`); Open in File Panel (`open-panel`); Open in New Explorer (`new-explorer`)
-- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`); Two File Panes (`show-panes`)
+- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`)
 - `commands`: Refresh (`refresh`); Collapse All (`collapse-all`)
 
 **Adapters and resource views**
@@ -59,7 +59,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 `system.files/project` (adapter), `system.files/content` (adapter), `runtime/views` (adapter), `runtime/settings` (adapter), `system.workbench/api` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
-- View objects, shared by every connection: the main explorer `explorer` (the one tree of the workspace's files), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, the two file panes `pane-1` and `pane-2` (`ShowPanes`), File Properties `properties` (follows the selection) and the mounts `mounts` (shown by the settings dialog in Files › Mounts).
+- View objects. Each member has a main explorer of their own (the one tree of the workspace's files, `explorer` for the workspace's owner, `explorer:<name>` for another member), and File Properties that follow its selection: what one opens or picks moves nothing for the others. Shared by every connection: more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, the two file panes `pane-1` and `pane-2` (`ShowPanes`), and the mounts `mounts` (shown by the settings dialog in Files › Mounts).
 - The explorers and the file panels show one tree: every storage stands at its mount point, inside the folder that holds it (`src/tree.ts`). A folder that only leads to a storage opens like any other. Folders of the top start open, the others closed; a file panel goes up to the top.
 - Every folder's row, the toolbar and the context menu have a Mount button, which lists the kinds of storage of `system.files` (`ListStorageTypes`) and shows the form of the one chosen (`MountStorage`), for that folder. A storage's row has Reconnect, and its menu Configure Storage… (`ConfigureMount`) and Unmount…. A storage that does not answer says why in its place, in the words its kind has for it (`StorageType.explain`), with Reconnect and Configure, and the rest of the tree stays.
 - What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists).
@@ -69,7 +69,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 - The names come first, in the list, the panels and the panes. The columns (size, date, type, then those other fragments add) appear one by one as the list gets wide enough to keep the names whole; the few longest names (one in five at most) take the place of the columns beside them, in their own rows alone (`client/room.ts`). In a row, a sign and a badge's icon always show; the marks, then the words, as the name leaves place. A folder's sort menu offers the hidden columns too.
 - File Info (`FileInfo`), in the context menu, shows over the files all there is to know of a file or a folder: its kind, type, size, date, address, storage and editor, then what other fragments know of it.
 - Its menus other fragments add items to: the toolbar `TITLE_MENU` (an item with an icon and no group is a button, any other is in the "…" menu) and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
-- What other fragments know about files (`system.files`' `FileProgress`, `FileStatus`, `FileFields`, `FileMarks`, `FilePreview`, `FileActions`) shows in the tree, the panels and File Properties: a badge for a file's heaviest status, or its sign in its colour, which the name takes too (a click lists them all, each running its command), an icon for each mark, with its text (a click opens a box with its lines, links and buttons), a bar for work that lasts more than half a second, a panel column for a field that asks for one, the fields and the preview in File Properties and File Info, and the actions at the end of the context menu, for the whole selection. A status or a mark told as `detail` shows in File Properties and File Info alone. The views are shared between members, so their data hold none of it: the page asks `system.files/info` as its member, for the rows in view, at most four times a second.
+- What other fragments know about files (`system.files`' `FileProgress`, `FileStatus`, `FileFields`, `FileMarks`, `FilePreview`, `FileActions`) shows in the tree, the panels and File Properties: a badge for a file's heaviest status, or its sign in its colour, which the name takes too (a click lists them all, each running its command), an icon for each mark, with its text (a click opens a box with its lines, links and buttons), a bar for work that lasts more than half a second, a panel column for a field that asks for one, the fields and the preview in File Properties and File Info, and the actions in the context menu, for the whole selection, each in the group it names (at the end when it names none, or when it comes more than a fifth of a second after the click). A status or a mark told as `detail` shows in File Properties and File Info alone. The views are shared between members, so their data hold none of it: the page asks `system.files/info` as its member, for the rows in view, at most four times a second.
 - A file panel's "…" menu chooses between rows with their details and thumbnails, and what they are sorted by. Images are scaled down by the browser; other files by the picture a fragment's client half draws of them (`renderer.thumbnail(mime, draw)`, a PDF's first page in `org.statewalker.pdf`). Files are not trusted: only those in sight are read, two at a time, for at most 10 seconds each, and one that gives no picture keeps its icon. Every file has a card of the same size: its picture fills it from the top, or its icon stands in the middle. A picture is kept in the page until its file changes.
 - The two file panes stand side by side in the centre. A file opened from one shows over the other, in place of the one opened before, and the keys stay in the list: Enter opens, F4 opens to edit, Ctrl+Enter opens a folder in the opposite pane or a file in one more tab, Escape closes the file, Tab goes across, F5 and F6 copy and move to the opposite folder, as the buttons under the list do. What a pane lists is each connection's own (`<pane>@<client>`, a connection view), kept by its page: a phone does not change the folders of a desktop.
 - The adapter `FileSelection` of `system.files`: what the files commands act on without a `uri`.
@@ -122,5 +122,5 @@ The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` 
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare).
+- Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.folder-sync`](../org.statewalker.folder-sync), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/research`](../../apps/research).
 <!-- layer:end -->

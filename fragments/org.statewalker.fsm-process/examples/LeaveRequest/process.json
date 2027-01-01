@@ -8,6 +8,10 @@
       "employee": {
         "type": "string",
         "title": "Employee"
+      },
+      "approver": {
+        "type": "string",
+        "title": "Approver"
       }
     },
     "required": ["employee"]

@@ -22,12 +22,13 @@ import {
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
-import { CODE_EDITOR, ID as FILES } from "./api.js";
+import { CODE_EDITOR, DOWNLOAD_BUTTON, ID as FILES } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { documents } from "./documents.js";
 import { editorChoices } from "./editors.js";
 import { fileInfo } from "./file-info.js";
+import { findable } from "./find.js";
 import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
@@ -38,7 +39,8 @@ import { views } from "./views.js";
 const defaults = {
   "confirm-delete": true,
   associations: "",
-  "markdown-editor": "org.statewalker.markdown/editor",
+  // the rich text, where the application has it; the best of the others elsewhere
+  "markdown-editor": "org.statewalker.portable-text/editor",
   /** How often an open storage is polled for outside changes (ms): scanned where the host has no
    * watcher. */
   "scan-interval": 2000,
@@ -70,7 +72,8 @@ const settings = () => [
     was: ["markdownEditor"],
     group: "files.editors",
     title: "Markdown editor",
-    description: "What a Markdown file opens in (Open With offers the others)",
+    description:
+      "What a Markdown file opens in, for everyone in the workspace (Open With offers the others)",
     type: "choice",
     // the editors that take a Markdown file here, by the fragments the runtime has
     choices: async (workspace) => {
@@ -98,7 +101,7 @@ export default defineFragment({
   title: "Files",
   settings: defaults,
   requires: [L10n, Settings, Views, Workbench],
-  client: { source: "client.ts", components: [CODE_EDITOR] },
+  client: { source: "client.ts", components: [CODE_EDITOR, DOWNLOAD_BUTTON] },
   // its contributions as data (an array), read without running anything; its server part is the
   // package's `./server` entry (src/server.ts), paired by the host
   contributes: [
@@ -112,6 +115,7 @@ export default defineFragment({
     ...storages(),
     ...storageTypes(),
     ...fileInfo(),
+    findable(),
     ...settings(),
     // English plural forms (the inline text is "other"); the other languages are its sidecars
     messages("en", { "items.one": "{count} item" }),

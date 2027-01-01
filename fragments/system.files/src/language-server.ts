@@ -9,6 +9,7 @@
 // the texts being edited stay in the page, so nothing is lost when the runtime sleeps. A server that
 // keeps the open files itself (behind a WebSocket, a worker's port) is a `Transport` of its own.
 
+import { isolateHistory } from "@codemirror/commands";
 import {
   type Diagnostic,
   diagnosticCount,
@@ -76,6 +77,15 @@ export interface LanguageServerOptions {
   rename?(ask: { text: string; offset: number; name: string }): Promise<readonly TextChange[]>;
   /** What is asked for a new name, in the interface language. */
   newName?(): string | undefined;
+  /** What its button says. */
+  renameLabel?(): string | undefined;
+}
+
+/** A name at a place of a text. */
+interface Name {
+  doc: Text;
+  offset: number;
+  name: string;
 }
 
 export interface LanguageServer {
@@ -142,11 +152,20 @@ const offsetIn = (doc: Text, { line, character }: lsp.Position): number => {
 
 const messageOf = (e: unknown) => String((e as { message?: unknown })?.message ?? e);
 
-/** Says `text` over the editor's text until it is closed. */
-const say = (view: EditorView, text: string) =>
-  void showDialog(view, {
+/** What is said over each editor's text, to take it away. */
+const said = new WeakMap<EditorView, () => void>();
+const unsay = (view: EditorView) => {
+  said.get(view)?.();
+  said.delete(view);
+};
+/** Says `text` over the editor's text until it is closed, or what it was about is asked again. */
+const say = (view: EditorView, text: string) => {
+  unsay(view);
+  const { close } = showDialog(view, {
     content: () => Object.assign(document.createElement("p"), { textContent: text }),
   });
+  said.set(view, () => view.dispatch({ effects: close }));
+};
 
 /** Moves the cursor to `offset`. */
 const goTo = (view: EditorView, offset: number) => {
@@ -161,11 +180,15 @@ const goTo = (view: EditorView, offset: number) => {
 /** Makes `changes` in the editor as one change, which Undo takes back; none if its text has moved on
  * from `doc`. */
 const make = (view: EditorView, doc: Text, changes: readonly TextChange[]) => {
-  if (!changes.length || !view.state.doc.eq(doc)) return;
-  view.dispatch({
+  if (!changes.length || !view.state.doc.eq(doc)) return undefined;
+  const made = view.state.update({
     changes: changes.map(({ from, to, text }) => ({ from, to, insert: text })),
     userEvent: "input.edit",
+    // by itself: Undo takes back this and nothing typed beside it
+    annotations: isolateHistory.of("full"),
   });
+  view.dispatch(made);
+  return made;
 };
 
 const theme = EditorView.theme({
@@ -330,15 +353,44 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
     return files.flatMap(({ edits }) => changesOf(doc, edits));
   };
 
+  let last: Promise<unknown> = Promise.resolve();
+  /** `options.rename`, one at a time: a name is looked for in the other files as they are kept, so
+   * one starts once the one before has written them. */
+  const renameInTurn = (ask: Parameters<NonNullable<typeof options.rename>>[0]) => {
+    const own = last.then(() => options.rename?.(ask) ?? []);
+    last = own.catch(() => {});
+    return own;
+  };
+  /** The names given here in every file, as the text was before and after: Undo and Redo of one take
+   * the other files along. */
+  const given: { before: Name; after: Name }[] = [];
+  const renamedAgain = EditorView.updateListener.of(({ view, transactions }) => {
+    for (const tr of transactions) {
+      const undone = tr.isUserEvent("undo");
+      if (!undone && !tr.isUserEvent("redo")) continue;
+      const { startState, newDoc } = tr;
+      for (const { before, after } of given) {
+        const [had, has] = undone ? [after, before] : [before, after];
+        if (!startState.doc.eq(had.doc) || !newDoc.eq(has.doc)) continue;
+        // (this file has the name already: the answer's changes of it are not needed)
+        renameInTurn({ text: had.doc.toString(), offset: had.offset, name: has.name }).catch((e) =>
+          say(view, messageOf(e)),
+        );
+        break;
+      }
+    }
+  });
+
   /** Asks for the new name over the text, with the name it has. */
   const rename = (view: EditorView) => {
+    unsay(view);
     const word = view.state.wordAt(view.state.selection.main.head);
     if (!word) return;
     const { result } = showDialog(view, {
       label: options.newName?.() || "New name",
       input: { value: view.state.sliceDoc(word.from, word.to), name: "name", required: "" },
       focus: true,
-      submitLabel: "OK",
+      submitLabel: options.renameLabel?.() || "Rename",
     });
     void result.then(async (form) => {
       view.focus();
@@ -347,9 +399,16 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
       if (!name || name === doc.sliceString(word.from, word.to)) return;
       try {
         const changes = options.rename
-          ? await options.rename({ text: doc.toString(), offset: word.from, name })
+          ? await renameInTurn({ text: doc.toString(), offset: word.from, name })
           : await renamed(doc, word.from, name);
-        make(view, doc, changes);
+        const made = make(view, doc, changes);
+        if (made && options.rename) {
+          const offset = made.changes.mapPos(word.from, -1);
+          given.push({
+            before: { doc, offset: word.from, name: doc.sliceString(word.from, word.to) },
+            after: { doc: made.newDoc, offset, name },
+          });
+        }
       } catch (e) {
         say(view, messageOf(e));
       }
@@ -372,6 +431,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
       client.plugin(uri, languageId),
       helpOnPause(client),
       theme,
+      renamedAgain,
       keymap.of([{ key: "Shift-F8", run: previousDiagnostic }]),
       EditorView.domEventHandlers({
         mousedown: (event, view) => {
@@ -392,6 +452,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "find",
         menu: "edit",
         key: "F12",
+        context: true,
         run: (view) => void definition(view, cursor(view)),
       },
       {
@@ -400,6 +461,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "find",
         menu: "edit",
         key: "Shift+F12",
+        context: true,
         run: (view) => void references(view),
       },
       {
@@ -416,6 +478,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "change",
         menu: "edit",
         key: "F2",
+        context: true,
         run: rename,
       },
       {
@@ -424,6 +487,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         group: "change",
         menu: "edit",
         key: "Shift+Alt+F",
+        context: true,
         run: (view) => void format(view),
       },
     ],
@@ -461,15 +525,18 @@ export interface ServerRequest {
 
 /** A server made of `ask`, which answers one request about one text and keeps nothing between two:
  * a command of a fragment. It is asked for a text's problems (`textDocument/diagnostic`) when it
- * is opened and when its typing stops. What `ask` fails on is answered with nothing. */
+ * is opened, when its typing stops, and with `recheck` (another file changed). What `ask` fails on is
+ * answered with nothing. */
 export function commandTransport(
   capabilities: ServerCapabilities,
   ask: (request: ServerRequest) => Promise<unknown>,
-): Transport {
+): Transport & { recheck(uri: string): void } {
   const handlers = new Set<(message: string) => void>();
   const docs = new Map<string, { text: string; version: number }>();
   /** The files whose problems are being asked for, one question at a time. */
   const checking = new Set<string>();
+  /** Those of them to ask for again: something else changed meanwhile. */
+  const again = new Set<string>();
   /** The files whose problems are asked for once typing stops. */
   const waiting = new Map<string, ReturnType<typeof setTimeout>>();
   const forget = (uri: string) => {
@@ -500,13 +567,15 @@ export function commandTransport(
     // (one that is being asked for sees by itself that the text has moved on)
     if (!doc || checking.has(uri) || !handlers.size) return;
     checking.add(uri);
+    again.delete(uri);
     const { version } = doc;
     const report = await answer(uri, "textDocument/diagnostic", { textDocument: { uri } });
     checking.delete(uri);
     const { items: diagnostics = [] } = (report ?? {}) as { items?: lsp.Diagnostic[] };
     send({ method: "textDocument/publishDiagnostics", params: { uri, version, diagnostics } });
     const now = docs.get(uri);
-    if (now && now.version !== version && !waiting.has(uri)) checkSoon(uri);
+    const moved = now && (now.version !== version || again.has(uri));
+    if (moved && !waiting.has(uri)) checkSoon(uri);
   };
   const notified: Record<string, (params: never) => void> = {
     "textDocument/didOpen": ({ textDocument: { uri, text, version } }: DidOpen) => {
@@ -523,6 +592,11 @@ export function commandTransport(
     },
   };
   return {
+    recheck: (uri) => {
+      if (!docs.has(uri)) return;
+      if (checking.has(uri)) again.add(uri);
+      checkSoon(uri);
+    },
     send(message) {
       const { id, method, params } = JSON.parse(message);
       if (id === undefined) return notified[method]?.(params as never);

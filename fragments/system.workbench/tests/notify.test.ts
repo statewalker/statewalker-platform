@@ -5,7 +5,14 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { expect, test } from "vitest";
-import { dialogsView, SetSetting, ShowWorkbench, WORKBENCH_VIEW } from "../src/api.js";
+import {
+  dialogsView,
+  Notify,
+  noticeOf,
+  SetSetting,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "../src/api.js";
 import { NOTIFIER, NotifyKind, NotifySeen, NotifyTo, start, Withdraw } from "./app.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -38,6 +45,14 @@ test("a text to everyone shows on every page; one to a member on theirs alone", 
   });
   expect(alice.model(dialogsView("bob"))).toBeUndefined();
   expect(notes(alice, WORKBENCH_VIEW).map((n) => n.message)).toEqual(["to all"]);
+});
+
+test("the notify command tells whoever runs it, nobody else", async () => {
+  const { app, alice, bob, notes } = await members();
+  await app.runAs("bob", Notify, { message: "kept for you" });
+  await bob.until(() => notes(bob, dialogsView("bob")).length === 1);
+  expect(notes(alice, WORKBENCH_VIEW)).toEqual([]);
+  expect(notes(bob, WORKBENCH_VIEW)).toEqual([]);
 });
 
 test("a text per member: each who sees gets theirs, one who does not is told nothing", async () => {
@@ -114,4 +129,19 @@ test("one of the same key takes the place of the last, and is taken back once it
   await app.run(Withdraw, { key: "q" });
   await app.run(Withdraw, { key: "q", user: "bob" });
   await bob.until(() => texts().join() === "other");
+  // named to the pages, whose own list holds it still
+  const gone = () => (bob.model(dialogsView("bob")) as Json).withdrawn;
+  await bob.until(() => gone().length === 1);
+  expect(gone()[0]).toMatch(/^note-\d+@\d+$/);
+});
+
+test("a failure's notice has its message, and the buttons its declared error gives", () => {
+  const button = { label: "Choose a model", command: "system.workbench/settings" };
+  const failure = (data: unknown) => Object.assign(new Error("No model"), { data });
+  expect(noticeOf(failure({ why: "", actions: [button, { label: "no command" }, null] }))).toEqual({
+    message: "No model",
+    actions: [button],
+  });
+  expect(noticeOf(failure({ actions: "x" }))).toEqual({ message: "No model" });
+  expect(noticeOf("gone")).toEqual({ message: "gone" });
 });

@@ -2,12 +2,11 @@
 // name each gets there (`PlaceFiles`: what the folder has already is asked about once), then the
 // page sends them, in several uploads when they are large or many.
 
-import { toBase64 } from "@statewalker/core.sdk";
 import { type Dropped, droppedFiles } from "@statewalker/core.shell.browser";
-import { notifyError, rt, run } from "@statewalker/core.shell.browser/connection";
+import { notifyError, rt, run, uploadFiles } from "@statewalker/core.shell.browser/connection";
 import { PlaceFiles, Upload } from "@statewalker/system.files/api";
 
-/** An upload holds at most this much, unless one file is larger. */
+/** An upload holds at most this much, unless one file is larger (`uploadFiles` sends its bytes apart). */
 const BYTES = 8 * 1024 * 1024;
 const FILES = 200;
 
@@ -28,8 +27,12 @@ export function batches(files: Dropped["files"]): Dropped["files"][] {
   return out;
 }
 
-/** Puts what was dropped into the folder `to`. */
-async function send({ files, folders }: Dropped, to: string, sending: (count: number) => string) {
+/** Puts what was dropped or chosen into the folder `to`. */
+export async function sendFiles(
+  { files, folders }: Dropped,
+  to: string,
+  sending: (count: number) => string,
+) {
   if (!files.length && !folders.length) return;
   const { folder, names } = await run(PlaceFiles, {
     uri: to,
@@ -51,17 +54,16 @@ async function send({ files, folders }: Dropped, to: string, sending: (count: nu
   if (parts.length > 1)
     void rt("run", "system.workbench/notify", { level: "info", message: sending(kept.length) });
   for (const [i, part] of (parts.length ? parts : [[]]).entries()) {
-    const read = part.map(async ({ path, file }) => ({
-      name: path,
-      base64: toBase64(new Uint8Array(await file.arrayBuffer())),
-    }));
-    await run(Upload, {
-      uri: folder,
-      files: await Promise.all(read),
-      ...(i === 0 && made.length ? { folders: made } : {}),
-      // their names are settled
-      onClash: "replace",
-    });
+    await uploadFiles(
+      Upload.id,
+      {
+        uri: folder,
+        ...(i === 0 && made.length ? { folders: made } : {}),
+        // their names are settled
+        onClash: "replace",
+      },
+      part.map(({ path, file }) => ({ name: path, file })),
+    );
   }
 }
 
@@ -71,5 +73,5 @@ export const takeFiles =
   (dropped: DataTransfer, to: string): void => {
     const read = droppedFiles(dropped); // now, in the drop
     const sending = (count: number) => t("drop.sending", "Uploading {count} files…", { count });
-    void read.then((all) => send(all, to, sending)).catch(notifyError);
+    void read.then((all) => sendFiles(all, to, sending)).catch(notifyError);
   };

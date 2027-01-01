@@ -3,6 +3,10 @@
 // asks: styles replaced in place, the page loaded again where it is. It speaks only to the page
 // that frames it (`to`), and does nothing in a tab of its own, where the browser has its own tools.
 
+import { MAX_PAGE_TEXT, type PageControl, type PageStep } from "../src/api.js";
+import { chooserScript, elementTold, type ToldElement } from "./choose.js";
+import { controlsTold, userScript } from "./use.js";
+
 /** Where the script is served, on the session's origin: no file of the output has this name. */
 export const FRAME_SCRIPT = "/_preview/frame.js";
 
@@ -13,7 +17,24 @@ export type FrameMessage =
   | { kind: "path"; path: string }
   | { kind: "log"; level: LogLevel; text: string; at?: string }
   /** A line with a breakpoint was reached. */
-  | { kind: "reached"; at: string };
+  | { kind: "reached"; at: string }
+  /** While its elements are chosen: what the keys are at, one that is chosen, and that Escape ended
+   * it. */
+  | { kind: "at" | "chosen"; element: ToldElement }
+  | { kind: "unchoosing" }
+  /** What it shows, for the request `id`: `busy` when it still changed. */
+  | {
+      kind: "page";
+      id: string;
+      title: string;
+      text: string;
+      cut?: true;
+      busy?: true;
+      /** What can be used on it. */
+      controls: PageControl[];
+    }
+  /** The step of the request `id` is done, or why it can't be. */
+  | { kind: "acted"; id: string; problem?: string };
 const LEVELS = ["debug", "log", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LEVELS)[number];
 /** At most this long is what a page tells in one message. */
@@ -22,7 +43,13 @@ const isText = (value: unknown): value is string =>
   typeof value === "string" && value.length <= MAX_TEXT;
 
 /** What the studio asks of it. */
-export type FrameRequest = { do: "reload" } | { do: "styles" } | { do: "go"; path: string };
+export type FrameRequest =
+  | { do: "read"; id: string }
+  | { do: "act"; id: string; step: PageStep }
+  | { do: "choose"; on: boolean }
+  | { do: "reload" }
+  | { do: "styles" }
+  | { do: "go"; path: string };
 
 /** The key both kinds of messages are under. */
 export const MESSAGE = "statewalker.preview";
@@ -37,9 +64,27 @@ export function told(
   const message = (event.data as Record<string, unknown> | null)?.[MESSAGE];
   if (!message || typeof message !== "object") return undefined;
   // the page may post what it likes: only what our script tells is taken
-  const { kind, path, level, text, at } = message as Record<string, unknown>;
+  const { kind, path, level, text, at, id, title, cut, busy, controls, problem } =
+    message as Record<string, unknown>;
   if ((kind === "start" || kind === "path") && isText(path)) return { kind, path };
   if (kind === "reached" && isText(at)) return { kind, at };
+  if (kind === "unchoosing") return { kind };
+  if (kind === "at" || kind === "chosen") {
+    const element = elementTold((message as { element?: unknown }).element);
+    return element && { kind, element };
+  }
+  if (kind === "page" && isText(id) && isText(title) && typeof text === "string")
+    return {
+      kind,
+      id,
+      title,
+      text: text.slice(0, MAX_PAGE_TEXT),
+      ...(cut === true || text.length > MAX_PAGE_TEXT ? { cut: true } : {}),
+      ...(busy === true ? { busy: true } : {}),
+      controls: controlsTold(controls),
+    };
+  if (kind === "acted" && isText(id))
+    return { kind, id, ...(isText(problem) && problem ? { problem } : {}) };
   if (kind === "log" && isText(text) && LEVELS.includes(level as LogLevel))
     return { kind, level: level as LogLevel, text, ...(isText(at) ? { at } : {}) };
   return undefined;
@@ -101,10 +146,13 @@ export const frameScript = (to: string): string => `(() => {
       log(level, values, (error && place(error.stack)) || place(new Error().stack));
     };
   }
+  // styles were asked for before the build had written them
+  let unstyled = false;
   addEventListener("error", (e) => {
     const from = e.target;
     if (from instanceof Element) {
       const url = from.src || from.href;
+      if (from.relList && from.relList.contains("stylesheet")) unstyled = true;
       if (url) log("error", ["Not loaded: " + (url.startsWith(location.origin) ? url.slice(location.origin.length) : url)]);
       return;
     }
@@ -125,17 +173,45 @@ export const frameScript = (to: string): string => `(() => {
   addEventListener("popstate", moved);
   addEventListener("hashchange", moved);
 
+  // ---- what it shows, once it is loaded and still for a moment: its scripts draw after they ran
+  const QUIET = 400, LONGEST = 5000;
+  // on its way to another page, which tells for itself; (what is only downloaded leaves it here)
+  let left = -Infinity;
+  addEventListener("beforeunload", () => { left = Date.now(); });
+  const read = (id) => {
+    const from = Date.now();
+    let moved = from;
+    const watch = new MutationObserver(() => { moved = Date.now(); });
+    watch.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+    const look = () => {
+      const now = Date.now();
+      const busy = document.readyState !== "complete" || now - moved < QUIET || now - left < LONGEST - 1000;
+      if (busy && now - from < LONGEST) return setTimeout(look, 100);
+      watch.disconnect();
+      const shown = document.body ? document.body.innerText : "";
+      tell({ kind: "page", id, title: document.title.slice(0, 1000), text: shown.slice(0, ${MAX_PAGE_TEXT}), cut: shown.length > ${MAX_PAGE_TEXT}, busy, controls: controls() });
+    };
+    setTimeout(look, 100);
+  };
+
+${chooserScript}
+${userScript}
   // ---- what the studio asks
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== ${JSON.stringify(to)}) return;
     const asked = e.data && e.data[KEY];
     if (!asked) return;
+    if (asked.do === "read") read(asked.id);
+    if (asked.do === "act") take(asked.id, asked.step);
+    if (asked.do === "choose") choose(asked.on === true);
     if (asked.do === "reload") location.reload();
     if (asked.do === "go") {
       const url = new URL(asked.path, location.origin);
       if (url.origin === location.origin) location.assign(url);
     }
-    if (asked.do === "styles")
+    // (loaded again, it no longer says that they are missing)
+    if (asked.do === "styles" && unstyled) location.reload();
+    else if (asked.do === "styles")
       for (const old of document.querySelectorAll('link[rel~="stylesheet"][href]')) {
         const url = new URL(old.href);
         if (url.origin !== location.origin) continue;

@@ -12,7 +12,8 @@
 
 import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
 import { concat, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
-import type { BuilderDef, TaskContext } from "@statewalker/webrun-builder";
+import { SITE_CODE, type SqlSitesApi } from "@statewalker/fragment.sql-tables/api";
+import { type BuilderDef, makeProjectIgnore, type TaskContext } from "@statewalker/webrun-builder";
 import {
   type Cdn,
   DEFAULT_CDN,
@@ -41,6 +42,7 @@ import { SEARCH_CODE, SEARCH_INDEX, SEARCH_SCRIPT, type SearchEntry } from "./se
 import { indexHtml, siteOf, stylesOf } from "./site.js";
 import { NEEDS, packageTasks } from "./site-packages.js";
 import type { Mapped } from "./source-map.js";
+import { ASKS, DATABASES, databasesOf, SAVED, SQL_CODE, sqlTasks } from "./sql.js";
 
 const DEF = "notebook";
 const OUTPUTS = "pages";
@@ -102,10 +104,15 @@ function cdnOf({ cdn = DEFAULT_CDN, packages }: NotebooksConfig): Cdn {
 }
 
 /** The notebooks' builder, with its fragment's server part: what makes a page and a module, what
- * fetches a package, and where packages are kept. */
-export function pipeline(target: BuildTarget, server: NotebooksServerApi): BuilderDef[] {
+ * fetches a package, and where packages are kept; `sql`: what answers `sql` cells, where there is. */
+export function pipeline(
+  target: BuildTarget,
+  server: NotebooksServerApi,
+  sql?: SqlSitesApi,
+): BuilderDef[] {
   const { storage, page: render, module: compile, fetched } = server;
   const config = target.config as NotebooksConfig;
+  const excluded = makeProjectIgnore((config.exclude ?? []).join("\n"));
   const read = async (path: string) => {
     const chunks: Uint8Array[] = [];
     for await (const c of target.files.read(`/${path}`)) chunks.push(c);
@@ -144,6 +151,12 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
       config,
       (await ctx.list(NOTES)).map(({ value }) => value as { page: string; title: string }),
     );
+  /** Whether the application ships what a page asks with. */
+  let ships: Promise<boolean> | undefined;
+  const hasSql = () => {
+    ships ??= sql ? sql.file(SITE_CODE).then((code) => !!code) : Promise.resolve(false);
+    return ships;
+  };
   const hasSource = (ctx: TaskContext) => async (path: string) =>
     (await ctx.get(SOURCES, path)) !== undefined;
 
@@ -155,7 +168,7 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
       async run(ctx) {
         const path = ctx.key;
         await ctx.get(SOURCES, path);
-        if (!isMarkdown(path) && !/\.html?$/i.test(path)) return;
+        if (excluded(path) || (!isMarkdown(path) && !/\.html?$/i.test(path))) return;
         const text = await readText(path);
         if (!isMarkdown(path) && !isKit(path, text)) return;
         const page = pagePath(path);
@@ -169,12 +182,20 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
     {
       id: DEF,
       inputs: [SOURCES],
-      reads: [NOTES],
-      outputs: [OUTPUTS, PAGE_IMPORTS, NEEDS, SECTIONS, PROBLEMS],
+      reads: [NOTES, ...(sql ? [DATABASES] : [])],
+      outputs: [OUTPUTS, PAGE_IMPORTS, NEEDS, SECTIONS, PROBLEMS, ...(sql ? [ASKS, SAVED] : [])],
       async run(ctx) {
         const path = ctx.key;
         await ctx.get(SOURCES, path);
         if (isCode(path) || isConfig(path)) return;
+        if (excluded(path)) {
+          // what was built of it before it was left out goes
+          const page = isMarkdown(path) ? pagePath(path) : path;
+          if (!(await claimedByAnother(page, path)))
+            for (const out of [page, scriptPath(page), `${scriptPath(page)}.map`])
+              await remove(out);
+          return;
+        }
         const bytes = await read(path);
         const text =
           isMarkdown(path) || /\.html?$/i.test(path) ? new TextDecoder().decode(bytes) : "";
@@ -201,11 +222,14 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
           ]);
           return;
         }
-        const { page, script, imports, needs, sections, problems } = await render(
+        const { page, script, imports, needs, sections, asks, problems } = await render(
           path,
           text,
           urls,
           await siteFrom(ctx),
+          (await hasSql())
+            ? { code: SQL_CODE, databases: await databasesOf(ctx, path, text, excluded) }
+            : undefined,
         );
         for (const specifier of imports)
           if (!(await meant(hasSource(ctx), path, specifier)))
@@ -219,6 +243,8 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
         if (imports.length) ctx.emit(PAGE_IMPORTS, path, imports);
         if (needs) ctx.emit(NEEDS, path, needs);
         if (sections) ctx.emit(SECTIONS, path, { page: out, sections });
+        if (asks) ctx.emit(ASKS, path, asks.live);
+        for (const { out, ...query } of asks?.saved ?? []) ctx.emit(SAVED, out, { path, ...query });
       },
       async dispose(key, outputs) {
         // the files this source wrote, as its rows name them (a plain `.htm` is copied as itself,
@@ -352,6 +378,7 @@ export function pipeline(target: BuildTarget, server: NotebooksServerApi): Build
         for (const o of outputs) if (o.collection === MODULES) await writeMapped(o.key, undefined);
       },
     },
+    ...(sql ? sqlTasks(target, sql, readText) : []),
     ...(cdn.origin ? packageTasks(target.output, storage, fetched, cdn.origin) : []),
   ];
 }

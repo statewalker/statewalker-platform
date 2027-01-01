@@ -18,7 +18,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, notHeldToPart } from "@statewalker/core.sdk/access";
 import {
   Build,
   BuildStatus,
@@ -27,6 +27,7 @@ import {
   outputFolder,
   Pages,
 } from "@statewalker/fragment.build/api";
+import { PointAt } from "@statewalker/fragment.chat/api";
 import { ProjectChanges, StatFile } from "@statewalker/system.files/api";
 import { ProjectChosen, Workbench, type WorkbenchApi } from "@statewalker/system.workbench/api";
 import {
@@ -40,22 +41,25 @@ import {
   previewView,
   sessionName,
 } from "./api.js";
+import { bar, heard, isBarred, stopped } from "./reading.js";
+import { STEP_TEXTS } from "./steps.js";
 import { TEXTS } from "./texts.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** Every text of the client half, in the interface language. */
 export async function labelsOf(ctx: Ctx): Promise<Record<string, string>> {
-  const entries = Object.entries(TEXTS);
+  const entries = Object.entries({ ...TEXTS, ...STEP_TEXTS });
   const texts = await Promise.all(entries.map(([k, english]) => ctx.t(k, english)));
   return Object.fromEntries(entries.map(([k], i) => [k, texts[i] as string]));
 }
 
-/** The projects the caller sees. */
+/** The projects the caller sees. None of an agent held to a part of it: a page is made of the whole
+ * project. */
 async function visible(ctx: Ctx): Promise<ProjectData[]> {
   const { workspace, caller } = ctx;
   if (!workspace.registry.has(Projects.id)) return [];
-  return ctx.get(Projects).list(caller ? { caller } : {});
+  return notHeldToPart(ctx, await ctx.get(Projects).list(caller ? { caller } : {}));
 }
 
 /** The project a name or URI names among those the caller sees (a 404 else); none named, the
@@ -93,19 +97,21 @@ const SHOWN = 5;
 
 /** Where the project's builds stand, read as the caller: one runs, or failed, and its errors. */
 async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unknown>> {
-  const none = { building: false, failed: "", problems: [] };
+  const none = { building: false, ended: false, failed: "", problems: [] };
   if (!project || !ctx.workspace.registry.command(BuildStatus.id)) return none;
   const all = await ctx.runtime.run(BuildStatus, { project }).catch(() => ({ builds: [] }));
   // what is shown is what the builders wrote: tests that run or fail after them say nothing of it
   const builds = all.builds.filter((b) => !b.last);
   const building = builds.some((b) => b.state === "queued" || b.state === "running");
   const failed = builds.filter((b) => b.state === "failed");
-  if (!failed.length) return { ...none, building };
+  const ended = builds.length > 0 && builds.every((b) => b.state === "ok");
+  if (!failed.length) return { ...none, building, ended };
   const { problems } = await ctx.runtime
     .run(ListProblems, { project })
     .catch(() => ({ problems: [] }));
   return {
     building,
+    ended,
     failed: failed.map((b) => b.error).find(Boolean) ?? "failed",
     problems: problems
       .filter((p) => p.severity === "error" && builds.some((b) => b.builder === p.builder))
@@ -114,9 +120,20 @@ async function buildsOf(ctx: Ctx, project: string): Promise<Record<string, unkno
   };
 }
 
+/** The files the fragments' own pages for `project` are answered from, whoever may read them. */
+export async function answeringFiles(workspace: Workspace, project: ProjectData) {
+  const uris: string[] = [];
+  for (const provider of workspace.registry.match(workspace, PreviewSource.id)) {
+    const source = provider.create(workspace) as PreviewSourceSpec | undefined;
+    const { file, files = {} } = (await source?.page(project)) ?? {};
+    uris.push(...(file ? [file] : []), ...Object.values(files));
+  }
+  return uris;
+}
+
 /** The page a fragment answers itself for `project`, and that fragment, when the caller may read
  * the file that answers. */
-async function pageOf(
+export async function pageOf(
   ctx: Ctx,
   project: ProjectData | undefined,
 ): Promise<(PreviewPage & { fragment: string }) | null> {
@@ -126,38 +143,56 @@ async function pageOf(
     const source = provider.create(workspace) as PreviewSourceSpec | undefined;
     const page = await source?.page(project);
     if (!page || !provider.source) continue;
-    if (ctx.get(Access).of(caller ? { caller } : {})(page.file) === "hidden") continue;
-    return { ...page, fragment: provider.source };
+    const access = ctx.get(Access).of(caller ? { caller } : {});
+    const { file, files = {}, ...rest } = page;
+    const seen = Object.entries(files).filter(([, uri]) => access(uri) !== "hidden");
+    const own = file && access(file) !== "hidden" ? { file } : {};
+    if (!own.file && !seen.length) continue;
+    return { ...rest, ...own, files: Object.fromEntries(seen), fragment: provider.source };
   }
   return null;
 }
 
-/** The view's data for `user`'s preview of `project`, read as the scope's caller. */
+/** The page that the file `uri` becomes, by its address in its project's site. */
+async function pageAt(ctx: Ctx, uri: string) {
+  const found = await ctx.workspace.require(Pages).of(uri);
+  if (!found) return undefined;
+  const only = `/${found.page.split("/").map(encodeURIComponent).join("/")}`;
+  return { project: await projectFor(ctx, found.project), only };
+}
+
+/** The view's data for `user`'s preview of `project`, read as the scope's caller; for a view of one
+ * `file`, with its address (`only`). */
 export async function dataOf(
   ctx: Ctx,
   user: string,
   project: ProjectData,
   file?: string,
+  only = "",
 ): Promise<Record<string, unknown>> {
   const output = childUri(project.uri, outputFolder(project));
-  // a file's own page is the output's, whoever answers for the project
-  const page = file ? null : await pageOf(ctx, project);
+  const answers = await pageOf(ctx, project);
   // the preview is the output folder's: a caller who may not read it is refused (404 where it is
   // hidden from them), whatever they see of the project
-  if (ctx.caller && !page) ctx.get(Access).assert(output, "read", { caller: ctx.caller });
+  if (ctx.caller && (file || !answers))
+    ctx.get(Access).assert(output, "read", { caller: ctx.caller });
   const projects = (await visible(ctx)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await ctx.runtime
     .run(StatFile, { uri: output })
     .catch(() => ({ exists: false }) as const);
+  // a file's own page is the output's, whoever answers for the project: what it asks the project's
+  // scripts is theirs to answer
+  const page = file && !stat.exists ? null : answers;
   return {
     project: project.uri,
     name: project.name,
     projects,
     output,
     built: stat.exists,
-    // two frames of one page can't answer for one origin: a file's own page has its own
     page,
-    session: sessionName(user, file ?? project.uri),
+    // two frames of one page can't answer for one origin: a file's own page has its own
+    only,
+    session: sessionName(ctx.workspace.id, user, file ?? project.uri),
     error: "",
     ...(await buildsOf(ctx, project.uri)),
   };
@@ -181,7 +216,7 @@ function movedBy(uris: string[], seq: number) {
  * as the runtime. */
 const open = new WeakMap<Workspace, Map<string, string>>();
 
-function watch(workspace: Workspace, id: string, output: string) {
+export function watch(workspace: Workspace, id: string, output: string) {
   let views = open.get(workspace);
   if (!views) {
     views = new Map();
@@ -243,10 +278,10 @@ export async function showPreview(ctx: Ctx, user: string, name?: string) {
 /** Opens the caller's view of the page that the file `uri` becomes; undefined when it becomes none. */
 export async function showPage(ctx: Ctx, user: string, uri: string): Promise<string | undefined> {
   if (ctx.caller) ctx.get(Access).assert(uri, "read", { caller: ctx.caller });
-  const found = await ctx.workspace.require(Pages).of(uri);
+  const found = await pageAt(ctx, uri);
   if (!found) return undefined;
-  const project = await projectFor(ctx, found.project);
-  const data = await dataOf(ctx, user, project, uri);
+  const { project, only } = found;
+  const data = await dataOf(ctx, user, project, uri, only);
   const views = ctx.get(Views);
   const surfaceId = await views.open({
     id: pageView(user, uri),
@@ -254,11 +289,7 @@ export async function showPage(ctx: Ctx, user: string, uri: string): Promise<str
     params: { ...(user ? { user } : {}), file: uri },
   });
   // it stays on the project of its file
-  await views.update(surfaceId, {
-    ...data,
-    only: `/${found.page.split("/").map(encodeURIComponent).join("/")}`,
-    pinned: project.uri,
-  });
+  await views.update(surfaceId, { ...data, pinned: project.uri });
   watch(ctx.workspace, surfaceId, String(data.output));
   return surfaceId;
 }
@@ -276,6 +307,17 @@ function movesOf(workspace: Workspace) {
     });
   }
   return known;
+}
+
+/** Whether `run` ends before any build moves on. One that is refused before throws here. */
+async function endsFirst(workspace: Workspace, run: Promise<unknown>): Promise<boolean> {
+  let stop = () => {};
+  const moved = new Promise<boolean>((resolve) => {
+    stop = workspace.onPublish((change) => {
+      if (change === BuildsChanged.id) resolve(false);
+    });
+  });
+  return Promise.race([run.then(() => true), moved]).finally(() => stop());
 }
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
@@ -296,8 +338,10 @@ export const views = () => {
       let error = "";
       try {
         await fn(ctx, name, given);
-        const project = await projectFor(ctx, name);
-        const data = await dataOf(ctx, userOf(object), project, fileOf(object));
+        const file = fileOf(object);
+        const at = file ? await pageAt(ctx, file) : undefined;
+        const project = at?.project ?? (await projectFor(ctx, name));
+        const data = await dataOf(ctx, userOf(object), project, file, at?.only);
         Object.assign(object.data, data);
         watch(ctx.workspace, object.id, String(data.output));
       } catch (e) {
@@ -308,8 +352,11 @@ export const views = () => {
   const shows = acting(async () => {});
   /** Shows the project the view follows, read as its member. */
   const follow = async ({ object, ctx }: Pick<ActionContext, "object" | "ctx">) => {
+    // a file's own view shows its page, whatever its member works in
+    const file = fileOf(object);
+    const page = file ? await pageAt(ctx, file) : undefined;
     const at = { pinned: object.fields.pinned, shown: object.data.project };
-    const shown = await followed(ctx, userOf(object), at);
+    const shown = page?.project ?? (await followed(ctx, userOf(object), at));
     const none = {
       project: "",
       name: "",
@@ -319,7 +366,7 @@ export const views = () => {
       page: null,
       error: "",
     };
-    const data = shown ? await dataOf(ctx, userOf(object), shown, fileOf(object)) : none;
+    const data = shown ? await dataOf(ctx, userOf(object), shown, file, page?.only) : none;
     Object.assign(object.data, data);
     watch(ctx.workspace, object.id, String(data.output));
   };
@@ -329,7 +376,8 @@ export const views = () => {
       title: "Preview",
       icon: "play",
       // the project it stays on, whatever its member works in ("" or none: it follows them)
-      fields: ["pinned"],
+      // and whether they keep agents from using its page
+      fields: ["pinned", "barred"],
       on: [
         BuildsChanged,
         PageChanged,
@@ -350,15 +398,21 @@ export const views = () => {
         "styles",
         "builds",
         "building",
+        "ended",
         "failed",
         "problems",
         "stale",
         "current",
         "error",
+        "asked",
+        // whether a chat takes the elements chosen in the page
+        "points",
       ],
       async load(object, ctx) {
         const moved = movesOf(ctx.workspace);
         object.data.labels = await labelsOf(ctx);
+        if (isBarred(ctx.workspace, object.id)) object.fields.barred = true;
+        object.data.points = !!ctx.workspace.registry.command(PointAt.id);
         // when a build moved on, the panel reads where they stand, as its member; its own reading
         // loads the view too, and moves nothing
         object.data.builds = moved.n;
@@ -369,7 +423,7 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PREVIEW_PANEL }],
       // a viewer's preview follows them too
-      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin"],
+      readerActions: ["refresh", "builds", "projects", "follow", "project", "pin", "told", "stop"],
       actions: {
         refresh: shows,
         /** Where the builds of the project shown stand, and its page. */
@@ -377,7 +431,7 @@ export const views = () => {
           const { project } = object.data;
           const shown = (await visible(ctx)).find((p) => p.uri === project);
           Object.assign(object.data, await buildsOf(ctx, String(project ?? "")), {
-            page: await pageOf(ctx, shown),
+            page: fileOf(object) && !object.data.built ? null : await pageOf(ctx, shown),
           });
         },
         /** The projects changed: the list again, and another project where the one shown is gone. */
@@ -394,16 +448,46 @@ export const views = () => {
           if (object.fields.pinned) object.fields.pinned = uri;
           else workbench(ctx)?.workOn(uri, userOf(object));
         },
+        /** What its page shows, for the agent that asked (`ReadPage`). */
+        told: async ({ object, input, ctx }: ActionContext) => {
+          if (heard(ctx.workspace, object.id, input, object.data.version)) object.data.asked = null;
+        },
+        /** One page of the member's takes the steps of an agent (`UsePage`): the first that says so,
+         * or each that is open would press the button. */
+        take: async ({ object, input }: ActionContext) => {
+          const asked = object.data.asked as { id: string; steps?: unknown; by?: string } | null;
+          if (asked?.steps && asked.id === input.id && !asked.by && typeof input.by === "string")
+            object.data.asked = { ...asked, by: input.by.slice(0, 100) };
+        },
+        /** Ends the steps of an agent and allows no others (`on`), or allows them again. */
+        stop: async ({ object, input, ctx }: ActionContext) => {
+          object.fields.barred = input.on === true;
+          bar(ctx.workspace, object.id, object.fields.barred === true);
+          if (!object.fields.barred) return;
+          const asked = object.data.asked as { steps?: unknown } | null;
+          if (asked?.steps) object.data.asked = null;
+          stopped(ctx.workspace, object.id);
+        },
         /** Stays on the project shown (`on`), or follows its member again. */
         pin: async (action: ActionContext) => {
           const { object, input } = action;
           object.fields.pinned = input.on === true ? String(object.data.project ?? "") : "";
           await follow(action);
         },
-        /** Builds the project now, as the member (who must be allowed to). */
-        build: acting(async (ctx, project) => {
-          if (ctx.workspace.registry.command(Build.id)) await ctx.runtime.run(Build, { project });
-        }),
+        /** Builds the project now, as the member (who must be allowed to). It answers once the
+         * build is under way: the view takes no change and no other action until an action ends, and
+         * a build can take minutes. */
+        build: async (action: ActionContext) => {
+          const { id } = action.object;
+          const views = action.ctx.get(Views);
+          await acting(async (ctx, project) => {
+            if (!ctx.workspace.registry.command(Build.id)) return;
+            const run = ctx.runtime.run(Build, { project });
+            if (await endsFirst(ctx.workspace, run)) return;
+            // what stops it from here on is told to the view
+            run.catch((e) => views.update(id, { error: failure(e) })).catch(() => {});
+          })(action);
+        },
       },
     }),
   ];

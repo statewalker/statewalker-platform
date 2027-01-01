@@ -9,16 +9,22 @@ import {
   isChangeEvent,
   Members,
   Projects,
+  plainUri,
   Views,
+  type VisitAnswer,
+  type VisitRequest,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { ProblemsChanged } from "@statewalker/fragment.build/api";
 import { PageChanged } from "@statewalker/fragment.preview/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { type Folders, think } from "./ai.js";
 import {
   DEFAULT_LIMITS,
   ID,
   type Limits,
+  MadeMoved,
   ResumeRuns,
   RunsWait,
   ScheduleFailing,
@@ -26,13 +32,13 @@ import {
   ScriptsChanged,
   ShowScripts,
 } from "./api.js";
-import { scriptProjects } from "./commands.js";
+import { hasScripts, scriptProjects } from "./commands.js";
 import type { ScriptGrant } from "./grant.js";
-import type { PlatformAsk } from "./harness.js";
-import { answering } from "./page.js";
-import { act, secretsOf } from "./platform.js";
+import type { ActAsk, AiAsk } from "./harness.js";
+import { answering, answeringVisitor } from "./page.js";
+import { type Asked, act, secretsOf } from "./platform.js";
 import { schedulesOf } from "./schedules.js";
-import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS } from "./scripts.js";
+import { ACTING, ANSWERING, Building, FOLLOWED, SECRETS, THINKING } from "./scripts.js";
 import type { Followed } from "./server.js";
 import { TEXTS } from "./texts.js";
 
@@ -60,8 +66,36 @@ async function now(ctx: Ctx, uri: string): Promise<Followed> {
   const there = workspace.mounts().some(({ root }) => uri === root || uri.startsWith(`${root}/`));
   const project = there ? await workspace.requireFor(Projects, undefined).of(uri) : undefined;
   if (project?.damaged) throw new Error(`The manifest of ${uri} is damaged`);
-  const own = project?.uri === uri && project.natures.includes(ID) ? project : undefined;
+  const own = project?.uri === uri && hasScripts(project) ? project : undefined;
   return { triggers: schedulesOf(own?.manifest), limits: await limits(ctx) };
+}
+
+/** The same, for who has the workspace alone: a runtime that started follows its projects. */
+export const nowOf = (workspace: Workspace, uri: string): Promise<Followed> => {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  return now(ctx, uri);
+};
+
+/** The limits, for who asks from another fragment. */
+export const limitsNow = (workspace: Workspace): Promise<Limits> => {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  return limits(ctx);
+};
+
+/** What the scripts of the project at `uri` answer a visitor who has no account; undefined when none
+ * is for that request. */
+export async function visited(
+  workspace: Workspace,
+  uri: string,
+  request: VisitRequest,
+): Promise<VisitAnswer | undefined> {
+  const ctx = asked.get(workspace.id);
+  if (!ctx) throw new Error("The scripts of this runtime have not started");
+  const { files } = await buildingOf(workspace).state(uri);
+  const by = await answeringVisitor(ctx, uri, files, request);
+  return by && buildingOf(workspace).answer(uri, request, by);
 }
 
 /** Tells the project's instance its schedules. */
@@ -73,7 +107,7 @@ export async function followSchedules(ctx: Ctx, uri: string): Promise<void> {
 const asked = new Map<string, Ctx>();
 
 /** What the server part asks the runtime of a project, by its folder. */
-export const ASKED: readonly string[] = [FOLLOWED, ANSWERING, ACTING, SECRETS];
+export const ASKED: readonly string[] = [FOLLOWED, ANSWERING, ACTING, SECRETS, THINKING];
 
 /** The runtime's answer to an instance whose alarm came, to a request for a page, or to a run. */
 export async function answerAsked(op: string, args: unknown[]): Promise<unknown> {
@@ -81,14 +115,18 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask] = args as [string, string, ScriptGrant, PlatformAsk];
-    return act(ctx, uri, grant, ask);
+    const [, , grant, ask, source] = args as [string, string, ScriptGrant, ActAsk, Asked?];
+    return act(ctx, uri, grant, ask, source);
+  }
+  if (op === THINKING) {
+    const [, , ask, folders] = args as [string, string, AiAsk, Folders];
+    return think(ctx, uri, ask, folders);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];
     return secretsOf(ctx, uri, names, quick);
   }
-  if (op === ANSWERING) return answering(ctx, uri);
+  if (op === ANSWERING) return answering(ctx, uri, String(args[2]));
   // an instance left behind by a project that is gone has no schedule of the one there now
   const its = (await buildingOf(ctx.workspace).key(uri)) === args[2];
   return its ? now(ctx, uri) : { triggers: [], limits: await limits(ctx) };
@@ -168,6 +206,9 @@ async function tellOwner(ctx: Ctx, project: string, waiting: boolean) {
     });
 }
 
+/** How long changes of files are gathered before they are told (ms). */
+const REST = 200;
+
 /** Follows the manifests and the scheduled runs of this runtime's projects. */
 export function following(
   ctx: Ctx,
@@ -177,6 +218,23 @@ export function following(
   const failed = (what: string) => (e: unknown) => console.error(`${ID}: ${what}:`, e);
   asked.set(workspace.id, ctx);
   const pageChanged = (project: string) => workspace.publish(PageChanged, { project });
+  // the data that a script made of a file is made again once the file changed: the page asks for it
+  const news = new Set<string>();
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const tellChanged = async () => {
+    resting = undefined;
+    const uris = [...news];
+    news.clear();
+    const byProject = new Map<string, string[]>();
+    for (const uri of uris) {
+      const project = await workspace.requireFor(Projects, undefined).of(uri);
+      if (!project || project.damaged || project.uri === uri || !hasScripts(project)) continue;
+      const path = plainUri(uri.slice(project.uri.length + 1));
+      byProject.set(project.uri, [...(byProject.get(project.uri) ?? []), path]);
+    }
+    for (const [project, paths] of byProject)
+      if (await buildingOf(workspace).touched(project, paths)) pageChanged(project);
+  };
   const stops = [
     // the owner's page may come later
     ...(workspace.registry.has(Members.id)
@@ -188,6 +246,13 @@ export function following(
         ]
       : []),
     workspace.onChange((uri) => {
+      // (what begins with a dot is closed to scripts)
+      if (!/\/\./.test(uri)) {
+        news.add(uri);
+        resting ??= setTimeout(() => {
+          tellChanged().catch(failed("changed files were not told to the scripts"));
+        }, REST);
+      }
       const project = /^(.*)\/\.project\/manifest\.json$/.exec(uri)?.[1];
       if (!project) return;
       followSchedules(ctx, project).catch(failed("schedules were not read"));
@@ -198,6 +263,11 @@ export function following(
       if (event.change === ScriptsChanged.id) {
         const { project, version } = event.payload as { project: string; version?: string };
         if (version) pageChanged(project);
+      }
+      if (event.change === MadeMoved.id) {
+        const { project } = event.payload as { project: string };
+        workspace.publish(ProblemsChanged, { project });
+        pageChanged(project);
       }
       if (event.change === ScheduleRan.id) {
         const { project, runs } = event.payload as { project: string; runs: string[] };
@@ -226,6 +296,7 @@ export function following(
     .catch(failed("the schedules were not looked at"));
   return () => {
     for (const stop of stops) stop();
+    clearTimeout(resting);
     if (asked.get(workspace.id) === ctx) asked.delete(workspace.id);
   };
 }

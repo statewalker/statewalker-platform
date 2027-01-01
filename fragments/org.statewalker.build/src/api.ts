@@ -97,6 +97,11 @@ const BuildInfoSchema = s.object({
   /** It judges the project after the other builds (tests): no output of theirs is in question when
    * it fails. */
   last: s.optional(s.boolean({ description: "It runs after the other builds and judges them" })),
+  /** The project changed since its last run, which another build that failed holds back (`last`):
+   * what it said then is no problem of now. */
+  waits: s.optional(
+    s.boolean({ description: "It has not run since a change, because another build failed" }),
+  ),
   /** When the last run ended (ms). */
   at: s.optional(s.number()),
   /** The last run's tasks: run, and run in this run so far while running. */
@@ -195,7 +200,7 @@ const tools = { expose: ["agent", "mcp"] as const };
  * `builder`), and waits for the builds; `full`
  * runs every task again. From now on, its changes build it again by themselves. */
 export const Build = command("build", {
-  title: "Build: Build a Project",
+  title: "Build Project",
   description: "Builds a project now and waits for the result.",
   categories: ["Build"],
   tags: ["build.run"],
@@ -211,7 +216,7 @@ export const Build = command("build", {
 });
 /** Builds the project its caller works in again from nothing: `Build` with `full`, for the menu. */
 export const RebuildProject = command("rebuild", {
-  title: "Build: Rebuild the Project",
+  title: "Rebuild Project",
   input: {},
   output: Builds,
   errors: { "not-found": notFound },
@@ -232,6 +237,9 @@ export const BuildStatus = command("status", {
 });
 /** The problems of the projects the caller sees (one project's, with `project`), those of files
  * they may not read left out. */
+/** The tag of a command that asks for help with what is wrong in a project (`{ project }` in): the
+ * Problems view offers it beside a build with errors. */
+export const FIXES = "code.fix";
 export const ListProblems = command("problems", {
   title: "Build: Problems",
   description: "Lists the errors and warnings that the builds found, with their files and lines.",
@@ -247,7 +255,7 @@ export const ListProblems = command("problems", {
 });
 /** Forgets a project's build state and empties its output folder; the next build is full. */
 export const CleanBuild = command("clean", {
-  title: "Build: Clean",
+  title: "Clean Project",
   description: "Empties a project's build output, so that the next build starts from nothing.",
   categories: ["Build"],
   tags: ["build.run"],
@@ -337,6 +345,92 @@ export const ConfigureBuilder = command("configure-builder", {
   },
 });
 
+/** What a new project can start from, one per kind (`provide(ProjectTemplate, { level: "workspace",
+ * facts, create: () => template })`). */
+export interface ProjectTemplateSpec {
+  /** Its fragment's id, or "<fragment id>/<name>". */
+  id: string;
+  /** Its title and a few words on it, in English. The fragment's sidecar has the others, under
+   * `template.<name>.title` and `template.<name>.description` (`template.title` for an id with no
+   * name). */
+  title: string;
+  description: string;
+  /** Its place among the others, the smallest first. */
+  order?: number;
+  /** The natures its project needs: it is offered where all of them are. None: wherever it is
+   * provided. */
+  natures?: string[];
+  /** The file that the person who made the project is shown. */
+  open: string;
+  /** The project's files by their path in it, its `.project/manifest.json` among them. */
+  files(name: string): Record<string, string>;
+}
+export const ProjectTemplate = adapter<ProjectTemplateSpec>("project-template");
+
+/** What a new project can start from here, in the caller's language. */
+export const ListTemplates = command("templates", {
+  title: "Templates of Projects",
+  description: "Lists what a new project can start from, the first being the usual one.",
+  categories: ["Build", "Projects"],
+  access: "read",
+  ...tools,
+  output: s.object({
+    templates: s.array(
+      s.object({
+        id: s.string(),
+        title: s.string(),
+        description: s.string({ description: "A few words on it" }),
+      }),
+    ),
+  }),
+});
+
+/** Makes a project that works, from one of the templates that fragments provide. */
+export const NewProject = command("new-project", {
+  title: "New Project…",
+  description:
+    "Makes a project from a template (a dashboard, a report, a small API…) and builds it. The name and the template are asked for when no name is given. Of an unknown template, the error lists those there are.",
+  categories: ["Build", "Projects"],
+  tags: ["build.run"],
+  keywords: ["create", "template", "sample", "example", "start", "dashboard", "report", "api"],
+  access: "write",
+  ...tools,
+  input: {
+    uri: s.optional(
+      s.string({
+        maxLength: MAX_PROJECT,
+        description:
+          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
+      }),
+    ),
+    name: s.optional(
+      s.string({
+        maxLength: 200,
+        description: "The project's name, and its folder's; asked in a dialog when absent",
+      }),
+    ),
+    template: s.optional(
+      s.string({ maxLength: MAX_BUILDER, description: "The template's id; by default the first" }),
+    ),
+  },
+  output: s.union([
+    s.object({
+      project: s.string({ description: "The project's folder" }),
+      template: s.string({ description: "The template's id" }),
+    }),
+    s.object({ cancelled: s.boolean() }),
+  ]),
+  errors: {
+    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
+    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
+    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
+    "no-template": s.object(
+      { template: s.string(), templates: s.string() },
+      { description: 'No template "{template}". There are: {templates}' },
+    ),
+  },
+});
+
 /** The build fragment's own gateway to its server part (ADR fragment-declaration-api): it starts
  * a build's job as the caller it was created for, and keeps, as the runtime, which job runs each
  * build. */
@@ -353,6 +447,18 @@ export const BuildJobs = adapter<BuildJobsApi>("jobs");
 /** Where the builds stand changed (a build queued, moved on, ended or cleaned): the open Problems
  * views reload, and their panels read them again as their members. `version` counts the changes. */
 export const BuildsChanged = change<{ version: number }>("builds-changed");
+
+/** Contributed by a fragment that knows of problems the builds do not find: a script that makes a
+ * project's data and fails when it runs. Asked as the runtime; a caller reads of them those of the
+ * files they see. */
+export interface ProblemSourceSpec {
+  /** Those of the project whose folder is `uri`. */
+  problems(uri: string): Promise<Problem[]>;
+}
+export const ProblemSource = adapter<ProblemSourceSpec>("problem-source");
+
+/** What a `ProblemSource` answers for a project changed: the open Problems views read again. */
+export const ProblemsChanged = change<{ project: string }>("problems-changed");
 
 // ---- the Problems view: a member's (`params.user`), filled as that member by the Show command
 // and by each of its actions.
@@ -384,6 +490,9 @@ export const ShowProblems = command("show", {
 export const CONTENT = "content";
 /** The collection "split" writes: one row per file read, keyed by its path (`PiecesRow`). */
 export const PIECES = "pieces";
+/** The collection of what each file is about, in few words, keyed by its path (`SummaryRow`). This
+ * fragment writes none: another's step may, and the search finds a file by it too. */
+export const SUMMARIES = "summaries";
 /** The chain's own steps. */
 export const EXTRACT = "org.statewalker.build/extract";
 export const SPLIT = "org.statewalker.build/split";
@@ -394,6 +503,10 @@ export type ContentRow = { hash: string; sections: number } | { unread: Unreadab
 /** What "split" made of a file: its pieces' fingerprint and how many there are. */
 export type PiecesRow = { hash: string; pieces: number };
 
+/** What a file is about: a few sentences, and words one may look for it by. A model wrote them: they
+ * tell where to look, and prove nothing. */
+export type SummaryRow = { text: string; topics: string[] };
+
 /** A section of a file as "extract" keeps it. */
 export interface StoredSection {
   /** Its key in the document, and in a citation of it. */
@@ -401,6 +514,8 @@ export interface StoredSection {
   title: string;
   level: number;
   place: SectionPlace;
+  /** Its Markdown is one block of code, or data, and the section has no heading. */
+  code?: boolean;
   markdown: string;
 }
 
@@ -412,6 +527,8 @@ export interface DocumentPiece {
   title: string;
   /** Where its section is in the file. */
   place: SectionPlace;
+  /** Of a block of code or data (`StoredSection.code`): the first piece opens it, the last closes it. */
+  code?: boolean;
   text: string;
 }
 

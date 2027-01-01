@@ -11,6 +11,8 @@ import type {
   OutlineEntry,
 } from "@statewalker/core.sdk/client";
 import {
+  type Missing,
+  MissingNote,
   openFile,
   runOn,
   useDocument,
@@ -177,6 +179,11 @@ function AnswerBody({ answer, labels, run }: { answer: Answer; labels: Labels; r
   return (
     <>
       <AnswerText answer={answer} run={run} />
+      {answer.mode === "model" && !answer.citations.length ? (
+        <p role="note" className="rounded-md border px-3 py-2 text-sm">
+          {labels.noSource}
+        </p>
+      ) : null}
       <Sources citations={answer.citations} labels={labels} run={run} />
       {answer.unread ? (
         <p className="text-sm text-muted-foreground">
@@ -192,11 +199,16 @@ function AnswerCard({
   labels,
   run,
   onSave,
+  kept,
+  onKeep,
 }: {
   answer: Answer;
   labels: Labels;
   run: Run;
   onSave?: () => void;
+  /** It is saved: said in place of Save. */
+  kept?: boolean;
+  onKeep?: (() => void) | undefined;
 }) {
   const reader = useContext(Reader);
   return (
@@ -210,10 +222,18 @@ function AnswerCard({
       <SectionContent className="gap-3">
         <AnswerBody answer={answer} labels={labels} run={run} />
         {onSave && !reader && answer.citations.length > 0 && (
-          <Button size="sm" variant="outline" className="self-start" onClick={onSave}>
-            <Icon name="save" plain />
-            {labels.save}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={onSave} disabled={kept}>
+              <Icon name={kept ? "check" : "save"} plain />
+              {kept ? labels.kept : labels.save}
+            </Button>
+            {onKeep && (
+              <Button size="sm" variant="outline" onClick={onKeep}>
+                <Icon name="file-plus" plain />
+                {labels.keep}
+              </Button>
+            )}
+          </div>
         )}
       </SectionContent>
     </Section>
@@ -362,7 +382,13 @@ export function WikiAnswer({ client, surfaceId }: ComponentProps) {
     <Reader.Provider value={model.reader === true}>
       <div className="flex flex-col gap-3">
         {answer.mode === "extractive" && answer.citations.length > 0 && (
-          <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+          <>
+            <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+            <MissingNote
+              missing={model.missing as Missing | null}
+              onAct={() => runOn(client, surfaceId, "choose", {})}
+            />
+          </>
         )}
         <AnswerBody
           answer={answer}
@@ -385,10 +411,17 @@ function useWikiDocument(
   const labels = (model.labels ?? {}) as Labels;
   const answer = (model.answer ?? null) as Answer | null;
   const source = (model.source ?? null) as Citation | null;
-  const { save = "Save", reindex = "Index again", saved = "Saved" } = labels;
+  const {
+    save = "Save",
+    keep = "Add to a Site…",
+    reindex = "Index again",
+    saved = "Saved",
+  } = labels;
   const writes = model.reader !== true;
   const free = model.busy !== true;
   const savable = !!answer?.citations.length;
+  const kept = model.kept === true;
+  const keeps = model.keeps === true;
   const tools = useMemo<EditorTool[]>(() => {
     if (!writes) return [];
     const run = (name: string) => () => runOn(client, surfaceId, name, {});
@@ -400,9 +433,22 @@ function useWikiDocument(
         group: "save",
         menu: "file",
         key: "Ctrl+S",
-        enabled: savable,
+        enabled: savable && !kept,
         run: run("save"),
       },
+      ...(keeps
+        ? [
+            {
+              id: "keep",
+              label: keep,
+              icon: "file-plus",
+              group: "save",
+              menu: "file" as const,
+              enabled: savable,
+              run: run("keep"),
+            },
+          ]
+        : []),
       {
         id: "reindex",
         label: reindex,
@@ -413,7 +459,7 @@ function useWikiDocument(
         run: run("reindex"),
       },
     ];
-  }, [client, surfaceId, writes, free, savable, save, reindex]);
+  }, [client, surfaceId, writes, free, savable, kept, keeps, save, keep, reindex]);
   // the same entries while the model says the same
   const listed = JSON.stringify([
     ...(answer
@@ -531,8 +577,13 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             wikis={wiki === ALL ? wikis : wikis.filter((w) => w.id === wiki)}
             labels={labels}
           />
+          <MissingNote missing={model.missing as Missing | null} onAct={() => void run("choose")} />
           {wikis.length === 0 && <p className="text-sm text-muted-foreground">{labels.none}</p>}
-          {busy && <p className="animate-pulse text-sm text-muted-foreground">{labels.asking}</p>}
+          {busy && (
+            <p className="animate-pulse text-sm text-muted-foreground">
+              {String(model.step || labels.asking)}
+            </p>
+          )}
           {model.status ? (
             <p role="alert" className="text-sm text-destructive">
               {String(model.status)}
@@ -545,7 +596,14 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
             </TabsList>
             <TabsContent value="answer" className="flex flex-col gap-3">
               {answer ? (
-                <AnswerCard answer={answer} labels={labels} run={run} onSave={() => run("save")} />
+                <AnswerCard
+                  answer={answer}
+                  labels={labels}
+                  run={run}
+                  onSave={() => run("save")}
+                  kept={model.kept === true}
+                  onKeep={model.keeps === true ? () => run("keep") : undefined}
+                />
               ) : (
                 <p className="text-sm text-muted-foreground">{labels.empty}</p>
               )}

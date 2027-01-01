@@ -14,14 +14,27 @@ export function VaultDialog() {
   const t = useT();
   const current = useSyncExternalStore(vaultPrompts.subscribe, vaultPrompts.current);
   const [password, setPassword] = useState("");
+  const [repeated, setRepeated] = useState("");
   const [remember, setRemember] = useState(false);
   if (!current) return null;
   const done = (value: VaultUnlock | undefined) => {
     setPassword("");
+    setRepeated("");
     setRemember(false);
     current.answer(value);
   };
   const give = () => done(remember ? { password, remember } : { password });
+  // nobody can give a new vault's password back: it is typed twice
+  const differ = current.create && repeated !== "" && repeated !== password;
+  const ready = !!password && (!current.create || repeated === password);
+  const { by, wrong } = current;
+  const problem = differ
+    ? t("page.vault.differ", "The two passwords are not the same.")
+    : wrong && !password
+      ? wrong === "password"
+        ? t("page.vault.wrong", "That is not the password of your vault. Try again.")
+        : t("page.vault.wrongPasskey", "The passkey did not open your vault. Give its password.")
+      : undefined;
   return (
     <Dialog
       title={
@@ -33,9 +46,11 @@ export function VaultDialog() {
         current.create
           ? t(
               "page.vault.createMessage",
-              "Your secrets (storage keys) are kept sealed in your profile. Choose the password that opens them; it stays in this browser.",
+              "Your keys and passwords for other services are kept sealed in your profile. Choose the password that opens them. It stays in this browser, and nobody can give it back to you: keep it safe.",
             )
-          : t("page.vault.unlockMessage", "The app needs a secret from your vault.")
+          : by
+            ? t("page.vault.unlockFor", "“{by}” needs a key you keep in your vault.", { by })
+            : t("page.vault.unlockMessage", "The app needs a key you keep in your vault.")
       }
       onEscape={() => done(undefined)}
       footer={
@@ -48,7 +63,7 @@ export function VaultDialog() {
               {t("page.vault.usePasskey", "Use Passkey")}
             </Button>
           ) : null}
-          <Button data-primary onClick={give} disabled={!password}>
+          <Button data-first onClick={give} disabled={!ready}>
             {current.create ? t("page.vault.create", "Create") : t("page.vault.unlock", "Unlock")}
           </Button>
         </>
@@ -58,7 +73,7 @@ export function VaultDialog() {
         className="grid gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (password) give();
+          if (ready) give();
         }}
       >
         <Label htmlFor="vault-password">{t("page.vault.password", "Vault password")}</Label>
@@ -67,8 +82,31 @@ export function VaultDialog() {
           type="password"
           autoComplete={current.create ? "new-password" : "current-password"}
           value={password}
+          aria-invalid={!!problem && !differ}
+          aria-describedby={problem ? "vault-problem" : undefined}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {current.create ? (
+          <>
+            <Label htmlFor="vault-repeat" className="mt-2">
+              {t("page.vault.repeat", "The same password again")}
+            </Label>
+            <Input
+              id="vault-repeat"
+              type="password"
+              autoComplete="new-password"
+              value={repeated}
+              aria-invalid={differ}
+              aria-describedby={problem ? "vault-problem" : undefined}
+              onChange={(e) => setRepeated(e.target.value)}
+            />
+          </>
+        ) : null}
+        {problem ? (
+          <p id="vault-problem" role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        ) : null}
         {current.canRemember && !current.passkey ? (
           <div className="mt-2 flex items-center gap-2">
             <Checkbox

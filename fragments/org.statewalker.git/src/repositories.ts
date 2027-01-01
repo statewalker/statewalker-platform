@@ -7,6 +7,7 @@
 //                          the project's files <- `answerLent` <--`ctx.ask`--'
 
 import {
+  Access,
   adapter,
   CommandFailure,
   type CommandScope,
@@ -38,6 +39,7 @@ import {
   accessOf,
   assertWholeWritable,
   type GitProject,
+  projectNamed,
   projectOf,
   serial,
   tellWritten,
@@ -124,6 +126,17 @@ function errorOf(failure: Failure, met: Error[]): Error {
   return met.find((e) => reason.includes(e.message)) ?? new Refused(reason);
 }
 
+/** Who wrote `uri`, for those that are told of its change: the member the project is worked on for. */
+function noteWriter({ workspace, caller }: GitProject, uri: string) {
+  if (!caller) return;
+  try {
+    workspace.require(Access).assert(uri, "write", { caller });
+  } catch (e) {
+    // whether they might was decided before
+    if (!(e instanceof AuthError)) throw e;
+  }
+}
+
 /** Has the server part do `operation` in `project`: what may be done was decided before. */
 export async function perform<O extends Operation>(
   project: GitProject,
@@ -154,8 +167,11 @@ export async function perform<O extends Operation>(
       input as object,
     );
     // the working tree changed: its resources' views recompute
-    for (const path of outcome.changed ?? [])
-      workspace.changed(childUri(root, path.replace(/^\/+/, "")));
+    for (const path of outcome.changed ?? []) {
+      const uri = childUri(root, path.replace(/^\/+/, ""));
+      noteWriter(project, uri);
+      workspace.changed(uri);
+    }
     if ("failure" in outcome) throw errorOf(outcome.failure, loan.met);
     return outcome.value as Value<O>;
   } finally {
@@ -182,10 +198,11 @@ export async function withRepo<T>(
   name: string,
   need: "read" | "write" | "tree",
   fn: (repo: Repository) => Promise<T>,
+  { open = false }: { open?: boolean } = {},
 ): Promise<T> {
-  const project = projectOf(scope, name);
+  const project = projectOf(scope, await projectNamed(scope, name));
   const access = accessOf(scope, project);
-  access.assertGit(need === "read" ? "read" : "write");
+  access.assertGit(need === "read" ? "read" : "write", open);
   return serial(scope.workspace, project.root, async () => {
     if (need === "tree") await assertWholeWritable(project, access.writable);
     try {

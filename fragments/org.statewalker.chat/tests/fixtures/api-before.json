@@ -111,6 +111,10 @@
               "own": {
                 "const": true,
                 "description": "The conversation the assistant had before there were chats"
+              },
+              "mode": {
+                "const": "plan",
+                "description": "Its next message asks for a plan; none: for the work"
               }
             },
             "required": ["id", "title", "created", "updated"]
@@ -135,6 +139,11 @@
         "collection": {
           "type": "string",
           "description": "The collection it rests on (its file's URI); none: every document"
+        },
+        "draft": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "A message written for its user, who sends it, changes it or not"
         }
       },
       "required": [],
@@ -278,6 +287,10 @@
         "own": {
           "const": true,
           "description": "The conversation the assistant had before there were chats"
+        },
+        "mode": {
+          "const": "plan",
+          "description": "Its next message asks for a plan; none: for the work"
         }
       },
       "required": ["id", "title", "created", "updated"]
@@ -323,6 +336,11 @@
         "stream": {
           "type": "string",
           "description": "A key of TurnStreams the turn's progress goes to"
+        },
+        "mode": {
+          "enum": ["build", "plan"],
+          "type": "string",
+          "description": "`plan`: the agent only reads, and answers with a plan; `build`: it does the work"
         }
       },
       "required": ["id", "text"],
@@ -379,6 +397,54 @@
                 },
                 "required": [],
                 "description": "The tool's call it is, or whose answer it is"
+              },
+              "changes": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "description": "The fragment that kept what the turn changed"
+                  },
+                  "mark": {
+                    "type": "string",
+                    "description": "What that fragment knows the changes by"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "How many files"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "A file's URI"
+                    },
+                    "description": "The first of them"
+                  },
+                  "undone": {
+                    "const": true,
+                    "description": "They were put back: undoing makes the changes again"
+                  }
+                },
+                "required": ["by", "mark", "count", "files"],
+                "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]
@@ -500,6 +566,54 @@
                 },
                 "required": [],
                 "description": "The tool's call it is, or whose answer it is"
+              },
+              "changes": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "description": "The fragment that kept what the turn changed"
+                  },
+                  "mark": {
+                    "type": "string",
+                    "description": "What that fragment knows the changes by"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "How many files"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "A file's URI"
+                    },
+                    "description": "The first of them"
+                  },
+                  "undone": {
+                    "const": true,
+                    "description": "They were put back: undoing makes the changes again"
+                  }
+                },
+                "required": ["by", "mark", "count", "files"],
+                "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
+              "plan": {
+                "const": true,
+                "description": "The answer of a turn that only planned (`plan` of `turn`)"
               }
             },
             "required": ["role", "text", "at"]

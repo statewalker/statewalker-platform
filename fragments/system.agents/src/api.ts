@@ -9,7 +9,8 @@
 // leaves it unavailable, and every call says so.
 
 import type { CommandAccess } from "@statewalker/core.sdk";
-import { declare, s } from "@statewalker/core.sdk/schema";
+import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "system.agents";
 const { adapter, change, command, key } = declare(ID);
@@ -19,6 +20,11 @@ export const MODEL_SETTINGS = key("model");
 
 /** Where the owner keeps the model provider's key, in their vault. */
 export const VAULT_KEY = key("api-key");
+
+/** The settings' row that says whether that key is there, and sets it. */
+export const MODEL_KEY_TYPE = key("model-key");
+/** The key was set, or forgotten. */
+export const KeyChanged = change<Record<string, never>>("key-changed");
 
 /** The local names of the harness's Durable Object classes (`bindings.objects`). */
 export const OBJECT_NAMES = [
@@ -38,6 +44,8 @@ export interface AgentEvent {
   at: number;
   /** The tool call it is, or whose answer it is. */
   tool?: AgentToolEvent;
+  /** What a member said that began a session: the agent knows nothing of what was said before it. */
+  anew?: true;
 }
 
 /** A tool's call (its `name`; its arguments are in the event's text, as JSON after the name), or its
@@ -55,8 +63,11 @@ export interface AgentToolEvent {
 export interface AgentsStatus {
   /** The host binds the harness's Durable Objects (CellB, workerd, Cloudflare; not plain Node). */
   available: boolean;
-  /** The owner's settings name a provider whose endpoint and model are known. */
+  /** The owner's settings name a provider whose endpoint and model are known, and their vault has
+   * its key. */
   configured: boolean;
+  /** What the owner has still to give: the model, or its key. */
+  needs?: "model" | "key";
   /** Why the agent cannot answer now, when it cannot. */
   reason?: string;
 }
@@ -131,6 +142,10 @@ export interface AgentApproval {
   action?: { method: string; path?: string };
 }
 
+/** The harness mode in which an agent changes and deletes files unasked, and is asked before anything
+ * else: for a turn whose `files` keep what it does aside. */
+export const DRAFT_MODE = "draft";
+
 /** What the runtime gives a member's turn beside the owner's model (statewalker/statewalker-root#941):
  * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
 export interface AgentTurnHost {
@@ -145,8 +160,12 @@ export interface AgentTurnHost {
   /** Answers an approval the turn waits on: true allows it once, false denies it; undefined
    * leaves it waiting (`answer` takes it later, even after the runtime slept). */
   approve?(approval: AgentApproval): Promise<boolean | undefined>;
+  /** The files the turn's agent works on, over `base`, those the member's agent may reach: a draft
+   * of what it writes, say (statewalker/statewalker-root#1243), or what tells which it reads.
+   * Asked once a turn; `base` when absent. */
+  files?(base: FilesApi): Promise<FilesApi>;
   /** The harness mode the member's agent runs in (`default`: file changes wait on approvals;
-   * `acceptEdits`: they do not). */
+   * `acceptEdits`: they do not, but deletions do; `DRAFT_MODE`: neither does). */
   mode?: string;
 }
 
@@ -205,28 +224,69 @@ export const GetAgentsStatus = command("status", {
   input: {},
   output: s.object({
     available: s.boolean({ description: "The host runs the agent harness" }),
-    configured: s.boolean({ description: "The owner has chosen a model" }),
+    configured: s.boolean({ description: "The owner has chosen a model and set its key" }),
+    needs: s.optional(
+      s.enum(["model", "key"], { description: "What the owner has still to give" }),
+    ),
     reason: s.optional(s.string({ description: "Why the agent cannot answer now" })),
   }),
 });
 
+/** Why nothing that needs the model can work here yet, in the words of whoever asks, and the button
+ * that changes it, for who may. Views show it where the work would start. */
+const MISSING = {
+  why: s.string({ description: "What is missing, in the language of whoever asks" }),
+  /** What they can do about it (the workbench's `NotificationAction`s): none for who is no owner. */
+  actions: s.optional(
+    s.array(
+      s.object({
+        label: s.string(),
+        command: s.string(),
+        args: s.optional(s.record(s.unknown())),
+      }),
+    ),
+  ),
+};
+const MissingSchema = s.object(MISSING);
+export type MissingModel = Infer<typeof MissingSchema>;
+
+export const GetMissingModel = command("missing", {
+  title: "What the Model Lacks",
+  access: "read",
+  input: {
+    user: s.optional(
+      s.string({ description: "Whom it is told, where the runtime asks (a view's `load`)" }),
+    ),
+  },
+  output: s.object({ missing: s.optional(MissingSchema) }),
+});
+
+/** The error of a command that can't start without a model (`missingModel` is its data): the
+ * workbench shows its text with its button. */
+export const NoModel = s.object(MISSING, { description: "{why}" });
+
 /** Keeps the model provider's key in the owner's vault (the owner's own command: never exposed). */
 export const SetProviderKey = command("set-key", {
-  title: "Set the Model Provider Key…",
+  title: "Set the Model's Key…",
   access: "admin",
   input: {
-    key: s.string({
-      pattern: /\S/,
-      maxLength: MAX_KEY,
-      description: "The model provider's key; kept in the owner's vault, never shown again",
-    }),
+    key: s.optional(
+      s.string({
+        pattern: /\S/,
+        maxLength: MAX_KEY,
+        description:
+          "The model provider's key; kept in the owner's vault, never shown again. Without it, a dialog asks the person for it",
+      }),
+    ),
   },
-  output: Ok,
+  output: s.object({
+    ok: s.boolean({ description: "A key was kept; false when the person gave none" }),
+  }),
 });
 
 /** Forgets the key: the agent cannot answer until another is set. */
 export const ClearProviderKey = command("clear-key", {
-  title: "Forget the Model Provider Key",
+  title: "Forget the Model's Key",
   access: "admin",
   input: {},
   output: Ok,
@@ -246,6 +306,8 @@ export interface ModelStepAnswer {
   toolCalls?: { name: string; args?: unknown }[];
   /** The answer reached the length asked for: it ends where it was cut off. */
   cut?: true;
+  /** What the request read and wrote, for a caller with a limit of its own. */
+  used?: ModelUse;
 }
 
 /** The most tokens an answer has when a step doesn't say, and the most a step may ask for. */

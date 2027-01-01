@@ -3,7 +3,7 @@
     "kind": "command",
     "id": "org.statewalker.wiki/ask",
     "title": "Ask the Wikis",
-    "description": "Answers a question from the documents of the wikis, with citations.",
+    "description": "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
     "categories": ["Wikis"],
     "tags": ["wikis.ask"],
     "keywords": ["question", "documents", "knowledge", "answer", "source"],
@@ -20,6 +20,14 @@
         "wiki": {
           "type": "string",
           "description": "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Answers from the documents of a collection instead: its file's URI (org.statewalker.collections/list), of any project"
+        },
+        "steps": {
+          "type": "string",
+          "description": "Of the wiki viewer: where its steps are told"
         }
       },
       "required": ["question"],
@@ -92,6 +100,9 @@
         "wiki": {
           "type": "string"
         },
+        "collection": {
+          "type": "string"
+        },
         "unread": {
           "type": "integer",
           "minimum": 0
@@ -112,6 +123,16 @@
         },
         "required": ["wiki"],
         "description": "No wiki \"{wiki}\""
+      },
+      "no-collection": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          }
+        },
+        "required": ["collection"],
+        "description": "No collection {collection}"
       },
       "no-question": {
         "type": "object",
@@ -134,7 +155,7 @@
   "DeleteSnapshot": {
     "kind": "command",
     "id": "org.statewalker.wiki/delete-snapshot",
-    "title": "Delete",
+    "title": "Delete a Saved Answer",
     "input": {
       "type": "object",
       "properties": {
@@ -525,6 +546,12 @@
         "limit": {
           "type": "number",
           "description": "At most this many sections (default 10)"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 100000,
+          "description": "With the sections' texts, at most about this many characters together (500 to 100000): short ones whole, long ones cut around what was found"
         }
       },
       "required": ["query"],
@@ -582,6 +609,9 @@
               },
               "score": {
                 "type": "number"
+              },
+              "text": {
+                "type": "string"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]
@@ -616,7 +646,12 @@
     "access": "read",
     "input": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "snapshot": {
+          "type": "string",
+          "description": "A saved answer's or report's id"
+        }
+      },
       "required": []
     },
     "output": {
@@ -627,6 +662,18 @@
         }
       },
       "required": ["surfaceId"]
+    },
+    "errors": {
+      "no-snapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id"],
+        "description": "No snapshot \"{id}\""
+      }
     }
   },
   "SnapshotsChanged": {

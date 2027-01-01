@@ -24,7 +24,7 @@ test("every command the api names is under the fragment's id", () => {
     .map((v) => v as { kind?: unknown; id?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command")
     .map((v) => v.id);
-  expect(keys.length).toBe(16);
+  expect(keys.length).toBe(17);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
 
@@ -44,7 +44,7 @@ test("New Note has apps/notes' key, Ctrl+Alt+N (N3a), and its menu items as befo
   const items = menus.map((m) => `${m.menu}: ${m.title} (${m.command.split("/")[1]})`);
   expect(items).toEqual([
     "file: New Note… (new-note)",
-    "system.workbench/statusbar: New Note (new-note)",
+    "system.workbench/statusbar: New Note… (new-note)",
     "view: Notes (show)",
     "system.workbench/activitybar: Notes (show)",
     "view: Links (show-links)",
@@ -60,6 +60,7 @@ test("the runtime half stands alone; the package pairs it with its server part",
   expect(runtimeHalf.version).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.map((c) => c.kind)).toEqual([
     "adapter",
+    "command",
     "command",
     "command",
     "command",

@@ -99,6 +99,21 @@ it("says so where the browser opens no folder", () => {
   expect(screen.getByRole("alert").textContent).toMatch(/cannot open a folder/);
 });
 
+it("takes a text of several lines", () => {
+  const answer = vi.fn();
+  render(
+    <DialogView
+      dialog={{ title: "Keep", inputs: [{ name: "text", label: "Pasted", type: "multiline" }] }}
+      answer={answer}
+    />,
+  );
+  const text = screen.getByLabelText("Pasted");
+  expect(text.tagName).toBe("TEXTAREA");
+  fireEvent.change(text, { target: { value: "one\ntwo" } });
+  click("OK");
+  expect(answer).toHaveBeenLastCalledWith("ok", { text: "one\ntwo" });
+});
+
 it("shows the changes a yes would make, each line with its sign", () => {
   render(
     <DialogView
@@ -114,4 +129,55 @@ it("shows the changes a yes would make, each line with its sign", () => {
     "- three",
     "+ four",
   ]);
+});
+
+it("puts Cancel last, whatever the order it is given in", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: "Restore?",
+        choices: [
+          { id: "cancel", label: "Cancel" },
+          { id: "restore", label: "Restore", variant: "primary" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  const names = screen.getAllByRole("button").map((b) => b.textContent);
+  expect(names.indexOf("Restore")).toBeLessThan(names.indexOf("Cancel"));
+  expect(document.activeElement?.textContent).toBe("Restore");
+});
+
+it("gives the keys to Cancel where the answer can't be undone", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: "Delete?",
+        choices: [
+          { id: "delete", label: "Delete", variant: "destructive" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(document.activeElement?.textContent).toBe("Cancel");
+});
+
+it("gives them to nothing in a question that interrupts: a space typed for a message answers nothing", () => {
+  render(
+    <DialogView
+      dialog={{
+        title: 'Allow "Write a File"?',
+        interrupts: true,
+        choices: [
+          { id: "allow", label: "Allow", variant: "primary" },
+          { id: "deny", label: "Deny" },
+        ],
+      }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
 });

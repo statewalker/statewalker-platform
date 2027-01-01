@@ -1,5 +1,5 @@
 {
-  "menus.view.system.fragments/show": "Fragmente",
+  "menus.settings.system.fragments/show": "Fragmente",
   "offer.here": "{version} ist hier",
   "offer.none": "Nichts gefunden.",
   "offer.passed": "Übergangen: {passed}",
@@ -45,5 +45,16 @@
   "view.review": "Prüfen",
   "view.rollback": "Zurück zur vorigen Version",
   "view.search": "In den Repositorys suchen",
-  "views.fragments": "Fragmente"
+  "views.fragments": "Fragmente",
+  "view.repositories": "Repositorys",
+  "view.folder": "Ordner wählen…",
+  "view.new": "Neu…",
+  "view.own.show": "Anzeigen",
+  "view.own.hide": "Ausblenden",
+  "offer.own": "kommt mit der Anwendung",
+  "add.address": "Geben Sie die Adresse eines Git-Repositorys ein (https://…), oder wählen Sie einen Ordner dieses Arbeitsbereichs.",
+  "add.no-folder": "Dieser Arbeitsbereich hat noch keinen Ordner.",
+  "add.folder.title": "Ein Repository mit Fragmenten hinzufügen",
+  "add.folder.label": "Ordner",
+  "add.folder.help": "Ein Git-Repository oder ein Ordner mit Git-Repositorys oder deren Bundles."
 }

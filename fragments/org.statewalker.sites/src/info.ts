@@ -14,6 +14,9 @@ import {
 import { CancelJob } from "@statewalker/system.jobs/api";
 import {
   AddFacts,
+  BuildSite,
+  CheckSite,
+  DecideProposals,
   MeasureSite,
   NewSite,
   type PageState,
@@ -23,8 +26,9 @@ import {
   WriteSite,
 } from "./api.js";
 import { mayWrite, pageOf, problemsOf, siteFor } from "./commands.js";
-import { COVERAGE, REPORT } from "./contents.js";
+import { COVERAGE, HEALTH, LOG, REPORT } from "./contents.js";
 import type { SitePlace } from "./corpus.js";
+import { buildsNotebooks } from "./notebooks.js";
 import { sayIn, sitesOf } from "./sites.js";
 
 const SEVERITY: Record<PageState, FileStatusEntry["severity"]> = {
@@ -124,6 +128,7 @@ export const fileActions = () =>
                 {
                   title: say("action.new"),
                   icon: "file-pen",
+                  group: "new",
                   command: NewSite.id,
                   args: { from: uri },
                 },
@@ -133,7 +138,15 @@ export const fileActions = () =>
         // whoever may read it is offered the website, on its contents page and its folder
         const read = pageOf(scope, site, uri)
           ? []
-          : [{ title: say("action.read"), icon: "globe", command: ReadSite.id, args: { uri } }];
+          : [
+              {
+                title: say("action.read"),
+                icon: "globe",
+                group: "open" as const,
+                command: ReadSite.id,
+                args: { uri },
+              },
+            ];
         if (!mayWrite(scope, site.uri)) return read;
         return [...read, ...(await offered(site))];
 
@@ -150,28 +163,56 @@ export const fileActions = () =>
                   title: say(
                     (await sites.measuring.runs(site.uri, job.id))
                       ? "action.stop.measure"
-                      : "action.stop",
+                      : (await sites.health.runs(site.uri, job.id))
+                        ? "action.stop.check"
+                        : "action.stop",
                   ),
                   icon: "square",
+                  group: "project" as const,
                   command: CancelJob.id,
                   args: { job: job.id },
                 },
               ];
           }
           const file = pageOf(scope, site, uri as string);
-          if (file === REPORT) return [];
-          const whole = { title: say("action.write"), icon: "file-pen", command: WriteSite.id };
+          if (file === REPORT || file === LOG) return [];
+          const whole = {
+            title: say("action.write"),
+            icon: "file-pen",
+            group: "project" as const,
+            command: WriteSite.id,
+          };
           const measure = {
             title: say("action.measure"),
             icon: "list-checks",
+            group: "project" as const,
             command: MeasureSite.id,
             args: { uri },
           };
+          const check = {
+            title: say(file === HEALTH ? "action.check.again" : "action.check"),
+            icon: "heart-pulse",
+            group: "project" as const,
+            command: CheckSite.id,
+            args: { uri },
+          };
+          if (file === HEALTH)
+            return [
+              {
+                title: say("action.decide"),
+                icon: "list-checks",
+                group: "project" as const,
+                command: DecideProposals.id,
+                args: { uri },
+              },
+              check,
+            ];
           if (file === COVERAGE)
             return [
               {
                 title: say("action.facts"),
                 icon: "file-plus",
+                group: "project" as const,
                 command: AddFacts.id,
                 args: { uri },
               },
@@ -184,10 +225,22 @@ export const fileActions = () =>
               {
                 title: say("action.contents"),
                 icon: "list",
+                group: "project" as const,
                 command: ShowContents.id,
                 args: { uri },
               },
-              ...(written ? [measure] : []),
+              ...(written && buildsNotebooks(workspace)
+                ? [
+                    {
+                      title: say("action.build"),
+                      icon: "notebook-text",
+                      group: "project" as const,
+                      command: BuildSite.id,
+                      args: { uri, show: true },
+                    },
+                  ]
+                : []),
+              ...(written ? [measure, check] : []),
             ];
           }
           const { pages } = await sites.contents(site);
@@ -197,6 +250,7 @@ export const fileActions = () =>
             {
               title: say("action.rewrite"),
               icon: "pencil",
+              group: "project" as const,
               command: RewritePage.id,
               args: { uri },
             },

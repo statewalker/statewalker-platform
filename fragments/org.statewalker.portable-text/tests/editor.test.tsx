@@ -3,75 +3,11 @@
 // the Markdown its blocks can't hold is a field that writes to the document.
 
 import { EditorView } from "@codemirror/view";
-import type { ClientRenderer, EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { activate } from "../client/client.js";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { close, later, opened } from "./opened.js";
 
 const NOTE = "---\ntags: [plan]\n---\n\nTitle\n=====\n\n* a *star*\n\n- [ ] do it\n\n3. third\n";
-
-let dispose: (() => void) | undefined;
-beforeEach(() => {
-  // jsdom has no layout: the editor asks where its selection is
-  Range.prototype.getClientRects ??= () => [] as never;
-  // nor what watches it, for a table's handles
-  class Watches {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-  globalThis.ResizeObserver ??= Watches as never;
-  globalThis.IntersectionObserver ??= Watches as never;
-});
-afterEach(() => {
-  dispose?.();
-  cleanup();
-});
-
-async function opened(text: string) {
-  type Define = Parameters<ClientRenderer["define"]>;
-  let make: Define[1] | undefined;
-  activate({ define: (...args: Define) => (make = args[1]) } as unknown as ClientRenderer);
-  const written: string[] = [];
-  const action = vi.fn();
-  /** The project's files, as the files' commands tell them. */
-  const paths = ["plan.md", "notes/a.md"];
-  const run = vi.fn(async (id: string, input: { uri?: string }) => {
-    if (id === "system.files/find-files") return { projects: [{ uri: "resource://p/", paths }] };
-    const path = input.uri?.slice("resource://p/".length) ?? "";
-    if (id === "system.files/write") paths.push(path);
-    return { exists: paths.includes(path) };
-  });
-  let tools: readonly EditorTool[] = [];
-  const context = {
-    run,
-    tools: (given: readonly EditorTool[]) => (tools = given),
-    write: (_field: string, value: string) => written.push(value),
-    set: (_field: string, value: string) => written.push(value),
-    action,
-  } as unknown as InstanceContext;
-  const instance = await act(
-    async () => make?.({ text, uri: "resource://p/notes/a.md", placeholder: "" }, context) as never,
-  );
-  const made = instance as unknown as {
-    element: HTMLElement;
-    update(props: object): void;
-    dispose(): void;
-  };
-  document.body.append(made.element);
-  dispose = () => {
-    act(() => made.dispose());
-    made.element.remove();
-  };
-  await screen.findByTestId("pt-editable");
-  const update = (next: string) =>
-    act(async () => made.update({ text: next, uri: "resource://p/notes/a.md", placeholder: "" }));
-  /** The tool the page would show, and what it does when used there. */
-  const tool = (id: string) => tools.find((t) => t.id === id);
-  const use = (id: string) => act(async () => tool(id)?.run());
-  return { written, action, run, update, tool, use, tools: () => tools.map((t) => t.id) };
-}
-const later = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
 
 test("opening a file and leaving it writes nothing", async () => {
   const { written } = await opened(NOTE);
@@ -218,6 +154,11 @@ test("a task is ticked while reading", async () => {
   expect(screen.getByTestId("pt-editable").getAttribute("contenteditable")).toBe("false");
 });
 
+test("who may only read the file ticks no task", async () => {
+  await opened(NOTE, { reading: true });
+  expect((screen.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+});
+
 test("the reading view stays when another writer's text comes", async () => {
   const { update, tool, use } = await opened(NOTE);
   await use("reading");
@@ -272,7 +213,7 @@ test("another writer's text replaces the document, and is not written back respe
   await waitFor(() => expect(written).toHaveLength(1), { timeout: 3000 });
   const theirs = NOTE.replace("a *star*", "their *star*");
   await update(theirs);
-  await screen.findByText("their", { exact: false });
+  await screen.findByText("their", { exact: false }, { timeout: 3000 });
   await later(600);
   expect(written).toHaveLength(1);
   await act(async () => fireEvent.click(screen.getByRole("checkbox")));
@@ -296,8 +237,7 @@ test("what is typed in such a field is written without leaving it, and when the 
   });
   expect(document.activeElement).toBe(field);
   await type("6. sixth");
-  dispose?.();
-  dispose = undefined;
+  close();
   expect(written.at(-1)).toBe(NOTE.replace("3. third", "6. sixth"));
 });
 
@@ -311,10 +251,15 @@ test("another writer's text does not replace what is being typed", async () => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await update(NOTE.replace("a *star*", "their *star*"));
-  await waitFor(() => expect(written.at(-1)).toBe(NOTE.replace("3. third", "5. fifth")), {
-    timeout: 3000,
-  });
+  // both are kept, and what others wrote is shown once the typing rests (#915)
+  const both = NOTE.replace("3. third", "5. fifth").replace("a *star*", "their *star*");
+  await waitFor(() => expect(written.at(-1)).toBe(both), { timeout: 3000 });
   expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" }).value).toBe(typed);
+  expect(document.activeElement).toBe(field);
+  await screen.findByText("their", { exact: false }, { timeout: 3000 });
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" }).value).toBe(typed);
+  await later(300);
+  expect(written.at(-1)).toBe(both);
 });
 
 test("a table is edited in its cells, and one nobody touched stays as it is", async () => {
@@ -327,4 +272,73 @@ test("a table is edited in its cells, and one nobody touched stays as it is", as
   // in its cells, and nowhere else
   expect(screen.getAllByRole("table")).toHaveLength(2);
   expect(screen.getByText("a").closest("td, th")).not.toBeNull();
+});
+
+test("letters typed on a last block that is no text start a new line under it", async () => {
+  const { editor, send, value, becomes } = await opened("One\n\n---\n");
+  const path = [{ _key: String(value().at(-1)?._key) }];
+  await send({ type: "focus" });
+  await send({
+    type: "select",
+    at: { anchor: { path, offset: 0 }, focus: { path, offset: 0 } },
+  } as never);
+  await waitFor(() => expect(editor().getSnapshot().context.selection?.focus.path).toEqual(path));
+  act(() => screen.getByTestId("pt-editable").focus());
+  const none = { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+  await send({
+    type: "keyboard.keydown",
+    originEvent: { key: "N", code: "KeyN", ...none },
+  } as never);
+  await send({ type: "insert.text", text: "ow" } as never);
+  await becomes("One\n\n---\n\nNow\n");
+});
+
+test("a page that holds only its heading takes what is typed under it, and is not written before", async () => {
+  const { send, value, written, type, becomes } = await opened("# 2027-01-01\n\n");
+  await send({ type: "focus" });
+  await waitFor(() => expect(value()).toHaveLength(2));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(written.filter((text) => text !== "# 2027-01-01\n\n")).toEqual([]);
+  await type("The attic");
+  await becomes("# 2027-01-01\n\nThe attic\n");
+});
+
+test("a click on the page under a last heading starts a line there, one on the heading does not", async () => {
+  const { send, value, type, becomes } = await opened("One\n\n# Two\n");
+  const last = value().at(-1) as unknown as { _key: string; children: { _key: string }[] };
+  const point = {
+    path: [{ _key: last._key }, "children", { _key: last.children[0]?._key }],
+    offset: 3,
+  };
+  const click = (isEditor: boolean) =>
+    send({
+      type: "mouse.click",
+      position: {
+        block: "end",
+        isEditor,
+        isContainer: false,
+        selection: { anchor: point, focus: point },
+      },
+    } as never);
+  await click(false);
+  expect(value()).toHaveLength(2);
+  await click(true);
+  expect(value()).toHaveLength(3);
+  await type("under");
+  await becomes("One\n\n# Two\n\nunder\n");
+});
+
+test("Picture… left with Escape leaves the page as it was; one typed stays", async () => {
+  const { send, use, type, value } = await opened("One\n");
+  const text = () => (value()[0] as unknown as { children: { text: string }[] }).children[0]?.text;
+  await send({ type: "focus" });
+  await use("picture");
+  await waitFor(() => expect(text()).toContain("!["));
+  fireEvent.keyDown(window, { key: "l" });
+  await type("la");
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(text()).toBe("One"));
+  await type("![");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(text()).toContain("![");
 });

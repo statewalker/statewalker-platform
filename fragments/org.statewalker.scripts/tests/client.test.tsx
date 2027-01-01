@@ -89,9 +89,22 @@ test("a failed run shows its error, a way to its place, and its log", () => {
   expect(screen.getByText("careful")).toBeTruthy();
   expect(screen.getByText("Lines not kept: 2")).toBeTruthy();
   fireEvent.click(screen.getByText("lib/b.ts:3"));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, { place: { startLine: 3 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, {
+    ownTab: true,
+    place: { startLine: 3 },
+  });
   fireEvent.click(screen.getByLabelText("Exécuter: c.ts"));
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"file":"c.ts"');
+});
+
+test("a project that is not built yet says so and is built from there", () => {
+  const none = { ...model, scripts: [], file: "", runs: [], run: null };
+  const run = draw({ ...none, build: "none" });
+  expect(screen.queryByText(TEXTS["view.empty"])).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: TEXTS["view.build"] }));
+  expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"build"');
+  draw({ ...none, build: "running" });
+  expect(screen.getByText(TEXTS["view.building"])).toBeTruthy();
 });
 
 test("a view opened before its data came draws no script", () => {
@@ -102,7 +115,9 @@ test("a view opened before its data came draws no script", () => {
 
 test("where scripts are off, Run is disabled and the reason is told; a stale view is read again", () => {
   const run = draw({ ...model, host: "off", run: null, runs: null, stale: 4 });
-  expect(screen.getByRole("note").textContent).toContain("STATEWALKER_SCRIPTS=on");
+  const [note, schedule] = screen.getAllByRole("note");
+  expect(note?.textContent).toContain("STATEWALKER_SCRIPTS=on");
+  expect(schedule?.textContent).toContain("does not start by itself");
   expect((screen.getByLabelText("Exécuter: a.ts") as HTMLButtonElement).disabled).toBe(true);
   expect(JSON.stringify(run.mock.calls)).toContain('"show"');
 });
@@ -143,7 +158,14 @@ test("a script's schedule: started in the person's time zone, paused, removed", 
   );
   document.body.innerHTML = "";
 
-  const schedule = { file: "a.ts", every: "1 hour", on: true, next: 9000, last: 1000 };
+  const schedule = {
+    file: "a.ts",
+    every: "0 8 * * *",
+    timeZone: zone,
+    on: true,
+    next: 9000,
+    last: 1000,
+  };
   run = draw({ ...model, schedules: [{ ...schedule, failing: true }] });
   expect(screen.getByText(/^Its last scheduled run failed/)).toBeTruthy();
   // the page is not the application's own tab
@@ -174,6 +196,27 @@ test("the project's page: a script made it, opened, and taken away; a request na
   expect(last()).toContain('"open"');
   fireEvent.click(screen.getByLabelText(/^It answers the project's requests/));
   expect(last()).toContain('"on":false');
+  // another answers: the list marks it, and choosing this one says what it takes over
+  document.body.innerHTML = "";
+  const [first] = model.scripts;
+  draw({ ...model, page: "b.ts", scripts: [first, { file: "b.ts", uri: `${SITE}/b.ts` }] });
+  expect(screen.getByText("answers requests").closest("button")?.textContent).toContain("b.ts");
+  expect(screen.getByText(/^b\.ts answers them now: it stops/)).toBeTruthy();
+});
+
+test("a script that makes a data file says which, how old it is, and that it failed since", () => {
+  const its = (makes: object) => ({
+    ...model,
+    scripts: [{ file: "a.ts", uri: `${SITE}/a.ts`, makes: { path: "d/a.json", ...makes } }],
+  });
+  draw(its({ failed: false }));
+  expect(screen.getByText(/What it returns is d\/a\.json/)).toBeTruthy();
+  expect(screen.getByText(/^Not made yet/)).toBeTruthy();
+  expect(screen.queryByText("Page")).toBeNull();
+  document.body.innerHTML = "";
+  draw(its({ at: 1000, bytes: 12, failed: true }));
+  expect(screen.getByText(/, 12 bytes\./)).toBeTruthy();
+  expect(screen.getByText(/^Its last run failed/)).toBeTruthy();
 });
 
 const kept = {
@@ -246,9 +289,17 @@ test("the variables and the grant: a secret is typed unseen, set, and forgotten 
 
   const save = screen.getByText("Save the grant") as HTMLButtonElement;
   expect(save.disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText(/^Add/));
+  fireEvent.click(screen.getByLabelText(/^Add ?a\.b/));
   fireEvent.click(save);
   expect(last()).toContain('"folder":"out","commands":["a.b/list","a.b/add"]');
+  expect(last()).not.toContain('"ai"');
+
+  // the owner's model, with its limits
+  fireEvent.click(screen.getByLabelText("Ask the owner's model"));
+  fireEvent.change(screen.getByLabelText(/^Tokens a month/), { target: { value: "50 000" } });
+  fireEvent.change(screen.getByLabelText(/^Tokens a day/), { target: { value: "2000" } });
+  fireEvent.click(save);
+  expect(last()).toContain('"ai":{"tokens":50000,"visitor":2000}');
 });
 
 test("who is no administrator sees the grant, and changes variables alone", () => {
@@ -273,4 +324,52 @@ test("with no project, one is made from here", () => {
   const run = draw({ ...model, project: "", projects: [], scripts: [], run: null, runs: [] });
   fireEvent.click(screen.getByText("New Scripts project…"));
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"create"');
+});
+
+test("the data sources: an administrator connects one, its key unseen; others see the names", () => {
+  const sources = [
+    {
+      name: "media",
+      kind: "folder",
+      connected: true,
+      to: { kind: "folder", uri: "resource://m", writes: false },
+    },
+    { name: "shop", kind: "database", connected: false },
+  ];
+  const run = draw({ ...access, sources }, AccessPanel);
+  const last = () => JSON.stringify(run.mock.calls.at(-1));
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(screen.getByText("resource://m")).toBeTruthy();
+  expect(screen.getByText("Not connected here")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Remove: shop"));
+  expect(last()).toContain('"disconnect"');
+  type("Name of the source", "weather");
+  type("Address", "https://api.example.org");
+  const key = () => screen.getByLabelText("Key, kept in the owner's vault") as HTMLInputElement;
+  expect(key().type).toBe("password");
+  type("Key, kept in the owner's vault", "k3y");
+  fireEvent.click(screen.getByText("Connect"));
+  expect(last()).toContain('"connect"');
+  expect(last()).toContain('"key":"k3y"');
+  expect(key().value).toBe("");
+  // Postgres has its address in its connection string
+  type("Kind", "database");
+  type("Protocol", "postgres");
+  expect(screen.queryByLabelText("Address")).toBeNull();
+  document.body.innerHTML = "";
+  draw({ ...access, sources, grants: false }, AccessPanel);
+  expect(screen.queryByText("Connect")).toBeNull();
+  expect(screen.getByText("media")).toBeTruthy();
+});
+
+test("each view asks for the project its member turned to elsewhere, and only then", () => {
+  for (const Panel of [ScriptsPanel, DataPanel, AccessPanel]) {
+    const still = draw({ ...model, current: SITE, seen: SITE }, Panel as typeof ScriptsPanel);
+    expect(still.mock.calls).toEqual([]);
+    document.body.innerHTML = "";
+    const moved = draw({ ...model, current: "resource://w/b", seen: SITE }, Panel as never);
+    expect(JSON.stringify(moved.mock.calls)).toContain('"follow":true');
+    document.body.innerHTML = "";
+  }
 });

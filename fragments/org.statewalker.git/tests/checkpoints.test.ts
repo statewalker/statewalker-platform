@@ -4,9 +4,17 @@
 // this test that runs the assistant's run hooks as the assistant does before a run's first tool
 // call (on CellB with a model: fragments/system.agents/tests/tools.test.ts).
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { command, commandToken, defineFragment, withServer } from "@statewalker/core.sdk";
+import {
+  AgentGate,
+  command,
+  commandToken,
+  defineFragment,
+  withCaller,
+  withServer,
+} from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import assistantRuntime from "@statewalker/fragment.assistant";
 import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
@@ -19,6 +27,7 @@ import { describe, expect, test } from "vitest";
 import {
   CHECKPOINTS,
   type Checkpoint,
+  Commit,
   GetStatus,
   ListCheckpoints,
   RestoreCheckpoint,
@@ -151,6 +160,38 @@ const runner = defineFragment({
   ],
 });
 
+// a commit as an agent's call: past the policy, `answer` its person's, then run as the agent
+interface Asked {
+  question: string;
+  error?: string;
+}
+const AsAgent = commandToken("org.example.asking/commit", {
+  title: "Commit as an agent",
+  input: s.json<{ args: object; answer: boolean }>({ type: "object" }),
+  output: s.json<Asked>({ type: "object" }),
+});
+const asking = defineFragment({
+  id: "org.example.asking",
+  contributes: [
+    command(AsAgent, async (scope, { args, answer }) => {
+      let question = "";
+      const caller = asAgent(scope.caller ?? "", "assistant");
+      const agent = withCaller(scope, caller, async ({ message }) => {
+        question = String(message);
+        return { accepted: answer, values: {} };
+      });
+      try {
+        const gate = scope.workspace.require(AgentGate);
+        await gate.pass(agent, { id: Commit.id, access: "write" }, args);
+        await agent.runtime.run(Commit, args as never);
+        return { question };
+      } catch (e) {
+        return { question, error: (e as Error).message };
+      }
+    }),
+  ],
+});
+
 describe("an agent run", () => {
   async function withAssistant(dir: string) {
     const t = await start([onDisk(dir)], [agents, assistant, runner as never]);
@@ -190,6 +231,94 @@ describe("an agent run", () => {
     expect(checkpoints).toEqual([]);
   });
 
+  test("an agent commits once its person allows it, who sees the message and the files", async () => {
+    const dir = project();
+    put(dir, "new/b.txt", "b\n");
+    put(dir, "c.txt", "c\n");
+    git(dir, "add", "c.txt");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const commits = () => git(dir, "log", "--format=%s").trim().split("\n");
+    const args = { project: "p", message: "By an agent", paths: ["new"] };
+    const call = (answer: boolean, given: object = args) =>
+      t.ok<Asked>(t.alice, AsAgent, { args: given, answer });
+    const denied = await call(false);
+    expect(denied.question).toContain("A commit in p\n\n    By an agent\n\nA c.txt\n? new/b.txt");
+    expect(denied.question).not.toContain("a.txt");
+    expect(denied.error).toMatch(/denied/);
+    expect(commits()).toEqual(["first"]);
+    expect((await call(true)).error).toBeUndefined();
+    expect(commits()).toEqual(["By an agent", "first"]);
+    expect(git(dir, "show", "--name-only", "--format=").trim()).toBe("c.txt\nnew/b.txt");
+    // allowed once, and for that call only
+    put(dir, "new/b.txt", "again\n");
+    expect((await t.run(t.agent, Commit, args)).status).toBe(404);
+    // never one that replaces another
+    const amended = await call(true, { ...args, amend: true });
+    expect(amended.error).toMatch(/^No resource/);
+    expect(commits()).toEqual(["By an agent", "first"]);
+  });
+
+  test("the question names every file the commit records", async () => {
+    const dir = project();
+    put(dir, "c.txt", "c\n");
+    git(dir, "add", "c.txt");
+    put(dir, "docs/a.md", "a\n");
+    put(dir, "docs/deep/b.md", "b\n");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const call = (more: object) =>
+      t.ok<Asked>(t.alice, AsAgent, {
+        args: { project: "p", message: "All\nM fake.txt", author: "Me\nA fake.txt", ...more },
+        answer: true,
+      });
+    const files = (question: string) =>
+      question
+        .split("    M fake.txt\n\n")[1]
+        ?.split("\n")
+        .map((line) => line.slice(2));
+    const last = () => git(dir, "show", "--name-only", "--format=").trim().split("\n");
+    // a path of nothing is no path: what is staged, and no more
+    const staged = await call({ staged: true, paths: [""] });
+    expect(staged.error).toBeUndefined();
+    expect(staged.question).toContain(
+      "Author: Me A fake.txt\n\n    All\n    M fake.txt\n\nA c.txt",
+    );
+    expect([files(staged.question), last()]).toEqual([["c.txt"], ["c.txt"]]);
+    const all = await call({ staged: true, paths: ["."] });
+    expect(all.error).toBeUndefined();
+    expect(last()).toContain("docs/deep/b.md");
+    expect(files(all.question)).toEqual(last());
+  });
+
+  test("a commit records no file its question did not name, through a link or a change of name", async () => {
+    const dir = project();
+    put(dir, ".gitignore", "build/\n");
+    put(dir, "b.txt", "one\ntwo\nthree\n");
+    git(dir, "add", ".gitignore", "b.txt");
+    git(dir, "commit", "-q", "-m", "second");
+    put(dir, "build/.env", "KEY=1\n");
+    symlinkSync("build", join(dir, "ln"));
+    symlinkSync(".git", join(dir, "at"));
+    const before = git(dir, "diff", "--cached", "--name-only");
+    const t = await start([onDisk(dir)], [agents, assistant, asking as never]);
+    const call = (more: object) =>
+      t.ok<Asked>(t.alice, AsAgent, {
+        args: { project: "p", message: "Linked", ...more },
+        answer: true,
+      });
+    for (const paths of [["ln/.env"], ["a.txt", "ln/.env"], ["l*/.env"], ["at/config"]]) {
+      const its = await call({ paths });
+      expect(its.question).not.toContain(".env");
+      expect(its.error, String(paths)).toBeTruthy();
+    }
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("second");
+    // and nothing stays staged of what was refused
+    expect(git(dir, "diff", "--cached", "--name-only")).toBe(before);
+    git(dir, "mv", "b.txt", "c.txt");
+    const moved = await call({ staged: true });
+    expect(moved.error).toBeUndefined();
+    expect(moved.question).toContain("R b.txt -> c.txt");
+  });
+
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {
     const dir = project();
     const { agent, run } = await withAssistant(dir);
@@ -197,12 +326,11 @@ describe("an agent run", () => {
     // at (statewalker/statewalker-platform#363)
     expect((await run(agent, ListCheckpoints, { project: "p" })).status).toBe(403);
     expect((await run(agent, TakeCheckpoint, { project: "p" })).status).toBe(403);
-    expect((await run(agent, GetStatus, { project: "p" })).status).toBe(404);
     const read = await run(agent, { id: "system.files/read" }, { uri: "resource://p/.git/HEAD" });
     expect(read.status).toBe(404);
   });
 
-  test("the owner still reads the status while their agent may not", async () => {
+  test("the owner still reads the status", async () => {
     const dir = project();
     const { alice, ok } = await withAssistant(dir);
     expect((await ok<Status>(alice, GetStatus, { project: "p" })).branch).toBe("main");

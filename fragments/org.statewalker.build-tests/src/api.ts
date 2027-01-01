@@ -72,6 +72,11 @@ const Report = s.object({
   running: s.boolean({
     description: "Tests still run or wait for a build: some results are from before the last edit",
   }),
+  waits: s.optional(
+    s.boolean({
+      description: "The build failed since, so the tests did not run: these results are older",
+    }),
+  ),
 });
 export type TestReport = Infer<typeof Report>;
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
@@ -80,7 +85,7 @@ const tools = { expose: ["agent", "mcp"] as const, categories: ["Build"] };
 /** Runs every test file of a project now (the one its caller works in, unless it names one), and
  * answers what they said. After an edit the files it reaches run by themselves. */
 export const RunTests = command("run", {
-  title: "Tests: Run",
+  title: "Run All Tests",
   description:
     "Runs all tests of a project now and answers which passed and which failed, and why.",
   tags: ["build.run"],

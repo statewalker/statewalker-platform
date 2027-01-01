@@ -31,10 +31,11 @@ import {
   START_TYPE,
 } from "./api.js";
 import { openRunDebugger } from "./debug-view.js";
-import { fieldLabel } from "./field-names.js";
+import { fieldLabel, peopleIn } from "./field-names.js";
 import { addressedTo, grants, type Level } from "./grants.js";
 import { PARAMETERS } from "./library/parameters.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
+import { peopleOf, unknownPerson } from "./people.js";
 
 /** A user id as a part of a view id. */
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
@@ -55,7 +56,7 @@ type Action = ActionContext & { ctx: Ctx };
 export type RequestRef = { run: string; key: string; instance: string };
 
 /** Opens the request `ref` as a view of the caller's (#788): theirs when they see it (the run's
- * owner, or an admin); refused as missing for anyone else, or once it is answered. */
+ * addressee, or an admin); refused as missing for anyone else, or once it is answered. */
 export async function openRequest(
   scope: Ctx,
   ref: { run: string; key: string; instance?: string },
@@ -75,11 +76,12 @@ export async function openRequest(
   );
 }
 
-/** What `member` may do on `run`, by the engine's policy for their level there. */
-const canOn = (member: Member, run: RunInfo): Can => {
+/** What `member` may do on `run`, by the engine's policy for their level there; `asked`: one of
+ * its open requests is theirs. */
+const canOn = (member: Member, run: RunInfo, asked = false): Can => {
   const who = at(member, runUri(run.process, run.run));
   const can = (act: "run.answer" | "run.cancel" | "run.terminate" | "run.debug") =>
-    !!who && grants(who.level as Level, act, who.user, run.owner.id);
+    !!who && grants(who.level as Level, act, who.user, run.owner.id, asked);
   return {
     answer: can("run.answer"),
     cancel: can("run.cancel"),
@@ -154,6 +156,8 @@ const requestLabels = async (scope: Ctx) => ({
   decline: await scope.t("run.decline", "Decline"),
   upload: await scope.t("run.upload", "Upload"),
   done: await scope.t("run.done", "done"),
+  required: await scope.t("start.required", "{name} (required)"),
+  missing: await scope.t("request.missing", "Fill this in first."),
 });
 
 /** The open request `key` of the view's run as `who` sees it (of `instance`, when named). */
@@ -215,6 +219,11 @@ const answer = ({ object, input, ctx: scope }: Action) =>
     );
     const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
     const value = input.value === undefined && staged ? { files: staged } : input.value;
+    const unknown =
+      value &&
+      typeof value === "object" &&
+      unknownPerson(scope.workspace, value as object as Record<string, unknown>);
+    if (unknown) throw new RangeError(unknown);
     await scope.get(Engine).answer(who, object.params.run, key, value, instance);
   });
 
@@ -254,11 +263,25 @@ const drafted = (property: ParameterProperty, value: unknown) =>
   isJson(property) ? JSON.stringify(value) : String(value);
 
 /** One parameter of the Start form, by its property in the process's schema: a checkbox for a yes
- * or no, a choice of the values named, a number, longer text for a value that is JSON, or text. */
-function parameterField(name: string, property: ParameterProperty = {}): ReturnType<typeof field> {
+ * or no, a choice of the values named, a choice of members for a person (people.ts), a number, longer text for a value that is JSON, or text. */
+function parameterField(
+  name: string,
+  property: ParameterProperty = {},
+  people: string[] = [],
+): ReturnType<typeof field> {
   const id = draftId(name);
   const label = bind(`/labels/${name}`);
   const value = bind(`/${draftField(name)}`);
+  const whom = peopleIn(name);
+  if (whom && people.length)
+    return {
+      id,
+      component: "ChoicePicker",
+      label,
+      variant: whom === "one" ? "mutuallyExclusive" : "multipleSelection",
+      options: people.map((user) => ({ label: user, value: user })),
+      value,
+    };
   if (property.enum)
     return {
       id,
@@ -279,8 +302,28 @@ const draftField = (parameter: string) => `draft/${parameter}`;
 const draftId = (parameter: string) => `draft.${part(parameter)}`;
 const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];
 
-/** Closes a request's view once its request is answered or declined: nothing is left there. */
-const closeAnswered = (scope: Ctx, id: string) => scope.get(Views).close(id);
+/** What who answers a request reads, by what they did: an approval is told in the words of its button. */
+const SENT = {
+  answered: "Your answer was sent: {message}",
+  approved: "You approved: {message}",
+  rejected: "You rejected: {message}",
+  declined: "You declined: {message}",
+};
+
+/** Closes a request's view once its request is answered or declined (nothing is left there), and
+ * tells who did it what was sent. `act`: the answer, or the decline. */
+async function closeAnswered(context: Action, act: typeof answer, declined?: "declined") {
+  const { ctx: scope, object, input } = context;
+  const { kind, message = "" } = (object.data.request ?? {}) as { kind?: string; message?: string };
+  if (!(await act(onItsRequest(context)))) return;
+  await scope.get(Views).close(object.id);
+  const sent =
+    declined ?? (kind !== "approval" ? "answered" : input.value === true ? "approved" : "rejected");
+  const { user } = callerOf(scope).who;
+  scope.workspace
+    .get(Workbench)
+    ?.notify("success", await scope.t(`request.sent.${sent}`, SENT[sent], { message }), { user });
+}
 
 export const views = [
   viewType({
@@ -316,7 +359,7 @@ export const views = [
     on: [RunsChanged],
     // each parameter's draft at /draft/<name>, as the engine's Start form has it
     fields: PARAMETERS.map(draftField),
-    data: ["title", "labels", "process", "status", "refused"],
+    data: ["title", "labels", "process", "people", "status", "refused"],
     async load(object, scope) {
       object.data.title = await scope.t("start.title", "Start {process}", {
         process: object.params.process,
@@ -334,6 +377,7 @@ export const views = [
         object.data.process = {
           ...{ name, hash, version, description, parameters, required, properties },
         };
+        object.data.people = parameters.some(peopleIn) ? peopleOf(scope.workspace) : [];
         const said = (p: string) => fieldLabel(properties[p]?.title ?? p);
         object.data.labels = {
           start: await scope.t("start.start", "Start"),
@@ -365,7 +409,9 @@ export const views = [
       ]),
       text("title", bind("/title"), "h4"),
       text("description", bind("/process/description"), "caption"),
-      ...parametersOf(object).map((p) => parameterField(p, object.data.process?.properties?.[p])),
+      ...parametersOf(object).map((p) =>
+        parameterField(p, object.data.process?.properties?.[p], object.data.people),
+      ),
       row("actions", ["start"]),
       ...act("start", bind("/labels/start"), A.start, {}, "primary"),
       text("status", bind("/status"), "caption"),
@@ -378,9 +424,12 @@ export const views = [
             parametersOf(object).map((p) => {
               const draft = object.fields[draftField(p)];
               // a choice's value is a list of one (A2UI's ChoicePicker)
-              return [p, Array.isArray(draft) ? (draft[0] ?? "") : draft];
+              if (!Array.isArray(draft)) return [p, draft];
+              return [p, peopleIn(p) === "several" ? draft.join(", ") : (draft[0] ?? "")];
             }),
           );
+          const unknown = unknownPerson(scope.workspace, params);
+          if (unknown) throw new RangeError(unknown);
           const run = await scope.get(Engine).start(who, object.params.process, params);
           await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run.run), { run: run.run });
         });
@@ -390,7 +439,7 @@ export const views = [
   viewType({
     type: RUNS_TYPE,
     title: "Runs",
-    icon: "list",
+    icon: "history",
     on: [RunsChanged],
     data: ["labels", "runs", "page", "status", "refused"],
     async load(object, scope) {
@@ -399,6 +448,7 @@ export const views = [
         status: await scope.t("runs.status", "Status"),
         requests: await scope.t("runs.requests", "Open requests"),
         owner: await scope.t("runs.owner", "Started by"),
+        waiting: await scope.t("run.waiting", "Waiting for {user}", { user: "{user}" }),
         open: await scope.t("runs.open", "Open run"),
         empty: await scope.t("runs.empty", "No runs yet"),
       };
@@ -439,6 +489,9 @@ export const views = [
       "instances",
       "requests",
       "charts",
+      "waiting",
+      "history",
+      "user",
       "can",
       "files",
       "uploads",
@@ -466,12 +519,30 @@ export const views = [
         download: await scope.t("run.download", "Download files"),
         shown: await scope.t("run.shown", "Files"),
         open: await scope.t("run.open", "Open"),
+        waiting: await scope.t("run.waiting", "Waiting for {user}", { user: "{user}" }),
+        instead: await scope.t("run.instead", "Answer in place of {user}", { user: "{user}" }),
+        history: await scope.t("run.history", "Questions and answers"),
+        outcome: await scope.t("run.outcome", "Outcome"),
+        approved: await scope.t("run.approved", "Approved"),
+        rejected: await scope.t("run.rejected", "Rejected"),
+        declined: await scope.t("run.declined", "Declined"),
+        inPlace: await scope.t("run.in-place", "{by} in place of {user}", {
+          by: "{by}",
+          user: "{user}",
+        }),
+        deadline: await scope.t("run.deadline", "No answer in time"),
+        by: await scope.t("run.by", "by {user}", { user: "{user}" }),
+        yes: await scope.t("run.yes", "yes"),
+        no: await scope.t("run.no", "no"),
       };
       const empty = {
         run: null,
         instances: [],
         requests: [],
         charts: {},
+        waiting: [],
+        history: null,
+        user: "",
         shown: [],
         files: {},
         uploads: {},
@@ -483,6 +554,10 @@ export const views = [
         const model = await scope.get(Engine).run(who, object.params.run);
         object.data.title = `${model.run.process} ${model.run.run}`;
         object.data.run = model.run;
+        object.data.can = canOn(member, model.run, model.requests.length > 0);
+        object.data.waiting = model.waiting;
+        object.data.history = model.history;
+        object.data.user = who.user;
         object.data.instances = model.instances;
         object.data.requests = model.requests;
         object.data.charts = model.charts;
@@ -507,7 +582,6 @@ export const views = [
           ),
         );
         object.data.preview ??= null;
-        object.data.can = canOn(member, model.run);
       });
     },
     components: () => [{ id: "root", component: C.run }],
@@ -583,7 +657,7 @@ export const views = [
   viewType({
     type: REQUEST_TYPE,
     on: [RunsChanged],
-    data: ["title", "labels", "run", "request", "can", "uploads", "status", "refused"],
+    data: ["title", "labels", "run", "request", "people", "can", "uploads", "status", "refused"],
     async load(object, scope) {
       const { workspace } = scope;
       const { run, key, instance } = object.params as RequestRef;
@@ -601,14 +675,16 @@ export const views = [
       await loadAs(
         object,
         scope,
-        { run: null, request: null, can: { answer: false }, uploads: {} },
+        { run: null, request: null, people: [], can: { answer: false }, uploads: {} },
         async (member) => {
           const who = await onRun(scope.get(Engine), workspace, member, run);
           const model = await scope.get(Engine).run(who, run);
-          // the request is its run owner's, or an admin's, to see (#788)
-          if (!addressedTo(who, model.run.owner.id)) throw new RangeError(`No request ${key}`);
           const request =
             model.requests.find((q) => q.key === key && q.instance === instance) ?? null;
+          // the request is its addressee's, or an admin's, to see (#788); answered, it is over
+          const waiting = model.waiting.some((q) => q.key === key && q.instance === instance);
+          if (!request && (waiting || !addressedTo(who, model.run.owner.id)))
+            throw new RangeError(`No request ${key}`);
           object.data.title = await scope.t("request.title", "{process} {run}: {key}", {
             process: model.run.process,
             run,
@@ -616,7 +692,10 @@ export const views = [
           });
           object.data.run = model.run;
           object.data.request = request;
-          object.data.can = { answer: !!request && canOn(member, model.run).answer };
+          object.data.people = Object.keys(request?.schema?.properties ?? {}).some(peopleIn)
+            ? peopleOf(workspace)
+            : [];
+          object.data.can = { answer: !!request && canOn(member, model.run, true).answer };
           const at = stagedKey(instance, key);
           const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
           object.data.uploads = request && staged ? { [at]: staged } : {};
@@ -626,12 +705,8 @@ export const views = [
     components: () => [{ id: "root", component: REQUEST_COMPONENT }],
     actions: {
       [A.upload]: async (context) => void (await upload(onItsRequest(context))),
-      async [A.answer](context) {
-        if (await answer(onItsRequest(context))) closeAnswered(context.ctx, context.object.id);
-      },
-      async [A.decline](context) {
-        if (await decline(onItsRequest(context))) closeAnswered(context.ctx, context.object.id);
-      },
+      [A.answer]: (context) => closeAnswered(context, answer),
+      [A.decline]: (context) => closeAnswered(context, decline, "declined"),
       /** Opens the request's run, for the caller. */
       async [A.open]({ object, ctx: scope }) {
         await guarded(object, async () => {

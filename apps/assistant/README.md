@@ -1,7 +1,7 @@
 # Assistant
 
 A personal assistant: a todo list, a tally, and a chat with an agent that can read and change
-them. The agent runs each command under the user's Allow/Ask/Block policy and calls the model
+them. The agent runs each command under the user's Allow/Review/Ask/Block policy and calls the model
 provider the user configured, with the key kept in the user's vault.
 
 ## Provides
@@ -11,7 +11,7 @@ provider the user configured, with the key kept in the user's vault.
 
 **Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.planner`](../../fragments/org.statewalker.planner).
 
-**Opens on:** `org.statewalker.chat/last`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
+**Opens on:** `org.statewalker.chat/sessions` (column), `org.statewalker.chat/start`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
 
 **Hosts:** `browser`.
 <!-- provides:end -->
@@ -34,7 +34,7 @@ provider the user configured, with the key kept in the user's vault.
 - An agent plugin ([`org.statewalker.planner`](../../fragments/org.statewalker.planner)): its
   instructions and skill are in every session.
 
-Its page opens on the chat, with the todos and the tally aside, right of it.
+Its page opens on the chat; the todos and the tally, at its right, wait for their icons in the bar.
 `node scripts/run.ts screenshots` takes its views on the browser host at deviceScaleFactor 2:
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two
 todos, the tally at 2) and
@@ -90,8 +90,8 @@ fragments is also tested through its commands on a test application of its own, 
 package's `tests/app.test.ts`: assistant, planner, tally, todos.
 
 `node scripts/run.ts browser` (the CI job `assistant (browser)`) opens its page on the browser
-host and checks its layout: the chat, with the todos and the tally aside, right of it; at phone
-width, the chat in front.
+host and checks its layout: the chat, the todos and the tally opened at its right by their icons; at
+phone width, the chat in front.
 
 ## Layer
 

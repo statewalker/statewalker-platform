@@ -2,8 +2,20 @@
 // fragment's commands: who may not read a collection's file has no such collection, and a document
 // they may not read is not named to them.
 
-import { type Ctx, childUri, command, fail, isFail, Views } from "@statewalker/core.sdk";
-import { FindFiles, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import {
+  Access,
+  type Ctx,
+  childUri,
+  command,
+  fail,
+  isFail,
+  parentUri,
+  Views,
+} from "@statewalker/core.sdk";
+import { chosen } from "@statewalker/core.sdk/access";
+import { Delete, NewFolder, ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ChangeCollection,
   COLLECTIONS_TYPE,
@@ -15,11 +27,14 @@ import {
   ListDocuments,
   MAX_FILES,
   MakeCollection,
+  OwnFolder,
+  RemoveCollection,
+  RestoreCollection,
   ShowCollections,
   SUFFIX,
 } from "./api.js";
 import { fileName, type Held, parsed, pathOf, written } from "./collection.js";
-import { documentsOf, withStates } from "./documents.js";
+import { documentsOf, findsNothing, withStates } from "./documents.js";
 
 /** The collection whose file is `uri`; "not-found" or "not-a-collection" when it is none. */
 async function readOne(
@@ -42,7 +57,12 @@ async function readOne(
 
 const theOne = async (
   ctx: Ctx,
-  token: typeof GetCollection | typeof ListDocuments | typeof ChangeCollection,
+  token:
+    | typeof GetCollection
+    | typeof ListDocuments
+    | typeof ChangeCollection
+    | typeof OwnFolder
+    | typeof RemoveCollection,
   collection: string,
 ): Promise<Collection> => {
   const one = await readOne(ctx, collection);
@@ -70,8 +90,13 @@ export const commands = () => [
     const notMade = (file: string) => fail(MakeCollection, "not-a-path", { file });
     const held = { title: title.trim(), files: paths(files, notMade) };
     const first = held.files.find((file) => !file.startsWith("!"));
-    if (!folder && !first) return notMade(files[0] ?? "");
+    if (!folder && !first && files.length) return notMade(files[0] ?? "");
     let into = folder?.replace(/\/+$/, "");
+    if (!into && !first) {
+      const may = ctx.get(Access).of({ caller: ctx.caller });
+      const roots = ctx.workspace.storages().map((project) => childUri(project.root, FOLDER));
+      into = roots.find((uri) => ["write", "admin"].includes(may(uri))) ?? notMade("");
+    }
     if (!into) {
       const at = addressOf(first as string);
       try {
@@ -84,12 +109,14 @@ export const commands = () => [
     const uri = childUri(into, fileName(held.title));
     if ((await ctx.runtime.run(StatFile, { uri })).exists)
       return fail(MakeCollection, "exists", { uri });
+    // with nothing named, what will be added to it
+    if (!files.length) held.files = [pathOf(uri.slice(0, -SUFFIX.length)) as string];
     await write(ctx, uri, held);
     return { uri, ...held };
   }),
 
   command(ListCollections, async (ctx) => {
-    const { projects } = await ctx.runtime.run(FindFiles, {});
+    const projects = await projectPaths(ctx);
     const files = projects.flatMap(({ uri, paths }) =>
       paths.filter((path) => path.endsWith(SUFFIX)).map((path) => childUri(uri, path)),
     );
@@ -106,7 +133,13 @@ export const commands = () => [
   command(ListDocuments, async (ctx, { collection: uri }) => {
     const collection = await theOne(ctx, ListDocuments, uri);
     const { found, partial } = await documentsOf(ctx, collection.files);
-    return { collection, documents: await withStates(ctx, found), partial };
+    return {
+      collection,
+      documents: await withStates(ctx, found),
+      partial,
+      // (with more documents than are listed, one of these may be among the others)
+      nothing: partial ? [] : await findsNothing(ctx, collection.files, found),
+    };
   }),
 
   command(ChangeCollection, async (ctx, { collection: uri, title, add = [], remove = [] }) => {
@@ -118,6 +151,48 @@ export const commands = () => [
     const next = { title: title?.trim() ?? now.title, files };
     await write(ctx, uri, next);
     return { uri, ...next };
+  }),
+
+  command(RemoveCollection, async (ctx, { collection }) => {
+    const { title } = await theOne(ctx, RemoveCollection, collection);
+    const { text = "" } = await ctx.runtime.run(ReadFile, { uri: collection });
+    await ctx.runtime.run(Delete, { uri: collection, confirm: false });
+    await offerUndo(
+      ctx,
+      await ctx.t("removed", "Collection deleted: {title}", { title }),
+      RestoreCollection,
+      { collection, text },
+    );
+    return { collection };
+  }),
+  command(RestoreCollection, async (ctx, { collection: uri, text }) => {
+    const held = uri.endsWith(SUFFIX) ? parsed(text) : undefined;
+    if (!held) return fail(RestoreCollection, "not-a-collection", { collection: uri });
+    if ((await ctx.runtime.run(StatFile, { uri })).exists)
+      return fail(RestoreCollection, "exists", { uri });
+    await ctx.runtime.run(WriteFile, { uri, text });
+    return { uri, ...held };
+  }),
+
+  command(OwnFolder, async (ctx, { collection: uri }) => {
+    const { uri: _, ...now } = await theOne(ctx, OwnFolder, uri);
+    const folder = uri.slice(0, -SUFFIX.length);
+    const path = pathOf(folder) as string;
+    // what is taken already: the folder itself, not some of its files alone
+    const taken = chosen(now.files, `/${path}`);
+    if (!taken && now.files.length >= MAX_FILES)
+      return fail(OwnFolder, "too-many", { most: MAX_FILES });
+    // what the collection leaves out stays out, whatever is added: nothing may go there unseen
+    const files = taken ? now.files : [...new Set([...now.files, path])];
+    if (![path, `${path}/a`].every((at) => chosen(files, `/${at}`)))
+      return fail(OwnFolder, "left-out", { folder: path });
+    if (!(await ctx.runtime.run(StatFile, { uri: folder })).exists)
+      await ctx.runtime.run(NewFolder, {
+        uri: parentUri(folder),
+        name: path.split("/").at(-1) as string,
+      });
+    if (!taken) await write(ctx, uri, { ...now, files });
+    return { folder };
   }),
 
   command(

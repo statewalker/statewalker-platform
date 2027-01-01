@@ -14,3 +14,10 @@ export function fieldLabel(name: string): string {
   const said = words.join(" ");
   return said ? said[0]?.toUpperCase() + said.slice(1) : name;
 }
+
+const ONE = new Set(["approver", "assignee", "reviewer", "voter"]);
+const SEVERAL = new Set(["approvers", "assignees", "reviewers", "voters"]);
+
+/** Whether (people.ts) the field `name` takes a person ("one"), several ("several"), or no person. */
+export const peopleIn = (name: string): "one" | "several" | undefined =>
+  ONE.has(name) ? "one" : SEVERAL.has(name) ? "several" : undefined;

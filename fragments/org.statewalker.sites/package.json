@@ -31,11 +31,23 @@
       "import": "./dist/api.js",
       "default": "./dist/api.js"
     },
+    "./quotes": {
+      "source": "./src/quotes.ts",
+      "types": "./dist/quotes.d.ts",
+      "import": "./dist/quotes.js",
+      "default": "./dist/quotes.js"
+    },
     "./server": {
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",
       "import": "./dist/server.js",
       "default": "./dist/server.js"
+    },
+    "./checked": {
+      "source": "./src/checked.ts",
+      "types": "./dist/checked.d.ts",
+      "import": "./dist/checked.js",
+      "default": "./dist/checked.js"
     },
     "./l10n": {
       "source": "./src/l10n/index.ts",
@@ -64,9 +76,13 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.build": "workspace:^",
+    "@statewalker/fragment.charts": "workspace:^",
+    "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",
+    "@statewalker/fragment.preview": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.jobs": "workspace:^",

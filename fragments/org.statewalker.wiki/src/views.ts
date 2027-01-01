@@ -12,8 +12,13 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
+import { AddPage } from "@statewalker/fragment.sites/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type Answer,
   Ask,
@@ -32,7 +37,10 @@ import {
   WIKI_VIEWER,
   WikiStore,
 } from "./api.js";
+import { whose } from "./find.js";
 import { placeOf } from "./index-core.js";
+import { nearest, numbered, saidOf } from "./keep.js";
+import { type AskStep, onSteps } from "./steps.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
 
@@ -51,6 +59,27 @@ const citationsOf = (data: Record<string, unknown>): Citation[] => [
   ...((data.result as Answer | null)?.citations ?? []),
   ...((data.snapshot as Snapshot | null)?.answers ?? []).flatMap((a) => a.citations),
 ];
+
+/** Whether a site can keep an answer: where the application has the sites fragment. */
+const keeps = (ctx: Ctx) => !!ctx.workspace.registry.command(AddPage.id);
+
+/** The answer as a page of a site the caller picks: its citations rest on the words of their
+ * sections, read as the caller. */
+async function keep(ctx: Ctx, answer: Answer): Promise<string | undefined> {
+  const sources = await Promise.all(
+    answer.citations.map(async ({ uri, section, cite, snippet }) => {
+      const { block } = await ctx.runtime.run(GetBlock, { uri, key: section });
+      const words = nearest(block?.text ?? snippet, saidOf(answer.text, cite));
+      return { uri, section, words };
+    }),
+  );
+  const made = await ctx.runtime.run(AddPage, {
+    title: answer.question,
+    text: numbered(answer),
+    sources,
+  });
+  return "uri" in made ? made.uri : undefined;
+}
 
 /** The wiki views open per workspace, and the change stream's subscription that marks them
  * stale (statewalker-platform#347). A file written, moved or deleted may add a wiki, drop one or
@@ -77,6 +106,15 @@ function watch(ctx: Ctx, id: string) {
   views.add(id);
 }
 
+/** What the viewer says while a question is at this step. */
+const stepText = (ctx: Ctx, step: AskStep): Promise<string> => {
+  if (step.step === "read")
+    return ctx.t("viewer.reading", "Reading the sections found: {count}", { count: step.sections });
+  return step.search === 1
+    ? ctx.t("viewer.asking", "Searching the wikis…")
+    : ctx.t("viewer.again", "Searching again: {words}", { words: step.words.join(" · ") });
+};
+
 /** The texts of an answer with its sources. */
 const answerLabels = async (ctx: Ctx) => ({
   sources: await ctx.t("viewer.sources", "Sources"),
@@ -90,8 +128,22 @@ const answerLabels = async (ctx: Ctx) => ({
     "viewer.notCovered",
     "Documents not read: {count}. The answer says nothing of them.",
   ),
-  quoted: await ctx.t("viewer.quoted", "Quoted from the wikis: no model provider is set."),
+  noSource: await ctx.t(
+    "viewer.noSource",
+    "No source: this answer cites none of your documents, so check it before you use it. It can't be saved.",
+  ),
+  quoted: await ctx.t("viewer.quoted", "Quoted from the wikis, not answered."),
 });
+
+/** Why an answer only quotes, and what the view's member can do about it; null when a model
+ * answers. */
+const lacking = async (ctx: Ctx, params: { user?: unknown } | undefined) =>
+  (await missingModel(ctx, String(params?.user ?? "")).catch(() => undefined)) ?? null;
+
+/** The settings, where the owner chooses the model. */
+const choose: NonNullable<ViewDeclaration["actions"]>[string] = async ({ ctx }) => {
+  await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
+};
 
 /** Shows a cited section's text, as the caller: one they may not read is not shown. */
 const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, input, ctx }) => {
@@ -104,21 +156,22 @@ const cite: NonNullable<ViewDeclaration["actions"]>[string] = async ({ object, i
 export const views = () => [
   // what the wikis answered, where a call shows it: in a chat, a page, a tab
   resultView(Ask, {
-    icon: "library",
-    data: ["source", "labels", "reader"],
+    icon: "book-open",
+    data: ["source", "labels", "reader", "missing"],
     async load(object, ctx, { args }) {
       object.data.title = args.question;
       object.data.source ??= null;
       object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
+      object.data.missing = await lacking(ctx, object.params);
       object.data.labels = await answerLabels(ctx);
     },
     components: () => [{ id: "root", component: WIKI_ANSWER }],
     readerActions: ["cite"],
-    actions: { cite },
+    actions: { cite, choose },
   }),
   // the sections found, drawn as what any search finds
   resultView(SearchWiki, {
-    icon: "library",
+    icon: "book-open",
     data: ["labels", "reader"],
     async load(object, ctx, { args, result }) {
       object.data.title = args.query;
@@ -141,32 +194,40 @@ export const views = () => [
     type: WIKI_TYPE,
     // its tab (core.sdk puts the translated title in `data.title`)
     title: "Wiki",
-    icon: "library",
+    icon: "book-open",
     // a member's saved answers and reports, saved or deleted anywhere, reload their viewer
-    on: [SnapshotsChanged],
+    on: [SnapshotsChanged, ...modelMoves()],
     data: [
       "wikis",
       "snapshots",
       "answer",
+      "kept",
       "snapshot",
       "source",
       "busy",
+      "step",
       "status",
       "labels",
       "stale",
       "reader",
+      "keeps",
+      "missing",
     ],
     async load(object, ctx) {
       const params = object.params as { user?: string; wikis?: unknown[] };
       object.data.wikis ??= params?.wikis ?? [];
       object.data.stale ??= 0;
       object.data.reader = readsOnly(ctx, String(params?.user ?? ""));
+      object.data.keeps = keeps(ctx);
+      object.data.missing = await lacking(ctx, params);
       watch(ctx, object.id);
       object.data.snapshots = await ctx.get(WikiStore).snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
+      object.data.kept ??= false;
       object.data.snapshot ??= null;
       object.data.source ??= null;
       object.data.busy ??= false;
+      object.data.step ??= "";
       object.data.status ??= "";
       object.data.labels = {
         ...(await answerLabels(ctx)),
@@ -177,6 +238,8 @@ export const views = () => [
         answer: await ctx.t("viewer.answer", "Answer"),
         saved: await ctx.t("viewer.saved", "Saved"),
         save: await ctx.t("viewer.save", "Save"),
+        kept: await ctx.t("viewer.kept", "Saved: it is under Saved"),
+        keep: await ctx.t("viewer.keep", "Add to a Site…"),
         delete: await ctx.t("viewer.delete", "Delete"),
         reindex: await ctx.t("viewer.reindex", "Index again"),
         none: await ctx.t(
@@ -202,6 +265,7 @@ export const views = () => [
     components: () => [{ id: "root", component: WIKI_VIEWER }],
     readerActions: ["wikis", "ask", "cite", "open-snapshot"],
     actions: {
+      choose,
       /** The wikis again, as the caller sees them. */
       async wikis({ object, ctx }) {
         try {
@@ -210,17 +274,27 @@ export const views = () => [
           object.data.status = failure(e);
         }
       },
-      async ask({ object, input, ctx }) {
+      async ask({ object, input, ctx, flush }) {
         object.data.busy = true;
+        object.data.step = "";
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         object.data.snapshot = null;
         object.data.source = null;
+        const steps = streamKey();
+        const shown = throttled(flush);
+        const stop = onSteps(ctx.workspace, whose(ctx), steps, async (step) => {
+          object.data.step = await stepText(ctx, step);
+          shown.push();
+        });
+        await flush();
         try {
           const wiki = String(input.wiki ?? "") || undefined;
+          object.data.kept = false;
           object.data.answer = await ctx.runtime.run(Ask, {
             question: String(input.question ?? ""),
             ...(wiki ? { wiki } : {}),
+            steps,
           });
           // the question brought their indexes up to date: their counts are new
           object.data.wikis = (await ctx.runtime.run(ListWikis, {})).wikis;
@@ -228,17 +302,35 @@ export const views = () => [
         } catch (e) {
           object.data.status = failure(e);
         } finally {
+          stop();
+          shown.stop();
+          object.data.step = "";
           object.data.busy = false;
         }
       },
       cite,
       async save({ object, ctx }) {
         const answer = object.data.answer as Answer | null;
-        if (!answer) return;
+        // pressed twice, or saved from another page of the member's
+        if (!answer || object.data.kept) return;
+        object.data.kept = true;
         try {
           await ctx.runtime.run(SaveAnswer, { answer });
           object.data.snapshots = (await ctx.runtime.run(ListSnapshots, {})).snapshots;
           object.data.status = "";
+        } catch (e) {
+          object.data.kept = false;
+          object.data.status = failure(e);
+        }
+      },
+      /** Keeps the answer as a page of a site, and opens it. */
+      async keep({ object, ctx }) {
+        const answer = object.data.answer as Answer | null;
+        if (!answer || !keeps(ctx)) return;
+        try {
+          const uri = await keep(ctx, answer);
+          object.data.status = "";
+          if (uri) await ctx.runtime.run(OpenResource, { uri });
         } catch (e) {
           object.data.status = failure(e);
         }
@@ -254,6 +346,7 @@ export const views = () => [
       async "delete-snapshot"({ object, input, ctx }) {
         try {
           await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          object.data.kept = false;
           if ((object.data.snapshot as Snapshot | null)?.id === input.id)
             object.data.snapshot = null;
           object.data.snapshots = (await ctx.runtime.run(ListSnapshots, {})).snapshots;

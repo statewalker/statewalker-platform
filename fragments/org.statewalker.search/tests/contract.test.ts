@@ -2,8 +2,10 @@
 // that id, search and status are agents' and MCP's reads, reindex is not exposed.
 
 import { contractProblems, declaredContributions } from "@statewalker/core.sdk";
+import { ReadDocument } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
+import { GUIDE, GUIDE_TOOLS } from "../src/guide.js";
 import fragment from "../src/index.js";
 import before from "./fixtures/api-before.json" with { type: "json" };
 
@@ -83,6 +85,7 @@ test("the search view's opener keeps its menu item (View, with the files, the se
       order: 3,
       icon: "search",
       title: "Search",
+      key: "Ctrl+Shift+F",
     },
   ]);
 });
@@ -99,4 +102,14 @@ test("the runtime half stands alone: no server part, no version; its contributio
   expect(fragment.server).toBeUndefined();
   expect(fragment.version).toBeUndefined();
   expect(declaredContributions(fragment)?.length).toBeGreaterThan(0);
+});
+
+test("the guide's tools are commands there are", () => {
+  expect(GUIDE_TOOLS).toEqual([
+    api.Search.id,
+    api.SearchPattern.id,
+    api.GetBlock.id,
+    ReadDocument.id,
+  ]);
+  for (const id of GUIDE_TOOLS) expect(GUIDE).toContain(id);
 });

@@ -59,6 +59,7 @@ else may read it. Restart the service after a change.
 | `ADDRESS`, `AUTH_HOST` | The address people open, and its host name. Change both together |
 | `PORT` | The port on this machine that Caddy passes requests to |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server. `0`: only you do, as in step 5 |
+| `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: the Chat may call this machine and its network, for a model that runs there. `0`: public addresses only |
 
 **4. The services.** Write your own address in the `Caddyfile`.
@@ -87,6 +88,9 @@ that held their key, this makes a link for a name already in use:
 ```sh
 statewalker-chat invite /var/lib/statewalker/chat ann --recover
 ```
+
+They keep what others shared with them. To need no such link, people can add a passkey or a second
+device in Settings > You.
 
 ## Back up
 

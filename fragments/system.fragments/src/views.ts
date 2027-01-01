@@ -2,12 +2,15 @@
 // repositories have, and the consent to an install, which shows every release it brings and what
 // each may do. An owner's has the actions; everyone else's shows the lists.
 
-import { type Ctx, viewType } from "@statewalker/core.sdk";
+import { type CommandToken, type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.sdk/a2ui";
+import { ListFiles } from "@statewalker/system.files/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AddRepository,
   DismissProposal,
   FRAGMENTS_TYPE,
+  FragmentStart,
   FragmentsChanged,
   InstallFragments,
   ListFragments,
@@ -20,6 +23,7 @@ import {
   RollBack,
   SearchFragments,
 } from "./api.js";
+import { giving } from "./giving.js";
 
 /** Whether the member of the view changes what is here; the runtime decides again. */
 function owns(ctx: Ctx, user: string): boolean {
@@ -42,6 +46,9 @@ const labelsOf = async (ctx: Ctx) => ({
   rollback: await ctx.t("view.rollback", "Go back"),
   add: await ctx.t("view.add", "Add"),
   repository: await ctx.t("view.repository", "Address or folder of a repository"),
+  repositories: await ctx.t("view.repositories", "Repositories"),
+  folder: await ctx.t("view.folder", "Choose a folder…"),
+  start: await ctx.t("view.new", "New…"),
 });
 
 const joined = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
@@ -109,6 +116,10 @@ export const fragmentsType = viewType({
     "found",
     "installed",
     "own",
+    "ownOpen",
+    "ownFold",
+    "ownList",
+    "start",
     "places",
     "form",
     "status",
@@ -159,7 +170,8 @@ export const fragmentsType = viewType({
         may: admin ? [{ id, range, build, change }] : [],
       })),
     );
-    const own = fragments.filter((f) => f.own);
+    // a fragment's translations come as one of their own: nothing to tell a person apart
+    const own = fragments.filter((f) => f.own && !f.id.endsWith(".l10n"));
     const development = await ctx.t("view.development", "development build");
     data.installed = fragments
       .filter((f) => !f.own)
@@ -172,6 +184,13 @@ export const fragmentsType = viewType({
     data.own = await ctx.t("view.own", "Fragments that come with the application: {count}", {
       count: own.length,
     });
+    data.ownOpen ??= false;
+    data.ownFold = data.ownOpen
+      ? await ctx.t("view.own.hide", "Hide them")
+      : await ctx.t("view.own.show", "Show them");
+    data.ownList = data.ownOpen ? await giving(ctx, own) : [];
+    data.start =
+      admin && installs !== "none" && ctx.workspace.registry.has(FragmentStart.id) ? [{}] : [];
     data.places = repositories.map(({ uri, scope }) => ({
       uri,
       may: admin && scope !== "application" ? [{ uri }] : [],
@@ -183,7 +202,7 @@ export const fragmentsType = viewType({
   },
   components: () => [
     column("root", [
-      "title",
+      "heading",
       "intro",
       "plan",
       "status",
@@ -192,12 +211,17 @@ export const fragmentsType = viewType({
       "searching",
       "found",
       "installed",
-      "own",
+      "ownRow",
+      "ownList",
       "placesTitle",
       "places",
       "form",
     ]),
+    row("heading", ["title", "start"], { justify: "spaceBetween" }),
     text("title", bind("/title"), "h4"),
+    list("start", "starting", "/start"),
+    row("starting", ["new"]),
+    ...act("new", bind("/labels/start"), "start"),
     text("intro", bind("/intro"), "caption"),
     text("status", bind("/status"), "caption"),
     text("failed", bind("/failed")),
@@ -268,9 +292,16 @@ export const fragmentsType = viewType({
     list("fragmentMay", "fragmentActs", "may"),
     row("fragmentActs", ["remove"]),
     ...act("remove", bind("/labels/remove"), "remove", { id: bind("id") }),
+    row("ownRow", ["own", "fold"]),
     text("own", bind("/own"), "caption"),
+    ...act("fold", bind("/ownFold"), "fold"),
+    list("ownList", "ownFragment", "/ownList"),
+    column("ownFragment", ["ownTitle", "ownGives", "ownId"]),
+    text("ownTitle", bind("title")),
+    text("ownGives", bind("description"), "caption"),
+    text("ownId", bind("detail"), "caption"),
 
-    text("placesTitle", bind("/labels/repository"), "caption"),
+    text("placesTitle", bind("/labels/repositories"), "h5"),
     list("places", "place", "/places"),
     row("place", ["placeUri", "placeMay"]),
     text("placeUri", bind("uri")),
@@ -278,9 +309,10 @@ export const fragmentsType = viewType({
     row("placeActs", ["forget"]),
     ...act("forget", bind("/labels/remove"), "forget", { uri: bind("uri") }),
     list("form", "adding", "/form"),
-    row("adding", ["uri", "add"], { align: "end" }),
+    row("adding", ["uri", "add", "folder"], { align: "end" }),
     field("uri", bind("/labels/repository"), bind("/uri")),
     ...act("add", bind("/labels/add"), "add"),
+    ...act("folder", bind("/labels/folder"), "folder"),
   ],
   actions: {
     async search({ object, ctx }) {
@@ -290,7 +322,18 @@ export const fragmentsType = viewType({
       const { fragments: here, installs } = await ctx.command(ListFragments)({});
       const known = new Set(here.map((f) => f.id));
       const may = object.data.form as unknown[];
-      object.data.found = await Promise.all(
+      // what the application came with is looked through too: it is here to be used
+      const words = String(object.fields.query ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      const mine = await giving(
+        ctx,
+        here.filter((f) => f.own),
+      );
+      const own = mine.filter(({ said }) => words.length && words.every((w) => said.includes(w)));
+      const comes = await ctx.t("offer.own", "comes with the application");
+      const offered = await Promise.all(
         fragments.map(async (f) => ({
           title: joined(
             f.title,
@@ -309,9 +352,18 @@ export const fragmentsType = viewType({
               : [],
         })),
       );
+      object.data.found = [
+        ...own.map(({ title, description, detail }) => ({
+          title: joined(title, comes),
+          description,
+          detail,
+          may: [],
+        })),
+        ...offered,
+      ];
       const passed = problems.map((p) => `${p.repository}: ${p.message}`).join("; ");
       object.data.status = joined(
-        !fragments.length && (await ctx.t("offer.none", "Nothing found.")),
+        !own.length && !fragments.length && (await ctx.t("offer.none", "Nothing found.")),
         passed && (await ctx.t("offer.passed", "Passed over: {passed}", { passed })),
       );
     },
@@ -368,9 +420,69 @@ export const fragmentsType = viewType({
     },
     async add({ object, ctx }) {
       const uri = String(object.fields.uri ?? "").trim();
+      if (!/^(https?|resource):\/\/\S+$/.test(uri)) {
+        object.data.status = await ctx.t(
+          "add.address",
+          "Write the address of a git repository (https://…), or choose a folder of this workspace.",
+        );
+        return;
+      }
       const r = await ctx.command(AddRepository).settle({ uri });
       object.data.status = "value" in r ? "" : r.error.message;
       if ("value" in r) object.fields.uri = "";
+    },
+    /** Asks for a folder of the workspace, and puts its address in the field. */
+    async folder({ object, ctx }) {
+      const folders = await foldersOf(ctx);
+      if (!folders.length) {
+        object.data.status = await ctx.t("add.no-folder", "This workspace has no folder yet.");
+        return;
+      }
+      const user = String(object.params?.user ?? "");
+      const { choice, values } = await ctx.get(Workbench).ask({
+        ...(user ? { answeredBy: user } : {}),
+        title: await ctx.t("add.folder.title", "Add a repository of fragments"),
+        inputs: [
+          {
+            name: "folder",
+            label: await ctx.t("add.folder.label", "Folder"),
+            type: "select",
+            value: folders[0]?.value ?? "",
+            options: folders,
+            help: await ctx.t(
+              "add.folder.help",
+              "A git repository, or a folder that holds git repositories or bundles of them.",
+            ),
+          },
+        ],
+        choices: [
+          { id: "ok", label: await ctx.t("view.add", "Add"), variant: "primary" },
+          { id: "cancel", label: await ctx.t("view.cancel", "Cancel") },
+        ],
+      });
+      const uri = String(values?.folder ?? "");
+      if (choice !== "ok" || !uri) return;
+      const r = await ctx.command(AddRepository).settle({ uri });
+      object.data.status = "value" in r ? "" : r.error.message;
+    },
+    /** Shows, or hides, the fragments that came with the application. */
+    async fold({ object, ctx }) {
+      object.data.ownOpen = !object.data.ownOpen;
+      const { fragments } = await ctx.command(ListFragments)({});
+      object.data.ownList = object.data.ownOpen
+        ? await giving(
+            ctx,
+            fragments.filter((f) => f.own),
+          )
+        : [];
+      object.data.ownFold = object.data.ownOpen
+        ? await ctx.t("view.own.hide", "Hide them")
+        : await ctx.t("view.own.show", "Show them");
+    },
+    /** Starts a fragment of one's own, by the command of whoever builds them here. */
+    async start({ ctx }) {
+      const start = { kind: "command", id: ctx.get(FragmentStart).command } as const;
+      await ctx.runtime.run(start as CommandToken<object, unknown>, {});
     },
     async forget({ object, input, ctx }) {
       const r = await ctx.command(RemoveRepository).settle({ uri: String(input.uri) });
@@ -378,6 +490,21 @@ export const fragmentsType = viewType({
     },
   },
 });
+
+/** The folders a repository can be in: each storage, and the folders at its top. */
+async function foldersOf(ctx: Ctx): Promise<{ value: string; label: string }[]> {
+  const all = await Promise.all(
+    ctx.workspace.mounts().map(async ({ name, root }) => {
+      const r = await ctx.command(ListFiles).settle({ uri: root });
+      const inside = "value" in r ? r.value.entries.filter((e) => e.kind === "directory") : [];
+      return [
+        { value: root, label: name },
+        ...inside.map((e) => ({ value: e.uri, label: `${name}/${e.name}` })),
+      ];
+    }),
+  );
+  return all.flat().slice(0, 500);
+}
 
 function close(data: Record<string, unknown>) {
   data.plan = [];

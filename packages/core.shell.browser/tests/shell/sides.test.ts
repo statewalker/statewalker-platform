@@ -8,15 +8,17 @@ import { foldedIn, Sides, shareWidth, sidesOf } from "../../src/shell/sides.js";
 
 test("what ends before the centre is at its start, what begins after it at its end", () => {
   const groups = [
-    { id: "tree", left: 0, right: 300, main: false },
-    { id: "search", left: 0, right: 301, main: false },
-    { id: "file", left: 300, right: 900, main: true },
-    { id: "below", left: 300, right: 900, main: false },
-    { id: "outline", left: 900, right: 1200, main: false },
+    { id: "tree", left: 0, right: 300, top: 0, bottom: 400, main: false },
+    { id: "search", left: 0, right: 301, top: 400, bottom: 800, main: false },
+    { id: "above", left: 300, right: 900, top: 0, bottom: 100, main: false },
+    { id: "file", left: 300, right: 900, top: 100, bottom: 600, main: true },
+    { id: "problems", left: 300, right: 900, top: 600, bottom: 800, main: false },
+    { id: "outline", left: 900, right: 1200, top: 0, bottom: 800, main: false },
   ];
-  expect(sidesOf(groups, "ltr")).toEqual({ start: ["tree", "search"], end: ["outline"] });
-  expect(sidesOf(groups, "rtl")).toEqual({ start: ["outline"], end: ["tree", "search"] });
-  expect(sidesOf(groups.slice(0, 2), "ltr")).toEqual({ start: [], end: [] });
+  const below = ["problems"];
+  expect(sidesOf(groups, "ltr")).toEqual({ start: ["tree", "search"], end: ["outline"], below });
+  expect(sidesOf(groups, "rtl")).toEqual({ start: ["outline"], end: ["tree", "search"], below });
+  expect(sidesOf(groups.slice(0, 2), "ltr")).toEqual({ start: [], end: [], below: [] });
 });
 
 /** A dock of groups side by side, each `[id, width, its panel]`. As in DockView, the last one shown
@@ -169,6 +171,21 @@ test("a kept arrangement comes back folded; a group hidden without a button show
   expect(api.groups.map((g) => g.element.style.visibility)).toEqual(["hidden", undefined, ""]);
   expect(sides.folded()).toEqual({ start: { tree: 280 } });
   expect(foldedIn(undefined)).toEqual({});
+});
+
+test("a side the application opens starts folded, and is as wide as asked when it shows", () => {
+  const { api, sides, visible } = dock(["file", 700, true], ["preview", 280, false]);
+  const preview = api.groups[1] as unknown as DockviewGroupPanel;
+  sides.foldNew("end", preview, 460);
+  expect(visible()).toEqual(["file"]);
+  expect([sides.stateOf("end"), sides.at("preview"), sides.at("file")]).toEqual([
+    "folded",
+    "end",
+    undefined,
+  ]);
+  sides.reveal("preview");
+  expect(visible()).toEqual(["file", "preview"]);
+  expect(api.groups.map((g) => g.api.width)).toEqual([520, 460]);
 });
 
 test("on a phone files are in front, the views of a side in its drawer", () => {

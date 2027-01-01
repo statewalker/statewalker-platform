@@ -129,7 +129,12 @@ test("a member finds no tag and no note of what they may not read", async () => 
 test("the daily note is made once, from its template, in its folder", async () => {
   const { run, text } = await vault({ "t/day.md": "# {{date}}\n\n- [ ] {{ title }}\n" });
   const day = { date: "2026-12-25" };
-  expect(await run(DailyNote, day)).toEqual({ uri: at("Daily/2026-12-25.md"), created: true });
+  expect(await run(DailyNote, day)).toMatchObject({
+    uri: at("Daily/2026-12-25.md"),
+    created: true,
+    // its editor: the page gives it the keys
+    surfaceId: expect.stringContaining("2026-12-25.md"),
+  });
   expect(await text("Daily/2026-12-25.md")).toBe("# 2026-12-25\n\n");
   await run(WriteFile, { uri: at("Daily/2026-12-25.md"), text: "mine\n" });
   expect((await run(DailyNote, day)).created).toBe(false);

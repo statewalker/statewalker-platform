@@ -78,6 +78,13 @@ test("a note shown inside another keeps its views while its text changes, and le
   note.update?.({ title: "A", uri: HERE, text: `two\n\n${TEXT}` });
   expect(embed).toHaveBeenCalledTimes(5);
   expect(places.every((place) => note.element.contains(place))).toBe(true);
+  note.update?.({ title: "A", uri: HERE, text: "[a](a.ts#L4-L9) [b](a.ts#L4) [c](a.ts#l4)" });
+  for (const a of note.element.querySelectorAll("a")) a.click();
+  expect(open.mock.calls.slice(1).map((call: unknown[]) => call[1])).toEqual([
+    { newTab: false, place: { startLine: 4, endLine: 9 } },
+    { newTab: false, place: { startLine: 4 } },
+    { newTab: false, place: { section: "l4" } },
+  ]);
   note.update?.({ title: "A", uri: HERE, text: "three" });
   expect(stop).toHaveBeenCalledTimes(5);
   note.dispose?.();
@@ -120,6 +127,43 @@ test("a picture of another site is a link where none is to be loaded", () => {
   // one of the project, in a text with no address of its own, is a link that opens it
   expect(createRenderer(undefined)("![Roof](resource://notes/roof.png)")).toContain(
     'data-file-uri="resource://notes/roof.png"',
+  );
+});
+
+test("a special block is drawn as one, its words too; another quote stays a quote", () => {
+  const draw = (text: string) => {
+    const element = document.createElement("div");
+    element.innerHTML = createRenderer("resource://p/a.md")(text);
+    return element;
+  };
+  const block = draw("> [!WARNING]\n> Mind **this**\n>\n> - one\n").querySelector(".sw-callout");
+  expect(block?.getAttribute("data-tone")).toBe("warning");
+  expect(block?.querySelector(".sw-callout-title")?.textContent).toBe("Warning");
+  expect(block?.querySelector("strong")?.textContent).toBe("this");
+  expect(block?.querySelector("li")?.textContent).toBe("one");
+  // a word GitHub doesn't know keeps its name, and looks as a note
+  const info = draw("> [!INFO]\n> Text\n").querySelector(".sw-callout");
+  expect(info?.getAttribute("data-tone")).toBe("note");
+  expect(info?.querySelector(".sw-callout-title")?.textContent).toBe("Info");
+  // its links by name are the document's
+  const named = draw("> [!NOTE]\n> see [the plan][p] and [p]\n\n[p]: plan.md\n");
+  expect(named.querySelectorAll('.sw-callout a[data-file-uri="resource://p/plan.md"]').length).toBe(
+    2,
+  );
+  expect(draw("> [!NOTE] no\n").querySelector("blockquote")).not.toBeNull();
+});
+
+test("a link's section stays with it", () => {
+  const html = createRenderer(HERE)(
+    "[a](offer.md#the-price) [b](resource://notes/a%23b.pdf#page-3) [c](c.md#%C3%A9t%C3%A9) [d](d.md)",
+  );
+  expect(html).toContain('/offer.md" data-file-section="the-price"');
+  expect(html).toContain('"resource://notes/a%23b.pdf" data-file-section="page-3"');
+  expect(html).toContain('data-file-section="été"');
+  expect(html).toMatch(/d\.md">d</);
+  // as agents are told to write them: an address with spaces and parentheses, between < and >
+  expect(createRenderer(undefined)("[o](<resource://notes/My offers (1).pdf#page-3>)")).toContain(
+    'data-file-uri="resource://notes/My offers (1).pdf" data-file-section="page-3"',
   );
 });
 

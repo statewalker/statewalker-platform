@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { DrawChart } from "../src/api.js";
+import { DrawChart, MakeChart } from "../src/api.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(SRC, "l10n");
@@ -15,7 +15,10 @@ const asked = readdirSync(SRC)
 const KEYS = [
   ...new Set([
     ...asked,
-    ...Object.keys(DrawChart.errors ?? {}).map((code) => `error.${code}`),
+    ...[DrawChart, MakeChart].flatMap(({ errors }) =>
+      Object.keys(errors ?? {}).map((code) => `error.${code}`),
+    ),
+    `menus.file.${MakeChart.id}`,
     "views.chart-result",
     "help.charts.title",
     "help.charts.text",

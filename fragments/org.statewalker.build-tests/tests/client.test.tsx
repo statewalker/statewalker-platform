@@ -81,7 +81,10 @@ test("the panel draws the files and tests, opens a failure at its line, runs the
   expect(screen.getByText("sum > adds")).toBeTruthy();
   expect(screen.getByText("said")).toBeTruthy();
   fireEvent.click(screen.getByText("expected 1 to be 2"));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/tests/sum.test.ts`, { place: { startLine: 9 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/tests/sum.test.ts`, {
+    ownTab: true,
+    place: { startLine: 9 },
+  });
   fireEvent.click(screen.getByLabelText("Lancer"));
   expect(run).toHaveBeenCalledWith(
     ID,

@@ -22,7 +22,9 @@ test("bold and link go around the selection; bold again takes it off", () => {
   run("bold");
   expect(view.state.doc.toString()).toBe("one two");
   run("link");
-  expect(view.state.doc.toString()).toBe("one [two](https://)");
+  expect(view.state.doc.toString()).toBe("one [two]()");
+  // the address is typed, or chosen, there
+  expect(view.state.selection.main.head).toBe("one [two](".length);
   view.destroy();
 });
 
@@ -62,7 +64,7 @@ test("a block goes under the line of the cursor, with empty lines around it", ()
   expect(cell.text).toBe("one\n\n```js cell\n\n```\n\ntwo");
   expect(cell.text.slice(0, cell.head)).toBe("one\n\n```js cell\n");
   expect(after("", ["code-block"], 0).text).toBe("```\n\n```");
-  expect(after("one", ["table"], 3).text).toBe("one\n\n|  |  |\n| --- | --- |\n|  |  |");
+  expect(after("one", ["table"], 3).text).toBe("one\n\n|  |  |\n| --- | --- |\n|  |  |\n|  |  |");
   expect(after("one\n\ntwo", ["rule"], 0).text).toContain("one\n\n---\n");
 });
 

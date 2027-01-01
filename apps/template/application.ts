@@ -20,31 +20,22 @@ export const templateApp: Application = {
   // its brand: the page applies it; the files are in web/assets/
   branding: {
     title: "Template",
+    // every part of a customer's brand: a named style under it, their own accent, dark bars (the
+    // other colours of a bar are made from these two), corners and fonts
+    style: "mono",
     accent: "#0f766e",
     logo: { light: "assets/logo.svg", dark: "assets/logo-dark.svg" },
     favicon: "assets/favicon.svg",
     tokens: {
-      light: {
-        primary: "oklch(0.511 0.096 186.391)",
-        "primary-foreground": "oklch(0.984 0.014 180.72)",
-        ring: "oklch(0.704 0.14 182.503)",
-        sidebar: "oklch(0.984 0.014 180.72)",
-        "sidebar-accent": "oklch(0.953 0.051 180.801)",
-        "sidebar-accent-foreground": "oklch(0.386 0.063 188.416)",
-        radius: "0.5rem",
-      },
-      dark: {
-        primary: "oklch(0.855 0.138 181.071)",
-        "primary-foreground": "oklch(0.277 0.046 192.524)",
-        ring: "oklch(0.6 0.118 184.704)",
-        sidebar: "oklch(0.2 0.03 190)",
-        "sidebar-accent": "oklch(0.277 0.046 192.524)",
-        "sidebar-accent-foreground": "oklch(0.91 0.096 180.426)",
-      },
+      light: { sidebar: "#12332f", "sidebar-foreground": "#e8f5f2" },
+      dark: { sidebar: "#0d2522", "sidebar-foreground": "#d6ebe6" },
     },
+    shape: { control: "6px", tab: "6px 6px 0 0" },
+    // what a chat of this application starts with
+    greeting: { en: "What are we greeting today?", fr: "Qui saluons-nous aujourd’hui ?" },
     fonts: { sans: 'ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif' },
   },
   settings: {},
   // its initial layout: the views its page opens, in order
-  layout: [{ command: ShowHello.id }, { command: ShowJobs.id, zone: "aside" }],
+  layout: [{ command: ShowHello.id }, { command: ShowJobs.id, zone: "below" }],
 };

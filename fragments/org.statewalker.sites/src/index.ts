@@ -4,12 +4,25 @@
 // whatever its type. Writing is a job (workflow.ts), followed and stopped as any other. Its pages
 // open in the Markdown viewer; the explorer shows where each stands and starts the rest.
 
-import { adapter, defineFragment, setting, settingsGroup, Views } from "@statewalker/core.sdk";
+import {
+  adapter,
+  defineFragment,
+  provide,
+  setting,
+  settingsGroup,
+  Views,
+} from "@statewalker/core.sdk";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { Products } from "@statewalker/fragment.build/api";
 import { Model } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { NOTICE_CHOICES, NOTICES_GROUP, Workbench } from "@statewalker/system.workbench/api";
+import {
+  HelpSource,
+  NOTICE_CHOICES,
+  NOTICES_GROUP,
+  Workbench,
+} from "@statewalker/system.workbench/api";
 import {
   ID,
   SiteJobs,
@@ -20,6 +33,8 @@ import {
   type WriteParams,
 } from "./api.js";
 import { commands } from "./commands.js";
+import { INSTRUCTIONS, SKILL, TOOLS } from "./guide.js";
+import { sitesHelp } from "./help.js";
 import { fileActions, fileStatus } from "./info.js";
 import type { server } from "./server.js";
 import { LIMIT, NOTIFY, QUIET, sitesOf } from "./sites.js";
@@ -31,8 +46,8 @@ export default defineFragment({
   requires: [L10n, Model, Products, ProjectFiles, Views, Workbench],
   steps: {
     begin: ({ workspace, job }, params: WriteParams) => sitesOf(workspace).begin(job.id, params),
-    work: ({ workspace, job, caller }, params: WriteParams) =>
-      sitesOf(workspace).work(job.id, params, caller, job.starter),
+    work: ({ workspace, runtime, job, caller }, params: WriteParams) =>
+      sitesOf(workspace).work(job.id, params, caller, job.starter, runtime),
     finish: ({ workspace, job }, params: WriteParams & { error?: string }) =>
       sitesOf(workspace).finish(job.id, params),
   },
@@ -49,6 +64,12 @@ export default defineFragment({
       forget: (site) => f.asRuntime().server.forget(site),
     })),
     ...commands(),
+    // where agents work: how they keep a wiki
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "sites", instructions: INSTRUCTIONS, tools: TOOLS, skills: [SKILL] }),
+    }),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => sitesHelp }) }),
     fileStatus(),
     fileActions(),
     sitesType,

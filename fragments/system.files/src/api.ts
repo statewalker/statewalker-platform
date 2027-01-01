@@ -16,11 +16,16 @@ import type { FileMovesApi } from "./moves.js";
 export type { FilesSpec };
 
 export const ID = "system.files";
-const { command, adapter, change } = declare(ID);
+const { command, adapter, change, key } = declare(ID);
 
 /** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
  * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
 export const CODE_EDITOR = "CodeEditor";
+/** A button that saves a file (`uri`) on the person's computer, its label `text`. */
+export const DOWNLOAD_BUTTON = "FileDownload";
+/** The setting that says which editor opens a Markdown file, by its id. */
+export const MARKDOWN_EDITOR_SETTING = "system.files/markdown-editor";
+
 /** The slot under a file in its editors: what fragments show there of the file (`filling()`), whose
  * address is the view's `params.uri`. */
 export const BELOW_FILE = "file.below";
@@ -43,6 +48,9 @@ export interface CodeEditorProps {
 export interface ProjectFiles {
   readonly files: FilesApi;
   readonly spec: FilesSpec;
+  /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
+   * the page then lets nobody type, and tells why. */
+  readonly readOnly: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
@@ -83,15 +91,17 @@ export interface SectionPlace {
 }
 
 /** A piece of a document: a heading with what follows it up to the next heading, a page, a part of
- * a sheet, a slide. */
+ * a sheet, a slide, a function or another symbol of a file of code. */
 export interface DocumentSection {
   /** Its name in the document, the same as long as its title is ("budget", "budget-2"); "" for what
-   * comes before the first heading. */
+   * comes before the first heading. A symbol's is its name. */
   key: string;
   title: string;
   /** The heading's level, 1 to 6; 0 for a section with none. */
   level: number;
   place: SectionPlace;
+  /** Its Markdown is one block of code, or data, and the section has no heading. */
+  code?: boolean;
 }
 
 /** A Portable Text block: text (`_type: "block"`), or a `table`, `code`, `image`, `html`,
@@ -138,6 +148,9 @@ export interface EditedDocument {
   places: ChangedPlace[];
   /** What could not be written as asked: a picture that is not there. */
   left: string[];
+  /** How many formulas depend on what changed: the file no longer says their results, and the
+   * program that opens it works them out again. */
+  stale?: number;
 }
 /** The bytes of a picture, by the address a Markdown text gives it; undefined for none. */
 export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
@@ -150,12 +163,12 @@ export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, arg
  * writes nothing: `EditDocument` and `NewDocument` do. */
 export interface DocumentEditor {
   /** `bytes` with `edits` made, in their order, all of them or none; all they do not name stays.
-   * Throws `NotEdited` or `Unreadable` (`./content`). */
-  edit(
+   * Throws `NotEdited` or `Unreadable` (`./content`). Absent for a type that is only made. */
+  edit?: (
     bytes: Uint8Array,
     edits: readonly DocumentEdit[],
     picture: Pictures,
-  ): Promise<EditedDocument>;
+  ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
   make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
@@ -210,6 +223,9 @@ export interface StorageType {
   parameters: readonly StorageParameter[];
   /** false: its mounts are known, but no new one is offered. */
   offered?: boolean;
+  /** Nobody can write in its mounts (a version in a repository): the editors show their files only to
+   * read, and say so. */
+  readOnly?: boolean;
   /** The files of the mount named `mount`, of this kind, where the fragment serves them itself, from what the
    * runtime has already (a version in a repository, several folders compared): no backend of the
    * host opens its specs then, and `backend` only names them. Asked once per mount, for every
@@ -260,7 +276,11 @@ const Uris = described(s.array(s.string()), "Resource URIs: resource://<project>
 const Count = s.integer({ minimum: 0 });
 const Shown = s.object({ surfaceId: s.string() });
 const Cancelled = s.object({ cancelled: s.literal(true) });
-const Done = s.object({ done: s.array(s.string()) });
+/** What went into the folder; `failed`: the entries that did not, the others having gone. */
+const Done = s.object({
+  done: s.array(s.string()),
+  failed: s.optional(s.array(s.object({ uri: s.string(), reason: s.string() }))),
+});
 const Clipboard = s.object({ clipboard: s.array(s.string()) });
 const AtUri = s.object({ uri: s.string() });
 const Names = s.object({ projects: s.array(s.string()) });
@@ -286,6 +306,10 @@ const StorageUnavailable = error(
 const Unavailable = error({ title: s.string() }, 'unavailable: no page to ask "{title}"');
 const NotFound = error({ uri: s.string() }, "No {uri}");
 const NotAFile = error({ uri: s.string() }, "Not a file: {uri}");
+const TooLarge = error(
+  { name: s.string(), size: s.number(), max: s.number() },
+  'The file "{name}" is {size} MB. One of more than {max} MB can\'t be downloaded here',
+);
 const NotAFolder = error({ uri: s.string() }, "{uri} is not a folder");
 const NoSelection = error({}, "Select a file or folder first");
 const NoProject = error({}, "No project to create in");
@@ -414,6 +438,16 @@ const Unreadable = error(
   "{uri} can't be read as text ({reason})",
 );
 
+const SectionPlaceSchema = s.object({
+  startLine: From1,
+  endLine: From1,
+  page: From1,
+  sheet: s.optional(s.string()),
+  startRow: From1,
+  endRow: From1,
+  slide: From1,
+});
+
 /** The longest text `read-document` answers with, in characters. */
 export const MAX_ANSWER = 100_000;
 /** The most sections `read-document` lists. */
@@ -423,10 +457,10 @@ export const MAX_SECTIONS = 1000;
 export const ReadDocument = command("read-document", {
   title: "Read a document",
   description:
-    "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, Markdown) as Markdown, whole or one section of it.",
+    "Reads a document of any known type (PDF, Word, Excel, PowerPoint, OpenDocument, e-books, Markdown) as Markdown, whole or one section of it.",
   categories: ["Files"],
   tags: ["files.read"],
-  keywords: ["pdf", "word", "excel", "powerpoint", "open", "content", "convert"],
+  keywords: ["pdf", "word", "excel", "powerpoint", "epub", "open", "content", "convert"],
   access: "read",
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -445,15 +479,7 @@ export const ReadDocument = command("read-document", {
           key: s.string(),
           title: s.string(),
           level: Count,
-          place: s.object({
-            startLine: From1,
-            endLine: From1,
-            page: From1,
-            sheet: s.optional(s.string()),
-            startRow: From1,
-            endRow: From1,
-            slide: From1,
-          }),
+          place: SectionPlaceSchema,
         }),
       ),
       `The document's sections, in order, with their places in the file; the first ${MAX_SECTIONS}`,
@@ -473,7 +499,7 @@ export const ReadDocument = command("read-document", {
 
 // ---- changing a document ----------------------------------------------------------------------
 
-/** The most changes one `EditDocument` makes. */
+/** The most changes one `EditDocument` or `EditFile` makes. */
 export const MAX_EDITS = 100;
 const InSection = {
   section: optional(
@@ -490,6 +516,20 @@ const Loses = {
 const NthTable = s.integer({ minimum: 1, description: "Which table of the section, from 1" });
 const OnePlace =
   "Words of the paragraph, or of the table, beside which it goes; they are there once";
+/** The most cells one change sets, rows it adds, and columns of a row. */
+const MAX_CELLS = 1000;
+const InSheet = {
+  sheet: optional(s.string(), "The sheet's name; the first sheet when absent"),
+};
+const CellValue = s.union([s.string(), s.number(), s.boolean()], {
+  description:
+    'A number as a number, a date as "2026-05-01", a share as 0.15 or "15%", a formula as "=SUM(B2:B6)" (names of functions in English, commas between arguments), other text as it is; "\'=x" is the text "=x"; "" empties the cell',
+});
+const Rows = s.array(s.array(CellValue, { maxItems: 200 }), {
+  minItems: 1,
+  maxItems: MAX_CELLS,
+  description: "The rows, each its cells in order",
+});
 const DocumentEditSchema = s.union([
   s.strict(
     {
@@ -551,7 +591,42 @@ const DocumentEditSchema = s.union([
       text: s.string({ description: "The cell's new text; each line is a paragraph" }),
       ...Loses,
     },
-    { description: "Gives a cell of a table another text" },
+    { description: "Gives a cell of a table of a Word document another text" },
+  ),
+  s.strict(
+    {
+      do: s.literal("set-cells"),
+      ...InSheet,
+      cells: s.array(
+        s.strict({
+          cell: s.string({
+            pattern: /^[A-Za-z]{1,3}[1-9]\d{0,6}$/,
+            description: 'The cell\'s name: "B7"',
+          }),
+          value: CellValue,
+        }),
+        { minItems: 1, maxItems: MAX_CELLS },
+      ),
+    },
+    {
+      description:
+        "Sets cells of an Excel workbook or a CSV file, by their names; each keeps its look. Read the names and the formulas first (org.statewalker.office/read-cells)",
+    },
+  ),
+  s.strict(
+    { do: s.literal("add-rows"), ...InSheet, rows: Rows },
+    {
+      description:
+        "Adds rows under the last one of a sheet or a CSV file, from its first column, in the look of the row above",
+    },
+  ),
+  s.strict(
+    {
+      do: s.literal("add-sheet"),
+      sheet: s.string({ minLength: 1, maxLength: 31, description: "The new sheet's name" }),
+      rows: s.optional(Rows),
+    },
+    { description: "Adds a sheet after the others of a workbook" },
   ),
 ]);
 /** One change of a document. */
@@ -559,7 +634,7 @@ export type DocumentEdit = Infer<typeof DocumentEditSchema>;
 
 const NotADocument = error(
   { uri: s.string() },
-  "{uri} is of no type that can be changed or made this way. A text file is written with the commands for text",
+  "{uri} is of no type that can be changed or made this way. A text file is changed with `edit` and written with `write`",
 );
 const whichEdit = { uri: s.string(), edit: s.number() };
 /** Why a document was left as it is (`NotEdited`, `./content`). */
@@ -578,7 +653,11 @@ const notEdited = {
   ),
   "no-cell": error(
     whichEdit,
-    "Nothing was changed: {uri} has no such table or cell for edit {edit}, or the cell is merged with the one above it. Read the section again",
+    "Nothing was changed: {uri} has no such table or cell for edit {edit}, or the cell is merged with another. Read the document again",
+  ),
+  "no-sheet": error(
+    { ...whichEdit, sheet: s.string() },
+    'Nothing was changed: {uri} has no sheet "{sheet}" for edit {edit}',
   ),
   "one-place": error(whichEdit, "Nothing was changed: edit {edit} has both `after` and `before`"),
   "would-lose": error(
@@ -606,15 +685,18 @@ const Left = s.optional(
   s.array(s.string(), { description: "What could not be written: a picture not found" }),
 );
 
-/** Changes places of a document that is no text (Word), and leaves the rest of the file as it is:
+/** Changes places of a document that is no text (Word, Excel, PowerPoint) or of a table (CSV), and leaves the rest of the file as it is:
  * by the `DocumentEditor` of its type. A version is kept first where the application keeps them. */
 export const EditDocument = command("edit-document", {
   title: "Change a document",
   description:
-    "Changes places of a Word document: words, paragraphs, headings, lists, tables and cells. The rest of the file stays as it is. Read the document first (read-document) and name its sections by their keys. For text files, Markdown too, use the commands that write text.",
+    "Changes places of a document, and leaves the rest of the file as it is. Word: words, paragraphs, headings, lists, tables and cells. Excel: cells, formulas, new rows and sheets (`set-cells`, `add-rows`, `add-sheet`); CSV: cells and rows. PowerPoint: the words of slides and notes (`replace` only). Read the document first (read-document) and name its sections by their keys, a slide too. A part of a text file, Markdown too, is changed with `edit`.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
+  keywords: [
+    ...["word", "docx", "edit", "replace", "paragraph", "table", "modify"],
+    ...["excel", "xlsx", "csv", "cell", "formula", "row", "sheet", "powerpoint", "pptx", "slide"],
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -633,6 +715,13 @@ export const EditDocument = command("edit-document", {
       s.enum(["kept", "none"]),
       "Whether a version of the file as it was is kept (the versions commands bring it back)",
     ),
+    stale: s.optional(
+      s.integer({
+        minimum: 0,
+        description:
+          "How many formulas depend on the changed cells: Excel works them out again when the file is opened, and until then they are read as formulas, without a result. Tell the person so",
+      }),
+    ),
     left: Left,
   }),
   errors: {
@@ -645,14 +734,27 @@ export const EditDocument = command("edit-document", {
   },
 });
 
-/** Makes a document of the type its name says (`.docx`) from Markdown. */
+/** Makes a document of the type its name says (`.docx`, `.xlsx`, `.pptx`) from Markdown. */
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx) from Markdown: headings, lists, tables, links and pictures. It overwrites no file.",
+    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write"],
-  keywords: ["word", "docx", "create", "export", "report", "letter", "convert"],
+  keywords: [
+    "word",
+    "docx",
+    "excel",
+    "xlsx",
+    "powerpoint",
+    "pptx",
+    "slides",
+    "create",
+    "export",
+    "report",
+    "letter",
+    "convert",
+  ],
   expose: ["agent", "mcp"],
   input: s.strict({
     uri: Uri,
@@ -694,6 +796,48 @@ export const WriteFile = command("write", {
     ),
   },
 });
+/** Replaces exact texts of a text file and leaves the rest as it is, byte for byte. All of them are
+ * made, in their order, or none: a text that is not there, or is there more than once, stops it. */
+export const EditFile = command("edit", {
+  title: "Edit a part of a file",
+  description:
+    "Replaces exact texts of a text file, and leaves the rest as it is. Prefer it to writing the whole file again when a part of it changes. Read the file first. A Word document is changed with edit-document.",
+  categories: ["Files"],
+  tags: ["files.write"],
+  keywords: ["change", "replace", "patch", "modify", "fix", "code"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    uri: Uri,
+    edits: s.array(
+      s.strict({
+        old: s.string({
+          minLength: 1,
+          description:
+            "The text to replace, exactly as the file has it, with enough around it to be there once",
+        }),
+        new: s.string({ description: "The text in its place; empty: it is removed" }),
+        all: s.optional(s.boolean({ description: "Replace it everywhere it is" })),
+      }),
+      { minItems: 1, maxItems: MAX_EDITS, description: "What to replace, in this order" },
+    ),
+  }),
+  output: s.object({
+    uri: s.string(),
+    size: Count,
+    replaced: s.integer({ minimum: 0, description: "How many places changed" }),
+  }),
+  errors: {
+    ...storage,
+    "not-a-file": NotAFile,
+    "not-text": error(
+      { uri: s.string() },
+      "{uri} is not a text in UTF-8. A Word document is changed with `edit-document`",
+    ),
+    "not-there": notEdited["not-there"],
+    "several-there": notEdited["several-there"],
+    "changed-meanwhile": notWritten["changed-meanwhile"],
+  },
+});
 export const StatFile = command("stat", {
   title: "What is at a URI",
   description: "Says whether a file or a folder is at an address, with its size, type and date.",
@@ -723,6 +867,9 @@ export const ListFiles = command("list", {
   output: s.object({ entries: s.array(EntrySchema) }),
   errors: storage,
 });
+/** What finds files by their names for the workbench's `FindThings` (`Findable.id`): who searches
+ * the files by what they say leaves it out. */
+export const FILES_FOUND = key("files");
 /** Every file, to find one by its name: dot files, dot folders and `node_modules` left out, at most
  * 10,000 of each project, those of the outer folders first. A project whose storage is out of
  * reach has none. */
@@ -737,6 +884,10 @@ export const FindFiles = command("find-files", {
         name: s.string(),
         paths: described(s.array(s.string()), "Each file's path in the project"),
         truncated: described(s.boolean(), "Whether the project has more files than these"),
+        copy: optional(
+          s.string(),
+          "What it is a copy of files as, in the interface language, where nobody writes: a deployment, a version",
+        ),
       }),
     ),
   }),
@@ -772,7 +923,8 @@ const Transfer = s.strict({
   onClash: OnClashSchema,
 });
 
-/** What the person picked, from whoever shows files (the explorer provides it, per workspace).
+/** What the person picked, from whoever shows files (the explorer provides it, for each caller: every
+ * member has their own).
  * The files commands work without one: they then need their `uri`. */
 export interface FileSelectionApi {
   /** The entries picked last (an explorer's or a panel's selection). */
@@ -795,6 +947,14 @@ export const FileSelection = adapter<FileSelectionApi>("selection");
 export const FileMoves = adapter<FileMovesApi>("moves");
 export type { FileMove, FileMovesApi } from "./moves.js";
 
+/** A point: where else a delete takes files away (the other copy of synchronized folders), provided
+ * on the workspace; the question before a delete says it. */
+export interface FileDeletesApi {
+  /** The other files and folders (URIs) that go with `uris`, of those whoever asks may see. */
+  also(uris: readonly string[], by: AskedBy): Promise<readonly string[]>;
+}
+export const FileDeletes = adapter<FileDeletesApi>("deletes");
+
 // ---- opening --------------------------------------------------------------------------------
 const AskedEditor = optional(s.string(), "The editor (its provider id); asked when absent");
 
@@ -803,13 +963,18 @@ const AskedEditor = optional(s.string(), "The editor (its provider id); asked wh
  * the view gives, reloaded when its file changes. */
 export const OpenResource = command("open", {
   title: "Open",
+  access: "read",
   input: s.strict({
     uri: Target("The file, folder or view URI; the selection's when absent"),
     editor: optional(s.string(), "An editor (its provider id); the file's default when absent"),
     reveal: optional(s.boolean(), "false: not revealed in the explorer"),
     focus: optional(s.boolean(), "false: opened, but not brought to the front"),
+    section: optional(s.string(), "The key of a section of the file: its place is in the answer"),
   }),
-  output: Shown,
+  output: s.object({
+    surfaceId: s.string(),
+    place: s.optional(SectionPlaceSchema),
+  }),
   errors: opening,
 });
 /** Shows a file to read, beside what is around it: in a slot of another view (a note's
@@ -828,6 +993,7 @@ export const ShowFile = command("show-file", {
 /** Picks one of the file's editors in a dialog (or `editor`). */
 export const OpenWith = command("open-with", {
   title: "Open With…",
+  access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent"), editor: AskedEditor }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -835,6 +1001,7 @@ export const OpenWith = command("open-with", {
 /** Asks for a URI (or takes `path`) and opens it. */
 export const OpenFile = command("open-file", {
   title: "Open File…",
+  access: "read",
   input: s.strict({ path: optional(s.string(), "The resource URI to open; asked when absent") }),
   output: s.union([Shown, Cancelled]),
   errors: opening,
@@ -893,20 +1060,36 @@ const UploadFolders = optional(
   s.array(s.string()),
   'Folders to make, also with no file in them ("photos/empty")',
 );
+/** The largest file a folder takes from a computer, and gives back to it, in bytes: what the content
+ * route of a host takes in one request. */
+export const LARGEST_FILE = 100 * 1024 * 1024;
 /** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
- * Upload item picks them and sends each as base64. */
+ * Upload item picks them: it sends the small ones here as base64, and names the others with their
+ * size; those it then writes, as bytes, where the answer says they wait (`waiting`). */
 export const Upload = command("upload", {
   title: "Upload Files…",
   input: s.strict({
     uri: Target("The folder (a file's: its folder); the selection's when absent"),
     files: described(
-      s.array(s.object({ name: s.string(), base64: s.string() })),
-      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64',
+      s.array(
+        s.object({
+          name: s.string(),
+          base64: s.optional(s.string()),
+          size: s.optional(s.number()),
+        }),
+      ),
+      'The files: each its name, or its path in the folder ("photos/a.jpg"), and its bytes as base64; one that is larger than 8 MB its size instead, and its bytes are then written to the content route',
     ),
     folders: UploadFolders,
     onClash: OnClashSchema,
   }),
-  output: s.object({ uris: s.array(s.string()) }),
+  output: s.object({
+    uris: s.array(s.string()),
+    waiting: optional(
+      s.array(s.object({ name: s.string(), uri: s.string() })),
+      "The files named without their bytes: where to write them",
+    ),
+  }),
   errors: uploading,
 });
 /** The name each file or folder of an upload gets in the folder: what is there already is asked
@@ -925,13 +1108,23 @@ export const PlaceFiles = command("place-files", {
   }),
   errors: uploading,
 });
-/** A file's name and bytes (base64), which the page's Download item saves. */
+/** A file's name and bytes (base64), which the page's Download item saves; of a large one its URI,
+ * whose bytes the page reads from the content route. */
 export const Download = command("download", {
   title: "Download",
   access: "read",
   input: s.strict({ uri: Target("The file; the selection's when absent") }),
-  output: s.object({ name: s.string(), base64: s.string() }),
-  errors: { ...storage, "no-selection": NoSelection, "not-a-file": NotAFile },
+  output: s.object({
+    name: s.string(),
+    base64: s.optional(s.string()),
+    uri: optional(s.string(), "Of a file larger than 8 MB, in place of base64"),
+  }),
+  errors: {
+    ...storage,
+    "no-selection": NoSelection,
+    "not-a-file": NotAFile,
+    "too-large": TooLarge,
+  },
 });
 /** What creating an entry may fail with. */
 const creating = {
@@ -1023,9 +1216,18 @@ export const Delete = command("delete", {
   input: s.strict({
     uri: Target("The entry; the selection's when absent"),
     uris: s.optional(Uris),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
-  output: s.union([s.object({ deleted: s.array(s.string()) }), Cancelled]),
+  output: s.union([
+    s.object({
+      deleted: s.array(s.string()),
+      failed: optional(s.array(s.string()), "Those that could not be deleted; the others are"),
+    }),
+    Cancelled,
+  ]),
   errors: {
     ...storage,
     ...asking,
@@ -1058,6 +1260,7 @@ const Picked = s.strict({
 });
 export const Copy = command("copy", {
   title: "Copy",
+  access: "read",
   input: Picked,
   output: Clipboard,
   errors: { "no-selection": NoSelection },
@@ -1110,6 +1313,7 @@ export const MoveTo = command("move-to", {
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = command("copy-path", {
   title: "Copy Path",
+  access: "read",
   input: s.strict({ uri: Target("The entry; the selection's when absent") }),
   output: AtUri,
   errors: { "no-selection": NoSelection },
@@ -1163,11 +1367,14 @@ export const EditMount = command("edit-mount", {
 });
 /** Takes a project out of the workspace (its files stay in their storage). */
 export const Unmount = command("unmount", {
-  title: "Unmount",
+  title: "Unmount…",
   input: s.strict({
     name: optional(s.string(), "The mount's project name"),
     uri: optional(s.string(), "A resource of the mount (its root, say)"),
-    confirm: optional(s.boolean(), "false: no dialog (an agent with no page)"),
+    confirm: optional(
+      s.boolean(),
+      "false: does not ask once more, for an agent whose call was approved already",
+    ),
   }),
   output: Names,
   errors: { ...asking, "bad-uri": BadUri, "no-mount": NoMount },
@@ -1324,6 +1531,9 @@ export interface ProjectChangesApi {
   /** The seq of the last batch that touched `uri` or anything under it (0: none since the
    * runtime woke): a version to key what is derived from a folder by. */
   version(uri: string): number;
+  /** Who made the last change of `uri` the runtime heard of since it woke; undefined when
+   * it was the runtime's own work, or came from outside. */
+  writer(uri: string): { user: string; agent?: string } | undefined;
   /** Watches the storage that holds `uri` for changes from outside until the returned function
    * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
   open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;
@@ -1657,16 +1867,33 @@ const MarkSchema = s.object({
  * which opens a box of details. What a person has to act on is a status instead. */
 export type Mark = Infer<typeof MarkSchema>;
 
+/** The groups of a file's context menu that an offered action stands in: `open` shows what is there,
+ * `new` makes a file, `clipboard`, `change` changes the file, `transfer` moves or copies it, or keeps
+ * it the same as another, `versions` is about earlier states of it, `project` is work on the project
+ * or the storage, `about` tells or sets how it is treated. */
+export type FileActionGroup =
+  | "open"
+  | "new"
+  | "clipboard"
+  | "change"
+  | "transfer"
+  | "versions"
+  | "project"
+  | "about";
+
 const ActionSchema = s.object({
   title: s.string(),
   icon: s.optional(s.string()),
   destructive: s.optional(s.boolean()),
+  /** The group of the menu it stands in; the menu's end when it names none, as those of fragments
+   * built before there were any, or one the menu does not have. */
+  group: s.optional(s.string()),
   /** The entry it is under, with the others of the same one ("Git"), instead of in the menu itself. */
   submenu: s.optional(s.object({ title: s.string(), icon: s.optional(s.string()) })),
   ...Runs,
 });
 /** An action on the files it was offered for: a context menu's item. */
-export type FileAction = Infer<typeof ActionSchema>;
+export type FileAction = Infer<typeof ActionSchema> & { group: FileActionGroup };
 export interface FileActionSource {
   /** The actions on all of `uris` together, for whoever asks. */
   offer(uris: readonly string[], by: AskedBy): Promise<readonly FileAction[]>;

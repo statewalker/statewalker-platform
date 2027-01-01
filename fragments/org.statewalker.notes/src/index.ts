@@ -24,6 +24,7 @@ import { isNote } from "@statewalker/system.files/addresses";
 import { BELOW_FILE, OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ACTIVITYBAR, HelpSource, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddNote,
   CopyNote,
@@ -43,6 +44,7 @@ import {
   Notes,
   type NotesApi,
   RemoveNote,
+  RestoreNote,
   ShowLinks,
   ShowLinksOf,
   ShowMap,
@@ -79,6 +81,13 @@ import {
 
 /** The setting: the links of a note under its text. */
 const LINKS_BELOW = "links-below";
+
+/** A note in a few words: its first line that says something, at most 80 characters. */
+const firstWords = (text: string) => {
+  const line = text.split("\n").find((l) => /[\p{L}\p{N}]/u.test(l)) ?? text;
+  const said = line.replace(/^[#>\s*-]+/, "").trim();
+  return said.length > 80 ? `${said.slice(0, 79)}…` : said;
+};
 
 export default defineFragment({
   id: ID,
@@ -134,47 +143,54 @@ export default defineFragment({
         if (!value.trim()) return fail(NewNote, "empty", {});
         const note = await ctx.get(Notes).add(value);
         // Undo removes the note it added (apps/notes' Undo)
-        workbench.notify(
-          "info",
-          await ctx.t("newNote.added", "Note added: {text}", { text: note.text }),
-          {
-            actions: [
-              {
-                label: await ctx.t("newNote.undo", "Undo"),
-                command: RemoveNote.id,
-                args: { id: note.id },
-              },
-              ...(isFile(note.id)
-                ? [
-                    {
-                      label: await ctx.t("newNote.open", "Open"),
-                      command: OpenFile.id,
-                      args: { path: note.id },
-                    },
-                  ]
-                : []),
-            ],
-          },
+        await offerUndo(
+          ctx,
+          await ctx.t("newNote.added", "Note added: {text}", { text: firstWords(note.text) }),
+          RemoveNote,
+          { id: note.id },
+          isFile(note.id)
+            ? [
+                {
+                  label: await ctx.t("newNote.open", "Open"),
+                  command: OpenFile.id,
+                  args: { path: note.id },
+                },
+              ]
+            : [],
         );
         return note;
       },
       {
         menu: [
           { menu: "file", group: "new", order: 2, key: "Ctrl+Alt+N", icon: "file-plus" },
-          { menu: STATUSBAR, title: "New Note", icon: "file-plus" },
+          { menu: STATUSBAR, title: "New Note…", icon: "file-plus" },
         ],
       },
     ),
     command(RemoveNote, async (ctx, { id }) => {
-      if (isFailed(await ctx.get(Notes).remove(id))) return fail(RemoveNote, "not-found", { id });
+      const removed = await ctx.get(Notes).remove(id);
+      if (isFailed(removed)) return fail(RemoveNote, "not-found", { id });
+      await offerUndo(
+        ctx,
+        await ctx.t("removed", "Note removed: {text}", { text: firstWords(removed.text) }),
+        RestoreNote,
+        { ...removed },
+      );
       return { id };
     }),
+    command(RestoreNote, (ctx, note) => ctx.get(Notes).restore(note)),
     command(CopyNote, async (ctx, { id }) => {
       const note = (await ctx.get(Notes).list()).find((n) => n.id === id);
       if (!note) return fail(CopyNote, "not-found", { id });
+      // a note may be hidden from another member: its text is for whoever copied it alone
+      const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
       ctx
         .get(Workbench)
-        .notify("info", await ctx.t("copied", "Copied: {text}", { text: note.text }));
+        .notify(
+          "info",
+          await ctx.t("copied", "Copied: {text}", { text: firstWords(note.text) }),
+          user ? { user } : {},
+        );
       return { text: note.text };
     }),
     command(ShowNotes, showNotes, {

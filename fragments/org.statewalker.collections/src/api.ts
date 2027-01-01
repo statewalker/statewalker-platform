@@ -58,6 +58,13 @@ const DocumentSchema = s.object({
 /** A document of a collection, as who asks may read it. */
 export type CollectionDocument = Infer<typeof DocumentSchema>;
 
+const NothingSchema = s.object({
+  file: s.string({ description: "The path or mask, as the collection holds it" }),
+  instead: s.optional(s.string({ description: "A path that may have been meant" })),
+});
+/** A line of a collection that finds nothing. */
+export type FindsNothing = Infer<typeof NothingSchema>;
+
 const NotFound = s.object(
   { collection: s.string() },
   { description: "No collection {collection}" },
@@ -74,8 +81,17 @@ const TooMany = s.object(
   { most: s.integer() },
   { description: "Too many paths: {most} at most. Name their folders, or use masks" },
 );
+const LeftOut = s.object(
+  { folder: s.string() },
+  {
+    description:
+      "This collection leaves out {folder}, where its own documents are kept: change its paths first",
+  },
+);
 
-/** Makes a collection: a file in the project of its first path, or in `folder`. */
+const Exists = s.object({ uri: s.string() }, { description: "{uri} exists: choose another title" });
+/** Makes a collection: a file in the project of its first path, or in `folder`. One that is given no
+ * paths takes its own folder (`own-folder`), empty at first, in the first project its maker writes to. */
 export const MakeCollection = command("make", {
   title: "New Collection",
   description:
@@ -86,17 +102,17 @@ export const MakeCollection = command("make", {
   expose: ["agent", "mcp"],
   input: {
     title: Title,
-    files: Paths(`What it takes, each ${HOW}`),
+    files: Paths(`What it takes, each ${HOW}. None: what is added to its own folder later`),
     folder: s.optional(
       s.string({
-        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path when absent`,
+        description: `The folder its file goes to (a URI); "${FOLDER}" in the project of its first path, or in your first project, when absent`,
       }),
     ),
   },
   output: CollectionSchema,
   errors: {
     "not-a-path": NotAPath,
-    exists: s.object({ uri: s.string() }, { description: "{uri} exists: choose another title" }),
+    exists: Exists,
   },
 });
 
@@ -137,6 +153,9 @@ export const ListDocuments = command("documents", {
     collection: CollectionSchema,
     documents: s.array(DocumentSchema),
     partial: s.boolean({ description: `Whether it has more documents than these` }),
+    nothing: s.array(NothingSchema, {
+      description: "Its paths and masks that choose no document the caller may read",
+    }),
   }),
   errors: { "not-found": NotFound, "not-a-collection": NotOne },
 });
@@ -161,6 +180,47 @@ export const ChangeCollection = command("change", {
     "not-a-collection": NotOne,
     "not-a-path": NotAPath,
     "too-many": TooMany,
+  },
+});
+
+/** Removes a collection: the file that names its documents, not the documents. Its notice offers Undo. */
+export const RemoveCollection = command("remove", {
+  title: "Delete Collection",
+  input: { collection: Uri },
+  output: s.object({ collection: Uri }),
+  errors: { "not-found": NotFound, "not-a-collection": NotOne },
+});
+/** Brings a removed collection back as it was (the Undo of its notice). */
+export const RestoreCollection = command("restore", {
+  title: "Bring a Deleted Collection Back",
+  input: { collection: Uri, text: s.string({ description: "Its file's text, as it was" }) },
+  output: CollectionSchema,
+  errors: { exists: Exists, "not-a-collection": NotOne },
+});
+
+/** Asks which collection takes these files and folders, or makes one of them. */
+export const AddTo = command("add-to", {
+  title: "Add to Collection…",
+  input: {
+    uris: s.array(s.string(), { minItems: 1, maxItems: MAX_FILES, description: "Their URIs" }),
+  },
+  output: s.union([
+    s.object({ collection: s.string({ description: "The collection's file" }) }),
+    s.object({ cancelled: s.literal(true) }),
+  ]),
+});
+
+/** The folder a collection keeps documents of its own in, beside its file and named as it is
+ * ("papers" of papers.collection.json): made when there is none, and taken by the collection. */
+export const OwnFolder = command("own-folder", {
+  title: "Folder of a Collection",
+  input: { collection: Uri },
+  output: s.object({ folder: s.string({ description: "Its address (a URI)" }) }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-collection": NotOne,
+    "too-many": TooMany,
+    "left-out": LeftOut,
   },
 });
 

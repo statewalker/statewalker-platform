@@ -20,6 +20,7 @@ import {
   ReadFile,
   WriteFile,
 } from "@statewalker/system.files/api";
+import type { Page } from "playwright-core";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -83,6 +84,53 @@ Plot.plot({
   "data/paris.csv":
     "month,high\nJan,7\nFeb,8\nMar,12\nApr,16\nMay,20\nJun,23\nJul,25\nAug,25\nSep,21\nOct,16\nNov,11\nDec,8\n",
 };
+
+/** The same project with a script behind its pages (statewalker/statewalker-root#1161): a page whose
+ * form posts to it, and whose cell reads its rows. */
+export const GUESTS: Record<string, string> = {
+  "guests.md": `# Guests
+
+<form method="post" action="/api/guests"><input name="name" placeholder="Your name"> <button>Sign</button></form>
+
+\`\`\`js
+const guests = await fetch("/api/guests").then((r) => r.json());
+\`\`\`
+
+\${guests.length} signed: \${guests.map((g) => g.name).join(", ")}.
+
+\`\`\`js
+const today = await FileAttachment("data/now.json").json();
+\`\`\`
+
+It is \${today.high} °C in \${today.city}.
+`,
+  // the data that the page reads as a file (statewalker/statewalker-root#1162)
+  "data/now.json.ts": `export default async () => ({ city: "Paris", high: 12 });
+`,
+  "server/guests.ts": `import type { ScriptContext } from "@statewalker/fragment.scripts/api";
+
+export default async (request: Request, { sql }: ScriptContext) => {
+  if (new URL(request.url).pathname !== "/api/guests") return new Response(null, { status: 404 });
+  await sql("create table if not exists guests (name)");
+  if (request.method === "POST") {
+    await sql\`insert into guests values (\${String((await request.formData()).get("name"))})\`;
+    return new Response(null, { status: 303, headers: { location: "/guests.html" } });
+  }
+  return Response.json(await sql("select name from guests"));
+};
+`,
+};
+/** The manifest `text` of the project, with that script answering its requests. */
+export const withGuests = (text: string): string =>
+  JSON.stringify(
+    {
+      ...JSON.parse(text),
+      natures: ["org.statewalker.scripts"],
+      scripts: { triggers: [{ file: "server/guests.ts", on: "http" }] },
+    },
+    null,
+    2,
+  );
 
 /** Its tests: one file reaches src/greet.ts, the other does not. */
 export const TESTS: Record<string, string> = {
@@ -245,3 +293,11 @@ async function waitFor(check: () => Promise<boolean>, what: string, ms = 20_000)
   }
   throw new Error(`Timed out: ${what}`);
 }
+
+/** Opens a view of the layout that waits for its icon in the bar; it may be open already. */
+export const beside = async (page: Page, title: string) => {
+  const icon = page
+    .locator("[data-rail]")
+    .and(page.getByRole("button", { name: new RegExp(`^${title}\\b`) }));
+  if ((await icon.getAttribute("aria-pressed")) !== "true") await icon.click();
+};

@@ -2,9 +2,18 @@
 // `#` in it a heading, `![` a picture, `/` a block), the field for a link's address (Ctrl+K), and
 // the card beside a link the pointer rests on, which shows the note or offers to make it.
 
-import { type Editor, type EditorSelection, useEditor } from "@portabletext/editor";
-import { raise } from "@portabletext/editor/behaviors";
-import { getActiveAnnotations, isActiveDecorator } from "@portabletext/editor/selectors";
+import {
+  type Editor,
+  type EditorSelection,
+  type PortableTextBlock,
+  useEditor,
+} from "@portabletext/editor";
+import { effect, raise } from "@portabletext/editor/behaviors";
+import {
+  getActiveAnnotations,
+  getFocusTextBlock,
+  isActiveDecorator,
+} from "@portabletext/editor/selectors";
 import {
   defineTypeaheadPicker,
   type TypeaheadPickerDefinition,
@@ -12,9 +21,11 @@ import {
   useTypeaheadPicker,
 } from "@portabletext/plugin-typeahead-picker";
 import { Button, Icon, Input } from "@statewalker/core.ui.view-shadcn";
+import { best } from "@statewalker/system.files/addresses";
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -22,25 +33,31 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { BLOCKS, focusCode, inserting, type Path } from "./blocks.js";
 import { t } from "./i18n.js";
-import { best, type Links, type Place, type Target } from "./links.js";
+import type { Links, Place, Target } from "./links.js";
 import { DocumentUri, noteIn, StaticNote } from "./static.js";
-import { BLOCKS, LISTS, STYLES } from "./tools.js";
+import { LISTS, STYLES } from "./tools.js";
 
-/** A panel beside a place of the page: under it, or above where there is no room. */
-function Beside({
+/** A panel beside a place of the page: under it, or above where there is no room, or with `above`
+ * wherever there is room there. */
+export function Beside({
   at,
   width,
+  above,
   children,
   ...rest
 }: {
   at: DOMRect;
   width: number;
+  above?: boolean;
   children: ReactNode;
   onMouseEnter?(): void;
   onMouseLeave?(): void;
 }) {
-  const up = at.bottom + 300 > window.innerHeight && at.top > window.innerHeight / 2;
+  const up = above
+    ? at.top > 60
+    : at.bottom + 300 > window.innerHeight && at.top > window.innerHeight / 2;
   const style: CSSProperties = {
     width: `min(${width}px, calc(100vw - 16px))`,
     left: Math.max(8, Math.min(at.left, window.innerWidth - width - 8)),
@@ -134,7 +151,7 @@ const linkOf = (text: string, href: string) => [
 interface Block extends Choice {
   style?: string;
   list?: string;
-  block?: object;
+  make?(): PortableTextBlock;
   text?: string;
 }
 const blocks: readonly Block[] = [
@@ -146,16 +163,39 @@ const blocks: readonly Block[] = [
   })),
   ...LISTS.map(({ id, title, name, icon }) => ({ key: id, label: title, icon, list: name })),
   { key: "quote", label: "Quote", icon: "quote", style: "blockquote" },
-  ...BLOCKS.map(({ id, title, icon, block }) => ({ key: id, label: title, icon, block })),
+  ...BLOCKS.map(({ id, title, icon, make }) => ({ key: id, label: title, icon, make })),
   { key: "link", label: "Link to a note", detail: "[[", icon: "link", text: "[[" },
   { key: "picture", label: "Picture or note", detail: "![", icon: "image", text: "![" },
 ];
 
+/** The blocks `keyword` names: by their names first, then by other words for them ("info"). */
+function found(keyword: string): readonly Block[] {
+  const named = best(keyword, blocks);
+  const said = keyword.trim().toLowerCase();
+  const others = BLOCKS.filter((b) => b.words?.split(" ").some((word) => word.startsWith(said)));
+  const keys = new Set(others.map((b) => b.id));
+  return [...named, ...blocks.filter((b) => keys.has(b.key) && !named.includes(b))];
+}
+
+/** Whether what is typed for a picture is all that its paragraph holds. */
+function alone({ event, snapshot }: Selected<Target> & { snapshot: Snapshot }) {
+  const block = getFocusTextBlock(snapshot)?.node;
+  const text = block?.children.map((c) => ("text" in c ? String(c.text) : "\0")).join("") ?? "\0";
+  return !block?.listItem && text.trim() === `![${event.keyword.replace(/^\[/, "")}`;
+}
+
+type Snapshot = ReturnType<Editor["getSnapshot"]>;
 type Selected<T> = { event: TypeaheadSelectEvent<T> };
 const typed = <T,>({ event }: Selected<T>) => raise({ type: "delete", at: event.patternSelection });
 
 /** The suggestions of a note being written. */
-export function Suggestions({ links }: { links: Links }) {
+export function Suggestions({
+  links,
+  root,
+}: {
+  links: Links;
+  root: RefObject<HTMLElement | null>;
+}) {
   const pickers = useMemo(() => {
     const outsideCode = ({ snapshot }: { snapshot: Parameters<typeof plain>[0] }) =>
       plain(snapshot);
@@ -181,8 +221,9 @@ export function Suggestions({ links }: { links: Links }) {
           (on) => {
             const { href, label } = on.event.match;
             const image = { src: href, alt: label.replace(/\.\w+$/, "") };
-            // a note stands on lines of its own
-            if (noteIn(href))
+            // a note stands on lines of its own, and so does a picture with no words beside it: it is
+            // as wide as the page
+            if (noteIn(href) || alone(on))
               return [
                 typed(on),
                 raise({
@@ -207,26 +248,28 @@ export function Suggestions({ links }: { links: Links }) {
         // a table's cell holds a line of text, no block
         guard: ({ snapshot }) =>
           plain(snapshot) && snapshot.context.selection?.focus.path.length === 3,
-        getMatches: ({ keyword }) => (keyword ? best(keyword, blocks) : blocks),
+        getMatches: ({ keyword }) => (keyword ? found(keyword) : blocks),
         onSelect: [
           (on) => {
-            const { style, list, block, text } = on.event.match;
+            const { style, list, make, text } = on.event.match;
             if (style) return [typed(on), raise({ type: "style.add", style })];
             if (list) return [typed(on), raise({ type: "list item.add", listItem: list })];
             if (text) return [typed(on), raise({ type: "insert.text", text })];
+            const block = make?.();
+            if (!block) return [typed(on)];
+            const { value, selection } = on.snapshot.context;
             return [
               typed(on),
-              raise({
-                type: "insert.block",
-                block: structuredClone(block) as never,
-                placement: "auto",
-              }),
+              ...inserting(value, selection?.focus.path as Path, block).map((e) => raise(e)),
+              ...(block._type === "code"
+                ? [effect(() => focusCode(root.current ?? undefined, block._key))]
+                : []),
             ];
           },
         ],
       }),
     };
-  }, [links]);
+  }, [links, root]);
   return (
     <>
       <Suggest picker={pickers.link} label={t("suggest.links", {}, "Notes and files")} />

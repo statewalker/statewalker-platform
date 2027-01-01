@@ -4,17 +4,23 @@
 // instance; its server part is the package's `./server` entry (the host pairs the halves).
 
 import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
-import { Build, Builder } from "@statewalker/fragment.build/api";
+import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { Build, Builder, ProjectTemplate } from "@statewalker/fragment.build/api";
 import { instanceStorage } from "@statewalker/fragment.build/builder";
+import { SqlSites } from "@statewalker/fragment.sql-tables/api";
 import { Nature } from "@statewalker/system.files/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, type NotebooksServerApi, State } from "./api.js";
+import { SKILL } from "./guide.js";
+import { notebooksHelp } from "./help.js";
 import { isMarkdown, pagePath } from "./names.js";
 import { pipeline } from "./notebooks.js";
 import type { server } from "./server.js";
+import { TEMPLATES } from "./templates.js";
 
 /** Its builder and its nature, as data on their providers: a catalog reads them with no link and
  * nothing created. */
-const BUILDER = { id: ID, title: "Notebooks", version: "4" };
+const BUILDER = { id: ID, title: "Notebooks", version: "8" };
 const NATURE = { id: ID, title: "Notebooks", fragments: ["org.statewalker.build", ID] };
 
 export default defineFragment({
@@ -27,7 +33,7 @@ export default defineFragment({
       const runtime = f.asRuntime();
       return {
         storage: instanceStorage(runtime),
-        page: (path, text, urls, site) => runtime.server.page(path, text, urls, site),
+        page: (path, text, urls, site, sql) => runtime.server.page(path, text, urls, site, sql),
         module: (path, source, cdn) => runtime.server.module(path, source, cdn),
         fetched: (url, origin) => runtime.server.fetched(url, origin),
       };
@@ -37,13 +43,26 @@ export default defineFragment({
       facts: BUILDER,
       create: (workspace) => {
         const { storage, page, module, fetched } = workspace.requireFor(State, undefined);
+        // where the application has SQL on data files, the cells ask the same tables
+        const sql = workspace.registry.has(SqlSites.id)
+          ? workspace.requireFor(SqlSites, undefined)
+          : undefined;
         return {
           ...BUILDER,
           storage,
-          pipeline: (target) => pipeline(target, { storage, page, module, fetched }),
+          pipeline: (target) => pipeline(target, { storage, page, module, fetched }, sql),
           pageOf: (path) => (isMarkdown(path) ? pagePath(path) : undefined),
         };
       },
+    }),
+    ...TEMPLATES.map((template) =>
+      provide(ProjectTemplate, { level: "workspace", create: () => template }),
+    ),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => notebooksHelp }) }),
+    // where agents work: how they come to write notebooks
+    provide(AgentPlugin, {
+      level: "workspace",
+      create: () => ({ name: "notebooks", skills: [SKILL] }),
     }),
     provide(Nature, {
       level: "workspace",

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # tests a branch on demand: the version pull request's and Dependabot's (scripts/ci-tested.mjs)
+  workflow_dispatch:
 
 # A pull request's newer push cancels its older runs: only the latest commit's checks gate a merge,
 # and the runners are shared by every open pull request. A push to main is never cancelled: each
@@ -13,7 +15,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # `ci / ci` is the one check the branch rules require, so it starts only once the packages' tests
+  # passed: after a failed one it is missing, and the pull request cannot be merged.
   ci:
+    needs: [plan, unit]
+    if: needs.plan.outputs.test == 'true'
     uses: statewalker/statewalker-ci/.github/workflows/ci.yml@main
     with:
       # Required root scripts run without --if-present, every package with a tsconfig.json has a
@@ -29,33 +35,48 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
+      # the packages' tests are in the `unit` jobs below
+      test-command: pnpm run test:repo
 
   # The old apps' seam 2 and server-half jobs went with them: notes, template, assistant and sandbox
   # run on the platform (statewalker-root#831, #845, #847, #848). apps/platform-model, where they
   # first ran, is one folder per application since statewalker-platform#338: the `apps` job below.
 
-  # Each application in apps/ (statewalker-platform#338: one folder per application, a
-  # configuration of fragments with its hosts and its tests) runs its part of the cross-host
-  # scenario on each host it supports: `node scripts/run.ts <host>` in its folder, on
-  # @statewalker/devkit.app.node/hosts: Node, workerd, CellB on Node, CellB on Bun (a Bun
-  # process serving the Worker over HTTP, a process restart as the sleep; statewalker-root#738),
-  # CellB in a headless Chromium (a page reload as the sleep), and the Cloudflare deployment (the
-  # app runtime's Worker with service bindings to one Worker per fragment, generated from the
-  # catalog) under `wrangler dev` in local mode: no account, nothing deployed (statewalker-root#742).
-  # The `ci` job builds, typechecks, lints and tests every application with every package. An
-  # application whose page needs no host of its own beyond the browser has only that entry.
-  # A fragment's own test application runs in the same matrix from its folder (`dir`), its
-  # packages built for `package`, by its `script`: the FSM process engine's conformance scenarios
-  # against the fsm-process fragment's server half on each host (statewalker-root#790,
-  # fragments/org.statewalker.fsm-process/tests/conformance/), and its agent states on the model
-  # provider through the runtime half (statewalker-root#789, tests/agents/, `self`: its test
-  # application imports the fragment by its package); the wiki's index following its
-  # pages (statewalker-root#883, fragments/org.statewalker.wiki/tests/hosts/), whose test application
-  # imports the fragment itself by its package: `self` builds it too; a build interrupted by a
-  # restart of each host resuming by itself (statewalker-root#882, fragments/org.statewalker.build/
-  # tests/on-hosts/, `self` too).
-  apps:
-    name: ${{ matrix.app }} (${{ matrix.host }})
+  # Whether this run tests (scripts/ci-tested.mjs: not a push to main of files that already passed,
+  # nor the version pull request or Dependabot's until asked), and which packages' tests and host
+  # runs go to which job (scripts/ci-jobs.mjs leaves none out; tests/ci-jobs.test.ts).
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      test: ${{ steps.tested.outputs.test }}
+      artifact: ${{ steps.tested.outputs.artifact }}
+      unit: ${{ steps.plan.outputs.unit }}
+      hosts: ${{ steps.plan.outputs.hosts }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-tested.mjs
+
+      - id: plan
+        run: node scripts/ci-jobs.mjs plan
+
+  # The packages' tests (`pnpm -r run test`), shared between jobs; the repository's own tests
+  # (tests/) are in the `ci` job.
+  unit:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
+    name: tests ${{ matrix.job.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -63,114 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { app: assistant, host: browser }
-          - { app: chat, host: browser }
-          - { app: notes, host: node }
-          - { app: notes, host: workerd }
-          - { app: notes, host: cellb }
-          - { app: notes, host: bun }
-          - { app: notes, host: browser }
-          - { app: notes, host: cloudflare }
-          - { app: file-sync, host: browser }
-          # two peers' pages in Chromium, each on its own Node host, on one HTTPeers mesh
-          - { app: file-sync, host: node, chromium: true }
-          # a web app opened, edited, built, previewed, committed, pushed and edited by an agent
-          - { app: code-studio, host: node }
-          - { app: code-studio, host: browser }
-          - { app: peershare, host: browser }
-          - { app: sandbox, host: browser }
-          - { app: processes, host: node }
-          - { app: processes, host: workerd }
-          - { app: processes, host: cellb }
-          - { app: processes, host: bun }
-          - { app: processes, host: browser }
-          - { app: processes, host: cloudflare }
-          - { app: files, host: node }
-          - { app: files, host: workerd }
-          - { app: files, host: cellb }
-          - { app: files, host: bun }
-          - { app: files, host: browser }
-          - { app: files, host: cloudflare }
-          - { app: template, host: node }
-          - { app: template, host: workerd }
-          - { app: template, host: cellb }
-          - { app: template, host: bun }
-          - { app: template, host: browser }
-          - { app: template, host: cloudflare }
-          # Valibot and s.* schemas, for commands and stored state, on the Worker hosts (node: the `ci`
-          # job's vitest run of the devkit's tests/standard-schema/; statewalker/statewalker-root#1031)
-          - { app: standard schema, host: workerd, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/standard-schema/run.ts }
-          - { app: standard schema, host: cloudflare, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/standard-schema/run.ts }
-          - { app: fsm-process conformance, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
-          - { app: fsm-process conformance, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
-          - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
-          - { app: fsm-process conformance, host: bun, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
-          - { app: fsm-process conformance, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
-          - { app: fsm-process agents, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
-          - { app: fsm-process agents, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
-          - { app: fsm-process agents, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
-          - { app: wiki re-index, host: node, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: wiki re-index, host: workerd, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: wiki re-index, host: cellb, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: wiki re-index, host: bun, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: wiki re-index, host: browser, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: wiki re-index, host: cloudflare, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
-          - { app: build on hosts, host: node, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
-          - { app: build on hosts, host: workerd, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
-          - { app: build on hosts, host: cellb, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
-          - { app: build on hosts, host: bun, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
-          - { app: build on hosts, host: browser, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
-          # 100 sessions of 4 users with different roles at once on one server, nothing leaking
-          # between users (statewalker-platform#742)
-          - { app: many sessions, host: workerd, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
-          - { app: many sessions, host: cellb, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
-          - { app: many sessions, host: bun, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
-          - { app: many sessions, host: cloudflare, dir: apps/notes, package: "@statewalker/notes.app", script: scripts/run.ts sessions }
-          # scanned PDF pages and pictures found by their text, on the hosts that load Workers
-          - { app: scans, host: workerd, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
-          - { app: scans, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
-          - { app: scans, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
-          - { app: scans, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
-          - { app: scans, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/hosts/run.ts }
-          # a project's scripts built and run in Workers of their own, their limits and a restart
-          # (statewalker-root#1147), on the hosts that load Workers
-          - { app: scripts, host: workerd, dir: fragments/org.statewalker.scripts, package: "@statewalker/fragment.scripts", self: true, script: tests/hosts/run.ts }
-          - { app: scripts, host: cellb, dir: fragments/org.statewalker.scripts, package: "@statewalker/fragment.scripts", self: true, script: tests/hosts/run.ts }
-          - { app: scripts, host: bun, dir: fragments/org.statewalker.scripts, package: "@statewalker/fragment.scripts", self: true, script: tests/hosts/run.ts }
-          - { app: scripts, host: browser, dir: fragments/org.statewalker.scripts, package: "@statewalker/fragment.scripts", self: true, script: tests/hosts/run.ts }
-          - { app: scripts, host: cloudflare, dir: fragments/org.statewalker.scripts, package: "@statewalker/fragment.scripts", self: true, script: tests/hosts/run.ts }
-          # a few PDFs of a public set read, recognized, indexed three ways and searched: every host
-          # gives the same texts and answers (fragments/org.statewalker.pdf/tests/set/)
-          - { app: PDF set, host: workerd, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
-          - { app: PDF set, host: cellb, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
-          - { app: PDF set, host: bun, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
-          - { app: PDF set, host: browser, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
-          - { app: PDF set, host: cloudflare, dir: fragments/org.statewalker.pdf, package: "@statewalker/fragment.pdf", self: true, script: tests/set/run.ts, args: --subset }
-          # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
-          # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
-          - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
-          - { app: assistant agents, host: browser, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
-          - { app: assistant agents, host: cloudflare, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
-          - { app: code-studio agents, host: bun, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
-          - { app: code-studio agents, host: browser, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
-          - { app: code-studio agents, host: cloudflare, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
-          - { app: chat agents, host: bun, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
-          - { app: chat agents, host: browser, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
-          - { app: chat agents, host: cloudflare, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
-          - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
-          # the limits of the app runtime's supervisor (statewalker/statewalker-root#982, ADR
-          # generic-fragment-do-and-run-time-loaded-code point 9): 500 fragments from the archive
-          # store in one app runtime, against its memory and restart budgets
-          - { app: runtime supervisor limits, host: workerd, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/limits/runtime-fragments.ts }
-          - { app: runtime supervisor limits, host: browser, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/limits/runtime-fragments.ts }
-          # the one Worker of a supervised application as Cloudflare deploys it, under `wrangler
-          # dev` (statewalker/statewalker-root#984): install, upgrade while running, alarm,
-          # Workflows; its deployment to an account is measured by tests/cloudflare/wizard.sh
-          - { app: one Worker, host: cloudflare, dir: packages/devkit.app.node, package: "@statewalker/devkit.app.node", self: true, script: tests/cloudflare/measure.ts }
-    defaults:
-      run:
-        working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
+        job: ${{ fromJson(needs.plan.outputs.unit) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -184,39 +98,68 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # the workspace packages it imports run from their dist/ (with `self`, its own package too)
-      - name: Build its packages
-        run: pnpm --filter "${{ matrix.package || format('@statewalker/{0}.app', matrix.app) }}${{ matrix.self && '...' || '^...' }}" run build
+      - name: Build
+        run: pnpm run build
+
+      - name: Test
+        run: node scripts/ci-jobs.mjs unit ${{ matrix.job.index }}
+
+  # Each application in apps/ runs its part of the cross-host scenario on each host it supports, on
+  # @statewalker/devkit.app.node/hosts: Node, workerd, CellB on Node, CellB on Bun (a process restart
+  # as the sleep), CellB in a headless Chromium (a page reload as the sleep), and the Cloudflare
+  # deployment under `wrangler dev` in local mode: no account, nothing deployed. So do the fragments'
+  # own test applications. The runs are listed in scripts/ci-hosts.mjs; those of one folder share a
+  # job, its install and its build, and a failed run does not stop the next.
+  hosts:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.hosts) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Chromium
-        if: matrix.host == 'browser' || matrix.chromium
+        if: matrix.job.chromium
         run: pnpm exec playwright-core install --with-deps chromium
+        working-directory: packages/devkit.app.node
 
       - name: Bun
-        if: matrix.host == 'bun'
+        if: matrix.job.bun
         uses: oven-sh/setup-bun@v2
         with:
           # the Bun the job was checked against; Dependabot does not move it
           bun-version: "1.4.4"
 
-      - name: Host ${{ matrix.host }}
-        if: ${{ !matrix.vitest }}
-        run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }} ${{ matrix.args }}
-
-      - name: Host ${{ matrix.host }} (vitest)
-        if: ${{ matrix.vitest }}
+      - name: Build and run on the hosts
         env:
-          AGENTS_HOSTS: ${{ matrix.host }}
-        run: pnpm exec vitest run ${{ matrix.vitest }}
+          # the evidence of a failed page check: its screenshots (a timed-out wait saves one,
+          # statewalker-platform#551)
+          SCREENSHOTS: ${{ runner.temp }}/screenshots
+        run: node scripts/ci-jobs.mjs hosts ${{ matrix.job.index }}
 
-      # the evidence of a failed page check: its screenshots (a timed-out wait saves one,
-      # statewalker-platform#551)
       - name: Screenshots of a failure
-        if: ${{ failure() && matrix.app == 'processes' && matrix.host == 'browser' }}
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots-processes-browser
-          path: apps/processes/data/*.png
+          name: screenshots-${{ matrix.job.index }}
+          path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
           retention-days: 14
 
@@ -226,6 +169,8 @@ jobs:
   # booted on Node; the probe importing a private package or a path outside the published entries
   # must fail (tests/packed/run.ts).
   packed:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
     name: packed packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -250,6 +195,23 @@ jobs:
 
       - name: Build and boot from the tarballs
         run: node tests/packed/run.ts
+
+  # Every check passed on these files: the push to main that has the same ones is not tested again.
+  tested:
+    needs: [plan, ci, unit, hosts, packed]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.unit.result == 'success' && needs.hosts.result == 'success' && needs.packed.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "$GITHUB_SHA" > tested
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.plan.outputs.artifact }}
+          path: tested
+          overwrite: true
+          retention-days: 14
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
@@ -288,8 +250,12 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, apps, packed]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan, ci, unit, hosts, packed]
+    # after the checks passed here, or before on the same files (then they are skipped here)
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && (needs.plan.outputs.test == 'false' ||
+      (needs.ci.result == 'success' && needs.unit.result == 'success' && needs.hosts.result == 'success' && needs.packed.result == 'success')) }}
     runs-on: ubuntu-latest
     concurrency:
       group: release-${{ github.repository }}
@@ -359,7 +325,8 @@ jobs:
   # version is not on npm, and lists those whose version is (for `releases`). No credentials.
   pack:
     needs: version
-    if: needs.version.outputs.pending == 'false'
+    # !cancelled(): the checks may be skipped upstream, which would skip this job too
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.pending == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -411,7 +378,7 @@ jobs:
   # above with OIDC, tagging each one as a GitHub release.
   publish:
     needs: pack
-    if: needs.pack.outputs.any == 'true'
+    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.any == 'true' }}
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -525,7 +492,7 @@ jobs:
   # an existing release is left as it is, so a re-run creates no duplicate.
   releases:
     needs: pack
-    if: needs.pack.outputs.on-npm != ''
+    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.on-npm != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

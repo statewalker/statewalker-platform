@@ -17,7 +17,7 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { ExportBundle, GetStatus, ImportBundle, type Imported, Merge } from "./api.js";
-import { projectOf } from "./project.js";
+import { projectNamed, projectOf } from "./project.js";
 import { withRepo } from "./repositories.js";
 import { assertWholeProject } from "./serving.js";
 import { BUNDLES } from "./texts.js";
@@ -145,7 +145,8 @@ async function told(scope: Ctx, project: string, its: Imported) {
 
 export const bundleCommands = () => [
   command(ExportBundle, async (scope, input) => {
-    const { project, branch, ask } = input;
+    const { branch, ask } = input;
+    const project = await projectNamed(scope, input.project);
     const at = projectOf(scope, project);
     let { file = placeOf(at.root), since, overwrite } = input;
     if (ask) {
@@ -203,7 +204,8 @@ export const bundleCommands = () => [
     return { file, size };
   }),
   command(ImportBundle, async (scope, input) => {
-    let { project, file } = input;
+    let { file } = input;
+    let project = input.project && (await projectNamed(scope, input.project));
     if (input.ask) {
       const into =
         project === undefined

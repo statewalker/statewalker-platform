@@ -104,11 +104,28 @@ test("the panel draws the builds and the problems in the labels' language, and b
   });
 });
 
+test("a build that fails offers the assistant's help, where the application has it", () => {
+  const { props, run } = clientWith({ ...model, fixes: true });
+  render(<BuildProblems {...props} />);
+  fireEvent.click(screen.getByLabelText("Fix with the assistant"));
+  expect(run).toHaveBeenLastCalledWith(ID, { name: "fix", context: { project: SITE } });
+
+  document.body.innerHTML = "";
+  render(<BuildProblems {...clientWith(model).props} />);
+  expect(screen.queryByLabelText("Fix with the assistant")).toBeNull();
+  const works = { ...model.builds[0], state: "done", errors: 0, problems: 0 };
+  render(<BuildProblems {...clientWith({ ...model, fixes: true, builds: [works] }).props} />);
+  expect(screen.queryByLabelText("Fix with the assistant")).toBeNull();
+});
+
 test("a problem opens its file at its line", () => {
   const { props } = clientWith(model);
   render(<BuildProblems {...props} />);
   fireEvent.click(screen.getByText('Could not resolve "./missing"'));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/src/a.ts`, { place: { startLine: 3 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/src/a.ts`, {
+    ownTab: true,
+    place: { startLine: 3 },
+  });
 });
 
 test("no problems, no builds: the panel says so", () => {

@@ -1,4 +1,4 @@
-// The commands an agent changes and makes Word documents with: who may, a version kept first, a
+// The commands an agent changes and makes documents with: who may, a version kept first, a
 // file changed meanwhile, the pictures read as whoever asks, and what an approval shows.
 
 import "@statewalker/core.host.node/backends";
@@ -20,6 +20,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
+import { ReadCells } from "../src/api.js";
 import office from "../src/index.js";
 
 const uri = "resource://notes/letters/report.docx";
@@ -45,6 +46,52 @@ async function start(withVersions = true) {
   return { app, read, base64 };
 }
 const dearer: DocumentEdit = { do: "replace", section: "prices", old: "3 euros", new: "4 euros" };
+
+test("a workbook, a table and a presentation are changed by the same command", async () => {
+  const { app } = await start();
+  const markdown = "# Offers\n\n## Prices\n\n| Name | Euros |\n| --- | --- |\n| Tea | 3 |\n";
+  const [book, deck, table] = ["xlsx", "pptx", "csv"].map((e) => `resource://notes/a.${e}`) as [
+    string,
+    string,
+    string,
+  ];
+  await app.run(NewDocument, { uri: book, markdown });
+  await app.run(NewDocument, { uri: deck, markdown });
+  await app.run(WriteFile, { uri: table, text: "Name,Euros\nTea,3\n" });
+  const rows: DocumentEdit = { do: "add-rows", rows: [["Sum", "=SUM(B2:B2)"]] };
+  expect(await app.runAs("bob", EditDocument, { uri: book, edits: [rows] })).toMatchObject({
+    ...{ changed: 1, version: "kept", stale: 1 },
+  });
+  expect(await app.runAs("carol", ReadCells, { uri: book })).toEqual({
+    ...{ sheets: ["Prices"], sheet: "Prices" },
+    cells:
+      "| | A | B |\n| --- | --- | --- |\n| 1 | Name | Euros |\n| 2 | Tea | 3 |\n| 3 | Sum | =SUM(B2:B2) |",
+  });
+  const cell: DocumentEdit = { do: "set-cells", cells: [{ cell: "B2", value: 4 }] };
+  const changed = await app.run(EditDocument, { uri: table, edits: [cell] });
+  expect(changed).toMatchObject({ changed: 1, version: "none" });
+  expect(await app.run(ReadFile, { uri: table })).toMatchObject({ text: "Name,Euros\nTea,4\n" });
+  const words: DocumentEdit = { do: "replace", section: "prices", old: "Tea", new: "Milk" };
+  await app.run(EditDocument, { uri: deck, edits: [words] });
+  expect((await app.run(ReadDocument, { uri: deck })).markdown).toMatch(/\| Milk +\| 3/);
+  // each type refuses the changes of the others, and says its own
+  for (const [at, edit, hint] of [
+    [book, words, "set-cells"],
+    [deck, cell, "replace"],
+    [uri, cell, "set-cell"],
+  ] as const)
+    await expect(app.run(EditDocument, { uri: at, edits: [edit] })).rejects.toMatchObject({
+      code: "cannot-change",
+      message: expect.stringContaining(hint),
+    });
+  for (const [args, code] of [
+    [{ uri: book, sheet: "None" }, "no-sheet"],
+    [{ uri: book, range: "all" }, "no-range"],
+    [{ uri: deck }, "not-a-table"],
+    [{ uri: "resource://notes/none.xlsx" }, "not-a-table"],
+  ] as const)
+    await expect(app.run(ReadCells, args)).rejects.toMatchObject({ code });
+}, 60_000);
 
 test("a document is made from Markdown and changed, a version of it kept first", async () => {
   const { app, read } = await start();

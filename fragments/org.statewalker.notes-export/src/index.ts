@@ -15,6 +15,7 @@ import {
   adapter,
   command,
   defineFragment,
+  fail,
   forward,
   provide,
   Views,
@@ -22,8 +23,10 @@ import {
 } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import { NOTES_TYPE, NoteActions, Notes } from "@statewalker/fragment.notes/api";
+import { ListFiles, OpenFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { OpenJob } from "@statewalker/system.jobs/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   EXPORTS_TYPE,
   EXPORTS_VIEW,
@@ -33,6 +36,7 @@ import {
   ExportsChanged,
   ID,
   ListExports,
+  OpenExport,
   ShowExports,
   VERSION,
 } from "./api.js";
@@ -40,7 +44,7 @@ import {
 export default defineFragment({
   id: ID,
   title: "Notes Export",
-  requires: [Notes, L10n, Views],
+  requires: [Notes, L10n, Views, Workbench],
   contributes: [
     // the exports, as the caller: an export job is the caller's; an export is stamped with this
     // version by the server part
@@ -52,10 +56,22 @@ export default defineFragment({
       title: "Export",
       create: () => ({
         run: async (notes, ctx) => {
-          await ctx.get(Exports).add(notes);
+          const { id } = await ctx.get(Exports).add(notes);
           // the view's context translates the notes fragment's texts: this message is ours
           const t = await ctx.get(L10n).translator(ID);
-          return { message: t("exported", "Exported {count} notes", { count: notes.length }) };
+          const count = notes.length;
+          const message = t(
+            "exported",
+            count === 1 ? "Exported 1 note" : "Exported {count} notes",
+            {
+              count,
+            },
+          );
+          ctx.get(Workbench).notify("info", message, {
+            ...(ctx.user && { user: ctx.user }),
+            actions: [{ label: t("view.open", "Open"), command: OpenExport.id, args: { id } }],
+          });
+          return { message };
         },
       }),
     }),
@@ -68,7 +84,13 @@ export default defineFragment({
     command(ExportSlowly, async (ctx, { batch = 10, delay_ms = 0 }) => {
       const notes = await ctx.get(Notes).list();
       const count = notes.length;
-      const title = await ctx.t("job.title", "Export {count} notes", { count });
+      const title = await ctx.t(
+        "job.title",
+        count === 1 ? "Export 1 note" : "Export {count} notes",
+        {
+          count,
+        },
+      );
       // the version that makes the export, stamped on it
       const version = VERSION;
       // a job of the caller's: theirs to follow and cancel (system.jobs)
@@ -80,18 +102,49 @@ export default defineFragment({
         // its log in the interface language
         texts: {
           batch: await ctx.t("job.batch", "Notes {from} to {to} of {total}"),
-          done: await ctx.t("job.done", "Exported {count} notes"),
+          done: await ctx.t("job.done", "Notes exported: {count}"),
         },
       });
       return { job };
     }),
     command(ListExports, async (ctx) => ({ exports: await ctx.get(Exports).list() })),
+    command(OpenExport, async (ctx, { id }) => {
+      const all = await ctx.get(Exports).list();
+      const made = all.find((e) => e.id === id);
+      if (!made) return fail(OpenExport, "not-found", { id });
+      const { runtime } = ctx;
+      const root = (await runtime.run(ListFiles, {})).entries[0]?.uri;
+      if (!root) return fail(OpenExport, "no-project", {});
+      const dayOf = (e: { at: number }) => new Date(e.at).toISOString().slice(0, 10);
+      const day = dayOf(made);
+      const title = await ctx.t("file.title", "Notes of {day}", { day });
+      const folder = await ctx.t("file.folder", "Exports");
+      // two of one day have a file each: the first is named after the day alone, the next "…, 2"
+      // (a file "… (2)" is one of an earlier version, with the number of another export). None is ever
+      // removed, so that its place among them stays
+      const numberOf = ({ id }: { id: string }) => Number(id.replace(/^e/, ""));
+      const before = all.filter((e) => dayOf(e) === day && numberOf(e) < numberOf(made)).length;
+      const { uri } = ctx.workspace.resource(
+        [
+          root.replace(/\/+$/, ""),
+          ...[folder, `${title}${before ? `, ${before + 1}` : ""}.md`].map(encodeURIComponent),
+        ].join("/"),
+      );
+      // written once: what someone changed in it since stays
+      if (!(await runtime.run(StatFile, { uri })).exists)
+        await runtime.run(WriteFile, {
+          uri,
+          text: `# ${title}\n\n${made.notes.map(({ text }) => text.trim()).join("\n\n---\n\n")}\n`,
+        });
+      await runtime.run(OpenFile, { path: uri });
+      return { uri };
+    }),
     command(
       ShowExports,
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: EXPORTS_VIEW, type: EXPORTS_TYPE }),
       }),
-      { menu: { menu: "view", group: "notes", order: 4, icon: "download" } },
+      { menu: { menu: "file", group: "exchange", order: 30, icon: "download" } },
     ),
 
     viewType({
@@ -104,35 +157,51 @@ export default defineFragment({
         { zone: "aside", width: 360 },
       ],
       on: [ExportsChanged],
-      data: ["exports", "empty", "exportNow", "exportJob", "error"],
+      data: ["exports", "empty", "exportNow", "exportJob", "open", "error"],
       async load(object, ctx) {
-        const exports = await ctx.get(Exports).list();
+        // the last first
+        const exports = (await ctx.get(Exports).list()).reverse();
+        const locale = await ctx.get(L10n).locale();
+        const when = new Intl.DateTimeFormat(locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        });
+        object.data.open = await ctx.t("view.open", "Open");
+        object.data.error ??= "";
         object.data.exportNow = await ctx.t("view.exportNow", "Export Now");
         object.data.exportJob = await ctx.t("view.exportJob", "Export as a job");
         object.data.empty = exports.length ? "" : await ctx.t("view.empty", "No exports yet");
         object.data.exports = await Promise.all(
-          exports.map(async ({ id, notes, version, at }) => ({
+          exports.map(async ({ id, notes, at }) => ({
             id,
-            summary: await ctx.t("view.summary", "{count} notes, version {version}, {at}", {
-              count: notes.length,
-              version,
-              at: new Date(at).toISOString(),
-            }),
+            summary: await ctx.t(
+              "view.summary",
+              notes.length === 1 ? "1 note, {at} UTC" : "{count} notes, {at} UTC",
+              { count: notes.length, at: when.format(at) },
+            ),
           })),
         );
       },
       components: () => [
-        column("root", ["title", "empty", "exports", "buttons"]),
+        column("root", ["title", "empty", "exports", "buttons", "error"]),
         text("title", bind("/title"), "h4"),
         text("empty", bind("/empty"), "caption"),
         list("exports", "item", "/exports"),
-        row("item", ["item.summary"]),
+        row("item", ["item.summary", "item.open"], { justify: "spaceBetween", align: "center" }),
         text("item.summary", bind("summary")),
+        ...act("item.open", bind("/open"), "open", { id: bind("id") }),
         row("buttons", ["export", "exportJob"]),
         ...act("export", bind("/exportNow"), "export"),
         ...act("exportJob", bind("/exportJob"), "exportJob"),
+        text("error", bind("/error"), "caption"),
       ],
       actions: {
+        /** Opens an export as a file; a refusal is told under the list. */
+        async open({ object, input, ctx }) {
+          const opened = await ctx.command(OpenExport).settle({ id: String(input.id ?? "") });
+          object.data.error = "value" in opened ? "" : opened.error.message;
+        },
         async export({ ctx }) {
           await ctx.runtime.run(ExportNotes, {});
         },

@@ -6,6 +6,9 @@ export const TEXTS = {
   "view.title": "Versions",
   "view.changed": "Changed since the last version.",
   "view.same": "Nothing changed since the last version.",
+  "view.unsaved":
+    "The document has changes that are not saved in its file yet. Saving a version saves them first.",
+  "view.saveFirst": "The document could not be saved. Look at what it asks, then try again.",
   "view.unreadable":
     "This file isn't a readable document now. Its earlier versions are still here.",
   "view.empty":
@@ -42,7 +45,8 @@ export type TextKey = keyof typeof TEXTS;
 export const FILES = {
   "files.versions": "Version",
   "files.show": "Versions…",
-  "files.changed": "Not saved",
+  "files.save": "Save a Version…",
+  "files.changed": "Changed",
   "files.changed.text": "The document changed since its last version.",
   "files.open": "Show versions",
 };

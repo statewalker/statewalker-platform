@@ -17,7 +17,8 @@
         }
       },
       "required": ["ok"]
-    }
+    },
+    "access": "read"
   },
   "Drop": {
     "kind": "command",
@@ -225,7 +226,8 @@
         "required": [],
         "description": "Nothing is mounted to show"
       }
-    }
+    },
+    "access": "read"
   },
   "NewPanel": {
     "kind": "command",
@@ -268,7 +270,8 @@
         "required": [],
         "description": "Nothing is mounted to show"
       }
-    }
+    },
+    "access": "read"
   },
   "OpenPanel": {
     "kind": "command",
@@ -311,13 +314,14 @@
         "required": [],
         "description": "Nothing is mounted to show"
       }
-    }
+    },
+    "access": "read"
   },
   "PROPERTIES_VIEW": "properties",
   "Properties": {
     "kind": "command",
     "id": "system.explorer/properties",
-    "title": "Properties",
+    "title": "File Properties",
     "input": {
       "type": "object",
       "properties": {
@@ -349,7 +353,8 @@
         "required": ["uri"],
         "description": "\"{uri}\" is in no mount of this workspace"
       }
-    }
+    },
+    "access": "read"
   },
   "Refresh": {
     "kind": "command",
@@ -368,7 +373,8 @@
         }
       },
       "required": ["ok"]
-    }
+    },
+    "access": "read"
   },
   "Reveal": {
     "kind": "command",
@@ -405,7 +411,8 @@
         "required": ["uri"],
         "description": "\"{uri}\" is in no mount of this workspace"
       }
-    }
+    },
+    "access": "read"
   },
   "ShowExplorer": {
     "kind": "command",
@@ -425,7 +432,8 @@
         }
       },
       "required": ["surfaceId"]
-    }
+    },
+    "access": "read"
   },
   "ShownChanged": {
     "kind": "change",

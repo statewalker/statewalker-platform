@@ -9,7 +9,7 @@ Runs a project's tests with Vitest inside the platform, in a browser tab as on a
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `run` | Tests: Run | write | agent, mcp | `not-found` |
+| `run` | Run All Tests | write | agent, mcp | `not-found` |
 | `list` | Tests: Results | read | agent, mcp | `not-found` |
 | `show` | Tests | read |  |  |
 
@@ -34,7 +34,7 @@ Runs a project's tests with Vitest inside the platform, in a browser tab as on a
 
 - Server part (its fragment instance): `rpc`, `run`.
 - Client half (`../client/client.tsx`): the components `TestsPanel`.
-- Host bindings (its server part's context): `ctx.loader`.
+- Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`.
 
 **Requires**
 
@@ -61,8 +61,20 @@ The test files import `vitest` as usual: `test`, `describe`, `expect`, `vi`, the
 
 - `vi.mock` of a module, and snapshot files.
 - A page's DOM (`jsdom`, a browser environment).
-- What only Node has: the disk, processes, a server.
+- What only Node has: the disk, processes, a server. A platform fragment's own tests are the exception, below.
 - The project's `vitest.config.ts`, which is not read.
+
+### The tests of a platform fragment
+
+A fragment's test files run as they are in its repository. They import the platform (`@statewalker/core.sdk`, the `system.*` fragments) and `@statewalker/core.host.node/testing`, and get:
+
+- `testApplication(fragments, options?)`: a whole application in the test's own Worker, with its objects, their storage and their workflows. Its data is in memory and goes with the test.
+- `fragmentPackage(new URL("..", import.meta.url))`: the project's own fragment, from the entries of its `package.json`.
+- `upgradeKeeps(fragments, options)`: the check that an upgrade loses no data.
+
+The `shipped` option is refused, as it names a folder of the disk.
+
+The application ships what this takes (15 MB): the folder `src/generated/platform/`, which this package's build makes, as `shipped/org.statewalker.build-tests/`. Without it, `@statewalker/*` imports are looked for like any other package.
 
 ## Requires
 
@@ -99,6 +111,23 @@ await app.run(ListTests, { project: "sums", failed: true });
 // files[0].tests[0].failures[0]: { message: "expected -1 to be 3 …", path: "tests/sum.test.ts", line: 4, … }
 ```
 
+A test of a fragment starts an application of it:
+
+```ts
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { expect, test } from "vitest";
+import { AddItem, ListItems } from "../src/api.ts";
+
+const own = await fragmentPackage(new URL("..", import.meta.url));
+
+test("keeps the list", async () => {
+  const app = await testApplication([own]);
+  const item = await app.run(AddItem, { text: "Bread" });
+  await app.sleep();
+  expect(await app.run(ListItems)).toEqual({ items: [item] });
+});
+```
+
 A person has the same in the Tests view (View › Tests) and under Run › Run All Tests. A failure there opens its line.
 
 ## Test
@@ -108,7 +137,7 @@ A person has the same in the Tests view (View › Tests) and under Run › Run A
 - **Runs** (`tests/runs.test.ts`, on workerd with its Worker Loader): what Vitest gives, only the files an edit reaches, the place of a failure, a file that throws, does not compile or takes too long, no network and no binding, the order after the other builders, a run that ends on a newer edit.
 - **The view** (`tests/client.test.tsx`), **places** by the source map, the translations and the contract.
 
-`apps/code-studio`'s `node scripts/run.ts browser` runs a project's tests in a browser tab.
+`apps/code-studio`'s `tests/fragment-tests.test.ts` runs the tests of `org.statewalker.hello` on workerd, on CellB and in a browser tab, and its `node scripts/run.ts browser` runs a project's tests in a browser tab.
 
 ## Layer
 
@@ -116,5 +145,5 @@ A person has the same in the Tests view (View › Tests) and under Run › Run A
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
-- Used by: [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.developer`](../org.statewalker.developer), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

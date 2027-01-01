@@ -22,7 +22,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { MarkdownAdapter, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
-import { neverText, unreadableReason } from "@statewalker/system.files/content";
+import { isCode, neverText, unreadableReason } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   type BuildEngine,
@@ -101,8 +101,10 @@ const SCAN_BATCH = 500;
 
 const trim = (uri: string) => uri.replace(/\/+$/, "");
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
-/** No source: in a dot folder or `node_modules`, or a dot file. */
-const skipped = (name: string) => name.startsWith(".") || name === "node_modules";
+/** No source: a dot file, or in a dot folder or a folder of packages: npm's, or the copies that a
+ * site of notebooks holds (reading its hundred files made its first build take twice as long). */
+const skipped = (name: string) =>
+  name.startsWith(".") || name === "node_modules" || name === "_npm";
 /** The engine keeps these for its own keys: a file named with one is left out. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a file's name may hold them
 const RESERVED = /[\u0000-\u0002]/;
@@ -949,9 +951,17 @@ export class Chain {
         count++;
       }
       const before = (await engine.get(SOURCES, path)) as Source | undefined;
-      const same = before?.size === size && before.mtime === mtime;
+      // code read before its symbols were sections is read again
+      const symbols = isCode(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
+      const same =
+        before?.size === size && before.mtime === mtime && (!symbols || !!before.symbols);
       if (same && !reported) return;
-      await engine.put(SOURCES, path, { size, mtime, n: (before?.n ?? 0) + 1 } satisfies Source);
+      await engine.put(SOURCES, path, {
+        size,
+        mtime,
+        n: (before?.n ?? 0) + 1,
+        ...(symbols ? { symbols } : {}),
+      } satisfies Source);
     };
     const remove = async (path: string) => {
       if ((await engine.remove(SOURCES, path)) && !neverText(path)) count--;
@@ -1021,7 +1031,7 @@ export class Chain {
 type Unread = Extract<ContentRow, { unread: unknown }>["unread"];
 
 /** A file as the engine knows it; `n` counts the times it was reported changed. */
-type Source = { size: number; mtime: number; n: number };
+type Source = { size: number; mtime: number; n: number; symbols?: true };
 
 /** The builders of `steps` and all those they build on. */
 function upstream(entry: Entry, steps: readonly string[]): Set<string> {
@@ -1194,11 +1204,12 @@ async function extractNow(ws: Workspace, uri: string): Promise<Extracted> {
     const document = await reader.document();
     if (!document) return {};
     return {
-      sections: document.sections.map(({ key, title, level, place }) => ({
+      sections: document.sections.map(({ key, title, level, place, code }) => ({
         key,
         title,
         level,
         place,
+        ...(code ? { code } : {}),
         markdown: document.markdown(key),
       })),
     };

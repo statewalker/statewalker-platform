@@ -137,7 +137,7 @@ test("a pattern finds lines, with their numbers as they are in the file", async 
   expect(partial).toBe(false);
   expect(lines.map((l: Json) => [l.path, l.key, l.line ?? `page ${l.page}`])).toEqual([
     ["a.md", "first", 9],
-    ["code.ts", "p1", 4],
+    ["code.ts", "text", 4],
     ["deck.pages", "page-2", "page 2"],
     ["long.txt", "p1", 1],
   ]);
@@ -155,6 +155,10 @@ test("a pattern finds lines, with their numbers as they are in the file", async 
   expect(shown(await find("FIXME", { under: SITE, ignoreCase: true }))).toEqual([
     ["a.md", 12, "fixme(1)"],
   ]);
+  // a file of code is found by its symbols, each with its lines and without a fence
+  const { results } = await ok(alice, Search, { query: "later", under: SITE, text: true });
+  expect(results).toMatchObject([{ key: "text", title: "text", startLine: 4, endLine: 7 }]);
+  expect(results[0].text).toBe("// TODO later\nconst text = `\n```\n`;");
   const one = await find("TODO", { limit: 1 });
   expect(one.lines).toHaveLength(1);
   expect(one.partial).toBe(true);
@@ -249,4 +253,21 @@ test("the words a pattern can't do without", () => {
     expect(refusedPattern(pattern), pattern).toBeUndefined();
     expect(wordsIn(pattern), pattern).toEqual(words);
   }
+});
+
+test("the texts of a search's results fit in the size asked for, around what was found", async () => {
+  const filler = Array.from({ length: 150 }, (_, i) => `Line ${i} of the log.`).join("\n");
+  const { run, ok, alice } = await seeded({
+    "site/log.md": `# Log\n${filler}\nThe zeppelin landed.\n${filler}`,
+    "site/note.md": "# Note\nA zeppelin is coming.",
+  });
+  const { results } = await ok(alice, Search, { query: "zeppelin", size: 900 });
+  const text = Object.fromEntries(results.map((r: Json) => [r.path, r.text]));
+  // the short one whole, the long one with what is left
+  expect(text["note.md"]).toBe("A zeppelin is coming.");
+  expect(text["log.md"]).toContain("The zeppelin landed.");
+  expect(text["log.md"].length).toBeGreaterThan(700);
+  expect(text["log.md"].length).toBeLessThan(882);
+  expect((await ok(alice, Search, { query: "zeppelin" })).results[0].text).toBeUndefined();
+  expect((await run(alice, Search, { query: "zeppelin", size: 1 })).code).toBe("invalid-input");
 });

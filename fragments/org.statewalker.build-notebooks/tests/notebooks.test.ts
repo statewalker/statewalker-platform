@@ -103,8 +103,9 @@ test("an edit rebuilds that notebook alone; a cell that does not compile is its 
   const app = await project();
   await app.ok(app.alice, Build, { project: "nb" });
   const kit = await mtime(app, `${NB}/build/sub/kit.html`);
-  await app.write(app.alice, `${NB}/hello.md`, "# Hello again\n");
-  await until(async () => (await text(app, `${NB}/build/hello.html`)).includes("Hello again"));
+  // the same title: another one is in the menu of every page
+  await app.write(app.alice, `${NB}/hello.md`, "# Hello\n\nAnother text.\n");
+  await until(async () => (await text(app, `${NB}/build/hello.html`)).includes("Another text."));
   expect(await mtime(app, `${NB}/build/sub/kit.html`)).toBe(kit);
 
   await app.write(app.alice, `${NB}/hello.md`, "# Broken\n\n```js\nconst = ;\n```\n");
@@ -221,10 +222,15 @@ test("the manifest's title and menu", async () => {
         ...CDN,
         title: "My lab",
         pages: [{ name: "First", path: "sub/kit" }, { name: "All", pages: ["hello.md"] }, "none"],
+        exclude: ["/data/", "secret.md"],
       },
     ],
   });
+  await app.write(app.alice, `${NB}/data/kept.csv`, "a\n1\n");
+  await app.write(app.alice, `${NB}/secret.md`, "# Secret\n");
   await app.ok(app.alice, Build, { project: "nb" });
+  for (const left of ["data/kept.csv", "secret.html", "secret.md"])
+    expect(await exists(app, `${NB}/build/${left}`), left).toBe(false);
   const page = await text(app, `${NB}/build/hello.html`);
   expect(page).toContain("<title>Hello | My lab</title>");
   expect(page).toContain("<span>All</span>");
@@ -244,7 +250,9 @@ test("a site with no index has one, until a notebook is it", async () => {
     `${NB}/index.md`,
     "# Welcome\n\n[Hello](hello.md#x), [out](https://a.b/c.md)\n",
   );
-  await until(async () => (await text(app, index)).includes('<h1 id="welcome">Welcome</h1>'));
+  await until(async () =>
+    (await text(app, index)).includes('<h1 id="welcome" data-source-line="1">Welcome</h1>'),
+  );
   const page = await text(app, index);
   expect(page).toContain('<a href="hello.html#x">Hello</a>');
   expect(page).toContain('<a href="https://a.b/c.md">out</a>');

@@ -25,7 +25,7 @@ const commands = Object.values(api)
 
 test("the fragment is system.files, its api's ID; every command is under it", () => {
   expect(fragment.id).toBe(api.ID);
-  expect(commands.length).toBe(49);
+  expect(commands.length).toBe(50);
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
 });
 
@@ -48,8 +48,8 @@ test("its tokens are those of the API before declare(ID) and core.sdk's schemas"
   const tokens = Object.entries(api).filter(
     ([, v]) => typeof v === "object" && v !== null && "kind" in v,
   );
-  /** Declared since (statewalker/statewalker-root#1193). */
-  const since = ["DocumentEditor", "EditDocument", "NewDocument"];
+  /** Declared since (statewalker/statewalker-root#1193, #1174). */
+  const since = ["DocumentEditor", "EditDocument", "EditFile", "FileDeletes", "NewDocument"];
   const known = tokens.filter(([name]) => !since.includes(name));
   expect(known.map(([name]) => name).sort()).toEqual(Object.keys(before).sort());
   for (const [name, value] of known)
@@ -96,7 +96,7 @@ test("a refusal is a declared error: its code, its data, its message", async () 
   expect(notFile).toMatchObject({
     code: "not-a-file",
     data: { uri: "resource://notes/docs" },
-    message: "Not a file: resource://notes/docs",
+    message: "Not a file: /notes/docs",
   });
 
   // a helper's refusal (a folder put inside itself) answers as the running command's error
@@ -149,6 +149,6 @@ test("a declared error is told in the interface language (its sidecar's error.<c
     (e: unknown) => e,
   )) as CommandFailure;
   expect(e.code).toBe("not-a-file");
-  expect(e.message).toBe("Keine Datei: resource://notes/none.md");
+  expect(e.message).toBe("Keine Datei: /notes/none.md");
   h.sleep();
 });

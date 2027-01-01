@@ -65,7 +65,7 @@ test("its menu items are as before: Processes, Runs and Debugger in the View men
   );
   expect(menus.map((m) => [m.menu, m.title, m.group, m.icon, m.command, m.key])).toEqual([
     ["view", "Processes", "activity", "workflow", api.ShowProcesses.id, undefined],
-    ["view", "Runs", "activity", "list", api.ShowRuns.id, undefined],
+    ["view", "Runs", "activity", "history", api.ShowRuns.id, undefined],
     ["view", "Debugger", "activity", "eye", api.ShowDebugger.id, undefined],
   ]);
 });
@@ -99,7 +99,7 @@ test("every view type reloads on RunsChanged, a debugger panel or a run's debugg
   expect(reloads({ run: "r2" }, { process: "review" })).toBe(true);
   const tab = (type: string) => types.find((t) => t.type === type);
   expect(tab(api.LIBRARY_TYPE)).toMatchObject({ title: "Processes", icon: "workflow" });
-  expect(tab(api.RUNS_TYPE)).toMatchObject({ title: "Runs", icon: "list" });
+  expect(tab(api.RUNS_TYPE)).toMatchObject({ title: "Runs", icon: "history" });
   expect(tab(api.TARGETS_TYPE)).toMatchObject({ title: "Debugger", icon: "eye" });
   expect(tab(api.DEBUG_TYPE)).toMatchObject({ title: "Debugger", icon: "eye" });
 });

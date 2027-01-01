@@ -15,7 +15,9 @@ export interface Trigger {
 }
 
 const UNITS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
-const INTERVAL = /^(?:every\s+)?(\d{1,6})\s*(m|min|minutes?|h|hours?|d|days?)$/i;
+/** "15 minutes", "every 2 h", "every hour". */
+const INTERVAL =
+  /^(?:(?:every\s+)?(\d{1,6})\s*(m|min|minutes?|h|hours?|d|days?)|every\s+(minute|hour|day))$/i;
 
 /** When a schedule due at `due` (or, never run, turned on then) runs next, after `now`. Throws for
  * an expression or a time zone that is none. */
@@ -26,7 +28,8 @@ export function nextRun(
 ): number {
   const interval = INTERVAL.exec(every.trim());
   if (interval) {
-    const step = Number(interval[1]) * UNITS[(interval[2] as string)[0]?.toLowerCase() as "m"];
+    const [, count = "1", unit = interval[3] as string] = interval;
+    const step = Number(count) * UNITS[unit[0]?.toLowerCase() as "m"];
     if (!step) throw new Error("A schedule runs at most once a minute");
     return due + step * (Math.floor(Math.max(0, now - due) / step) + 1);
   }
@@ -34,9 +37,9 @@ export function nextRun(
   try {
     const cron = new Cron(every.trim(), { mode: "5-part", timezone: timeZone ?? "UTC" });
     next = cron.nextRun(new Date(now));
-  } catch (e) {
+  } catch {
     throw new Error(
-      `"${every}"${timeZone ? ` in ${timeZone}` : ""} is no schedule, as "15 minutes" and "0 8 * * *" are: ${(e as Error).message}`,
+      `"${every}"${timeZone ? ` in ${timeZone}` : ""} is no schedule. Write "15 minutes", "1 hour", or a cron expression such as "0 8 * * *"`,
     );
   }
   if (!next) throw new Error(`"${every}" never comes`);

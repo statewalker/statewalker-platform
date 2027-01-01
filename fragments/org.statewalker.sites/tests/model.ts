@@ -32,6 +32,16 @@ export const model = {
   disagree: [] as [string, string][],
   /** Answers without what was asked for, as an answer cut off does. */
   cut: (_tool: string, _user: string): boolean => false,
+  /** The charts a page is given, by its title. */
+  charts: {} as Record<string, object[]>,
+  /** The steps of the flow a page is given, by its title. */
+  flows: {} as Record<string, object[]>,
+  /** What a file no topic uses is told to need, by its path. */
+  places: {} as Record<string, object>,
+  /** Titles of pages that belong together. */
+  related: [] as [string, string][],
+  /** What a newer passage says in place of a claim, by the claim. */
+  newer: {} as Record<string, object>,
   /** Throws for the requests it returns true for. */
   fails: (_tool: string, _user: string): boolean => false,
   /** Every request waits for it. */
@@ -48,6 +58,11 @@ export function reset(): void {
     omit: [],
     deaf: false,
     told: {},
+    charts: {},
+    flows: {},
+    places: {},
+    related: [],
+    newer: {},
     fails: () => false,
     cut: () => false,
     gate: Promise.resolve(),
@@ -106,6 +121,34 @@ export function answer(tool: string, user: string): object {
           : { sentence: i + 1, verdict: "supported", reason: "" };
       }),
     };
+  if (tool === "charts")
+    return { charts: model.charts[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
+  if (tool === "flow") return { steps: model.flows[/^Page: (.*)$/m.exec(user)?.[1] ?? ""] ?? [] };
+  if (tool === "place")
+    return {
+      files: [...user.matchAll(/^File (\d+)\n<file path="(.*)">$/gm)].flatMap((m) => {
+        const place = model.places[m[2] as string];
+        return place ? [{ file: Number(m[1]), topic: 0, ...place }] : [];
+      }),
+    };
+  if (tool === "related")
+    return {
+      pairs: user
+        .split(/\n\n(?=Pair \d+)/)
+        .slice(1)
+        .flatMap((pair, i) =>
+          model.related.some(([a, b]) => pair.includes(`: ${a}\n`) && pair.includes(`: ${b}\n`))
+            ? [{ pair: i + 1, reason: "Both tell of the payments" }]
+            : [],
+        ),
+    };
+  if (tool === "outdated")
+    return {
+      claims: [...user.matchAll(/^Claim (\d+): (.*)$/gm)].flatMap((m) => {
+        const now = model.newer[m[2] as string];
+        return now ? [{ claim: Number(m[1]), reason: "Agreed anew", sources: [], ...now }] : [];
+      }),
+    };
   if (tool === "conflicts")
     return {
       conflicts: user
@@ -155,9 +198,11 @@ export function answer(tool: string, user: string): object {
       }),
     };
   // of two with the same words, the second repeats the first
-  const said = new Map([...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2]]));
+  const said = new Map(
+    [...user.matchAll(/^Sentence (\d+): (.*)$/gm)].map((m) => [m[1], m[2] as string]),
+  );
   const same = (n: string | undefined) =>
-    words(said.get(n) ?? "")
+    words(said.get(String(n)) ?? "")
       .sort()
       .join(" ");
   const numberOf = (text?: string) => Number([...said].find(([, t]) => t === text)?.[0]);

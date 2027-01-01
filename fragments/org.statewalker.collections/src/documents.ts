@@ -8,8 +8,9 @@ import {
   Unread,
   type UnreadFiles,
 } from "@statewalker/fragment.search/api";
-import { ProjectFiles } from "@statewalker/system.files/api";
-import { type CollectionDocument, MAX_DOCUMENTS } from "./api.js";
+import { ProjectFiles, StatFile } from "@statewalker/system.files/api";
+import { projectPaths } from "@statewalker/system.files/project-paths";
+import { type CollectionDocument, type FindsNothing, MAX_DOCUMENTS } from "./api.js";
 
 interface Found extends CollectionDocument {
   modified: number;
@@ -67,6 +68,46 @@ export async function documentsOf(
 }
 
 const sorted = (found: Found[]) => found.sort((a, b) => a.path.localeCompare(b.path));
+
+/** The paths and masks of `files` that choose none of the documents `found`, each with a file of the
+ * same name elsewhere, which may be what was meant. An empty folder is no mistake. */
+export async function findsNothing(
+  ctx: Ctx,
+  files: readonly string[],
+  found: readonly { path: string }[],
+): Promise<FindsNothing[]> {
+  const idle = files.filter(
+    (file) => !file.startsWith("!") && !found.some(({ path }) => chosen([file], path)),
+  );
+  const lost = [];
+  for (const file of idle) if (!(await isFolder(ctx, file))) lost.push(file);
+  if (!lost.length) return [];
+  const projects = await projectPaths(ctx);
+  const byName = new Map<string, string>();
+  for (const { uri, paths } of projects)
+    for (const path of paths) {
+      const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+      if (!byName.has(name))
+        byName.set(name, `${plainUri(uri.slice("resource://".length))}/${path}`);
+    }
+  return lost.map((file) => {
+    const instead = byName.get(file.slice(file.lastIndexOf("/") + 1).toLowerCase());
+    return { file, ...(instead && { instead }) };
+  });
+}
+
+async function isFolder(ctx: Ctx, file: string): Promise<boolean> {
+  if (/[*?]/.test(file)) return false;
+  const [root = "", ...rest] = file.split("/").filter(Boolean);
+  try {
+    const at = await ctx.runtime.run(StatFile, {
+      uri: childUri(`resource://${root}`, rest.join("/")),
+    });
+    return at.exists && at.kind === "directory";
+  } catch {
+    return false; // no such project
+  }
+}
 
 const extensionOf = (uri: string) => /\.([^./]+)$/.exec(uri)?.[1]?.toLowerCase() ?? "";
 

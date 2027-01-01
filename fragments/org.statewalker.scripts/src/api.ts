@@ -4,13 +4,16 @@
 // its own with the input given. Each run is kept: its answer, its log, its error with the place in
 // the source.
 
-import type { Failed } from "@statewalker/core.sdk";
+import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ScriptGrant } from "./grant.js";
+import type { MadeDataApi } from "./made-data.js";
+
+export type { MadeDataApi };
 
 export const ID = "org.statewalker.scripts";
-const { command, adapter, change, viewObject } = declare(ID);
+const { key: keyOf, command, adapter, change, viewObject } = declare(ID);
 
 /** The limits of the runs, each a setting of the runtime. */
 export interface Limits {
@@ -24,6 +27,13 @@ export interface Limits {
   minutes: number;
 }
 export const DEFAULT_LIMITS: Limits = { seconds: 60, lines: 1000, days: 10, minutes: 1 };
+/** The longest prompt of the model, its instructions or a question, and the longest schema, in
+ * characters. */
+export const MAX_PROMPT = 200_000;
+export const MAX_SCHEMA = 20_000;
+/** The least and the most tokens that a limit of the model may be. */
+export const MIN_TOKENS = 1000;
+export const MAX_TOKENS = 1_000_000_000;
 /** The longest line of a log and the longest answer that are kept, in characters. */
 export const MAX_LINE = 4000;
 export const MAX_ANSWER = 200_000;
@@ -46,12 +56,16 @@ export const MAX_BODY = 10_000_000;
  * a time. */
 export const KEPT_REQUESTS = 500;
 export const AT_A_TIME = 6;
+/** How many requests of visitors wait for that at most; the next are turned away. */
+export const MAX_WAITING = 100;
 /** The entries of a folder that a script is told of, and how often a run may write or call. */
 export const MAX_LISTED = 1000;
 export const MAX_ACTS = 1000;
 /** The most variables of a project, and the longest value, in characters. */
 export const MAX_VARIABLES = 100;
 export const MAX_VALUE = 20_000;
+/** The most data sources of a project. */
+export const MAX_SOURCES = 50;
 
 // ---- what a script is given ----------------------------------------------------------------------
 
@@ -65,6 +79,68 @@ export interface ScriptContext {
   /** The project's variables, by name; undefined for one that is not set. A secret is given only to
    * a script whose files write its name. */
   vars: Readonly<Record<string, string | undefined>>;
+  /** The project's data sources, by the names its manifest gives them. Each has what its kind has;
+   * one that is not connected refuses. */
+  sources: Readonly<Record<string, ScriptSource>>;
+  /** The owner's language model. It refuses until the project's manifest asks for it
+   * (`"scripts": { "ai": true }`) and an administrator allows it. */
+  ai: ScriptAi;
+}
+/** The owner's model: its key and its name stay on the platform's side. Each request counts against
+ * the project's limit, and against a visitor's where a page is answered; one past a limit refuses. */
+export interface ScriptAi {
+  /** What the model answers. */
+  text(prompt: string, options?: AiOptions): Promise<string>;
+  /** Data that fits a JSON Schema of an object (plain ones: no `pattern`, no `$ref`): what does not fit is refused. */
+  data<T = Record<string, unknown>>(
+    prompt: string,
+    schema: Record<string, unknown>,
+    options?: AiOptions,
+  ): Promise<T>;
+  /** An answer from documents alone: those of a folder of the project ("docs"), of a file, of a
+   * collection ("papers.collection.json"), or of a data source that is a folder. */
+  ask(about: string | { source: string; path?: string }, question: string): Promise<AiAnswer>;
+}
+export interface AiOptions {
+  /** Instructions, which come before the prompt. */
+  system?: string;
+  /** `strong`, the default, writes and reasons; `fast` is for many small requests. */
+  use?: "fast" | "strong";
+  /** The longest answer, in tokens: 4096 by default. */
+  maxTokens?: number;
+}
+export interface AiAnswer {
+  /** With [1], [2]… after what each source says; empty when nothing there matches. */
+  text: string;
+  /** What it cites, in the order of those numbers. */
+  sources: {
+    /** The file, by its path in the project, or in the data source `source`. */
+    path: string;
+    source?: string;
+    title: string;
+    snippet: string;
+    /** Its place: lines, a page, a slide, or rows of a sheet. */
+    startLine?: number;
+    endLine?: number;
+    page?: number;
+    slide?: number;
+    sheet?: string;
+    startRow?: number;
+    endRow?: number;
+  }[];
+}
+/** A data source: its key and its address stay on the platform's side. */
+export interface ScriptSource {
+  /** Of a web service: `path` under its address, with its key added. */
+  fetch(path?: string, init?: RequestInit): Promise<Response>;
+  /** Of a database: a statement and its values, or a template whose parts are values, in the
+   * database's own SQL. It answers the rows. */
+  sql: ScriptQuery;
+  /** Of a folder. */
+  read: ScriptFiles["read"];
+  list: ScriptFiles["list"];
+  write: ScriptFiles["write"];
+  delete: ScriptFiles["delete"];
 }
 /** The project's files, by their paths in it ("notes/today.md"); no name that begins with a dot.
  * Writing and deleting take the project's grant. */
@@ -81,11 +157,13 @@ export interface ScriptFiles {
   list(folder?: string): Promise<{ name: string; path: string; folder: boolean; size?: number }[]>;
 }
 type SqlRow = Record<string, unknown>;
-/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
- * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
-export interface ScriptSql {
+export interface ScriptQuery {
   <T = SqlRow>(statement: string, ...values: unknown[]): Promise<T[]>;
   <T = SqlRow>(statement: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+}
+/** The project's SQLite database. A statement and its values (`?`), or a template whose parts are
+ * values: `` sql`select * from notes where id = ${id}` ``. It answers the rows. */
+export interface ScriptSql extends ScriptQuery {
   /** Several statements, each with its values, applied whole or not at all; the rows of each. */
   batch(statements: (string | [statement: string, ...values: unknown[]])[]): Promise<SqlRow[][]>;
 }
@@ -160,7 +238,7 @@ const LineSchema = s.object({
 });
 export type LogLine = Infer<typeof LineSchema>;
 
-const RunDetailsSchema = s.object({
+const runDetails = {
   ...runFields,
   /** What it was given and what it answered, as JSON; absent for nothing. */
   input: s.optional(s.string()),
@@ -168,7 +246,8 @@ const RunDetailsSchema = s.object({
   log: s.array(LineSchema),
   /** How many lines its log had beyond those kept. */
   dropped: Count,
-});
+};
+const RunDetailsSchema = s.object(runDetails);
 /** A run whole: its input, its answer and its log. */
 export type ScriptRunDetails = Infer<typeof RunDetailsSchema>;
 
@@ -176,6 +255,16 @@ const ScriptSchema = s.object({
   file: s.string({ description: "A path in the project" }),
   uri: s.string(),
   last: s.optional(RunSchema),
+  /** The data file that its name says it makes ("data/weather.json"). */
+  makes: s.optional(
+    s.object({
+      path: s.string({ description: "The data file, a path in the project" }),
+      /** When it was made last (ms), and its size; absent for not yet. */
+      at: s.optional(s.number()),
+      bytes: s.optional(s.number()),
+      failed: s.boolean({ description: "Whether the last run failed: the data is the one before" }),
+    }),
+  ),
 });
 export type Script = Infer<typeof ScriptSchema>;
 
@@ -219,7 +308,7 @@ export type Schedule = Infer<typeof ScheduleSchema>;
 export const ListScripts = command("list", {
   title: "Scripts: List",
   description:
-    "Lists the scripts of a project, each with its last run, its schedules and its page.",
+    "Lists the scripts of a project, each with its last run, the data file it makes, its schedules and its page.",
   categories: ["Scripts"],
   tags: ["scripts.inspect"],
   access: "read",
@@ -241,11 +330,48 @@ export const ListScripts = command("list", {
   errors: { "not-found": notFound },
 });
 
-/** Runs a script of the version in use with `input`, and waits for its end. */
+/** Why a script does not start. */
+const notStarted = {
+  "not-found": notFound,
+  "not-built": s.object(
+    { project: s.string() },
+    { description: 'The scripts of "{project}" are not built yet: see Problems' },
+  ),
+  "not-used": s.object(
+    { project: s.string() },
+    { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
+  ),
+  "no-script": s.object(
+    { file: s.string() },
+    { description: 'No script "{file}": a script is a file with a default export' },
+  ),
+  off: s.object(
+    {},
+    {
+      description:
+        "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
+    },
+  ),
+  none: s.object(
+    {},
+    {
+      description:
+        "Scripts do not run on this server: it was started on a host that runs none. Whoever runs the server can start it on one that does: CellB, workerd or Cloudflare",
+    },
+  ),
+  locked: s.object(
+    { names: s.string(), reason: s.string() },
+    { description: "The script needs a secret, {names}, and does not get it: {reason}" },
+  ),
+};
+
+/** Runs a script with `input`, and waits for its end: as its files are now, so their build is waited
+ * for first (30 seconds at most), or the version put in use by hand. While they do not build, the last
+ * version that did runs, and the answer says so (`outdated`). */
 export const RunScript = command("run", {
   title: "Scripts: Run",
   description:
-    "Runs a script of a project with the input given, and answers its result, its log and its error.",
+    "Runs a script of a project with the input given, built first when its files changed, and answers its result, its log and its error.",
   categories: ["Scripts"],
   tags: ["scripts.run"],
   access: "write",
@@ -255,46 +381,36 @@ export const RunScript = command("run", {
     file,
     input: s.optional(s.unknown({ description: "What the script is given" })),
   },
-  output: RunDetailsSchema,
-  errors: {
-    "not-found": notFound,
-    "not-built": s.object(
-      { project: s.string() },
-      { description: 'The scripts of "{project}" are not built yet: see Problems' },
-    ),
-    "not-used": s.object(
-      { project: s.string() },
-      { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
-    ),
-    "no-script": s.object(
-      { file: s.string() },
-      { description: 'No script "{file}": a script is a file with a default export' },
-    ),
-    off: s.object(
-      {},
-      {
+  output: s.object({
+    ...runDetails,
+    outdated: s.optional(
+      s.boolean({
         description:
-          "Scripts are off on this server, because here they could read its files and its environment. Its operator turns them on",
-      },
+          "true: the files as they are now do not build (see the problems of the project's build) or their build is not done, and the last version that did was run",
+      }),
     ),
-    none: s.object({}, { description: "Scripts do not run on this host: it loads no Worker" }),
-    locked: s.object(
-      { names: s.string(), reason: s.string() },
-      { description: "The script needs a secret, {names}, and does not get it: {reason}" },
-    ),
-  },
+  }),
+  errors: notStarted,
 });
 
-/** Runs the script in front of the caller, with no input, and shows it. */
+/** Runs the script in front of the caller, else the one their Scripts view shows, with no input: built
+ * first when its files changed, and shown there. */
 export const RunFile = command("run-file", {
   title: "Run Script",
   access: "write",
-  input: { uri: s.optional(s.string({ description: "The file; by default the one in front" })) },
+  input: {
+    uri: s.optional(
+      s.string({
+        description: "The file; by default the one in front, else the one the Scripts view shows",
+      }),
+    ),
+  },
   output: s.object({ surfaceId: s.string() }),
   errors: {
-    "no-script": s.object(
-      { file: s.string() },
-      { description: 'No script "{file}": a script is a file with a default export' },
+    ...notStarted,
+    "no-file": s.object(
+      {},
+      { description: "Open a script to run it, or choose one in the Scripts view" },
     ),
   },
 });
@@ -499,55 +615,9 @@ export const SetPage = command("set-page", {
   },
 });
 
-/** How a script is written: what an agent reads before it writes one. */
-export const ReadGuide = command("guide", {
-  title: "Scripts: How to Write One",
-  description:
-    "Tells how a script is written, built, run and corrected, and what it can use. To be read before writing one.",
-  categories: ["Scripts"],
-  tags: ["scripts.inspect"],
-  keywords: ["automation", "schedule", "cron", "code", "webhook", "page", "help"],
-  access: "read",
-  ...tools,
-  input: {},
-  output: s.object({ guide: s.string({ description: "Markdown" }) }),
-});
-
-/** Makes a project of scripts that runs: a page, a script with a schedule and the table they share. */
-export const NewProject = command("new-project", {
-  title: "New Scripts Project…",
-  description:
-    "Makes a project of scripts from a template: a page, a script with a schedule (paused) and the table they share. The name is asked for when it is not given.",
-  categories: ["Scripts"],
-  tags: ["scripts.run"],
-  keywords: ["create", "template", "sample", "example", "start"],
-  access: "write",
-  ...tools,
-  input: {
-    uri: s.optional(
-      s.string({
-        maxLength: 2048,
-        description:
-          "The folder it is made in (resource://<storage>/<path>); by default the one in view",
-      }),
-    ),
-    name: s.optional(
-      s.string({
-        maxLength: 200,
-        description: "The project's name, and its folder's; asked in a dialog when absent",
-      }),
-    ),
-  },
-  output: s.union([
-    s.object({ project: s.string({ description: "The project's folder" }) }),
-    s.object({ cancelled: s.boolean() }),
-  ]),
-  errors: {
-    "not-a-name": s.object({ name: s.string() }, { description: 'Not a name: "{name}"' }),
-    exists: s.object({ uri: s.string() }, { description: "{uri} exists already" }),
-    "no-storage": s.object({}, { description: "There is no storage to make a project in" }),
-  },
-});
+/** The template of a project of scripts: a page, a script with a schedule and the table they share
+ * (`NewProject` of `org.statewalker.build`). */
+export const NOTES_TEMPLATE = keyOf("scripts");
 
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
@@ -626,6 +696,16 @@ const GrantSchema = s.object({
   /** The folder of the project where they write: "/" for all of it; absent for none. */
   folder: s.optional(s.string()),
   commands: s.array(s.string()),
+  /** They may ask the owner's model; absent for not. */
+  ai: s.optional(
+    s.object({
+      /** The most tokens of a month, read and written, by all of them. */
+      tokens: s.integer({ minimum: MIN_TOKENS, maximum: MAX_TOKENS }),
+      /** The most of a day for each who opens their page. Absent: a visitor with no account has
+       * none, and a member no limit of their own. */
+      visitor: s.optional(s.integer({ minimum: 1, maximum: MAX_TOKENS })),
+    }),
+  ),
 });
 const OfferedSchema = s.object({ id: s.string(), title: s.string(), access: s.string() });
 /** A command that scripts may be granted. */
@@ -635,13 +715,21 @@ export type OfferedCommand = Infer<typeof OfferedSchema>;
 export const ReadGrant = command("read-grant", {
   title: "Scripts: Read the Grant",
   description:
-    "Tells which folder a project's scripts may write and which commands they may run, and what can be granted.",
+    "Tells which folder a project's scripts may write, which commands they may run, whether they may ask the owner's model and how much of it they used, and what can be granted.",
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "read",
   ...tools,
   input: { project },
-  output: s.object({ grant: GrantSchema, offered: s.array(OfferedSchema) }),
+  output: s.object({
+    grant: GrantSchema,
+    offered: s.array(OfferedSchema),
+    ai: s.object({
+      asked: s.boolean({ description: "The project's manifest asks for the owner's model" }),
+      month: s.string({ description: "The month, in UTC" }),
+      used: s.integer({ minimum: 0, description: "The tokens its scripts used in it" }),
+    }),
+  }),
   errors: { "not-found": notFound },
 });
 
@@ -649,7 +737,7 @@ export const ReadGrant = command("read-grant", {
 export const SetGrant = command("set-grant", {
   title: "Scripts: Set the Grant",
   description:
-    "Lets a project's scripts write in one folder of it and run the commands named, and nothing more.",
+    "Lets a project's scripts write in one folder of it, run the commands named and ask the owner's model within a limit, and nothing more.",
   categories: ["Scripts"],
   tags: ["scripts.access"],
   access: "admin",
@@ -666,6 +754,26 @@ export const SetGrant = command("set-grant", {
         description: "The ids of commands; none by default",
       }),
     ),
+    ai: s.optional(
+      s.object(
+        {
+          tokens: s.integer({
+            minimum: MIN_TOKENS,
+            maximum: MAX_TOKENS,
+            description: "The most tokens of a month, read and written",
+          }),
+          visitor: s.optional(
+            s.integer({
+              minimum: 1,
+              maximum: MAX_TOKENS,
+              description:
+                "The most tokens of a day for each who opens their page; without it a visitor with no account gets no answer of the model",
+            }),
+          ),
+        },
+        { description: "They may ask the owner's model; not without it" },
+      ),
+    ),
   },
   output: s.object({ grant: GrantSchema }),
   errors: {
@@ -675,6 +783,125 @@ export const SetGrant = command("set-grant", {
       { command: s.string() },
       { description: 'The command "{command}" can\'t be granted to scripts' },
     ),
+  },
+});
+
+// ---- the data sources ------------------------------------------------------------------------------
+
+export const SOURCE_KINDS = ["service", "database", "folder"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+/** A small letter first: no variable has such a name, nor its secret in the vault. */
+export const SOURCE_NAME = "^[a-z][A-Za-z0-9_]*$";
+const sourceName = s.string({
+  minLength: 1,
+  maxLength: 64,
+  pattern: SOURCE_NAME,
+  description: "Letters, digits and _, a small letter first (weather)",
+});
+/** How a database is asked: `libsql`, libSQL's HTTP (Turso); `d1`, Cloudflare D1's REST API;
+ * `postgres`, Neon's SQL over HTTP. */
+const PROTOCOLS = ["libsql", "d1", "postgres"] as const;
+
+/** What the name of a source stands for here; its key, if it has one, is in the owner's vault. */
+export type Connection =
+  | { kind: "service"; url: string; header?: string; writes: boolean; key: boolean }
+  | { kind: "database"; protocol: (typeof PROTOCOLS)[number]; url?: string; key: boolean }
+  | { kind: "folder"; uri: string; writes: boolean };
+
+const SourceSchema = s.object({
+  name: s.string(),
+  kind: s.enum(SOURCE_KINDS),
+  /** Whether an administrator connected it here; a copied project has none that is. */
+  connected: s.boolean(),
+  /** What it is connected to, told to administrators alone. */
+  to: s.optional(s.json<Connection>({ type: "object" })),
+});
+/** A data source of a project's scripts. */
+export type NamedSource = Infer<typeof SourceSchema>;
+
+export const ListSources = command("list-sources", {
+  title: "Scripts: List Data Sources",
+  description:
+    "Lists the data sources that a project's scripts use by name, with their kinds, and whether each is connected.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "read",
+  ...tools,
+  input: { project },
+  output: s.object({ sources: s.array(SourceSchema) }),
+  errors: { "not-found": notFound },
+});
+
+/** Names a source in the project's manifest and connects it here; its key goes to the owner's vault. */
+export const SetSource = command("set-source", {
+  title: "Scripts: Connect a Data Source",
+  description:
+    "Gives a project's scripts a web service, a SQL database or a folder of a storage, by a name. A key is kept in the owner's vault.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "admin",
+  input: {
+    project,
+    name: sourceName,
+    kind: s.enum(SOURCE_KINDS, {
+      description: "A web service, a SQL database over HTTP, or a folder of a storage mounted here",
+    }),
+    address: s.optional(
+      s.string({
+        maxLength: 2048,
+        description:
+          "The service's or the database's https:// address (none for Postgres), or the folder's URI (resource://…)",
+      }),
+    ),
+    protocol: s.optional(s.enum(PROTOCOLS, { description: "A database's: libsql by default" })),
+    header: s.optional(
+      s.string({
+        maxLength: 100,
+        pattern: "^[A-Za-z0-9-]+$",
+        description:
+          "The header that has a service's key as it is; by default Authorization: Bearer",
+      }),
+    ),
+    key: s.optional(
+      s.string({
+        maxLength: MAX_VALUE,
+        description:
+          "Its key, or a Postgres connection string; by default the one it has, an empty one takes it away",
+      }),
+    ),
+    writes: s.optional(
+      s.boolean({
+        description:
+          "Scripts may send to the service, or write in the folder; by default they read",
+      }),
+    ),
+  },
+  output: SourceSchema,
+  errors: {
+    "not-found": notFound,
+    "still-locked": stillLocked,
+    "bad-source": s.object({ reason: s.string() }, { description: "{reason}" }),
+    "bad-manifest": badManifest,
+    "many-sources": s.object(
+      {},
+      { description: `A project has at most ${MAX_SOURCES} data sources` },
+    ),
+  },
+});
+
+/** Disconnects a source and takes its name out of the project's manifest. */
+export const RemoveSource = command("remove-source", {
+  title: "Scripts: Remove a Data Source",
+  description: "Takes a data source from a project's scripts; its key leaves the owner's vault.",
+  categories: ["Scripts"],
+  tags: ["scripts.access"],
+  access: "admin",
+  input: { project, name: sourceName },
+  output: s.object({}),
+  errors: {
+    "not-found": notFound,
+    "bad-manifest": badManifest,
+    "no-source": s.object({ name: s.string() }, { description: 'No data source "{name}"' }),
   },
 });
 
@@ -874,6 +1101,17 @@ export interface ScriptsState {
   schedules: Schedule[];
   /** The last run of each file, by its path. */
   last: Record<string, ScriptRun>;
+  /** The data files made, by the path of the script that makes each. */
+  made: Record<
+    string,
+    {
+      at?: number;
+      bytes?: number;
+      failed: boolean;
+      /** When a file it was made of was changed last by somebody else than a script. */
+      moved?: number;
+    }
+  >;
 }
 
 /** One project's scripts, in an instance of their own: their versions and their runs. */
@@ -905,15 +1143,30 @@ export interface ProjectScripts {
   /** Keeps a variable; a secret without its value, which the vault has. False: there are too many. */
   setVariable(variable: Variable): Promise<boolean>;
   removeVariable(name: string): Promise<void>;
+  sources(): Promise<Record<string, Connection>>;
+  /** Connects a source, or none any more. False: there are too many. */
+  setSource(name: string, to: Connection | undefined): Promise<boolean>;
   grant(): Promise<ScriptGrant>;
   setGrant(grant: ScriptGrant): Promise<void>;
+  /** The tokens of the owner's model that its scripts used this month. */
+  aiUsed(): Promise<{ month: string; tokens: number }>;
   /** Starts the runs that wait for a secret, waiting for a person to unlock the vault. */
   resume(): Promise<{ runs: string[]; locked?: string }>;
+  /** The data file that the script `file` makes: made now where there is none, or an old one; as it
+   * is without `limits`. */
+  made(file: string, limits: Limits | null): Promise<MadeFile | { refused: string }>;
 }
 
 /** Something moved in the scripts of `project`: a version came in use (`version`), a run started,
  * wrote its log or ended. */
 export const ScriptsChanged = change<{ project: string; version?: string }>("scripts-changed");
+
+/** The script `file` failed to make its data file, or made it again after it had failed. */
+export const MadeMoved = change<{ project: string; file: string }>("made-moved");
+
+/** The data that a script of `project` makes is another one, or would be if it were made again: it was
+ * made, a file it is made of changed, or its code. Who shows it asks for it again (`MadeData`). */
+export const DataMade = change<{ project: string }>("data-made");
 
 /** Scripts of `project` run by their schedules: the runtime waits for them, which keeps them awake. */
 export const ScheduleRan = change<{ project: string; runs: string[] }>("schedule-ran");
@@ -962,3 +1215,85 @@ export interface ScriptsApi {
   copy(from: string, to: string): Promise<void>;
 }
 export const Scripts = adapter<ScriptsApi>("scripts");
+
+// ---- the data files that scripts make, for other fragments (statewalker/statewalker-root#1228) ------
+
+/** The data file a script made. */
+export interface MadeFile {
+  /** When (ms). */
+  at: number;
+  bytes: Uint8Array;
+  /** Its script, or a file it is made of, changed since. */
+  old: boolean;
+  /** Why the script failed since: this is the data before. */
+  failed?: string;
+}
+export const MadeData = adapter<MadeDataApi>("made-data");
+
+// ---- the scripts of a release, for a fragment that deploys projects (statewalker-root#1164) -------
+
+/** The nature of a project whose scripts came built (`Releases`): they run as any project's, and no
+ * build makes them. */
+export const BUILT_NATURE = keyOf("built");
+
+/** Scripts as they were built, to run elsewhere. */
+export interface ScriptsBundle {
+  version: ScriptsVersion & { files: string[] };
+  /** Whether it is the version built last; a person may have put an earlier one in use. */
+  newest?: boolean;
+  code: string;
+  map: string;
+  /** What the build noted of each script. */
+  notes: string;
+  /** The scripts whose schedule was on; without it no schedule is turned on. */
+  scheduled?: string[];
+}
+
+/** A project's scripts as a Worker of their own (statewalker-root#1167). */
+export interface StandaloneScripts {
+  /** Its modules, which stand side by side. */
+  modules: Record<string, string>;
+  main: string;
+  /** Its configuration, as wrangler's. */
+  config: Record<string, unknown>;
+  /** The secrets it needs, by name; their values stay in the vault. */
+  secrets: string[];
+  /** Where the project's files are, among the static files, and all else that only it reads. */
+  files: string;
+  data: AsyncIterable<{ path: string; bytes: Uint8Array }>;
+  /** What works on the platform alone: the commands granted, the sources that are folders, the
+   * owner's model where the scripts may ask it. */
+  without: { commands: string[]; folders: string[]; ai: boolean };
+}
+
+/** The runtime's own work: who uses it checks what its caller may do. */
+export interface ReleasesApi {
+  /** The version in use of the project at `uri`; undefined for a project with none. */
+  take(uri: string): Promise<ScriptsBundle | undefined>;
+  /** Puts a bundle in use in the project at `uri`, of `BUILT_NATURE`: its data, variables, grant and
+   * runs stay. A schedule it had not is turned on, as `by`'s, where the bundle says so. With no
+   * bundle none of its scripts runs any more. */
+  put(uri: string, bundle: ScriptsBundle | undefined, by?: string): Promise<void>;
+  /** What its page, or a data file its scripts make, answers a visitor who has no account; undefined
+   * when no script is for that request. Why one failed is not told: its run says so. */
+  answer(uri: string, request: VisitRequest): Promise<VisitAnswer | undefined>;
+  /** What the project at `uri` keeps. */
+  kept(uri: string): Promise<{
+    version?: string;
+    tables: number;
+    blobs: number;
+    variables: number;
+    sources: number;
+    schedules: number;
+  }>;
+  /** The project at `uri` to run with no platform (a Worker and its Durable Object); undefined for
+   * one with no scripts. `files`: what its scripts read of it,
+   * of which those in the folder `output` are its pages. */
+  standalone(
+    uri: string,
+    options: { files: { path: string; size: number }[]; output: string; data: boolean },
+  ): Promise<StandaloneScripts | undefined>;
+  /** Erases all of it: data, variables, secrets, sources, grant, runs, versions, schedules. */
+  erase(uri: string, options?: { caller?: string }): Promise<void>;
+}
+export const Releases = adapter<ReleasesApi>("releases");

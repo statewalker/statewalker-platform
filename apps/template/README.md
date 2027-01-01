@@ -11,7 +11,7 @@ hosts and its page fit together.
 
 **Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.members`](../../fragments/system.members), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
 
-**Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
+**Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (below).
 
 **Hosts:** `node`, `workerd`, `cloudflare`, `cellb`, `bun`, `browser`.
 <!-- provides:end -->
@@ -35,7 +35,7 @@ greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jo
 [the Jobs list](tests/screenshots/4-jobs.png) with a greeting waiting,
 [a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
 that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
-([the job](tests/screenshots/7-job-phone.png)), the [Team view](tests/screenshots/9-team.png) and it [at phone width](tests/screenshots/10-team-phone.png), and [its brand in the dark theme](tests/screenshots/8-dark.png) (its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
+([the job](tests/screenshots/7-job-phone.png)), the [Team view](tests/screenshots/9-team.png) and it [at phone width](tests/screenshots/10-team-phone.png), and [its brand in the dark theme](tests/screenshots/8-dark.png) (a style, its accent, logo, favicon, dark bars, corners and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
 A2UI; its tab's title and icon come from its view type (`viewType({ title, icon })` in
 `org.statewalker.hello`), which the hub sends with its surface, so a fragment of A2UI views needs
 no client half on the page.
@@ -107,8 +107,8 @@ opens on the Hello view, with the Jobs list beside it.
    creates (`scripts/scenario.ts`) and the browser host's name (`web/cellb-host.ts`, step 4).
    `pnpm install` from the repository root links it.
 2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding` (its title and
-   accent; a logo, a favicon, shadcn tokens for light and dark and fonts if it has them, their
-   files in `web/assets/`), its initial
+   accent, or a style; a logo, a favicon, colours, corners, fonts and a greeting if it has them,
+   their files in `web/assets/`: [look and brand](../../docs/guide/11-look-and-brand.md)), its initial
    `layout` (the views its page opens and their dock areas), the fragments it
    runs (`fragments`) and application-level setting defaults (`settings`).
 3. **Write its fragments** as packages in the repository's `fragments/`, as

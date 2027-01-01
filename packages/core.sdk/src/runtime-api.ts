@@ -14,6 +14,10 @@ import type { MountDeclaration, MountPatch } from "./workspace.js";
  * declaration's). */
 export type SettingScope = "user" | "workspace" | "mount" | "project";
 
+/** How the key of a workspace setting starts, after its fragment's id, that holds something of each
+ * member (`<fragment id>/members.<name>`): the runtime's export, which names nobody, leaves it out. */
+export const OF_MEMBERS = "members.";
+
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
  * server-side only. Without it, such a write is refused. */
 export interface CallerOptions {
@@ -49,10 +53,12 @@ export interface Sealed {
 }
 
 /** What a runtime asks the client holding the vault: seal a value (creating the vault if the
- * profile has none: the answer then carries its header), or unseal one. */
-export type VaultRequest =
+ * profile has none: the answer then carries its header), or unseal one. `by`: the title of the
+ * fragment whose secret it is, for the person asked for the password. */
+export type VaultRequest = { by?: string } & (
   | { op: "seal"; header?: VaultHeader; value: unknown }
-  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed }
+);
 export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
 
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)
@@ -112,6 +118,9 @@ export interface CallPlace {
   /** The calls this one is embedded in: the runtime's own record, which stops a view from being
    * shown inside itself. Fragments pass it on, never make one. */
   within?: unknown;
+  /** The command that opens the view: a page shows it in the application's place that names it
+   * (`Application.places`). */
+  by?: string;
 }
 
 /** The place of a call the hub admitted (`ViewsApi.admit`). */
@@ -131,6 +140,8 @@ export interface ViewsApi {
    * a copy of its own, whose id is the one returned; what the call then does by the `ref`'s id is
    * done to that copy. What outlives the call (a subscription) uses `workspace.require(Views)`. */
   open(ref: ViewRef, at?: CallPlace): Promise<string>;
+  /** A command answered that it shows the view `id`, whoever opened it (`CallPlace.by`). */
+  shown?(id: string, command: string): void;
   /** Checks a call that asks for a target before it runs: where it shows its result, or undefined
    * when it is not to run (it would show a view inside itself, or too many), a link standing in
    * its place. `at` is the place of the call that runs it. The runtime's `run` calls it. Absent
@@ -172,9 +183,8 @@ export interface ViewsApi {
     options?: { copies?: boolean },
   ): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
-   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
-   * may act on it, their own that do not only read and the runtime's in-process ones
-   * (statewalker-platform#328). */
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`):
+   * their own, a reader's too, and the runtime's in-process ones (statewalker-platform#328). */
   connections(user?: string): number;
   /** The members the hub serves now (its live connections served as a user, those that only
    * read included), each with whether they may see a URI under every token their connections
@@ -279,31 +289,46 @@ export interface Principal {
 /** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */
 export type ResourceAccess = "hidden" | CommandAccess;
 
+/** Who wrote something: a member, and the agent that did it for them, if one did. */
+export interface Writer {
+  user: string;
+  agent?: string;
+}
+
 /** The runtime's access list and path rules, for fragments acting for a caller. Enforcement is
  * the runtime's (at its entry, over every reply and view frame); this is for code that walks
  * storages for a caller (a recursive copy, a search), so that hidden paths are never read and
  * read-only ones never written. */
 export interface AccessApi {
   /** The caller's rules compiled once: what they may do at a URI (a view URI is its resource's).
-   * Throws a 401 without a caller, a 403 for one who is not a member. */
-  of(options: CallerOptions): (uri: string) => ResourceAccess;
+   * Throws a 401 without a caller, a 403 for one who is not a member. With `defaults: false`, by
+   * the owner's rules alone, without the fragments' default ones: for the fragment whose default
+   * hides something, to tell by its own commands a part of what the owner has not hidden. The
+   * defaults hold all the same for an agent held to chosen files. */
+  of(options: CallerOptions & { defaults?: false }): (uri: string) => ResourceAccess;
   /** A member's rules as `of` compiles a caller's, for the member `RuntimeApi.member` gives
    * (their level and teams now): what code acting for a member without their call (a view of
    * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
    * runtime checks: everything at the member's level. */
   ofMember?(user: string): (uri: string) => ResourceAccess;
+  /** The caller's user and level, for code that keeps something of each member (an adapter made for
+   * its caller). Undefined for one who is no member (any more). Absent where no runtime checks. */
+  who?(options: CallerOptions): { user: string; level: CommandAccess } | undefined;
   /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
    * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** Whoever was last let write `uri` (by `assert`, or by a page that writes its content), once: whom
+   * the change told next is by. Undefined for the runtime's own work, and where no runtime checks. */
+  writer?(uri: string): Writer | undefined;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
    * agent under the runtime's path rules (core.sdk/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
    * without showing it to more people. Absent where no runtime checks: everything is covered. */
   covers?(from: string, to: string): boolean;
   /** Whether a path rule hides `uri` from some member or agent who may see `folder`, which holds
-   * it: what work of the runtime's shows to whoever sees the folder is not to be read there.
+   * it or gets a copy of it: what work of the runtime's shows to whoever sees the folder is not to be read there.
    * Unlike `covers`, a rule on another part of the folder does not count. Absent where no runtime
    * checks: nothing is hidden. */
   hides?(uri: string, folder: string): boolean;
@@ -474,6 +499,9 @@ export interface AgentGateApi {
     command: { id: string; access: CommandAccess },
     args: unknown,
   ): Promise<void>;
+  /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
+   * an MCP client gets it with the server's name (`server/discover`). */
+  instructions?(scope: CommandScope): Promise<string>;
 }
 
 export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");

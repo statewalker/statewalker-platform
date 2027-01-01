@@ -4,20 +4,29 @@
 
 import { Alert, AlertDescription, Button, Icon } from "@statewalker/core.ui.view-shadcn";
 import { useEffect, useState } from "react";
-import { needsNoLogin, type PersonDevice, person } from "../connection/index.js";
+import {
+  isOnlyWay,
+  needsNoLogin,
+  type PersonDevice,
+  person,
+  type Ways,
+} from "../connection/index.js";
 import { LinkDevice, type LinkDeviceProps } from "./link-device.js";
+import { passkeyMessage } from "./passkey-message.js";
 import { useT } from "./workbench.js";
 
 export interface YouSettingsProps {
   /** Whether nobody signs in on this page's host. */
   open?: () => Promise<boolean>;
-  who?: Pick<typeof person, "name" | "forget" | "devices" | "removeDevice"> &
+  who?: Pick<
+    typeof person,
+    "name" | "forget" | "ways" | "removeDevice" | "hasPasskeys" | "addPasskey" | "removePasskey"
+  > &
     LinkDeviceProps["who"];
   /** What follows a sign-out: the page starts again, at its sign-in. */
   restart?: () => void;
 }
 
-const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 const when = (ms: number) =>
   new Date(ms).toLocaleString(document.documentElement.lang || undefined, {
     dateStyle: "medium",
@@ -32,8 +41,8 @@ export function YouSettings({
   const t = useT();
   // null: nobody signs in here
   const [name, setName] = useState<string | null>();
-  const [devices, setDevices] = useState<PersonDevice[]>();
-  // what the person is asked to confirm: signing out, or removing a device (its key)
+  const [ways, setWays] = useState<Ways>();
+  // what the person is asked to confirm: signing out, or removing a device (its key) or a passkey
   const [asking, setAsking] = useState("");
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState("");
@@ -44,10 +53,10 @@ export function YouSettings({
       .then(async (n) => {
         if (!shown) return;
         setName(n);
-        const found = n ? await who.devices() : undefined;
-        if (shown) setDevices(found);
+        const found = n ? await who.ways() : undefined;
+        if (shown) setWays(found);
       })
-      .catch((e) => shown && setError(messageOf(e)));
+      .catch((e) => shown && setError(passkeyMessage(t, e)));
     return () => {
       shown = false;
     };
@@ -58,22 +67,25 @@ export function YouSettings({
       await who.forget();
       restart();
     } catch (e) {
-      setError(messageOf(e));
+      setError(passkeyMessage(t, e));
     }
   };
-  const remove = async (key: string) => {
+  /** Changes what opens the name, and shows what does now. */
+  const change = async (how: () => Promise<Ways>) => {
     setError("");
     try {
-      setDevices(await who.removeDevice(key));
+      setWays(await how());
     } catch (e) {
-      setError(messageOf(e));
+      setError(passkeyMessage(t, e));
     }
     setAsking("");
   };
-  const refresh = () => void who.devices().then(setDevices, (e: unknown) => setError(messageOf(e)));
-  // another way in: a device that signed in since it was added (or was there before the host kept
-  // when), not one whose link never came to its end
-  const last = !devices?.some((d) => !d.here && (d.seen || !d.added));
+  const refresh = () =>
+    void who.ways().then(setWays, (e: unknown) => setError(passkeyMessage(t, e)));
+  const { devices, passkeys = [] } = ways ?? {};
+  const last = !ways || isOnlyWay(ways);
+  // the other devices leave a passkey as the way back here, when there is no such device
+  const byPasskey = !last && isOnlyWay({ devices: devices ?? [], passkeys: [] });
   const nameOf = (d: PersonDevice) => d.label || t("device.unnamed", "A device");
 
   return (
@@ -142,7 +154,7 @@ export function YouSettings({
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={() => void remove(d.key)}
+                              onClick={() => void change(() => who.removeDevice(d.key))}
                             >
                               {t("you.device.confirm", "Remove the Device")}
                             </Button>
@@ -156,6 +168,15 @@ export function YouSettings({
                   </li>
                 ))}
               </ul>
+              {last && !linking ? (
+                <p className="text-muted-foreground">
+                  {t(
+                    "you.onlyKey",
+                    "Only this browser opens “{name}”. Link a second device or add a passkey, so that you can come back if this one is lost or its data is cleared.",
+                    { name },
+                  )}
+                </p>
+              ) : null}
               {linking ? (
                 <LinkDevice who={who} onLinked={refresh} onClose={() => setLinking(false)} />
               ) : (
@@ -163,6 +184,13 @@ export function YouSettings({
                   {t("you.device.link", "Link a Device…")}
                 </Button>
               )}
+              {passkeys.length || who.hasPasskeys() ? (
+                <Passkeys
+                  {...{ name, passkeys, asking, setAsking, when }}
+                  add={who.hasPasskeys() ? () => change(() => who.addPasskey()) : undefined}
+                  remove={(id) => change(() => who.removePasskey(id))}
+                />
+              ) : null}
             </>
           ) : null}
           {asking === "out" ? (
@@ -172,14 +200,20 @@ export function YouSettings({
                 {last
                   ? t(
                       "you.out.warning",
-                      "This deletes the only key to “{name}”. To use the name again, you need a recovery link from the person who runs this server. Your files stay on the server, but workspaces that others shared with you must be shared with you again.",
+                      "This deletes the only key to “{name}”. To use the name again, you need a recovery link from the person who runs this server. Your files and what others shared with you stay on the server.",
                       { name },
                     )
-                  : t(
-                      "you.out.linked",
-                      "This browser leaves your devices. To use “{name}” here again, link it from another of your devices.",
-                      { name },
-                    )}
+                  : byPasskey
+                    ? t(
+                        "you.out.passkey",
+                        "This browser leaves your devices. To use “{name}” again, sign in with your passkey.",
+                        { name },
+                      )
+                    : t(
+                        "you.out.linked",
+                        "This browser leaves your devices. To use “{name}” here again, link it from another of your devices.",
+                        { name },
+                      )}
                 <span className="mt-2 flex flex-wrap gap-2">
                   <Button size="sm" variant="destructive" onClick={signOut}>
                     {last
@@ -212,5 +246,104 @@ export function YouSettings({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** The passkeys that open the name in a new browser: adding one, and removing one once confirmed. */
+function Passkeys({
+  name,
+  passkeys,
+  asking,
+  setAsking,
+  when,
+  add,
+  remove,
+}: {
+  name: string;
+  passkeys: Ways["passkeys"];
+  asking: string;
+  setAsking(what: string): void;
+  when(ms: number): string;
+  /** None where this browser has no passkeys. */
+  add?: () => Promise<void>;
+  remove(id: string): Promise<void>;
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <h3 className="mt-2 font-medium">{t("you.passkeys", "Your passkeys")}</h3>
+      <p className="text-muted-foreground">
+        {t(
+          "you.passkeys.about",
+          "A passkey signs you in on a new browser, without an invite or another device. Your phone or password manager keeps it.",
+        )}
+      </p>
+      {passkeys.length ? (
+        <ul className="grid w-full gap-2">
+          {passkeys.map((p) => {
+            const from = p.label || t("device.unnamed", "A device");
+            return (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 flex-1">
+                  <span className="block">
+                    {t("you.passkey.from", "Added in {device}", { device: from })}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {p.used
+                      ? t("you.passkey.used", "Last used: {when}", { when: when(p.used) })
+                      : t("you.device.added", "Added: {when}", { when: when(p.added) })}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={t("you.passkey.removeNamed", "Remove the passkey added in {device}", {
+                    device: from,
+                  })}
+                  onClick={() => setAsking(p.id)}
+                >
+                  {t("you.device.remove", "Remove…")}
+                </Button>
+                {asking === p.id ? (
+                  <Alert variant="destructive" className="basis-full">
+                    <Icon name="alert" />
+                    <AlertDescription>
+                      {t(
+                        "you.passkey.warning",
+                        "This passkey will no longer open “{name}”. Browsers it let in stay signed in. Delete it in your password manager too.",
+                        { name },
+                      )}
+                      <span className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" variant="destructive" onClick={() => void remove(p.id)}>
+                          {t("you.passkey.confirm", "Remove the Passkey")}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setAsking("")}>
+                          {t("you.device.keep", "Keep It")}
+                        </Button>
+                      </span>
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {add ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await add();
+            setBusy(false);
+          }}
+        >
+          {t("you.passkey.add", "Add a Passkey…")}
+        </Button>
+      ) : null}
+    </>
   );
 }

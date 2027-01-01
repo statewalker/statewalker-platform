@@ -1,13 +1,14 @@
 // The git fragment's public contract (statewalker/statewalker-root#858, the projects ADR's
 // decision 13): a project's history in its own `.git`, read and written as git's own layout on
 // webrun-vcs, so the git CLI and GitHub keep working with it. Every command names its project;
-// what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
-// `.git` unless the owner grants it). In the fragment declaration API (ADR
+// what it reads or writes in `.git` is the caller's to reach there (path rules). Agents see no `.git`
+// unless the owner grants it: they are told the history, and commit when their person allows it. In the fragment declaration API (ADR
 // fragment-declaration-api, amended 2026-12-21; statewalker/statewalker-root#1020): every key
 // from `declare(ID)`, each command's title, input, output and errors in core.sdk's schema
 // builders, plain JSON Schema as they are.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
 export const ID = "org.statewalker.git";
 const { command, adapter, key } = declare(ID);
@@ -47,7 +48,10 @@ const StatusSchema = s.object({
   /** HEAD's commit; absent before the first commit. */
   head: s.optional(s.string()),
   clean: s.boolean(),
+  /** A new folder is one entry, named with a "/" at its end. */
   entries: s.array(StatusEntrySchema),
+  /** Asked for: the files and folders the ignore rules leave out, a folder as one. */
+  ignored: s.optional(s.array(s.string())),
   /** The remote's branch this one follows ("origin/main"), as last fetched, and how many commits
    * each has that the other has not. `gone`: the remote has no such branch (yet, or any more). */
   upstream: s.optional(
@@ -106,7 +110,8 @@ export type Checkpoint = Infer<typeof CheckpointSchema>;
 const described = (text: string) => s.string({ description: text });
 const project = s.string({
   minLength: 1,
-  description: "The project: a mount's name (notes) or a project folder's URI",
+  description:
+    "The project: its name, or its folder's URI (resource://…); a storage's name (notes) for a repository at its top",
 });
 const path = s.string({ minLength: 1, description: "A path in the project (src/a.ts)" });
 const paths = s.array(s.string({ minLength: 1 }), {
@@ -182,7 +187,8 @@ const tools = { expose: ["agent", "mcp"] as const };
 /** Makes the project a repository (`git init`), or reopens the one it is. */
 export const Init = command("init", {
   title: "Git: Init",
-  description: "Makes a project a git repository.",
+  description:
+    "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
   categories: ["Git"],
   tags: ["git.commit"],
   keywords: ["repository", "create", "version control"],
@@ -199,7 +205,7 @@ export const GetStatus = command("status", {
   keywords: ["changes", "modified", "version control"],
   access: "read",
   ...tools,
-  input: { project },
+  input: { project, ignored: flag("Also what .gitignore leaves out") },
   output: StatusSchema,
   errors: onRepo,
 });
@@ -222,12 +228,13 @@ export const Diff = command("diff", {
   errors: onRepo,
 });
 /** Records the changes: with `paths`, those paths; with `staged`, what is staged and nothing else;
- * without either, every change (`git add -A`). */
+ * without either, every change (`git add -A`). An agent's call asks its person first (`ASK_FIRST`),
+ * and only a call they allowed reaches a `.git` that no rule opened to agents. */
 export const Commit = command("commit", {
   title: "Git: Commit",
   description: "Records the changes of a project, all or some files, with a message.",
   categories: ["Git"],
-  tags: ["git.commit"],
+  tags: ["git.commit", ASK_FIRST],
   keywords: ["save", "changes", "version control"],
   ...tools,
   input: {
@@ -342,7 +349,11 @@ export const Stage = command("stage", {
   tags: ["git.commit"],
   keywords: ["add", "index", "version control"],
   ...tools,
-  input: { project, paths: s.optional(paths) },
+  input: {
+    project,
+    paths: s.optional(paths),
+    ask: flag("Ask the person first, on their page, about files that still hold conflict marks"),
+  },
   output: s.object({ paths: s.array(s.string()) }),
   errors: onRepo,
 });

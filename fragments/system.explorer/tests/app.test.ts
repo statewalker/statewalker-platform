@@ -17,7 +17,9 @@ import {
 import { connectionViewOf } from "@statewalker/core.sdk/views";
 import filesRuntime from "@statewalker/system.files";
 import {
+  CopyPath,
   CopyTo,
+  Cut,
   Delete,
   FileInfoChanged,
   FileStatus,
@@ -114,7 +116,8 @@ test("a file's properties, and a file panel on a folder", async () => {
   await tab.until(() => names(tab.model(panel)?.rows).length === 2);
   expect(names(tab.model(panel).rows).sort()).toEqual(["plan.md", "todo.txt"]);
   // Ctrl+clicks, faster than the page hears of them: each adds its file, and again takes it out
-  const [plan, todo] = ["plan.md", "todo.txt"].map((n) => `resource://notes/docs/${n}`);
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
   await Promise.all([plan, todo].map((uri) => tab.act(panel, "toggle", { uri })));
   await tab.until(() => tab.model(panel).status === "2 of 2 selected");
   await tab.act(panel, "toggle", { uri: plan });
@@ -194,9 +197,26 @@ test("a URI no mount holds is a declared error: its code, its data, its message"
   await expect(run(Reveal, { uri })).rejects.toMatchObject({
     code: "not-found",
     data: { uri },
-    message: `"${uri}" is in no mount of this workspace`,
+    message: `"/nowhere/a.md" is in no mount of this workspace`,
   });
   await expect(run(NewPanel, { uri })).rejects.toMatchObject({ code: "not-found" });
+}, 60_000);
+
+test("Shift+click selects from the anchor, Ctrl+A the files and folders without their storage", async () => {
+  const { run, tab } = await explorerRuntime();
+  for (const name of ["a.md", "b.md", "c.md"])
+    await run(WriteFile, { uri: `resource://notes/range/${name}`, text: "" });
+  const { surfaceId } = await run(ShowExplorer);
+  const at = (name: string) => `resource://notes/range/${name}`;
+  await run(Reveal, { uri: at("a.md") });
+  await tab.until(() => tab.model(surfaceId)?.selection?.[0] === at("a.md"));
+  await tab.act(surfaceId, "move", { to: at("c.md"), extend: true });
+  await tab.until(() => tab.model(surfaceId).selection.length > 1);
+  expect(tab.model(surfaceId).selection).toEqual(["a.md", "b.md", "c.md"].map(at));
+  await tab.act(surfaceId, "select");
+  await tab.until(() => tab.model(surfaceId).selection.length > 3);
+  expect(tab.model(surfaceId).selection).toContain("resource://notes/range");
+  expect(tab.model(surfaceId).selection).not.toContain("resource://notes");
 }, 60_000);
 
 test("two tabs scroll the same explorer independently, each its own window (#909)", async () => {
@@ -404,4 +424,135 @@ test("two file panes, in which each connection has its own folders and selection
   expect(tab.model(left).folder).toBe("resource://notes/docs");
   await run(Rename, { uri: "resource://notes/docs", name: "papers" });
   await tab.until(() => tab.model(left).folder === "resource://notes/papers");
+}, 60_000);
+
+test("each member has their own explorer: what one selects or opens is not the other's", async () => {
+  const { app, run, tab } = await explorerRuntime();
+  await app.call("share", "bob", "write");
+  const bobs = new Subscriber("bob-tab", await app.connect("bob"));
+  const [mine, his] = [await run(ShowExplorer), await app.runAs("bob", ShowExplorer)] as Json[];
+  expect([mine?.surfaceId, his?.surfaceId]).toEqual(["explorer", "explorer:bob"]);
+  await tab.until(() => tab.model("explorer")?.rows);
+  await bobs.until(() => bobs.model("explorer:bob")?.rows);
+  expect(bobs.surfaces()).not.toContain("explorer");
+  expect(tab.surfaces()).not.toContain("explorer:bob");
+
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
+  await run(Reveal, { uri: plan });
+  await app.runAs("bob", Reveal, { uri: todo });
+  await bobs.act("explorer:bob", "click", { uri: "resource://notes/docs", kind: "directory" });
+  await bobs.until(() => !names(bobs.model("explorer:bob").rows).includes("todo.txt"));
+  await tab.until(() => tab.model("explorer").selection?.[0] === plan);
+  expect(names(tab.model("explorer").rows)).toContain("todo.txt");
+  // the files commands act on the caller's own selection
+  await app.runAs("bob", Reveal, { uri: todo });
+  expect(await run(CopyPath)).toEqual({ uri: plan });
+  expect(await app.runAs("bob", CopyPath)).toEqual({ uri: todo });
+  // File Properties shows each their own; a deleted file leaves both
+  const [props, his2] = [await run(Properties), await app.runAs("bob", Properties)] as Json[];
+  await tab.until(() => tab.model(props?.surfaceId)?.uri === plan);
+  await bobs.until(() => bobs.model(his2?.surfaceId)?.uri === todo);
+  await run(Delete, { uri: todo, confirm: false });
+  await bobs.until(() => !bobs.model("explorer:bob").selection?.length);
+  expect(tab.model("explorer").selection).toEqual([plan]);
+}, 60_000);
+
+test("a member who only reads opens folders and files, and is told what they may not do", async () => {
+  const { app } = await explorerRuntime();
+  await app.call("share", "carol", "read");
+  const carols = new Subscriber("carol-tab", await app.connect("carol"));
+  const { surfaceId } = (await app.runAs("carol", ShowExplorer)) as Json;
+  const rows = () => names(carols.model(surfaceId)?.rows);
+  await carols.until(() => rows().includes("docs"));
+  const act = (name: string, context: object) => carols.act(surfaceId, name, context);
+  await act("click", { uri: "resource://notes/docs", kind: "directory" });
+  await carols.until(() => rows().includes("plan.md"));
+  await act("scroll", { start: 0, count: 20 });
+  await act("click", { uri: "resource://notes/docs/plan.md", kind: "file" });
+  await carols.until(() => carols.model("editor:resource://notes/docs/plan.md")?.text);
+  const { surfaceId: panel } = (await app.runAs("carol", NewPanel)) as Json;
+  await carols.until(() => names(carols.model(panel)?.rows).length);
+  await carols.act(panel, "open", { uri: "resource://notes/docs", kind: "directory" });
+  await carols.until(() => names(carols.model(panel).rows).includes("todo.txt"));
+
+  await act("run", { command: Delete.id, uri: "resource://notes/docs/plan.md" });
+  const told = () =>
+    carols
+      .surfaces()
+      .flatMap((id) => carols.model(id)?.notifications ?? [])
+      .map((n: Json) => n.message);
+  await carols.until(() => told().length > 0);
+  expect(told().join()).toMatch(/may not run/);
+  await expect(app.runAs("carol", Delete, { uri: "resource://notes/docs" })).rejects.toThrow();
+}, 60_000);
+
+test("the menu of one of several entries marked takes them all, of another one that one", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(ShowWorkbench);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("notes"));
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await tab.act(surfaceId, "select", { uris: [plan, todo] });
+  await tab.act(surfaceId, "run", { command: Cut.id, uri: plan });
+  const told = () =>
+    (tab.model(dialogsView("alice"))?.notifications ?? []).map((n: Json) => n.message).join();
+  await tab.until(() => told().includes("Cut 2 items"));
+  await tab.act(surfaceId, "run", { command: Cut.id, uri: "resource://notes/docs" });
+  await tab.until(() => told().includes("Cut docs"));
+}, 60_000);
+
+test("the mark of the file in front goes with the front, one on another entry stays", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(ShowWorkbench);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("notes"));
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
+  const selection = () => tab.model(surfaceId).selection;
+  const front = (uri: string) => tab.act(WORKBENCH_VIEW, "activate", { id: `editor:${uri}` });
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await tab.until(() => tab.model(`editor:${todo}`));
+  await front(todo);
+  await tab.act(surfaceId, "click", { uri: plan, kind: "file" });
+  await tab.until(() => tab.model(`editor:${plan}`));
+  await front(plan);
+  await front(todo);
+  await tab.until(() => selection().join() === todo);
+  await tab.act(surfaceId, "click", { uri: "resource://notes/docs", kind: "directory" });
+  await front(plan);
+  await new Promise((done) => setTimeout(done, 200));
+  expect(selection()).toEqual(["resource://notes/docs"]);
+}, 60_000);
+
+// A click opens a file, whose tab comes to the front later: by then the keys may have put the
+// cursor on the file that was in front (statewalker/statewalker-platform#1083).
+test("a cursor moved by the keys stays when the file clicked before comes to the front", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(ShowWorkbench);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("notes"));
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
+  const selection = () => tab.model(surfaceId).selection;
+  const front = (uri: string) => tab.act(WORKBENCH_VIEW, "activate", { id: `editor:${uri}` });
+  await tab.act(surfaceId, "click", { uri: "resource://notes/docs", kind: "directory" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("todo.txt"));
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await tab.until(() => tab.model(`editor:${todo}`));
+  await front(todo);
+  await tab.act(surfaceId, "click", { uri: plan, kind: "file" });
+  await tab.until(() => tab.model(`editor:${plan}`));
+  await tab.act(surfaceId, "move", { by: 1 });
+  await tab.until(() => selection().join() === todo);
+  await front(plan);
+  await new Promise((done) => setTimeout(done, 200));
+  expect(selection()).toEqual([todo]);
+  // a file clicked is the mark of the front again
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await front(todo);
+  await front(plan);
+  await tab.until(() => selection().join() === plan);
 }, 60_000);

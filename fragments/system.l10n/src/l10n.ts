@@ -118,7 +118,14 @@ export class WorkspaceL10n implements L10nApi {
   }
 
   async menus<
-    T extends { menu: string; command: string; title: string; source: string; icon?: string },
+    T extends {
+      menu: string;
+      command: string;
+      title: string;
+      source: string;
+      icon?: string;
+      keywords?: readonly string[];
+    },
   >(items: T[]) {
     const locale = await this.locale();
     const bundles = this.#workspace.registry.bundles();
@@ -132,6 +139,15 @@ export class WorkspaceL10n implements L10nApi {
     return items.map((item) => ({
       ...item,
       title: t(item.source)(`menus.${item.menu}.${item.command}`, item.title),
+      // the words of its language first; the English ones find it in every language
+      ...(item.keywords
+        ? {
+            keywords: [
+              ...t(item.source)(`keywords.${item.command}`, "").split(/,\s*/).filter(Boolean),
+              ...item.keywords,
+            ],
+          }
+        : {}),
       ...(item.icon?.startsWith("asset:")
         ? { icon: assetUrl(assets, item.source, item.icon.slice(6), locale) }
         : {}),

@@ -1,13 +1,15 @@
 // The chat application on its hosts (@statewalker/devkit.app.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
-//            explorer, the wiki and the chats (statewalker-platform#340)
+//            column of names and a new chat (statewalker-platform#340)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
+//   `node scripts/run.ts styles`  a new chat with a file beside it in every named style, light and
+//            dark, on a desktop and a phone, into data/styles/ (not kept), to compare them
 
 import { servePageFiles } from "@statewalker/core.host/page";
 import { createVault, vaultAgent } from "@statewalker/core.shell.browser/vault";
-import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app.node/hosts";
+import { pageScreenshots, runOnHost, serve, styleShots } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 import { serveModel } from "../tests/served-model.ts";
 import { app } from "./build.ts";
@@ -32,10 +34,13 @@ else if (command === "browser") {
     if (!host) throw new Error("no page");
     console.log("\nThe chat's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/chat");
-    for (const title of ["Explorer", "Wiki", "Chats"])
-      await host.page.locator(".dv-tab", { hasText: title }).first().waitFor();
-    console.log("   the explorer, the wiki and the chats");
     const page = host.page;
+    await page.locator('[data-chat-start="new"]').waitFor();
+    const view = (name: string) =>
+      page.locator("[data-rail]").and(page.getByRole("button", { name }));
+    for (const name of ["New Chat", "Explorer", "Wiki"]) await view(name).waitFor();
+    console.log("   a new chat in the middle, the files and the wiki one name away");
+    await view("Wiki").click();
     // the Wiki view's wikis follow the files (#347): a folder written becomes a wiki in its list
     await page.getByText("No wiki yet", { exact: false }).first().waitFor();
     await runIn(page, "system.files/write", {
@@ -49,7 +54,13 @@ else if (command === "browser") {
       id: string;
     };
     const sky = page.locator(".dv-tab", { hasText: "Sky" }).first();
-    await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
+    await view("New Chat").click();
+    await page.locator('[data-chat-start="new"]').waitFor();
+    await page
+      .locator("[data-column-view]")
+      .getByRole("button", { name: "Sky", exact: true })
+      .waitFor();
+    console.log("   the chats are listed in the column, a new one is not (statewalker-root#1212)");
     await runIn(page, "org.statewalker.chat/open", { id });
     await page.waitForFunction(
       () =>
@@ -60,7 +71,7 @@ else if (command === "browser") {
       { timeout: 10_000 },
     );
     await sky.waitFor();
-    console.log("   an open chat opened again comes to the front of its group (#347)");
+    console.log("   an open chat opened again comes to the front (#347)");
     // a search result opens its file at the page found
     const made = await page.context().newPage();
     await made.setContent(
@@ -220,7 +231,7 @@ else if (command === "browser") {
           id: chat.id,
           text: `CALL ${tool} ${JSON.stringify(args)}`,
         });
-      const shown = page.locator("[data-in-slot]");
+      const shown = page.locator(".sw-chat [data-in-slot]");
       const unfold = async (call: RegExp, text: string | RegExp) => {
         await page.getByRole("button", { name: call }).click();
         await shown.getByText(text).first().waitFor();
@@ -235,18 +246,18 @@ else if (command === "browser") {
       }
       await page.getByRole("button", { name: /^Tool: Wikis/ }).click();
       await page.waitForFunction(
-        () => document.querySelectorAll("[data-in-slot]").length === 2,
+        () => document.querySelectorAll(".sw-chat [data-in-slot]").length === 2,
         undefined,
         { timeout: 10_000 },
       );
       console.log("   search results, a wiki's answer and a plain table shown in the chat");
       await runIn(page, "org.statewalker.chat/send", { id: chat.id, text: "Show the deposit" });
-      const words = page.locator(".sw-markdown [data-embed]");
+      const words = page.locator(".sw-chat .sw-markdown [data-embed]");
       await words.getByText("The kitchen deposit is paid.").first().waitFor();
       await words.getByText("because of Rayleigh").waitFor();
       // the end of the answer stays in sight as its views come, over the box to write in
       await page.waitForFunction(() => {
-        const last = [...document.querySelectorAll(".sw-markdown [data-embed]")].at(-1);
+        const last = [...document.querySelectorAll(".sw-chat .sw-markdown [data-embed]")].at(-1);
         const box = document.querySelector("textarea[placeholder^='Ask anything']");
         const top = box?.getBoundingClientRect().top ?? 0;
         return !!last && last.getBoundingClientRect().bottom <= top && top < innerHeight;
@@ -268,7 +279,7 @@ else if (command === "browser") {
         .locator("[data-toolbox]")
         .getByRole("button", { name: "Preview", exact: true })
         .click();
-      const ask = about.getByPlaceholder("Ask about this page");
+      const ask = about.getByPlaceholder("Ask about this file");
       await ask.waitFor();
       if (process.env.SHOTS) {
         await page.waitForTimeout(500);
@@ -290,7 +301,7 @@ else if (command === "browser") {
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")
   await pageScreenshots(app, [
-    // its layout: the explorer, the wiki and the chats
+    // its layout: the column of names and a new chat
     { name: "1-start" },
     // in use: a wiki of two files, a chat, the wiki's answer
     {
@@ -307,9 +318,12 @@ else if (command === "browser") {
         const { id } = (await runIn(page, "org.statewalker.chat/new", { title: "Sky" })) as {
           id: string;
         };
-        await runIn(page, "org.statewalker.chat/open", { id }); // in front of the wiki's group
-        // the wiki back in front: its list names the guide, its answer cites it
-        await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
+        await runIn(page, "org.statewalker.chat/open", { id });
+        // the wiki beside it: its list names the guide, its answer cites it
+        await page
+          .locator("[data-rail]")
+          .and(page.getByRole("button", { name: "Wiki" }))
+          .click();
         await page.getByPlaceholder("Ask the wikis").fill("Why is the sky blue?");
         await page.getByRole("button", { name: "Ask", exact: true }).click();
         await page.waitForTimeout(1500);
@@ -318,4 +332,20 @@ else if (command === "browser") {
     // at phone width: one view at a time
     { name: "3-phone", viewport: { width: 390, height: 800 } },
   ]);
-else throw new Error(`Unknown command "${command}": browser, serve or screenshots`);
+else if (command === "styles")
+  await pageScreenshots(
+    app,
+    styleShots("alice/chat", async (page, phone) => {
+      for (const title of ["Compare the roof offers", "Packing list for March"])
+        await runIn(page, "org.statewalker.chat/new", { title });
+      await runIn(page, "system.files/write", {
+        uri: "resource://notes/roof.md",
+        text: "# The roof\n\nThree offers, and one *decision* by May:\n\n- zinc, 7400 euros\n- tile, 8300 euros\n",
+      });
+      if (!phone) await runIn(page, "system.files/open", { uri: "resource://notes/roof.md" });
+      await runIn(page, "org.statewalker.chat/start");
+      await page.waitForTimeout(500);
+    }),
+    `${app.root}data/styles`,
+  );
+else throw new Error(`Unknown command "${command}": browser, serve, screenshots or styles`);

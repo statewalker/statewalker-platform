@@ -9,9 +9,9 @@ the files open in the explorer and the Markdown, image and PDF viewers.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.chat`, "Chat", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.members`](../../fragments/system.members), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.charts`](../../fragments/org.statewalker.charts), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.collections`](../../fragments/org.statewalker.collections), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.help`](../../fragments/system.help), [`system.members`](../../fragments/system.members), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.web-pages`](../../fragments/org.statewalker.web-pages), [`org.statewalker.charts`](../../fragments/org.statewalker.charts), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.collections`](../../fragments/org.statewalker.collections), [`org.statewalker.summaries`](../../fragments/org.statewalker.summaries), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.reports`](../../fragments/org.statewalker.reports).
 
-**Opens on:** `system.explorer/show-explorer`, `org.statewalker.chat/sessions`, `org.statewalker.wiki/show`.
+**Opens on:** `org.statewalker.chat/sessions` (column), `org.statewalker.chat/start`, `system.explorer/show-explorer` (side), `org.statewalker.wiki/show` (aside).
 
 **Hosts:** `browser`.
 <!-- provides:end -->
@@ -115,6 +115,26 @@ These run on Node (the in-process host) in the `ci` job. `node scripts/run.ts br
 and the chats. Its own fragments are also tested through their commands on test applications of
 their own: `fragments/org.statewalker.chat` and `fragments/org.statewalker.wiki`, `tests/`.
 
+### How well it answers
+
+`tests/questions/` measures how well the application finds what answers a question, and what that costs.
+`files/` holds 44 files that never change: notes, tables, Word, Excel and PDF documents, manuals and
+code, in English and French. `questions.ts` asks 40 questions about them, each with the sections that
+answer it and the words a right answer holds.
+
+```sh
+pnpm model                                    # once: the search by meaning takes part
+node tests/questions/run.ts                   # the search alone, no model, about a minute
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 node tests/questions/run.ts ask chat   # with a real model
+MODEL_ENDPOINT=http://127.0.0.1:8790/v1 node tests/questions/run.ts summaries  # the search, before and after summaries
+```
+
+It prints a table: the share of the needed sections that were found and of the files that hold them
+that were named, the first for each kind of question too, the
+tokens read, the requests made and, with a model, how many answers were right. Any OpenAI-compatible
+endpoint will do, such as the one below. Run it before and after a change to the search, the wiki's
+`ask` or what an agent is told. It is no test of the suite: a change is judged by the two tables.
+
 ### With the Claude CLI as the model
 
 `ai-claude-cli`, a package of [statewalker-ai](https://github.com/statewalker/statewalker-ai/tree/main/packages/ai-claude-cli),
@@ -139,7 +159,7 @@ whatever the model answers.
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 7 of 7: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.charts`](../../fragments/org.statewalker.charts), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.collections`](../../fragments/org.statewalker.collections), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.host`](../../packages/core.host), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`devkit.app.node`](../../packages/devkit.app.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.charts`](../../fragments/org.statewalker.charts), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.collections`](../../fragments/org.statewalker.collections), [`org.statewalker.compare`](../../fragments/org.statewalker.compare), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.mcp-servers`](../../fragments/org.statewalker.mcp-servers), [`org.statewalker.ocr`](../../fragments/org.statewalker.ocr), [`org.statewalker.office`](../../fragments/org.statewalker.office), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.reports`](../../fragments/org.statewalker.reports), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.sites`](../../fragments/org.statewalker.sites), [`org.statewalker.summaries`](../../fragments/org.statewalker.summaries), [`org.statewalker.web-pages`](../../fragments/org.statewalker.web-pages), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.agents`](../../fragments/system.agents), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.help`](../../fragments/system.help), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.members`](../../fragments/system.members), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

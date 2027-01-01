@@ -26,7 +26,7 @@ const errors = { refused: s.object({ reason: s.string() }, { description: "{reas
 /** Makes a stable version of a fragment: its project built, its sources all committed, the build
  * tagged `<id>@<version>` in the project's repository of builds, for good. */
 export const Release = command("release", {
-  title: "Build: Make a Stable Version",
+  title: "Make a Stable Version",
   description:
     "Builds a fragment from its committed sources and keeps the result as the version package.json names.",
   input: { project },
@@ -43,10 +43,22 @@ export const Release = command("release", {
 /** Asks the workspace's owner, in the Fragments view, to run a project's development builds here:
  * the one there is, and each new one as it is built. */
 export const RunHere = command("run-here", {
-  title: "Build: Run It in This Workspace",
+  title: "Run in This Workspace",
   description: "Asks the owner of the workspace to run a project's fragment here as it is built.",
   input: { project },
   output: s.object({ id: s.string(), repository: s.string() }),
+  errors,
+});
+
+/** Makes a project that holds a small feature that works, to go on from (`FEATURE`,
+ * templates.ts): `new-project` with its template chosen. */
+export const NewFeature = command("new", {
+  title: "New Feature (Fragment)…",
+  description:
+    "Makes a project with a feature of the application: a command in the View menu, to run in this workspace and change.",
+  access: "write",
+  input: {},
+  output: s.object({ project: s.optional(s.string({ description: "The project's URI" })) }),
   errors,
 });
 

@@ -34,24 +34,33 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   const main = (id: string) => tab.components(id).find((c) => c.id === "body")?.component;
 
   expect((await run(EditorsFor, { uri: NOTE })).editors.map((e: Json) => e.id)).toEqual([
-    "org.statewalker.markdown/editor",
     "org.statewalker.portable-text/editor",
+    "org.statewalker.markdown/editor",
     "system.files/text-editor",
   ]);
   const { surfaceId } = await run(OpenResource, { uri: NOTE });
   await tab.until(() => tab.components(surfaceId).length);
-  expect(main(surfaceId)).toBe("MarkdownEditor");
+  expect(main(surfaceId)).toBe("RichTextEditor");
 
   await run(SetSetting, {
     key: "system.files/markdown-editor",
-    value: "org.statewalker.portable-text/editor",
+    value: "org.statewalker.markdown/editor",
     scope: "workspace",
   });
   expect(await tab.act(surfaceId, "close")).toEqual({ ok: true });
   await tab.until(() => !tab.surfaces().includes(surfaceId));
+  const source = await run(OpenResource, { uri: NOTE });
+  expect(source.surfaceId).toBe(`editor:${NOTE}`);
+  await tab.until(() => main(source.surfaceId) === "MarkdownEditor");
+  // the choice taken back: the rich text again
+  await run(SetSetting, { key: "system.files/markdown-editor", value: null, scope: "workspace" });
+  expect(await tab.act(source.surfaceId, "close")).toEqual({ ok: true });
+  await tab.until(() => !tab.surfaces().includes(source.surfaceId));
   const rich = await run(OpenResource, { uri: "resource://notes/a.md" });
   expect(rich.surfaceId).toBe(`editor:${NOTE}`);
   await tab.until(() => main(rich.surfaceId) === "RichTextEditor");
+  // with its data: a write of a text says which version it is made over
+  await tab.until(() => tab.model(rich.surfaceId)?.meta);
   // typed in the rich-text editor (a write of its draft), saved as Markdown
   expect(await tab.write(rich.surfaceId, "/text", "# A\n\nmore\n")).toEqual({ ok: true });
   expect(await tab.act(rich.surfaceId, "save")).toEqual({ ok: true });
@@ -84,18 +93,18 @@ test("Open With names the editors; opening an open file again brings it to the f
   await tab.until(() => tab.model("workbench")?.dialog);
   const dialog = tab.model("workbench").dialog;
   expect(dialog.choices.map((c: Json) => c.label)).toEqual([
-    "Markdown Editor (source and preview) (default)",
-    "Rich Text (Portable Text)",
+    "Rich Text (default)",
+    "Markdown Editor (source and preview)",
     "Text Editor",
     "Configure Default Editor for '*.md'…",
     "Cancel",
   ]);
   await tab.act("workbench", "answer", {
     id: dialog.id,
-    choice: "org.statewalker.portable-text/editor",
+    choice: "org.statewalker.markdown/editor",
   });
   expect(await chosen).toEqual({
-    surfaceId: `editor:${NOTE}#org.statewalker.portable-text/editor`,
+    surfaceId: `editor:${NOTE}#org.statewalker.markdown/editor`,
   });
 
   // a.md, then b.md, then a.md again: the workbench asks the pages to show a.md's editor

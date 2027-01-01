@@ -2,6 +2,7 @@
 // lines are (a heading, a list, a quote), and blocks put under the line of the cursor. The same
 // tools, under the same names and keys, as the rich-text editor's of the same files.
 
+import { startCompletion } from "@codemirror/autocomplete";
 import { EditorSelection, Prec } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
 import type { EditorTool } from "@statewalker/core.sdk/client";
@@ -99,6 +100,27 @@ const block =
     });
   };
 
+/** A link, or a picture, whose address is chosen next: the cursor goes where it stands, and the
+ * project's files are listed there (./linking.ts). Without a selection the word is the link's; without
+ * a word, what is chosen names it. */
+const target =
+  (mark: "" | "!"): Act =>
+  (editor) => {
+    const { state } = editor;
+    const { main } = state.selection;
+    const word = main.empty && !mark ? state.wordAt(main.head) : null;
+    const { from, to } = word ?? main;
+    const text = state.sliceDoc(from, to);
+    const before = `${mark}[${text}](`;
+    editor.dispatch({
+      changes: { from, to, insert: `${before})` },
+      selection: { anchor: from + before.length },
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+    startCompletion(editor);
+  };
+
 interface Format {
   id: string;
   title: string;
@@ -141,7 +163,7 @@ const FORMATS: readonly Format[] = [
     icon: "link",
     group: "marks",
     key: "Ctrl+K",
-    act: around("[", "](https://)"),
+    act: target(""),
   },
   ...[1, 2, 3, 4, 5, 6].map((n) => ({
     id: `heading-${n}`,
@@ -185,7 +207,15 @@ const FORMATS: readonly Format[] = [
     icon: "table",
     group: "insert",
     menu: "insert",
-    act: block(`| ${HERE} |  |\n| --- | --- |\n|  |  |`),
+    act: block(`| ${HERE} |  |\n| --- | --- |\n|  |  |\n|  |  |`),
+  },
+  {
+    id: "picture",
+    title: "Picture…",
+    icon: "image",
+    group: "insert",
+    menu: "insert",
+    act: target("!"),
   },
   {
     id: "code-block",
@@ -211,6 +241,24 @@ const FORMATS: readonly Format[] = [
     menu: "insert",
     act: block(`---\n${HERE}`),
   },
+  // the special blocks, as GitHub names them
+  ...(
+    [
+      ["note", "Note", "info"],
+      ["tip", "Tip", "check"],
+      ["important", "Important", "message-square"],
+      ["warning", "Warning", "alert"],
+      ["caution", "Caution", "octagon-x"],
+    ] as const
+  ).map(([id, title, icon]) => ({
+    id,
+    title,
+    // the toolbox has room for one: the others are in the menu
+    ...(id === "note" ? { icon } : {}),
+    group: "insert",
+    menu: "insert",
+    act: block(`> [!${id.toUpperCase()}]\n> ${HERE}`),
+  })),
 ];
 
 /** The tools of the editor `view` gives. */

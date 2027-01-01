@@ -1,6 +1,7 @@
 {
   "builds.build": "Compiler",
   "builds.clean": "Nettoyer",
+  "builds.fix": "Corriger avec l’assistant",
   "builds.rebuild": "Tout recompiler",
   "builds.title": "Compilations",
   "chain.title": "Lire les fichiers de {project}",
@@ -38,5 +39,15 @@
   "settings.notify.choices.off": "Désactivé",
   "menus.run.org.statewalker.build/build": "Compiler le projet",
   "menus.run.org.statewalker.build/rebuild": "Recompiler le projet",
-  "menus.run.org.statewalker.build/clean": "Nettoyer le projet"
+  "menus.run.org.statewalker.build/clean": "Nettoyer le projet",
+  "new.title": "Nouveau projet",
+  "new.name": "Nom",
+  "new.template": "Partir de",
+  "new.ok": "Créer",
+  "new.cancel": "Annuler",
+  "error.not-a-name": "Pas un nom : « {name} »",
+  "error.exists": "{uri} existe déjà",
+  "error.no-storage": "Il n’y a aucun stockage où créer un projet",
+  "error.no-template": "Aucun modèle « {template} ». Il y a : {templates}",
+  "menus.file.org.statewalker.build/new-project": "Nouveau projet…"
 }

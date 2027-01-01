@@ -18,12 +18,16 @@ import {
   Vault,
   Views,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
-import { ProjectManifests } from "@statewalker/system.files/api";
+import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
+import { Build } from "@statewalker/fragment.build/api";
+import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { showAccess } from "./access-view.js";
+import { asksAi } from "./ai.js";
 import {
+  BUILT_NATURE,
   ChangeData,
+  type Connection,
   CopyData,
   DeleteBlob,
   EraseData,
@@ -31,42 +35,48 @@ import {
   ListData,
   ListRuns,
   ListScripts,
+  ListSources,
   ListVariables,
   ListVersions,
-  NewProject,
+  MAX_SOURCES,
   QueryData,
   ReadBlob,
   ReadGrant,
-  ReadGuide,
   ReadRun,
   RemoveSchedule,
+  RemoveSource,
   RemoveVariable,
   ResumeRuns,
   RunFile,
   RunScript,
   type ScriptRunDetails,
   Scripts,
+  type ScriptsState,
   SetDeploy,
   SetGrant,
   SetPage,
   SetSchedule,
+  SetSource,
   SetVariable,
   ShowAccess,
   ShowData,
   ShowScripts,
+  type SourceKind,
   StopRun,
+  scriptsView,
   UseVersion,
 } from "./api.js";
 import { lookForCommit } from "./commits.js";
 import { showData } from "./data-view.js";
 import { followSchedules, limits } from "./following.js";
 import { folderOf, type ScriptGrant } from "./grant.js";
-import { GUIDE } from "./guide.js";
-import { newProject } from "./new-project.js";
+import { madeBy } from "./loaders.js";
 import { pageOf, withPage } from "./page.js";
 import { offeredCommands, secretKey } from "./platform.js";
 import { nextRun, withSchedule } from "./schedules.js";
 import { deployOf } from "./scripts.js";
+import { addressOf, listed, sourcesOf, withSource } from "./sources.js";
+import { TEXTS } from "./texts.js";
 import { showScripts } from "./views.js";
 
 export const whose = (ctx: Ctx) =>
@@ -74,11 +84,17 @@ export const whose = (ctx: Ctx) =>
 
 const as = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 
-/** The projects the caller sees that have scripts. */
+/** Whether a project has scripts, its own or those of a release. */
+export const hasScripts = ({ natures }: Pick<ProjectData, "natures">) =>
+  natures.includes(ID) || natures.includes(BUILT_NATURE);
+
+/** The projects the caller sees that have scripts. An agent held to a part of a project sees none
+ * there: a script reads all of the project, and what it answered or kept may tell of the rest. */
 export async function scriptProjects(ctx: Ctx): Promise<ProjectData[]> {
   if (!ctx.workspace.registry.has(Projects.id)) return [];
   const all = await ctx.get(Projects).list(as(ctx));
-  return all.filter((p) => p.natures.includes(ID));
+  const { agent } = ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }) : {};
+  return all.filter((project) => hasScripts(project) && !heldToPart(agent, project.uri));
 }
 
 /** The project a command is about: the one it names, else the one the caller works in, else the
@@ -97,6 +113,9 @@ type Named =
   | typeof ListVariables
   | typeof SetVariable
   | typeof RemoveVariable
+  | typeof ListSources
+  | typeof SetSource
+  | typeof RemoveSource
   | typeof ReadGrant
   | typeof SetGrant
   | typeof ResumeRuns
@@ -167,11 +186,45 @@ export async function start(ctx: Ctx, name: string | undefined, file: string, in
   return fail(RunScript, code, {});
 }
 
+/** How long a run waits for the build of its scripts: one that a restart cut may never
+ * end (under `wrangler dev`), and holds no script back. */
+const BUILT_WITHIN = 30_000;
+
+/** Waits for the build of the scripts as their files are now, and tells whether it holds: a script just
+ * written runs as it was written. Where a version is put in use by hand, or the application has no
+ * builders (a deployment on its own), the one that is there runs. */
+async function builtNow(ctx: Ctx, { uri, manifest }: ProjectData): Promise<boolean> {
+  if (deployOf(manifest) === "hand" || !ctx.workspace.registry.command(Build.id)) return true;
+  const waited = new AbortController();
+  const late = new Promise<undefined>((r) => {
+    const timer = setTimeout(r, BUILT_WITHIN);
+    waited.signal.addEventListener("abort", () => clearTimeout(timer));
+  });
+  const built = ctx.command(Build)({ project: uri, builder: ID });
+  built.catch(() => {}); // it may fail after nobody waits for it
+  try {
+    const done = await Promise.race([built, late]);
+    return !!done && done.builds.every((b) => b.errors === 0 && !b.error);
+  } finally {
+    waited.abort();
+  }
+}
+
 /** Starts a script that nobody waits for: the call that waits keeps its instance awake. */
 export async function startAlone(...[ctx, ...which]: Parameters<typeof start>) {
   const started = await start(ctx, ...which);
   started.scripts.wait(started.run.id).catch(() => {});
   return started;
+}
+
+/** Runs a script as its files are now, and waits for its start alone; `error` says that the files do
+ * not build, and that the last version that did was run. */
+export async function runNow(ctx: Ctx, name: string | undefined, file: string, input?: unknown) {
+  const { project } = await scriptsOf(ctx, RunScript, name);
+  mayWrite(ctx, project.uri);
+  const built = await builtNow(ctx, project);
+  const { run } = await startAlone(ctx, project.uri, file, input);
+  return { project, run, error: built ? "" : await ctx.t("run.outdated", TEXTS["run.outdated"]) };
 }
 
 /** A run, for a caller who sees its script. */
@@ -185,13 +238,19 @@ async function seen(
   return found && sees(found) ? found : fail(token, "no-run", { run });
 }
 
-/** The file in front of the caller, and the project with scripts that holds it. */
+/** The file in front of the caller, else the script their Scripts view shows, and the project with
+ * scripts that holds it. */
 async function inFront(ctx: Ctx, uri?: string) {
   let at = uri;
   if (at === undefined) {
     const { active } = ctx.get(Workbench);
     const params = active && (await ctx.get(Views).get(active))?.params;
     at = (params as { uri?: string } | undefined)?.uri;
+    // the panels in front, not a file: the script they were at
+    if (!at) {
+      const data = (await ctx.get(Views).get(scriptsView(whose(ctx))))?.data;
+      if (data?.project && data.file) at = childUri(String(data.project), String(data.file));
+    }
   }
   if (!at) return undefined;
   const project = (await scriptProjects(ctx)).find((p) => at.startsWith(`${p.uri}/`));
@@ -210,12 +269,50 @@ const changeManifest = (
 const pageIn = async (ctx: Ctx, uri: string) =>
   pageOf((await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest);
 
+/** What a person gave of a source, as it is kept; throws for what can't be one. */
+function connectionOf(
+  workspace: Ctx["workspace"],
+  given: {
+    kind: SourceKind;
+    address?: string;
+    protocol?: "libsql" | "d1" | "postgres";
+    header?: string;
+    writes?: boolean;
+  },
+  key: boolean,
+): Connection {
+  const { kind, address = "", protocol = "libsql", header, writes = false } = given;
+  if (kind === "folder") {
+    const uri = address.trim().replace(/\/+$/, "");
+    if (!uri.startsWith("resource://")) throw new Error("A folder's address is resource://…");
+    try {
+      workspace.resource(uri).mount.require(ProjectFiles);
+    } catch {
+      throw new Error(`No storage is mounted at "${uri}"`);
+    }
+    return { kind, uri, writes };
+  }
+  if (kind === "service")
+    return { kind, url: addressOf(address, key), ...(header && { header }), writes, key };
+  // its connection string has the address
+  if (protocol === "postgres" && !key) throw new Error("Postgres needs its connection string");
+  const url = protocol === "postgres" ? {} : { url: addressOf(address, key) };
+  return { kind, protocol, ...url, key };
+}
+
+/** The data file that a script makes, as a list shows it. */
+const makesOf = (file: string, made: ScriptsState["made"][string] = { failed: false }) => {
+  const path = madeBy(file);
+  const { moved: _, ...told } = made;
+  return path ? { makes: { path, ...told } } : {};
+};
+
 export const commands = (): Contribution[] => [
   command(ListScripts, async (ctx, { project: name }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, ListScripts, name);
     // a manifest changed while the runtime did not hear it
     await followSchedules(ctx, project.uri);
-    const { host, version, built, files, last, schedules } = await scripts.state();
+    const { host, version, built, files, last, made, schedules } = await scripts.state();
     const page = await pageIn(ctx, project.uri);
     return {
       project: project.uri,
@@ -228,23 +325,29 @@ export const commands = (): Contribution[] => [
           file,
           uri: childUri(project.uri, file),
           ...(last[file] && { last: last[file] }),
+          ...makesOf(file, made[file]),
         })),
       schedules: schedules.filter(sees),
       ...(page && sees({ file: page }) && { page }),
     };
   }),
-  command(RunScript, async (ctx, { project, file, input }) => {
-    const { scripts, run } = await start(ctx, project, file, input);
-    return (await scripts.wait(run.id)) ?? run;
+  command(RunScript, async (ctx, { project: name, file, input }) => {
+    const { project, sees } = await scriptsOf(ctx, RunScript, name);
+    mayWrite(ctx, project.uri);
+    if (!sees({ file })) return fail(RunScript, "no-script", { file });
+    const outdated = !(await builtNow(ctx, project));
+    const { scripts, run } = await start(ctx, project.uri, file, input);
+    return { ...((await scripts.wait(run.id)) ?? run), ...(outdated && { outdated }) };
   }),
   command(
     RunFile,
     async (ctx, { uri }) => {
       const at = await inFront(ctx, uri);
-      if (!at) return fail(RunFile, "no-script", { file: uri ?? "" });
-      const { project, file } = at;
-      const { run } = await startAlone(ctx, project.uri, file, undefined);
-      return { surfaceId: await showScripts(ctx, whose(ctx), { project, file, run: run.id }) };
+      if (!at)
+        return uri ? fail(RunFile, "no-script", { file: uri }) : fail(RunFile, "no-file", {});
+      const { project, run, error } = await runNow(ctx, at.project.uri, at.file);
+      const shown = { project, file: at.file, run: run.id };
+      return { surfaceId: await showScripts(ctx, whose(ctx), shown, error) };
     },
     {
       menu: [{ menu: "run", title: "Run Script", group: "start", key: "Ctrl+Alt+R", icon: "play" }],
@@ -352,10 +455,6 @@ export const commands = (): Contribution[] => [
     },
     { menu: [{ menu: "view", group: "development", order: 3, icon: "square-terminal" }] },
   ),
-  command(NewProject, newProject, {
-    menu: [{ menu: "file", group: "new", order: 5, icon: "square-terminal" }],
-  }),
-  command(ReadGuide, async () => ({ guide: GUIDE })),
   command(ListVariables, async (ctx, { project }) => {
     const { scripts } = await scriptsOf(ctx, ListVariables, project);
     return { variables: await scripts.variables() };
@@ -390,17 +489,99 @@ export const commands = (): Contribution[] => [
     await scripts.removeVariable(variable);
     return {};
   }),
-  command(ReadGrant, async (ctx, { project }) => {
-    const { scripts } = await scriptsOf(ctx, ReadGrant, project);
-    return { grant: await scripts.grant(), offered: offeredCommands(ctx.workspace) };
+  command(ListSources, async (ctx, { project: name }) => {
+    const { project, scripts } = await scriptsOf(ctx, ListSources, name);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(project.uri);
+    const all = listed(sourcesOf(own?.manifest), await scripts.sources());
+    const who = ctx.caller && ctx.runtime.principal({ caller: ctx.caller });
+    if (!who || (who.level === "admin" && who.agent === undefined)) return { sources: all };
+    // where a source is may tell more than its name does
+    return { sources: all.map(({ to: _, ...source }) => source) };
   }),
-  command(SetGrant, async (ctx, { project: name, folder, commands = [] }) => {
+  command(SetSource, async (ctx, { project: at, name, ...given }) => {
+    const { project, scripts } = await scriptsOf(ctx, SetSource, at);
+    asPerson(ctx, "admin");
+    const all = await scripts.sources();
+    const had = all[name];
+    // before its key is kept
+    if (!had && Object.keys(all).length >= MAX_SOURCES) return fail(SetSource, "many-sources", {});
+    const kept = !!had && had.kind === given.kind && "key" in had && had.key;
+    const hasKey = given.key === undefined ? kept : given.key !== "";
+    const named = sourcesOf(
+      (await ctx.workspace.requireFor(Projects, undefined).of(project.uri))?.manifest,
+    );
+    // a release's manifest is as it was deployed
+    if (project.natures.includes(BUILT_NATURE) && named[name] !== given.kind)
+      return fail(SetSource, "bad-source", {
+        reason: "A deployed project has the data sources that its manifest names",
+      });
+    let to: Connection;
+    try {
+      to = connectionOf(ctx.workspace, given, hasKey);
+      // a key is for the address it was given with
+      const urls = [had, to].map((it) => (it && "url" in it ? it.url : ""));
+      if (kept && given.key === undefined && urls[0] !== urls[1])
+        throw new Error("Another address takes its key anew");
+    } catch (e) {
+      return fail(SetSource, "bad-source", { reason: (e as Error).message });
+    }
+    const vaultKey = await secretKey(ctx, project.uri, name);
+    if (given.key)
+      try {
+        // no run may find the new key with the old address
+        if (had) await scripts.setSource(name, undefined);
+        await ctx.get(Vault).put(vaultKey, given.key, as(ctx));
+      } catch (e) {
+        if (had) await scripts.setSource(name, had);
+        if (e instanceof AuthError) throw e;
+        return fail(SetSource, "still-locked", { reason: String((e as Error)?.message ?? e) });
+      }
+    else if (had && "key" in had && had.key && !hasKey)
+      await ctx.get(Vault).remove(vaultKey, as(ctx));
+    if (!(await scripts.setSource(name, to))) return fail(SetSource, "many-sources", {});
+    const refused =
+      named[name] !== to.kind &&
+      (await changeManifest(ctx, project.uri, (m) => withSource(m, name, to.kind)));
+    if (refused === "not-a-project") return fail(SetSource, "not-found", { project: project.name });
+    if (refused) return fail(SetSource, refused, {});
+    return { name, kind: to.kind, connected: true, to };
+  }),
+  command(RemoveSource, async (ctx, { project: at, name }) => {
+    const { project, scripts } = await scriptsOf(ctx, RemoveSource, at);
+    asPerson(ctx, "admin");
+    const had = (await scripts.sources())[name];
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(project.uri);
+    const named = Object.hasOwn(sourcesOf(own?.manifest), name);
+    if (!had && !named) return fail(RemoveSource, "no-source", { name });
+    if (had && "key" in had && had.key)
+      await ctx.get(Vault).remove(await secretKey(ctx, project.uri, name), as(ctx));
+    await scripts.setSource(name, undefined);
+    const refused =
+      named &&
+      !project.natures.includes(BUILT_NATURE) &&
+      (await changeManifest(ctx, project.uri, (m) => withSource(m, name, undefined)));
+    if (refused === "not-a-project")
+      return fail(RemoveSource, "not-found", { project: project.name });
+    if (refused) return fail(RemoveSource, refused, {});
+    return {};
+  }),
+  command(ReadGrant, async (ctx, { project }) => {
+    const { scripts, project: its } = await scriptsOf(ctx, ReadGrant, project);
+    const own = await ctx.workspace.requireFor(Projects, undefined).of(its.uri);
+    const { month, tokens } = await scripts.aiUsed();
+    return {
+      grant: await scripts.grant(),
+      offered: offeredCommands(ctx.workspace),
+      ai: { asked: asksAi(own?.manifest), month, used: tokens },
+    };
+  }),
+  command(SetGrant, async (ctx, { project: name, folder, commands = [], ai }) => {
     const { scripts } = await scriptsOf(ctx, SetGrant, name);
     asPerson(ctx, "admin");
     const offered = offeredCommands(ctx.workspace);
     const other = commands.find((id) => !offered.some((c) => c.id === id));
     if (other !== undefined) return fail(SetGrant, "not-offered", { command: other });
-    let grant: ScriptGrant = { commands: [...new Set(commands)] };
+    let grant: ScriptGrant = { commands: [...new Set(commands)], ...(ai && { ai }) };
     try {
       if (folder !== undefined) grant = { ...grant, folder: folderOf(folder) };
     } catch (e) {

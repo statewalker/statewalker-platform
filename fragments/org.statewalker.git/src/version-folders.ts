@@ -34,6 +34,7 @@ import {
   Unmount,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   comparePaths,
   type FileInfo,
@@ -45,7 +46,7 @@ import {
   type ReadOptions,
 } from "@statewalker/webrun-files";
 import { CloseVersion, type CommitInfo, ID, OpenVersion, ShowHistory } from "./api.js";
-import { GIT_DIR, projectOf, tellWritten } from "./project.js";
+import { GIT_DIR, projectNamed, projectOf, tellWritten } from "./project.js";
 import { gitOf, perform, withRepo } from "./repositories.js";
 import { FILES } from "./texts.js";
 import type { VersionEntry } from "./work.js";
@@ -239,6 +240,7 @@ const versionStorage = () =>
       icon: "history",
       backend: VERSION_BACKEND,
       offered: false,
+      readOnly: true,
       parameters: [],
       toSpec: (_, { spec }) => spec ?? { backend: VERSION_BACKEND },
       fromSpec: () => ({}),
@@ -343,7 +345,8 @@ export function closingVersions(ctx: Ctx): () => void {
 const selectionOf = (ctx: Ctx) => ctx.workspace.getFor(FileSelection, ctx.caller);
 
 const versionCommands = () => [
-  command(OpenVersion, async (ctx, { project, version }) => {
+  command(OpenVersion, async (ctx, { project: name, version }) => {
+    const project = await projectNamed(ctx, name);
     const { commit } = await withRepo(ctx, project, "read", (repo) =>
       repo.run("version", { version }),
     );
@@ -352,7 +355,13 @@ const versionCommands = () => [
     used(mount);
     await closeUnused(ctx, mount.name);
     await selectionOf(ctx)?.refresh();
-    await selectionOf(ctx)?.reveal(mount.root);
+    const explorer = await selectionOf(ctx)?.reveal(mount.root);
+    // the explorer may be behind the Git view, where it was asked for
+    if (explorer && ctx.caller && ctx.workspace.registry.has(Workbench.id))
+      ctx.get(Workbench).focus(explorer, {
+        user: ctx.runtime.principal({ caller: ctx.caller }).user,
+        ...(ctx.page ? { page: ctx.page } : {}),
+      });
     tellWritten(projectOf(ctx, project)); // the Git views tell which versions are open
     return { uri: mount.root, name: mount.title, id: commit.id };
   }),
@@ -472,6 +481,7 @@ const versionActions = () =>
               before: { uri, label: short(spec.commit) },
               after: { uri: childUri(spec.repository, path) },
             },
+            group: "versions",
             submenu,
           });
         out.push(
@@ -480,6 +490,7 @@ const versionActions = () =>
             icon: "git-branch",
             command: ShowHistory.id,
             args: { project: projectAt(workspace, spec.repository), panel: true },
+            group: "versions",
             submenu,
           },
           {
@@ -487,6 +498,7 @@ const versionActions = () =>
             icon: "x",
             command: CloseVersion.id,
             args: { uri: mount.root },
+            group: "versions",
             submenu,
           },
         );

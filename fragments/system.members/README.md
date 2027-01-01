@@ -30,6 +30,12 @@ this fragment stores nothing.
 
 - View: Team (`show`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.workbench/help-source` | workspace | any |  |
+
 **Halves**
 
 - Client half (`../client/client.tsx`): the components `InviteSomeone`, `InvitationsPanel`.
@@ -99,5 +105,5 @@ An application includes it by listing `system.members` in `Application.fragments
 **Core fragments**, layer 5 of 7: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/chat`](../../apps/chat), [`apps/template`](../../apps/template).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/research`](../../apps/research), [`apps/template`](../../apps/template).
 <!-- layer:end -->

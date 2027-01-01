@@ -51,6 +51,7 @@ const labels = {
   answer: "Answer",
   saved: "Saved",
   save: "Save",
+  keep: "Add to a Site…",
   sources: "Sources",
   show: "Show",
   open: "Open",
@@ -67,6 +68,7 @@ const labels = {
   rows: "{sheet}, rows {start}–{end}",
   documents: "{count} documents",
   quoted: "Quoted",
+  noSource: "No source",
   notCovered: "Documents not read: {count}. The answer says nothing of them.",
   unread: "Files not read: {count}",
   more: "and {count} more",
@@ -152,6 +154,24 @@ it("draws the answer with its citations as chips: a chip shows the section, a so
   }
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
+});
+
+it("offers to add the answer to a site where there may be one, never to a reader", () => {
+  const button = () => screen.queryByRole("button", { name: "Add to a Site…" });
+  const model = { labels, wikis, snapshots: [], answer };
+  const { unmount } = render(<WikiViewer {...clientWith(model).props} />);
+  expect(button()).toBeNull();
+  unmount();
+  const reader = render(
+    <WikiViewer {...clientWith({ ...model, keeps: true, reader: true }).props} />,
+  );
+  expect(button()).toBeNull();
+  reader.unmount();
+  const { props, run } = clientWith({ ...model, keeps: true });
+  render(<WikiViewer {...props} />);
+  fireEvent.click(button() as HTMLElement);
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "keep", context: {} });
+  expect(told.tools.map((t) => t.id)).toEqual(["save", "keep", "reindex"]);
 });
 
 it("names the page, the slide, or the sheet and rows of a document's source", () => {
@@ -344,4 +364,15 @@ it("draws an answer given elsewhere: its text, its sources, the section a chip s
     name: "cite",
     context: { cite: cited?.cite },
   });
+});
+
+it("says of a model's answer that cites nothing that it has no source", () => {
+  const bare = { ...answer, mode: "model", text: "Slate lasts.", citations: [] };
+  const { props } = clientWith({ labels, result: bare });
+  const { rerender } = render(<WikiAnswer {...props} />);
+  expect(screen.getByRole("note").textContent).toBe("No source");
+  // what was quoted, or that nothing was found, is told in the answer
+  const { props: found } = clientWith({ labels, result: answer });
+  rerender(<WikiAnswer {...found} />);
+  expect(screen.queryByRole("note")).toBeNull();
 });

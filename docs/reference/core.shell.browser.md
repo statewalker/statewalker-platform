@@ -31,21 +31,101 @@ The application's `branding` applies without a build:
 | --- | --- |
 | `title` | The header and the tab's title |
 | `logo` | The mark in the header, one file or `{ light, dark }`. Without it, a mark in the `accent` colour |
-| `accent` | The brand's colour, also `--sw-brand-accent` |
+| `accent` | The brand's colour, also `--sw-brand-accent`: the page's one accent, on what is chosen, on the main button of a dialog and on the focus. A brand with a `style` may leave it to the style |
+| `style` | The named style the page starts from: `paper`, `mono`, `ember` or `aurora` (below). Without it, the platform's own look |
 | `favicon` | The tab's icon |
 | `tokens` | shadcn/ui's theme variables, for light and dark |
-| `fonts` | `sans`, `mono` and the stylesheets that load them |
+| `fonts` | `sans`, `mono`, `heading` (the titles in a text), `prose` (the text itself) and the stylesheets that load them |
+| `shape` | Corners, the lines of icons and the width of a conversation (below) |
 | `runtimeBadge` | `false` hides the runtime's id in the header |
+
+### Styles
+
+A style is colours for light and dark, fonts and shapes that go together. An application names one, and gives over it what is its own:
+
+```ts
+branding: {
+  title: "Nordlys",
+  style: "mono",
+  accent: "#0f6b5c",
+  tokens: {
+    light: { sidebar: "#0d3b36", "sidebar-foreground": "#e9f5f2" }, // dark bars, white documents
+    dark: {},
+  },
+  shape: { control: "6px" },
+},
+```
+
+![A chat and the explorer in Paper, Mono, Ember and Aurora](../diagrams/styles.png)
+
+| Style | Look | Fonts |
+| --- | --- | --- |
+| `paper` | Warm paper, a serif for what is read, a terracotta accent | Geist, Source Serif 4 |
+| `mono` | White or near black, round controls, no colour but the content's | Inter |
+| `ember` | Cream and thin lines, small corners, an orange accent | Inter |
+| `aurora` | Documents on a sheet over a ground that turns blue, round controls | Google Sans Flex |
+
+The brand's `accent`, `tokens`, `fonts` and `shape` win over the style's, value by value. An `accent` takes the place of the style's on everything that shows it. The build copies the fonts of the styles its applications name to `fonts/` beside the page, and a page loads only those of its own style. Google Sans Flex has no Cyrillic letters: they are drawn in the system's font. Every text of the four styles has a contrast of at least 4.5:1 with its ground, which a test checks; what a brand gives over a style is the brand's to check.
+
+| `shape` | What it changes |
+| --- | --- |
+| `control` | The corners of buttons |
+| `row` | The corners of rows in lists and trees, and of the icon bar's icons |
+| `composer` | The corners of the box a chat message is written in, which then holds its buttons |
+| `message` | The corners of the person's messages in a chat |
+| `tab` | The corners of the names of open files, which are then rounded labels |
+| `sheet` | The corners of the documents' area, which is then a sheet on the `ground` |
+| `iconStroke` | The width of the icons' lines, in a grid of 24 |
+| `textWidth` | The widest a conversation grows |
+
+Beside shadcn/ui's, these tokens are the page's own: `message`, `message-foreground` and `message-border` (a person's own chat messages), `selected` (the row that is chosen), `tabs` (what the names of open files stand on), `ground` (behind the sheet), `canvas` (behind a conversation) and `composer-shadow`.
+
+### A person's own look
+
+The settings (Appearance) hold the theme of each person: light, dark, or as the system, which the page follows while it is open. With `branding.personal` an application also lets a person choose:
+
+| `personal` | What they choose |
+| --- | --- |
+| `styles: true`, or a list of names | A style in place of the application's colours, fonts and shapes |
+| `accent: true` | An accent colour, in place of the application's or the style's |
+
+The application's name, logo and icon stay, and one button goes back to its own look. The choices are settings of the person (`system.workbench/theme`, `style` and `accent`, scope `user`), so they hold on every device of theirs and show at once. The owner's are in their profile, for every workspace of theirs; any other member's are kept in the workspace they choose them in. Nobody sees another's choice, and the workspace's own value is for those who chose nothing. The browser keeps the last ones, and a page loaded again starts in them.
+
+Any accent is drawn as dark (or, in the dark theme, as light) as text needs, and never stronger than the styles' own: a yellow turns brown under white text. The settings say so beside the colour. The build copies the fonts of every style that `personal` offers.
+
+### Bars
+
+The header, the icon bar, the views at the start and below, and the foot draw what is on them in the bars' own colours, whatever class a component uses there (`text-foreground`, `hover:bg-accent`): `sidebar` and `sidebar-foreground`, and `sidebar-muted-foreground`, `sidebar-accent`, `sidebar-selected` (the chosen row, the pressed icon), `sidebar-card` (a box, as the one a message is written in), `sidebar-hover`, `sidebar-raised`, `sidebar-muted`, `sidebar-primary`, `sidebar-destructive`, `sidebar-border` and `sidebar-input`. Those a brand leaves out are the documents' colours. When it gives `sidebar` and `sidebar-foreground` together, the others are made of the two, so that dark bars beside white documents need no more than that.
 
 Files are named relative to the page's build, where `web/assets/` is copied as `assets/`. An application may also restyle the page in its own `web/styles.css`.
 
 The page never shows the platform's name. These identifiers keep it, because changing them would lose data or break peers: the header `x-statewalker-peer`, the storage keys `statewalker.layout:…`, the label in the vault's key derivation, and the drag type `application/x-statewalker-files`.
 
+## The assistant's page
+
+An application says how its page is arranged (`frame`). In the `workbench`, the default, the page has a header with its menus, a bar of icons, views around the documents and a foot. In the `assistant` a person talks in the middle of the page:
+
+- **A column** at the start holds everything by its name: what one starts with, the views, the lists the layout puts there (`zone: "column"`, the last chats), the other views, the settings and the person. The menus are one button beside the application's name. The column folds to its icons, and this browser remembers it. The views that are open at the start in the workbench wait behind their names here.
+- **The conversation** is alone in the middle. Its name stands over it, and the other chats are in the column's list, not in tabs.
+- **What it opens** (a file, a report) shows beside it. The next file goes over the last one, the next chat over the chat.
+- **A page to start with** shows while nothing was said: the brand's `greeting` (one text, or one per language) or the chat's own words, where to write, and what to ask.
+- **On a phone** the column is a drawer behind the first button of the header.
+
+A fragment works in both. Three things tell the page more about it:
+
+| What | Effect |
+| --- | --- |
+| A menu item in `STARTBAR` (`@statewalker/system.workbench/api`) | A row at the top of the column, "New Chat" |
+| `listed: true` in a client half's `renderer.surface({ match, listed })` | A view another view lists: it opens in the middle, without a tab while another is in front |
+| `useInColumn()`, `useListedInFront()` | Whether a component is drawn in the column, where it lists names alone, and which listed view is on show |
+
+`pageFrame()` and `pageGreeting(locale)` give the frame and the greeting to a component that starts a conversation. The styles name the frame on the page as `data-sw-frame`.
+
 ## Tabs of files
 
 A file's editor is one view object, which every page may show. Each page has its own tabs, and a tab shows one file at a time:
 
-- A link followed in a file opens in the same tab. Back and Forward go through what the tab showed. Ctrl+click opens a new tab. A client half's component opens a file this way with `context.open(uri, { newTab })`.
+- A link followed in a file opens in the same tab, at the section it names after its `#` (`openFile(uri, { place: { section } })`: the runtime tells where that section is). Back and Forward go through what the tab showed. Ctrl+click opens a new tab. A client half's component opens a file this way with `context.open(uri, { newTab })`.
 - A file opened from the explorer or a menu comes to the front in the tab that shows it, or in a new one, on the page that asked. A call that comes from no page (an agent's) opens it on every page of its member.
 - The page tells the runtime which editors it shows (`system.workbench/page-tabs`). The last page to close a file's tab closes its editor, which first saves what was typed. A page that closes says so, and is waited for a minute, since it may be loading again. One that only lost its connection keeps its editors open: what was typed there may still come. An editor that asks which text to keep, the typed one or the one written elsewhere, stays open until that is answered.
 - A moved file stays in its tab. A deleted one leaves it.
@@ -56,15 +136,15 @@ The tabs are kept in `sessionStorage` for the window, so a page loaded again has
 
 On a desktop and a tablet the views are panels in DockView; on a phone the files are a stack of tabs, and the views of the sides are in drawers (`phonePlace` in `src/shell/phone.tsx`: a view's own wish, else its layout's zone, else its client half's). The arrangement, with the sides folded (`src/shell/sides.ts`), is kept in this browser, separately for each runtime, kind of device and text direction. After a reload, only views that are still open come back.
 
-A view opens in its area: the one the layout names (an area, or a `place` as a view type gives one: beside another view, floating, with a size), otherwise the one its component asks for, otherwise `main`. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
+A view opens in its area: the one the layout names (an area, or a `place` as a view type gives one: beside another view, floating, with a size), otherwise the one its component asks for, otherwise `main`. The areas are `main`, the centre; `side`, at its start; `aside`, at its end; `below`, under it. Outside the centre an area shows one view at a time, and each of its views has an icon in the bar at the page's start. The views the layout opens in `aside` and `below` start closed. The centre is always there: with no document open it says what shows in it, and the sides keep their sizes. A view in the main area can ask to open beside the editors (`"end"`) or `"below"`.
 
 A view opens where the person last moved the views of its type, else where the application's layout puts it, else where its view type would like it (`place`: a zone, a floating window or a side of another view), else in its client half's zone, else in the centre. When several views of a layout share a place, the first is in front and the others are tabs behind it. `place` is explained in the guide's [views chapter](../guide/05-views-and-a2ui.md#where-a-view-opens).
 
-A tab's menu moves its view: to the left, the centre or the right, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
+A tab's menu moves its view: to the left, the centre or the right, below, into a floating window, or back to where it would open by itself (Reset location). It opens by the tab's button, a right click on the tab or on the view's icon in the bar, or the menu key or Shift+F10 on the tab. The choice is kept in this browser, per runtime, view type and device mode; an editor's isn't, since moving one file is no wish for the others. Moving a view never closes it.
 
 Two views may be a pair, side by side (`opposite` in their `SurfaceInfo`: the file panes). A file opened from one (`openOpposite`) shows over the other, in place of the file opened from it before, and the keys stay where they were; Escape in the file goes back to the view it was opened from. When the other is closed, the centre splits on its side. A file opened from elsewhere goes opposite the one of the pair last used. On a phone, Back in such a file returns to that view.
 
-A person can also take a view out of the dock into a floating window by dragging its tab with Shift held, and drag its tab back into the dock. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
+A person can also take a view out of the dock into a floating window by dragging its tab with Shift held, and drag its tab back into the dock. A window is moved by its title row, whose button puts it back in the page. Floating windows stay inside the dock, under dialogs and menus, and come back after a reload. A view that shows an embedded page says so (`embeds` in its `SurfaceInfo`), so the page is not loaded again when the view moves.
 
 ## Languages and direction
 
@@ -87,6 +167,7 @@ A notification shows for six seconds, then stays in the list behind the bell in 
 | `useContextMenu`, `MenuItem` | Opens a resource's menu |
 | `useDrop`, `dragProps`, `DRAG_TYPE` | Drags files between views; with `onFiles`, a view takes files of the computer too |
 | `droppedFiles` | The files and folders of a drop from the computer, each file with its path. The page refuses such a drop where no view takes it, or the browser would open the file in its place |
+| `TitleTools` | Draws a view's own buttons in the title row of its side, or where it stands when its row shows tabs |
 | `useNarrow`, `useCoarse` | Whether the view is small, and whether the pointer is a finger |
 | `CopyValue` | Draws a value with its Copy button, as A2UI's `CopyText` does |
 | `pageRegistry` | Registers components, from a client half's `activate` |

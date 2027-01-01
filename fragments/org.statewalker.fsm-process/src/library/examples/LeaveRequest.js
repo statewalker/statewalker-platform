@@ -19,10 +19,11 @@ function Apply(ctx) {
   });
 }
 function Approve(ctx) {
-  const { employee, request } = ctx.variables;
+  const { employee, approver, request } = ctx.variables;
   if (!request) return;
   ctx.form("approval", {
-    message: `Approve ${request.days} days of ${request.type} leave for ${employee} from ${request.start}?`
+    message: `Approve ${request.days} days of ${request.type} leave for ${employee} from ${request.start}?`,
+    ...approver ? { to: { kind: "person", id: approver } } : {}
   });
 }
 function Revise(ctx) {

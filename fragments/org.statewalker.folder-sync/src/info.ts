@@ -2,11 +2,13 @@
 // whose box names the other one, the run's progress, what waits for a person as badges on the
 // folders and on the files, and in the context menus what starts, checks and ends a pair.
 
-import { plainUri, provide, type Workspace } from "@statewalker/core.sdk";
+import { childUri, plainUri, provide, type Workspace } from "@statewalker/core.sdk";
+import { Compare } from "@statewalker/fragment.compare/api";
 import { Reveal } from "@statewalker/system.explorer/api";
 import {
   type FileAction,
   FileActions,
+  FileDeletes,
   type FileInfoSource,
   FileMarks,
   FileProgress,
@@ -27,7 +29,7 @@ import {
 } from "./api.js";
 import { otherSide, type Side } from "./engine.js";
 import { type PairStatus, pairsOf, sayIn } from "./pairs.js";
-import { sideOf, titleOf } from "./places.js";
+import { comparedOf, sideOf, titleOf } from "./places.js";
 import { changesPair, type May, mayOf, seesPair, writes } from "./rights.js";
 import type { Say } from "./texts.js";
 
@@ -211,8 +213,9 @@ const fileActions = () =>
                 {
                   title: say("action.two"),
                   icon: "arrow-left-right",
+                  group: "transfer",
                   command: PairFolders.id,
-                  args: { a: uri, b: second },
+                  args: { a: uri, b: second, show: true },
                 },
               ]
             : [];
@@ -222,20 +225,31 @@ const fileActions = () =>
           if (!changesPair(workspace, may, pair)) continue;
           if (path) {
             const { pending } = await pairs.status(pair);
-            if (pending.some((p) => p.path === path && p.state === "conflict"))
-              for (const keep of ["this", "other"] as const)
-                out.push({
-                  title: say(`action.keep.${keep}`),
-                  icon: "split",
-                  command: ResolveConflict.id,
-                  args: { uri, keep, pair: pair.id },
-                });
+            if (!pending.some((p) => p.path === path && p.state === "conflict")) continue;
+            const other = pairs.uris(pair)[otherSide(side)];
+            if (other && workspace.registry.command(Compare.id))
+              out.push({
+                title: say("action.compare"),
+                icon: "file-diff",
+                group: "transfer",
+                command: Compare.id,
+                args: comparedOf(workspace, pair, path, side),
+              });
+            for (const keep of ["this", "other"] as const)
+              out.push({
+                title: say(`action.keep.${keep}`),
+                icon: "split",
+                group: "transfer",
+                command: ResolveConflict.id,
+                args: { uri, keep, pair: pair.id },
+              });
             continue;
           }
           if (!out.length)
             out.push({
               title: say("action.now"),
-              icon: "refresh-cw",
+              icon: "folder-sync",
+              group: "transfer",
               command: SyncNow.id,
               args: { uri },
             });
@@ -244,6 +258,7 @@ const fileActions = () =>
               folder: titleOf(workspace, pair[otherSide(side)]),
             }),
             icon: "unplug",
+            group: "transfer",
             command: UnpairFolders.id,
             args: { id: pair.id },
           });
@@ -252,6 +267,7 @@ const fileActions = () =>
           out.push({
             title: say("action.with"),
             icon: "arrow-left-right",
+            group: "transfer",
             command: PairWith.id,
             args: { uri },
           });
@@ -260,4 +276,31 @@ const fileActions = () =>
     }),
   });
 
-export const fileInfo = () => [fileMarks(), fileProgress(), fileStatus(), fileActions()];
+/** A file deleted in one of the folders goes from the other one too, a moment later. */
+const fileDeletes = () =>
+  provide(FileDeletes, {
+    level: "workspace",
+    create: (workspace) => ({
+      async also(uris, asked) {
+        const pairs = pairsOf(workspace);
+        if (!(await pairs.list()).length) return [];
+        const may = mayOf({ workspace, ...asked });
+        const out: string[] = [];
+        for (const uri of uris)
+          for (const { pair, side, path } of await pairs.at(uri)) {
+            const other = pairs.uris(pair)[otherSide(side)];
+            // a whole folder of the pair that goes stops it: its other one stays
+            if (path && other && seesPair(workspace, may, pair)) out.push(childUri(other, path));
+          }
+        return out;
+      },
+    }),
+  });
+
+export const fileInfo = () => [
+  fileDeletes(),
+  fileMarks(),
+  fileProgress(),
+  fileStatus(),
+  fileActions(),
+];

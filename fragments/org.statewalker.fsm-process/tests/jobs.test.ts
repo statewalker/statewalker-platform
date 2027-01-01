@@ -18,7 +18,7 @@ import {
   ShowJobs,
 } from "@statewalker/system.jobs/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { AnswerRequest, ID, ListRuns, OpenDebugger, OpenRun, StartRun } from "../src/api.js";
 import { start } from "./jobs/app.js";
 
@@ -196,13 +196,13 @@ test("a member's Jobs list goes stale as their run moves on; its starter is told
     () => b.model(surfaceId).jobs.find((j: Json) => j.id === job(r))?.status === "complete",
   );
   // (beside the notification of the run's request, #788)
-  const ended = () => notes(b, "bob").filter((n) => n.level === "success");
+  const ended = () => notes(b, "bob").filter((n) => n.message.includes("has ended"));
   await b.until(() => ended().length === 1);
   expect(ended()[0]).toMatchObject({
-    level: "success",
+    level: "info",
     actions: [{ command: OpenJob.id, args: { job: job(r) } }],
   });
-  expect(ended()[0].message).toContain(`review ${r}`);
+  expect(ended()[0].message).toBe(`“review ${r}” has ended: Approve this? Approved. (bob)`);
   expect(notes(a, "alice")).toEqual([]);
 }, 60_000);
 
@@ -212,8 +212,15 @@ test("a run that ends on its timer, while nobody acts on the runtime, tells its 
   await ok(bob, ShowWorkbench);
   const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
   const { run: r } = await ok<Json>(bob, StartRun, { process: "nap" });
-  // a second later its timer ends it: nobody calls the runtime meanwhile
-  await b.until(() => notes().length === 1, 15_000);
+  // its timer ends it: nobody calls the runtime meanwhile. By the clock ten seconds go by, for a
+  // job that went well at once is not told (statewalker-platform#940)
+  const now = Date.now.bind(Date);
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 10_000);
+  try {
+    await b.until(() => notes().length === 1, 15_000);
+  } finally {
+    clock.mockRestore();
+  }
   expect(notes()[0]).toMatchObject({
     level: "success",
     actions: [{ command: OpenJob.id, args: { job: job(r) } }],

@@ -130,17 +130,18 @@ test("with the owner's model, it answers from the sections; a citation found now
     "On disk [[/setup.md#vector-index]], not in the cloud. Where does the vector index persist embeddings?",
   );
   expect(answer.citations.map((c: Json) => c.cite)).toEqual(["[[/setup.md#vector-index]]"]);
-  // one request: the sources as the system prompt, then the question; no tools; the owner's key
+  // one request: the sources as the system prompt, then the question; it may ask for another
+  // search; the owner's key
   expect(p.model.requests).toHaveLength(1);
   const [sent] = p.model.requests;
-  expect(sent?.tools).toEqual([]);
+  expect(sent?.tools).toEqual(["search"]);
   expect(sent?.system).toContain("[[/setup.md#vector-index]]");
   expect(sent?.system).toContain("persists embeddings to disk");
   expect(sent?.messages.at(-1)?.text).toBe(question);
   expect(sent?.authorization).toBe(`Bearer ${KEY}`);
-  // nothing found: the model is not asked
-  await run(Ask, { question: "kubernetes" });
-  expect(p.model.requests).toHaveLength(1);
+  // nothing found, and the model names no other words: it is not taken at its word
+  expect((await run(Ask, { question: "kubernetes" })).mode).toBe("extractive");
+  expect(p.model.requests).toHaveLength(2);
 });
 
 test("answers and reports are saved, frozen, listed, read and deleted; they survive a sleep", async () => {
@@ -176,6 +177,7 @@ test("answers and reports are saved, frozen, listed, read and deleted; they surv
 test("ask is an agent's and MCP's read; saving is not", async () => {
   const { h } = await setup();
   const tools = ((await h.api("runtime", RT, "tools")) as { name: string }[]).map((t) => t.name);
-  expect(tools).toContain("org_statewalker_wiki__ask");
-  expect(tools.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
+  const own = tools.filter((t) => t.startsWith("org_statewalker_wiki__"));
+  expect(own).toContain("org_statewalker_wiki__ask");
+  expect(own.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
 });

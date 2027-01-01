@@ -29,7 +29,8 @@ import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
-import { personAt, type SignedIn } from "./person.js";
+import { browserPerson, personAt, type SignedIn } from "./person.js";
+import { responseOf } from "./worker-answer.js";
 import { workerUrl } from "./worker-url.js";
 
 const params = new URLSearchParams(location.search);
@@ -50,6 +51,23 @@ export function configurePage(defaults: { base: URL; runtime: string; applicatio
   APPLICATION ||= defaults.application;
 }
 
+/** In a tab, an application this browser has none of yet starts under the name its person has on
+ * the server of this address: only so can it move there (moving.ts). `moved`: whether the one at the
+ * page's own address left this browser, or is leaving: it is this page's still. */
+export async function nameOwnRuntime(moved: () => Promise<boolean>): Promise<void> {
+  if (HOST !== "browser" || params.get("runtime")) return;
+  const name = await browserPerson.get().then(
+    (kept) => kept?.name,
+    () => undefined, // this browser keeps nothing
+  );
+  if (!name || RUNTIME.startsWith(`${name}/`) || (await moved())) return;
+  const there = await rt("describe").then(
+    () => true,
+    () => false,
+  );
+  if (!there) RUNTIME = `${name}/${RUNTIME.split("/").slice(1).join("/")}`;
+}
+
 /** A request to the edge: the server's by fetch, or the tab's CellB by a message. */
 type Send = (
   path: string,
@@ -60,18 +78,18 @@ function workerTransport() {
   const url = workerUrl(BASE, params);
   const worker = new Worker(url, { type: "module" });
   const pending = new Map<number, (response: Response) => void>();
+  /** What each connection's end calls, by the id it was asked with. */
+  const closing = new Map<number, () => void>();
   let next = 0;
   const ready = new Promise<void>((resolve, reject) => {
     worker.addEventListener("message", ({ data }) => {
       if (data.ready) resolve();
       if (data.failed) reject(new Error(data.failed));
-      if (data.id !== undefined)
-        pending.get(data.id)?.(
-          new Response(data.body, {
-            status: data.status,
-            headers: data.headers ?? (data.type ? { "content-type": data.type } : {}),
-          }),
-        );
+      if (data.closed !== undefined) {
+        closing.get(data.closed)?.();
+        closing.delete(data.closed);
+      }
+      if (data.id !== undefined) pending.get(data.id)?.(responseOf(data));
     });
   });
   const send: Send = async (path, { method, body, headers }) => {
@@ -82,18 +100,22 @@ function workerTransport() {
       worker.postMessage({ id, path, method, body, headers });
     });
   };
-  /** A connection to a runtime's view hub, relayed by the worker. */
+  /** A connection to a runtime's view hub, relayed by the worker; `onClose` hears its end, as a
+   * WebSocket's (the runtime started again on other code). */
   const connect = async (
     name: string,
     kind: ConnectionKind,
     token: string,
+    onClose?: () => void,
   ): Promise<MessagePort> => {
     await ready;
     const { port1, port2 } = new MessageChannel();
-    worker.postMessage({ connect: name, kind, token }, [port2]);
+    const id = next++;
+    if (onClose) closing.set(id, onClose);
+    worker.postMessage({ id, connect: name, kind, token }, [port2]);
     return port1;
   };
-  return { send, connect };
+  return { send, connect, close: () => worker.terminate() };
 }
 
 // the tab's CellB, started on first use (after `configurePage` named the build's URL)
@@ -121,6 +143,20 @@ const send: Send = (path, init) =>
     headers: init.headers,
     ...(leaving ? { keepalive: true } : {}),
   });
+
+/** A request to the host of this page's runtime, as it is: the tab's worker, or the server. */
+export const sendToHost: Send = (path, init) => send(path, init);
+
+/** Runs `work` with a platform in this tab beside the page's server, for an application this
+ * browser takes from it (moving.ts). It ends with the work: one tab at a time holds its storage. */
+export async function withTab<T>(work: (send: Send) => Promise<T>): Promise<T> {
+  const tab = workerTransport();
+  try {
+    return await work(tab.send);
+  } finally {
+    tab.close();
+  }
+}
 
 /** The person of this browser, on a host where people sign in with their key. */
 export const person = personAt((path, body) =>
@@ -207,7 +243,7 @@ async function signIn(user: string): Promise<string> {
 }
 
 /** The session token for a call to runtime `name`, signed in once. */
-async function tokenFor(name: string): Promise<string> {
+export async function tokenFor(name: string): Promise<string> {
   const user = await holder(name);
   let session = sessions.get(user);
   if (!session) {
@@ -454,8 +490,8 @@ async function refusal(name: string, token: string): Promise<401 | 403 | undefin
 }
 
 /** A connection to runtime `name`'s view hub (or its storage connection). `onClose` hears a
- * WebSocket close (the runtime slept, the server restarted; or `moved`: this page has a new
- * session): the caller connects again. */
+ * WebSocket close (the runtime slept or started again, the server restarted; or `moved`: this page
+ * has a new session): the caller connects again. */
 export async function connect(
   name: string,
   onClose?: Closed,
@@ -464,7 +500,7 @@ export async function connect(
   const user = await holder(name);
   const token = await tokenFor(name);
   const tab = worker();
-  if (tab) return tab.connect(name, kind, token);
+  if (tab) return tab.connect(name, kind, token, onClose && (() => onClose()));
   const url = new URL(connectionPath(kind, name), location.href);
   url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");

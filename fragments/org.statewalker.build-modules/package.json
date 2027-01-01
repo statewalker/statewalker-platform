@@ -65,7 +65,9 @@
     "@statewalker/system.files": "workspace:^",
     "@statewalker/webrun-builder": "catalog:",
     "@statewalker/webrun-files": "catalog:",
-    "@statewalker/webrun-modules": "catalog:"
+    "@statewalker/webrun-files-mem": "catalog:",
+    "@statewalker/webrun-modules": "catalog:",
+    "@statewalker/webrun-tailwind": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
@@ -74,7 +76,6 @@
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-composite": "catalog:",
-    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
     "@types/node": "catalog:",
     "playwright-core": "catalog:",

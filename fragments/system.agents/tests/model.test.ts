@@ -123,7 +123,7 @@ test("a step goes to the owner's model with her key: its text and tool calls com
   const { run, model } = await setup();
   expect(await model().ready()).toBe(false);
   await expect(model().step({ messages: [{ role: "user", text: "hello" }] })).rejects.toThrow(
-    /not chosen a model provider/,
+    /No model provider is chosen/,
   );
   await chooseModel(run);
   // a model, but no key yet
@@ -144,7 +144,10 @@ test("a step goes to the owner's model with her key: its text and tool calls com
     },
     { caller: "alice" },
   );
-  expect(said).toEqual({ text: "It is blue [[/sky.txt]]." });
+  expect(said).toEqual({
+    text: "It is blue [[/sky.txt]].",
+    used: { input: 12, cached: 4, output: 3, requests: 1 },
+  });
   const sent = scripted.requests.at(-1);
   expect(scripted.requests.length).toBe(before + 1);
   expect(sent?.model).toBe("scripted-model");
@@ -161,7 +164,7 @@ test("a step goes to the owner's model with her key: its text and tool calls com
       { name: "finish", input: { type: "object", properties: { title: { type: "string" } } } },
     ],
   });
-  expect(called).toEqual({ toolCalls: [{ name: "finish", args: { title: "Done" } }] });
+  expect(called).toMatchObject({ toolCalls: [{ name: "finish", args: { title: "Done" } }] });
   expect(scripted.requests.at(-1)?.tools).toEqual(["read_data", "finish"]);
 
   // a call and its result are the conversation's text: the agent's side, then the user's
@@ -173,7 +176,7 @@ test("a step goes to the owner's model with her key: its text and tool calls com
     ],
     tools: [{ name: "read_data" }],
   });
-  expect(after).toEqual({ text: "OK" });
+  expect(after).toMatchObject({ text: "OK" });
   const last = scripted.requests.at(-1);
   expect(last?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
   expect(last?.messages[1]?.text).toBe("read_data {}");
@@ -242,7 +245,7 @@ test("a step says how long its answer may be; one cut off by it says so", async 
   expect(lengths.at(-1)).toBe(12_000);
   await model().step(step, { maxTokens: 1e9 });
   expect(lengths.at(-1)).toBe(32_000);
-  expect(await model().step({ messages: [{ role: "user", text: LONG }] })).toEqual({
+  expect(await model().step({ messages: [{ role: "user", text: LONG }] })).toMatchObject({
     text: "Once upon",
     cut: true,
   });

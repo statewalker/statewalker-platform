@@ -11,15 +11,50 @@ import type { ViewPlace } from "./views.js";
 
 /** A view an application opens when its page starts (statewalker-platform#340): the command that
  * shows it, its arguments, and the dock area it goes to (else where its view type or its client half
- * says, else `main`). */
+ * says, else `main`). What it opens at the end or below starts folded away: the page's icon bar shows
+ * it. */
 export interface LayoutView {
   command: string;
   args?: Record<string, unknown>;
-  zone?: "main" | "side" | "aside";
+  /** `column`: listed in the column of the assistant's page (`Application.frame`), not opened beside
+   * the documents; in the workbench, `side`. */
+  zone?: "main" | "side" | "aside" | "below" | "column";
   /** Where it opens, as a view type says it (`ViewType.place`), in place of `zone`: beside another
    * view, floating, with a size. The first wish that can be met, then the type's own. A tab beside
    * a view that opens with it opens behind that one. */
   place?: ViewPlace | readonly ViewPlace[];
+}
+
+/** A view of a place: the command that shows it; or several that belong together, by their commands,
+ * which open as tabs under one name. `place`: where they open (`LayoutView.place`), in place of where
+ * their types say. */
+export type PlaceView =
+  | string
+  | { command: string; place?: ViewPlace | readonly ViewPlace[] }
+  | {
+      /** One text, or one per language, as the place's. */
+      title: string | Record<string, string>;
+      icon: string;
+      tabs: readonly string[];
+      place?: ViewPlace | readonly ViewPlace[];
+    };
+
+/** The commands of a view of a place. */
+export const placeCommands = (view: PlaceView): readonly string[] =>
+  typeof view === "string" ? [view] : "tabs" in view ? view.tabs : [view.command];
+
+/** One of the places an application groups its views into: the page shows one at a time, its views
+ * around the documents, which stay open from one place to the next. */
+export interface ApplicationPlace {
+  /** Unique in the application (`notes`). */
+  id: string;
+  /** Its name in the bar: one text, or one per language (`{ en, fr }`). */
+  title: string | Record<string, string>;
+  /** One the page draws by name. */
+  icon: string;
+  /** Its views, in the order of the bar. The first opens when somebody enters the place and nothing of
+   * it is open. Several places may name one. */
+  views: readonly PlaceView[];
 }
 
 /**
@@ -30,34 +65,89 @@ export interface LayoutView {
  * `fonts.stylesheets`) is a URL relative to the page's build, where the application's
  * `web/assets/` is copied (`assets/logo.svg`), or an absolute or `data:` URL.
  */
-export interface Branding {
+export type Branding = BrandLook &
+  (
+    | {
+        /** Its colour (any CSS colour), on what is chosen, on the main buttons and on the focus:
+         * the mark before the title when there is no logo, and `--sw-brand-accent` on the page. */
+        accent: string;
+        /** The named style it stands on; none: the platform's own look. */
+        style?: StyleName;
+      }
+    // a style has an accent of its own
+    | { accent?: string; style: StyleName }
+  );
+
+/** The named styles an application's look may start from: colours for light and dark, fonts and
+ * shapes that go together (core.shell.browser `./styles`). The brand's own `accent`, `tokens`,
+ * `fonts` and `shape` win over the style's, one by one. */
+export type StyleName = (typeof STYLE_NAMES)[number];
+export const STYLE_NAMES = ["paper", "mono", "ember", "aurora"] as const;
+
+/** What a brand gives beside its accent and its style. */
+export interface BrandLook {
   /** The application's name, in the header and the tab's title. */
   title: string;
-  /** Its colour (any CSS colour): the mark before the title when there is no logo, and
-   * `--sw-brand-accent` on the page. */
-  accent: string;
   /** Its logo, before the title: one file, or one per theme. */
   logo?: string | { light: string; dark: string };
   /** The tab's icon. */
   favicon?: string;
   /** shadcn/ui tokens by name, without the dashes (`primary`, `sidebar`, `radius`), each a CSS
    * value: `light` in the light theme, `dark` in the dark one, each winning over the page's own in
-   * its theme. A token given for one theme only keeps the page's own value in the other. */
+   * its theme. A token given for one theme only keeps the page's own value in the other. A
+   * `sidebar` given with its `sidebar-foreground` makes the bars' other colours (hover, muted
+   * text, lines) from the two, so bars may be dark beside white documents. */
   tokens?: { light: BrandTokens; dark: BrandTokens };
   fonts?: BrandFonts;
+  /** The shapes of what the page draws; one that is left out stays the style's, or the page's. */
+  shape?: BrandShape;
   /** Whether the header shows the runtime's id (default true): a branded application may hide it
    * (statewalker/statewalker-root#917). */
   runtimeBadge?: boolean;
+  /** What the page says before anything was said in a chat ("What are we working on?"): one text, or
+   * one per language (`{ en, fr }`). Without it, the chat's own words. */
+  greeting?: string | Record<string, string>;
+  /** What a person may choose for themselves in the settings (Appearance), on every device of
+   * theirs; the application keeps its name, its logo and its icon. Nothing, unless it is here. */
+  personal?: {
+    /** A style in place of the application's colours, fonts and shapes: each of them, or those named. */
+    styles?: true | readonly StyleName[];
+    /** A colour in place of its accent, drawn as dark or as light as the text on it needs. */
+    accent?: boolean;
+  };
+}
+
+/** The shapes of the page, each a CSS value. */
+export interface BrandShape {
+  /** The corners of buttons (`6px`, `999px`). */
+  control?: string;
+  /** The corners of a row in a list or a tree, and of an icon in the bar. */
+  row?: string;
+  /** The corners of the box a chat message is written in. Given, the box holds its buttons too. */
+  composer?: string;
+  /** The corners of the person's own messages in a chat. */
+  message?: string;
+  /** The corners of the names of open files. Given, they are rounded labels without edges. */
+  tab?: string;
+  /** The corners of the documents' area. Given, it is a sheet on the page's `ground` (a token),
+   * and the bars are drawn on the ground itself. */
+  sheet?: string;
+  /** How wide the lines of icons are, in their grid of 24 (`1.5`). */
+  iconStroke?: string;
+  /** How wide a conversation grows (`46rem`). */
+  textWidth?: string;
 }
 
 /** shadcn/ui token name (`primary`, `sidebar-foreground`) -> CSS value (`oklch(0.5 0.1 180)`). */
 export type BrandTokens = Record<string, string>;
 
-/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`), and
- * the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
+/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`,
+ * `--font-heading` for the titles in a text, `--font-prose` for the text itself), and the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
 export interface BrandFonts {
   sans?: string;
   mono?: string;
+  heading?: string;
+  prose?: string;
   stylesheets?: string[];
 }
 
@@ -78,9 +168,17 @@ export interface Application {
   messages?: ApplicationMessages;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
+  /** How its page is arranged. `workbench` (the default): menus, a bar of icons, and views around the
+   * documents. `assistant`: a column with names at the start (what one starts with, the views, the
+   * lists the layout puts there), one conversation in the middle, and what is opened from it beside
+   * it. */
+  frame?: "workbench" | "assistant";
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
    * fragment the runtime does not run (removed, or excluded by an overlay) is skipped. */
   layout?: LayoutView[];
+  /** Its places, the first in front at the start. A view that none names opens in the one in front,
+   * and every view is found under All Views. Without places, all views stand together. */
+  places?: readonly ApplicationPlace[];
   /** What every host serving its page must give it (statewalker/statewalker-root#859). */
   hosting?: Hosting;
 }
@@ -176,6 +274,9 @@ export const newCatalog = (
   const newest = new Map<string, Application>();
   for (const a of applications) {
     applicationBundles(a); // its messages reword only what they may
+    const places = (a.places ?? []).map((p) => p.id);
+    const twice = places.find((id, i) => places.indexOf(id) !== i);
+    if (twice) throw new Error(`Application "${a.id}": two places are called "${twice}"`);
     const current = newest.get(a.id);
     if (!current || compareVersions(a.version, current.version) > 0) newest.set(a.id, a);
   }

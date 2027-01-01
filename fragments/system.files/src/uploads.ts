@@ -5,14 +5,45 @@
 // beside those it has.
 
 import { Access, type Ctx, fromBase64, shownPath } from "@statewalker/core.sdk";
-import { FileContent, type OnClash } from "./api.js";
+import { FileContent, LARGEST_FILE, type OnClash } from "./api.js";
 import { Refusal } from "./failures.js";
-import { ask, childUri, freeName, kindOf, locate } from "./ops.js";
+import { ask, childUri, freeName, kindOf, listed, locate } from "./ops.js";
 
 /** An entry of the folder that takes the files: a file, or a folder of files. */
 export interface Incoming {
   name: string;
   folder: boolean;
+}
+
+/** The largest file a command carries in its JSON; the bytes of a larger one go by the content route. */
+export const INLINE_BYTES = 8 * 1024 * 1024;
+
+/** A file of an upload: with its bytes, or its size when they follow by the content route. */
+export interface Sent {
+  name: string;
+  base64?: string;
+  size?: number;
+}
+
+/** Bytes as megabytes, with one decimal at most. */
+export const inMB = (bytes: number) => Math.round(bytes / 104857.6) / 10;
+
+/** The files that are not too large; `tell` gets a text about each of the others. */
+export async function fitting(
+  ctx: Pick<Ctx, "t">,
+  files: Sent[],
+  tell: (message: string) => void,
+): Promise<Sent[]> {
+  const fits = (f: Sent) => (f.size ?? 0) <= LARGEST_FILE;
+  for (const { name, size = 0 } of files.filter((f) => !fits(f)))
+    tell(
+      await ctx.t(
+        "upload.too-large",
+        'The file "{name}" was not uploaded: it is {size} MB, and one file can have {max} MB at most.',
+        { name, size: inMB(size), max: inMB(LARGEST_FILE) },
+      ),
+    );
+  return files.filter(fits);
 }
 
 /** The segments of a file's name or path in the folder; refused when one is no name. */
@@ -35,8 +66,6 @@ export function incomingOf(files: string[], folders: string[] = []): Incoming[] 
   return [...out].map(([name, folder]) => ({ name, folder }));
 }
 
-const LISTED = 5;
-
 /** The name each entry gets in `folder`: its own, a free one, or none when it is left out. What is
  * there already is `onClash`'s, or asked once for all. */
 export async function place(
@@ -58,7 +87,7 @@ export async function place(
   const taken = [...kinds.keys()];
   let choice: string | undefined = onClash;
   if (taken.length && !choice) {
-    const names = `${taken.slice(0, LISTED).join(", ")}${taken.length > LISTED ? ", …" : ""}`;
+    const names = listed(taken);
     const answer = await ask(ctx, {
       title:
         taken.length === 1
@@ -101,14 +130,14 @@ export async function place(
 }
 
 /** Writes the files and the folders in `folder`, each under the name its first segment got
- * (`names`); returns the files' URIs. */
+ * (`names`); returns the files' URIs, and where those wait that came without their bytes. */
 export async function writeAll(
   ctx: Ctx,
   folder: string,
-  files: { name: string; base64: string }[],
+  files: Sent[],
   folders: string[],
   names: Record<string, string>,
-): Promise<string[]> {
+): Promise<{ uris: string[]; waiting: { name: string; uri: string }[] }> {
   const targetOf = (path: string) => {
     const [first = "", ...rest] = segments(path);
     const name = Object.hasOwn(names, first) ? names[first] : undefined;
@@ -124,11 +153,15 @@ export async function writeAll(
     at.resource.changed();
   }
   const uris: string[] = [];
+  const waiting: { name: string; uri: string }[] = [];
   for (const file of files) {
     const at = targetOf(file.name);
     if (!at) continue;
-    await at.resource.require(FileContent).write(fromBase64(file.base64));
-    uris.push(at.uri);
+    if (file.base64 === undefined) waiting.push({ name: file.name, uri: at.uri });
+    else {
+      await at.resource.require(FileContent).write(fromBase64(file.base64));
+      uris.push(at.uri);
+    }
   }
-  return uris;
+  return { uris, waiting };
 }

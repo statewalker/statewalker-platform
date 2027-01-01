@@ -38,7 +38,7 @@ The page remembers where you put your views. The button at each end of the heade
       id: "commands",
       group: "start",
       title: "Find a command",
-      text: `Press \`Ctrl+P\` and type a few letters of what you want to do. The list holds every command of the menus, with the menu it is in and its key. \`Enter\` runs the one chosen.
+      text: `Press \`Ctrl+P\` and type a few letters of what you want to do. The list holds every command of the menus, with the menu it is in and its key; below them come files, chats and other things of that name. \`Enter\` runs the one chosen.
 
 The Edit menu and the tools under the menu bar follow the document you work in. Without a document they are grey or absent.
 
@@ -52,8 +52,8 @@ Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says C
       title: "Change the settings",
       text: `The settings are in groups. Search finds one by its name, its description or its key.
 
-- **User** settings are yours, in every workspace of yours.
-- **Workspace** settings are for this workspace only. Where both are set, the workspace wins.
+- **For me** holds your own, in every workspace of yours.
+- **For everyone here** holds this workspace's, for all who work in it. Where both are set, this one wins.
 - The round arrow beside a setting puts it back to what it was by default.
 
 The group Notifications says what shows as it happens and what the bell only lists.`,

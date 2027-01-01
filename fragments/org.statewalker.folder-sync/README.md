@@ -17,7 +17,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | `unpair` | Stop Synchronizing | write | agent, mcp | `no-pair`, `read-only` |
 | `list` | List Synchronized Folders | read | agent, mcp |  |
 | `sync` | Synchronize Now | write | agent, mcp | `no-pair`, `read-only` |
-| `resolve` | Choose a Version | write |  | `no-conflict`, `read-only` |
+| `resolve` | Choose a Version | write | agent, mcp | `no-conflict`, `read-only`, `nobody-to-ask` |
 | `settle-deleted` | Settle Deleted Files | write |  | `no-pair`, `read-only` |
 | `show` | Synchronized Folders | read |  |  |
 
@@ -34,6 +34,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.folder-sync/store` | workspace | any |  |
+| `system.files/deletes` | workspace | any |  |
 | `system.files/file-marks` | workspace | any |  |
 | `system.files/file-progress` | workspace | any |  |
 | `system.files/file-status` | workspace | any |  |
@@ -85,6 +86,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
   fragment takes it all away and keeps the pairs for when it comes back.
 - **The engine alone**: `openSync({ a, b, state })` from `./engine` keeps any two `FilesApi` the same,
   with what it knows kept in a third one. It needs nothing of the platform.
+- Deleting a file in a synchronized folder deletes its copy too: the question before a delete names the copies (`FileDeletes` of system.files), of those that the person may see.
 
 ## Requires
 
@@ -146,6 +148,6 @@ await sync.keep("plan.md", "a");
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.compare`](../org.statewalker.compare), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

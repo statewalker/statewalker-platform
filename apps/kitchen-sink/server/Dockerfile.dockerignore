@@ -1,0 +1,11 @@
+# what the build makes itself, and what it does not need
+.git
+**/node_modules
+**/dist
+**/.turbo
+**/.measure
+apps/*/data
+apps/*/workerd
+apps/*/cloudflare
+apps/*/web/build
+site

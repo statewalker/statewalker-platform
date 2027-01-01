@@ -78,17 +78,21 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/autocomplete": "catalog:",
+    "@codemirror/language": "catalog:",
     "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "marked": "catalog:"
+    "@statewalker/system.workbench": "workspace:^",
+    "marked": "catalog:",
+    "mermaid": "catalog:"
   },
   "devDependencies": {
+    "@codemirror/lang-markdown": "catalog:",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",

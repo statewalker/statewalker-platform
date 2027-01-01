@@ -86,7 +86,7 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await page.evaluate(() => (window as Json).pm.booted);
       // the open files, over them the explorer in its drawer, which the bar at the foot opens
       const open = page.locator('nav[aria-label="Views"]');
-      const tabs = open.getByRole("button", { name: /\.\w+$/ });
+      const tabs = open.getByRole("button", { name: /^(?!Close ).*\.\w+$/ });
       const foot = page.locator('nav[aria-label="Actions"]');
       const files = foot.getByRole("button", { name: "Explorer", exact: true });
       const drawer = page.locator("[data-drawer]");
@@ -117,23 +117,48 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "detached" });
 
-      // the menu bar's View menu: 44 px entries, no shortcuts (Explorer has Alt+E)
-      await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
-      await menu.waitFor();
+      // the View menu, behind the bar's one button: 44 px entries, no shortcuts (Explorer has Alt+E)
+      const viewMenu = async () => {
+        await bar.getByRole("menuitem", { name: "Menu", exact: true }).tap();
+        await menu.getByRole("menuitem", { name: "View", exact: true }).tap();
+        await menu.nth(1).waitFor();
+      };
+      await viewMenu();
+      // as long as it is, it stays on the screen, and scrolls
+      const screen = page.viewportSize() ?? { width: 0, height: 0 };
+      const long = await menu.nth(1).boundingBox();
+      check(
+        !!long && long.y + long.height <= screen.height && long.x + long.width <= screen.width,
+        `the View menu goes off the screen: ${JSON.stringify(long)}`,
+      );
       await touchSized(menu.getByRole("menuitem"), "View menu entries");
       const hints = page.locator('[data-slot="menubar-shortcut"]');
       check((await hints.count()) > 0, "the View menu names no keys");
       for (const hint of await hints.all())
         check(!(await hint.isVisible()), "a shortcut shows on a touch screen");
       await shot("3-menu");
-      await page.keyboard.press("Escape");
-      await menu.waitFor({ state: "detached" });
+      while (await menu.count()) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(100);
+      }
 
+      // the Markdown as text, whose preview comes first on a phone
+      await page.evaluate(
+        ([rt]) =>
+          (window as Json).pm.call("runtime", rt, "run", "system.workbench/set-setting", {
+            key: "system.files/markdown-editor",
+            value: "org.statewalker.markdown/editor",
+          }),
+        [runtime],
+      );
       // a tap opens a file; what is typed is saved (editors save by themselves; Save if shown)
       await row("file", "welcome.md").tap();
+      // a text is read first there; its text to edit is one tap away
+      await page.locator("[data-preview]:visible").waitFor();
+      await page.getByRole("button", { name: "Edit", exact: true }).tap();
       const editor = page.locator(".cm-content:visible").first();
       await editor.waitFor();
-      // its menus take a second row of the header at most, the bell staying on the first
+      // the menus and the bell are on one row
       const bell = await page.locator("header > button:visible").last().boundingBox();
       const menus = await bar.boundingBox();
       check(!!bell && !!menus && bell.y <= menus.y + 8, "the bell is on a row under the menus");
@@ -170,9 +195,9 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
         if (!(await drawer.count())) await files.tap();
         await row("file", f).tap();
         await drawer.waitFor({ state: "detached" });
-        await page.locator(".cm-content:visible").first().waitFor();
+        await page.locator(".cm-content:visible, [data-preview]:visible").first().waitFor();
       }
-      await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
+      await viewMenu();
       await page.getByRole("menuitem", { name: /File Properties/ }).tap();
       await page.locator('[data-drawer="end"]').waitFor();
       await page.keyboard.press("Escape");

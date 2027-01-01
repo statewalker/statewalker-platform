@@ -6,6 +6,7 @@
 // view's panel.
 
 import {
+  type ArgsOf,
   type CommandScope,
   command,
   defineFragment,
@@ -17,7 +18,10 @@ import { AuthError } from "@statewalker/core.sdk/access";
 import { Pages } from "@statewalker/fragment.build/api";
 import { BuiltPage, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, PREVIEW_PANEL, ShowPage, ShowPreview } from "./api.js";
+import { CallPreview, CallStop } from "@statewalker/system.workbench/api";
+import { ID, PREVIEW_PANEL, ReadPage, ShowPage, ShowPreview, UsePage } from "./api.js";
+import { endSteps, readPage, usePage } from "./reading.js";
+import { STEP_TEXTS, stepLine } from "./steps.js";
 import { showPage, showPreview, views } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -51,6 +55,34 @@ export default defineFragment({
         throw new AuthError(403, "The preview is not for agents");
       const surfaceId = await showPage(ctx, whose(ctx), uri);
       return surfaceId ? { surfaceId } : fail(ShowPage, "no-page", { uri });
+    }),
+    // for agents, which have no page: their user's tells
+    command(ReadPage, (ctx, given) => readPage(ctx, whose(ctx), given)),
+    command(UsePage, (ctx, given) => usePage(ctx, whose(ctx), given)),
+    provide(CallStop, {
+      level: "workspace",
+      create: (workspace) => ({
+        command: UsePage.id,
+        stop: (args, { user }) => endSteps(workspace, user, (args as ArgsOf<typeof UsePage>).steps),
+      }),
+    }),
+    // the person who is asked reads the steps in words
+    provide(CallPreview, {
+      level: "workspace",
+      create: (workspace) => ({
+        command: UsePage.id,
+        changes: async (args) => {
+          const { project, steps } = args as ArgsOf<typeof UsePage>;
+          const t = await workspace.require(L10n).translator(ID);
+          return [
+            ...(project ? [t("step.on", STEP_TEXTS["step.on"], { project })] : []),
+            ...steps.map((step, i) => {
+              const line = stepLine(step, (key, values) => t(key, STEP_TEXTS[key], values));
+              return `${i + 1}. ${line}`;
+            }),
+          ].join("\n");
+        },
+      }),
     }),
     // an editor shows the page beside the text it is made of
     provide(BuiltPage, {

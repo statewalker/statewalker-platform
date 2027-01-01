@@ -30,6 +30,8 @@
 //        (sign-in.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
+// On a public address (`PUBLIC_ORIGIN`, visits.ts), a host name of its own, none of these: every path
+// is the site's.
 // Over a peer (HTTPeers, @statewalker/system.peers/mesh), only the HTTP routes under a runtime's prefix
 // and host.json answer: no WebSocket, no sign-in, no debug route, no old alias.
 // The old routes answer as aliases for one release: POST /api/runtime/<method> { name, args },
@@ -60,15 +62,26 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { AnyStub, EntryReply, Env } from "../index.js";
-import { connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../index.js";
+import {
+  arrivalsOf,
+  connectionOf,
+  isKind,
+  isPublic,
+  type Kind,
+  publicNameAt,
+  runtimeRoute,
+} from "../index.js";
+import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
 import { signIn } from "./sign-in.js";
+import { visit } from "./visits.js";
 
-const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE"> = {
+const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE" | "ADDRESSES"> = {
   runtime: "RUNTIME",
   fragment: "FRAGMENT",
   profile: "PROFILE",
   store: "STORE",
+  addresses: "ADDRESSES",
 };
 
 /** The code of a refusal by its status, when the refusal names none. */
@@ -80,6 +93,7 @@ const CODES: Record<number, string> = {
   405: "method-not-allowed",
   409: "conflict",
   410: "gone",
+  413: "too-long",
   500: "internal",
 };
 
@@ -155,7 +169,9 @@ async function upgradeFor(request: Request, caller: Caller, runtime: string): Pr
 
 /** Runs a public method through the runtime's `entry`: its value, or the refusal's status. */
 async function enter(env: Env, caller: Caller, name: string, method: string, args: unknown[]) {
-  return (await stub(env, "runtime", name).call("entry", [
+  // asked of an address nothing is at yet: that object must stay as if never called (parts.ts)
+  const at = method === "canTake" ? arrivalsOf(name) : name;
+  return (await stub(env, "runtime", at).call("entry", [
     await tokenFor(caller.token, name),
     name,
     method,
@@ -173,8 +189,10 @@ async function api(
 ) {
   let body: { name?: string; args?: unknown[] };
   try {
-    body = ((await bodyOf(request, {})) ?? {}) as typeof body;
-  } catch {
+    const max = method === "importRuntime" ? MAX_IMPORT : MAX_JSON;
+    body = ((await jsonOf(request, {}, max)) ?? {}) as typeof body;
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed(`${method}: the body is not JSON`, 400);
   }
   const name = runtime ?? body.name;
@@ -192,18 +210,13 @@ async function api(
   }
 }
 
-/** A request's body as JSON; `fallback` when it has none. */
-async function bodyOf(request: Request, fallback: unknown): Promise<unknown> {
-  const text = await request.text();
-  return text ? JSON.parse(text) : fallback;
-}
-
 /** `POST <prefix>/commands/<id>`: an http-exposed command, its arguments the body. */
 async function httpCommand(request: Request, env: Env, caller: Caller, name: string, id: string) {
   let args: unknown;
   try {
-    args = await bodyOf(request, {});
-  } catch {
+    args = await jsonOf(request, {});
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed("commands: the body is not JSON", 400);
   }
   try {
@@ -225,8 +238,9 @@ async function httpRoute(
 ) {
   let body: unknown;
   try {
-    body = request.method === "GET" ? {} : await bodyOf(request, {});
-  } catch {
+    body = request.method === "GET" ? {} : await jsonOf(request, {});
+  } catch (e) {
+    if (e instanceof TooLong) throw e;
     body = undefined;
   }
   if (typeof body !== "object" || body === null || Array.isArray(body))
@@ -291,7 +305,7 @@ async function forward(
   const bytes =
     request.method === "GET" || request.method === "HEAD"
       ? undefined
-      : new Uint8Array(await request.arrayBuffer());
+      : await bytesOf(request, MAX_BYTES);
   const forwarded = {
     method: request.method,
     path: route.path,
@@ -319,7 +333,7 @@ async function forward(
 }
 
 async function debug(request: Request, env: Env, kind: Kind, method: string) {
-  const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
+  const { name, args = [] } = (await jsonOf(request)) as { name: string; args?: unknown[] };
   try {
     return Response.json({ value: (await stub(env, kind, name).call(method, args)) ?? null });
   } catch (e) {
@@ -348,12 +362,13 @@ async function content(
       });
     }
     if (request.method === "PUT") {
-      const bytes = new Uint8Array(await request.arrayBuffer());
+      const bytes = await bytesOf(request, MAX_BYTES);
       const reply = await enter(env, caller, name, "writeContent", [uri, bytes]);
       if ("status" in reply) return refused(reply);
       return new Response(null, { status: 204 });
     }
   } catch (e) {
+    if (e instanceof TooLong) throw e;
     return failed(e);
   }
   return failed(`content: ${request.method}`, 405);
@@ -366,7 +381,7 @@ declare const STATEWALKER_DEV_LOGIN: boolean | undefined;
 const DEV_LOGIN = typeof STATEWALKER_DEV_LOGIN === "undefined" || STATEWALKER_DEV_LOGIN;
 
 async function devLogin(request: Request, env: Env) {
-  const { user } = (await request.json()) as { user?: unknown };
+  const { user } = (await jsonOf(request)) as { user?: unknown };
   if (typeof user !== "string" || !/^[a-z0-9-]+$/.test(user)) return failed("dev-login: user", 400);
   if (!env.AUTH_SECRET_KEY) return failed("dev-login: no signing key", 500);
   return Response.json({ token: issueToken(env.AUTH_SECRET_KEY, user) });
@@ -526,12 +541,16 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     // a malformed percent-encoding in the path: refused, never thrown out of a host's listener
     if (e instanceof URIError)
       return failed(`Malformed path: ${new URL(request.url).pathname}`, 400);
+    if (e instanceof TooLong) return failed(e, 413);
     throw e;
   }
 }
 
 async function answer(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);
+  // a public address is a site's own, whatever the path; none crosses peers
+  const site = publicNameAt(env.PUBLIC_ORIGIN, url.hostname, env.AUTH_HOST);
+  if (site !== undefined) return visit(request, env, peer ? "" : site);
   const [, root, kind = "", method = ""] = url.pathname.split("/");
   if (request.method === "GET" && url.pathname === "/.well-known/host.json")
     return Response.json(await hostOf(request, env, peer));

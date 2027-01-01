@@ -5,6 +5,8 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { toolName } from "@statewalker/core.sdk";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import {
   Delete,
   FileActionsFor,
@@ -23,7 +25,7 @@ import {
   SyncNow,
   UnpairFolders,
 } from "../src/api.js";
-import { type App, start, until } from "./app.js";
+import { Also, type App, start, until } from "./app.js";
 
 const A = "resource://a";
 const B = "resource://b";
@@ -132,6 +134,15 @@ test("a file changed in both folders waits for a choice; the explorer says so", 
   expect(files[1].marks).toBeUndefined();
 
   const { actions } = await it.run(FileActionsFor, { uris: [`${B}/n.md`] });
+  expect(actions).toContainEqual(
+    expect.objectContaining({
+      title: "Compare the Two Versions",
+      args: {
+        before: { uri: `${B}/n.md`, label: "b" },
+        after: { uri: `${A}/n.md`, label: "a" },
+      },
+    }),
+  );
   const own = actions.filter((a: { command: string }) => a.command === ResolveConflict.id);
   expect(own.map((a: { title: string }) => a.title)).toEqual([
     "Keep This Version",
@@ -141,6 +152,43 @@ test("a file changed in both folders waits for a choice; the explorer says so", 
   await has(it, `${A}/n.md`, "theirs");
   expect(await settled(it)).toMatchObject({ state: "synced", conflicts: [] });
   await expect(it.run(ResolveConflict, own[0].args)).rejects.toThrow("waits for no choice");
+}, 60_000);
+
+test("a tool's call that replaces a version asks first, though no assistant is here to hold it", async () => {
+  const it = await app();
+  await it.write(`${A}/n.md`, "mine");
+  await it.write(`${B}/n.md`, "theirs");
+  await it.run(PairFolders, { a: A, b: B });
+  await until(async () => (await pairOf(it)).conflicts.length === 1);
+  const token = await it.h.login("alice");
+  const call = (input?: object) =>
+    it.call(
+      "tool",
+      toolName(ResolveConflict.id),
+      { uri: `${A}/n.md`, keep: "this" },
+      token,
+      input,
+    ) as Promise<{ asks?: object; state?: string; result?: object }>;
+  const answer = async (said: object) => {
+    const { asks, state } = await call({});
+    const [key = ""] = Object.keys(asks ?? {});
+    return call({ state, answers: { [key]: said } });
+  };
+  expect((await answer({ accepted: false })).result).toMatchObject({ cancelled: true });
+  expect(await it.read(`${B}/n.md`)).toBe("theirs");
+  await answer({ accepted: true, values: {} });
+  await has(it, `${B}/n.md`, "mine");
+  // an agent whose client takes no questions, with nobody to ask
+  await it.write(`${A}/m.md`, "mine");
+  await it.write(`${B}/m.md`, "theirs");
+  const agent = { uri: `${A}/m.md`, keep: "this" } as const;
+  await until(async () => (await pairOf(it)).conflicts.includes("m.md"));
+  await expect(
+    it.call("run", ResolveConflict.id, agent, asAgent(token, "helper")),
+  ).rejects.toMatchObject({
+    code: "nobody-to-ask",
+  });
+  expect(await it.read(`${B}/m.md`)).toBe("theirs");
 }, 60_000);
 
 test("many files deleted at once stay in the other folder until a person says", async () => {
@@ -158,6 +206,15 @@ test("many files deleted at once stay in the other folder until a person says", 
   await until(async () => (await pairOf(it)).deleted === 6);
   await it.run(SettleDeleted, { id, do: "delete" });
   await until(async () => (await it.read(`${B}/d/3.md`)) === undefined);
+}, 60_000);
+
+test("the question before a delete can say which copies go too, to who sees the pair", async () => {
+  const it = await app();
+  await it.write(`${A}/plan.md`, "p");
+  await it.run(PairFolders, { a: A, b: B });
+  await until(async () => (await pairOf(it)).files === 1);
+  expect((await it.run(Also, { uris: [`${B}/plan.md`] })).uris).toEqual([`${A}/plan.md`]);
+  expect((await it.run(Also, { uris: [`${A}/d`, B] })).uris).toEqual([`${B}/d`]);
 }, 60_000);
 
 test("another storage under the same name overwrites nothing", async () => {

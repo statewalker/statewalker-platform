@@ -10,7 +10,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { openPicker, type PickerItem } from "@statewalker/core.shell.browser";
 import { breakpointsOf } from "@statewalker/system.files/breakpoints";
 import { expect, test, vi } from "vitest";
-import { activate, type Run } from "../client/client.js";
+import { activate, type Run, typeScriptHelp } from "../client/client.js";
 import { LanguageServerRequest, RenameSymbol, TYPESCRIPT_EDITOR } from "../src/api.js";
 
 vi.mock("@statewalker/core.shell.browser", () => ({ openPicker: vi.fn() }));
@@ -61,6 +61,35 @@ const at = (line: number, character: number) => {
   return { start: place, end: place };
 };
 
+test("code inside another file is asked about between the code around it, in its own lines", async () => {
+  const { run, calls } = runtime({
+    "textDocument/diagnostic": {
+      items: [
+        { range: at(0, 0), severity: 1, message: "In a cell above" },
+        { range: { ...at(2, 6), end: { line: 2, character: 7 } }, severity: 1, message: "Its own" },
+        { range: at(4, 0), severity: 1, message: "In a cell below" },
+      ],
+    },
+  });
+  const { extensions, dispose } = typeScriptHelp({
+    uri: "resource://notes/costs.md",
+    language: "typescript",
+    around: () => ({ before: "const a = 1;\nconst b = 2;", after: "const z = a;" }),
+    run,
+  });
+  const view = new EditorView({ doc: "const c: string = a;", extensions, parent: document.body });
+  await vi.waitFor(() => expect(view.dom.querySelectorAll(".cm-lintRange-error")).toHaveLength(1), {
+    timeout: 3000,
+  });
+  expect(calls[0]?.[1]).toMatchObject({
+    uri: "resource://notes/costs.md",
+    language: "typescript",
+    text: "const a = 1;\nconst b = 2;\nconst c: string = a;\n;const z = a;",
+  });
+  view.destroy();
+  dispose();
+});
+
 test("problems are the runtime's, of the unsaved text, and counted", async () => {
   const { run, calls } = runtime({
     "textDocument/diagnostic": {
@@ -78,6 +107,25 @@ test("problems are the runtime's, of the unsaved text, and counted", async () =>
     timeout: 3000,
   });
   dispose();
+});
+
+test("the problems are asked for again when another source of the project changes", async () => {
+  const { run, calls } = runtime({ "textDocument/diagnostic": { items: [] } });
+  let changed: (uri: string) => void = () => undefined;
+  const stop = vi.fn();
+  const watch = vi.fn((_uri: string, told: typeof changed) => {
+    changed = told;
+    return stop;
+  });
+  const { dispose } = editorOf("greet();", run, { watch });
+  expect(watch).toHaveBeenCalledWith("resource://notes/", expect.any(Function));
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  changed("resource://notes/plan.md");
+  changed(URI);
+  changed(OTHER);
+  await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 3000 });
+  dispose();
+  expect(stop).toHaveBeenCalled();
 });
 
 test("definition and references: another file opens at its line, references by the picker", async () => {
@@ -154,7 +202,7 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   activate({
     define: (name, r, props) => {
       expect(name).toBe(TYPESCRIPT_EDITOR);
-      expect(props).toEqual(["text", "uri", "base", "newName"]);
+      expect(props).toEqual(["text", "uri", "base", "newName", "rename"]);
       render = r;
     },
   });

@@ -25,6 +25,7 @@
   "waits.ask-user": "Ждёт ответа",
   "waits.approval": "Ждёт одобрения",
   "notify.complete": "Задание «{title}» выполнено",
+  "notify.outcome": "«{title}» завершено: {outcome}",
   "notify.errored": "Задание «{title}» завершилось ошибкой: {error}",
   "notify.cancelled": "Задание «{title}» отменено",
   "notify.open": "Открыть",
@@ -43,8 +44,12 @@
   "cancel.message": "Работа остановится. Уже сделанное сохранится.",
   "cancel.yes": "Отменить задачу",
   "cancel.no": "Оставить",
-  "settings.notify.title": "Запущенное вами задание завершилось",
+  "settings.notify.title": "Запущенное вами задание завершилось ошибкой или отменено",
   "settings.notify.choices.toast": "Показывать и сохранять в списке",
   "settings.notify.choices.bell": "Только в списке",
-  "settings.notify.choices.off": "Выключено"
+  "settings.notify.choices.off": "Выключено",
+  "settings.notify-done.title": "Запущенное вами задание выполнено",
+  "settings.notify-done.choices.toast": "Показывать и сохранять в списке",
+  "settings.notify-done.choices.bell": "Только в списке",
+  "settings.notify-done.choices.off": "Выключено"
 }

@@ -15,9 +15,11 @@ const asked = readdirSync(SRC)
 const ENGLISH = new Map(asked);
 const KEYS = [
   ...ENGLISH.keys(),
-  "menus.view.system.agents/show-usage",
+  "menus.settings.system.agents/show-usage",
   "views.usage",
-  "settingsGroups.system.agents/model",
+  "views.model-key",
+  "settingsGroups.system.agents/model.title",
+  "settingsGroups.system.agents/model.description",
   "settings.provider.choices.",
   "settings.provider.choices.anthropic",
   "settings.provider.choices.openai",
@@ -32,7 +34,9 @@ test.each(["fr", "de", "ru"])("%s has every key, only those, and their parameter
     string,
     string
   >;
-  expect(Object.keys(texts).sort()).toEqual(KEYS);
+  // the help pages are checked with every fragment's (the repository's tests/help.test.ts)
+  const own = Object.keys(texts).filter((key) => !key.startsWith("help."));
+  expect(own.sort()).toEqual(KEYS);
   for (const [key, text] of Object.entries(texts)) {
     expect(text.trim(), key).not.toBe("");
     for (const name of ENGLISH.get(key)?.match(/\{\w+\}/g) ?? []) expect(text, key).toContain(name);

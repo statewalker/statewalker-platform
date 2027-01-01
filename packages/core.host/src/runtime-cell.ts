@@ -82,10 +82,12 @@ import type {
   ForwardedResponse,
   InstallProposal,
   ResourceAccess,
+  Writer,
 } from "@statewalker/core.sdk";
 import {
   Access,
   AgentGate,
+  type ApplicationPlace,
   type AskCaller,
   adapterToken,
   applicationBundles,
@@ -111,16 +113,22 @@ import {
   Jobs,
   type JobsApi,
   type Kv,
+  LOADED_WORKFLOW,
+  loadedWorkflowScopeOf,
   Members,
   type MembersApi,
   type MountDeclaration,
   type MountPatch,
   matchHttpPath,
   mountPointOf,
+  OF_MEMBERS,
   PageFiles,
   Peers,
   PLATFORM_VERSION,
   type Principal,
+  PublicAddresses,
+  type PublicAddressesApi,
+  placeCommands,
   providedIds,
   type Question,
   type QuestionAnswer,
@@ -144,11 +152,17 @@ import {
   type VaultApi,
   type VaultHeader,
   Views,
+  type VisitAnswer,
+  Visited,
+  type VisitedApi,
+  type VisitRequest,
   validate,
   vaultRef,
   Workspace,
   withCaller,
   within,
+  workflowNameOf,
+  workflowScopeOf,
 } from "@statewalker/core.sdk";
 import {
   AuthError,
@@ -162,6 +176,7 @@ import {
   type PathRule,
   pathAccess,
   type Role,
+  reachOf,
   redact,
   resourceOf,
   roleOf,
@@ -180,7 +195,7 @@ import {
   verifyToken,
 } from "@statewalker/core.sdk/access/tokens";
 import type { FragmentManifest } from "@statewalker/core.sdk/archive";
-import { filesBackends } from "@statewalker/core.sdk/files";
+import { filesBackends, hostRoom } from "@statewalker/core.sdk/files";
 import {
   isSlotTarget,
   type SlotTarget,
@@ -190,6 +205,7 @@ import {
 } from "@statewalker/core.sdk/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
+import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "./addresses.js";
 import {
   type ArchivedClient,
   type ArchiveEntry,
@@ -212,6 +228,15 @@ import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
+import {
+  checkedParts,
+  databaseSize,
+  type InstanceParts,
+  type RuntimeParts,
+  reasonsNot,
+  type TakeAnswer,
+  takesFrom,
+} from "./parts.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
@@ -582,6 +607,7 @@ const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
   tools: "read",
+  instructions: "read",
   clientModules: "read",
   clientHalf: "read",
   readContent: "read",
@@ -598,6 +624,8 @@ const NEEDS: Record<string, Level> = {
   restoreRuntime: "admin",
   exportRuntime: "admin",
   importRuntime: "admin",
+  parts: "admin",
+  canTake: "admin",
   share: "admin",
   revoke: "admin",
   setRules: "admin",
@@ -617,6 +645,7 @@ for (const m of [
   "card",
   "create",
   "importRuntime",
+  "canTake",
 ])
   API_LISTED.delete(m);
 /** The envelope of a failure answered with `code` (ADR fragment-declaration-api, point 10): its
@@ -699,7 +728,18 @@ const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "
 /** Methods only the runtime's owner may call, whatever the rights others hold. */
 // the archive store is the host's: only a runtime's owner reaches it through the runtime, until
 // statewalker-root#967 decides who publishes to a host
-const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime", "uploadArchive", "removeArchive"]);
+const OWNER_ONLY = new Set([
+  "removeRuntime",
+  "restoreRuntime",
+  "parts",
+  "uploadArchive",
+  "removeArchive",
+]);
+/** How long a member's write is waited for its change (ms), and how many are noted before old ones
+ * are let go. */
+const WRITING_MS = 30_000;
+const MAX_WRITING = 1000;
+
 /** The methods whose URIs and replies the caller's path rules apply to. */
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
@@ -787,6 +827,7 @@ const OWN_BACKENDS: unknown[] = ["sqlite", "memory"];
 const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   typeof p !== "string" &&
   !p.shows &&
+  !p.ofRuntime &&
   !!p.files &&
   !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
@@ -825,6 +866,8 @@ export class RuntimeCell {
   /** Path rules compiled per subject (the rules and the subject are the key). */
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
+  /** Who was let write a resource last, until its change is told (`AccessApi.writer`). */
+  #writing = new Map<string, Writer & { at: number }>();
   /** The peer the entry proved for a token lately (HTTPeers): what that token runs in process is
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
@@ -899,6 +942,7 @@ export class RuntimeCell {
     };
     this.#commit(config);
     await this.#index(owner, true);
+    await this.#takeAddress(true);
     this.kv.put("indexed", true);
     return config;
   }
@@ -909,6 +953,18 @@ export class RuntimeCell {
     const id = this.kv.get<RuntimeConfig>("config")?.id;
     if (!id) return;
     await this.#env.PROFILE.getByName(who).call(listed ? "listRuntime" : "unlistRuntime", [id]);
+  }
+
+  /** Records that this runtime's address is taken (or free again) with the team it is under, whose
+   * other members can't know it otherwise: its owner's own list has the rest (`canTake`). */
+  async #takeAddress(taken: boolean) {
+    const config = this.kv.get<RuntimeConfig>("config");
+    const under = config?.id.split("/")[0];
+    if (!config || !under || under === config.owner) return;
+    await this.#env.PROFILE.getByName(under).call(taken ? "takeAddress" : "freeAddress", [
+      config.id,
+    ]);
+    if (taken) this.kv.put("addressed", true);
   }
 
   get config(): RuntimeConfig {
@@ -1195,9 +1251,15 @@ export class RuntimeCell {
     return ((await this.#profile().call("getSetting", [USER_MOUNTS])) ?? []) as MountDeclaration[];
   }
 
-  async #writeMounts(mounts: MountDeclaration[]): Promise<void> {
-    await this.#profile().call("setSetting", [USER_MOUNTS, mounts.length ? mounts : null]);
-    this.#mounts = mounts;
+  /** Changes one of the user's mounts, in their profile's own step: their other runtimes may be
+   * changing theirs, which `#refreshMounts` brings here once this one is done. `change`: a new
+   * mount, what changes of the one there is, or null when it goes. */
+  async #writeMount(name: string, change: MountDeclaration | MountPatch | null): Promise<void> {
+    await this.#profile().call("setNamed", [USER_MOUNTS, name, change]);
+    const mounts = this.#mounts ?? [];
+    if (!change) this.#mounts = mounts.filter((m) => m.name !== name);
+    else if ("name" in change) this.#mounts = [...mounts, change];
+    else this.#mounts = mounts.map((m) => (m.name === name ? { ...m, ...change } : m));
   }
 
   /** Reads the user's mounts once a wake (before anything uses the workspace). */
@@ -1226,6 +1288,7 @@ export class RuntimeCell {
   async #backfillIndex() {
     this.#indexChecked = true;
     const config = this.kv.get<RuntimeConfig>("config");
+    if (config && !this.kv.get("addressed")) await this.#takeAddress(true);
     if (!config || this.kv.get("indexed")) return;
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, true);
@@ -1243,9 +1306,11 @@ export class RuntimeCell {
    * or unmounts what changed; the open views reload. */
   async #refreshMounts(): Promise<void> {
     const mounts = await this.#readMounts();
-    const before = JSON.stringify(this.#mounts ?? []);
+    let changed = JSON.stringify(this.#mounts ?? []) !== JSON.stringify(mounts);
     this.#mounts = mounts;
-    if (!this.#active || before === JSON.stringify(mounts)) return; // assembled with them later
+    if (!this.#active) return; // assembled with them later
+    // against what is mounted, not what was read before: a change under way may have met an answer
+    // older than itself
     const ws = this.#active.workspace;
     const own = new Set(this.config.mounts.map(nameOf));
     const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
@@ -1253,6 +1318,7 @@ export class RuntimeCell {
       if (!own.has(p.name) && !wanted.has(p.name)) {
         this.#dropShown(p.name);
         ws.removeMount(p.name);
+        changed = true;
       }
     for (const m of wanted.values()) {
       const current = ws.mounts().find((p) => p.name === m.name);
@@ -1262,7 +1328,9 @@ export class RuntimeCell {
         ws.removeMount(m.name);
       }
       ws.addMount(m);
+      changed = true;
     }
+    if (!changed) return;
     ws.setDeclaredProjects(this.#declared());
     void this.#hub?.then(async (hub) => {
       for (const id of await hub.list()) void hub.reload(id);
@@ -1293,6 +1361,10 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      hub.inPlace = (command) =>
+        !!this.#resolve(this.config).application.places?.some((p) =>
+          p.views.some((view) => placeCommands(view).includes(command)),
+        );
       hub.onServed = () => this.#membersChanged();
       await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
@@ -1330,13 +1402,28 @@ export class RuntimeCell {
     if (this.#mounts) void this.#refreshMounts(); // a new connection sees the user's mounts now
     let stop: (() => void) | undefined;
     let stopped = false;
+    let gone = false;
+    const end = () => {
+      stopped = true;
+      const last = stop;
+      stop = undefined;
+      last?.();
+    };
     void this.#views().then((hub) => {
       if (stopped) return;
       stop = hub.serve(
         {
           postMessage: (data) => {
             const out = token ? this.#redactFrame(token, data) : data;
-            if (out !== undefined) port.postMessage(out);
+            if (out === undefined || gone) return;
+            try {
+              port.postMessage(out);
+            } catch {
+              // a page that went away: it is served no more, and the change it was told of goes on
+              // for everybody else (a listener that throws would fail the command that made it)
+              gone = true;
+              end();
+            }
           },
           addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
             deliver = listener;
@@ -1348,11 +1435,9 @@ export class RuntimeCell {
         },
         as,
       );
+      if (stopped) end(); // it went away while its first frames were sent
     });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    return end;
   }
 
   /** What `token`'s user may see, for a view connection's frames: undefined while no rule
@@ -1431,8 +1516,35 @@ export class RuntimeCell {
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
    * storages (`storage`) or an attached client's events (`events`). `revoked` ends a member's
-   * connection when its access is taken back. Returns what stops it. */
+   * connection when its access is taken back, or its code gives way (`leave`). Returns what stops
+   * it. */
   connect(
+    kind: ConnectionKind,
+    port: Port & FramePort,
+    as?: { user: string; readOnly: boolean; token?: string },
+    revoked?: () => void,
+  ): () => void {
+    const stop = this.#connect(kind, port, as, revoked);
+    if (!revoked) return stop;
+    this.#connections.add(revoked);
+    return () => {
+      this.#connections.delete(revoked);
+      stop();
+    };
+  }
+
+  /** What closes each connection served. */
+  #connections = new Set<() => void>();
+
+  /** This code gives way to another: every connection closes, and its page connects again, to the
+   * new code. The supervisor asks before it aborts the facet, for not every host closes an aborted
+   * facet's connections: a page would go on with the code that is gone. */
+  leave() {
+    for (const close of [...this.#connections]) close();
+    this.#connections.clear();
+  }
+
+  #connect(
     kind: ConnectionKind,
     port: Port & FramePort,
     as?: { user: string; readOnly: boolean; token?: string },
@@ -1624,7 +1736,7 @@ export class RuntimeCell {
         Object.assign(envelope, {
           principal: s.user,
           teams: s.teams,
-          role: roleOf(s.level),
+          role: roleOf(reachOf(s)),
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
@@ -2495,6 +2607,40 @@ export class RuntimeCell {
       : undefined;
   }
 
+  // ---- visitors ---------------------------------------------------------------------------
+
+  /** A visitor's request to a public address of this runtime (edge/visits.ts): what the fragment
+   * that took it answers; undefined when nothing here has that address. */
+  async visit(
+    name: string,
+    { fragment, key }: AddressTarget,
+    request: VisitRequest,
+  ): Promise<VisitAnswer | undefined> {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config || config.removed) return undefined;
+    await this.#ready();
+    const its = this.#ws.registry
+      .providers()
+      .find((p) => p.id === Visited.id && p.source === fragment);
+    return (its?.create(this.#ws) as VisitedApi | undefined)?.visit(name, key, request);
+  }
+
+  #addressesApi(): PublicAddressesApi {
+    const { ADDRESSES, PUBLIC_ORIGIN } = this.#env;
+    const host = () => {
+      if (!ADDRESSES) throw new Error("This host has no public addresses");
+      return ADDRESSES.getByName(ADDRESSES_OBJECT);
+    };
+    return {
+      url: (name) => (ADDRESSES && PUBLIC_ORIGIN ? publicOrigin(PUBLIC_ORIGIN, name) : undefined),
+      take: async (fragment, key, name) =>
+        host().call("take", [this.config.id, { fragment, key, name }]),
+      free: async (name) => {
+        await host().call("free", [this.config.id, name]);
+      },
+    };
+  }
+
   // ---- removal ----------------------------------------------------------------------------
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
@@ -2537,14 +2683,18 @@ export class RuntimeCell {
       await this.#env.FRAGMENT.getByName(`${config.id}/${id}`).call("purge", []);
     for (const who of [config.owner, ...Object.keys(config.access ?? {})])
       await this.#index(who, false);
+    await this.#takeAddress(false);
     // its archives in the store are no longer used by it (statewalker-root#980)
     await this.#releaseAll(config.owner, [
       ...Object.entries(config.resolved ?? {}).flatMap(([f, r]) => archivesOf(f, r)),
       ...(this.kv.get<PendingChange>("pending")?.revert ?? []),
       ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
     ]);
+    await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
+    // a runtime made anew here records its instances again
+    for (const id of Object.keys(this.links)) delete this.links[id];
     this.#jobIndex = undefined;
     this.#deactivate(this.#active);
     this.#active = undefined;
@@ -2562,8 +2712,10 @@ export class RuntimeCell {
     const config = this.config;
     const workspace: Record<string, unknown> = {};
     const mount: Record<string, Record<string, unknown>> = {};
-    for (const [k, v] of this.kv.list("settings/workspace/"))
-      workspace[k.slice("settings/workspace/".length)] = v;
+    for (const [k, v] of this.kv.list("settings/workspace/")) {
+      const key = k.slice("settings/workspace/".length);
+      if (!key.slice(key.indexOf("/") + 1).startsWith(OF_MEMBERS)) workspace[key] = v;
+    }
     for (const [k, v] of this.kv.list("settings/mount/")) {
       const rest = k.slice("settings/mount/".length);
       const slash = rest.indexOf("/");
@@ -2641,8 +2793,151 @@ export class RuntimeCell {
         );
       }
     await this.#index(owner, true);
+    await this.#takeAddress(true);
     this.kv.put("indexed", true);
     return config;
+  }
+
+  // ---- moving between hosts (parts.ts; statewalker/statewalker-root#1221) --------------------
+
+  /** What this app runtime is made of: every object and Workflow instance that holds a part of it,
+   * the versions it runs and the storages it uses. */
+  async parts(): Promise<RuntimeParts> {
+    await this.#ready();
+    const config = this.config;
+    const { id } = config;
+    const objects: RuntimeParts["objects"] = [{ kind: "runtime", name: id }];
+    const workflows: RuntimeParts["workflows"] = [];
+    const unlisted: RuntimeParts["unlisted"] = [];
+    let bytes = databaseSize(this.#storage);
+    const partsOf = async (fragment: string, key?: string): Promise<InstanceParts> => {
+      objects.push({ kind: "fragment", name: instanceName(id, fragment, key) });
+      const instance = this.#env.FRAGMENT.getByName(instanceName(id, fragment, key));
+      const parts = await instance.call("instanceParts", []);
+      bytes += parts.bytes;
+      return parts;
+    };
+    for (const fragment of [...(this.kv.get<string[]>("instances") ?? [])].sort()) {
+      const main = await partsOf(fragment);
+      for (const key of main.keys) await partsOf(fragment, key);
+      for (const w of main.workflows)
+        workflows.push(
+          w.loaded
+            ? {
+                workflow: LOADED_WORKFLOW,
+                instance: `${await loadedWorkflowScopeOf(id, fragment, w.workflow)}${w.id}`,
+              }
+            : {
+                workflow: workflowNameOf(fragment, w.workflow),
+                instance: `${await workflowScopeOf(id)}${w.id}`,
+              },
+        );
+      const own = this.#catalog.fragments.get(fragment)?.bindings?.objects ?? [];
+      if (own.length) unlisted.push({ fragment, objects: own.map((o) => o.name) });
+    }
+    const storages = (mounts: readonly (string | MountDeclaration)[], profile: boolean) =>
+      mounts.flatMap((m) =>
+        typeof m === "object" && m.shows
+          ? []
+          : [
+              {
+                name: nameOf(m),
+                backend: String(
+                  ((typeof m === "object" ? m.files : undefined) as FilesSpec | undefined)
+                    ?.backend ?? "sqlite",
+                ),
+                ...(profile ? { profile: true as const } : {}),
+              },
+            ],
+      );
+    return {
+      id,
+      owner: config.owner,
+      application: config.application,
+      fragments: this.fragmentIds(config).map((f) => {
+        const archived = config.resolved?.[f];
+        const version = archived?.version ?? this.#catalog.fragments.get(f)?.version;
+        return {
+          id: f,
+          ...(version !== undefined ? { version } : {}),
+          ...(archived ? { archive: archived.archive } : {}),
+        };
+      }),
+      storages: [...storages(config.mounts, false), ...storages(this.#userMounts(config), true)],
+      objects,
+      workflows,
+      unlisted,
+      bytes,
+    };
+  }
+
+  /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
+   * archives are in use here. Repeated, it does the same again. Answers its owner. */
+  async arrived(): Promise<string> {
+    for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
+    this.#indexChecked = false;
+    await this.#backfillIndex();
+    const { id, owner, resolved = {} } = this.config;
+    await this.#env.PROFILE.getByName(owner).call("returnRuntime", [id]);
+    for (const [fragment, r] of Object.entries(resolved))
+      for (const { archive } of archivesOf(fragment, r))
+        await this.#store()
+          ?.call("use", [owner, id, fragment, archive])
+          .catch(() => {}); // an earlier version, which only a downgrade needs
+    return owner;
+  }
+
+  /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
+   * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
+   * be closed or not here; `revoked`: what it had revoked. */
+  mover(
+    token: string,
+    name: string,
+    owner: string,
+    revoked: string[] = [],
+  ): { user: string } | { status: number; error: string } {
+    try {
+      if (
+        revoked.length &&
+        verifyToken(token, this.#env.AUTH_PUBLIC_KEY).isRevoked(new Set(revoked))
+      )
+        throw new AuthError(401, "The token was revoked");
+      return { user: this.#mover(token, name, "move", owner).user };
+    } catch (e) {
+      if (e instanceof AuthError) return { status: e.status, error: e.message };
+      throw e;
+    }
+  }
+
+  /** The ids of the tokens revoked here. */
+  revocations(): string[] {
+    return this.kv.get<RuntimeConfig>("config")?.revoked ?? [];
+  }
+
+  /** Whether this host can take the app runtime that `parts` describes, or every reason why not.
+   * Asked of `arrivalsOf` its address, of a person `entry` let bring it. */
+  async canTake(parts: RuntimeParts): Promise<TakeAnswer> {
+    const profile = this.#env.PROFILE.getByName(parts.owner);
+    const under = parts.id.split("/")[0] ?? "";
+    const [runtimes, addresses, mounts] = await Promise.all([
+      profile.call("runtimes", []),
+      this.#env.PROFILE.getByName(under).call("addresses", []),
+      profile.call("getSetting", [USER_MOUNTS]),
+    ]);
+    const store = this.#store();
+    const archives = new Set<string>();
+    for (const { id, archive } of parts.fragments)
+      if (archive && (await store?.call("get", [parts.owner, id, archive, []])))
+        archives.add(`${id}@${archive}`);
+    const reasons = reasonsNot(parts, {
+      runtimes: [...runtimes, ...addresses],
+      mounts: new Set(((mounts ?? []) as MountDeclaration[]).map((m) => m.name)),
+      archives,
+      catalog: this.#catalog,
+      backends: new Set(filesBackends()),
+      room: await hostRoom(),
+    });
+    return { ok: !reasons.length, reasons };
   }
 
   /** The runtime's fragments whose instance answers `method`. */
@@ -2676,14 +2971,14 @@ export class RuntimeCell {
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, declaration);
+    const ofUser = isUserMount(declaration);
+    if (caller && typeof declaration === "object" && declaration.ofRuntime)
+      throw new AuthError(403, "Only the runtime itself mounts what its fragments keep");
     const name = nameOf(declaration);
-    if (isUserMount(declaration)) {
+    if (ofUser) {
       this.#profileWrite(caller);
-      const mounts = await this.#readMounts();
-      // another of the owner's runtimes has it, and this one may not show it: not this one
-      if (mounts.some((m) => m.name === name))
-        throw new Error(`"${name}" is a mount of ${this.config.owner} already`);
-      await this.#writeMounts([...mounts, declaration]);
+      // another of the owner's runtimes may have one of this name, which this one may not show
+      await this.#writeMount(name, declaration);
     } else {
       const config = this.config;
       if (!config.mounts.some((p) => nameOf(p) === name)) {
@@ -2692,6 +2987,7 @@ export class RuntimeCell {
       }
     }
     this.#ws.addMount(declaration);
+    if (ofUser) await this.#refreshMounts();
     return this.#allMounts();
   }
 
@@ -2702,7 +2998,8 @@ export class RuntimeCell {
     // a mount declared here may be on an outside storage too: its new place is the owner's word
     const outside = isUserMount(this.#ws.mount(name).options);
     if (mine || (outside && patch.files)) this.#profileWrite(caller);
-    if (patch.files && isUserMount({ name, files: patch.files }) !== outside)
+    const { ofRuntime } = this.#ws.mount(name).options;
+    if (patch.files && isUserMount({ name, ofRuntime, files: patch.files }) !== outside)
       throw new Error(
         `The files of "${name}" stay ${outside ? "outside" : "in"} this runtime: mount it anew`,
       );
@@ -2740,9 +3037,8 @@ export class RuntimeCell {
         this.kv.put("config", config);
       }
     }
-    if (this.#userMounts().some((m) => m.name === name)) {
-      const mounts = await this.#readMounts();
-      await this.#writeMounts(mounts.map((m) => (m.name === name ? project.options : m)));
+    if (mine) {
+      await this.#writeMount(name, patch);
     } else {
       const config = this.config;
       config.mounts = config.mounts.map((p) => (nameOf(p) === name ? project.options : p));
@@ -2750,16 +3046,17 @@ export class RuntimeCell {
     }
     // after both writes: a user's mount's own declarations are read from its new options
     this.#ws.setDeclaredProjects(this.#declared());
+    if (mine) await this.#refreshMounts();
     return this.#allMounts();
   }
 
   async removeMount(name: string, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, this.#ws.mounts().find((m) => m.name === name)?.options);
-    if (this.#userMounts().some((m) => m.name === name)) {
+    const mine = this.#userMounts().some((m) => m.name === name);
+    if (mine) {
       this.#profileWrite(caller);
-      const mounts = await this.#readMounts();
-      await this.#writeMounts(mounts.filter((m) => m.name !== name));
+      await this.#writeMount(name, null);
     } else {
       const config = this.config;
       config.mounts = config.mounts.filter((p) => nameOf(p) !== name);
@@ -2767,6 +3064,7 @@ export class RuntimeCell {
     }
     this.#dropShown(name); // once it is sure to leave
     this.#ws.removeMount(name);
+    if (mine) await this.#refreshMounts();
     return this.#allMounts();
   }
 
@@ -2792,6 +3090,8 @@ export class RuntimeCell {
       ...(extra.peer ? { peer: extra.peer } : {}),
     };
     try {
+      // what is kept here is of the application at this address, or nobody reaches it
+      if (config && config.id !== name) throw new AuthError(403, `${name} is not kept here`);
       const who = authorized(token, this.#env.AUTH_PUBLIC_KEY, {
         runtime: name,
         owner: extra.owner ?? config?.owner ?? "",
@@ -2833,6 +3133,24 @@ export class RuntimeCell {
     if (this.#audit.length > 500) this.#audit.shift();
   }
 
+  /** Who brings a runtime owned by `owner` to the address `name`; throws a 401 or 403. */
+  #newcomer(token: string, name: string, method: string, owner: string, peer?: string) {
+    const who = this.#authorize(token, name, method, "admin", { owner, peer });
+    // an address starts with its owner's name: nobody takes one under somebody else's
+    const [under = ""] = name.split("/");
+    if (under !== who.user && !who.teams.includes(under))
+      throw new AuthError(403, `${who.user} may not ${method} ${name}`, who.user);
+    return who;
+  }
+
+  /** The same, of one who moves an application: an agent administers none. */
+  #mover(token: string, name: string, method: string, owner: string, peer?: string) {
+    const who = this.#newcomer(token, name, method, owner, peer);
+    if (who.agent !== undefined)
+      throw new AuthError(403, `An agent may not ${method} on ${name}`, who.user);
+    return who;
+  }
+
   /** The public API's one entry (./edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
@@ -2849,14 +3167,25 @@ export class RuntimeCell {
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
       let who: { user: string; teams: string[]; agent?: string };
-      if (method === "create" || method === "importRuntime") {
+      if (method === "canTake") {
+        const parts = checkedParts(args[0]);
+        if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
+        if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
+        try {
+          who = this.#mover(token, name, method, parts.owner, peer);
+          const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
+          if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
+            throw new AuthError(403, "This host takes no applications from you", who.user);
+        } catch (e) {
+          // a person who may not bring it is told so as any other reason; no valid token is a 401
+          if (!(e instanceof AuthError) || e.status !== 403) throw e;
+          const reason = { kind: "permission" as const, message: e.message };
+          return { value: { ok: false, reasons: [reason] } satisfies TakeAnswer };
+        }
+      } else if (method === "create" || method === "importRuntime") {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
-        who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
-        // an address starts with its owner's name: nobody takes one under somebody else's
-        const [under = ""] = name.split("/");
-        if (under !== who.user && !who.teams.includes(under))
-          throw new AuthError(403, `${who.user} may not ${method} ${name}`, who.user);
+        who = this.#newcomer(token, name, method, options.owner, peer);
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
       } else if (method === "forward") {
@@ -2920,6 +3249,7 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
+      if (method === "writeContent") this.#writes(String(args[0]), who);
       // a forwarded request: the URIs its query names, as a command's arguments (its reply is
       // the server half's bytes, which it filters itself for the envelope's principal)
       if (method === "forward" && this.kv.get("config")) {
@@ -2941,9 +3271,11 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "recordInvite" || method === "cancelInvite"
-                ? [args[0], who.user]
-                : args;
+              : method === "instructions"
+                ? [token]
+                : method === "recordInvite" || method === "cancelInvite"
+                  ? [args[0], who.user]
+                  : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -2993,7 +3325,9 @@ export class RuntimeCell {
    * taken for the owner (a view action whose connection id holds different tokens is refused
    * before it runs: runtime-views.ts, `callerOf`). */
   principal(caller?: string): Principal {
-    const { user, teams, level, agent } = this.#callerSubject(caller);
+    const subject = this.#callerSubject(caller);
+    const { user, teams, agent } = subject;
+    const level = reachOf(subject);
     return { user, teams: [...(teams ?? [])], level, ...(agent !== undefined ? { agent } : {}) };
   }
 
@@ -3090,7 +3424,10 @@ export class RuntimeCell {
 
   /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
    * fragment's default) exists anywhere here, and no files hold the agent. */
-  #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
+  #accessOf(
+    subject: Subject,
+    defaults: PathRule[] = this.#defaults(),
+  ): ((uri: string) => ResourceAccess) | undefined {
     // a rule kept for a key the subject's name had before a recovery names them by that name again:
     // `pathAccess` then only narrows with it, so what it hides stays hidden from them
     const { people = {} } = this.config;
@@ -3102,7 +3439,6 @@ export class RuntimeCell {
         ? { ...r, user: subject.user }
         : r,
     );
-    const defaults = this.#defaults();
     const shown = this.#shown();
     const held = subject.agent !== undefined && agentOf(subject.agent).within.length > 0;
     if (!rules.length && !defaults.length && !shown.length && !held) return undefined;
@@ -3151,9 +3487,11 @@ export class RuntimeCell {
   }
 
   /** What the caller may do at a URI (their level wherever no rule applies). */
-  #callerAccess(caller: string | undefined): (uri: string) => ResourceAccess {
+  #callerAccess(caller: string | undefined, defaults = true): (uri: string) => ResourceAccess {
     const subject = this.#callerSubject(caller);
-    return this.#accessOf(subject) ?? this.#levelOnly(subject);
+    // an agent held to chosen files is told of nothing else: the defaults hold for it always
+    const all = defaults || agentOf(subject.agent ?? "").within.length > 0;
+    return this.#accessOf(subject, all ? undefined : []) ?? this.#levelOnly(subject);
   }
 
   /** With no rules, a subject's level everywhere: one function per subject, so what callers cache
@@ -3163,7 +3501,7 @@ export class RuntimeCell {
     let compiled = this.#compiled.get(key);
     if (!compiled) {
       if (this.#compiled.size > 200) this.#compiled.clear();
-      compiled = () => subject.level;
+      compiled = () => reachOf(subject);
       this.#compiled.set(key, compiled);
     }
     return compiled;
@@ -3183,6 +3521,15 @@ export class RuntimeCell {
       throw new AuthError(403, `${user ?? "The caller"} may not write ${uri}`, user);
   }
 
+  /** Notes who writes `uri` now; notes of writes that came to nothing are let go. */
+  #writes(uri: string, { user, agent }: Writer) {
+    const now = Date.now();
+    if (this.#writing.size >= MAX_WRITING)
+      for (const [other, { at }] of this.#writing)
+        if (now - at >= WRITING_MS) this.#writing.delete(other);
+    this.#writing.set(uri, { user, ...(agent !== undefined ? { agent } : {}), at: now });
+  }
+
   /** An instance's batched `access/check` (`ServerContext.access`): what the envelope's principal
    * may do at each URI. Without a principal (the runtime's own work), everything. */
   accessCheck(envelope: Envelope, uris: string[]): Record<string, ResourceAccess> {
@@ -3196,7 +3543,7 @@ export class RuntimeCell {
       envelope.agent,
     );
     const access = this.#accessOf(subject);
-    return Object.fromEntries(uris.map((u) => [u, access ? access(u) : subject.level]));
+    return Object.fromEntries(uris.map((u) => [u, access ? access(u) : reachOf(subject)]));
   }
 
   /** Replaces the runtime's path rules (a project's own are on its declaration). */
@@ -3858,6 +4205,15 @@ export class RuntimeCell {
     });
   }
 
+  /** What an agent is told of this runtime before its first call (`AgentGate`), as `caller`; "" when
+   * nothing here says anything. */
+  async instructions(caller?: string): Promise<string> {
+    await this.#ready();
+    if (!this.kv.get("config") || !this.#ws.registry.has(AgentGate.id)) return "";
+    const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
+    return (await this.#ws.require(AgentGate).instructions?.(scope)) ?? "";
+  }
+
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
    * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
    * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
@@ -4225,6 +4581,19 @@ export class RuntimeCell {
     return this.#handle(uri).require(Settings).set(key, value);
   }
 
+  /** The application's places with the views of the fragments that run; one left with none goes. */
+  #places(places: readonly ApplicationPlace[]): ApplicationPlace[] {
+    const { registry } = this.#ws;
+    return places.flatMap((place) => {
+      const views = place.views.flatMap((view) => {
+        const shown = placeCommands(view).filter((command) => registry.command(command));
+        if (!shown.length) return [];
+        return [typeof view === "object" && "tabs" in view ? { ...view, tabs: shown } : view];
+      });
+      return views.length ? [{ ...place, views }] : [];
+    });
+  }
+
   async describe() {
     await this.#ready();
     const config = this.config;
@@ -4238,6 +4607,8 @@ export class RuntimeCell {
       repository: await repositoryVersion(config.resolved ?? {}),
       // the application's brand, as its page shows it (statewalker-platform#333)
       branding: { title: app.title ?? app.id, ...app.branding },
+      // how its page is arranged (statewalker/statewalker-root#1212)
+      ...(app.frame ? { frame: app.frame } : {}),
       // the views its page opens when it starts (statewalker-platform#340)
       layout: [
         ...(app.layout ?? []),
@@ -4245,6 +4616,8 @@ export class RuntimeCell {
           (id) => this.#catalog.fragments.get(id)?.application?.layout ?? [],
         ),
       ],
+      // the places its views are grouped in, with those this runtime can show
+      ...(app.places ? { places: this.#places(app.places) } : {}),
       mounts: this.#allMounts(),
       projects: config.projects ?? [],
       fragments: this.fragmentIds(config),
@@ -4425,6 +4798,7 @@ export class RuntimeCell {
       source: "runtime",
       create: () => ({
         open: async (ref: ViewRef, at?: CallPlace) => this.#hubNow().openAt(ref, at),
+        shown: (id: string, command: string) => this.#hubNow().shownBy(id, command),
         admit: async (
           target: ViewTarget,
           { command, args, caller }: { command: string; args: unknown; caller?: string },
@@ -4512,6 +4886,11 @@ export class RuntimeCell {
 
     // The vault: the profile keeps it sealed; a page seals and unseals (page-files.ts),
     // and a secret unsealed for this runtime stays in its memory.
+    /** Whose secret `key` is ("<fragment id>/…"), as the person knows it. */
+    const ownerOf = (key: string) => {
+      const title = this.#catalog.fragments.get(key.slice(0, key.indexOf("/")))?.title;
+      return title ? { by: title } : {};
+    };
     const secret = (key: string) => {
       let value = this.#secrets.get(key);
       if (!value) {
@@ -4519,7 +4898,12 @@ export class RuntimeCell {
           const header = (await profile().call("vaultHeader", [])) as VaultHeader | undefined;
           const sealed = (await profile().call("vaultGet", [key])) as Sealed | undefined;
           if (!header || !sealed) throw new Error(`No secret "${key}" in the vault`);
-          const answer = await this.#pageFiles.vault({ op: "unseal", header, sealed });
+          const answer = await this.#pageFiles.vault({
+            op: "unseal",
+            header,
+            sealed,
+            ...ownerOf(key),
+          });
           return (answer as { value: unknown }).value;
         })();
         this.#secrets.set(key, value);
@@ -4544,10 +4928,12 @@ export class RuntimeCell {
         const header = ((await profile().call("vaultHeader", [])) ?? undefined) as
           | VaultHeader
           | undefined;
-        const answer = (await this.#pageFiles.vault({ op: "seal", header, value })) as Extract<
-          VaultAnswer,
-          { sealed: Sealed }
-        >;
+        const answer = (await this.#pageFiles.vault({
+          op: "seal",
+          header,
+          value,
+          ...ownerOf(key),
+        })) as Extract<VaultAnswer, { sealed: Sealed }>;
         if (answer.header) await profile().call("vaultCreate", [answer.header]);
         await profile().call("vaultPut", [key, answer.sealed]);
         this.#secrets.set(key, Promise.resolve(value));
@@ -4565,13 +4951,32 @@ export class RuntimeCell {
     // The caller's access list and path rules, for code that reaches storages or writes content
     // for a caller (fragments/system.files/ops.ts guards a project's FilesApi with it).
     const access: AccessApi = {
-      of: ({ caller }) => this.#callerAccess(caller),
+      of: ({ caller, defaults }) => this.#callerAccess(caller, defaults),
       ofMember: (user) => {
         const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);
       },
+      who: ({ caller }) => {
+        if (!caller) return undefined;
+        try {
+          const { user, level } = this.principal(caller);
+          return { user, level };
+        } catch (e) {
+          if (e instanceof AuthError) return undefined;
+          throw e;
+        }
+      },
       assert: (uri, need, { caller }) => {
-        if (caller) this.#check(this.#callerAccess(caller), uri, need);
+        if (!caller) return;
+        this.#check(this.#callerAccess(caller), uri, need);
+        if (need === "write" && access.who?.({ caller })) this.#writes(uri, this.principal(caller));
+      },
+      writer: (uri) => {
+        const note = this.#writing.get(uri);
+        this.#writing.delete(uri);
+        if (!note || Date.now() - note.at >= WRITING_MS) return undefined;
+        const { at: _, ...writer } = note;
+        return writer;
       },
       covers: (from, to) =>
         shownSources(this.#shown(), from).every((uri) =>
@@ -4617,5 +5022,14 @@ export class RuntimeCell {
     // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
     const jobs = this.#jobsApi();
     registry.add({ id: Jobs.id, level: "workspace", source: "runtime", create: () => jobs });
+
+    // The host's public addresses (statewalker/statewalker-root#1166).
+    const addresses = this.#addressesApi();
+    registry.add({
+      id: PublicAddresses.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => addresses,
+    });
   }
 }

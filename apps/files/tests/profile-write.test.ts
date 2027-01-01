@@ -21,6 +21,7 @@ import {
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
+import "../src/hosts/backends.ts"; // S3, as the application's own hosts have it
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -64,7 +65,8 @@ test("an editor cannot write the owner's profile through the API; the owner can"
   const bobs = await call(bob, "run", SetSetting.id, { key: KEY, value: false, scope: "user" });
   expect(bobs.status).toBe(403);
   expect((await profile())[KEY]).toBeUndefined();
-  expect((await call(bob, "run", ToggleTheme.id, {})).status).toBe(403); // nested run, same caller
+  // how the page looks to them is their own, kept in the workspace
+  expect((await call(bob, "run", ToggleTheme.id, {})).status).toBe(200);
   expect((await profile())["system.workbench/theme"]).toBeUndefined();
 
   // the editor still writes the runtime's own (workspace) settings

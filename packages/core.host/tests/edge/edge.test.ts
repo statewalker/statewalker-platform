@@ -691,3 +691,59 @@ test("a token to revoke stays at the edge: the runtime gets what revokes it", as
   const forged = post("/api/runtime/revoke", { name: "alice/notes", args: ["x"] }, token);
   expect((await edge(forged, env)).status).toBe(401);
 });
+
+test("a body that is too long is a 413 on every route, and never reaches the runtime", async () => {
+  const { env, calls, token } = setup({ AUTH_DEV: "1", DEBUG_API: "1", AUTH_HOST: "local" });
+  const at = "/runtimes/alice/notes";
+  /** A request of `size` bytes, said in its header or only found while it is read. */
+  const sent = (path: string, size: number, said: boolean, method = "POST") => {
+    let left = size;
+    let read = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        const part = Math.min(left, 1024 * 1024);
+        left -= part;
+        read += part;
+        part ? c.enqueue(new Uint8Array(part)) : c.close();
+      },
+    });
+    const request = new Request(`http://local${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(said ? { "content-length": String(size) } : {}),
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    return { request, read: () => read };
+  };
+  const MB = 1024 * 1024;
+  for (const [path, max, method] of [
+    [`${at}/api/run`, 32],
+    [`${at}/api/importRuntime`, 64],
+    [`${at}/commands/x`, 32],
+    [`${at}/http/f/p`, 32],
+    [`${at}/mcp`, 32],
+    ["/api/runtime/run", 32],
+    ["/auth/dev-login", 32],
+    ["/auth/sign-in", 32],
+    ["/debug/runtime/x", 32],
+    [`${at}/content?uri=resource://notes/a.bin`, 100, "PUT"],
+    [`${at}/fragments/f/p`, 100],
+  ] as [string, number, string?][])
+    for (const said of [true, false]) {
+      const { request, read } = sent(path, 400 * MB, said, method);
+      const res = await edge(request, env);
+      expect([path, res.status]).toEqual([path, 413]);
+      expect(await res.json()).toEqual({
+        error: { code: "too-long", message: `The request is too long: at most ${max} MB` },
+      });
+      expect(read()).toBeLessThanOrEqual(said ? MB : (max + 3) * MB);
+    }
+  expect(calls).toEqual([]);
+  // the longest file there may be arrives whole
+  const whole = sent(`${at}/content?uri=resource://notes/a.bin`, 100 * MB, true, "PUT");
+  expect((await edge(whole.request, env)).status).toBe(204);
+  expect((calls.at(0) as { args: Uint8Array[][] }).args[3]?.[1]).toHaveLength(100 * MB);
+});

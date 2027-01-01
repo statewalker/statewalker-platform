@@ -3,6 +3,7 @@
 // fragment, with every locale), bundled with the Worker.
 import { newCatalog, withServer } from "@statewalker/core.sdk";
 import assistantRuntime from "@statewalker/fragment.assistant";
+import assistantTexts from "@statewalker/fragment.assistant/l10n";
 import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import buildRuntime from "@statewalker/fragment.build";
@@ -17,6 +18,8 @@ import chatPackage from "@statewalker/fragment.chat/package.json" with { type: "
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import collections from "@statewalker/fragment.collections";
 import collectionsTexts from "@statewalker/fragment.collections/l10n";
+import compare from "@statewalker/fragment.compare";
+import compareTexts from "@statewalker/fragment.compare/l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
@@ -39,6 +42,10 @@ import pdfRuntime from "@statewalker/fragment.pdf";
 import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
+import reportsRuntime from "@statewalker/fragment.reports";
+import reportsTexts from "@statewalker/fragment.reports/l10n";
+import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
+import { server as reportsServer } from "@statewalker/fragment.reports/server";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -47,6 +54,12 @@ import sitesRuntime from "@statewalker/fragment.sites";
 import sitesTexts from "@statewalker/fragment.sites/l10n";
 import sitesPackage from "@statewalker/fragment.sites/package.json" with { type: "json" };
 import { server as sitesServer } from "@statewalker/fragment.sites/server";
+import summariesRuntime from "@statewalker/fragment.summaries";
+import summariesTexts from "@statewalker/fragment.summaries/l10n";
+import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
+import { server as summariesServer } from "@statewalker/fragment.summaries/server";
+import webPages from "@statewalker/fragment.web-pages";
+import webPagesTexts from "@statewalker/fragment.web-pages/l10n";
 import wikiRuntime from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
 import wikiPackage from "@statewalker/fragment.wiki/package.json" with { type: "json" };
@@ -89,8 +102,12 @@ const assistant = withServer(assistantRuntime, assistantServer, {
 const chat = withServer(chatRuntime, chatServer, { version: chatPackage.version });
 // wiki's halves are built apart: its runtime half, its server part, its package's version
 const wiki = withServer(wikiRuntime, wikiServer, { version: wikiPackage.version });
-// the chain and the sites, whose Workflows run as jobs
+// the chain, the sites, the reports and the summaries, whose Workflows run as jobs
 const build = withServer(buildRuntime, buildServer, { version: buildPackage.version });
+const reports = withServer(reportsRuntime, reportsServer, { version: reportsPackage.version });
+const summaries = withServer(summariesRuntime, summariesServer, {
+  version: summariesPackage.version,
+});
 const sites = withServer(sitesRuntime, sitesServer, { version: sitesPackage.version });
 
 // markdown's halves are built apart: its runtime half, its server part, its package's version
@@ -114,14 +131,18 @@ export const catalog = newCatalog(
     build,
     chat,
     collections,
+    reports,
+    summaries,
     image,
     markdown,
     office,
     pdf,
     charts,
+    compare,
     ocr,
     search,
     sites,
+    webPages,
     wiki,
     explorer,
     files,
@@ -131,19 +152,24 @@ export const catalog = newCatalog(
     help,
     members,
     agentsTexts,
+    assistantTexts,
     chatTexts,
     mcpServersTexts,
     collectionsTexts,
+    reportsTexts,
+    summariesTexts,
     imageTexts,
     officeTexts,
     ocrTexts,
     pdfTexts,
     chartsTexts,
+    compareTexts,
     markdownTexts,
     searchTexts,
     buildTexts,
     sitesTexts,
     jobsTexts,
+    webPagesTexts,
     wikiTexts,
     explorerTexts,
     filesTexts,
