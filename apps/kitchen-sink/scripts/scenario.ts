@@ -158,6 +158,20 @@ export async function kitchenSinkSteps({
   same("photos of them, without the camera's words", plain.files.length, 2);
   same("the picture is as it was", await bytes(cabin), was);
 
+  console.log("\nDocument tools: a text as PDF and Word, three documents joined into one");
+  const welcome = `${NOTES}/welcome.md`;
+  const wrote = (name: string, args: object) => run(`org.statewalker.document-tools/${name}`, args);
+  const text = (uri: string) => run("system.files/read-document", { uri });
+  const printed = await wrote("convert", { files: [welcome] });
+  const pdfText = (await text(printed.files[0].uri)).markdown;
+  same("the welcome as a PDF", /A budget in Excel/.test(pdfText), true);
+  const word = await wrote("convert", { files: [printed.files[0].uri], format: "docx" });
+  const sources = [welcome, `${NOTES}/documents/budget.xlsx`, `${NOTES}/documents/plan.pptx`];
+  const book = await wrote("join", { files: sources, name: "All of it", contents: true });
+  same("joined with a table of contents", /Contents/.test((await text(book.uri)).markdown), true);
+  const back = await wrote("convert", { files: [word.files[0].uri, book.uri], format: "md" });
+  same("and back to Markdown, in a folder", [back.files.length, back.left], [2, undefined]);
+
   console.log("\nA project: tested, built, committed");
   const project = `${NOTES}/web`;
   const tests = await run("org.statewalker.build-tests/run", { project: "web" });

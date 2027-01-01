@@ -214,6 +214,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a form signed by hand in its viewer");
   await hidden(page, run);
   console.log("   a part of a picture marked in its viewer, and hidden");
+  await joined(page, run);
+  console.log("   three documents joined into one PDF, in the dialog");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
@@ -234,6 +236,23 @@ const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => 
     await page.waitForTimeout(2500);
   },
 });
+
+/** The dialog that joins three documents, opened as the explorer's menu does. */
+async function joining(page: Page, run: ReturnType<typeof runIn>) {
+  const files = ["welcome.md", "documents/budget.xlsx", "documents/plan.pptx"].map(
+    (name) => `${NOTES}/${name}`,
+  );
+  // it answers once the dialog is
+  void run("org.statewalker.document-tools/join", { files, choose: true }).catch(() => {});
+  await page.getByRole("dialog").getByText("Join Documents into One").waitFor();
+}
+async function joined(page: Page, run: ReturnType<typeof runIn>) {
+  await joining(page, run);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name of the new document").fill("The roof");
+  await dialog.getByRole("button", { name: "Join", exact: true }).click();
+  await page.getByText("The roof.pdf is made").first().waitFor({ timeout: 60_000 });
+}
 
 export const SHOTS: PageShot[] = [
   // a new workspace: what the samples are, with a chart; the app built and running beside it
@@ -283,6 +302,8 @@ export const SHOTS: PageShot[] = [
   shot("9-sign", signByHand),
   // a box drawn on a picture, before it is hidden
   shot("9-hide", markPicture),
+  // documents of three types about to become one
+  shot("9-join", joining),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

@@ -29,6 +29,9 @@ catalog:
   # Its JPEG codec: MozJPEG as WebAssembly.
   "@jsquash/jpeg": 2.1.0
   "@jsquash/webp": 2.1.0
+  # Lays out the pages of PDFs made from Markdown (org.statewalker.document-tools), in a Worker of its
+  # own. The fonts it brings have another license and are not shipped.
+  pdfmake: 0.3.17
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0

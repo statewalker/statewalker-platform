@@ -68,6 +68,12 @@ import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json"
   type: "json",
 };
 import { server as docVersionsServer } from "@statewalker/fragment.doc-versions/server";
+import documentToolsRuntime from "@statewalker/fragment.document-tools";
+import documentToolsTexts from "@statewalker/fragment.document-tools/l10n";
+import documentToolsPackage from "@statewalker/fragment.document-tools/package.json" with {
+  type: "json",
+};
+import { server as documentToolsServer } from "@statewalker/fragment.document-tools/server";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
@@ -230,6 +236,9 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const documentTools = withServer(documentToolsRuntime, documentToolsServer, {
+  version: documentToolsPackage.version,
+});
 const imageTools = withServer(imageToolsRuntime, imageToolsServer, {
   version: imageToolsPackage.version,
 });
@@ -314,6 +323,7 @@ export const catalog = newCatalog(
     office,
     pdf,
     imageTools,
+    documentTools,
     pdfTools,
     ocr,
     charts,
@@ -371,6 +381,7 @@ export const catalog = newCatalog(
     officeTexts,
     pdfTexts,
     imageToolsTexts,
+    documentToolsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,

@@ -132,9 +132,10 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 8. Black out a name and a part of a page of a PDF before it is given to others.
 9. Fill in the form `documents/sweep-order.pdf`, and sign it by hand.
 10. Make `documents/cabin.png` a small JPEG, hide a part of it, and copy a photo without the place where it was taken.
+11. Save `welcome.md` as a PDF and as a Word file, and join it with the budget and the slides into one PDF with a table of contents.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10 are new files too, and the ones they were all made of are as before.
-Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10 and the documents of 11 are new files too, and the ones they were all made of are as before.
+Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.document-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)
 
@@ -371,6 +372,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
+| [`org.statewalker.document-tools`](../fragments/org.statewalker.document-tools) | D4 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |

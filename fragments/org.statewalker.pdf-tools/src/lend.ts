@@ -77,6 +77,16 @@ export interface Chosen {
   content: FileContent;
 }
 
+/** Bytes that are in no file of their own, lent as one. */
+export function bytesAs(name: string, bytes: Uint8Array): Chosen {
+  const read = async function* (_: string, { start = 0, length = bytes.length } = {}) {
+    yield bytes.subarray(start, start + length);
+  };
+  // ranges are all that is asked of it
+  const content = { files: { read }, path: "/" } as unknown as FileContent;
+  return { uri: name, size: bytes.length, name, stem: name, short: name, content };
+}
+
 /** The start of a text, of so many bytes at most: a storage limits a name's. */
 function cut(text: string, bytes: number): string {
   let [its, left] = ["", bytes];
@@ -199,13 +209,18 @@ export async function runWith<
   Piece extends PieceOf,
   Reason extends string,
 >(
-  ctx: Ctx,
+  ctx: Pick<Ctx, "workspace">,
   work: WorkApi<Task, Limits, Reason>,
   files: readonly Chosen[],
   task: Task,
   limits: Limits,
   refusing: (refusal: RefusalOf<Reason | "too-large">) => Error,
-  place?: (piece: Piece, write: (uri: string) => Promise<void>, size: number) => Promise<unknown>,
+  place?: (
+    piece: Piece,
+    write: (uri: string) => Promise<void>,
+    size: number,
+    whole: Uint8Array,
+  ) => Promise<unknown>,
 ): Promise<number> {
   const size = files.reduce((sum, file) => sum + file.size, 0);
   if (size > limits.size || files.length > limits.files) throw refusing({ reason: "too-large" });
@@ -225,6 +240,7 @@ export async function runWith<
           await content.write(whole);
         },
         whole.length,
+        whole,
       );
     } catch (e) {
       throw new Error(`${NOT_WRITTEN}: ${String((e as Error)?.message ?? e)}`);

@@ -14,6 +14,9 @@ export interface Look {
   run: string;
 }
 
+/** What a heading has that begins a new page. */
+export const NEW_PAGE = "newPage";
+
 /** The list a new item goes on. */
 export interface ListOn {
   /** The number of the list, and the level of the item beside it, from 0. */
@@ -326,7 +329,7 @@ export async function written(blocks: readonly ContentBlock[], to: Writing): Pro
         const id = name && ++marked;
         made.push(
           paragraphXml(
-            look.paragraph,
+            look.paragraph + (block[NEW_PAGE] ? "<w:pageBreakBefore/>" : ""),
             name
               ? `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`
               : inner,

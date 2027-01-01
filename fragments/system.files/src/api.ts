@@ -160,6 +160,16 @@ export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
 /** Runs a command as whoever asked for what it is needed for. */
 export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, args: I) => Promise<O>;
 
+/** How a document that is made is to look, where its type can. */
+export interface DocumentLook {
+  /** The paper of its pages: A4 when absent. */
+  paper?: "a4" | "letter";
+  /** Begins with a table of contents. */
+  contents?: boolean;
+  /** Each heading of the first level begins a new page. */
+  chapters?: boolean;
+}
+
 /** Changes and makes files that are no text, beside the `MarkdownAdapter` that reads them. A
  * fragment provides it at the resource level for the extensions it knows. It works on bytes and
  * writes nothing: `EditDocument` and `NewDocument` do. */
@@ -172,7 +182,11 @@ export interface DocumentEditor {
     picture: Pictures,
   ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
-  make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
+  make?: (
+    markdown: string,
+    picture: Pictures,
+    look?: DocumentLook,
+  ) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
    * `none`: nothing here keeps versions of it. Throws when it should be kept and cannot. */
   keep?(run: RunsCommand): Promise<"kept" | "none">;
@@ -742,10 +756,11 @@ export const EditDocument = command("edit-document", {
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
+    "Makes a PDF (.pdf), a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write.content"],
   keywords: [
+    "pdf",
     "word",
     "docx",
     "excel",
@@ -765,8 +780,14 @@ export const NewDocument = command("new-document", {
     markdown: s.string({
       minLength: 1,
       description:
-        "What it says. A picture (PNG, JPEG or GIF) is named by its path from the document's folder, or by its resource URI",
+        "What it says. A picture (PNG, JPEG or GIF; no GIF in a PDF) is named by its path from the document's folder, or by its resource URI",
     }),
+    paper: optional(s.enum(["a4", "letter"]), "The paper of a PDF's pages: a4 when absent"),
+    contents: optional(s.boolean(), "Begins a PDF with a table of contents"),
+    chapters: optional(
+      s.boolean(),
+      "Begins a new page with each heading of the first level (PDF, Word)",
+    ),
   }),
   output: s.object({ uri: s.string(), size: Count, left: Left }),
   errors: {

@@ -7,6 +7,7 @@ import type {
   ChangedPlace,
   ContentBlock,
   DocumentEdit,
+  DocumentLook,
   EditedDocument,
   Pictures,
 } from "@statewalker/system.files/api";
@@ -47,7 +48,7 @@ import {
   treeOf,
   within,
 } from "./tree.js";
-import { anchorsOf, type ListOn, type Look, type Writing, written } from "./write.js";
+import { anchorsOf, type ListOn, type Look, NEW_PAGE, type Writing, written } from "./write.js";
 
 const FIXED: Record<Fixed, string> = {
   field: "text that Word works out (a field, such as a table of contents or a reference)",
@@ -93,9 +94,15 @@ export async function makeWord(
   name: string,
   markdown: string,
   picture: Pictures,
+  { chapters = false }: DocumentLook = {},
 ): Promise<{ bytes: Uint8Array; left: string[] }> {
   const editor = new Editor(name, WordFile.empty(), picture);
-  await editor.fill(blocksOf(markdown));
+  const blocks = blocksOf(markdown);
+  await editor.fill(
+    chapters
+      ? blocks.map((b, i) => (i && b.style === "h1" ? { ...b, [NEW_PAGE]: true } : b))
+      : blocks,
+  );
   return { bytes: editor.file.bytes(), left: editor.left };
 }
 

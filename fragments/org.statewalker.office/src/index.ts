@@ -8,6 +8,7 @@
 import { Access, defineFragment, provide } from "@statewalker/core.sdk";
 import {
   DocumentEditor,
+  type DocumentLook,
   FileContent,
   MarkdownAdapter,
   type Pictures,
@@ -58,7 +59,10 @@ export default defineFragment({
         return {
           edit: (bytes, edits, picture) => editWord(name, bytes, edits, picture),
           ...(/\.docx$/i.test(name)
-            ? { make: (markdown: string, picture: Pictures) => makeWord(name, markdown, picture) }
+            ? {
+                make: (markdown: string, picture: Pictures, look?: DocumentLook) =>
+                  makeWord(name, markdown, picture, look),
+              }
             : {}),
           keep: (run) => keepVersion(resource, run),
         };

@@ -1,4 +1,4 @@
-// The commands that change and make documents that are no text (Word, Excel, PowerPoint), each by the `DocumentEditor`
+// The commands that change and make documents that are no text (PDF, Word, Excel, PowerPoint), each by the `DocumentEditor`
 // of the file's type: what it answers is written here, after a version of the file as it was is
 // kept, and only when nobody else changed the file meanwhile.
 
@@ -339,10 +339,10 @@ export const documents = () => [
 
   command(
     NewDocument,
-    refusing(NewDocument, (ctx, { uri, markdown }) =>
+    refusing(NewDocument, (ctx, { uri, markdown, ...look }) =>
       inTurn(ctx, uri, async () => {
         const { resource, make } = await makeable(ctx, uri);
-        const { bytes, left } = await telling(uri, () => make(markdown, picturesFor(ctx, uri)));
+        const { bytes, left } = await telling(uri, () => make(markdown, picturesFor(ctx, uri), look));
         await resource.require(FileContent).write(bytes);
         return { uri, size: bytes.length, ...leftOf(left) };
       }),
