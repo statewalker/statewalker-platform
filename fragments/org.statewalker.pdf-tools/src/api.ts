@@ -169,7 +169,7 @@ export const CompressPdf = command("compress", {
   description:
     "Makes a smaller copy of a PDF: its pictures get fewer pixels and are packed more; its text stays text. Says how large the file was and is. Answers no-gain, and makes nothing, when it is as small as it gets.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "shrink", "reduce", "smaller", "size", "email", "optimize"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -200,7 +200,7 @@ export const PicturesToPdf = command("from-pictures", {
   description:
     "Makes a PDF of PNG and JPEG pictures, one a page, in the order given. Photos stand as the camera held them, and lose nothing.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "image", "photo", "scan", "jpg", "png", "convert"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -236,7 +236,7 @@ export const PagesToPictures = command("to-pictures", {
   description:
     "Draws the pages of a PDF as PNG or JPEG pictures, one a page, in a new folder beside it.",
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "image", "png", "jpg", "export", "screenshot", "convert", "render"],
   expose: ["agent", "mcp"],
   input: s.strict({
@@ -269,7 +269,7 @@ export const ProtectPdf = command("protect", {
   title: "Protect a PDF…",
   description: `Makes a copy of a PDF that only a password opens (AES-256), and that may be printed and copied or not. ${byPerson}`,
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "password", "encrypt", "lock", "secure", "restrict"],
   input: s.strict({
     file: s.optional(File),
@@ -300,7 +300,7 @@ export const UnprotectPdf = command("unprotect", {
   title: "Copy a PDF without Its Password…",
   description: `Makes a copy of a protected PDF that opens without a password, for a person who knows it. ${byPerson}`,
   categories: ["Files"],
-  tags: ["pdf.write"],
+  tags: ["files.write.pdf"],
   keywords: ["pdf", "password", "decrypt", "unlock", "open", "remove password"],
   input: s.strict({
     file: s.optional(File),
