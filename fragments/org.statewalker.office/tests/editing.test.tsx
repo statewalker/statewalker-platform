@@ -329,7 +329,7 @@ test("edits left unsaved in a closed document are there when it is opened again"
 
 test("edits the page did not come to save are there again after it ended (platform#1085)", async () => {
   const kept = new Map<string, StoredDraft & { at: number }>([
-    ["somebody\n\nresource://notes/x.docx", { at: Date.now() } as never],
+    ["\n\nresource://notes/x.docx", { at: 0 } as never],
   ]);
   setDraftDatabase({
     get: async (key) => kept.get(key),
@@ -342,7 +342,7 @@ test("edits the page did not come to save are there again after it ended (platfo
   try {
     const original = word("Hello", NOTE);
     const first = await open(original);
-    // what somebody else left in this browser is gone
+    // what nobody came back to in a month is gone
     await waitFor(() => expect(kept.size).toBe(0));
     first.edit("Hello there");
     await waitFor(() => expect(kept.size).toBe(1), { timeout: 4000 });

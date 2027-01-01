@@ -135,8 +135,9 @@ async function tidy(from: DraftDatabase): Promise<void> {
   const name = await personNow();
   whose ??= name;
   const since = Date.now() - KEPT_MS;
-  const ours = [name + SEPARATOR, SEPARATOR];
-  await from.tidy((key, at) => at < since || !ours.some((start) => key.startsWith(start)));
+  // where nobody signs in, the page can't tell whose the others are
+  const ours = (key: string) => !name || [name, ""].some((who) => key.startsWith(who + SEPARATOR));
+  await from.tidy((key, at) => at < since || !ours(key));
 }
 
 export const draftStore = {

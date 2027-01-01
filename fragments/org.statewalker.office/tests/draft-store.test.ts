@@ -58,4 +58,8 @@ test("a page where nobody signs in keeps its edits, whoever signs in beside it",
   kept.set("ann\nteam/app\nresource://old.docx", { at: 0 });
   await opens({ noLogin: false, name: "ann" });
   expect([...kept.keys()]).toEqual(["\nteam/app\nresource://a.docx"]);
+  // nor does it delete the person's
+  await draftStore.put("resource://b.docx", async () => draft);
+  await opens({ noLogin: true, name: "ann" });
+  expect(kept.size).toBe(2);
 });
