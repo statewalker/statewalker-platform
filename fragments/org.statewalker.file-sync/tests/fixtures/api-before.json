@@ -469,7 +469,7 @@
     "id": "org.statewalker.file-sync/show",
     "title": "File sync",
     "categories": ["Sharing"],
-    "tags": ["sync"],
+    "tags": ["sync", "sharing"],
     "access": "read",
     "input": {
       "type": "object",

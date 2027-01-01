@@ -8,7 +8,7 @@
     "id": "org.statewalker.preview/show",
     "title": "Preview",
     "categories": ["Development"],
-    "tags": ["preview"],
+    "tags": ["preview", "development"],
     "access": "read",
     "input": {
       "type": "object",

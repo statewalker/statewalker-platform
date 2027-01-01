@@ -656,7 +656,7 @@
     "id": "org.statewalker.wiki/show",
     "title": "Wiki",
     "categories": ["Assistant"],
-    "tags": ["wikis"],
+    "tags": ["wikis", "assistant"],
     "access": "read",
     "input": {
       "type": "object",

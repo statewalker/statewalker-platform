@@ -631,7 +631,7 @@
     "id": "org.statewalker.chat/sessions",
     "title": "Chats",
     "categories": ["Assistant"],
-    "tags": ["chats"],
+    "tags": ["chats", "assistant"],
     "access": "read",
     "output": {
       "type": "object",

@@ -1429,7 +1429,7 @@
     "id": "org.statewalker.git/show",
     "title": "Git",
     "categories": ["Development"],
-    "tags": ["git"],
+    "tags": ["git", "development"],
     "access": "read",
     "input": {
       "type": "object",

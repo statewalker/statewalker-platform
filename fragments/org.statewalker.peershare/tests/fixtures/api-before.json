@@ -474,7 +474,7 @@
     "id": "org.statewalker.peershare/guest",
     "title": "PeerShare Invite",
     "categories": ["Sharing"],
-    "tags": ["peershare"],
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",
@@ -492,7 +492,7 @@
     "id": "org.statewalker.peershare/show",
     "title": "PeerShare",
     "categories": ["Sharing"],
-    "tags": ["peershare"],
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",

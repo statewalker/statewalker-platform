@@ -333,7 +333,7 @@
     "id": "system.explorer/properties",
     "title": "File Properties",
     "categories": ["Files"],
-    "tags": ["files"],
+    "tags": ["about", "files"],
     "input": {
       "type": "object",
       "properties": {
