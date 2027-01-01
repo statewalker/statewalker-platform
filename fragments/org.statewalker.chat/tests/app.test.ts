@@ -184,6 +184,25 @@ test("a chat where nothing was said is opened again, not one more; a named one i
   expect((await run(StartChat)).surfaceId).not.toBe(surfaceId);
 });
 
+test("a page that starts opens its chat, and leaves the member's other pages where they are", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const focused = () => tab.model(dialogsView("test"))?.focus?.id;
+  const { surfaceId: read } = await run(NewSession, { title: "Roof" });
+  await tab.until(() => focused() === read);
+  // the layout of another page: by no page's call
+  const { surfaceId } = await run(StartChat);
+  await run(LastChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(focused()).toBe(read);
+  // asked for on a page, it comes to the front there
+  const { surfaceId: list } = await run(ShowSessions);
+  await tab.until(() => tab.model(list)?.sessions?.length === 2);
+  await tab.act(list, "open", { id: tab.model(list).sessions.find((s: Json) => s.fresh).id });
+  await tab.until(() => focused() === surfaceId);
+  app.sleep();
+});
+
 test("New Chat leaves a chat whose first answer runs or failed; the list has it", async () => {
   let fail = (_: Error) => {};
   // the harness stand-in: a turn that lasts until the test ends it
@@ -291,12 +310,12 @@ test("opening a session's view again brings it to the front, as a file's editor 
   const tab = new Subscriber("tab", await app.connect());
   const { id } = await run(NewSession);
   const { surfaceId } = await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench")?.focus?.id === surfaceId);
-  const first = tab.model("workbench").focus.n;
+  await tab.until(() => tab.model(dialogsView("test"))?.focus?.id === surfaceId);
+  const first = tab.model(dialogsView("test")).focus.n;
   await run(ShowSessions); // another view in front
   await run(OpenSession, { id });
-  await tab.until(() => tab.model("workbench").focus.n > first);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => tab.model(dialogsView("test")).focus.n > first);
+  expect(tab.model(dialogsView("test")).focus.id).toBe(surfaceId);
 });
 
 test("a new session opens with a message written for its user, and nothing sent", async () => {
@@ -367,10 +386,11 @@ test("a session opened while its first turn runs comes to the front; with messag
   const turn = tab.act(surfaceId, "send", { text: "hello" });
   await tab.until(() => tab.model(surfaceId).busy);
   await run(ShowSessions);
-  const front = tab.model("workbench")?.focus?.n ?? 0;
+  const focused = () => tab.model(dialogsView("test"))?.focus;
+  const front = focused()?.n ?? 0;
   await run(OpenSession, { id }); // answers though the turn has not ended
-  await tab.until(() => tab.model("workbench").focus.n > front);
-  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+  await tab.until(() => focused()?.n > front);
+  expect(focused().id).toBe(surfaceId);
   expect(tab.model(surfaceId).busy).toBe(true);
   answer();
   await turn;
