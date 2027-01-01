@@ -85,6 +85,9 @@ export function toggled(object: {
 const userOf = (view: { params: Record<string, unknown> } | undefined) =>
   typeof view?.params.user === "string" ? view.params.user : "";
 
+/** The file a view shows; a rendition (`resource+html://…`) names the one it is made from. */
+const fileIn = ({ uri, source }: Record<string, unknown>) => String(source ?? uri);
+
 /** The files as one member works with them ("": the runtime's own work, and pages of no one): the
  * view they used last, and the selection in it. */
 export class Desk implements FileSelectionApi {
@@ -98,6 +101,8 @@ export class Desk implements FileSelectionApi {
   /** The view in front whose file File Properties shows: an explorer, a panel or an editor (a
    * view with `params.uri`), as the page reports it (the workbench's `active`). */
   active: string | undefined;
+  /** The file in front last, whatever was in front since. */
+  file: string | undefined;
 
   constructor(workspace: Workspace, state: FilesState, user: string) {
     this.#workspace = workspace;
@@ -242,7 +247,10 @@ export class FilesState {
       desk.active = id;
       if (!file) desk.lastView = id;
       workspace.publish(ShownChanged, { view: id });
-      if (file) await this.follow(view.params, user);
+      if (!file) return;
+      const before = desk.file;
+      desk.file = fileIn(view.params);
+      await this.follow(view.params, user, before);
     });
   }
 
@@ -275,11 +283,11 @@ export class FilesState {
   }
 
   /** Selects the file of the view in front of `user`, by its `params`, in every explorer of theirs
-   * that follows it (its field `follow`) and holds it. The view last used stays the one the files commands act
-   * on. Nobody waits for it, so it fails in the log alone. */
-  async follow({ uri: shown, source }: Record<string, unknown>, user = ""): Promise<void> {
-    // a rendition (`resource+html://…`) names the file it is made from
-    const uri = String(source ?? shown);
+   * that holds it and follows it (its field `follow`), or whose mark is on `before`, the file that
+   * was in front. The view last used stays the one the files commands act on. Nobody waits for it,
+   * so it fails in the log alone. */
+  async follow(params: Record<string, unknown>, user = "", before?: string): Promise<void> {
+    const uri = fileIn(params);
     try {
       this.#workspace.resource(uri);
     } catch {
@@ -289,7 +297,11 @@ export class FilesState {
       const views = this.#workspace.require(Views);
       for (const id of await views.list()) {
         const view = isExplorerId(id) ? await views.get(id) : undefined;
-        if (view?.fields.follow !== true || view.fields.selected === uri) continue;
+        if (!view || view.fields.selected === uri) continue;
+        // the mark of the file in front goes with the front: back to a page, to another tab
+        const marked =
+          !!before && view.fields.selected === before && (view.fields.selection ?? []).length < 2;
+        if (view.fields.follow !== true && !marked) continue;
         if (userOf(view) && userOf(view) !== user) continue;
         if (holds(view.params.root ?? TOP, uri)) await this.select(id, uri);
       }

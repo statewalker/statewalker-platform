@@ -364,7 +364,7 @@ const KEPT = 500;
 const QUIET = 120;
 
 const openAt = ({ uri, line }: { uri: string; line?: number }) =>
-  void openFile(uri, line ? { place: { startLine: line } } : {});
+  void openFile(uri, { ownTab: true, ...(line ? { place: { startLine: line } } : {}) });
 
 /** A place of a file as a link to it: "src/main.ts:12". */
 function PlaceLink({ uri, line, project }: { uri: string; line?: number; project: string }) {
@@ -630,7 +630,16 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   // a build wrote the output: once it is quiet, the page loads again, or takes its styles
   const { version = 0, styles = 0 } = m;
   const last = useRef({ version, styles, own });
+  /** The project whose page was shown as a build that ended left it. */
+  const [whole, setWhole] = useState("");
+  const building = m.building === true;
   useEffect(() => {
+    if (session && sessionFor === project && !building && (built || m.page?.file))
+      setWhole(project);
+  }, [session, sessionFor, project, building, built, m.page?.file]);
+  useEffect(() => {
+    // what a build that runs has written is a part of a page: the one shown stays until it ends
+    if (building) return;
     const before = last.current;
     if (version === before.version && styles === before.styles && own === before.own) return;
     if (!session) {
@@ -644,7 +653,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       else if (!ask({ do: "styles" })) reload();
     }, QUIET);
     return () => clearTimeout(timer);
-  }, [version, styles, own, session, ask, reload]);
+  }, [building, version, styles, own, session, ask, reload]);
 
   const versionNow = useRef(version);
   versionNow.current = version;
@@ -818,6 +827,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   const failures = lines.filter((x) => x.level === "error").length;
   /** Whether there is something to show. */
   const shows = !!m.page?.file || built;
+  /** A build runs, and the page it was called for was never whole here; or it was, and stays. */
+  const first = building && whole !== project;
+  const stays = building && !!session && whole === project;
   let body: ReactNode = null;
   if (!m.projects?.length)
     body = (
@@ -825,9 +837,9 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         {t("view.noprojects", "No project to preview.")}
       </p>
     );
-  else if (!built && m.page?.problem && !m.page.unbuilt)
+  else if (!stays && !first && !built && m.page?.problem && !m.page.unbuilt)
     body = <p className="p-3 text-muted-foreground text-sm">{m.page.problem}</p>;
-  else if (!built && (!shows || m.page?.unbuilt))
+  else if (!stays && (first || (!built && (!shows || m.page?.unbuilt))))
     // what is missing and its button, where the page will be; a build that runs says so there
     body = m.building ? (
       <p role="status" className="flex items-center gap-2 p-3 text-muted-foreground text-sm">
@@ -855,7 +867,16 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
     );
   else if (session)
     body = (
-      <div className={cn("flex min-h-0 flex-1 justify-center", phone && "bg-muted p-2")}>
+      <div className={cn("relative flex min-h-0 flex-1 justify-center", phone && "bg-muted p-2")}>
+        {stays ? (
+          <p
+            role="status"
+            className="absolute start-2 bottom-2 z-10 flex items-center gap-2 rounded-md border bg-background px-2 py-1 text-muted-foreground text-xs shadow-sm"
+          >
+            <Icon name="hammer" plain className="animate-pulse" />
+            {t("view.rebuilding", "Building… This is the page of the last build.")}
+          </p>
+        ) : null}
         <iframe
           key={`${session.name}-${shown.n}`}
           ref={frame}

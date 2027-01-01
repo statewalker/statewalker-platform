@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { Subscriber } from "@statewalker/core.host/testing";
 import compare from "@statewalker/fragment.compare";
 import { ReadSide } from "@statewalker/fragment.compare/api";
 import {
@@ -15,6 +16,7 @@ import {
   ListFiles,
   ListStorageTypes,
   Mount,
+  OpenFile,
   Projects,
   ReadFile,
   Rename,
@@ -82,6 +84,15 @@ test("a commit, a branch or a tag opens as a folder beside the repository's, wit
   const read = async (path: string) =>
     (await ok<{ text: string }>(alice, ReadFile, { uri: `${opened.uri}/${path}` })).text;
   expect(await read("a.md")).toBe("one\n");
+  // its editor lets nobody type: nothing can be written there
+  const tab = new Subscriber("alice", await at.h.connectWith(alice, RT));
+  const locked = async (uri: string) => {
+    const { surfaceId } = await ok<{ surfaceId: string }>(alice, OpenFile, { uri });
+    await tab.until(() => tab.model(surfaceId)?.title);
+    return (tab.model(surfaceId) as { locked?: boolean }).locked;
+  };
+  expect(await locked(`${opened.uri}/a.md`)).toBe(true);
+  expect(await locked("resource://doc/a.md")).toBe(false);
   expect(await read("gone.md")).toBe("gone\n");
   const [deep] = await list(`${opened.uri}/docs/deep`);
   expect(deep).toMatchObject({ uri: `${opened.uri}/docs/deep/b %231.md`, size: 4 });

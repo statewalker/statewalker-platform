@@ -1,6 +1,6 @@
 // The notes application moved, running, from a browser tab to a CellB server
 // (statewalker/statewalker-root#1222): with its notes, a file, what search finds and an export half
-// done, by the page's own "Move to…". Bob's notes on the server go on meanwhile, and the tab says
+// done, by the page's own "Move This Application…". Bob's notes on the server go on meanwhile, and the tab says
 // where the application went. Then the way back (#1223): taken offline from the server's page, worked
 // on, brought back; and taken again, where the server opens its copy and the late browser keeps its
 // own.
@@ -49,7 +49,7 @@ export async function moveCheck(browser: Browser) {
     const moveTo = async () => {
       await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
       await page.getByRole("menuitem", { name: "File", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Move to…" }).click();
+      await page.getByRole("menuitem", { name: "Move This Application…" }).click();
     };
     const rt = (id: string, method: string, ...args: unknown[]): Promise<Json> =>
       page.evaluate(

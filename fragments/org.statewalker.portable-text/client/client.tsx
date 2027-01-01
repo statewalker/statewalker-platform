@@ -33,7 +33,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ID, PAGE_SLOT, RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
 import { BlockMenu, BlockMenus, dragging, type MenuAt, SelectionBar } from "./block-tools.js";
-import { focusCode, typing, writeAtEnd } from "./blocks.js";
+import { focusCode, startUnder, typing, writeAtEnd } from "./blocks.js";
 import { CellsOfNote, type CellsState, type Tell } from "./cells/page.js";
 import { drawCells } from "./cells/preview.js";
 import {
@@ -372,6 +372,9 @@ function RichText({
                       const at = selectionOf(cursor.at, value);
                       if (at) editor.current.send({ type: "select", at });
                     } else if (event.type === "selection" && editor.current) {
+                      // the first place the cursor has, not by a click: where the page begins
+                      if (!cursor.at && !pressed.current && !reading && startUnder(editor.current))
+                        return;
                       const { value, selection } = editor.current.getSnapshot().context;
                       if (selection) cursor.at = keptSelection(selection, value);
                       context.state?.changed();

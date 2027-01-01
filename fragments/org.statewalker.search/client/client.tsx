@@ -8,6 +8,7 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input, ScrollArea, Toggle } from "@statewalker/core.ui.view-shadcn";
+import { isNote, plainLine } from "@statewalker/system.files/addresses";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
@@ -36,6 +37,10 @@ import {
 } from "./shared.js";
 
 export { SearchLines };
+
+/** A block's words: those of a note as its page shows them. */
+const snippetOf = ({ path, snippet }: Hit) =>
+  isNote(path) ? snippet.split("\n").map(plainLine).join("\n") : snippet;
 
 type Reading = UnreadFiles & { documents: number; indexed?: number; meaning?: number };
 
@@ -174,7 +179,7 @@ function Hits({
                 ].join(" · ")}
               </span>
               <span className="line-clamp-3 break-words text-muted-foreground">
-                {marked(hit.snippet, words)}
+                {marked(snippetOf(hit), words)}
               </span>
             </button>
           </li>
@@ -380,6 +385,14 @@ export function SearchPanel({ client, surfaceId }: ComponentProps) {
               />
             ))}
           </section>
+        )}
+        {!idle && asks.under && (results ?? lines)?.length === 0 && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {fill(labels.noneUnder, { folder: asks.under })}
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => searchUnder("")}>
+              {labels.everywhere}
+            </Button>
+          </p>
         )}
         {!idle && results?.length === 0 && (
           <p className="text-sm text-muted-foreground">

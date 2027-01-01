@@ -95,7 +95,9 @@ test("an export opens as a file of the project, written once", async () => {
   await tab.until(() => tab.model(surfaceId).error === "");
   const { entries } = await run(ListFiles, { uri: "resource://p/Exports" });
   expect(entries).toHaveLength(1);
-  const { uri } = entries[0];
+  const { uri, name } = entries[0];
+  // the day's first has no number
+  expect(name).toMatch(/^Notes of \d{4}-\d\d-\d\d\.md$/);
   expect((await run(ReadFile, { uri })).text).toMatch(
     /^# Notes of \d{4}-\d\d-\d\d\n\nbuy bread\n\n---\n\ncall Ada\n$/,
   );

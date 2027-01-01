@@ -256,6 +256,21 @@ export function addAfter(editor: Editor, path: Path) {
   editor.send({ type: "insert.text", text: "/" });
 }
 
+/** The heading that is the page's last block. */
+const lastHeading = (value: readonly PortableTextBlock[]) => {
+  const last = value.at(-1);
+  return last && /^h\d$/.test(String(last.style)) && textOf(last) ? last : undefined;
+};
+
+/** Puts the cursor under the heading that is all there is in the page (a note just made): what is
+ * typed first is its text, not its name. Answers whether it did. */
+export function startUnder(editor: Editor): boolean {
+  const { value } = editor.getSnapshot().context;
+  const heading = value.length === 1 ? lastHeading(value) : undefined;
+  if (heading) send(editor, [insertAfter([{ _key: heading._key }], paragraph(), "start")]);
+  return !!heading;
+}
+
 /** Turns the blocks at `paths`, beside one another, into `kind`. */
 export function turnInto(
   editor: Editor,
@@ -419,7 +434,8 @@ function selectedObject(snapshot: ReturnType<Editor["getSnapshot"]>) {
 /** The behaviours of what is typed: "```js" and Enter make a code block, `[!NOTE]` in a quote and
  * Enter a special block; Enter in an empty last line leaves a special block, and Backspace in an
  * empty one takes it away. `[ ] ` makes a task. Enter on a selected code block goes into its code, and
- * the arrow down, or a letter, from a last block that is no text to a new line under it. */
+ * the arrow down, or a letter, from a last block that is no text to a new line under it, as a click under a last
+ * heading does. */
 export const typing = (root: () => ParentNode | undefined) => [
   step,
   defineBehavior({
@@ -437,6 +453,21 @@ export const typing = (root: () => ParentNode | undefined) => [
       if (key !== "ArrowDown" || shiftKey || altKey || ctrlKey || metaKey) return false;
       const top = selectedObject(snapshot);
       return !!top && top === snapshot.context.value.at(-1) && { path: [{ _key: top._key }] };
+    },
+    actions: [(_, { path }: { path: Path }) => [raise(insertAfter(path, paragraph(), "start"))]],
+  }),
+  // a click on the empty page under a last heading starts a line there, as under a table
+  defineBehavior({
+    on: "mouse.click",
+    guard: ({ snapshot, event }) => {
+      const { readOnly, selection, value } = snapshot.context;
+      const { position } = event;
+      if (readOnly || !position.isEditor || position.block !== "end") return false;
+      if (selection && JSON.stringify(selection.anchor) !== JSON.stringify(selection.focus))
+        return false;
+      const last = lastHeading(value);
+      const at = position.selection.focus.path[0] as { _key?: string } | undefined;
+      return !!last && at?._key === last._key && { path: [{ _key: last._key }] };
     },
     actions: [(_, { path }: { path: Path }) => [raise(insertAfter(path, paragraph(), "start"))]],
   }),
@@ -531,3 +562,24 @@ export const typing = (root: () => ParentNode | undefined) => [
     actions: [(_, { events }: { events: Events }) => events.map((e) => raise(e))],
   }),
 ];
+
+/** Starts a picture as one types it, `![`, where the project's pictures are listed. Escape before
+ * one is chosen takes it out again: what was asked for is not wanted. */
+export function startPicture(editor: Editor): void {
+  editor.send({ type: "insert.text", text: "![" });
+  const pressed = (e: KeyboardEvent) => {
+    const { selection, value } = editor.getSnapshot().context;
+    const focus = selection?.focus;
+    const span = (
+      value.find((b) => b._key === (focus?.path[0] as { _key?: string })?._key) as
+        | { children?: { _key: string; text?: string }[] }
+        | undefined
+    )?.children?.find((c) => c._key === (focus?.path[2] as { _key?: string })?._key);
+    const from = span?.text?.slice(0, focus?.offset).search(/!\[[^\]\n]*$/) ?? -1;
+    if (from >= 0 && e.key !== "Escape") return; // its name is being typed
+    window.removeEventListener("keydown", pressed, true);
+    if (from < 0 || !focus) return;
+    editor.send({ type: "delete", at: { anchor: { ...focus, offset: from }, focus } });
+  };
+  window.addEventListener("keydown", pressed, true);
+}

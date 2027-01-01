@@ -89,7 +89,10 @@ test("a failed run shows its error, a way to its place, and its log", () => {
   expect(screen.getByText("careful")).toBeTruthy();
   expect(screen.getByText("Lines not kept: 2")).toBeTruthy();
   fireEvent.click(screen.getByText("lib/b.ts:3"));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, { place: { startLine: 3 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/lib/b.ts`, {
+    ownTab: true,
+    place: { startLine: 3 },
+  });
   fireEvent.click(screen.getByLabelText("Exécuter: c.ts"));
   expect(JSON.stringify(run.mock.calls.at(-1))).toContain('"file":"c.ts"');
 });

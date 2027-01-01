@@ -172,9 +172,9 @@ test("the view follows the files, whoever changes them, and opens one", async ()
   const shown = () => (tab.model(surfaceId)?.notes ?? []).map((n: Json) => n.text);
   await tab.until(() => tab.model(surfaceId)?.empty === "No notes yet");
   await run(WriteFile, { uri: at("Quick notes/plan.md"), text: "# Plan\n" });
-  await tab.until(() => shown()[0] === "# Plan");
+  await tab.until(() => shown()[0] === "Plan");
   await run(WriteFile, { uri: at("Quick notes/plan.md"), text: "# Plan B\n" });
-  await tab.until(() => shown()[0] === "# Plan B");
+  await tab.until(() => shown()[0] === "Plan B");
   await tab.act(surfaceId, "open", { id: at("Quick notes/plan.md") });
   await tab.until(() => tab.surfaces().includes(`editor:${at("Quick notes/plan.md")}`));
   await run(Delete, { uri: at("Quick notes/plan.md"), confirm: false });

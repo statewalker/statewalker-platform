@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { CompletionContext, type CompletionSource } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { unsavedEdits } from "@statewalker/core.shell.browser";
-import { StatFile } from "@statewalker/system.files/api";
+import { openPicker, type PickerItem, unsavedEdits } from "@statewalker/core.shell.browser";
+import { FindFiles, StatFile } from "@statewalker/system.files/api";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -17,7 +17,7 @@ import { chartOf } from "../client/chart.js";
 import { activate, start } from "../client/client.js";
 import { completes } from "../client/completion.js";
 import SqlPanel from "../client/panel.js";
-import { ChangeDatabase, SQL_PANEL } from "../src/api.js";
+import { ChangeDatabase, MakeDatabase, OpenSql, SQL_PANEL } from "../src/api.js";
 import { TEXTS } from "../src/texts.js";
 
 const CITIES =
@@ -61,6 +61,10 @@ vi.mock("../client/engine.js", async (original) => {
   }
   return { EngineProblem, PageEngine };
 });
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<object>()),
+  openPicker: vi.fn(),
+}));
 const files: Record<string, Uint8Array> = {};
 const content = {
   read: vi.fn(async (uri: string) => files[uri]),
@@ -77,7 +81,9 @@ const run = async (command: string, args: { uri: string }) => {
       : { uri: args.uri, exists: true, kind: "file", size, mtime: 1 };
   }
   asked.push([command, args]);
-  return {};
+  if (command === FindFiles.id)
+    return { projects: [{ uri: "resource://notes", name: "notes", paths: ["cabin.xlsx"] }] };
+  return command === MakeDatabase.id ? { uri: DB, tables: [] } : {};
 };
 
 // no panel is left with work of React's to do when the file's jsdom closes ("window is not
@@ -211,6 +217,29 @@ test("the tables of a database are renamed, taken out and corrected in its file"
   await waitFor(() =>
     expect(asked.at(-1)).toEqual([ChangeDatabase.id, { database: DB, remove: ["towns"] }]),
   );
+});
+
+test("a file added to another makes a database, which goes on with the question and is told", async () => {
+  draw({ uri: "resource://notes/cities.csv" });
+  await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
+  write("select count(*) from cities");
+  fireEvent.click(screen.getByRole("button", { name: "Add a File…" }));
+  const items = await vi.mocked(openPicker).mock.lastCall?.[0].items();
+  const item = (items as PickerItem[]).find((i) => i.label === "cabin.xlsx");
+  (item?.choose as () => void)();
+  await waitFor(() => expect(asked.at(-1)).toEqual([OpenSql.id, { file: DB }]));
+  expect(asked.at(-2)).toEqual([
+    MakeDatabase.id,
+    { files: ["resource://notes/cities.csv", "resource://notes/cabin.xlsx"] },
+  ]);
+  cleanup();
+  draw({ uri: DB, database: DB, sources: [wanted("cities.csv", "cities")] });
+  await waitFor(() => expect(screen.getByText(/^shop.* is a new file/)).toBeTruthy(), {
+    timeout: 10_000,
+  });
+  expect(editor().state.doc.toString()).toBe("select count(*) from cities");
+  fireEvent.click(screen.getByRole("button", { name: "Got It" }));
+  expect(screen.queryByText(/is a new file/)).toBeNull();
 });
 
 test("a query's file is written when saved, and a change elsewhere asks whose stays", async () => {

@@ -29,6 +29,7 @@ export const TEXTS = {
   "view.barred": "You stopped the assistant: it no longer uses this page.",
   "view.allow": "Allow again",
   "view.building": "Building…",
+  "view.rebuilding": "Building… This is the page of the last build.",
   "view.failed": "The build failed. This is the last build that worked.",
   "view.failed-first": "The build failed: there is nothing to show yet.",
   "console.title": "Console",

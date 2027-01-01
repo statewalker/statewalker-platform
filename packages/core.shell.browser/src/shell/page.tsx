@@ -2249,8 +2249,11 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     watch: (uri, changed) => {
       const { workspace } = attached;
       // made here, so that a lost connection tells of it too
-      const own = workspace.resource(uri).uri;
-      return workspace.onChange((other) => other === own && changed());
+      const own = workspace.resource(uri).uri.replace(/\/+$/, "");
+      const under = uri.endsWith("/") ? `${own}/` : undefined;
+      return workspace.onChange((other) => {
+        if (other === own || (under && other.startsWith(under))) changed(other);
+      });
     },
   });
   const snapshot = (await rt("attach")) as AttachSnapshot;

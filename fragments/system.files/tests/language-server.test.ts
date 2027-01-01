@@ -5,6 +5,7 @@
 // (`commandTransport`). What a server says in Markdown is cleaned.
 
 import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import { redo, undo } from "@codemirror/commands";
 import { forEachDiagnostic } from "@codemirror/lint";
 import type { EditorView } from "@codemirror/view";
 import { expect, test, vi } from "vitest";
@@ -174,6 +175,7 @@ test("a standard language server: problems, completions, formatting and definiti
   dispose();
 });
 
+type RenameAsk = { text: string; offset: number; name: string };
 const newName = (view: EditorView, name: string) => {
   const form = view.dom.querySelector("form") as HTMLFormElement;
   (form.elements.namedItem("name") as HTMLInputElement).value = name;
@@ -199,6 +201,35 @@ test("a new name: the server's changes of this file; none when other files have 
   await vi.waitFor(() => expect(shared.view.dom.textContent).toContain("Other files use"));
   expect(shared.view.state.doc.toString()).toBe("a");
   shared.dispose();
+});
+
+test("a name given in every file: Undo and Redo take the others along, and a refusal goes", async () => {
+  const { transport } = jsonServer();
+  const rename = vi.fn(async ({ text, offset, name }: RenameAsk) => {
+    if (!/^\w+$/.test(name)) throw new Error(`${name} is not a name`);
+    const old = /^\w+/.exec(text.slice(offset))?.[0] ?? "";
+    return [{ from: offset, to: offset + old.length, text: name }];
+  });
+  const { view, act, dispose } = editorWith("greet()", transport, { rename });
+  act("rename");
+  newName(view, "say hello");
+  await vi.waitFor(() => expect(view.dom.textContent).toContain("is not a name"));
+  act("rename");
+  newName(view, "welcome");
+  await vi.waitFor(() => expect(view.state.doc.toString()).toBe("welcome()"));
+  expect(view.dom.textContent).not.toContain("is not a name");
+  view.dispatch({ changes: { from: 9, insert: ";" }, userEvent: "input.type" });
+  rename.mockClear();
+
+  undo(view);
+  expect(rename).not.toHaveBeenCalled(); // what was typed since, alone
+  undo(view);
+  expect(view.state.doc.toString()).toBe("greet()");
+  expect(rename.mock.calls).toEqual([[{ text: "welcome()", offset: 0, name: "greet" }]]);
+  redo(view);
+  expect(view.state.doc.toString()).toBe("welcome()");
+  expect(rename.mock.lastCall).toEqual([{ text: "greet()", offset: 0, name: "welcome" }]);
+  dispose();
 });
 
 test("a server made of a command: each request brings the text; only what it can do is asked", async () => {

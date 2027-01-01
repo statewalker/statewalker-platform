@@ -345,7 +345,7 @@ export const ShowSettings = command("settings", {
 });
 /** Opens the settings at where the application runs, from which it moves to a server. */
 export const MoveApplication = command("move-application", {
-  title: "Move to…",
+  title: "Move This Application…",
   input: {},
   output: Shown,
 });

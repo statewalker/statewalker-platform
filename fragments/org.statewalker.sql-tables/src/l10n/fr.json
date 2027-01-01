@@ -59,6 +59,8 @@
   "save.saving": "Enregistrement…",
   "save.sql": "SQL : la requête",
   "tables.add": "Ajouter un fichier…",
+  "tables.made": "{name} est un nouveau fichier à côté du vôtre. Il énumère ces tables, pour qu’une requête les interroge toutes ; vos fichiers de données restent tels quels.",
+  "tables.made.close": "Compris",
   "tables.astext": "Lues comme des textes, car leurs valeurs sont de plusieurs sortes : {columns}.",
   "tables.empty": "Cet onglet est vide.",
   "tables.failed": "La base n'a pas pu être modifiée : {reason}",

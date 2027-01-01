@@ -122,7 +122,10 @@ test("a problem opens its file at its line", () => {
   const { props } = clientWith(model);
   render(<BuildProblems {...props} />);
   fireEvent.click(screen.getByText('Could not resolve "./missing"'));
-  expect(openFile).toHaveBeenCalledWith(`${SITE}/src/a.ts`, { place: { startLine: 3 } });
+  expect(openFile).toHaveBeenCalledWith(`${SITE}/src/a.ts`, {
+    ownTab: true,
+    place: { startLine: 3 },
+  });
 });
 
 test("no problems, no builds: the panel says so", () => {

@@ -7,6 +7,7 @@ import type { Ctx, Provider, Workspace } from "@statewalker/core.sdk";
 import { Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
 import type { View } from "@statewalker/core.sdk/views";
+import { plainLine } from "@statewalker/system.files/addresses";
 import { OpenFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { OUTLINE_TYPE } from "@statewalker/system.workbench/api";
@@ -40,8 +41,11 @@ const sorted = (notes: Note[], sort: string) =>
     ? [...notes].sort((a, b) => a.text.localeCompare(b.text))
     : [...notes].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, "en", { numeric: true }));
 
-/** A note in the list: its beginning, when it is long. */
-const excerpt = (text: string) => (text.length > 280 ? `${text.slice(0, 279)}…` : text);
+/** A note in the list: its beginning when it is long, in the words its page shows. */
+const excerpt = (text: string) => {
+  const words = text.slice(0, 1000).split("\n").map(plainLine).join("\n");
+  return words.length > 280 ? `${words.slice(0, 279)}…` : words;
+};
 
 /** The actions other fragments provide on the workspace (notes' actions point), each with its
  * key: its fragment and its place among that fragment's actions (`<fragment id>#<n>`), so two

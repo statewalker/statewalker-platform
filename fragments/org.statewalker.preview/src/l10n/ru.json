@@ -6,6 +6,7 @@
   "menus.run.org.statewalker.preview/show": "Запустить проект",
   "menus.view.org.statewalker.preview/show": "Предпросмотр",
   "view.build": "Собрать",
+  "view.rebuilding": "Сборка… Это страница прошлой сборки.",
   "view.building": "Сборка…",
   "view.failed": "Сборка не удалась. Показана последняя удачная.",
   "view.failed-first": "Сборка не удалась: показывать пока нечего.",
