@@ -1,19 +1,26 @@
 // Where the tags of a text close.
 
-/** Finds the `</name>` from a place on; -1 when there is none. A text may open one tag thousands of
- * times and close none: where no more follow is looked for once. */
+/** Finds the `</name>` from a place on; -1 when there is none. The text is read once for all of its
+ * tags: one may open thousands and close none. */
 export function closer(text: string): (name: string, from: number) => number {
-  // other letters than these may change their number when they are written small
-  let small: string | undefined;
-  const last = new Map<string, number>();
+  let places: Map<string, number[]> | undefined;
   return (name, from) => {
-    small ??= text.replace(/[A-Z]+/g, (its) => its.toLowerCase());
-    const close = `</${name.toLowerCase()}>`;
-    let end = last.get(close);
-    if (end === undefined) {
-      end = small.lastIndexOf(close);
-      last.set(close, end);
+    if (!places) {
+      places = new Map();
+      for (const its of text.matchAll(/<\/([^<>\s/]+)>/g)) {
+        const key = (its[1] as string).toLowerCase();
+        const at = places.get(key);
+        if (at) at.push(its.index);
+        else places.set(key, [its.index]);
+      }
     }
-    return end < from ? -1 : small.indexOf(close, from);
+    const all = places.get(name.toLowerCase()) ?? [];
+    let [low, high] = [0, all.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((all[middle] as number) < from) low = middle + 1;
+      else high = middle;
+    }
+    return all[low] ?? -1;
   };
 }

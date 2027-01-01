@@ -240,6 +240,22 @@ test("Markdown: a bracket written as a sign is a word, and a formula stays", () 
   expect(pieces("a.md", "# One ## {#a}\n\n## Two ##  \n\n### C#\n")).toEqual(["One", "Two", "C#"]);
 });
 
+test("Markdown: words round a formula are translated, and the formula stays", () => {
+  for (const [source, made] of [
+    ["\\[ E = mc^2 \\] where E is energy.\n", "\\[ E = mc^2 \\] WHERE E IS ENERGY.\n"],
+    ["\\[ \\{x\\} \\] (one)\n", "\\[ \\{x\\} \\] (ONE)\n"],
+    ["We have \\(a_b\\) and \\[x\\], so\n", "WE HAVE \\(a_b\\) AND \\[x\\], SO\n"],
+    [
+      "\\[ \\begin{aligned}\na &= b \\\\\n+ c &= d\n\\end{aligned} \\] where b\n- one\n",
+      "\\[ \\begin{aligned} a &= b \\\\\n+ c &= d \\end{aligned} \\] WHERE B\n- ONE\n",
+    ],
+    ["> \\[\n> a \\\\\n> b\n> \\] and\n", "> \\[ a \\\\\n> b \\] AND\n"],
+  ] as const) {
+    expect(takenApart("a.md", source).write([])).toBe(source);
+    expect(translated("a.md", source)).toBe(made);
+  }
+});
+
 test("a text made to be slow is read in time", () => {
   const at = Date.now();
   for (const its of ["[", "*a ", "<b>", "`a", "_a", "$a", "> ", "|", "![", "**a*", "\\"])
@@ -256,6 +272,8 @@ test("a text made to be slow is read in time", () => {
     "a  \n".repeat(30_000),
     "\\[ a\n".repeat(20_000),
     `${"<b x>".repeat(20_000)}</B`,
+    "\\[ a\n- b \\] c\n".repeat(8_000),
+    "\\(a ".repeat(30_000),
   ]) {
     const taken = takenApart("a.md", its);
     taken.write(taken.pieces.map(({ text }) => text));
@@ -264,6 +282,13 @@ test("a text made to be slow is read in time", () => {
   taken.write([`a${spaces}b${"\n".repeat(40_000)}c`]);
   for (const its of ["<i>", "{\\", "a-->\nb\n"]) takenApart("a.srt", its.repeat(20_000));
   const said = (text: string) => `1\n00:00:01,000 --> 00:00:02,000\n${text}\n`;
+  // tags of other names each
+  const tags = Array.from(
+    { length: 15_000 },
+    (_, i) => `<${[...String(i + 10_000)].map((n) => "abcdefghij"[Number(n)]).join("")}>`,
+  );
+  takenApart("a.srt", said(tags.join("")));
+  takenApart("a.md", tags.join(""));
   for (const its of ["<", "{", "a ", "<i>a ", "a<"]) {
     const cue = takenApart("a.srt", said("One"));
     cue.write([its.repeat(80_000 / its.length)]);

@@ -545,6 +545,17 @@ test("a translation written anew beside itself takes its place for the original"
   expect(await it.names()).toEqual(["a.de 2.md", "a.de.md", "a.md"]);
 });
 
+test("a translation that can't be read any more is replaced once", async () => {
+  const it = await start({ "a.md": "One.\n" });
+  await it.into("a.md", "de");
+  await it.write("a.de.md", "");
+  for (const text of ["Two.", "Three."]) {
+    await it.write("a.md", `${text}\n`);
+    expect(await it.update("a.md")).toMatchObject([{ uri: `${AT}/a.de 2.md` }]);
+  }
+  expect(await it.names()).toEqual(["a.de 2.md", "a.de.md", "a.md"]);
+});
+
 test("what was asked with a person's words is not asked anew without them", async () => {
   const it = await start({
     "a.md": "One.\n\nTwo.\n",

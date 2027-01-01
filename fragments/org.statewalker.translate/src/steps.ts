@@ -269,7 +269,7 @@ export const steps = {
       save,
     );
     // the original has the new one from now on
-    if ((await keep(at)) && into && update) await store.next(into.uri, at);
+    if ((await keep(at)) && into) await store.next(into.uri, at);
     return { ...said, uri: at, ...about, ...(into ? { beside: true } : {}) };
   },
 

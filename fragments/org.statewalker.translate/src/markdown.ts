@@ -70,6 +70,21 @@ function closeOf(text: string, from: number, mark: string): number {
   return -1;
 }
 
+/** Where the formula ends that begins at `at` with `\\[` or `\\(`; -1 when it is a bracket, which is
+ * written so, too. */
+function solvedAt(text: string, at: number): number {
+  const close = text[at + 1] === "[" ? "]" : ")";
+  const end = Math.min(text.length, at + FAR);
+  for (let i = at + 2; i < end; i++) {
+    if (text[i] !== "\\") continue;
+    if (text[i + 1] === close) return isFormula(text.slice(at + 2, i)) ? i + 2 : -1;
+    i++;
+  }
+  return -1;
+}
+/** Whether it has signs of a formula, or no words. */
+const isFormula = (its: string) => /^\s|[=^{}]|\\[a-z]{2}/i.test(its) || !/\p{L}{2}/u.test(its);
+
 const ALONE = [
   // formulas
   /^\$\$[^$]+\$\$/,
@@ -117,6 +132,16 @@ export function inline(
     const rest = () => text.slice(i, i + FAR);
     if (c === "\\") {
       const next = text[i + 1] ?? "";
+      if (looks && (next === "[" || next === "(")) {
+        const end = solvedAt(text, i);
+        if (end > 0) {
+          // a line that breaks in it breaks there again
+          alone(text.slice(i, end).replaceAll(BREAK, ""));
+          i = end;
+          continue;
+        }
+        missed();
+      }
       if (/[!-/:-@[-`{-~]/.test(next)) {
         said += next;
         i += 2;
@@ -293,6 +318,11 @@ function tailOf(heading: string): string {
     its = withoutTail(its.slice(0, signs));
   return heading.slice(its.length);
 }
+/** A line of which only the signs of a quote are none of its text. */
+function quoted(line: string): { head: string; rest: string } {
+  const rest = line.replace(/^[\s>]+/, "");
+  return { head: line.slice(0, line.length - rest.length), rest };
+}
 /** How a line breaks that does not go on into the next. */
 function breakOf(line: string): string | undefined {
   let spaces = 0;
@@ -365,13 +395,18 @@ export function markdownPieces(source: string): TakenText {
     solved[n] = SOLVED.test(line) ? n : (solved[n + 1] as number);
     empty[n] = line.trim() ? (empty[n + 1] as number) : n;
   }
-  /** The last line of a formula that begins in line `n` with `rest`; undefined when it is a text. */
+  /** The last line of a formula that begins in line `n` with `rest`; undefined when it is a text.
+   * `said`: words follow it there. */
   const formula = (n: number, rest: string) => {
     if (!rest.startsWith("\\[")) return undefined;
     const last = solved[n] as number;
     const alone = rest.trim() === "\\[";
     if (last === lines.length || (!alone && last > (empty[n] as number))) return undefined;
-    return alone || /\\\][.,;]?\s*$/.test((lines[last] as string).slice(-20)) ? last : undefined;
+    if (/\\\][.,;]?\s*$/.test((lines[last] as string).slice(-20))) return { last };
+    // its lines are no blocks of their own, whatever they begin with
+    const all = [rest, ...lines.slice(n + 1, Math.min(last, n + 1000) + 1)].join("\n");
+    if (last <= (empty[n] as number) && solvedAt(all, 0) > 0) return { last, said: true };
+    return alone ? { last } : undefined;
   };
 
   /** `text`, which the document writes as `source`. */
@@ -458,9 +493,9 @@ export function markdownPieces(source: string): TakenText {
       keep(i++);
       continue;
     }
-    const last = formula(i, rest);
-    if (last !== undefined) {
-      while (i <= last) keep(i++);
+    const solution = formula(i, rest);
+    if (solution && !solution.said) {
+      while (i <= solution.last) keep(i++);
       continue;
     }
     // code by its indent: in a list an indent is the list's
@@ -517,21 +552,28 @@ export function markdownPieces(source: string): TakenText {
     let latest = rest.slice(note.length);
     let raw = latest;
     chunks.push(head + note);
+    const join = (its: { head: string; rest: string }) => {
+      const hard = breakOf(latest);
+      before += hard
+        ? `${latest.slice(0, -hard.length)}${BREAK}${hard}${eol}${its.head}${BREAK}`
+        : `${latest.trimEnd()} `;
+      latest = its.rest;
+      raw += eol + its.head + its.rest;
+      i++;
+    };
     while (i < lines.length - 1) {
       const line = lines[i + 1] as string;
+      if (solution && i < solution.last) {
+        join(quoted(line));
+        continue;
+      }
       const its = headOf(line);
       if (!its.rest || its.item || RULE.test(line) || /^(?:=+|-+)[ \t]*$/.test(its.rest)) break;
       if (/^(?:`{3}|~{3}|#{1,6}[ \t]|:::|\$\$|<!--)/.test(its.rest)) break;
       if ([BLOCK, NOTE, DEFINED].some((starts) => starts.test(its.rest))) break;
       if (its.rest.includes("|") && isRow((lines[i + 2] ?? "").replace(/^[\s>]+/, ""))) break;
       if (head.includes(">") !== its.head.includes(">") && its.head.includes(">")) break;
-      const hard = breakOf(latest);
-      before += hard
-        ? `${latest.slice(0, -hard.length)}${BREAK}${hard}${eol}${its.head}${BREAK}`
-        : `${latest.trimEnd()} `;
-      latest = its.rest;
-      raw += eol + line;
-      i++;
+      join(its);
     }
     const text = before + latest;
     const tail = text.slice(withoutTail(text).length);
