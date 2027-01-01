@@ -2608,6 +2608,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   Object.assign((window as unknown as { pm: object }).pm, {
     workspace: attached.workspace,
     changes,
+    content,
   });
   const client = new ClientStub(PAGE);
   onMayWrite(client, () => location.reload());
