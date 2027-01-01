@@ -301,7 +301,7 @@ const errorRow = (folder: string, error: { message: string; mount: Mount }, dept
 /** The row under a folder that its storage has not listed yet. */
 const loadingRow = (folder: string, text: string, depth: number) =>
   ({
-    ...{ uri: `${folder}#loading`, kind: "loading", name: text, icon: "loader" },
+    ...{ uri: `${folder}#loading`, kind: "loading", name: text, icon: "refresh-cw" },
     ...{ depth, expanded: false, root: false },
   }) satisfies NewRow;
 
