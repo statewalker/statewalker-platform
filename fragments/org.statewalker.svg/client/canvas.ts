@@ -163,6 +163,8 @@ export class Canvas {
     const styles = this.#stylesOf(part);
     if (!node || !styles) return false;
     const was = (["style", name] as const).map((n) => [n, node.getAttribute(n)] as const);
+    // the value it goes to, not one on the way there
+    node.style.setProperty("transition", "none", "important");
     node.style.removeProperty(name);
     node.setAttribute(name, value);
     const byAttribute = styles.getPropertyValue(name);

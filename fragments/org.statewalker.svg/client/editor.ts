@@ -590,11 +590,14 @@ export class DrawingEditor {
   // ── words ───────────────────────────────────────────────────────────────────────────────
 
   #typeAt(at: Point): void {
+    const { sheet } = this.#canvas;
+    const wide = sheet.clientWidth;
     this.#writeWords(at, "", (words) => {
       if (!words) return this.#take("select");
-      // found now: the text may have changed since the field opened
+      // found now: the text, and the zoom, may have changed since the field opened
       const room = this.#room();
-      const place = room && this.#canvas.into(room, at);
+      const by = sheet.clientWidth / wide || 1;
+      const place = room && this.#canvas.into(room, { x: at.x * by, y: at.y * by });
       if (!room || !place) return this.#take("select");
       const size = this.#suits(20);
       const p = this.#prefix;
