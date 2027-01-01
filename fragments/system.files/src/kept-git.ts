@@ -66,6 +66,10 @@ export const pickedOf = (spec: { backend: string; root?: string }) =>
  * forgot a folder (its data erased, another browser, another computer) gives it a new handle. */
 export interface KeptElsewhere {
   handle: string;
+  /** How that folder was mounted last, when it is known. */
+  title?: string;
+  /** When its history changed last (ms). */
+  used: number;
   path: string;
   /** Some of the files its index names, as paths of the picked folder. */
   files: string[];
@@ -113,7 +117,7 @@ export function indexed(index: Uint8Array, most = SAMPLE): string[] {
 /** What `kept`, the storage of the folder `handle`, has of histories with files, the last used
  * first. */
 export async function historiesOf(kept: FilesApi, handle: string) {
-  const out: (KeptElsewhere & { used: number })[] = [];
+  const out: KeptElsewhere[] = [];
   for await (const path of gitsIn(kept)) {
     const index = `${path}/index`;
     const stats = await kept.stats(index);
@@ -126,7 +130,8 @@ export async function historiesOf(kept: FilesApi, handle: string) {
 }
 
 /** Copies the `.git` at `path` from one kept storage to another that has none there: all of it, or
- * nothing. */
+ * nothing. One made there meanwhile stays, and nothing is copied: its place is taken with one
+ * statement of the database, which fails where anything is. */
 export async function adoptGit(from: FilesApi, to: FilesApi, path: string): Promise<boolean> {
   if (await to.exists(path)) return false;
   const arriving = `${ARRIVING}/${crypto.randomUUID()}`;
@@ -138,6 +143,7 @@ export async function adoptGit(from: FilesApi, to: FilesApi, path: string): Prom
       else await to.write(at, from.read(entry.path));
     }
     await to.mkdir(parentOf(path));
+    if (!(await to.createExclusive?.(path, []))) return false;
     return await to.move(arriving, path);
   } finally {
     await to.remove(arriving);

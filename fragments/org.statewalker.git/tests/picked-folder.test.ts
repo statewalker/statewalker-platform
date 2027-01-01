@@ -266,16 +266,18 @@ test("a folder picked again by a browser that forgot it gets its history back, w
   const mine = dialogsView("alice");
   // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
   const dialogIn = (view: string) => (tab.model(view) as any)?.dialog;
-  const answers = async (title: string, choice: string, view = mine) => {
+  const answers = async (title: string, choice: string, view = mine, values = {}) => {
     await tab.until(() => dialogIn(view)?.title === title);
     const { id, message } = dialogIn(view);
-    await tab.act(view, "answer", { id, choice, values: {} });
+    await tab.act(view, "answer", { id, choice, values });
     await tab.until(() => dialogIn(view)?.id !== id);
     return message as string;
   };
   const mount = (token: string, name: string, handle: string) =>
     run(token, MountStorage, { type: "folder", name, title: name, values: { handle } });
 
+  // the workspace learns how it is called
+  await value(alice, ConfigureMount, { name: "sandbox", title: "sandbox" });
   // unmounted: the person is told that it stays
   const unmounted = run(alice, Unmount, { name: "sandbox" });
   expect(await answers("Unmount sandbox?", "unmount", WORKBENCH_VIEW)).toContain(
@@ -290,13 +292,32 @@ test("a folder picked again by a browser that forgot it gets its history back, w
   expect(await mount(alice, "other", "h3")).toMatchObject({ status: 200 });
   expect(dialogIn(mine) ?? null).toBeNull();
 
-  // declined, then saved again and taken
-  const first = mount(alice, "again", "h4");
-  expect(await answers("Bring back the git history?", "cancel")).toContain("again, notes");
-  await first;
-  const second = run(alice, ConfigureMount, { name: "again", title: "Again" });
-  await answers("Bring back the git history?", "ok");
-  expect(await second).toMatchObject({ status: 200 });
+  // nearer by its use, farther by its files
+  const near = new Picked();
+  await near.write("/c.md", bytes("c"));
+  await near.write("/d.md", bytes("d"));
+  shown.set("h5", near);
+  await mount(alice, "near", "h5");
+  await value(alice, Init, { project: "near" });
+  await value(alice, Commit, { project: "near", message: "of another" });
+
+  // values given: nobody is waited for; then the form, declined, and again, taken
+  expect(await mount(alice, "again", "h4")).toMatchObject({ status: 200 });
+  const notes = () => JSON.stringify(tab.model(mine));
+  await expect.poll(notes).toContain("keeps the git history of a folder with the files of again");
+  const configured = async (choice: string) => {
+    const done = run(alice, ConfigureMount, { name: "again" });
+    const values = { title: "again", mountPoint: "/again", "parameter.handle": "h4" };
+    await answers("Configure again", "ok", mine, values);
+    const said = await answers("Bring back the git history?", choice);
+    expect(await done).toMatchObject({ status: 200 });
+    return said;
+  };
+  expect(await configured("cancel")).toMatch(/\nsandbox\/notes \(\d{4}-\d\d-\d\d\)/);
+  expect(await run(alice, GetStatus, { project: "again" })).toMatchObject({
+    code: "not-a-repository",
+  });
+  await configured("ok");
   expect(await subjects("again")).toEqual(["top"]);
   expect(await subjects("resource://again/notes")).toEqual(["first"]);
   await value(alice, Commit, { project: "again", message: "next", amend: true });

@@ -160,6 +160,12 @@ test("a history is copied whole, or not at all, and onto no other one", async ()
   const [from, to] = [new MemFilesApi(), new MemFilesApi()];
   await from.write("/notes/.git/HEAD", bytes("main"));
   await from.write("/notes/.git/refs/heads/main", bytes("1"));
+  // as the database's: a move replaces what is there
+  const move = to.move.bind(to);
+  to.move = async (source, target) => {
+    await to.remove(target);
+    return move(source, target);
+  };
   const write = to.write.bind(to);
   to.write = async (path, content) => {
     if (path.endsWith("/main")) throw new Error("full");
@@ -172,6 +178,14 @@ test("a history is copied whole, or not at all, and onto no other one", async ()
   expect(await adoptGit(from, to, "/notes/.git")).toBe(true);
   expect(await textOf(to, "/notes/.git/refs/heads/main")).toBe("1");
   await to.write("/notes/.git/HEAD", bytes("own"));
+  expect(await adoptGit(from, to, "/notes/.git")).toBe(false);
+  expect(await textOf(to, "/notes/.git/HEAD")).toBe("own");
+  // one made while the other is copied
+  await to.remove("/notes");
+  to.write = async (path, content) => {
+    await write(path, content);
+    await write("/notes/.git/HEAD", bytes("own"));
+  };
   expect(await adoptGit(from, to, "/notes/.git")).toBe(false);
   expect(await textOf(to, "/notes/.git/HEAD")).toBe("own");
 });

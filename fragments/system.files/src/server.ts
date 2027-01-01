@@ -66,6 +66,8 @@ const state = {
   /** The folders of people's computers whose `.git`s are kept here (kept-git.ts), by their handles:
    * an export carries them, whoever mounted the folder. */
   picked: s.array(s.string(), { default: [] }),
+  /** How they were mounted last: a person knows a folder by it. */
+  titles: s.array(s.object({ handle: s.string(), title: s.string() }), { default: [] }),
 };
 /** A picked folder's `.git`s in an export, where a mount's files go by its name. */
 const PICKED = "git:";
@@ -117,7 +119,10 @@ const methods = {
     unwatch(ctx.storage, spec);
     await ctx.reopen(spec);
   },
-  histories: async ({ files, state }, handle: string) => {
+  histories: async ({ files, state }, handle: string, title?: string) => {
+    const titles = state.get("titles");
+    if (title && !titles.some((t) => t.handle === handle && t.title === title))
+      state.put("titles", [...titles.filter((t) => t.handle !== handle), { handle, title }]);
     const others = state.get("picked").filter((h) => h !== handle);
     const found = await Promise.all(
       others.map(async (other) => historiesOf(await files(keptGitOf({ handle: other })), other)),
@@ -125,7 +130,7 @@ const methods = {
     return found
       .flat()
       .sort((a, b) => b.used - a.used)
-      .map(({ used: _, ...history }) => history);
+      .map((h) => ({ ...h, title: titles.find((t) => t.handle === h.handle)?.title }));
   },
   adopt: async ({ files, state }, from: string, to: string, path: string) => {
     if (!state.get("picked").includes(from)) return false;

@@ -56,8 +56,9 @@ export interface StorageApi {
   unwatch(spec: FilesSpec): Promise<void>;
   /** Opens `spec` anew: what was kept of it, and its watch, are dropped. */
   reopen(spec: FilesSpec): Promise<void>;
-  /** The git histories kept for the picked folders other than `handle`, the last used first. */
-  histories(handle: string): Promise<KeptElsewhere[]>;
+  /** The git histories kept for the picked folders other than `handle`, the last used first;
+   * `title`: how that one is mounted. */
+  histories(handle: string, title?: string): Promise<KeptElsewhere[]>;
   /** Copies the `.git` at `path` kept for the folder `from` to those kept for `to`; false when that
    * has one there. */
   adopt(from: string, to: string, path: string): Promise<boolean>;
@@ -114,7 +115,7 @@ export const adapters = () => [
       poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
       reopen: (spec) => server.reopen(spec),
-      histories: (handle) => server.histories(handle),
+      histories: (handle, title) => server.histories(handle, title),
       adopt: (from, to, path) => server.adopt(from, to, path),
       wakeForTrash: (at) => server.wakeForTrash(at),
     };
