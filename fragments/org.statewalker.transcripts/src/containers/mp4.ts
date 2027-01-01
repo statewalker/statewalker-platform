@@ -196,7 +196,7 @@ function* indexed(
       // samples as they are, each a packet by the index: a chunk of them is one here
       const its = Math.min(samples, count - n);
       const long = its / scale;
-      yield { at: from, time, sizes: [[its * frame, long]] };
+      if (its) yield { at: from, time, sizes: [[its * frame, long]] };
       n += its;
       time += long;
       continue;
@@ -293,6 +293,13 @@ function* fragment(
         }
         if (has & 0x400) p += 4;
         if (has & 0x800) p += 4;
+        if (!its) {
+          // no packet, though its time passes
+          if (run.sizes.length) yield run;
+          clock.time += long / scale;
+          run = { at: from, time: clock.time, sizes: [] };
+          continue;
+        }
         run.sizes.push([its, long / scale]);
         from += its;
         clock.time += long / scale;

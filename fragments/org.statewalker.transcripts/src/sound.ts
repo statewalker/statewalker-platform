@@ -258,7 +258,9 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
     if (packet.time !== undefined) {
       const gap = packet.time - time;
       if (Math.abs(gap) > GAP) {
-        if (gap > 0 && decoded && packet.time > start) {
+        // one may begin later than at 0: a part of a longer one, or the sound of a film
+        if (!decoded && !from) start = Math.max(0, packet.time);
+        else if (gap > 0 && packet.time > start) {
           // silence of a few hours at most
           const silence = Math.min(gap, 6 * 3600);
           for (let passed = 0; passed < silence; passed += LONGEST) {
