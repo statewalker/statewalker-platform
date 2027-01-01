@@ -105,7 +105,7 @@ Requirements: Node 24 and pnpm 10 through corepack (the version is pinned in `pa
 
 1. `corepack enable`
 2. `pnpm install`
-3. `pnpm run build` — builds every package's `dist/` with tsdown, dependencies first.
+3. `pnpm run build` — builds every package's and fragment's `dist/` with tsdown, dependencies first, then the applications. An application loads what its fragments load, and pnpm gives no such order to packages that depend on each other in a circle.
 4. `pnpm run test` — vitest in every package, then the repository's own tests (`pnpm run test:repo`).
 5. `pnpm run typecheck` — `tsc --noEmit` in every package. Needs step 3 (see below).
 6. `pnpm run lint:check` and `pnpm run format:check` — Biome, as CI runs them. `pnpm run lint` and `pnpm run format` apply the fixes.
@@ -135,7 +135,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 | Command | Does |
 | --- | --- |
-| `pnpm run build` | `pnpm -r run build` (tsdown) |
+| `pnpm run build` | the `build` of every package and fragment (tsdown), then of every application |
 | `pnpm run test` | `pnpm -r run test` (vitest), then `test:repo` |
 | `pnpm run test:changed` | the same for the packages with changes since `origin/main` only (built first), then `test:repo`: a check while you work, as it leaves out the packages that depend on them |
 | `pnpm run test:repo` | the tests of `tests/`, which span modules |
