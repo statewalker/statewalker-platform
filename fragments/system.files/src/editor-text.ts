@@ -4,6 +4,7 @@
 
 import type { Resource } from "@statewalker/core.sdk";
 import { editorRef } from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent, NO_VIEWER } from "./api.js";
 
 /** The longest text an editor opens, in bytes as JSON: below what the wire takes of one value
@@ -24,5 +25,5 @@ export async function tooLong(resource: Resource): Promise<boolean> {
 }
 
 /** The ref of the text editor `type` on `resource`, or of the view that says it is too long. */
-export const textEditorRef = async (type: string, resource: Resource) =>
+export const textEditorRef = async (type: string, resource: Resource): Promise<ViewRef> =>
   editorRef((await tooLong(resource)) ? NO_VIEWER : type, resource.uri);

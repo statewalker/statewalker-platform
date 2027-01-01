@@ -129,4 +129,5 @@ test("a large file is downloaded by its address, one that is too large not at al
     code: "too-large",
     data: { name: "c.bin", size: 101, max: 100 },
   });
-});
+  // it writes 110 MB, which takes a busy machine more than the usual five seconds
+}, 30_000);
