@@ -436,8 +436,12 @@ export interface Invite {
   name: string;
   /** When it ends (ms since the epoch). */
   expires: number;
-  /** Whether it gives a taken name to a new key: for a person who lost theirs. */
+  /** Whether it gives a taken name to a new key: for a person who lost theirs. What others shared
+   * with them stays theirs. */
   recover: boolean;
+  /** Whether the name goes to somebody else (`recover` is true too): nothing that was shared with
+   * the person before them is theirs. */
+  reassign: boolean;
   /** The app runtime it was made in, which keeps its record and gives its person a role. */
   runtime?: string;
 }
@@ -450,13 +454,21 @@ export function issueInvite(
   {
     ttl = 7 * DAY,
     recover = false,
+    reassign = false,
     runtime,
     now = Date.now(),
-  }: { ttl?: number; recover?: boolean; runtime?: string; now?: number } = {},
+  }: {
+    ttl?: number;
+    recover?: boolean;
+    reassign?: boolean;
+    runtime?: string;
+    now?: number;
+  } = {},
 ): string {
   if (!isUserName(name))
     throw new Error(`"${name}" is not a name (1 to 64 lowercase letters, digits and hyphens)`);
-  const code = datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover});`;
+  const code = datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover || reassign});`;
+  if (reassign) code.add`invite_anew(${true});`;
   if (runtime !== undefined) code.add`invite_to(${runtime});`;
   return signed(secretKey, code);
 }
@@ -474,6 +486,7 @@ export function readInvite(text: string, publicKey: string, now = Date.now()): I
     name,
     expires,
     recover: recover === true,
+    reassign: factIn(text, publicKey, "invite_anew", 1)?.[0] === true,
     ...(typeof runtime === "string" ? { runtime } : {}),
   };
 }

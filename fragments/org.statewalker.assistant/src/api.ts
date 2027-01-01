@@ -45,6 +45,14 @@ const RunChangesSchema = s.object(
 );
 /** The files that a turn changed, as the fragment `by` can put them back (`UndoRun`). */
 export type RunChanges = Infer<typeof RunChangesSchema>;
+/** The most files a turn's event says were read. */
+export const MAX_READ = 100;
+/** `uris`, or the storages they are in where they are too many. */
+export function fewOf(uris: Iterable<string>): string[] {
+  const all = [...new Set(uris)];
+  if (all.length <= MAX_READ) return all;
+  return [...new Set(all.map((uri) => uri.replace(/^(resource:\/\/[^/]+).*$/s, "$1")))];
+}
 /** The most files a turn's changes name. */
 export const MAX_RUN_FILES = 50;
 
@@ -54,6 +62,15 @@ export const EventSchema = s.object({
   at: s.number({ description: "When (ms)" }),
   tool: s.optional(ToolSchema),
   changes: s.optional(RunChangesSchema),
+  read: s.optional(
+    s.array(Uri("A file's URI, or the storage's of many"), {
+      description:
+        "On a turn's last event: the files its agent opened with its own tools and the shell",
+    }),
+  ),
+  anew: s.optional(
+    s.literal(true, { description: "The agent knew nothing then of what was said before" }),
+  ),
   plan: s.optional(
     s.literal(true, { description: "The answer of a turn that only planned (`plan` of `turn`)" }),
   ),

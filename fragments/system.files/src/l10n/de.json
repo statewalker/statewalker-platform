@@ -61,6 +61,8 @@
   "clash.keep": "Beide behalten",
   "upload.clash.title": "{count} davon gibt es schon",
   "upload.clash.message": "{folder} enthält bereits: {names}. Ersetzen, beide behalten oder überspringen?",
+  "upload.too-large": "Die Datei „{name}“ wurde nicht hochgeladen: Sie hat {size} MB, und eine Datei darf höchstens {max} MB haben.",
+  "error.too-large": "Die Datei „{name}“ hat {size} MB. Eine Datei mit mehr als {max} MB kann hier nicht heruntergeladen werden",
   "clash.skip": "Überspringen",
   "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
   "editor.keepMine": "Meine behalten",

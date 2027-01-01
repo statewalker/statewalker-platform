@@ -6,12 +6,17 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const rt = vi.fn();
-vi.mock("../../src/connection/platform.js", () => ({ rt: (...a: unknown[]) => rt(...a) }));
-const { runPageItem } = await import("../../src/connection/page-actions.js");
+const write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {});
+vi.mock("../../src/connection/platform.js", () => ({
+  rt: (...a: unknown[]) => rt(...a),
+  content: { write: (uri: string, bytes: Uint8Array) => write(uri, bytes) },
+}));
+const { runPageItem, uploadFiles } = await import("../../src/connection/page-actions.js");
 
 const writeText = vi.fn(async (_: string) => {});
 beforeEach(() => {
   rt.mockReset();
+  write.mockReset();
   writeText.mockClear();
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
@@ -86,4 +91,46 @@ test("no clipboard (an insecure origin) is said plainly", async () => {
     level: "error",
     message: "This page has no clipboard (it needs https or localhost)",
   });
+});
+
+test("a small file goes in the command; a large one is written where the command says it waits", async () => {
+  const MB = 1024 * 1024;
+  const files = [
+    { name: "film.mov", file: new Blob([new Uint8Array(9 * MB)]) },
+    { name: "a.txt", file: new Blob(["a"]) },
+    { name: "lost.bin", file: new Blob([new Uint8Array(8 * MB)]) },
+    { name: "b.bin", file: new Blob([new Uint8Array(8 * MB)]) },
+  ];
+  rt.mockImplementation(async (_: string, command: string) =>
+    command === "system.files/upload"
+      ? {
+          waiting: ["lost.bin", "b.bin"].map((name) => ({ name, uri: `resource://notes/${name}` })),
+        }
+      : undefined,
+  );
+  write.mockImplementation(async (uri: string) => {
+    if (uri.endsWith("lost.bin")) throw new Error("no room");
+  });
+  await uploadFiles("system.files/upload", { uri: "resource://notes" }, files);
+  expect(rt.mock.calls[0]).toEqual([
+    "run",
+    "system.files/upload",
+    {
+      uri: "resource://notes",
+      files: [
+        { name: "film.mov", size: 9 * MB },
+        { name: "a.txt", base64: btoa("a") },
+        { name: "lost.bin", size: 8 * MB },
+        { name: "b.bin", size: 8 * MB },
+      ],
+    },
+  ]);
+  // the one that fails is told by its name, and the next one still comes
+  expect(write.mock.calls.map(([uri, bytes]) => [uri, bytes.length])).toEqual([
+    ["resource://notes/lost.bin", 8 * MB],
+    ["resource://notes/b.bin", 8 * MB],
+  ]);
+  expect(rt.mock.calls.slice(1)).toEqual([
+    ["run", "system.workbench/notify", { level: "error", message: "lost.bin: no room" }],
+  ]);
 });

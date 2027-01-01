@@ -39,6 +39,7 @@ import {
   FileDeletes,
   type FileDeletesApi,
   FileSelection,
+  LARGEST_FILE,
   MarkdownAdapter,
   Mount,
   Move,
@@ -76,7 +77,7 @@ import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
 import { changeMount, secretsOf } from "./storages.js";
 import { toTrash } from "./trash.js";
-import { incomingOf, place, writeAll } from "./uploads.js";
+import { fitting, INLINE_BYTES, incomingOf, inMB, place, writeAll } from "./uploads.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
@@ -101,9 +102,9 @@ function keep(ctx: Ctx, clipboard: Clipboard | undefined) {
 }
 
 /** Tells the caller alone, or everyone for the runtime itself. */
-const tell = (ctx: Ctx, message: string) => {
+const tell = (ctx: Ctx, message: string, level: "info" | "error" = "info") => {
   const user = userOf(ctx);
-  ctx.get(Workbench).notify("info", message, user ? { user } : {});
+  ctx.get(Workbench).notify(level, message, user ? { user } : {});
 };
 
 /** Whoever shows files to the caller, if anything does (the explorer). */
@@ -794,16 +795,17 @@ export const operations = () => [
     Upload,
     refusing(Upload, async (ctx, { uri, files, folders = [], onClash }) => {
       const folder = await folderOf(ctx, uri);
+      const taken = await fitting(ctx, files, (message) => tell(ctx, message, "error"));
       const incoming = incomingOf(
-        files.map((f) => f.name),
+        taken.map((f) => f.name),
         folders,
       );
       const names = await place(ctx, folder, incoming, onClash);
-      const uris = await writeAll(ctx, folder, files, folders, names);
+      const { uris, waiting } = await writeAll(ctx, folder, taken, folders, names);
       // the first of them in the folder: a file, or the folder it came in
       const first = Object.values(names)[0];
       if (first) await reveal(ctx, locate(ctx, childUri(folder, first)).uri);
-      return { uris };
+      return { uris, ...(waiting.length ? { waiting } : {}) };
     }),
   ),
 
@@ -821,6 +823,15 @@ export const operations = () => [
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
       if ((await kindOf(at)) !== "file") return fail(Download, "not-a-file", { uri: target });
+      const stats = await at.files.stats(at.path);
+      const size = stats?.kind === "file" ? stats.size : 0;
+      if (size > LARGEST_FILE)
+        return fail(Download, "too-large", {
+          name: nameOf(target),
+          size: inMB(size),
+          max: inMB(LARGEST_FILE),
+        });
+      if (size > INLINE_BYTES) return { name: nameOf(target), uri: target };
       const bytes = await at.resource.require(FileContent).bytes();
       return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
     }),

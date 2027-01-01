@@ -120,6 +120,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -351,6 +363,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -499,6 +523,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -633,6 +669,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -762,6 +810,18 @@
                 },
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
+              },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
               },
               "plan": {
                 "const": true,

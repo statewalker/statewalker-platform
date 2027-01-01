@@ -526,3 +526,33 @@ test("the mark of the file in front goes with the front, one on another entry st
   await new Promise((done) => setTimeout(done, 200));
   expect(selection()).toEqual(["resource://notes/docs"]);
 }, 60_000);
+
+// A click opens a file, whose tab comes to the front later: by then the keys may have put the
+// cursor on the file that was in front (statewalker/statewalker-platform#1083).
+test("a cursor moved by the keys stays when the file clicked before comes to the front", async () => {
+  const { run, tab } = await explorerRuntime();
+  await run(ShowWorkbench);
+  const { surfaceId } = await run(ShowExplorer);
+  await tab.until(() => names(tab.model(surfaceId)?.rows).includes("notes"));
+  const plan = "resource://notes/docs/plan.md";
+  const todo = "resource://notes/docs/todo.txt";
+  const selection = () => tab.model(surfaceId).selection;
+  const front = (uri: string) => tab.act(WORKBENCH_VIEW, "activate", { id: `editor:${uri}` });
+  await tab.act(surfaceId, "click", { uri: "resource://notes/docs", kind: "directory" });
+  await tab.until(() => names(tab.model(surfaceId).rows).includes("todo.txt"));
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await tab.until(() => tab.model(`editor:${todo}`));
+  await front(todo);
+  await tab.act(surfaceId, "click", { uri: plan, kind: "file" });
+  await tab.until(() => tab.model(`editor:${plan}`));
+  await tab.act(surfaceId, "move", { by: 1 });
+  await tab.until(() => selection().join() === todo);
+  await front(plan);
+  await new Promise((done) => setTimeout(done, 200));
+  expect(selection()).toEqual([todo]);
+  // a file clicked is the mark of the front again
+  await tab.act(surfaceId, "click", { uri: todo, kind: "file" });
+  await front(todo);
+  await front(plan);
+  await tab.until(() => selection().join() === plan);
+}, 60_000);
