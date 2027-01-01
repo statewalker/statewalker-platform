@@ -220,18 +220,19 @@ export async function signIn(
         return { error: "A name has 1 to 64 lowercase letters, digits and hyphens", status: 400 };
       if (env.AUTH_SETUP !== "1") return { error: SET_UP, status: 409 };
       const { id, expires } = await proven("enroll", setupSubject(name));
+      // before any name or key is asked about, which makes its profile
+      if (!(await hosts.call("hostMayClaim", [name, person])))
+        return { error: SET_UP, status: 409 };
       const of = await nameOfKey(env, person);
       if (of !== undefined && of !== name) return { error: STALE, status: 422 };
       // a name that somebody has: the host had people before its list
       const known = await env.PROFILE.getByName(name).call("person", []);
       if (known !== undefined && known !== person) return { error: SET_UP, status: 409 };
       if (!(await hosts.call("hostClaim", [name, person]))) return { error: SET_UP, status: 409 };
-      const given = { id, expires, recover: false };
-      const taken = await env.PROFILE.getByName(name).call("enroll", [
-        person,
-        given,
-        text("label"),
-      ]);
+      const profile = env.PROFILE.getByName(name);
+      if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
+      const given = { id: `setup:${id}`, expires, recover: false };
+      const taken = await profile.call("enroll", [person, given, text("label")]);
       if (taken !== "enrolled") return { error: SET_UP, status: 409 };
       return await signedIn(name);
     }

@@ -93,17 +93,24 @@ export class People {
     }
   }
 
-  /** Whether nobody has come yet. */
+  /** Whether nobody has come yet. A first visitor who was cut off before they signed in has not:
+   * they may go on, and nobody else may take their place (`claim`). */
   isEmpty(): boolean {
-    return !this.kv.get("people/claim") && !this.#all().length;
+    const claim = this.kv.get<Claim>("people/claim");
+    return this.#all().every((p) => p.name === claim?.name && !p.seen);
   }
 
-  /** Makes the first visitor the host's keeper; false when somebody was here before. Asked again by
-   * the same one (the answer was lost), it says yes again. */
-  claim(name: string, person: string, now = Date.now()): boolean {
+  /** Whether `person` may be the first visitor, as `name`: nobody was here, or it was them (the
+   * answer was lost). */
+  mayClaim(name: string, person: string): boolean {
     const claim = this.kv.get<Claim>("people/claim");
-    if (claim) return claim.name === name && claim.person === person;
-    if (!this.isEmpty()) return false;
+    return claim ? claim.name === name && claim.person === person : this.isEmpty();
+  }
+
+  /** Makes the first visitor the host's keeper; false when they may not (`mayClaim`). */
+  claim(name: string, person: string, now = Date.now()): boolean {
+    if (!this.mayClaim(name, person)) return false;
+    if (this.kv.get("people/claim")) return true;
     this.kv.put("people/claim", { name, person } satisfies Claim);
     this.#keep({ name, keeper: true, added: now });
     return true;

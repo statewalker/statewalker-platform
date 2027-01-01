@@ -147,6 +147,8 @@ export async function startServer(
   for (const built of ["workerd/worker-node.js", "web/build/app.js"])
     if (!existsSync(`${app.root}${built}`)) throw new Error(`No ${built}: build it first`);
   const release = hold(folder);
+  // somebody came by an invite before the host kept its people: it has no first visitor any more
+  if (readFileSync(join(folder, "names.txt"), "utf8").trim()) delete settings.AUTH_SETUP;
   for (const name of SWITCHES) if (settings[name]) process.env[name] = settings[name];
   try {
     const passed = PASSED.flatMap((name) => (settings[name] ? [[name, settings[name]]] : []));

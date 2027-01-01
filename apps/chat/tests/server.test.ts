@@ -122,6 +122,14 @@ test("installed, copied and restored: the same person asks the same question", {
       name: "ann",
       ...(await proof(at, "enroll", setupSubject("ann"))),
     });
+  // a server that let people in before it kept their list has no first visitor, whatever it is told
+  await at.stop();
+  writeFileSync(join(home, "names.txt"), "old\n");
+  at = await start(home);
+  await expect(setUp()).rejects.toThrow(/409/);
+  await at.stop();
+  writeFileSync(join(home, "names.txt"), "");
+  at = await start(home);
   const { token, keeper } = await setUp();
   expect(keeper).toBe(true);
   await expect(

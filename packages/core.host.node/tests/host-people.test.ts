@@ -1,6 +1,7 @@
 // The people of a host: its first visitor keeps it, invites the others, and blocks them
 // (statewalker/statewalker-root#1335, #1336).
 
+import { PEOPLE } from "@statewalker/core.host";
 import { newCatalog } from "@statewalker/core.sdk";
 import {
   deviceSubject,
@@ -90,6 +91,30 @@ it("has one keeper when two come at once", async () => {
     setUp("bob", keys[1] as PersonKey),
   ]);
   expect(came.map((c) => c.status).sort()).toEqual([200, 409]);
+});
+
+it("waits for a first visitor who was cut off, and for nobody else", async () => {
+  // the server ended after it took her claim, before her key opened the name
+  const ann = await key();
+  expect(await host.api("profile", PEOPLE, "hostClaim", "ann", ann.id)).toBe(true);
+  expect(await offered()).toBe("/auth/setup");
+  expect((await setUp("bob", await key())).status).toBe(409);
+  expect((await setUp("ann", await key())).status).toBe(409);
+  expect((await setUp("ann", ann)).body).toMatchObject({ name: "ann", keeper: true });
+  expect(await offered()).toBeUndefined();
+});
+
+it("takes a first visitor's proof once, and keeps nothing of who comes too late", async () => {
+  const ann = await key();
+  const { challenge } = (await post("/auth/challenge", {})).body;
+  const what = { purpose: "enroll", host: "app.example", subject: setupSubject("ann"), challenge };
+  const signature = await proofOf(ann, what as ProofSubject);
+  const sent = { name: "ann", person: ann.id, challenge, signature };
+  expect((await post("/auth/setup", sent)).status).toBe(200);
+  expect((await post("/auth/setup", sent)).status).toBe(401);
+  const zoe = await key();
+  expect((await setUp("zoe", zoe)).status).toBe(409);
+  expect(await host.api("profile", "zoe", "dump")).toEqual({});
 });
 
 it("is not taken by a visitor where the settings do not say so, nor after somebody came", async () => {

@@ -136,6 +136,7 @@ export const METHODS = {
       "linkState",
       "answerLink",
       "hostIsEmpty",
+      "hostMayClaim",
       "hostClaim",
       "hostStanding",
       "hostSeen",

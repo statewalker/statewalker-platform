@@ -361,6 +361,7 @@ export class ProfileCell {
 
   // In the object named `PEOPLE`: the people of the host (people.ts).
   hostIsEmpty = () => this.#host.isEmpty();
+  hostMayClaim = (name: string, person: string) => this.#host.mayClaim(name, person);
   hostClaim = (name: string, person: string) => this.#host.claim(name, person);
   hostStanding = (name: string) => this.#host.standing(name);
   hostSeen = (name: string) => this.#host.seen(name);
