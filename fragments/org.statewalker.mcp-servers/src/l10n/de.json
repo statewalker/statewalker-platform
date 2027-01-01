@@ -22,7 +22,7 @@
   "error.owner-only": "Nur der Eigentümer des Arbeitsbereichs kann einen Server für alle hinzufügen, aktualisieren oder entfernen",
   "error.too-many": "Höchstens {most} Server",
   "error.vault": "Der Tresor mit dem Schlüssel kann nicht verwendet werden: {reason}",
-  "menus.view.org.statewalker.mcp-servers/show": "MCP-Server",
+  "menus.settings.org.statewalker.mcp-servers/show": "MCP-Server",
   "view.add": "MCP-Server hinzufügen…",
   "view.empty": "Noch kein MCP-Server.",
   "view.everyone": "Für alle hier",

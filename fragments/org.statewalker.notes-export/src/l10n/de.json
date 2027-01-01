@@ -8,7 +8,7 @@
   "view.exportJob": "Als Auftrag exportieren",
   "view.empty": "Noch keine Exporte",
   "view.summary": "{count} Notizen, {at} UTC",
-  "menus.view.org.statewalker.notes-export/show": "Exporte",
+  "menus.file.org.statewalker.notes-export/show": "Exporte",
   "exported.one": "1 Notiz exportiert",
   "job.title.one": "1 Notiz exportieren",
   "view.summary.one": "1 Notiz, {at} UTC",

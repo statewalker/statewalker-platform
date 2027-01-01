@@ -66,6 +66,7 @@ test("its menu items and keys, and the groups of the View menu", () => {
       title: "Toggle Dark Mode",
       menu: "view",
       group: "appearance",
+      icon: "sun-moon",
       source: "system.workbench",
     },
     {

@@ -1,10 +1,11 @@
 // The icon bar as it is drawn (rail.tsx), the row a view's buttons go to (slots.tsx), and the menu of
 // a text (editor-menu.tsx).
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useEditorMenu } from "../../src/shell/editor-menu.js";
 import { fitting } from "../../src/shell/fitting.js";
+import { PhoneBar } from "../../src/shell/phone.js";
 import { Rail } from "../../src/shell/rail.js";
 import { TitleTools, titleRows } from "../../src/shell/slots.js";
 import { pageTools } from "../../src/shell/tools.js";
@@ -34,6 +35,37 @@ it("a button per view, pressed while it is on show, with the view's menu", () =>
   expect(onClick).toHaveBeenCalledTimes(1);
   fireEvent.contextMenu(files, { clientX: 5, clientY: 7 });
   expect(onMenu).toHaveBeenCalledWith({ x: 5, y: 7 });
+});
+
+it("the application's places are named in a list, the one in front told, on a phone too", () => {
+  const go = vi.fn();
+  const files = { id: "files", icon: "files", pressed: true };
+  const build = { id: "build", icon: "hammer", pressed: false };
+  const names = () =>
+    within(screen.getByRole("list", { name: "Places" }))
+      .getAllByRole("button")
+      .map((b) => [b.textContent, b.getAttribute("aria-current"), b.getAttribute("aria-pressed")]);
+  const expected = [
+    ["Files", "true", null],
+    ["Build", null, null],
+  ];
+  const buttons = [
+    { ...files, title: "Files", onClick() {} },
+    { ...build, title: "Build", onClick: go },
+  ];
+  render(<Rail label="Views" places={{ label: "Places", buttons }} views={[]} foot={[]} />);
+  expect(names()).toEqual(expected);
+  fireEvent.click(screen.getByRole("button", { name: "Build" }));
+  expect(go).toHaveBeenCalledTimes(1);
+  cleanup();
+  const actions = [
+    { ...files, label: "Files", run() {} },
+    { ...build, label: "Build", run: go },
+  ];
+  render(<PhoneBar label="Page" places={{ label: "Places", actions }} actions={[]} />);
+  expect(names()).toEqual(expected);
+  fireEvent.click(screen.getByRole("button", { name: "Build" }));
+  expect(go).toHaveBeenCalledTimes(2);
 });
 
 it("a view's buttons are in its title row while there is one, else where they stand", () => {

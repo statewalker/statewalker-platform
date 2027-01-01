@@ -87,20 +87,64 @@ const Button = ({ button }: { button: RailButton }) => (
   </>
 );
 
-/** The bar itself: `views` from its top, `foot` at its end. */
+/** A place in the bar: its icon over its name. */
+const Place = ({ button }: { button: RailButton }) => (
+  <button
+    type="button"
+    data-app-place={button.id}
+    title={button.title}
+    aria-current={button.pressed || undefined}
+    className={cn(
+      "flex w-full flex-col items-center gap-0.5 rounded-row px-0.5 py-1.5 text-muted-foreground outline-none",
+      "hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+      button.pressed && "bg-selected text-primary hover:bg-selected hover:text-primary",
+    )}
+    onClick={button.onClick}
+  >
+    <Icon name={button.icon} plain className="size-[18px]" />
+    <span className="w-full truncate text-center text-[11px] leading-3.5" dir="auto">
+      {button.title}
+    </span>
+  </button>
+);
+
+/** The places of the application, the one in front told. */
+const Places = ({ label, places }: { label: string; places: readonly RailButton[] }) => (
+  <ul aria-label={label} className="flex w-full shrink-0 flex-col gap-0.5 px-1">
+    {places.map((button) => (
+      <li key={button.id}>
+        <Place button={button} />
+      </li>
+    ))}
+  </ul>
+);
+
+/** The bar itself: the application's `places`, if it has them, over the `views` of the one in front;
+ * `foot` at its end. */
 export const Rail = ({
   label,
+  places,
   views,
   foot,
 }: {
   label: string;
+  places?: { label: string; buttons: readonly RailButton[] } | undefined;
   views: readonly RailButton[];
   foot: readonly RailButton[];
 }): ReactNode => (
   <nav
     aria-label={label}
-    className="sw-bar flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-e py-1 [scrollbar-width:none]"
+    className={cn(
+      "sw-bar flex shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-e py-1 [scrollbar-width:none]",
+      places ? "w-17" : "w-11",
+    )}
   >
+    {places ? (
+      <>
+        <Places label={places.label} places={places.buttons} />
+        {views.length ? <hr className="mx-2 my-1 w-8 shrink-0 self-center border-border" /> : null}
+      </>
+    ) : null}
     {views.map((button) => (
       <Button key={button.id} button={button} />
     ))}

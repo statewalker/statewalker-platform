@@ -1605,7 +1605,8 @@ export function contribute(
   if (fragment.answer) answer(fragment.answer);
   const namespace = fragment.sidecarOf ?? fragment.id;
   /** The context of a call: the scope, adapters as its caller, the fragment's texts. */
-  const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace, fragment.id);
+  const ctxOf = (s: CommandScope, command?: string): Ctx =>
+    contextOf(s, namespace, fragment.id, command);
   /** What an adapter's factory gets, acting as `caller` (none: the runtime). */
   const adapterLink = (workspace: Workspace, caller: string | undefined): AdapterLink => ({
     id: fragment.id,
@@ -1706,8 +1707,14 @@ export function contribute(
         ...(c.output ? { output: c.output } : {}),
         ...(c.errors ? { errors: c.errors } : {}),
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller, ask, page, at) =>
-          c.run(ctxOf(withCaller(scope, caller, ask, page, at)), args),
+        run: async (args, caller, ask, page, at) => {
+          const result = await c.run(ctxOf(withCaller(scope, caller, ask, page, at), c.id), args);
+          // a view that the command had another part open is its too
+          const { surfaceId } = (result ?? {}) as { surfaceId?: unknown };
+          if (typeof surfaceId === "string" && registry.has(Views.id))
+            scope.workspace.require(Views).shown?.(surfaceId, c.id);
+          return result;
+        },
       });
       for (const m of c.menus ?? []) registry.addMenu({ ...m, source: fragment.id });
     }
@@ -1754,8 +1761,8 @@ function onPage<T>(value: T, { page, caller, runtime }: CommandScope): T {
 }
 
 /** `scope` as a call's context (`Ctx`): its adapters as its caller, kept for the call, and the
- * texts of `namespace`. */
-function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
+ * texts of `namespace`. `command`: the one that runs. */
+function contextOf(scope: CommandScope, namespace: string, id: string, command?: string): Ctx {
   const bound = new Map<string, unknown>();
   let texts: Promise<(key: string, english: string, params?: object) => string> | undefined;
   return {
@@ -1766,8 +1773,12 @@ function contextOf(scope: CommandScope, namespace: string, id: string): Ctx {
       if (found === undefined)
         throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
       const value = onPage(found, scope);
-      if (token.id === Views.id && (scope.target || scope.within)) {
-        const at: CallPlace = { target: scope.target, within: scope.within };
+      if (token.id === Views.id && (scope.target || scope.within || command)) {
+        const at: CallPlace = {
+          ...(scope.target ? { target: scope.target } : {}),
+          ...(scope.within ? { within: scope.within } : {}),
+          ...(command ? { by: command } : {}),
+        };
         const views = value as unknown as ViewsApi;
         // a view opened in a slot is a copy: what the call then does by the id it gave is done to it
         const copies = new Map<string, string>();

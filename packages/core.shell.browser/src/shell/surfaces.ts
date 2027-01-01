@@ -13,6 +13,8 @@ import type {
 } from "@statewalker/core.sdk/client";
 import { connectionViewOf, type ViewPlace } from "@statewalker/core.sdk/views";
 
+import { appPlaces } from "./app-places.js";
+
 /** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
  * shows, the explorer's window of rows; statewalker/statewalker-root#909): its view is a surface
  * the page has (`has`), and its client is this page's id (`clientId`), alone or under its user
@@ -38,6 +40,7 @@ function tabOf(model: unknown):
       place?: unknown;
       in?: unknown;
       filled?: unknown;
+      by?: unknown;
     }
   | undefined {
   const tab = (model as { surface?: unknown } | undefined)?.surface;
@@ -90,6 +93,11 @@ export const pageSurfaces = {
     const type = tabOf(model)?.type;
     return typeof type === "string" ? type : undefined;
   },
+  /** The command that opened a surface, when a place of the application names it (`/surface`). */
+  by(model: unknown): string | undefined {
+    const by = tabOf(model)?.by;
+    return typeof by === "string" ? by : undefined;
+  },
   /** Where a surface's view type would like its views to open, in order (`/surface`). */
   places(model: unknown): readonly ViewPlace[] {
     const places = tabOf(model)?.place;
@@ -99,7 +107,11 @@ export const pageSurfaces = {
    * when the layout gives it an area. */
   wishes(surfaceId: string, model: unknown): readonly ViewPlace[] {
     if (placed.has(surfaceId)) return [];
-    return [...(wished.get(surfaceId) ?? []), ...this.places(model)];
+    return [
+      ...(wished.get(surfaceId) ?? []),
+      ...appPlaces.wishes(this.by(model)),
+      ...this.places(model),
+    ];
   },
   /** The slot of another view a surface is shown in (`/surface`): drawn there, never a panel. */
   slot(

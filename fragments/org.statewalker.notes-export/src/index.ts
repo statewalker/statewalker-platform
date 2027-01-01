@@ -138,7 +138,7 @@ export default defineFragment({
       async (ctx) => ({
         surfaceId: await ctx.get(Views).open({ id: EXPORTS_VIEW, type: EXPORTS_TYPE }),
       }),
-      { menu: { menu: "view", group: "notes", order: 4, icon: "download" } },
+      { menu: { menu: "file", group: "exchange", order: 30, icon: "download" } },
     ),
 
     viewType({

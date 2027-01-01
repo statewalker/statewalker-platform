@@ -22,7 +22,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 
 **Menu items and keys**
 
-- View: Model Usage (`show-usage`)
+- the settings dialog: Model Usage (`show-usage`)
 
 **Adapters and resource views**
 

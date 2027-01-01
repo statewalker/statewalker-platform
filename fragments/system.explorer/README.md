@@ -27,11 +27,11 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 **Menu items and keys**
 
-- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Mount Storage… (`system.files/mount-storage`); New Explorer (`new-explorer`); New File Panel (`new-panel`)
+- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Mount Storage… (`system.files/mount-storage`); New Explorer (`new-explorer`); New File Panel (`new-panel`); Two File Panes (`show-panes`)
 - Edit: Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`, key `Ctrl+D`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`, key `Alt+C`)
 - `system.explorer/title`: New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Refresh (`refresh`); Collapse All (`collapse-all`)
 - `system.explorer/context`: Open (`system.files/open`); Open With… (`system.files/open-with`); New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`); Configure Default Editor… (`system.files/configure-default-editor`); Reconnect (`system.files/reconnect`); Configure Storage… (`system.files/configure-mount`); Unmount… (`system.files/unmount`); File Info (`file-info`); Open in File Panel (`open-panel`); Open in New Explorer (`new-explorer`)
-- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`); Two File Panes (`show-panes`)
+- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`)
 - `commands`: Refresh (`refresh`); Collapse All (`collapse-all`)
 
 **Adapters and resource views**

@@ -528,7 +528,8 @@ export async function filesPageChecks(
       to: "resource://team-bucket",
     });
     await tree.locator('[data-uri="resource://team-bucket/docs"]').waitFor();
-    await menu("View", "S3 Storages");
+    await menu("File", "Settings");
+    await page.getByRole("dialog").getByRole("button", { name: "S3 Storages" }).click();
     await panel("storages").getByText("Mounted").waitFor();
     await shot("8-s3-mounted");
     if ((await s3.object(`${s3.prefix}/docs/plan.md`))?.startsWith("# Plan") !== true)

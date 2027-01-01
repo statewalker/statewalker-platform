@@ -99,7 +99,7 @@ export default defineFragment({
           }),
         };
       },
-      { menu: { menu: "view", group: "activity", icon: "gauge" } },
+      { menu: { menu: "settings", icon: "gauge" } },
     ),
     usageType,
     command(GetAgentsStatus, async (ctx) => ctx.get(Agents).status()),

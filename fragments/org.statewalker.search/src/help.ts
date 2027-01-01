@@ -20,7 +20,7 @@ When there are several ways to find, each result says which found it. With no wo
 
 **Pattern** finds the lines that a regular expression matches: \`TODO|FIXME\` finds both, \`import .*react\` what has something between. Capital and small letters are the same until you turn on **Match case**. A click on a line opens its file there.
 
-**View › Indexes** shows what the search looks in, project by project, and how far it is: there you turn a project's index on or off, choose how it finds, and which files it takes.`,
+**Settings › Indexes** shows what the search looks in, project by project, and how far it is: there you turn a project's index on or off, choose how it finds, and which files it takes.`,
       keywords: [
         "search",
         "find",

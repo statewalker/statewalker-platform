@@ -121,6 +121,8 @@ export interface SurfaceTab {
   };
   /** What fragments show in its slots (`filling()`). */
   filled?: readonly Filled[];
+  /** The command that opened it, when a place of the application names it (`Application.places`). */
+  by?: string;
 }
 
 /** A call whose result is shown: its command, with its title, and its arguments. */
@@ -137,6 +139,7 @@ interface ShownCall {
 interface Placed {
   filling?: Filling;
   place?: ViewPlace;
+  by?: string;
 }
 
 /** The snapshot of the hub, with where its views are. */
@@ -300,6 +303,7 @@ function declarative(
           ...(places.length ? { place: places } : {}),
           ...(at?.filling ? { in: slotOf(at.filling) } : {}),
           ...(filled.length ? { filled } : {}),
+          ...(at?.by ? { by: at.by } : {}),
         } satisfies SurfaceTab;
         onLoaded(view.id);
       },
@@ -907,12 +911,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   /** `open` at the place of the call that opens it (`ViewsApi.open`). */
-  async openAt(ref: ViewRef, { target, within }: CallPlace = {}): Promise<string> {
+  async openAt(ref: ViewRef, { target, within, by }: CallPlace = {}): Promise<string> {
     if (target) this.#openedAt.add(target);
-    if (!target || this.#shared(ref)) return this.open(ref);
+    if (!target || this.#shared(ref)) return this.#openBy(ref, by);
     if (!isSlotTarget(target)) {
       if (!this.hub.get(ref.id)) this.#placed.set(ref.id, { place: target });
-      return this.#opened(ref);
+      return this.#openBy(ref, by);
     }
     const user = within instanceof Within ? within.user : undefined;
     const slot = this.#slot(target, user);
@@ -934,6 +938,32 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     if (!this.#slots.get(id) && this.#full(target, user, this.#slots.replaced(id, filling, user)))
       return this.#close(target, slot, within, "full");
     return this.#show({ ...ref, id }, filling);
+  }
+
+  /** Whether a place of the application names a command (`Application.places`). */
+  inPlace: (command: string) => boolean = () => false;
+
+  /** Opens `ref`, told to be one of the command `by` when a place of the application names that. */
+  async #openBy(ref: ViewRef, by: string | undefined): Promise<string> {
+    const { id } = ref;
+    const before = this.#placed.get(id);
+    if (!by || ref.client !== undefined || before?.by === by || !this.inPlace(by))
+      return before ? this.#opened(ref) : this.open(ref);
+    const again = !!this.hub.get(id);
+    this.#placed.set(id, { ...before, by });
+    await this.#opened(ref);
+    // open already, its page has to hear of it; not awaited: its own action may be what runs this
+    if (again) void this.reload(id);
+    return id;
+  }
+
+  /** `ViewsApi.shown`: an open view is one of `command` when a place of the application names it. */
+  shownBy(id: string, command: string): void {
+    const before = this.#placed.get(id);
+    if (before?.by === command || before?.filling || !this.hub.get(id) || !this.inPlace(command))
+      return;
+    this.#placed.set(id, { ...before, by: command });
+    void this.reload(id);
   }
 
   /** Opens `ref` as `filling`; returns its id. What earlier runs showed there goes once this one
@@ -1029,10 +1059,14 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 
   override async restore(snapshot: RuntimeSnapshot): Promise<void> {
-    for (const { id, filling, place } of snapshot)
-      if (filling || place)
-        this.#place(id, { ...(filling ? { filling } : {}), ...(place ? { place } : {}) });
-    await super.restore(snapshot.map(({ filling: _, place: __, ...entry }) => entry));
+    for (const { id, filling, place, by } of snapshot)
+      if (filling || place || by)
+        this.#place(id, {
+          ...(filling ? { filling } : {}),
+          ...(place ? { place } : {}),
+          ...(by ? { by } : {}),
+        });
+    await super.restore(snapshot.map(({ filling: _, place: __, by: ___, ...entry }) => entry));
     // a view that no longer loads takes with it what it held
     for (const { id, filling } of snapshot)
       if (!this.hub.get(id)) this.#forgetPlace(id);

@@ -22,7 +22,7 @@
   "error.owner-only": "Только владелец рабочего пространства добавляет, обновляет и удаляет серверы для всех",
   "error.too-many": "Не более {most} серверов",
   "error.vault": "Хранилище с ключом недоступно: {reason}",
-  "menus.view.org.statewalker.mcp-servers/show": "MCP-серверы",
+  "menus.settings.org.statewalker.mcp-servers/show": "MCP-серверы",
   "view.add": "Добавить MCP-сервер…",
   "view.empty": "MCP-серверов пока нет.",
   "view.everyone": "Для всех здесь",

@@ -28,16 +28,23 @@ const show = (page: Page, title: RegExp) =>
     .and(page.getByRole("button", { name: title }))
     .click();
 
+/** Goes to one of the application's places, by its button. */
+const goTo = (page: Page, title: string) =>
+  page.locator("[data-app-place]", { hasText: title }).click();
+
 /** The samples are written, the page of welcome is open with its chart, and the app of `web` runs in
- * the preview, which its icon shows beside it where there is room (`beside`). */
+ * the preview, which the place where things are built shows beside it where there is room (`beside`);
+ * then the files again. */
 export async function welcomed(page: Page, beside = true) {
   await page.getByRole("heading", { name: "Kitchen sink" }).first().waitFor({ timeout: 60_000 });
   if (!beside) return;
+  await goTo(page, "Build");
   await show(page, /^Preview/);
   await page
     .frameLocator('iframe[title="web"]')
     .getByRole("heading", { name: "Hello, Alice!" })
     .waitFor({ timeout: 60_000 });
+  await goTo(page, "Files");
 }
 
 /** What is shown to compare the styles: the page of welcome with its chart. */

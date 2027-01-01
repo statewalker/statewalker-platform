@@ -44,6 +44,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { RUNTIME, rt, runPageItem } from "../connection/index.js";
+import { appPlaces, inLocale, menuOfPlaces } from "./app-places.js";
 import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
@@ -181,12 +182,12 @@ export const askOn = (client: ClientStub, surfaceId: string, name: string, conte
 /** Runs a menu item's command by the `run` action of a view object that everyone shares; for a
  * member who only reads, by their own view's: the shared ones take no action of theirs. */
 const TOGGLE_THEME = "system.workbench/toggle-theme";
-export function runCommand(client: ClientStub, surfaceId: string, context: Json): void {
+export function runCommand(client: ClientStub, surfaceId: string, context: Json): Promise<unknown> {
   const { view, level } = memberOf(client);
   // as the system's, the theme is known to this page alone
   const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
-  runOn(client, view && level === "read" ? view : surfaceId, "run", asked);
+  return askOn(client, view && level === "read" ? view : surfaceId, "run", asked);
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */
@@ -935,16 +936,24 @@ function commandPicker(
   };
 }
 
-/** The View menu's commands that open something, to find by name; beside each, its group. */
-function viewPicker(menu: Json, run: (item: MenuItem) => void) {
+/** The View menu's commands that open something, to find by name; beside each, its place in the
+ * application and in their order, else its group. */
+function viewPicker(menu: Json, run: (item: MenuItem) => void, locale: string) {
   const groups = (menu?.groups ?? []) as MenuGroupModel[];
   const rank = (item: MenuItem) => groups.findIndex((g) => g.id === item.group);
   // how the page looks is no view
   const views = ((menu?.items ?? []) as MenuItem[])
     .filter((item) => item.group !== "appearance")
     .sort((a, b) => rank(a) - rank(b));
+  const places = appPlaces.list();
+  const order = places.flatMap((p) => appPlaces.commands(p));
+  const at = (item: MenuItem) => order.indexOf(item.command) >>> 0;
+  views.sort((a, b) => at(a) - at(b));
   const items = views.map((item, i): PickerItem => {
-    const detail = groups.find((g) => g.id === item.group)?.title;
+    const named = places.filter((p) => appPlaces.commands(p).includes(item.command));
+    const detail = named.length
+      ? named.map((p) => inLocale(p.title, locale)).join(", ")
+      : groups.find((g) => g.id === item.group)?.title;
     return {
       id: `${item.command}:${i}`,
       label: item.title,
@@ -986,11 +995,14 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const dialog = model.dialog;
   const t = useT();
   const narrow = useNarrow();
+  const { locale } = useContext(PageTexts);
   const given = useContext(PageItems);
   // a menu left with nothing goes, unless the page has something for it, or the document (Edit)
-  const bar: Json[] = menus.bar.filter(
-    (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
-  );
+  const bar: Json[] = menus.bar
+    .filter(
+      (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
+    )
+    .map((m: Json) => (m.id === "view" ? menuOfPlaces(m, appPlaces.list(), locale) : m));
   const page: Record<string, Placed[]> = {
     ...given,
     view: [
@@ -1010,6 +1022,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         viewPicker(
           bar.find((m) => m.id === "view"),
           run,
+          locale,
         ),
       );
     commandList.open = () => page.view?.at(-1)?.onSelect();

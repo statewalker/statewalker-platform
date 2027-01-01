@@ -235,7 +235,8 @@ export const views = () => [
             })),
           )
         ).filter((m) => m.items.length),
-        commands: items.filter((m) => m.menu === "commands"),
+        // found by their names: a page of the settings too
+        commands: items.filter((m) => ["commands", "settings"].includes(m.menu)),
         context: items.filter(
           (m) => m.menu.includes("/") && ![STATUSBAR, ACTIVITYBAR, STARTBAR].includes(m.menu),
         ),

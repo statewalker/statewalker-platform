@@ -38,6 +38,7 @@
     "org.statewalker.preview/show: Preview | Run Project",
     "system.explorer/new-explorer: New Explorer | Open in New Explorer"
   ],
+  "a place of an application names commands that there are": [],
   "a menu item is in Title Case": [
     "org.statewalker.file-sync/show: File sync",
     "org.statewalker.mcp-servers/show: MCP servers"

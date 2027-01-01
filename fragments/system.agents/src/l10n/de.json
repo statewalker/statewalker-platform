@@ -1,5 +1,5 @@
 {
-  "menus.view.system.agents/show-usage": "Modellnutzung",
+  "menus.settings.system.agents/show-usage": "Modellnutzung",
   "views.usage": "Modellnutzung",
   "settingsGroups.system.agents/model.title": "Modell der Agenten",
   "settingsGroups.system.agents/model.description": "Das Modell, mit dem alle Agenten hier antworten, und sein Schlüssel. Der Besitzer des Arbeitsbereichs wählt es für alle.",

@@ -22,7 +22,7 @@
   "error.owner-only": "Seul le propriétaire de l'espace de travail ajoute, actualise ou retire un serveur pour tout le monde",
   "error.too-many": "Pas plus de {most} serveurs",
   "error.vault": "Le coffre avec la clé ne peut pas être utilisé : {reason}",
-  "menus.view.org.statewalker.mcp-servers/show": "Serveurs MCP",
+  "menus.settings.org.statewalker.mcp-servers/show": "Serveurs MCP",
   "view.add": "Ajouter un serveur MCP…",
   "view.empty": "Pas encore de serveur MCP.",
   "view.everyone": "Pour tout le monde ici",

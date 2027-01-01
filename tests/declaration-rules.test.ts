@@ -17,6 +17,7 @@ test("the declarations are read", () => {
   expect(declared.menus.length).toBeGreaterThan(90);
   expect(declared.settings.length).toBeGreaterThan(40);
   expect(declared.topics.length).toBeGreaterThan(20);
+  expect(declared.places.length).toBeGreaterThan(5);
   expect(Object.keys(known).sort()).toEqual(Object.keys(RULES).sort());
 });
 
@@ -35,7 +36,7 @@ for (const [rule, offenders] of Object.entries(RULES))
   });
 
 describe("each rule is red on a bad declaration and quiet on a good one", () => {
-  const nothing: Declarations = { commands: [], menus: [], settings: [], topics: [] };
+  const nothing: Declarations = { commands: [], menus: [], settings: [], topics: [], places: [] };
   const item = (command: string, title: string, icon?: string) => ({
     fragment: command.split("/")[0] as string,
     value: { menu: "view", command, title, ...(icon ? { icon } : {}) },
@@ -82,6 +83,18 @@ describe("each rule is red on a bad declaration and quiet on a good one", () => 
         removes("f/water", () => "wet"),
       ),
     ).toEqual([]);
+  });
+
+  test("the places of an application", () => {
+    const rule = "a place of an application names commands that there are";
+    const commands = [{ fragment: "f", value: { id: "f/show" } }];
+    const at = (views: string[]) => [
+      { app: "garden", place: { id: "beds", title: "Beds", icon: "list", views } },
+    ];
+    expect(run(rule, { commands, places: at(["f/show"]) })).toEqual([]);
+    expect(run(rule, { commands, places: at(["f/show", "f/gone"]) })).toEqual([
+      "garden, beds: f/gone",
+    ]);
   });
 
   test("the help, icons and titles", () => {

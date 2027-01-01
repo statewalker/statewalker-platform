@@ -1,5 +1,5 @@
 ---
-description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command."
+description: "Seven rules that make the fragments of an application feel like one product: views that follow the project, words for what is missing, Undo after a removal, one search, views apart from settings, menus by kind, and one name for each command. Then the places an application groups its views into."
 ---
 
 # One application
@@ -132,6 +132,32 @@ From `fragments/org.statewalker.collections/src/add-to.ts`:
 agents. It is in Title Case and ends with "…" when it asks for something more. In a dialog the main
 button says what it does ("Create", "Rename", "Delete"), not "OK": read alone it is still clear.
 
+## An application groups its views in places
+
+**Status: today.** Ten fragments bring forty views, and a person works with four of them at a time. An
+application names its `places`: what one does there is the name, and the views for it are the list. The
+bar shows the places by name, then the views of the one in front. The open files stay as one goes from
+place to place, and each place comes back as it was left.
+
+From `apps/kitchen-sink/application.ts`:
+
+```ts
+    {
+      id: "ask",
+      title: { en: "Ask", fr: "Demander", de: "Fragen", ru: "Спросить" },
+      icon: "message-circle",
+      views: [ShowSessions.id, ShowCollections.id, ShowWiki.id, ShowReports.id, ShowSites.id],
+    },
+```
+
+A view is a command that shows it. Name it in every place where it is of use: the Explorer is in Files
+and in Build. Give `tabs` to views that are read one after another, such as a script's code, its data
+and who may run it: they share one button, and open as tabs. A view that no place names is still found
+under All Views, and opens in the place in front.
+
+A fragment has nothing to do for it, and knows no place: the same view stands in the places of one
+application and without any in another.
+
 ## The checks
 
 **Status: today.** The repository's own tests read the declarations of every fragment and fail on a
@@ -142,6 +168,7 @@ new offender. What broke a rule when the rule was written is listed in
 | --- | --- |
 | what is removed comes back | a command that removes offers Undo or asks, in `tests/declaration-rules.test.ts` |
 | one place, one icon | an icon of the View menu names one thing, and is one that the page draws |
+| places | a place names commands that there are |
 | one command, one name | a command has one name, its own title and in every menu; `tests/dialog-buttons.test.ts` reads the dialogs |
 | names a person can read | a menu item is in Title Case; a setting says what it does; the help explains each view |
 
@@ -167,4 +194,5 @@ of a chat, a todo or a file. Open a file of another project and watch the views 
 | `offerUndo(ctx, said, command, args)` | the notification with Undo | `@statewalker/system.workbench/undo` | today |
 | `Findable` | what a fragment keeps, for the search and the list of commands | `@statewalker/system.workbench/api` | today |
 | `FindThings` | the command that asks every `Findable` | `@statewalker/system.workbench/api` | today |
+| `Application.places` | the places of an application | `@statewalker/core.sdk` | today |
 | `FileAction.group` | the group of an action on a file | `@statewalker/system.files/api` | today |

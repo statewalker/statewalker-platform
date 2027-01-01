@@ -4,6 +4,7 @@
 
 import type { Application } from "@statewalker/core.sdk";
 import { useSyncExternalStore } from "react";
+import { inLocale } from "./app-places.js";
 
 export type Frame = NonNullable<Application["frame"]>;
 
@@ -24,9 +25,7 @@ export const pageFrame = (): Frame => frame;
 /** What the application greets with on a page where nothing was said yet, in `locale`: its text of
  * that language, else its English one, else the first. */
 export function pageGreeting(locale: string): string | undefined {
-  if (!greeting || typeof greeting === "string") return greeting;
-  const [language = ""] = locale.split("-");
-  return greeting[locale] ?? greeting[language] ?? greeting.en ?? Object.values(greeting)[0];
+  return inLocale(greeting, locale);
 }
 
 /** Something that is open or not, for the parts of the page that show it. */

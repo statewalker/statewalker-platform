@@ -123,7 +123,7 @@ export const makeChart = command(
     });
     return { surfaceId };
   },
-  { menu: { menu: "view", group: "activity", order: 40, icon: "chart-column" } },
+  { menu: { menu: "file", group: "new", order: 40, icon: "chart-column" } },
 );
 
 /** Draws what is chosen into the view. */

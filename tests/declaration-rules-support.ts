@@ -9,12 +9,16 @@ import {
   type HelpTopic,
 } from "../fragments/system.workbench/src/api.js";
 import {
+  type Application,
+  type ApplicationPlace,
   declaredContributions,
   type MenuItem,
+  placeCommands,
   type SettingContribution,
 } from "../packages/core.sdk/src/index.js";
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
+const APPS = join(import.meta.dirname, "..", "apps");
 /** Examples, and trials: not for people to work with. */
 const LEFT_OUT = ["hello", "tally", "planner", "sandbox"].map((n) => `org.statewalker.${n}`);
 
@@ -61,10 +65,12 @@ export interface Declarations {
   menus: Declared<MenuItem>[];
   settings: Declared<Pick<SettingContribution, "key" | "description">>[];
   topics: Declared<Pick<HelpTopic, "commands" | "views">>[];
+  /** The places of the applications, with the application's folder. */
+  places: { app: string; place: ApplicationPlace }[];
 }
 
 export async function readDeclarations(): Promise<Declarations> {
-  const d: Declarations = { commands: [], menus: [], settings: [], topics: [] };
+  const d: Declarations = { commands: [], menus: [], settings: [], topics: [], places: [] };
   for (const fragment of readdirSync(FRAGMENTS)) {
     const entry = join(FRAGMENTS, fragment, "src", "index.ts");
     if (LEFT_OUT.includes(fragment) || !existsSync(entry)) continue;
@@ -85,12 +91,24 @@ export async function readDeclarations(): Promise<Declarations> {
       }
     }
   }
+  for (const app of readdirSync(APPS)) {
+    const entry = join(APPS, app, "application.ts");
+    if (!existsSync(entry) || !readFileSync(entry, "utf8").includes("places")) continue;
+    const module: Record<string, Partial<Application>> = await import(/* @vite-ignore */ entry);
+    for (const value of Object.values(module))
+      for (const place of value?.places ?? []) d.places.push({ app, place });
+  }
   return d;
 }
 
 const full = (fragment: string, id: string) => (id.includes("/") ? id : `${fragment}/${id}`);
-/** The items of the View menu: the views that people open. */
-const opened = (d: Declarations) => d.menus.filter((m) => m.value.menu === "view");
+/** The views that people open: the items of the View menu, the pages of the settings, and what shows
+ * a view from the File menu. */
+const opened = (d: Declarations) =>
+  d.menus.filter(
+    ({ value: { menu, command } }) =>
+      menu === "view" || menu === "settings" || (menu === "file" && /\/show(-|$)/.test(command)),
+  );
 const SMALL = new Set(
   "a an and as at by for from in into is it of on or the this to with".split(" "),
 );
@@ -152,6 +170,17 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
     return [...names]
       .filter(([, titles]) => titles.size > 1)
       .map(([id, titles]) => `${id}: ${[...titles].sort().join(" | ")}`);
+  },
+
+  // (the application leaves such a view out as it runs: nothing else tells)
+  "a place of an application names commands that there are": (d) => {
+    const ids = new Set(d.commands.map((c) => c.value.id));
+    return d.places.flatMap(({ app, place }) =>
+      place.views
+        .flatMap(placeCommands)
+        .filter((id) => !ids.has(id))
+        .map((id) => `${app}, ${place.id}: ${id}`),
+    );
   },
 
   "a menu item is in Title Case": (d) =>
