@@ -481,8 +481,14 @@ const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }>
   },
 };
 
+/** The applications whose loaded Workers need more than the platform's limit, and why. */
+const MORE_MEMORY: Record<string, number> = {
+  // the speech model of org.statewalker.transcripts takes about 600 MB
+  "apps/kitchen-sink/wrangler.jsonc": 1024,
+};
+
 describe("the memory limit of loaded Workers", () => {
-  it("is the platform's in every wrangler.jsonc that binds a Worker Loader", () => {
+  it("is the platform's in every wrangler.jsonc that binds a Worker Loader, but where a model needs more", () => {
     const configs = git("ls-files", "*wrangler.jsonc").filter(
       // Cloudflare fixes the memory of a Worker, and its configuration has no such field
       (file) => file !== "packages/devkit.app.node/tests/cloudflare/wrangler.jsonc",
@@ -495,7 +501,10 @@ describe("the memory limit of loaded Workers", () => {
     expect(limits.length).toBeGreaterThan(0);
     for (const [file, loaders] of limits)
       expect(loaders, file).toEqual([
-        { binding: "LOADER", limits: { memory_mb: LOADED_WORKER_MEMORY_MB } },
+        {
+          binding: "LOADER",
+          limits: { memory_mb: MORE_MEMORY[file as string] ?? LOADED_WORKER_MEMORY_MB },
+        },
       ]);
   });
 });

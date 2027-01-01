@@ -1,0 +1,40 @@
+// What the help says of transcripts. English here; the other languages are the sidecar's, under
+// `help.*`.
+
+import type { HelpContribution } from "@statewalker/system.workbench/api";
+import { Transcribe } from "./api.js";
+
+export const transcriptsHelp: HelpContribution = {
+  topics: [
+    {
+      id: "transcripts",
+      group: "files",
+      title: "Write down what is said in a recording",
+      text: `The menu of a recording or a video in the explorer has **Transcribe…**. It writes what is said as a new file beside it: a text with the times, or subtitles for a video player (SRT) or a web page (WebVTT). The recording stays as it is.
+
+It is done on this application's own host, and the recording is sent to nobody. It takes about half the time the recording lasts. You can go on working, and are told when the text is there. The Activity panel shows how far it is, and can cancel it.
+
+The language is found out from the first words. Choose it yourself when several are spoken, or when the first words are in another one.
+
+MP3, M4A, AAC, WAV, Ogg, Opus and FLAC recordings can be heard, and MP4, MOV, WebM and Matroska videos.
+
+A machine makes mistakes, mostly with names, numbers and noise, and it doesn't say who speaks. Listen again to what matters.
+
+The assistant can do the same: "transcribe the interview", "make subtitles for this video".`,
+      keywords: [
+        "transcript",
+        "speech",
+        "voice",
+        "audio",
+        "video",
+        "recording",
+        "meeting",
+        "subtitles",
+        "captions",
+        "srt",
+        "vtt",
+      ],
+      commands: [Transcribe.id],
+    },
+  ],
+};

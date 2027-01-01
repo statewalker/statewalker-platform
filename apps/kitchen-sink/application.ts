@@ -49,6 +49,7 @@ import { ID as SQL_PAGES } from "@statewalker/fragment.sql-pages/api";
 import { ID as SQL } from "@statewalker/fragment.sql-tables/api";
 import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
+import { ID as TRANSCRIPTS } from "@statewalker/fragment.transcripts/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
@@ -93,6 +94,7 @@ export const kitchenSinkApp: Application = {
     PDF,
     PDF_TOOLS,
     OCR,
+    TRANSCRIPTS,
     CHARTS,
     SQL,
     SQL_PAGES,

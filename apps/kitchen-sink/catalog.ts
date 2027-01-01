@@ -177,6 +177,12 @@ import { server as summariesServer } from "@statewalker/fragment.summaries/serve
 import todosRuntime from "@statewalker/fragment.todos";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
+import transcriptsRuntime from "@statewalker/fragment.transcripts";
+import transcriptsTexts from "@statewalker/fragment.transcripts/l10n";
+import transcriptsPackage from "@statewalker/fragment.transcripts/package.json" with {
+  type: "json",
+};
+import { server as transcriptsServer } from "@statewalker/fragment.transcripts/server";
 import typescriptRuntime from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
@@ -236,6 +242,9 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const transcripts = withServer(transcriptsRuntime, transcriptsServer, {
+  version: transcriptsPackage.version,
+});
 const documentTools = withServer(documentToolsRuntime, documentToolsServer, {
   version: documentToolsPackage.version,
 });
@@ -324,6 +333,7 @@ export const catalog = newCatalog(
     pdf,
     imageTools,
     documentTools,
+    transcripts,
     pdfTools,
     ocr,
     charts,
@@ -382,6 +392,7 @@ export const catalog = newCatalog(
     pdfTexts,
     imageToolsTexts,
     documentToolsTexts,
+    transcriptsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,

@@ -36,6 +36,18 @@ catalog:
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0
   fast-png: ^8.0.0
+  # Recordings to text (fragments/org.statewalker.transcripts): the sound of MP3, AAC, Opus, Vorbis and
+  # FLAC in plain TypeScript, and ONNX Runtime as WebAssembly, which runs the speech model. A new version
+  # of the runtime has to be shipped again (its scripts/ship-speech.ts).
+  "@ts-audio/aac": 0.3.0
+  "@ts-audio/core": 0.3.0
+  "@ts-audio/flac": 0.3.0
+  "@ts-audio/mp3": 0.3.0
+  "@ts-audio/ogg": 0.3.0
+  "@ts-audio/opus": 0.3.0
+  "@ts-audio/vorbis": 0.3.0
+  "@ts-audio/wav": 0.3.0
+  onnxruntime-web: 1.31.1
   # the parser of @portabletext/markdown, at its version
   markdown-it: ^15.0.3
   # the diagrams of the Markdown view (fragments/org.statewalker.markdown)
