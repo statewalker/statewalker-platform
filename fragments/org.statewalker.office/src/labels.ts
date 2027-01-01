@@ -92,6 +92,9 @@ export const LABELS = {
   "edit.lostObject": "embedded objects",
   "edit.lostBinding": "the link of a form field to the document’s data",
   "edit.lostOther": "other content",
+  "edit.elsewhere":
+    "You are changing this document in another tab. Here it is as it was last saved.",
+  "edit.here": "Go On Here",
   "edit.draft": "{name} has changes you have not saved. Open it again to save them.",
 } as const;
 

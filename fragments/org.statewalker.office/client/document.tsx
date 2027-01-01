@@ -91,6 +91,18 @@ function showParagraph(scroller: HTMLElement, node: number, count: number) {
   requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
 }
 
+/** Whether `element` is in sight, its tab in front; undefined until it is known. */
+function useShown(element: HTMLElement | null): boolean | undefined {
+  const [shown, setShown] = useState<boolean>();
+  useEffect(() => {
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((seen) => setShown(seen.at(-1)?.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return shown;
+}
+
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -117,7 +129,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     renderWindow: { visiblePageIndexes: inSight },
   });
 
-  const editing = useEditing(editor, file, t);
+  const editing = useEditing(editor, file, t, useShown(scroller));
   const { opened, editable } = editing;
   const picture = useRef<HTMLInputElement>(null);
   const [linking, setLinking] = useState(false);
