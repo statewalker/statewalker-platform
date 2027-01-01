@@ -109,6 +109,28 @@ it("is the client half the fragment declares; registers WikiViewer and the tab",
   expect(info.match("chat-session-alice-s1")).toBe(false);
 });
 
+it("draws an answer's Markdown, its citations as chips, and loads no picture", () => {
+  const text =
+    "**On disk** `index.bin` [[/setup.md#vector-index]]:\n\n- one [[/setup.md#vector-index]]\n- two [[/gone.md]]\n\n![x](https://a.example/p.png) <b>raw</b>";
+  const { props, run } = clientWith({ labels, wikis, snapshots: [], answer: { ...answer, text } });
+  const { container } = render(<WikiViewer {...props} />);
+  const words = container.querySelector(".sw-markdown") as HTMLElement;
+  expect(words.querySelector("strong")?.textContent).toBe("On disk");
+  expect(words.querySelector("code")?.textContent).toBe("index.bin");
+  expect([...words.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+    "one 1",
+    "two [[/gone.md]]",
+  ]);
+  expect(words.querySelector("img, b")).toBeNull();
+  const chips = within(words).getAllByRole("button", { name: "[1] Vector index" });
+  expect(chips).toHaveLength(2);
+  fireEvent.click(chips[1] as HTMLElement);
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "cite",
+    context: { cite: citation.cite },
+  });
+});
+
 it("asks the question typed, in the wiki picked (all by default)", () => {
   const { props, run } = clientWith({ labels, wikis, snapshots: [] });
   render(<WikiViewer {...props} />);
@@ -290,7 +312,7 @@ it("its menus save the answer and index again; its outline goes to the sources a
     ["save", "file", true],
     ["reindex", "edit", true],
   ]);
-  told.tools[0]?.run();
+  told.tools[0]?.run?.();
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
   const [first, saved] = told.outline?.entries ?? [];
   expect(first).toMatchObject({ id: "answer", label: answer.question });

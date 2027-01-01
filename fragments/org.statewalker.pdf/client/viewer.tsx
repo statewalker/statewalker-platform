@@ -56,18 +56,14 @@ import {
   Frame,
   Loading,
   type OfficeFile,
-  PageControl,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   useAsked,
   useFile,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { RotateCwIcon, SquareDashedIcon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Area, AreaToolApi } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -468,9 +464,25 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     turning.current = page;
     rotate?.rotateForward();
   };
+  const marking = useRef(marks);
+  marking.current = marks;
+  const mark = p.areas?.mark;
   const tools = useMemo<EditorTool[]>(
     () => [
       ...own,
+      ...(mark
+        ? [
+            {
+              id: "mark-areas",
+              label: mark,
+              icon: "square-dashed",
+              group: "areas",
+              menu: "edit",
+              pressed: marks.on,
+              run: () => marking.current.toggle(),
+            },
+          ]
+        : []),
       ...viewing,
       {
         id: "rotate",
@@ -478,11 +490,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         icon: "rotate-cw",
         group: "zoom",
         menu: "view",
-        menuOnly: true,
         run: () => turn.current(),
       },
     ],
-    [own, viewing, t],
+    [own, viewing, t, mark, marks.on],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
@@ -531,36 +542,6 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       uri={file.uri}
       bar={
         <>
-          <ThumbnailsToggle t={frameText(t)} on={strip} onChange={setStrip} />
-          <PageControl
-            t={frameText(t)}
-            label={t("viewer.page")}
-            page={page}
-            count={pdf.pageCount}
-            onGo={(n) => go({ page: n, y: 0 })}
-          />
-          <ZoomControl t={frameText(t)} {...zooming} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("viewer.rotate")}
-            title={t("viewer.rotate")}
-            onClick={() => turn.current()}
-          >
-            <RotateCwIcon />
-          </Button>
-          {p.areas ? (
-            <Button
-              variant={marks.on ? "secondary" : "ghost"}
-              size="icon-sm"
-              aria-label={p.areas.mark}
-              title={p.areas.mark}
-              aria-pressed={marks.on}
-              onClick={marks.toggle}
-            >
-              <SquareDashedIcon />
-            </Button>
-          ) : null}
           {p.areas && marks.on ? (
             marks.areas.length ? (
               <>

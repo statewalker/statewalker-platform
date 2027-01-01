@@ -82,6 +82,8 @@
   "page.outline.more": "Показаны только первые записи: {count}.",
   "page.tools.label": "Инструменты",
   "page.tools.more": "Другие инструменты",
+  "page.tools.ofParagraph": "Инструменты абзаца",
+  "page.tools.ofSelection": "Инструменты выделения",
   "page.tools.undo": "Отменить",
   "page.tools.cut": "Вырезать",
   "page.tools.copy": "Копировать",

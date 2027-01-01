@@ -161,7 +161,57 @@ export async function assertRemovable(l: Located) {
   await removable.get(l.files)?.(l.path);
 }
 
-/** `files`, the FilesApi of the mount at `root`, as `caller` may reach it (`guard`). */
+/** Per guarded FilesApi: the same, telling its changes. */
+const tellingFiles = new WeakMap<FilesApi, FilesApi>();
+
+/** `files`, whose changes are told to the workspace at once, each by its path, as a write of the
+ * runtime: what was kept of the file is read again, and builds and views hear of it. */
+function telling(files: FilesApi, changed: (path: string) => void): FilesApi {
+  const known = tellingFiles.get(files);
+  if (known) return known;
+  const own: Partial<FilesApi> = {
+    async write(path, content) {
+      await files.write(path, content);
+      changed(path);
+    },
+    async mkdir(path) {
+      // asked for before each file that a tool writes: a folder that is there has not changed
+      const there = await files.exists(path);
+      await files.mkdir(path);
+      if (!there) changed(path);
+    },
+    async remove(path) {
+      const removed = await files.remove(path);
+      if (removed) changed(path);
+      return removed;
+    },
+    async copy(from, to) {
+      const copied = await files.copy(from, to);
+      if (copied) changed(to);
+      return copied;
+    },
+    async move(from, to) {
+      const moved = await files.move(from, to);
+      if (moved) for (const path of [from, to]) changed(path);
+      return moved;
+    },
+  };
+  const { createExclusive } = files;
+  if (createExclusive)
+    own.createExclusive = async (path, content) => {
+      const created = await createExclusive.call(files, path, content);
+      if (created) changed(path);
+      return created;
+    };
+  const out = new Proxy(files, {
+    get: (target, key) => Reflect.get(own, key) ?? Reflect.get(target, key, target),
+  });
+  tellingFiles.set(files, out);
+  return out;
+}
+
+/** `files`, the FilesApi of the mount at `root`, as `caller` may reach it (`guard`); what it
+ * changes is told at once (#996). */
 export function callerFiles(
   workspace: Workspace,
   files: FilesApi,
@@ -169,8 +219,11 @@ export function callerFiles(
   caller: string,
 ): FilesApi {
   const access = workspace.require(Access);
-  return guard(files, root, access.of({ caller }), (uri) =>
+  const guarded = guard(files, root, access.of({ caller }), (uri) =>
     access.assert(uri, "write", { caller }),
+  );
+  return telling(guarded, (path) =>
+    workspace.resource(path === "/" ? root : root + uriPath(path)).changed(),
   );
 }
 

@@ -16,7 +16,6 @@ import fragment from "../src/index.js";
 const told = vi.hoisted(() => ({ tools: [] as readonly EditorTool[] }));
 vi.mock("@statewalker/core.shell.browser", async (original) => ({
   ...(await original<object>()),
-  ToolControls: (p: { children: unknown }) => p.children,
   useDocument: (_id: string, { tools = [] }: Partial<typeof told>) => {
     told.tools = tools;
   },
@@ -46,6 +45,13 @@ function propsFor(m: object): ComponentProps {
   vi.spyOn(client, "model").mockImplementation((() => m) as never);
   return { client, surfaceId: "c", props: {}, node: {} } as unknown as ComponentProps;
 }
+const entry = (id: string) => told.tools.find((tool) => tool.id === id);
+/** Waits until the toolbox says `text`. */
+const says = (text: string | RegExp) =>
+  waitFor(() => {
+    const value = entry("said")?.value;
+    expect(value?.type === "text" && value.is).toMatch(text);
+  });
 /** The page's member, whose commands answer `sides`: the version, then the file now. */
 function page(...sides: [SideText, SideText]) {
   const run = vi.fn(async (_id: string, { side }: { side: Side }) => sides[side.version ? 0 : 1]);
@@ -62,26 +68,26 @@ test("the client half registers the component the fragment declares", () => {
 test("both versions side by side, their changes counted; read again when the file changes", async () => {
   const run = page({ kind: "text", text: "one\ntwo\n" }, { kind: "text", text: "one\n2\n" });
   const view = render(<FileComparison {...propsFor(model)} />);
-  await screen.findByText("Changes: 1");
+  await says("Changes: 1");
   expect(screen.getByText("Version 1")).toBeTruthy();
   expect(screen.getByText("Now")).toBeTruthy();
   expect(run).toHaveBeenCalledWith(ReadSide.id, { side: model.before });
-  expect(screen.getByRole("button", { name: "Next change" }).hasAttribute("disabled")).toBe(false);
+  expect(entry("next-change")).toMatchObject({ label: "Next change", enabled: true });
   page({ kind: "text", text: "same" }, { kind: "text", text: "same" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 2 })} />);
-  await screen.findByText("Both versions are the same.");
+  await says("Both versions are the same.");
   page({ kind: "text", text: "a\nb" }, { kind: "text", text: "a\r\nb" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 3 })} />);
-  await screen.findByText("Only the line endings differ.");
+  await says("Only the line endings differ.");
   page({ kind: "text", text: "é", encoding: "windows-1252" }, { kind: "text", text: "é" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 4 })} />);
-  await screen.findByText("Both versions have the same text, in another encoding.");
+  await says("Both versions have the same text, in another encoding.");
 });
 
 test("documents with one text may differ otherwise, and what has none says so", async () => {
   page({ kind: "document", text: "a" }, { kind: "document", text: "a" });
   render(<FileComparison {...propsFor(model)} />);
-  await screen.findByText(/same text\. Formatting/);
+  await says(/same text\. Formatting/);
   cleanup();
   page({ kind: "binary" }, { kind: "binary" });
   render(<FileComparison {...propsFor(model)} />);
@@ -99,26 +105,25 @@ test("a refusal is shown", async () => {
 });
 
 test("the View menu steps through the changes, when there are any", async () => {
-  const entry = (id: string) => told.tools.find((tool) => tool.id === id);
   const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
   const now = lines.map((l, i) => (i === 3 || i === 25 ? "changed" : l));
   page({ kind: "text", text: lines.join("\n") }, { kind: "text", text: now.join("\n") });
   const view = render(<FileComparison {...propsFor(model)} />);
-  await screen.findByText("Changes: 2");
+  await says("Changes: 2");
   await waitFor(() => expect(entry("next-change")).toMatchObject({ menu: "view", enabled: true }));
   const after = EditorView.findFromDOM(
     view.container.querySelectorAll<HTMLElement>(".cm-editor")[1] as HTMLElement,
   ) as EditorView;
   const line = () => after.state.doc.lineAt(after.state.selection.main.head).number;
-  act(() => entry("next-change")?.run());
+  act(() => entry("next-change")?.run?.());
   expect(line()).toBe(4);
-  act(() => entry("next-change")?.run());
+  act(() => entry("next-change")?.run?.());
   expect(line()).toBe(26);
-  act(() => entry("previous-change")?.run());
+  act(() => entry("previous-change")?.run?.());
   expect(line()).toBe(4);
   page({ kind: "text", text: "same" }, { kind: "text", text: "same" });
   view.rerender(<FileComparison {...propsFor({ ...model, rev: 2 })} />);
-  await screen.findByText("Both versions are the same.");
+  await says("Both versions are the same.");
   await waitFor(() => expect(entry("next-change")?.enabled).toBe(false));
 });
 
@@ -126,7 +131,7 @@ test("in a narrow panel the two versions are one text, what went above what came
   const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(360);
   page({ kind: "text", text: "one\ntwo\n" }, { kind: "text", text: "one\n2\n" });
   const view = render(<FileComparison {...propsFor(model)} />);
-  await screen.findByText("Changes: 1");
+  await says("Changes: 1");
   expect(view.container.querySelectorAll(".cm-editor")).toHaveLength(1);
   expect(view.container.querySelector(".cm-deletedChunk")?.textContent).toContain("two");
   // each heading has the sign of its lines: nothing stands left or right here (#1041)
