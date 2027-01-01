@@ -155,8 +155,6 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
     {
       id: "pptx-editor",
       model: loaded.edits,
-      documentLoadNonce: loaded.documents,
-      isImporting: false,
       canUndo: loaded.edits > 0,
       viewOnlyReason: loaded.damaged,
       async edited() {
@@ -169,7 +167,12 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
     t,
     useShown(view),
   );
-  const { opened, editable } = editing;
+  const { opened, editable, onImported } = editing;
+  // what the engine was given last: its effect, which gives it, runs before this one
+  const given = useRef(opened);
+  useEffect(() => {
+    given.current = opened;
+  }, [opened]);
   const texts = useMemo(() => textsIn(t), [t]);
   const bytes = useMemo(() => opened && new Uint8Array(opened.bytes), [opened]);
   if (!bytes) return <Loading t={t} />;
@@ -183,7 +186,7 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
       popups={POPUPS}
       onReady={setEditor}
     >
-      <Changes onChange={setLoaded} />
+      <Changes onChange={setLoaded} onLoaded={() => given.current && onImported(given.current)} />
       <Presentation
         surfaceId={surfaceId}
         file={file}
@@ -201,14 +204,15 @@ function Opened(p: { surfaceId: string; file: OfficeFile; t: Translate }) {
 
 type Loaded = { documents: number; edits: number; damaged: boolean };
 /** Counts what the engine loads, and each edit. */
-function Changes({ onChange }: { onChange(next: (was: Loaded) => Loaded): void }) {
+function Changes(p: { onChange(next: (was: Loaded) => Loaded): void; onLoaded(): void }) {
   useEditorEvent("change", ({ status, readOnlyReason }, { source }) => {
     const damaged = !!readOnlyReason;
-    onChange((was) =>
+    p.onChange((was) =>
       source
         ? { documents: was.documents + (status === "ready" ? 1 : 0), edits: 0, damaged }
         : { ...was, edits: was.edits + 1, damaged },
     );
+    if (source && status === "ready") p.onLoaded();
   });
   return null;
 }
