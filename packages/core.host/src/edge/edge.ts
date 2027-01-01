@@ -71,7 +71,7 @@ import {
   publicNameAt,
   runtimeRoute,
 } from "../index.js";
-import { bytesOf, jsonOf, MAX_BYTES, TooLong } from "./body.js";
+import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
 import { signIn } from "./sign-in.js";
 import { visit } from "./visits.js";
@@ -189,7 +189,8 @@ async function api(
 ) {
   let body: { name?: string; args?: unknown[] };
   try {
-    body = ((await jsonOf(request, {})) ?? {}) as typeof body;
+    const max = method === "importRuntime" ? MAX_IMPORT : MAX_JSON;
+    body = ((await jsonOf(request, {}, max)) ?? {}) as typeof body;
   } catch (e) {
     if (e instanceof TooLong) throw e;
     return failed(`${method}: the body is not JSON`, 400);

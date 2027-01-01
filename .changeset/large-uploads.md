@@ -1,6 +1,7 @@
 ---
 "@statewalker/core.host": patch
 "@statewalker/core.shell.browser": patch
+"@statewalker/devkit.app.node": patch
 "@statewalker/system.explorer": patch
 "@statewalker/system.files": patch
 ---

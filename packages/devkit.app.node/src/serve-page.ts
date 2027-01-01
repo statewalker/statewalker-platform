@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { connectionOf, type Port, publicNameAt } from "@statewalker/core.host";
+import { connectionOf, MAX_BYTES, type Port, publicNameAt } from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
@@ -39,6 +39,10 @@ const APART_POLICY =
 
 /** The longest body of a request whose caller is not known (`ServePageOptions.known`). */
 const UNKNOWN_BODY = 1024 * 1024;
+/** The longest body of any other request: what the edge takes, and of an application that is moved
+ * here what the host takes. A longer one would be held in memory only to be refused there. */
+const longestOf = ({ pathname }: URL) =>
+  pathname.startsWith("/moves/") ? 512 * 1024 * 1024 : MAX_BYTES;
 
 /** A request's address, at the host that its `Host` names; undefined for one that is none. Its target
  * is only ever a path: `//other/api/x`, taken as a link is, would name another host than the one whose
@@ -133,12 +137,14 @@ export async function servePage({
       if (routed) return void res.writeHead(404).end();
     }
     if (routed && fetch) {
-      const longest = !known || known(req.headers.authorization) ? Infinity : UNKNOWN_BODY;
+      const longest = !known || known(req.headers.authorization) ? longestOf(url) : UNKNOWN_BODY;
+      const tooLong = () => void res.writeHead(413, { connection: "close" }).end();
+      if (Number(req.headers["content-length"]) > longest) return tooLong();
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const c of req) {
         size += (c as Buffer).length;
-        if (size > longest) return void res.writeHead(413, { connection: "close" }).end();
+        if (size > longest) return tooLong();
         chunks.push(c as Buffer);
       }
       // every request header goes to the host (the edge keeps the credentials), and every

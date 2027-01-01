@@ -721,6 +721,7 @@ test("a body that is too long is a 413 on every route, and never reaches the run
   const MB = 1024 * 1024;
   for (const [path, max, method] of [
     [`${at}/api/run`, 32],
+    [`${at}/api/importRuntime`, 64],
     [`${at}/commands/x`, 32],
     [`${at}/http/f/p`, 32],
     [`${at}/mcp`, 32],
