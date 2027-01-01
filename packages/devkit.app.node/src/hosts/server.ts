@@ -35,7 +35,7 @@ import { cellbHost, type HostApp, servePage } from "./run.js";
 const USAGE = `usage:
   init <folder> <address>            a new installation, for the address people open
   start <folder> [--listen <address>]   serves it, on 127.0.0.1 or that address, until SIGTERM
-  invite <folder> <name> [--recover] [--days <n>]   a link that signs a person in
+  invite <folder> <name> [--recover | --reassign] [--days <n>]   a link that signs a person in
   backup <folder> <file.tar.gz>      copies a stopped installation
   restore <file.tar.gz> <folder>     brings a copy back into a folder that does not exist yet`;
 
@@ -239,6 +239,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       allowPositionals: true,
       options: {
         recover: { type: "boolean" },
+        reassign: { type: "boolean" },
         days: { type: "string", default: "7" },
         listen: { type: "string" },
       },
@@ -259,6 +260,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       const invite = issueInvite(settings.AUTH_SECRET_KEY as string, second, {
         ttl: days * 86_400_000,
         recover: values.recover ?? false,
+        reassign: values.reassign ?? false,
       });
       console.log(inviteLink(`${settings.ADDRESS}/`, second, invite));
     } else throw new Error(USAGE);

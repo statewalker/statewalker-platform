@@ -3,8 +3,10 @@
 // IndexedDB, under the page's address; the host learns the public key only.
 
 import { failureOf } from "@statewalker/core.sdk";
+import { passkeyChallenge, passkeyName } from "@statewalker/core.sdk/access/passkey";
 import { deviceSubject, type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
 import { exportPersonKey, generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
+import { browserPasskeys, PasskeyError } from "./passkey.js";
 
 /** Who this browser signs in as: the name on this host and the key that opens it. */
 export interface KeptPerson {
@@ -101,6 +103,20 @@ export interface PersonDevice {
   here: boolean;
 }
 
+/** A passkey that opens the person's name in a new browser, as the host lists it. */
+export interface PersonPasskey {
+  id: string;
+  label: string;
+  added: number;
+  used?: number;
+}
+
+/** What opens the person's name. */
+export interface Ways {
+  devices: PersonDevice[];
+  passkeys: PersonPasskey[];
+}
+
 /** Where linking another device stands, for the side that asks. */
 export interface DeviceLinkState {
   state: "waiting" | "comparing" | "linked" | "declined" | "taken" | "expired";
@@ -147,11 +163,26 @@ export function onSignedOut(listener: () => void): () => void {
   return () => channel.close();
 }
 
+const usable = <T>(passkeys: T | undefined): T => {
+  if (!passkeys) throw new PasskeyError("cancelled");
+  return passkeys;
+};
+
 /** Whether the host said no, rather than being away or failing. */
 const refusedBy = (e: unknown) => {
   const { status } = e as { status?: number };
   return status !== undefined && status < 500;
 };
+
+/** Asks the browser not to clear what it keeps for this address when its disk runs low: the key may
+ * be the only one. It may say no, or ask the person. */
+const keepStorage = () => void globalThis.navigator?.storage?.persist?.().catch(() => false);
+
+/** Whether this browser is the only way into the name: no passkey, and no other
+ * device that signed in since it was added (or was there before the host kept when); one whose link
+ * never came to its end is none. */
+export const isOnlyWay = ({ devices, passkeys }: Ways): boolean =>
+  !passkeys.length && !devices.some((d) => !d.here && (d.seen || !d.added));
 
 /** The person of this browser, signing in through `post` (a request to the host). */
 export function personAt(
@@ -159,6 +190,8 @@ export function personAt(
   store: PersonStore = browserPerson,
   host = () => location.host,
   label = () => deviceLabel(navigator.userAgent),
+  keep = keepStorage,
+  passkeys = browserPasskeys,
 ) {
   const ask = async (path: string, body: object) => {
     const res = await post(path, body);
@@ -193,10 +226,14 @@ export function personAt(
     const { name, key } = await me();
     return prove(path, key, "device", deviceSubject(what, name, device), { name, ...body });
   };
-  const listed = async (reply: unknown): Promise<PersonDevice[]> => {
+  const listed = async (reply: unknown): Promise<Ways> => {
     const here = (await me()).key.id;
-    const { devices } = reply as { devices: Omit<PersonDevice, "here">[] };
-    return devices.map((d) => ({ ...d, here: d.key === here }));
+    // a host of an earlier version has no passkeys
+    const { devices, passkeys = [] } = reply as {
+      devices: Omit<PersonDevice, "here">[];
+      passkeys?: PersonPasskey[];
+    };
+    return { devices: devices.map((d) => ({ ...d, here: d.key === here })), passkeys };
   };
   return {
     /** The name this browser signs in under; undefined when it has none. */
@@ -224,11 +261,37 @@ export function personAt(
       const body = { name, label: label() };
       return (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
     },
-    /** The devices that open the person's name. */
-    devices: async () => listed(await asDevice("/auth/devices", "list")),
+    /** The devices and the passkeys that open the person's name. */
+    ways: async () => listed(await asDevice("/auth/devices", "list")),
     /** Takes the name away from another device; answers with those left. */
     removeDevice: async (device: string) =>
       listed(await asDevice("/auth/devices/remove", "remove", { device }, device)),
+    /** Whether this browser can use passkeys at this address. */
+    hasPasskeys: () => !!passkeys(),
+    /** Makes a passkey that opens the name in any browser that has it; answers with what opens it
+     * now. */
+    async addPasskey(): Promise<Ways> {
+      const { name } = await me();
+      const known = (await this.ways()).passkeys.map((p) => p.id);
+      const made = await usable(passkeys()).create(name, known);
+      const body = { ...made, label: label() };
+      const subject = await passkeyName(made);
+      return listed(await asDevice("/auth/passkeys/add", "add-passkey", body, subject));
+    },
+    /** Takes the name away from a passkey; answers with what opens it now. */
+    removePasskey: async (passkey: string) =>
+      listed(await asDevice("/auth/passkeys/remove", "remove-passkey", { passkey }, passkey)),
+    /** Signs this browser in with a passkey the person chooses: it gets a key of its own, which
+     * signs it in from then on. */
+    async openWithPasskey(): Promise<SignedIn> {
+      const key = (await store.get())?.key ?? (await newKey());
+      const { challenge } = (await ask("/auth/challenge", {})) as { challenge: string };
+      const asked = await passkeyChallenge({ host: host(), device: key.id, challenge });
+      const proof = await usable(passkeys()).sign(asked);
+      const body = { ...proof, device: key.id, label: label(), challenge };
+      const { name } = (await ask("/auth/passkeys/open", body)) as { name: string };
+      return this.finishLink({ name, key });
+    },
     /** Starts linking another device: what its link holds, and this side of it. */
     async startLink(): Promise<LinkSide & { link: string; expires: number }> {
       const { name } = await me();
@@ -274,6 +337,7 @@ export function personAt(
       const signed = (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
       await store.put({ name, key });
       await store.setPending(undefined);
+      keep();
       return signed;
     },
     /** Gives up a link opened here: the other device hears a no, if the host can be reached. */
@@ -330,6 +394,7 @@ export function personAt(
       if (signed.name !== name) await store.put({ name: signed.name, key });
       // whoever they were becoming, they are this name now
       await store.setPending(undefined);
+      keep();
       return signed;
     },
   };

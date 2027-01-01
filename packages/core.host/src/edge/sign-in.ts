@@ -10,7 +10,7 @@
 //   POST /auth/invite   { runtime, name, role, days? } with the owner's token -> { id, name, expires, invite }
 //   POST /auth/invited  { invite } -> { name, runtime?, by?, level?, state }: what a link gives
 //   POST /auth/decline  { invite } -> { state }
-// A person's devices, each with a key of its own, are ./devices.
+// A person's devices, each with a key of its own, and their passkeys are ./devices.
 // The profile of a name holds its person's public key, and which challenges and invites were used
 // (profile-cell.ts). An unknown name, another key and a bad signature are refused alike, so an
 // answer never tells whether a name is taken.
@@ -74,7 +74,9 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
   // the runtime first: only its owner learns whether a name is taken
   const allowed = await enter(token as string, runtime, "invites", []);
   if ("status" in allowed) return { error: allowed.error, status: allowed.status };
-  if ((await env.PROFILE.getByName(name).call("devices", [])).length)
+  const profile = env.PROFILE.getByName(name);
+  const taken = await profile.call("devices", []);
+  if (taken.length || (await profile.call("passkeys", [])).length)
     return { error: `Somebody already uses the name "${name}" here`, status: 409 };
   const level = levelOf(role as Role);
   const kept = await enter(token as string, runtime, "recordInvite", [
@@ -148,7 +150,9 @@ export async function signIn(
     return fresh;
   };
   try {
-    const answer = await devices(route, body ?? {}, env, person, proven);
+    const answer = await devices(route, body ?? {}, env, person, proven, host, (given) =>
+      readChallenge(given, publicKey),
+    );
     if (answer) return answer;
   } catch (e) {
     if (e instanceof AuthError) return { error: e.message, status: e.status };
@@ -168,7 +172,12 @@ export async function signIn(
       if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
       const taken = await profile.call("enroll", [
         person,
-        { id: invite.id, expires: invite.expires, recover: invite.recover },
+        {
+          id: invite.id,
+          expires: invite.expires,
+          recover: invite.recover,
+          reassign: invite.reassign,
+        },
         text("label"),
       ]);
       if (taken === "used") return { error: "This invite has been used", status: 409 };

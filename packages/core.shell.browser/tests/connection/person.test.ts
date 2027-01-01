@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { passkeyChallenge } from "@statewalker/core.sdk/access/passkey";
+import { expect, it, vi } from "vitest";
+import type { Passkeys } from "../../src/connection/passkey.js";
 import {
   deviceLabel,
   type KeptPerson,
@@ -56,6 +58,24 @@ it("takes an invite's name with a key made here, and signs in with it later", as
     crypto.subtle.exportKey("pkcs8", store.kept?.key.privateKey as CryptoKey),
   ).rejects.toThrow();
   expect(JSON.stringify(asked)).not.toContain("privateKey");
+});
+
+it("asks the browser to keep the key it made, for an invite and for a link", async () => {
+  const { post } = hostOf(() => Response.json({ name: "alice", token: "t", ticket: "k" }));
+  const keep = vi.fn();
+  const me = personAt(
+    post,
+    memory(),
+    () => "app.example",
+    () => "Here",
+    keep,
+  );
+  await me.enroll({ name: "alice", invite: "i1" });
+  expect(keep).toHaveBeenCalledTimes(1);
+  await me.finishLink(await me.openLink({ name: "alice", link: "l1" }));
+  expect(keep).toHaveBeenCalledTimes(2);
+  await me.signIn();
+  expect(keep).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the key when the answer to an invite is lost", async () => {
@@ -312,4 +332,52 @@ it("keeps the key of a link while the host fails", async () => {
   at.fail = 503;
   await expect(me.resumeLink()).rejects.toMatchObject({ status: 503 });
   expect(store.link).toBeDefined();
+});
+
+/** An authenticator that holds one passkey of `name`, and signs anything. */
+const authenticator = (name = "ann") => {
+  const signed: string[] = [];
+  const passkeys = (): Passkeys => ({
+    create: async () => ({ id: "p1", publicKey: "pk", algorithm: -7 }),
+    sign: async (challenge) => {
+      signed.push(challenge);
+      return { name, id: "p1", clientData: "c", authenticatorData: "a", signature: "s" };
+    },
+  });
+  return { signed, passkeys };
+};
+
+it("signs a new browser in with a passkey, which vouches for the key it made", async () => {
+  const store = memory();
+  const host = hostOf(() => Response.json({ name: "ann", token: "t1" }));
+  const { signed, passkeys } = authenticator();
+  const keep = vi.fn(() => undefined);
+  const who = personAt(host.post, store, () => "app.example", undefined, keep, passkeys);
+  expect(await who.openWithPasskey()).toMatchObject({ name: "ann" });
+  const [opened, signedIn] = host.asked;
+  expect(opened?.path).toBe("/auth/passkeys/open");
+  const device = opened?.body.device as string;
+  expect(signed).toEqual([
+    await passkeyChallenge({ host: "app.example", device, challenge: "c1" }),
+  ]);
+  expect(signedIn).toMatchObject({ path: "/auth/sign-in", body: { name: "ann", person: device } });
+  expect(store.kept).toMatchObject({ name: "ann", key: { id: device } });
+  expect(keep).toHaveBeenCalled();
+});
+
+it("keeps nothing when the host refuses the passkey", async () => {
+  const store = memory();
+  const host = hostOf(() => Response.json({ error: "This passkey…" }, { status: 401 }));
+  const { passkeys } = authenticator();
+  const who = personAt(host.post, store, () => "app.example", undefined, undefined, passkeys);
+  await expect(who.openWithPasskey()).rejects.toThrow("This passkey…");
+  expect(store.kept).toBeUndefined();
+});
+
+it("knows a host without passkeys by its answer", async () => {
+  const store = memory();
+  const host = hostOf(() => Response.json({ name: "ann", token: "t", devices: [] }));
+  const who = personAt(host.post, store, () => "app.example");
+  await who.enroll({ name: "ann", invite: "i" });
+  expect(await who.ways()).toEqual({ devices: [], passkeys: [] });
 });

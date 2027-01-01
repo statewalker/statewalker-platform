@@ -30,6 +30,7 @@ import {
   Toolbar as ToolbarRow,
   toast,
 } from "@statewalker/core.ui.view-shadcn";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
 import {
@@ -51,6 +52,7 @@ import { matches, typesNothing, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel, useMemberView } from "./member.js";
 import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
+import { tellOnlyKey } from "./only-key.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
 import { editText, textStore } from "./text-edit.js";
 import { frontView, keyOwner, useTools } from "./tools.js";
@@ -818,6 +820,27 @@ export function Toasts({
       .unprotected()
       .then((yes) => yes && toast.warning(unprotected, { duration: 15_000 }));
   }, [unprotected]);
+  const [only, linkOne] = [
+    t(
+      "you.onlyKey.told",
+      "Only this browser opens your name here. Add another way in, so that you can come back.",
+    ),
+    t("you.onlyKey.add", "Add One…"),
+  ];
+  const open = useRef(run);
+  open.current = run;
+  useEffect(() => {
+    void tellOnlyKey(() =>
+      toast.info(only, {
+        id: "you.onlyKey",
+        duration: 15_000,
+        action: {
+          label: linkOne,
+          onClick: () => open.current({ command: ShowSettings.id, args: { group: "you" } }),
+        },
+      }),
+    );
+  }, [only, linkOne]);
   // in the body, as the dialogs are: inside the page's fixed root an open dialog would cover them
   return createPortal(
     <Toaster

@@ -76,7 +76,7 @@ docker compose run --rm app invite /data/kitchen-sink ann
 ```
 
 Whoever opens it signs in as `ann`, with a key that stays in their browser. Add `--recover` for
-somebody who lost it.
+somebody who lost it: they keep what others shared with them.
 
 ## Back up
 
