@@ -275,6 +275,11 @@ inWorkerd("who may run, and what is refused", async () => {
   await on.setDeploy({ deploy: "save" });
   await make();
   await expect(on.runScript({ file: "b.ts" })).rejects.toMatchObject({ code: "no-script" });
+  // a path from the storage's root is no script's, and the answer says from where it starts
+  await expect(on.runScript({ file: "/tools/a.ts" })).rejects.toMatchObject({
+    code: "no-script",
+    message: expect.stringContaining("its path from the project's folder"),
+  });
   await expect(on.runScript({ project: "none", file: "a.ts" })).rejects.toMatchObject({
     code: "not-found",
   });
