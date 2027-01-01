@@ -108,10 +108,17 @@ const edge = (text: string, at: number) =>
 
 /** An address as a person reads it. */
 function plain(address: string): string {
-  const read = address.replace(/(?:%[\da-f]{2})+/gi, (codes) =>
-    new TextDecoder().decode(
-      Uint8Array.from(codes.slice(1).split("%"), (code) => Number.parseInt(code, 16)),
-    ),
-  );
+  const read = address.replace(/(?:%[\da-f]{2})+/gi, (codes) => {
+    const bytes = codes
+      .slice(1)
+      .split("%")
+      .map((code) => Number.parseInt(code, 16));
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes));
+    } catch {
+      // as old programs wrote them
+      return String.fromCharCode(...bytes);
+    }
+  });
   return read.replace(/[+_]/g, " ");
 }

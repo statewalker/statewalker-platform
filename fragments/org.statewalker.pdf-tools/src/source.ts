@@ -276,7 +276,7 @@ export class Source {
 
 /** A letter for each byte, as pdf-lib reads names (`TextDecoder` has no such encoding: what it calls
  * latin1 is another). */
-function latin(bytes: Uint8Array): string {
+export function latin(bytes: Uint8Array): string {
   let text = "";
   for (let i = 0; i < bytes.length; i += 8192)
     text += String.fromCharCode(...bytes.subarray(i, i + 8192));

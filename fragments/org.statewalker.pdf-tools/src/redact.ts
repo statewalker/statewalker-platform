@@ -14,6 +14,7 @@ import {
   PDFStream,
   PDFString,
 } from "@cantoo/pdf-lib";
+import { bareJpeg, bareJpx } from "./bare.js";
 import { type Blackened, blacken, Pages, same } from "./blacked.js";
 import { Build } from "./build.js";
 import { smaller } from "./compress.js";
@@ -24,7 +25,7 @@ import type { Jpeg } from "./jpeg.js";
 import type { Limits } from "./limits.js";
 import { written } from "./page-list.js";
 import { textsOf } from "./shown.js";
-import { Source, textOf } from "./source.js";
+import { latin, Source, textOf } from "./source.js";
 import type { Made } from "./work.js";
 
 /** What stands for a word in a title. */
@@ -158,6 +159,34 @@ function beside(source: Source, words: Words): number {
   return found;
 }
 
+/** A photo without what it says of itself; undefined when it is none. */
+function bare(source: Source, photo: PDFRawStream, words: Words): PDFRawStream | undefined {
+  const { context } = source;
+  const filters = source.filtersOf(photo.dict);
+  const how = /^(DCT|JPX)/.exec(filters.at(-1) ?? "")?.[1];
+  if (!how) return undefined;
+  const dict = photo.dict.clone();
+  let bytes: Uint8Array | undefined = photo.contents;
+  if (filters.length > 1) {
+    const params = source.list(dict.get(name("DecodeParms")));
+    dict.set(name("Filter"), context.obj(filters.slice(0, -1)));
+    dict.set(name("DecodeParms"), context.obj(params.slice(0, -1)));
+    const text = source.unpacked(PDFRawStream.of(dict, bytes));
+    bytes = text === undefined ? undefined : Uint8Array.from(text, (c) => c.charCodeAt(0));
+    dict.set(name("Filter"), name(filters.at(-1) as string));
+    dict.delete(name("DecodeParms"));
+    if (params.at(-1)) dict.set(name("DecodeParms"), params.at(-1) as PDFObject);
+  }
+  const made = bytes && (how === "DCT" ? bareJpeg(bytes) : bareJpx(bytes));
+  if (!made) {
+    // a broken one stays as it is, unless it says one
+    if (!bytes || words.hasAny(utf8(latin(bytes)))) throw new Refused("still-there");
+    return undefined;
+  }
+  dict.delete(name("Length"));
+  return PDFRawStream.of(dict, made);
+}
+
 /** A new file of the pages, those in `pictures` as that. */
 async function built(
   source: Source,
@@ -175,6 +204,11 @@ async function built(
     const made = await smaller(source, its, undefined, PHOTO, jpeg);
     if (made) context.assign(ref, made);
   }
+  for (const [ref, object] of context.enumerateIndirectObjects())
+    if (object instanceof PDFRawStream) {
+      const made = bare(source, object, words);
+      if (made) context.assign(ref, made);
+    }
   const without = (object: PDFObject): PDFObject => {
     const text = textOf(context.lookup(object));
     if (text === undefined || !words.hasAny(text)) return object;
@@ -248,11 +282,12 @@ function beneath(source: Source): { any: boolean; texts: boolean }[] {
     seen.add(resources);
     const add = (drawing: PDFObject | undefined, unseen: boolean) => {
       const stream = source.context.lookup(drawing);
-      if (!(stream instanceof PDFRawStream) || !isDrawing(source, stream.dict)) return;
+      if (!(stream instanceof PDFRawStream) || isPicture(source, stream.dict)) return;
       if (seen.has(stream)) return;
       seen.add(stream);
       its.any ||= unseen;
-      if (unseen && /\bT[jJ]\b/.test(source.unpacked(stream) ?? "TJ")) its.texts = true;
+      // one that can't be followed may have some
+      if (unseen && textsOf(source.unpacked(stream) ?? "(")?.drawn.length !== 0) its.texts = true;
       const more = look(source.dict(stream.dict.get(name("Resources"))), unseen, seen);
       its.any ||= more.any;
       its.texts ||= more.texts;
@@ -340,14 +375,25 @@ function drawingSays(
   const { context } = source;
   let found = false;
   const here = new Set<PDFObject>();
-  const waiting = [page.get(name("Contents")), page.get(name("Resources"))];
+  const contents = page.get(name("Contents"));
+  const waiting = [contents, page.get(name("Resources"))];
+  // what is drawn without saying so itself: a page's contents, a font's letters, a mask
+  const drawings = new Set([context.lookup(contents)]);
+  const draws = (its: readonly PDFObject[]) => {
+    for (const each of its) drawings.add(context.lookup(each));
+  };
+  draws(source.list(contents));
   while (waiting.length) {
     const its = context.lookup(waiting.pop());
     if (!its || here.has(its)) continue;
     here.add(its);
     const dict = its instanceof PDFStream ? its.dict : its;
-    if (dict instanceof PDFDict) waiting.push(...dict.values());
-    else if (dict instanceof PDFArray) waiting.push(...dict.asArray());
+    if (dict instanceof PDFDict) {
+      waiting.push(...dict.values());
+      draws(source.dict(dict.get(name("CharProcs")))?.values() ?? []);
+      const mask = source.dict(dict.get(name("SMask")))?.get(name("G"));
+      if (mask) draws([mask]);
+    } else if (dict instanceof PDFArray) waiting.push(...dict.asArray());
     let known = seen.get(its);
     if (known === undefined) {
       known = itself(its);
@@ -364,9 +410,8 @@ function drawingSays(
         if (value instanceof PDFString || value instanceof PDFHexString)
           if (words.hasAny(value.decodeText())) return true;
     if (!(its instanceof PDFRawStream)) return false;
-    if (!isDrawing(source, its.dict)) return says(source, its, words);
+    if (!drawings.has(its) && !isDrawing(source, its.dict)) return says(source, its, words);
     const text = source.unpacked(its) ?? "";
-    if (isLetters(text)) return false;
     const texts = textsOf(text);
     // one that can't be followed may say anything
     if (!texts) return true;
@@ -376,11 +421,10 @@ function drawingSays(
     );
   }
 }
-/** Drawn things have no subtype but that of a form, and no length of a font's parts. */
-const isDrawing = ({ context }: Source, dict: PDFDict) => {
-  const kind = context.lookup(dict.get(name("Subtype")));
-  return (!kind || kind === name("Form")) && !isNumbers(dict);
-};
+const isPicture = ({ context }: Source, dict: PDFDict) =>
+  context.lookup(dict.get(name("Subtype"))) === name("Image");
+const isDrawing = ({ context }: Source, dict: PDFDict) =>
+  context.lookup(dict.get(name("Subtype"))) === name("Form") || dict.has(name("PatternType"));
 /** The numbers of a font's parts, of colours, of a table: no texts. */
 const isNumbers = (dict: PDFDict) =>
   ["Length1", "N", "FunctionType", "ShadingType", "W"].some((key) => dict.has(name(key)));

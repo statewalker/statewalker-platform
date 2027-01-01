@@ -35,12 +35,16 @@ const PLAIN = 6;
 const CURVE = 1;
 /** A shape with more points is not looked at: it may be a handwriting. */
 const SEGMENTS = 2000;
+/** So many points of a shape tell it from another one. */
+const SAMPLED = 32;
 /** Half of a line's width, at most. */
 const LINE = 1;
 /** Forms in forms. */
 const DEEP = 20;
 /** Dots an inch at which a page is compared with what it was. */
 const COMPARED = 60;
+/** As few dots as will do when nobody looks. */
+const LOOKED = 4;
 /** The letters shown around a word found. */
 const AROUND = 40;
 const LISTED = 2000;
@@ -144,6 +148,13 @@ export class Page {
 
   /** Makes its notes and fields a part of it. Links stay. */
   flatten() {
+    // one that no program gave a look gets its look when the page is drawn
+    let any = false;
+    this.#notes((_, kind) => {
+      any ||= kind !== NOTE.link;
+      return undefined;
+    });
+    if (any) this.drawn(LOOKED);
     this.#notes((note, kind) =>
       // one that draws nothing is taken away
       kind === NOTE.link || this.#open.its.EPDFAnnot_Flatten(this.#page, note) ? undefined : "gone",
@@ -258,6 +269,7 @@ export class Page {
   #cutDrawings(boxes: readonly Box[]): boolean {
     const { its } = this.#open;
     let sure = true;
+    const clips = new Map<string, boolean>();
     const look = (object: number, to: Matrix, depth: number): "within" | undefined => {
       const kind = its.FPDFPageObj_GetType(object);
       // what cuts a thing out stays when the thing is cut: it may be a handwriting itself
@@ -265,7 +277,19 @@ export class Page {
       for (let i = 0, n = clip ? its.FPDFClipPath_CountPaths(clip) : 0; i < n; i++) {
         const count = its.FPDFClipPath_CountPathSegments(clip, i);
         const of = (j: number) => its.FPDFClipPath_GetPathSegment(clip, i, j);
-        if (!this.#passes(count, of, to, boxes)) sure = false;
+        // thousands of things may be cut out by one shape
+        const some = Array.from({ length: Math.min(count, SAMPLED) }, (_, j) => {
+          its.FPDFPathSegment_GetPoint(
+            of(Math.floor((j * count) / Math.min(count, SAMPLED))),
+            this.#cells,
+            this.#cells + 4,
+          );
+          return this.#numbers(4, 2).join();
+        });
+        const key = [count, to.join(), ...some].join(" ");
+        const passes = clips.get(key) ?? this.#passes(count, of, to, boxes);
+        clips.set(key, passes);
+        if (!passes) sure = false;
       }
       if (kind === KIND.form) {
         if (depth > DEEP) {

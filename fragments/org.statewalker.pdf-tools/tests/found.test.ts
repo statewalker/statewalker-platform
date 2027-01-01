@@ -38,7 +38,13 @@ test("an accent may be a letter of its own, in the word or in the text", () => {
 
 test("words in an address", () => {
   const words = new Words(["John Smith", "Jos\u00e9"]);
-  for (const text of ["a?q=John%20Smith", "a/john+smith", "a/John_Smith", "a/Jos%C3%A9"]) {
+  for (const text of [
+    "a?q=John%20Smith",
+    "a/john+smith",
+    "a/John_Smith",
+    "a/Jos%C3%A9",
+    "a/Jos%E9",
+  ]) {
     expect(words.has(text)).toBe(false);
     expect(words.hasAny(text)).toBe(true);
   }

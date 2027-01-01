@@ -77,7 +77,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 - Words are found in any case, over the end of a line and where a hyphen cuts them, also as parts of longer words unless `whole` says otherwise.
 - The letters, the parts of pictures and the lines and shapes under a box are taken out of the page's drawing. A scan is black in the picture itself; the unseen text that a program laid over it goes too. A link in a box goes with it.
-- The copy is built anew of what its pages show. In bookmarks and properties █████ stands for a word. A whole address of a link counts, also as `John%20Smith`. Comments, hidden notes, attachments, scripts, tags for screen readers, metadata (of pictures too) and earlier versions are not in it. Fields and notes that are seen become a part of their page.
+- The copy is built anew of what its pages show. In bookmarks and properties █████ stands for a word. A whole address of a link counts, also as `John%20Smith`. Comments, hidden notes, attachments, scripts, tags for screen readers, metadata (also what a photo says of its camera, place and title) and earlier versions are not in it. Fields and notes that are seen become a part of their page.
 - The copy is opened and searched again before it is written. Each page is compared with what it was: one that looks different outside the boxes, or that still holds something of a box, becomes a picture of itself at 200 dots an inch, black boxes in it. So does a page with a box that has patterns or soft masks, which can't be cut. A word that is still anywhere else means that nothing is made (`still-there`).
 - The width of a box still tells how long a word was.
 
@@ -140,6 +140,7 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 
 - `tests/work.test.ts`: what the tools make, as another reader (PDF.js) sees it: pages, sizes, turns, links, bookmarks, forms and layers; that what was left out is in no stream of the file; damaged, protected and hostile PDFs. It runs on Node and inside workerd.
 - `tests/pictures.test.ts`: compressed PDFs, pictures made a PDF and turned, pages drawn.
+- `tests/bare.test.ts`: photos without what they say of themselves.
 - `tests/redact.test.ts`: words and areas blacked out, and looked for in the text, in every unpacked stream, in fields, comments, bookmarks and properties, and in the pixels of a scan.
 - `tests/found.test.ts`: how words are found in a text.
 - `tests/lock.test.ts`: PDFs protected and opened, as PDF.js reads them, and the password looked for in all that is stored or said.

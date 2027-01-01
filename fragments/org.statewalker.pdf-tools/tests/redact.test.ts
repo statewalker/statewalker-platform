@@ -236,7 +236,7 @@ test("patterns, masks and shapes that cut others out don't keep what was black",
     };
     const font = context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" });
     const Resources = { Font: { H: font } };
-    const says = `BT /H 20 Tf 30 90 Td (${SECRET}) Tj ET`;
+    const says = `BT /H 20 Tf 30 90 Td (${SECRET}) ' ET`;
     const Pattern = {
       P: stream(says, {
         ...{ Type: "Pattern", PatternType: 1, PaintType: 1, TilingType: 1, Resources },
@@ -311,6 +311,41 @@ test("what a picture says of itself, and an address, are gone; what holds in one
   const its = await read(made.uri as string);
   await expectGone(its);
   expect(await inside(its)).not.toContain(`${SECRET[0]}%65`);
+}, 60_000);
+
+test("notes no program gave a look are read and kept; what is no drawing makes no page a picture", async () => {
+  const { run, write, read } = await application({ shipped });
+  const bytes = await pdf("Page", 2, ({ context }, [one, two]) => {
+    draw(one, SECRET, 300);
+    const note = (more: Record<string, unknown>) =>
+      one?.node.addAnnot(context.register(context.obj({ Type: "Annot", F: 4, ...more } as never)));
+    note({
+      ...{ Subtype: "FreeText", Rect: [20, 100, 250, 130] },
+      ...{ Contents: PDFString.of(`Note ${SECRET}`), DA: PDFString.of("/Helv 12 Tf 0 g") },
+    });
+    // over "Page 1"
+    const QuadPoints = [20, 220, 90, 220, 20, 195, 90, 195];
+    note({ Subtype: "Highlight", Rect: [20, 195, 90, 220], QuadPoints, C: [1, 1, 0] });
+    // a table of numbers, one of them that of "("
+    const table = context.register(context.stream(Uint8Array.of(0, 0x28, 0, 1)));
+    const DescendantFonts = [
+      { Type: "Font", Subtype: "CIDFontType2", BaseFont: "A", CIDToGIDMap: table },
+    ];
+    const font = { Type: "Font", Subtype: "Type0", BaseFont: "A", DescendantFonts };
+    two?.node.setFontDictionary(name("A"), context.register(context.obj(font as never)));
+  });
+  await write("a.pdf", bytes);
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, words: [SECRET] });
+  expect(made.found).toBe(2);
+  expect(made.pictures ?? "").not.toContain("2");
+  const its = await read(made.uri as string);
+  await expectGone(its);
+  expect((await textsOf(its))[1]).toBe("Page 2");
+  const drawn = await run.pagesToPictures({ file: made.uri as string, pages: "1", dots: 72 });
+  const { data, width } = decode(await read(drawn.files?.[0] as string));
+  const dot = (x: number, y: number) => [...data.slice((y * width + x) * 3).slice(0, 3)];
+  const [red = 0, , blue = 255] = dot(22, 184);
+  expect([red > 200, blue < 120]).toEqual([true, true]);
 }, 60_000);
 
 test("a drawing made to be slow to search is not", async () => {
