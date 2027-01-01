@@ -60,8 +60,12 @@ function stepsIn(text: string): Step[] | undefined {
   return steps;
 }
 /** The texts of a drawing, as its source has them with what stands around each: those that are drawn,
- * and those `aside`, said of a part of it. Undefined when it can't be followed for sure. */
-export function textsOf(text: string): { drawn: string[]; aside: string[] } | undefined {
+ * and those `aside`, said of a part of it; and the `pictures` that stand in it, as they are packed.
+ * Undefined when it can't be followed for sure. */
+export function textsOf(
+  text: string,
+): { drawn: string[]; aside: string[]; pictures: string[] } | undefined {
+  const pictures: string[] = [];
   const drawn: string[] = [];
   const aside: string[] = [];
   let depth = 0;
@@ -81,10 +85,11 @@ export function textsOf(text: string): { drawn: string[]; aside: string[] } | un
       END.lastIndex = TOKEN.lastIndex;
       const end = END.exec(text);
       if (!end) return undefined;
+      pictures.push(text.slice(TOKEN.lastIndex + 1, end.index));
       TOKEN.lastIndex = END.lastIndex;
     }
   }
-  return { drawn, aside };
+  return { drawn, aside, pictures };
 }
 /** Where a text that began before `at` ends, if it does. */
 function after(text: string, at: number): number | undefined {

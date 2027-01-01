@@ -15,9 +15,10 @@ test("a JPEG keeps its tables and pixels, and how its colours are meant", () => 
   const pixels = join(plain(part(0xda, "scan")), [1, 0xff, 0, 2, 0xff, 0xd3, 3]);
   const more = join(plain(part(0xc4, "huff")), plain(part(0xda, "scan")), [4, 5]);
   const adobe = part(0xee, "Adobe\0d\0\0\0\0\x02");
+  const jfif = "JFIF\0\x01\x02\0\0\x01\0\x01";
   const full = join(
     [0xff, 0xd8],
-    plain(part(0xe0, "JFIF\0 and a small picture")),
+    plain(part(0xe0, `${jfif}\x01\x01rgb`)),
     plain(part(0xe1, "Exif\0\0 secret")),
     plain(part(0xee, "Adobe\0d\0\0\0\0\x02 secret")),
     plain(part(0xed, "secret")),
@@ -28,7 +29,11 @@ test("a JPEG keeps its tables and pixels, and how its colours are meant", () => 
     [0xff, 0xd9],
     "secret after the end",
   );
-  const bare = join([0xff, 0xd8], ...[adobe, tables, pixels, more].map(plain), [0xff, 0xd9]);
+  const bare = join(
+    [0xff, 0xd8],
+    ...[part(0xe0, `${jfif}\0\0`), adobe, tables, pixels, more].map(plain),
+    [0xff, 0xd9],
+  );
   expect(bareJpeg(full)).toEqual(bare);
   expect(bareJpeg(bare)).toEqual(bare);
   expect(bareJpeg(join("no picture"))).toBeUndefined();

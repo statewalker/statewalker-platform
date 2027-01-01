@@ -114,6 +114,7 @@ export async function redact(
     if (made.length > limits.made) throw new Refused("too-large");
     const wrong = await stillIn(made, were, its, black, open, limits);
     if (!wrong.length) {
+      report.unread = written(black.unread.sort((a, b) => a - b));
       report.pictures = written([...black.pictures].sort((a, b) => a - b).map((at) => at + 1));
       await take({ part: 0, pages: all, count: pages.count, bytes: made, report });
       return pages.count;
@@ -332,7 +333,7 @@ async function stillIn(
   open: (bytes: Uint8Array) => Promise<Pages>,
   limits: Limits,
 ): Promise<number[]> {
-  const { left, boxes, pictures } = black;
+  const { left, boxes, pictures, unread } = black;
   const pages = await open(made);
   const wrong = new Set<number>();
   for (let at = 0; at < pages.count; at++)
@@ -344,9 +345,13 @@ async function stillIn(
     });
   const source = await Source.open(made, limits);
   // a drawing may be on a page that keeps some of the words, and on one that has none
-  const seen = [new Map<PDFObject, boolean>(), new Map<PDFObject, boolean>()] as const;
-  for (const [at, { dict }] of source.pages.entries())
-    if (drawingSays(source, dict, words, !left[at], seen[left[at] ? 0 : 1])) wrong.add(at);
+  const seen = [new Map<PDFObject, Said>(), new Map<PDFObject, Said>()] as const;
+  for (const [at, { dict }] of source.pages.entries()) {
+    const its = drawingSays(source, dict, words, !left[at], seen[left[at] ? 0 : 1]);
+    if (its) wrong.add(at);
+    // it was not found where it is seen, so no box is over it: a person has to look
+    if (its === "drawn" && !unread.includes(at + 1)) unread.push(at + 1);
+  }
   for (const [, object] of source.context.enumerateIndirectObjects()) {
     if (seen.some((its) => its.has(object))) continue;
     if (says(source, object, words)) throw new Refused("still-there");
@@ -362,6 +367,8 @@ function says(source: Source, object: PDFObject, words: Words): boolean {
   return !isLetters(text) && (words.hasAny(text) || words.hasAny(utf8(text)));
 }
 
+/** Where a drawing says one: where it is seen, or only beside that. */
+type Said = "drawn" | "aside" | undefined;
 /** Do the drawings of a page, and all they name, hold a word that reading the page does not find?
  * `drawn`: what is drawn counts too, for a page that may have none of them. `seen`: what was looked
  * at, and what came of it. */
@@ -370,10 +377,10 @@ function drawingSays(
   page: PDFDict,
   words: Words,
   drawn: boolean,
-  seen: Map<PDFObject, boolean>,
-): boolean {
+  seen: Map<PDFObject, Said>,
+): Said {
   const { context } = source;
-  let found = false;
+  let found: Said;
   const here = new Set<PDFObject>();
   const contents = page.get(name("Contents"));
   const waiting = [contents, page.get(name("Resources"))];
@@ -394,32 +401,35 @@ function drawingSays(
       const mask = source.dict(dict.get(name("SMask")))?.get(name("G"));
       if (mask) draws([mask]);
     } else if (dict instanceof PDFArray) waiting.push(...dict.asArray());
-    let known = seen.get(its);
-    if (known === undefined) {
-      known = itself(its);
-      seen.set(its, known);
-    }
-    found ||= known;
+    if (!seen.has(its)) seen.set(its, itself(its));
+    const known = seen.get(its);
+    if (known && found !== "drawn") found = known;
   }
   return found;
 
-  function itself(its: PDFObject): boolean {
+  function itself(its: PDFObject): Said {
     const dict = its instanceof PDFStream ? its.dict : its;
     if (dict instanceof PDFDict && !dict.has(name("FontName")))
       for (const value of dict.values())
         if (value instanceof PDFString || value instanceof PDFHexString)
-          if (words.hasAny(value.decodeText())) return true;
-    if (!(its instanceof PDFRawStream)) return false;
-    if (!drawings.has(its) && !isDrawing(source, its.dict)) return says(source, its, words);
+          if (words.hasAny(value.decodeText())) return "aside";
+    if (!(its instanceof PDFRawStream)) return undefined;
+    if (!drawings.has(its) && !isDrawing(source, its.dict))
+      return says(source, its, words) ? "aside" : undefined;
     const text = source.unpacked(its) ?? "";
     const texts = textsOf(text);
     // one that can't be followed may say anything
-    if (!texts) return true;
-    return (
-      words.hasAny(texts.aside.map(said).join(" ")) ||
-      (drawn && words.has(texts.drawn.map(said).join("")))
-    );
+    if (!texts) return "drawn";
+    if (drawn && words.has(texts.drawn.map(said).join(""))) return "drawn";
+    if (words.hasAny(texts.aside.map(said).join(" "))) return "aside";
+    return texts.pictures.some((its) => saysOfItself(its, words)) ? "aside" : undefined;
   }
+}
+/** Does a photo that stands in a drawing say one beside its pixels? */
+function saysOfItself(photo: string, words: Words): boolean {
+  if (!photo.startsWith("\xff\xd8") || !words.hasAny(photo)) return false;
+  const bare = bareJpeg(Uint8Array.from(photo, (c) => c.charCodeAt(0)));
+  return !bare || !words.hasAny(latin(bare));
 }
 const isPicture = ({ context }: Source, dict: PDFDict) =>
   context.lookup(dict.get(name("Subtype"))) === name("Image");

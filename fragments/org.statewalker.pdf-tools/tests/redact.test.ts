@@ -348,6 +348,47 @@ test("notes no program gave a look are read and kept; what is no drawing makes n
   expect([red > 200, blue < 120]).toEqual([true, true]);
 }, 60_000);
 
+test("a number written one digit to a box is found; letters that are read otherwise than drawn are told", async () => {
+  const { run, write, read } = await application({ shipped });
+  const number = "123456789";
+  const bytes = await pdf("Page", 3, ({ context }, [one, two, three]) => {
+    for (const page of [one, two])
+      for (const [i, digit] of [...number].entries())
+        page?.drawText(digit, { x: 20 + 14 * i, y: 100, size: 12 });
+    draw(one, number, 300);
+    // a font whose letters are drawings, which draw the words
+    const font = context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" });
+    const letter = context.stream(`1000 0 d0 BT /H 200 Tf (${number}) Tj ET`);
+    const drawn = {
+      ...{ Type: "Font", Subtype: "Type3", FontBBox: [0, 0, 1000, 1000] },
+      ...{ FontMatrix: [0.1, 0, 0, 0.1, 0, 0], FirstChar: 65, LastChar: 65, Widths: [1000] },
+      Encoding: { Type: "Encoding", Differences: [65, "a"] },
+      CharProcs: { a: context.register(letter) },
+      Resources: { Font: { H: font } },
+    };
+    three?.node.setFontDictionary(name("D"), context.register(context.obj(drawn as never)));
+    const text = context.stream("BT /D 1 Tf 20 100 Td (A) Tj ET");
+    three?.node.addContentStream(context.register(text));
+    // a photo in the drawing itself, which says something
+    const photo = `\xff\xd8\xff\xfe\0\x0b${number}\xff\xd9`;
+    const inline = `q BI /W 1 /H 1 /CS /RGB /BPC 8 /F /DCT ID ${photo} EI Q`;
+    const its = context.stream(Uint8Array.from(inline, (c) => c.charCodeAt(0)));
+    two?.node.addContentStream(context.register(its));
+  });
+  await write("a.pdf", bytes);
+  const made = await run.redactPdf({ file: `${AT}/a.pdf`, words: [number] });
+  expect(made).toMatchObject({ found: 3, unread: "3" });
+  const its = await read(made.uri as string);
+  await expectGone(its, number);
+  const drawn = await run.pagesToPictures({ file: made.uri as string, pages: "1-2", dots: 72 });
+  for (const file of drawn.files ?? []) {
+    const { data, width, height } = decode(await read(file));
+    // the last digit's place
+    const at = ((height - 104) * width + 20 + 14 * 8 + 3) * 3;
+    expect(Math.max(...data.slice(at, at + 3))).toBeLessThan(40);
+  }
+}, 60_000);
+
 test("a drawing made to be slow to search is not", async () => {
   const { run, write, read } = await application({ shipped });
   const bytes = await pdf("Page", 2, ({ context }, [one, two]) => {

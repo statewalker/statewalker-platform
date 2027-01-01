@@ -36,6 +36,18 @@ test("an accent may be a letter of its own, in the word or in the text", () => {
   expect(found(["Rene"], two)).toEqual([]);
 });
 
+test("letters that stand apart, one to a box", () => {
+  expect(found(["123456789"], "SSN 1 2 3  4 5 6 7 8 9 one")).toEqual([["1 2 3  4 5 6 7 8 9", 0]]);
+  expect(found(["secret"], "S E C R E T")).toHaveLength(1);
+  // and by themselves, as before
+  expect(found(["3", "4 5"], "1 2 3 4 5", true)).toEqual([
+    ["3", 0],
+    ["4 5", 1],
+  ]);
+  expect(found(["23"], "1 2\r\n3 4")).toEqual([]);
+  expect(found(["sart"], "is this art")).toEqual([]);
+});
+
 test("words in an address", () => {
   const words = new Words(["John Smith", "Jos\u00e9"]);
   for (const text of [

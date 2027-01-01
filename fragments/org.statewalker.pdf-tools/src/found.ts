@@ -31,6 +31,7 @@ function folded(letters: readonly string[]) {
   };
   for (let i = 0; i < letters.length; i++) {
     const letter = letters[i] as string;
+    if (!letter) continue;
     if (UNSEEN.test(letter) || HYPHEN.test(letter)) {
       // a word cut at the end of a line goes on in the next
       let next = i + 1;
@@ -51,6 +52,32 @@ function folded(letters: readonly string[]) {
   }
   return { text, at, end };
 }
+
+/** The letters without the spaces between those that stand apart, one to a box as in a form, or
+ * s p a c e d; undefined when there are none such. */
+function closed(letters: readonly string[]): readonly string[] | undefined {
+  const made = [...letters];
+  let any = false;
+  const seen = (i: number) => i < letters.length && !SPACE.test(letters[i] as string);
+  for (let i = 0; i < letters.length; i++) {
+    if (!seen(i) || seen(i + 1) || (i > 0 && seen(i - 1))) continue;
+    const alone = [i];
+    for (let next = i + 1; next < letters.length; next++) {
+      if (LINE.test(letters[next] as string)) break;
+      if (!seen(next)) continue;
+      if (seen(next + 1)) break;
+      alone.push(next);
+    }
+    if (alone.length < APART) continue;
+    any = true;
+    const last = alone.at(-1) as number;
+    for (let j = i; j < last; j++) if (!seen(j)) made[j] = "";
+    i = last;
+  }
+  return any ? made : undefined;
+}
+/** So many single letters are a word. */
+const APART = 3;
 
 const LETTER = /[\p{L}\p{N}\p{M}]/u;
 
@@ -73,8 +100,16 @@ export class Words {
 
   /** Each place in a text, given letter by letter. */
   in(letters: readonly string[]): Found[] {
+    const found = this.#in(letters);
+    const near = closed(letters);
+    for (const its of near ? this.#in(near) : [])
+      if (!found.some((f) => f.word === its.word && f.from < its.to && its.from < f.to))
+        found.push(its);
+    return found.sort((a, b) => a.from - b.from || a.to - b.to);
+  }
+  #in(letters: readonly string[]): Found[] {
     const { text, at, end: last } = folded(letters);
-    const found = this.#any.flatMap((pattern, word) =>
+    return this.#any.flatMap((pattern, word) =>
       pattern
         ? [...text.matchAll(pattern)].flatMap(({ 0: its, index }) => {
             const end = index + its.length;
@@ -83,7 +118,6 @@ export class Words {
           })
         : [],
     );
-    return found.sort((a, b) => a.from - b.from || a.to - b.to);
   }
   has = (text: string) => this.in([...text.normalize("NFC")]).length > 0;
   /** As `has`, also where the words are written as in an address: "John%20Smith". */

@@ -6,6 +6,7 @@ import type { Words } from "./found.js";
 import { type Area, type Match, Refused } from "./job.js";
 import { type Limits, PIXELS } from "./limits.js";
 import { opened } from "./pdfium.js";
+import { latin } from "./source.js";
 
 /** A place on a page, in its own units. */
 interface Box {
@@ -35,8 +36,8 @@ const PLAIN = 6;
 const CURVE = 1;
 /** A shape with more points is not looked at: it may be a handwriting. */
 const SEGMENTS = 2000;
-/** So many points of a shape tell it from another one. */
-const SAMPLED = 32;
+/** The bytes PDFium keeps for a point of a shape: its place, its kind. */
+const POINT = 12;
 /** Half of a line's width, at most. */
 const LINE = 1;
 /** Forms in forms. */
@@ -277,18 +278,15 @@ export class Page {
       for (let i = 0, n = clip ? its.FPDFClipPath_CountPaths(clip) : 0; i < n; i++) {
         const count = its.FPDFClipPath_CountPathSegments(clip, i);
         const of = (j: number) => its.FPDFClipPath_GetPathSegment(clip, i, j);
-        // thousands of things may be cut out by one shape
-        const some = Array.from({ length: Math.min(count, SAMPLED) }, (_, j) => {
-          its.FPDFPathSegment_GetPoint(
-            of(Math.floor((j * count) / Math.min(count, SAMPLED))),
-            this.#cells,
-            this.#cells + 4,
-          );
-          return this.#numbers(4, 2).join();
-        });
-        const key = [count, to.join(), ...some].join(" ");
-        const passes = clips.get(key) ?? this.#passes(count, of, to, boxes);
-        clips.set(key, passes);
+        // thousands of things may be cut out by one shape: its points are compared as they lie there
+        const first = count > 0 ? of(0) : 0;
+        const size = count * POINT;
+        const key =
+          first && of(count - 1) - first === size - POINT && count <= SEGMENTS
+            ? [to.join(), latin(this.#open.bytesAt(first, size))].join(" ")
+            : undefined;
+        const passes = (key !== undefined && clips.get(key)) || this.#passes(count, of, to, boxes);
+        if (key !== undefined) clips.set(key, passes);
         if (!passes) sure = false;
       }
       if (kind === KIND.form) {
