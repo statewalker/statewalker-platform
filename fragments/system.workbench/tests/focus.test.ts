@@ -7,7 +7,9 @@ import {
   dialogsView,
   outlineView,
   PageTabs,
+  propertiesView,
   ShowOutline,
+  ShowProperties,
   ShowWorkbench,
   WORKBENCH_VIEW,
 } from "../src/api.js";
@@ -89,7 +91,13 @@ test("the Outline panel is the member's who opened it, on the right", async () =
     icon: "list-tree",
     place: [{ zone: "aside", width: 280 }],
   });
+  // and the Properties panel, as it is
+  await alice.act(WORKBENCH_VIEW, "run", { command: ShowProperties.id, page: "p1" });
+  const properties = propertiesView("alice");
+  await alice.until(() => !!alice.model(properties)?.surface);
+  expect(alice.model(properties)?.surface).toMatchObject({ title: "Properties" });
   await app.run(NotifyTo, { message: "last", user: "bob" });
   await bob.until(() => bob.model(dialogsView("bob"))?.notifications?.length === 1);
   expect(bob.model(view)).toBeUndefined();
+  expect(bob.model(properties)).toBeUndefined();
 }, 60_000);

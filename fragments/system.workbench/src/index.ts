@@ -30,10 +30,13 @@ import {
   outlineView,
   PageTabs,
   PLACE_VIEW,
+  PROPERTIES_TYPE,
+  propertiesView,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
   ShowOutline,
+  ShowProperties,
   ShowSettings,
   ShowWorkbench,
   THEME_SETTING,
@@ -251,6 +254,20 @@ export default defineFragment({
         };
       },
       { menu: { menu: "view", order: 2, icon: "list-tree" } },
+    ),
+    command(
+      ShowProperties,
+      async (ctx) => {
+        const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+        return {
+          surfaceId: await ctx.get(Views).open({
+            id: propertiesView(user),
+            type: PROPERTIES_TYPE,
+            params: user ? { user } : {},
+          }),
+        };
+      },
+      { menu: { menu: "view", order: 3, icon: "sliders-horizontal" } },
     ),
     command(
       ShowSettings,

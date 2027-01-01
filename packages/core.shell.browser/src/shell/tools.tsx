@@ -4,6 +4,7 @@
 
 import type {
   DocumentOutline,
+  DocumentProperties,
   EditorTool,
   GoToPlace,
   SelectionPlace,
@@ -12,6 +13,7 @@ import { SameScope } from "@statewalker/core.ui.view-shadcn";
 import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { pageProperties } from "./document-properties.js";
 import { FollowedViews } from "./followed.js";
 import { matches, typing } from "./keys.js";
 import { pageOutlines } from "./outlines.js";
@@ -127,17 +129,20 @@ export function useDocument(
     outline,
     goTo,
     selection,
+    properties,
   }: {
     tools?: readonly EditorTool[];
     outline?: DocumentOutline;
     goTo?: GoToPlace;
     selection?: SelectionPlace;
+    properties?: DocumentProperties;
   },
 ): void {
   const by = useRef({}).current;
   const panel = usePanelId(surfaceId);
   useEffect(() => pageTools.publish(panel, by, tools), [panel, by, tools]);
   useEffect(() => pageOutlines.publish(panel, by, outline), [panel, by, outline]);
+  useEffect(() => pageProperties.publish(panel, by, properties), [panel, by, properties]);
   useEffect(() => pageSelections.publish(panel, by, selection), [panel, by, selection]);
   useEffect(
     () => pagePlaces.publish({ panelId: panel, surfaceId }, by, goTo),
@@ -149,6 +154,7 @@ export function useDocument(
       pageOutlines.retire(by);
       pagePlaces.retire(by);
       pageSelections.retire(by);
+      pageProperties.retire(by);
     },
     [by],
   );

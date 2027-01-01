@@ -55,7 +55,9 @@ import {
   isEditor,
   KeepViewState,
   OpenViewStates,
+  OUTLINE_VIEW_PREFIX,
   PLACE_VIEW,
+  PROPERTIES_VIEW_PREFIX,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -158,6 +160,7 @@ import {
   workedIn,
   zoneOf,
 } from "./dock.js";
+import { pageProperties } from "./document-properties.js";
 import { refuseStrayFiles } from "./dropped.js";
 import { useEditorMenu } from "./editor-menu.js";
 import { pressOnEnter } from "./enter.js";
@@ -180,6 +183,8 @@ import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
+import { pagePalettes } from "./palettes.js";
+import { DocumentArea, HandStrip } from "./palettes-view.js";
 import { CENTRE, PanelId } from "./panel.js";
 import { focusIn, servePanes } from "./panes.js";
 import { Drawer, type PhoneAction, PhoneBar, phonePlace } from "./phone.js";
@@ -311,9 +316,14 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
   return { ...(model as object), ...(client?.model(own) as object) };
 };
 
+/** Whether the document worked in has layers. */
+const ofLayers = () => pageOutlines.current()?.value.layers === true;
+
 /** A tab's title: what the surface's client half says, else an editor's file (tab-titles.ts), with
  * the editor's own name for itself where it says one: `editor` in its data. */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
+  // the parts of a drawing lie over one another
+  if (surfaceId.startsWith(OUTLINE_VIEW_PREFIX) && ofLayers()) return t("outline.layers", "Layers");
   const model = modelOf(surfaceId, client);
   const { editor, uri } = (model ?? {}) as { editor?: unknown; uri?: unknown };
   const said = pageSurfaces.title(surfaceId, model, t);
@@ -532,17 +542,22 @@ function SurfacePanel({ api, params }: IDockviewPanelProps<{ surfaceId: string }
     <div dir={dir} className="flex h-full flex-col bg-background" onContextMenu={onContextMenu}>
       {menu}
       <Toolbox panelId={api.id} />
-      <div
-        ref={root}
-        // a file has nearly the whole of its tab
-        className={cn("min-h-0 flex-1 overflow-auto", isEditor(params.surfaceId) ? "p-2" : "p-4")}
-        data-panel={params.surfaceId}
-        data-panel-id={api.id}
-      >
-        {mirror ? (
-          <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} />
-        ) : null}
-      </div>
+      <DocumentArea panelId={api.id}>
+        <div
+          ref={root}
+          // a file has nearly the whole of its tab
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-auto",
+            isEditor(params.surfaceId) ? "p-2" : "p-4",
+          )}
+          data-panel={params.surfaceId}
+          data-panel-id={api.id}
+        >
+          {mirror ? (
+            <PanelView mirror={mirror} panelId={api.id} surfaceId={params.surfaceId} />
+          ) : null}
+        </div>
+      </DocumentArea>
     </div>
   );
 }
@@ -622,6 +637,7 @@ function useFocus(
 function inFront(panelId: string, worked: boolean) {
   pageTabs.inFront(panelId);
   pageOutlines.inFront(panelId, worked);
+  pageProperties.inFront(panelId, worked);
   pageTools.inFront(panelId, worked);
 }
 
@@ -1339,11 +1355,12 @@ function Dock({
     if (dock.current) focusIn(dock.current, keys.id);
   }, [api, ids, open, ready, withModel, closing, t, client, dir, mode, wanted, places.version]);
 
-  // A change of language retitles the panels.
+  // A change of language retitles the panels, and a drawing worked in its Outline.
+  const layered = useSyncExternalStore(pageOutlines.subscribe, ofLayers);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
   useEffect(() => {
     for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(viewIn(panel), t, client));
-  }, [api, useContext(PageTexts)]);
+  }, [api, layered, useContext(PageTexts)]);
   // A title computed from the view's model (an explorer names its folder), or its view type's
   // (sent with the surface), known once it arrives.
   useEffect(
@@ -1902,6 +1919,10 @@ function Stack({
   }, [went]);
   // the view in an open drawer is the one in front: its tools are shown, then the file's again
   const over = drawer ? drawn : undefined;
+  // what tells of the file leaves it in sight, with its tools
+  const sheet =
+    !!over && (over.startsWith(OUTLINE_VIEW_PREFIX) || over.startsWith(PROPERTIES_VIEW_PREFIX));
+  const worked = sheet ? active : (over ?? active);
   useEffect(() => {
     const at = over ?? active;
     if (at) pageTools.inFront(at, false);
@@ -2054,6 +2075,7 @@ function Stack({
         {drawer && drawn ? (
           <Drawer
             side={drawer}
+            sheet={sheet}
             title={nameOf(drawn)}
             leave={drawn === home ? undefined : { label: closing(drawn), run: () => leave(drawn) }}
             closeLabel={t("tab.closeView", "Close")}
@@ -2079,8 +2101,10 @@ function Stack({
           </Drawer>
         ) : null}
       </main>
+      <HandStrip foot panelId={worked} />
       <Toolbox
-        panelId={over ?? active}
+        fixed
+        panelId={worked}
         className="flex-nowrap overflow-x-auto border-t border-b-0 [scrollbar-width:none]"
       />
       {assistant ? (
@@ -2468,6 +2492,7 @@ function Workspace({ client, registry }: AppProps) {
     pageOutlines.keep(panels);
     pageTools.keep(panels);
     pageSelections.keep(panels);
+    pageProperties.keep(panels);
   }, [panels]);
   useTabsOf(client);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
@@ -2477,6 +2502,7 @@ function Workspace({ client, registry }: AppProps) {
       // drawn anew: nothing of how it stood is kept as the dock goes
       flushSync(() => setDockKey(-1));
       layouts.forget(RUNTIME, mode, dir);
+      pagePalettes.reset();
       appPlaces.reset();
       setDockKey(Date.now());
       const [first] = appPlaces.commands();

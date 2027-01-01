@@ -1,4 +1,5 @@
-// A phone's page around the file in front: the drawer that holds the views of a side, and the bar
+// A phone's page around the file in front: the drawer that holds the views of a side (from below,
+// those that tell of the file), and the bar
 // at the foot, in reach of a thumb: the files, what fragments put in the activity and status bars,
 // the commands and the views at the other side.
 
@@ -137,10 +138,13 @@ export function Drawer({
   closeLabel,
   onClose,
   leave,
+  sheet,
   className,
   children,
 }: {
   side: Column;
+  /** From below, over half of the file, which can be worked in beside it. */
+  sheet?: boolean;
   /** The name of the view shown. */
   title: string;
   views: readonly PhoneAction[];
@@ -174,14 +178,16 @@ export function Drawer({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div className="absolute inset-0 z-40 flex">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={closeLabel}
-        className="absolute inset-0 bg-black/35"
-        onClick={onClose}
-      />
+    <div className={cn("absolute z-40 flex", sheet ? "inset-x-0 bottom-0 h-1/2" : "inset-0")}>
+      {sheet ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={closeLabel}
+          className="absolute inset-0 bg-black/35"
+          onClick={onClose}
+        />
+      )}
       <div
         ref={drawer}
         // not modal: the menus of the view in it, and its keys, stay its own
@@ -191,12 +197,13 @@ export function Drawer({
         tabIndex={-1}
         data-drawer={side}
         className={cn(
-          "relative flex h-full w-[min(85vw,24rem)] flex-col bg-background shadow-lg outline-none",
-          side === "end" && "ms-auto",
+          "relative flex h-full flex-col bg-background shadow-lg outline-none",
+          sheet ? "w-full rounded-t-lg border-t" : "w-[min(85vw,24rem)]",
+          side === "end" && !sheet && "ms-auto",
           className,
         )}
       >
-        {views.length > 1 ? (
+        {views.length > 1 && !sheet ? (
           <div className="sw-bar flex shrink-0 gap-1 overflow-x-auto border-b px-2">
             {views.map((view) => (
               <Action key={view.id} action={view} />
@@ -207,6 +214,11 @@ export function Drawer({
           <strong className="min-w-0 flex-1 truncate font-semibold text-sm" dir="auto">
             {title}
           </strong>
+          {sheet ? (
+            <Button variant="ghost" size="icon" aria-label={closeLabel} onClick={onClose}>
+              <Icon name="chevron-down" plain />
+            </Button>
+          ) : null}
           {leave ? (
             <Button variant="ghost" size="icon" aria-label={leave.label} onClick={leave.run}>
               <Icon name="x" plain />

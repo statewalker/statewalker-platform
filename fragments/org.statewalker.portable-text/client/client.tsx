@@ -50,6 +50,7 @@ import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
 import { Page } from "./page-context.js";
+import { pageProperties } from "./page-properties.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
 import { type KeptSelection, keptSelection, moved, selectionOf } from "./selection.js";
@@ -314,7 +315,27 @@ function RichText({
     ...cursorKept,
     ...typing(() => root.current ?? undefined),
   ]);
+  const setFront = (markdown: string) => {
+    front.current = markdown ? propertiesBlock(markdown, front.current) : undefined;
+    setProperties(markdown);
+    changed();
+    outline();
+  };
+  const changeFront = useRef(setFront);
+  changeFront.current = setFront;
+  useEffect(() => {
+    context.properties?.(pageProperties(properties, reading, (m) => changeFront.current(m)));
+  }, [context, properties, reading]);
   const [closeMenu] = useState(() => () => setMenu(undefined));
+  /** The tools of the block with the cursor; false when it is in none. */
+  const openBlock = () => {
+    const path = editor.current && pathAtCursor(editor.current);
+    const { anchorNode: at } = document.getSelection() ?? {};
+    const element = at instanceof Element ? at : at?.parentElement;
+    if (!editor.current || !path || !element || !root.current?.contains(element)) return false;
+    setMenu(menuOf(editor.current, path, element));
+    return true;
+  };
   const page = useMemo(
     () => ({
       follow: card.follow,
@@ -339,14 +360,11 @@ function RichText({
       }}
       onKeyDownCapture={(e) => {
         // the tools of the block with the cursor, as in the page's other editors
-        if (e.altKey && e.key === "F10" && !reading && editor.current) {
-          const path = pathAtCursor(editor.current);
-          const { anchorNode: at } = document.getSelection() ?? {};
-          const element = at instanceof Element ? at : at?.parentElement;
-          if (!path || !element || !root.current?.contains(element)) return;
+        if (e.altKey && e.key === "F10" && !reading) {
+          if (!openBlock()) return;
           e.preventDefault();
           e.stopPropagation();
-          return setMenu(menuOf(editor.current, path, element));
+          return;
         }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
@@ -413,6 +431,7 @@ function RichText({
                   reading={reading}
                   setReading={setReading}
                   addProperty={() => setAdding(true)}
+                  openBlock={openBlock}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
                   onSave={save}
                   openSource={openSource}
@@ -436,14 +455,7 @@ function RichText({
                           reading={reading}
                           adding={adding}
                           setAdding={setAdding}
-                          onChange={(markdown) => {
-                            front.current = markdown
-                              ? propertiesBlock(markdown, front.current)
-                              : undefined;
-                            setProperties(markdown);
-                            changed();
-                            outline();
-                          }}
+                          onChange={setFront}
                         />
                         <PortableTextEditable
                           className="sw-pt flex-1 outline-none"

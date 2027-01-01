@@ -29,8 +29,7 @@
     "org.statewalker.todos/show",
     "org.statewalker.wiki/show",
     "system.jobs/show",
-    "system.s3/show-storages",
-    "system.workbench/outline"
+    "system.s3/show-storages"
   ],
   "an icon of the View menu names one thing": [],
   "a command has one name, its own title and in every menu": [

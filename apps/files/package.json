@@ -39,6 +39,7 @@
     "@statewalker/fragment.office": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
+    "@statewalker/fragment.svg": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.help": "workspace:^",

@@ -147,7 +147,8 @@ pointer too.
 
 A tool that isn't a button says what it shows with `value` in place of `run`: a `choice` (a
 paragraph's style, a zoom), a `number` between `min` and `max` (the page), or a `text` (how many
-changes there are).
+changes there are), or a `color` as CSS writes it or "none" (a shape's fill), which is a well that
+opens the browser's choice of a color (`line: true` draws it as a ring).
 
 ```ts
 {
@@ -178,6 +179,26 @@ the page puts a handle in the margin before the paragraph, and a click on it, or
 these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes them. On a canvas
 (`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
 own over a selection.
+
+A tool that stays in the hand (`inHand`: select, draw a rectangle) is not in the toolbox: such tools
+stand in a strip at the edge of the document, on a phone in a bar at its foot, one of them `pressed`.
+An editor draws no strip of its own.
+
+A person can pull a `group` of tools out of the toolbox or the strip, by dragging one of them or from
+the menu of its right button (`Shift+F10`): the group then floats over the document until it is put
+back. Where it floats is kept in the browser for each kind of document, and **Reset Layout** puts
+all back. An editor does nothing for it, but gives its tools a `group` that makes sense alone.
+
+Two panels beside the documents show more of the one worked in, for every editor:
+
+- **Outline**: the parts of the document, from `context.outline({ entries, active, go })`. An editor
+  whose parts lie over one another says `layers: true`, and the panel is called Layers. With `hide`,
+  `lock` and `move` each entry has an eye, a lock and arrows.
+- **Properties**: the values of what is selected, or of the document itself, from
+  `context.properties({ of, fields })` (`of` names what is selected; without it they are the
+  document's). The fields are tools with a `value` (a `text` with its `set`
+  is a field to type in, a `list` holds tags), or switches (`pressed`). With `add` and `remove` a
+  person adds and takes away. An editor that gives none has its tools `atSelection` there.
 
 ### What a view keeps
 

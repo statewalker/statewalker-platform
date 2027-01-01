@@ -225,6 +225,7 @@ A fragment reaches its own server the same way, through an adapter it contribute
 | `text/markdown` | `org.statewalker.markdown/editor` | markdown |
 | `application/pdf` | `org.statewalker.pdf/viewer` | pdf |
 | `image/*` | `org.statewalker.image/viewer` | image |
+| `image/svg+xml` | `org.statewalker.svg/editor` | svg |
 | anything else | `system.files/text-editor`, priority -10 | files |
 
 The explorer's `OpenResource` command is this call, then `Views.open` on the ref it returns.

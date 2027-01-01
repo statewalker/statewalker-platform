@@ -17,7 +17,7 @@ export const richTextHelp: HelpContribution = {
 - Type **/** at the start of a line to choose what to insert there: a heading, a list, a table, a picture, code, a live cell, a special block.
 - Markdown typed at the start of a line works too: **#** and a space for a heading, **-** for a list, **[ ]** for a task, **>** for a quote, **\`\`\`js** and Enter for code.
 - **Special blocks** (Note, Tip, Important, Warning, Caution) stand out from the text. Click the name of one to change its kind. Enter on an empty last line leaves it.
-- Beside each block, **+** adds one below, and the grip moves it when you drag it. Click the grip to turn the block into another kind, duplicate or delete it. **Alt+Shift+Up** and **Alt+Shift+Down** move a block with the keys.
+- Beside each block, **+** adds one below, and the grip moves it when you drag it. Click the grip, or press **Alt+F10**, to make the selected words or the whole block bold, italic, code or a link, to turn the block into another kind, duplicate or delete it. **Alt+Shift+Up** and **Alt+Shift+Down** move a block with the keys.
 - **Properties** stand in lines above the text. Click a name or a value to change it. **Property**, among the tools, adds one.
 - In a table, **Tab** goes to the next cell. In a code block, type the language above the code; **Escape** leaves the block.
 

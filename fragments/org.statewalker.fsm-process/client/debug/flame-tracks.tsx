@@ -4,7 +4,7 @@
 // it as a block, nested states stacked below their parent like call frames; opening it gives each
 // sub-state its own row. A child process is a row under its parent process, or under the state
 // that spawned it (dashed connector) when that state is open. Only what has happened up to the playhead is drawn, so tracks appear as
-// the run spawns them ("ghost the future" shows the whole recording faded).
+// the run spawns them ("Ghost the Future" shows the whole recording faded).
 // Navigation as in Chrome DevTools flame charts: wheel = zoom around the pointer, drag = pan,
 // Shift+wheel = scroll the tracks, horizontal swipe = pan, W/S zoom, A/D pan.
 
