@@ -41,7 +41,7 @@ import {
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
 import { SECRET } from "./vars.js";
-import { cancelTurn, RUNNING, UNIT_COST, useOf, watchTurn } from "./watch.js";
+import { cancelTurn, RUNNING, useOf, watchTurn } from "./watch.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
 const PROVIDERS = {
@@ -388,7 +388,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
         ? {
             models: {
               providers: [{ id: "owner", api: model.api, baseUrl: model.endpoint, secret: SECRET }],
-              models: [{ id: `owner/${model.model}`, alias: "default", cost: UNIT_COST }],
+              models: [{ id: `owner/${model.model}`, alias: "default" }],
               default: `owner/${model.model}`,
             },
             secrets: { [SECRET]: { value: key, plugins: ["model-gateway"], hosts: [model.host] } },
@@ -639,7 +639,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
       const by: Followed & { project: string } = await ready(member, host, place.own);
       const { token, project, ws } = by;
       const at = Date.now();
-      const mine: AgentEvent = { role: "user", text, at };
+      let mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
       let { session } = place;
       // the session this turn is in, by which the harness asks for its instructions
@@ -670,6 +670,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
           accepted = session ? await post(session) : undefined;
           if (!session || (accepted && accepted.status === 404)) {
             session = await startSession(token, project);
+            if (!before) mine = { ...mine, anew: true };
             accepted = await post(session);
           }
         } finally {
