@@ -288,7 +288,7 @@ test("whom an offer is from stands above its words: a comparison keeps its cells
   expect(asked).toContain(
     'heading="Nordic Roofing, offer of 22 January / The guarantee is 20 years.">\nThe guarantee is 20',
   );
-  expect(asked).toContain('heading="Slateworks › Dates">\nWe start in May.');
+  expect(asked).toContain(' › Slateworks › Dates">\nWe start in May.');
 }, 60_000);
 
 test("when its documents change it is outdated; made again it is replaced, one a person changed is kept", async () => {

@@ -311,7 +311,8 @@ test("how a document begins and the headings above some words are theirs", () =>
     piece("c", "### Terms"),
     piece("d", "## Zinc\n\ny"),
   ];
-  const opening = "Offer of 3 May, for Claire / more";
+  const opening =
+    "Offer of 3 May, for Claire / more / Offers / Slate / x / no heading: the section goes on / Terms / Zinc / y";
   expect(headsOf(pieces, "c")).toEqual([opening, "Offers", "Slate", "Terms"]);
   expect(headsOf(pieces, "d")).toEqual([opening, "Offers", "Zinc"]);
   expect(headsOf(pieces, "gone")).toEqual([]);
@@ -321,6 +322,23 @@ test("how a document begins and the headings above some words are theirs", () =>
   const [long = ""] = headsOf([piece("s", "a 1234".repeat(99).replaceAll("a", " a"))], "s");
   expect(long.length).toBeLessThanOrEqual(400);
   expect(long).toMatch(/ 1234$|a$/);
+  // a title alone tells little: the opening goes on below the next heading, not into another sheet
+  const contract = [
+    piece("a", "# Contract"),
+    piece("b", "## Parties\n\nSigned between Claire and Oakfield Builders (the contractor)."),
+    { ...piece("c", "```ts\nx\n```"), code: true },
+    piece("d", "## Guarantee\n\nThe contractor repairs defects."),
+  ];
+  expect(headsOf(contract, "d")).toEqual([
+    "Contract / Parties / Signed between Claire and Oakfield Builders (the contractor).",
+    "Contract",
+    "Guarantee",
+  ]);
+  const sheets = ["One", "Two"].map((sheet) => ({
+    ...piece(sheet, `| ${sheet}1 |`),
+    place: { sheet },
+  }));
+  expect(headsOf(sheets, "Two")).toEqual(["One1", "Two"]);
   // the columns' names say what a row's numbers are; code says nothing of the kind
   const data = (text: string) => [{ ...piece("p1", text), code: true }];
   expect(headsOf(data("```csv\nmonth,roof\nMay,85\n```"), "p1")).toEqual(["month,roof"]);

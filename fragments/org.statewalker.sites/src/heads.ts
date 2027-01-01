@@ -31,17 +31,23 @@ const cut = (text: string, length: number) =>
 /** The names of a data file's columns. */
 const COLUMNS = /^`{3,}[ct]sv\n(.*)/;
 
-function openingOf(first?: Pick<DocumentPiece, "text" | "code">): string {
-  if (!first) return "";
-  if (first.code) return cut(COLUMNS.exec(first.text)?.[1] ?? "", LONGEST);
-  return cut(
-    first.text
+function openingOf(pieces: readonly Pick<DocumentPiece, "text" | "code" | "place">[]): string {
+  const [first] = pieces;
+  if (first?.code) return cut(COLUMNS.exec(first.text)?.[1] ?? "", LONGEST);
+  // a title alone is a piece of its own: the words below the next heading belong to the opening too,
+  // but those of another sheet do not
+  const lines: string[] = [];
+  let length = 0;
+  for (const { text, code, place } of pieces) {
+    if (code || length > OPENING || place?.sheet !== first?.place?.sheet) break;
+    const more = text
       .split("\n")
       .map(wordsOf)
-      .filter((line) => /[\p{L}\p{N}]/u.test(line))
-      .join(" / "),
-    OPENING,
-  );
+      .filter((line) => /[\p{L}\p{N}]/u.test(line));
+    lines.push(...more);
+    length += more.join(" / ").length;
+  }
+  return cut(lines.join(" / "), OPENING);
 }
 
 /** How the document begins, and the headings above `section`, outermost first. `pieces`: all
@@ -61,5 +67,5 @@ export function headsOf(
   }
   const { sheet } = pieces[at]?.place ?? {};
   const all = [...above.map((h) => h.text), sheet ?? ""].map((line) => cut(wordsOf(line), LONGEST));
-  return [...new Set([openingOf(pieces[0]), ...all].filter(Boolean))];
+  return [...new Set([openingOf(pieces), ...all].filter(Boolean))];
 }
