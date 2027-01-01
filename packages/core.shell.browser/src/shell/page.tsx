@@ -190,6 +190,7 @@ import {
   arrangeAs,
   arrangementOf,
   asViews,
+  bringsFirst,
   centreViews,
   isHere,
   openedBy,
@@ -782,15 +783,17 @@ function useAppPlaces(
     appPlaces.settle(told, views);
     newViews.seen(told.map(({ by }) => by));
   }, [client, open, withModel]);
-  /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
+  /** Enters a place; the first time, when nothing of it is open, or when it is in front already, its
+   * first view comes. */
   const enter = (id: string) => {
+    const again = id === appPlaces.front()?.id;
     appPlaces.enter(id);
-    fill();
+    fill(again);
   };
-  const fill = () => {
+  const fill = (again = false) => {
     const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
     const [first] = appPlaces.commands();
-    if (first && !(has && appPlaces.left(mode)))
+    if (first && bringsFirst({ again, has, left: !!appPlaces.left(mode) }))
       void runCommand(client, WORKBENCH, { command: first });
   };
   const views = () => open.filter((id) => !pageTabs.get(id));
