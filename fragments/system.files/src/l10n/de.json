@@ -163,6 +163,7 @@
   "views.trash": "Papierkorb",
   "error.not-in-trash": "Das ist nicht mehr im Papierkorb",
   "error.not-yours": "Sie dürfen {name} nicht ändern",
+  "error.covered": "Am Ort von „{name}“ ist jetzt ein anderer Speicher eingehängt: Hängen Sie ihn zuerst aus",
   "error.taken": "Dort gibt es jetzt ein anderes „{name}“: Benennen Sie es zuerst um",
   "error.not-restored": "{name} wurde nicht wiederhergestellt",
   "delete.trash": "Es bleibt 30 Tage im Papierkorb und kann von dort zurückkommen.",
