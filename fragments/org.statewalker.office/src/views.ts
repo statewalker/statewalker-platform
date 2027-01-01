@@ -13,7 +13,7 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
-import { DOCUMENT_VIEWER, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
+import { DOCUMENT_VIEWER, DOCX_EDITOR, ID, SHEET_VIEWER, SLIDES_VIEWER } from "./api.js";
 import { LABELS } from "./labels.js";
 import { revisionOf } from "./revision.js";
 
@@ -28,6 +28,14 @@ const VIEWERS = [
     component: DOCUMENT_VIEWER,
     mime: [`${OOXML}.wordprocessingml.document`, "application/msword"],
     extensions: [".docx", ".dotx", ".docm", ".dotm", ".doc", ".dot", ".odt", ".ott"],
+  },
+  // after the one above, which stays what opens a document
+  {
+    view: own.adapter<View<ViewRef>>("docx-editor"),
+    title: "DOCX Editor",
+    component: DOCX_EDITOR,
+    mime: [`${OOXML}.wordprocessingml.document`],
+    extensions: [".docx", ".dotx", ".docm", ".dotm"],
   },
   {
     view: own.adapter<View<ViewRef>>("sheet-viewer"),
