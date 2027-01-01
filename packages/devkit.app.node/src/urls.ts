@@ -7,7 +7,6 @@
 // Bundled as they are, those URLs would point beside the chunk, where nothing is. A page loads such
 // a file only when the code that names it runs.
 
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import type { Plugin } from "rolldown";
@@ -20,13 +19,8 @@ const PLACEHOLDER = /"__sw_file_([A-Za-z0-9_$-]+)__"/g;
 /** The workers, WebAssembly modules, fonts and stylesheets that packages name by `import.meta.url`,
  * built or copied. */
 export function urlsBeside(): Plugin {
-  /** The workers each module starts. */
-  const workers = new Map<string, string[]>();
   return {
     name: "urls-beside",
-    buildStart() {
-      workers.clear();
-    },
     async transform(code, id) {
       if (!code.includes("import.meta.url") || !/new Worker\(|\.(wasm|[to]tf|css)\b/.test(code))
         return null;
@@ -45,7 +39,6 @@ export function urlsBeside(): Plugin {
           const file = resolve(dir, name);
           if (!existsSync(file)) return all;
           changed = true;
-          workers.set(id, [...(workers.get(id) ?? []), file]);
           const ref = this.emitFile({
             type: "chunk",
             id: file,
@@ -66,27 +59,6 @@ export function urlsBeside(): Plugin {
           return place(ref);
         });
       return changed ? { code: emitted, map: null } : null;
-    },
-    // A chunk's own name follows its workers' code, which it names only once the names are given: else
-    // a changed worker would leave it its name, and a browser that keeps it would start the old one.
-    augmentChunkHash(chunk) {
-      const started = chunk.moduleIds.flatMap((id) => workers.get(id) ?? []);
-      if (!started.length) return;
-      const hash = createHash("sha256");
-      const seen = new Set<string>();
-      for (const id of started) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const info = this.getModuleInfo(id);
-        hash.update(info?.code ?? "");
-        // the list grows while it is read: all a worker imports, and the workers it starts
-        started.push(
-          ...(info?.importedIds ?? []),
-          ...(info?.dynamicallyImportedIds ?? []),
-          ...(workers.get(id) ?? []),
-        );
-      }
-      return hash.digest("hex");
     },
     generateBundle(_options, bundle) {
       for (const chunk of Object.values(bundle)) {
