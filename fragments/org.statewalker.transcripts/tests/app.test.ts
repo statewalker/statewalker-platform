@@ -3,7 +3,8 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { FileActionsFor } from "@statewalker/system.files/api";
+import { Subscriber } from "@statewalker/core.host/testing";
+import { FileActionsFor, OpenResource } from "@statewalker/system.files/api";
 import { describe, expect, test, vi } from "vitest";
 import { ID, LISTEN } from "../src/api.js";
 import { AT, application, IN_WORKERD } from "./application.js";
@@ -183,6 +184,41 @@ describe.skipIf(IN_WORKERD)("with a speech model", () => {
       expect(plain((await heardAs(document, name)).markdown)).toContain(ASK);
   }, 120_000);
 
+  test("the player gets the phrases as they are known; asked to hear it now, it is heard and no file is made", async () => {
+    const { app, run, write, names, document } = await speaking();
+    const { pcm, wav } = await threeTimes();
+    await write("long.wav", wav(pcm));
+    const file = `${AT}/long.wav`;
+    // opening it is enough to have it heard in its turn
+    expect(await run.readPhrases({ file })).toMatchObject({ state: "waiting", phrases: [] });
+    const { surfaceId } = (await app.run(OpenResource, { uri: file })) as { surfaceId: string };
+    const tab = new Subscriber("alice", await app.connect("alice"));
+    await tab.until(() => tab.model(surfaceId));
+    await tab.act(surfaceId, "hear");
+    await heardAs(document, "long.wav");
+    const its = await run.readPhrases({ file });
+    expect(its).toMatchObject({ state: "heard", share: 1, from: 0 });
+    expect(its.phrases.map(({ start }) => Math.round(start / 21))).toEqual(
+      expect.arrayContaining([0, 1, 2]),
+    );
+    const { text } = its;
+    const more = await run.readPhrases({ file, known: { text, count: its.phrases.length - 1 } });
+    expect(more).toMatchObject({ from: its.phrases.length - 1, phrases: [its.phrases.at(-1)] });
+    // of another text, all of them
+    expect(await run.readPhrases({ file, known: { text: "other", count: 2 } })).toEqual(its);
+    expect(await names()).toEqual(["long.wav"]);
+  }, 120_000);
+
+  test("where nothing is heard for the search, a recording waits for a person", async () => {
+    const { run, write } = await speaking({ settings: { [`${ID}/${LISTEN}`]: false } });
+    await write("speech.mp3", await fixture("speech.mp3"));
+    const file = `${AT}/speech.mp3`;
+    expect(await run.readPhrases({ file })).toMatchObject({ state: "unheard" });
+    await expect(run.readPhrases({ file: `${AT}/none.mp3` })).rejects.toMatchObject({
+      code: "not-found",
+    });
+  });
+
   test("one whose Worker always ends is given up, until a person has it heard", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     let dead = true;
@@ -213,6 +249,11 @@ test("an application without a model says so, and offers nothing", async () => {
   await write("speech.mp3", new Uint8Array([1, 2, 3]));
   const file = `${AT}/speech.mp3`;
   await expect(run.transcribe({ file })).rejects.toMatchObject({ code: "no-model" });
+  // it is played all the same
+  expect(await app.run(OpenResource, { uri: file })).toMatchObject({
+    surfaceId: expect.stringContaining("speech.mp3"),
+  });
+  expect(await run.readPhrases({ file })).toMatchObject({ state: "none" });
   expect(await document("speech.mp3")).toBe("not-text");
   const { actions } = await app.run(FileActionsFor, { uris: [file] });
   expect(

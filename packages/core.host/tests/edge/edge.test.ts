@@ -215,6 +215,35 @@ test("prefix: the content route reads through readContent", async () => {
   expect(res.status).toBeGreaterThanOrEqual(200);
 });
 
+test("the content route answers a range of a resource, and no more than it is asked", async () => {
+  const { env, token } = setup();
+  const all = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const asked: unknown[] = [];
+  const call = async (_method: string, [, , , args]: unknown[]) => {
+    const [, range] = args as [string, { start: number; length: number }?];
+    asked.push(range);
+    const bytes = range ? all.slice(range.start, range.start + range.length) : all;
+    return { value: { bytes, mime: "video/mp4", ...(range ? { size: all.length } : {}) } };
+  };
+  const answering = { ...env, RUNTIME: { getByName: () => ({ call }) } } as unknown as typeof env;
+  const ask = async (range: string) => {
+    const request = get("/runtimes/a/b/content?uri=resource%3A%2F%2Fn%2Fa.mp4", token);
+    request.headers.set("range", range);
+    const res = await edge(request, answering);
+    return [res.status, res.headers.get("content-range"), (await res.arrayBuffer()).byteLength];
+  };
+  expect(await ask("bytes=2-5")).toEqual([206, "bytes 2-5/10", 4]);
+  expect(await ask("bytes=8-")).toEqual([206, "bytes 8-9/10", 2]);
+  expect(await ask("bytes=10-")).toEqual([416, "bytes */10", 0]);
+  // others are answered with the whole, as HTTP allows
+  for (const other of ["bytes=-3", "bytes=5-2", "bytes=0-1,4-5", "lines=1-2"])
+    expect(await ask(other)).toEqual([200, null, 10]);
+  expect(asked.slice(0, 2)).toEqual([
+    { start: 2, length: 4 },
+    { start: 8, length: 4 * 1024 * 1024 },
+  ]);
+});
+
 test("prefix: ws/<kind> is upgraded by the runtime's Durable Object; never across peers", async () => {
   const { env, token } = setup();
   const ws = get(`/runtimes/a/b/ws/runtime?token=${token}`);

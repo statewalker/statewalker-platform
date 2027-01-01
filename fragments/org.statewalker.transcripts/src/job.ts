@@ -17,11 +17,12 @@ export interface TranscribeParams {
   /** What the file was when it was asked for. */
   hash: string;
   language?: string;
-  format: Format;
+  /** The new file; without a format none is written, and what is said is only kept. */
+  format?: Format;
   folder: string;
   stem: string;
 }
-export type Transcribed = { uri: string } | { nothing: true };
+export type Transcribed = { uri: string } | { nothing: true } | { kept: true };
 
 const AGAIN: WorkflowStepConfig = {
   timeout: "10 minutes",

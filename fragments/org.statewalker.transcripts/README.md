@@ -1,6 +1,6 @@
 # @statewalker/fragment.transcripts
 
-Writes down what is said in a recording or a video. People start it from the menu of a sound or video file in the explorer; an assistant or an MCP client calls it as a command. The result is a new file: a text with its times, or subtitles. A speech model that the application ships hears the recording on the application's own host, so no recording is sent to anybody. The search, the wikis and the assistant read what is said in recordings too.
+Writes down what is said in a recording or a video. People start it from the menu of a sound or video file in the explorer; an assistant or an MCP client calls it as a command. The result is a new file: a text with its times, or subtitles. A speech model that the application ships hears the recording on the application's own host, so no recording is sent to anybody. The search, the wikis and the assistant read what is said in recordings too. Opened, a recording or a video plays, with what is said in it below.
 
 ## Provides
 
@@ -10,11 +10,17 @@ Writes down what is said in a recording or a video. People start it from the men
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `transcribe` | Transcribe… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `too-large`, `no-such-language`, `no-model`, `unavailable` |
+| `read-phrases` | Phrases of a Recording | read |  | `bad-uri`, `storage-unavailable`, `not-found` |
+
+**View types**
+
+`org.statewalker.transcripts/player`
 
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.transcripts/player` | resource | ..mp3, ..m4a, ..m4b, ..aac, ..wav, ..ogg, ..oga, ..opus, ..flac, ..mp4, ..m4v, ..mov, ..webm, ..mkv, ..mka, ..weba | `editor` |
 | `system.files/file-actions` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.transcripts/transcriber` | workspace | any |  |
@@ -31,8 +37,10 @@ Writes down what is said in a recording or a video. People start it from the men
 
 **Halves**
 
-- Server part (its fragment instance): `look`, `start`, `hear`, `text`, `find`, `changed`, `begin`, `waits`, `turn`, `listen`, `told`, `later`, `forget`.
+- Server part (its fragment instance): `look`, `start`, `hear`, `text`, `find`, `phrases`, `changed`, `begin`, `waits`, `turn`, `listen`, `told`, `later`, `forget`.
+- Client half (`../client/client.tsx`): the components `RecordingPlayer`.
 - Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`, `ctx.workflows`.
+- Assets: `player.html`, `player-worker.js`.
 
 **Requires**
 
@@ -46,6 +54,17 @@ Writes down what is said in a recording or a video. People start it from the men
 - The new file is beside the recording, or in `folder`: "talk.md", then "talk 2.md". No file is ever replaced, and the recording stays as it is.
 - `language` is one of Whisper's 99 by its code (`en`, `de`, `ru`). When absent, it is found from the first words, for the whole recording.
 - Without a file, the command takes the recording selected in the explorer. With `choose`, as the menu calls it, the person chooses in a dialog first.
+
+**The player**
+
+- It opens sound and video files. Below the player stands what is said, phrase by phrase with the times. The phrase that is heard is marked and kept in sight. Where the person scrolled the text, it stays for a few seconds, and "Back to What Is Being Said" returns.
+- A click on a phrase plays from there. With the keyboard, the arrow keys, Home and End go through the phrases, and Enter plays.
+- A result of the search opens at the phrase that holds its words.
+- While the recording is being heard, its phrases appear one after the other, with how much of it is done. "Write It Down Now" has it heard at once, and makes no file; "Save as a New File…" opens the dialog of `transcribe`. Both are there for people who may write.
+- A file is loaded by ranges of 1 MB, as the browser's player asks for them, so a large video starts at once and can be moved through. This takes a ServiceWorker, which browsers allow over https and on localhost. Elsewhere the file is loaded whole first, up to 512 MB.
+- Which files play is the browser's choice: a Matroska or an AVI file often doesn't, though what is said in it can be written down.
+- Without a speech model the player plays, and no text is below it.
+- `read-phrases` is the player's command: `{ file, known? }` answers `{ state, share, text, from, phrases }`, as far as the recording is heard. With `known` it leaves out the phrases the caller has.
 
 **A recording as a document**
 
@@ -80,7 +99,7 @@ Writes down what is said in a recording or a video. People start it from the men
 - `@statewalker/system.files`, `@statewalker/system.workbench` and `@statewalker/system.l10n`; `@statewalker/system.jobs` shows its jobs.
 - `@statewalker/fragment.ocr` (`./ranges`, `./background`): files lent to a Worker by ranges, and read in the background. `@statewalker/fragment.pdf-tools` (`./tools`): what commands that make new files share.
 - `onnxruntime-web` and `@ts-audio/*` (MIT), which run in the Workers alone.
-- A host with a Worker Loader: workerd, or CellB on Node, Bun and in the browser.
+- A host with a Worker Loader: workerd, or CellB on Node, Bun and in the browser. The player needs none.
 - The model, among the files the application ships:
 
   ```sh
@@ -105,19 +124,22 @@ An application includes it by listing `org.statewalker.transcripts` in its `Appl
 
 `src/containers/` reads the files, `src/sound.ts` makes pieces of their sound, `src/hearing.ts` and `src/whisper.ts` hear them, `src/written.ts` writes the texts. `src/listening.ts` gives a recording as a document; the job for those that wait is the one of `org.statewalker.ocr` (`./background`). `scripts/build-workers.mjs` makes the two Workers of `src/sound-worker.ts` and `src/speech-worker.ts`; run it after a change of what they use.
 
+The player (`client/`) is the browser's own `<video>`, in a frame of the page's origin (`src/assets/player.html`). The frame has a ServiceWorker (`src/assets/player-worker.js`), which answers the ranges that the browser asks for. It asks the page for each, and the page reads it as its member, with `content.range` of the client context. So no address holds anything of the session, and it is the same on a server and in the browser host, where no server has the file.
+
 ## Test
 
 - `tests/sound.test.ts`: the sound of each kind of file, cuts in the pauses, silence left out, damaged files.
 - `tests/hearing.test.ts`: the rules for the model's tokens and times, and the texts and subtitles written of them.
 - `tests/app.test.ts`: recordings transcribed, and read as documents, on a test application with the smallest model; a Worker that ends in the middle, or always; a person's recording heard before those that wait. The model is downloaded once; `SPEECH_MODELS=<folder>` takes it from there. Inside workerd, where a test has no shipped files, only the application without a model is tried.
+- `tests/player.test.tsx`: the player's text in a page without media: the phrase at a time and the one a search found, the keys, what is asked of the host, and a file loaded whole where no ServiceWorker runs.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`: the contract stands alone, and every text is translated.
-- The kitchen sink's scenario transcribes a recording on its hosts, and finds a word said in another by the search, when the model is shipped (`pnpm speech`).
+- The kitchen sink's scenario transcribes a recording on its hosts, and finds a word said in another by the search, when the model is shipped (`pnpm speech`). Its page then plays that recording from a phrase.
 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

@@ -23,6 +23,19 @@ export const RECORDINGS = new RegExp(`(${EXTENSIONS.join("|").replaceAll(".", "\
 /** A recording by its content: a copy of a large one is known too. */
 export const identified = (content: FileContent) => identify(content, false);
 
+/** The content's hash, without reading it again while the file is as it was. */
+const hashes = new Map<string, string>();
+export async function identifiedAs(uri: string, content: FileContent): Promise<string | undefined> {
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind !== "file") return undefined;
+  const key = `${stats.size} ${Number(stats.lastModified ?? 0)} ${uri}`;
+  const hash = hashes.get(key) ?? (await identified(content))?.hash;
+  hashes.delete(key);
+  if (hash) hashes.set(key, hash);
+  if (hashes.size > 100) hashes.delete(hashes.keys().next().value as string);
+  return hash;
+}
+
 export const background = (ws: Workspace): Background => {
   const server = ws.requireFor(Listener, undefined);
   return {

@@ -8,7 +8,7 @@ import { answerRange } from "@statewalker/fragment.ocr/ranges";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
-import { ID, LISTEN } from "./api.js";
+import { ID, LISTEN, PLAYER } from "./api.js";
 import { commands, steps } from "./commands.js";
 import { fileActions } from "./file-actions.js";
 import { transcriptsHelp } from "./help.js";
@@ -23,6 +23,7 @@ import {
   TranscriptJobs,
   type TranscriptJobsApi,
 } from "./tokens.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
@@ -33,8 +34,12 @@ export default defineFragment({
   answer: answerRange,
   settings: { [LISTEN]: true },
   steps,
+  client: { source: "../client/client.tsx", components: [PLAYER] },
+  // the player's frame, and the ServiceWorker that brings it the file (client/media.ts)
+  assets: ["player.html", "player-worker.js"],
   contributes: [
     ...commands(),
+    ...views(),
     fileActions(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => transcriptsHelp }) }),
     // its server part, as the runtime: what it is lent was read as the caller
@@ -56,6 +61,7 @@ export default defineFragment({
       return {
         find: (uri, hash) => server.find(uri, hash),
         listen: (key, file, limits) => server.listen(key, file, limits),
+        phrases: (hash, known) => server.phrases(hash, known),
         changed: (hash) => server.changed(hash),
         start: (title, ended) => server.begin(title, ended),
         turn: () => server.turn(),

@@ -28,12 +28,20 @@ import {
 import { FileContent, OpenResource } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, Transcribe } from "./api.js";
+import { ID, ReadPhrases, Transcribe } from "./api.js";
 import type { Transcribed, TranscribeParams } from "./job.js";
 import { LANGUAGES } from "./languages.js";
 import { LIMITS } from "./limits.js";
-import { background, changed, identified, listens, RECORDINGS } from "./listening.js";
-import { type Sound, type State, Transcriber, TranscriptJobs } from "./tokens.js";
+import {
+  background,
+  changed,
+  documentAt,
+  identified,
+  identifiedAs,
+  listens,
+  RECORDINGS,
+} from "./listening.js";
+import { Listener, type Sound, type State, Transcriber, TranscriptJobs } from "./tokens.js";
 import { asMarkdown, asSrt, asVtt, type Format } from "./written.js";
 
 const userOf = (ctx: Ctx) => {
@@ -183,6 +191,37 @@ const transcribe = command(
   }),
 );
 
+/** Has the recording heard now, and its text kept: for the player. */
+export async function hearNow(ctx: Ctx, uri: string): Promise<void> {
+  const [file] = (await filesAt(ctx, [uri], RECORDINGS)) as [Chosen];
+  const its = file.size <= LIMITS.size ? await identified(file.content) : undefined;
+  if (!its) return;
+  const title = await ctx.t("job", "Transcribe {name}", { name: file.name });
+  await ctx.get(TranscriptJobs).start(title, { uri, hash: its.hash, folder: "", stem: "" });
+}
+
+const readPhrases = command(
+  ReadPhrases,
+  answering(ReadPhrases, async (ctx, { file: uri, known }) => {
+    const { workspace: ws } = ctx;
+    const [file] = (await filesAt(ctx, [uri], RECORDINGS)) as [Chosen];
+    const nothing = { share: 0, text: "", from: 0, phrases: [] };
+    const hash =
+      ws.registry.has(Jobs.id) && file.size <= LIMITS.size
+        ? await identifiedAs(uri, file.content)
+        : undefined;
+    if (!hash) return { state: "none" as const, ...nothing };
+    const server = ws.requireFor(Listener, undefined);
+    let found = await server.phrases(hash, known);
+    if (found?.state === "unheard" && (await listens(ws))) {
+      // it waits from now on, as one that the search reads
+      await documentAt(ws, uri).catch(() => undefined);
+      found = await server.phrases(hash, known);
+    }
+    return found ?? { state: "none" as const, ...nothing };
+  }),
+);
+
 /** The recording, which the one who asked may still read, and which is still what it was. */
 async function still({ workspace: ws, caller }: StepScope, params: TranscribeParams) {
   if (caller) ws.require(Access).assert(params.uri, "read", { caller });
@@ -232,6 +271,8 @@ export const steps = {
   /** Writes the new file. */
   async write(scope: StepScope, params: TranscribeParams): Promise<Transcribed> {
     const { workspace: ws, caller } = scope;
+    const { format, folder, stem } = params;
+    if (!format) return { kept: true };
     const transcriber = ws.requireFor(Transcriber, undefined);
     const t = await textsOf(ws);
     const name = nameOf(params.uri);
@@ -249,7 +290,6 @@ export const steps = {
       );
       return { nothing: true };
     }
-    const { format, folder, stem } = params;
     const long = clock(state?.seconds ?? state?.heard ?? 0);
     const text =
       format === "srt"
@@ -298,4 +338,4 @@ function tell(
   });
 }
 
-export const commands = () => [transcribe];
+export const commands = () => [transcribe, readPhrases];

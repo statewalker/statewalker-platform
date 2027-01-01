@@ -7,6 +7,9 @@ export const ID = "org.statewalker.transcripts";
 /** The setting: whether recordings are heard for the search and the assistant. */
 export const LISTEN = "listen";
 
+/** The player's component, drawn by the client half (client/client.tsx). */
+export const PLAYER = "RecordingPlayer";
+
 const { command } = declare(ID);
 
 const optional = <S extends Parameters<typeof s.describe>[0]>(schema: S, description: string) =>
@@ -77,5 +80,49 @@ export const Transcribe = command("transcribe", {
     "no-such-language": error({ language: s.string() }, 'No language "{language}" is known here'),
     "no-model": error({}, "This application has no speech model, or runs where it can't be used"),
     unavailable: error({ title: s.string() }, 'unavailable: no page to ask "{title}"'),
+  },
+});
+
+/** What is said in a recording, phrase by phrase, as far as it is known: for the player. */
+export interface Phrases {
+  /** `waiting`: it is heard in its turn; `unheard`: only when somebody asks; `failed`: this host can't
+   * hear it; `none`: no recording is heard in this application. `heard` with no phrases: nothing is
+   * said in it. */
+  state: "heard" | "hearing" | "waiting" | "unheard" | "failed" | "none";
+  /** How much of it is heard, from 0 to 1. */
+  share: number;
+  /** Names the text; and from which phrase on they are here, when the caller has those before. */
+  text: string;
+  from: number;
+  phrases: { start: number; end: number; text: string }[];
+}
+export const ReadPhrases = command("read-phrases", {
+  title: "Phrases of a Recording",
+  description:
+    "What is said in a recording or a video, phrase by phrase with their times in seconds, as far as it is known. It is for the player: read-document gives the same as a text.",
+  categories: ["Files"],
+  tags: ["files.read.content"],
+  access: "read",
+  input: s.strict({
+    file: s.string({ description: "The recording's resource URI" }),
+    known: optional(
+      s.strict({ text: s.string(), count: s.integer({ minimum: 0 }) }),
+      "The text the caller has, and how many of its phrases: they are left out",
+    ),
+  }),
+  output: s.object({
+    state: s.enum(["heard", "hearing", "waiting", "unheard", "failed", "none"]),
+    share: s.number(),
+    text: s.string(),
+    from: s.integer({ minimum: 0 }),
+    phrases: s.array(s.object({ start: s.number(), end: s.number(), text: s.string() })),
+  }),
+  errors: {
+    "bad-uri": error({ uri: s.string() }, "Not a resource URI of this workspace: {uri}"),
+    "storage-unavailable": error(
+      { storage: s.string() },
+      "This storage is kept by a browser ({storage}): open the app there",
+    ),
+    "not-found": error({ uri: s.string() }, "No file {uri}"),
   },
 });

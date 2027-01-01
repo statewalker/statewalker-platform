@@ -26,13 +26,18 @@ export const fill = (label: string | undefined, params: Record<string, unknown>)
     name in params ? String(params[name]) : whole,
   );
 
+/** The words of a query, without the short ones where there are longer. */
+export function wordsOf(query: string): string[] {
+  const words = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const long = words.filter((word) => word.length > 3);
+  return [...new Set(long.length ? long : words)];
+}
+
 /** What the words of a search look like in a text, to mark them there: each with the end it may have
  * ("window" marks "windows"), or inside other words when `parts` are found. Short words ("the") are
  * marked only when there is no other. */
 export function wordsPattern(query: string, parts = false): RegExp | undefined {
-  const words = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
-  const long = words.filter((word) => word.length > 3);
-  const marked = [...new Set(long.length ? long : words)].join("|");
+  const marked = wordsOf(query).join("|");
   if (!marked) return undefined;
   return new RegExp(parts ? marked : `(?<![\\p{L}\\p{N}_])(?:${marked})[\\p{L}\\p{N}_]*`, "giu");
 }

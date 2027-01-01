@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
+import { LABELS } from "../src/labels.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(SRC, "l10n");
@@ -25,6 +26,7 @@ const KEYS = [
     "trouble.damaged",
     "trouble.no-sound",
     "trouble.unknown-sound",
+    ...Object.keys(LABELS),
     "settings.listen.title",
     "settings.listen.description",
     "help.transcripts.title",

@@ -201,6 +201,28 @@ export const adapters = () => [
   // What the runtime serves to clients by URI (its content route) is this resource's FileContent.
   provide(Content, {
     level: "resource",
-    create: (resource) => resource.get(FileContent),
+    create(resource) {
+      const content = resource.get(FileContent);
+      if (!content) return undefined;
+      const { files, path, bytes, write } = content;
+      return {
+        bytes,
+        write,
+        async range(start, length) {
+          const stats = await files.stats(path);
+          if (stats?.kind !== "file") return undefined;
+          const size = stats.size ?? 0;
+          const some = new Uint8Array(Math.max(0, Math.min(length, size - start)));
+          let at = 0;
+          if (some.length)
+            for await (const part of files.read(path, { start, length: some.length })) {
+              some.set(part.subarray(0, some.length - at), at);
+              at += part.length;
+              if (at >= some.length) break;
+            }
+          return { bytes: at < some.length ? some.slice(0, at) : some, size };
+        },
+      };
+    },
   }),
 ];

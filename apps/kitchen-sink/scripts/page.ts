@@ -220,6 +220,8 @@ export async function pageChecks({ page, open }: HostPage) {
   if (HEARS) {
     await transcribed(page, run);
     console.log("   a recording transcribed, and its text open");
+    await played(page, run);
+    console.log("   the recording played from a phrase, which is marked");
   }
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
@@ -260,6 +262,23 @@ async function joined(page: Page, run: ReturnType<typeof runIn>) {
   await page.getByText("The roof.pdf", { exact: true }).first().waitFor({ timeout: 60_000 });
 }
 
+/** The recording that is transcribed, played from its first phrase: a click on it. */
+async function played(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/speech.mp3` });
+  const phrase = page.getByRole("button", { name: /ask not what your country/i }).first();
+  await phrase.click({ timeout: 30_000 });
+  await page.locator("[aria-current=true]", { hasText: /ask not/i }).waitFor();
+  const video = page.frameLocator('iframe[title="Player"]').locator("video");
+  await video.evaluate(
+    (its: HTMLVideoElement) =>
+      new Promise<void>((done) => {
+        if (its.currentTime > 0.5) done();
+        its.addEventListener("timeupdate", () => its.currentTime > 0.5 && done());
+      }),
+  );
+  await video.evaluate((its: HTMLVideoElement) => its.pause());
+}
+
 /** Whether the speech model is shipped (`pnpm speech`). */
 const HEARS = existsSync(
   new URL("../shipped/org.statewalker.transcripts/manifest.json", import.meta.url),
@@ -276,9 +295,12 @@ async function transcribed(page: Page, run: ReturnType<typeof runIn>) {
   // it is found out when nothing is chosen
   await dialog.getByLabel("Language spoken").getByText("Find it out").waitFor();
   await dialog.getByLabel("Language spoken").click();
-  await page.getByRole("option", { name: "English" }).waitFor();
+  // the list takes keys once one of its languages has the focus
+  const focused = page.locator('[role="option"]:focus');
+  await focused.waitFor();
   // a hundred languages: the first letters find one
   await page.keyboard.type("engl");
+  await focused.filter({ hasText: "English" }).waitFor();
   await page.keyboard.press("Enter");
   await dialog.getByLabel("Language spoken").getByText("English").waitFor();
   await dialog.getByLabel("Name of the new file").fill("Inaugural address");

@@ -40,6 +40,7 @@ import {
   placeOf,
   readyPatterns,
   startAsking,
+  wordsOf,
   wordsPattern,
 } from "./shared.js";
 
@@ -171,7 +172,9 @@ function Hits({
               onClick={(e) =>
                 void openFile(hit.uri, {
                   // a summary is of all of it
-                  ...(hit.summary ? {} : { place: { ...hit, section: hit.key } }),
+                  ...(hit.summary
+                    ? {}
+                    : { place: { ...hit, section: hit.key, words: wordsOf(query) } }),
                   newTab: e.ctrlKey || e.metaKey,
                 })
               }

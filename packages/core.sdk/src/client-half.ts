@@ -5,7 +5,7 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (core.shell.browser/src/components.tsx).
 
-import type { Contribution, RuntimeLink } from "./index.js";
+import type { ContentRange, Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
 export { clock } from "./clock.js";
@@ -46,6 +46,10 @@ export interface ResourceContent {
   /** The bytes; undefined when the resource has none. */
   read(uri: string): Promise<Uint8Array | undefined>;
   write(uri: string, bytes: Uint8Array): Promise<void>;
+  /** At most `length` bytes from `start` and the size of all of them, without loading the rest (a
+   * video); undefined when the resource has none. The answer may hold fewer: ask for the next ones
+   * then. Optional: a page that only reads whole files has none. */
+  range?(uri: string, start: number, length: number): Promise<ContentRange | undefined>;
 }
 
 /** The runtime's answer to a write of a bound property. */
@@ -129,6 +133,9 @@ export interface DocumentPlace {
   /** A section, by its key (system.files' `DocumentSection`); "" for what is before the first
    * heading. */
   section?: string;
+  /** The words searched for: a viewer that can goes to the first of them from that place
+   * on. */
+  words?: readonly string[];
 }
 
 /** Shows a place of a document. */

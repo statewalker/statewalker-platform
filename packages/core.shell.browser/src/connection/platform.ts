@@ -433,6 +433,25 @@ export const content = {
     if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
     return new Uint8Array(await res.arrayBuffer());
   },
+  async range(
+    uri: string,
+    start: number,
+    length: number,
+  ): Promise<{ bytes: Uint8Array; size: number } | undefined> {
+    const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), {
+      method: "GET",
+      headers: { range: `bytes=${start}-${start + length - 1}` },
+    });
+    if (res.status === 404) return undefined;
+    const size = Number(/\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1]);
+    if (res.status === 416) return { bytes: new Uint8Array(), size };
+    if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // a server of an older version answers with the whole
+    if (res.status === 200)
+      return { bytes: bytes.subarray(start, start + length), size: bytes.length };
+    return { bytes, size };
+  },
   async write(uri: string, bytes: Uint8Array): Promise<void> {
     const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), {
       method: "PUT",

@@ -14,6 +14,8 @@ export const transcriptsHelp: HelpContribution = {
 
 It is done on this application's own host, and the recording is sent to nobody. It takes about half the time the recording lasts. You can go on working, and are told when the text is there. The Activity panel shows how far it is, and can cancel it.
 
+Open a recording or a video to play it. What is said stands under it, and what you hear is marked. A click on another phrase plays from there. With the keyboard, the arrows go through the text and Enter plays.
+
 The language is found out from the first words. Choose it yourself when several are spoken, or when the first words are in another one.
 
 MP3, M4A, AAC, WAV, Ogg, Opus and FLAC recordings can be heard, and MP4, MOV, WebM and Matroska videos.

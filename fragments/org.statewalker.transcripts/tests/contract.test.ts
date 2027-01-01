@@ -8,12 +8,15 @@ import runtimeHalf from "../src/index.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("its command is under its id, in a contract that stands alone; agents and MCP reach it", () => {
+test("its commands are under its id, in a contract that stands alone; agents and MCP reach the one that transcribes", () => {
   expect(api.ID).toBe("org.statewalker.transcripts");
   expect(runtimeHalf.id).toBe(api.ID);
   expect(api.Transcribe.id).toBe(`${api.ID}/transcribe`);
   expect(api.Transcribe.expose).toEqual(["agent", "mcp"]);
   expect(api.Transcribe.access ?? "write").toBe("write");
+  expect(api.ReadPhrases.id).toBe(`${api.ID}/read-phrases`);
+  // the player's: others have read-document
+  expect(api.ReadPhrases.expose).toBeUndefined();
   expect(contractProblems(api)).toEqual([]);
 });
 

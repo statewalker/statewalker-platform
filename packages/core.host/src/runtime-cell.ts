@@ -4123,13 +4123,21 @@ export class RuntimeCell {
     return view.open();
   }
 
-  /** A resource's bytes and MIME type, for the content route (./edge); undefined when
-   * it has none. */
-  async readContent(uri: string) {
+  /** A resource's bytes and MIME type, for the content route (./edge), or a range of them with the
+   * size of all; undefined when it has none. */
+  async readContent(uri: string, range?: { start: number; length: number }) {
     await this.#ready();
     const resource = this.#ws.resource(uri);
-    const bytes = await resource.require(Content).bytes();
-    return bytes && { bytes, mime: resource.mime ?? "application/octet-stream" };
+    const mime = resource.mime ?? "application/octet-stream";
+    const content = resource.require(Content);
+    if (range && content.range) {
+      const part = await content.range(range.start, range.length);
+      return part && { ...part, mime };
+    }
+    const bytes = await content.bytes();
+    if (!bytes || !range) return bytes && { bytes, mime };
+    const { start, length } = range;
+    return { bytes: bytes.slice(start, start + length), mime, size: bytes.length };
   }
 
   /** Writes a resource's bytes, from the content route. */

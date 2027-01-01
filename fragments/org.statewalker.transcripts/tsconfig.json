@@ -22,8 +22,9 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx"
   },
-  "include": ["./src", "./scripts", "./tests"],
+  "include": ["./src", "./client", "./scripts", "./tests"],
   "exclude": ["node_modules", "dist"]
 }

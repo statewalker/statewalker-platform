@@ -97,6 +97,14 @@ export const Vault = adapterToken<VaultApi>("runtime/vault");
 export interface ContentApi {
   bytes(): Promise<Uint8Array | undefined>;
   write(bytes: Uint8Array): Promise<void>;
+  /** `length` bytes from `start`, fewer at the end, and the size of all of them, without reading the
+   * rest; undefined when it has none. Optional: without it, the runtime cuts them out of `bytes`. */
+  range?(start: number, length: number): Promise<ContentRange | undefined>;
+}
+/** A part of a resource's bytes, and the size of the whole. */
+export interface ContentRange {
+  bytes: Uint8Array;
+  size: number;
 }
 export const Content = adapterToken<ContentApi>("runtime/content");
 

@@ -12,6 +12,7 @@ import {
 import type { Turn } from "@statewalker/fragment.ocr/background";
 import { startOnce, state } from "@statewalker/fragment.ocr/background-server";
 import { type LentFile, StorageFailed } from "@statewalker/fragment.ocr/ranges";
+import type { Phrases } from "./api.js";
 import type { Cursor } from "./containers/track.js";
 import type { Phrase } from "./hearing.js";
 import { ListenFlow, TranscribeFlow, type TranscribeParams } from "./job.js";
@@ -105,13 +106,19 @@ function rowOf(sql: Sql, { hash, language = "" }: Sound, { model }: Manifest) {
   return { key, row };
 }
 
+/** What there is of the recording `hash`, in each language it was asked for. */
+function rowsOf(sql: Sql, hash: string, { model }: Manifest) {
+  const start = `${hash}:${model}:`;
+  return sql("SELECT * FROM sound WHERE substr(key, 1, ?) = ?", start.length, start)
+    .map((its) => ({ ...its, key: String(its.key) }) as { key: string } & typeof its)
+    .filter(({ key }) => key.endsWith(`:${VERSION}`));
+}
 /** The text of the recording `hash` that is read as a document: the one a person chose the language
  * of before the one whose language was found, as both may be there. */
-function heardOf(sql: Sql, hash: string, { model }: Manifest) {
-  const start = `${hash}:${model}:`;
-  return sql("SELECT * FROM sound WHERE done = 1 AND substr(key, 1, ?) = ?", start.length, start)
-    .map((its) => ({ ...its, key: String(its.key) }) as { key: string } & typeof its)
-    .filter(({ key }) => key.endsWith(`:${VERSION}`))
+function heardOf(sql: Sql, hash: string, manifest: Manifest) {
+  const start = `${hash}:${manifest.model}:`;
+  return rowsOf(sql, hash, manifest)
+    .filter(({ done }) => done)
     .sort(
       (a, b) =>
         Number(a.key.startsWith(`${start}:`)) - Number(b.key.startsWith(`${start}:`)) ||
@@ -260,6 +267,38 @@ const methods = {
     sql("UPDATE wanted SET told = 0 WHERE hash = ?", hash);
     const job = state.get("job");
     return { is: "waiting", ...(job ? { job } : {}) } satisfies Found;
+  },
+
+  async phrases(
+    { loader, shipped, jobs, storage }: Ctx,
+    hash: string,
+    known?: { text: string; count: number },
+  ): Promise<Phrases | undefined> {
+    const model = loader && shipped && jobs ? await modelOf(shipped) : undefined;
+    if (!model) return undefined;
+    const sql = tables(storage);
+    const wanted = sql("SELECT told, failed FROM wanted WHERE hash = ?", hash)[0];
+    const heard = heardOf(sql, hash, model);
+    // the one furthest on, while none is heard to its end
+    const its =
+      heard ?? rowsOf(sql, hash, model).sort((a, b) => Number(b.share) - Number(a.share))[0];
+    const share = heard ? 1 : Number(its?.share ?? 0);
+    const state = heard
+      ? heard.trouble && heard.trouble !== "too-long"
+        ? "failed"
+        : "heard"
+      : share
+        ? "hearing"
+        : wanted && Number(wanted.failed) >= TRIES
+          ? "failed"
+          : wanted && !wanted.told
+            ? "waiting"
+            : "unheard";
+    const text = its?.key.slice(hash.length + 1) ?? "";
+    const all = its ? phrasesAt(sql, its.key) : [];
+    // a piece cut off is heard again: what follows may be less than the caller has
+    const from = known && known.text === text && known.count <= all.length ? known.count : 0;
+    return { state, share, text, from, phrases: all.slice(from) };
   },
 
   async changed({ shipped, storage, state }: Ctx, hash: string) {

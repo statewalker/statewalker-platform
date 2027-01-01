@@ -509,3 +509,19 @@ test("a script of many slashes takes no more time than another", () => {
   symbolsOf([`x=${"[/".repeat(200_000)}`], "js");
   expect(Date.now() - started).toBeLessThan(2000);
 });
+
+test("a file's bytes are read by ranges, no further than its end", async () => {
+  const { run, api } = await testRuntime();
+  const uri = "resource://notes/a.txt";
+  await run(WriteFile, { uri, text: "0123456789" });
+  const part = async (start: number, length: number) => {
+    const { bytes, size } = (await api("readContent", uri, { start, length })) as {
+      bytes: Uint8Array;
+      size: number;
+    };
+    return [new TextDecoder().decode(bytes), size];
+  };
+  expect(await part(2, 3)).toEqual(["234", 10]);
+  expect(await part(8, 100)).toEqual(["89", 10]);
+  expect(await part(10, 5)).toEqual(["", 10]);
+});

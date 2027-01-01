@@ -68,6 +68,8 @@
 @source "../../../fragments/org.statewalker.sql-tables/src";
 @source "../../../fragments/org.statewalker.sql-tables/client";
 @source "../../../fragments/org.statewalker.todos/src";
+@source "../../../fragments/org.statewalker.transcripts/src";
+@source "../../../fragments/org.statewalker.transcripts/client";
 @source "../../../fragments/org.statewalker.typescript/src";
 @source "../../../fragments/org.statewalker.typescript/client";
 @source "../../../fragments/org.statewalker.web-pages/src";
