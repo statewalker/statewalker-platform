@@ -763,10 +763,10 @@ export function LinkDialog(p: { t: Translate; editor: DocxEditorController; onCl
                 {t("edit.linkRemove")}
               </Button>
             ) : null}
+            <Button type="submit">{t("edit.apply")}</Button>
             <Button type="button" variant="outline" onClick={p.onClose}>
               {t("edit.cancel")}
             </Button>
-            <Button type="submit">{t("edit.apply")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

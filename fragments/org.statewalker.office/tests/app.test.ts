@@ -67,6 +67,7 @@ test("a stranger opens no office file", async () => {
 
 test("every text is translated in every language", () => {
   // the help pages are checked with every fragment's (the repository's tests/help.test.ts)
-  const own = (texts: object) => Object.keys(texts).filter((key) => !/^(help|error|providers)\./.test(key));
+  const own = (texts: object) =>
+    Object.keys(texts).filter((key) => !/^(help|error|providers)\./.test(key));
   for (const texts of [de, fr, ru]) expect(own(texts)).toEqual(Object.keys(LABELS));
 });

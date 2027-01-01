@@ -50,7 +50,7 @@ import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel, useMemberView } from "./member.js";
-import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
+import { arrange, type MenuGroupModel, type Placed, showsMenus, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { tellOnlyKey } from "./only-key.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
@@ -1069,6 +1069,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       (m: Json) => m.items.length || m.id === "edit" || m.id === "view" || given[m.id]?.length,
     )
     .map((m: Json) => (m.id === "view" ? menuOfPlaces(m, appPlaces.list(), locale) : m));
+  useEffect(() => showsMenus(bar as Parameters<typeof showsMenus>[0]));
   const page: Record<string, Placed[]> = {
     ...given,
     view: [

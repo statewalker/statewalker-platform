@@ -332,7 +332,6 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
             <AlertDialogDescription>{t("versions.restore.text")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (restoring) onFile(() => act("restore", { id: restoring.id }));
@@ -341,6 +340,7 @@ export function DocVersionsPanel({ client, surfaceId }: ComponentProps) {
             >
               {t("versions.restore.run")}
             </AlertDialogAction>
+            <AlertDialogCancel>{t("versions.cancel")}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

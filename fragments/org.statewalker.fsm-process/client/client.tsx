@@ -763,10 +763,10 @@ export function RunView(props: ComponentProps) {
             <AlertDialogDescription>{labels.confirm}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{labels.keep}</AlertDialogCancel>
             <AlertDialogAction onClick={() => run("terminate", { run: info.run })}>
               {labels.terminate}
             </AlertDialogAction>
+            <AlertDialogCancel>{labels.keep}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
