@@ -6,6 +6,7 @@
 import {
   type Contribution,
   type Ctx,
+  changeWhen,
   type ProjectData,
   Views,
   viewType,
@@ -61,6 +62,9 @@ interface Shown {
 /** Whose view it is. */
 export const memberOf = ({ params }: { params?: unknown }): string =>
   String((params as { user?: string } | undefined)?.user ?? "");
+
+/** The member of a view turned to another project. */
+export const mineChosen = changeWhen(ProjectChosen, ({ user }, p) => user === (p.user ?? ""));
 
 /** The project a view's member works in, which their view follows; "" when none is known. */
 export const currentOf = (ctx: Ctx, user: string): string =>
@@ -197,7 +201,7 @@ export const views = (): Contribution[] => {
       type: SCRIPTS_TYPE,
       title: "Scripts",
       icon: "square-terminal",
-      on: [ScriptsChanged, ProjectChosen],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",

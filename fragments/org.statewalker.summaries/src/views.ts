@@ -4,7 +4,7 @@
 
 import { type Ctx, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, list, row, text } from "@statewalker/core.sdk/a2ui";
-import { MODEL_SETTINGS, missingModel } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type ProjectSummaries,
@@ -53,7 +53,7 @@ export const summariesType = viewType({
   type: SUMMARIES_TYPE,
   title: "Summaries",
   icon: "align-left",
-  on: [SummariesChanged],
+  on: [SummariesChanged, ...modelMoves()],
   data: ["labels", "intro", "on", "off", "idle", "standing", "choose", "again", "status"],
   async load({ data, params }, ctx) {
     const may = owns(ctx, String(params?.user ?? ""));

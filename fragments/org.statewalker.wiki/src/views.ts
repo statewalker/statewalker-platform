@@ -15,7 +15,7 @@ import {
 import { streamKey, throttled } from "@statewalker/fragment.assistant/api";
 import { GetBlock, SEARCH_HITS } from "@statewalker/fragment.search/api";
 import { AddPage } from "@statewalker/fragment.sites/api";
-import { MODEL_SETTINGS, missingModel } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
 import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
@@ -195,7 +195,7 @@ export const views = () => [
     title: "Wiki",
     icon: "library",
     // a member's saved answers and reports, saved or deleted anywhere, reload their viewer
-    on: [SnapshotsChanged],
+    on: [SnapshotsChanged, ...modelMoves()],
     data: [
       "wikis",
       "snapshots",

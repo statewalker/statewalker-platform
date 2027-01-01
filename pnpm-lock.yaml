@@ -5931,6 +5931,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -5971,9 +5974,6 @@ importers:
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1

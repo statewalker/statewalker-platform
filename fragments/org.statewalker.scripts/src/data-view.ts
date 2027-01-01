@@ -2,7 +2,7 @@
 // scripts keep, and a query. A member's, read as that member, as the Scripts view is (views.ts).
 
 import { type Contribution, type Ctx, Views, viewType } from "@statewalker/core.sdk";
-import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ChangeData,
   CopyData,
@@ -17,7 +17,15 @@ import {
 } from "./api.js";
 import { scriptProjects, whose } from "./commands.js";
 import { TEXTS } from "./texts.js";
-import { type ActionContext, currentOf, labelsOf, memberOf, movesOf, turned } from "./views.js";
+import {
+  type ActionContext,
+  currentOf,
+  labelsOf,
+  memberOf,
+  mineChosen,
+  movesOf,
+  turned,
+} from "./views.js";
 
 /** What a project's scripts keep, read as the caller. */
 async function kept(ctx: Ctx, wanted?: string): Promise<Record<string, unknown>> {
@@ -90,7 +98,7 @@ export const dataViews = (): Contribution[] => {
       type: DATA_TYPE,
       title: "Scripts' data",
       icon: "database",
-      on: [ScriptsChanged, ProjectChosen],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",

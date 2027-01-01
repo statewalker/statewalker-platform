@@ -26,7 +26,7 @@ import {
 } from "@statewalker/fragment.assistant/api";
 import { ListCollections } from "@statewalker/fragment.collections/api";
 import { NewNote } from "@statewalker/fragment.notes/api";
-import { MODEL_SETTINGS, missingModel } from "@statewalker/system.agents/api";
+import { MODEL_SETTINGS, missingModel, modelMoves } from "@statewalker/system.agents/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
 import { ShowSettings } from "@statewalker/system.workbench/api";
@@ -264,7 +264,7 @@ export const views = () => [
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged, WaitingChanged],
+    on: [ChatsChanged, WaitingChanged, ...modelMoves()],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -297,7 +297,7 @@ export const views = () => [
       "current",
       "labels",
       "status",
-      // why nobody would answer (`silenceOf`)
+      // why nobody would answer (`missingModel`)
       "silent",
       // each is its own frame, in this order: `busy` last, so that the page never sees a turn ended
       // without what became of it (it would send the next waiting message)

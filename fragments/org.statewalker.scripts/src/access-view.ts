@@ -2,7 +2,6 @@
 // are given and what they may do. A member's, read as that member, as the Data view is.
 
 import { type Contribution, type Ctx, Views, viewType } from "@statewalker/core.sdk";
-import { ProjectChosen } from "@statewalker/system.workbench/api";
 import {
   ACCESS_PANEL,
   ACCESS_TYPE,
@@ -24,6 +23,7 @@ import {
   currentOf,
   labelsOf,
   memberOf,
+  mineChosen,
   movesOf,
   turned,
   word,
@@ -82,7 +82,7 @@ export const accessViews = (): Contribution[] => {
       type: ACCESS_TYPE,
       title: "Scripts' variables and grant",
       icon: "lock",
-      on: [ScriptsChanged, ProjectChosen],
+      on: [ScriptsChanged, mineChosen],
       data: [
         "title",
         "labels",

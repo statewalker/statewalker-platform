@@ -2,7 +2,14 @@
 // reports there are. It asks with commands, as the page's member.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
-import { openFile, useModel, useViewState } from "@statewalker/core.shell.browser";
+import {
+  type Missing,
+  MissingNote,
+  openFile,
+  runOn,
+  useModel,
+  useViewState,
+} from "@statewalker/core.shell.browser";
 import {
   Button,
   DropdownMenu,
@@ -133,6 +140,10 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
         )}
         {model.reader !== true && !!collections?.length && (
           <div className="flex flex-col gap-2">
+            <MissingNote
+              missing={model.missing as Missing | null}
+              onAct={() => void runOn(client, surfaceId, "choose", {})}
+            />
             <select
               className={SELECT}
               aria-label={labels.collection}
@@ -166,7 +177,7 @@ export function ReportsPanel({ client, surfaceId }: ComponentProps) {
                     size="sm"
                     variant="outline"
                     aria-label={`${labels.make}: ${title}`}
-                    disabled={busy}
+                    disabled={busy || !!model.missing}
                     onClick={() =>
                       void start(MakeReport, {
                         collection: from,
