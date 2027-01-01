@@ -157,6 +157,7 @@ export const ReadPage = command("read", {
   description:
     "Runs the queries of a page made of SQL (a .sql file) and answers what the page shows: its titles, texts, numbers, choices, inputs, forms, tables and the rows of its charts. Other values than the page's own are given by name; the queries that use them follow.",
   categories: ["Files"],
+  tags: ["tables.read"],
   keywords: ["sql", "page", "dashboard", "report", "numbers", "chart", "table"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -206,6 +207,7 @@ export const OpenPage = command("open", {
   description:
     "Shows a .sql file as a page: its queries, one after the other, as titles, numbers, charts, tables and choices.",
   categories: ["Files"],
+  tags: ["tables"],
   keywords: ["sql", "page", "dashboard", "report", "chart", "form", "search"],
   access: "read",
   input: s.strict({ file: s.string({ description: "The file's resource URI" }) }),

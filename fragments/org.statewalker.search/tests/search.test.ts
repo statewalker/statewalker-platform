@@ -384,9 +384,8 @@ test("the commands about indexes and searches are found by their tags", async ()
     "unread",
     "update-index",
   ]);
-  expect(await under("indexes.inspect")).toEqual(["show-indexes", "status", "unread"]);
+  expect(await under("indexes.read")).toEqual(["status", "unread"]);
   expect(await under("search")).toEqual(["block", "find-similar", "search", "search-pattern"]);
-  expect(await under("search.files.pattern")).toEqual(["search-pattern"]);
 });
 
 test("snippets pass the reply's redaction: a caller reads in them only what they may read", async () => {

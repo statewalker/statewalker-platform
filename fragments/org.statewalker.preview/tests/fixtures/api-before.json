@@ -7,6 +7,7 @@
     "kind": "command",
     "id": "org.statewalker.preview/show",
     "title": "Preview",
+    "categories": ["Development"],
     "tags": ["preview", "development"],
     "access": "read",
     "input": {
@@ -35,6 +36,8 @@
     "kind": "command",
     "id": "org.statewalker.preview/page",
     "title": "Preview of a Page",
+    "categories": ["Development"],
+    "tags": ["preview"],
     "access": "read",
     "embed": "at-once",
     "input": {

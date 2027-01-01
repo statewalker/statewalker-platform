@@ -5,7 +5,7 @@
 // what they look at, and those the agent plugins ask for (`tools`). With few commands, with no
 // search, or when the setting says so, it gets all of them.
 
-import type { Command, CommandScope } from "@statewalker/core.sdk";
+import { type Command, type CommandScope, isCapability } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { FindCommands } from "@statewalker/fragment.search/api";
 import { AskUser, ChooseCommands, GetContext } from "./api.js";
@@ -62,16 +62,26 @@ export function toolsInstructions(
   tool: (id: string) => string,
 ): string | undefined {
   if (!others.length) return undefined;
-  const counts = new Map<string, number>();
+  // each category with its subjects, the first words of its commands' tags: what to ask for by tag
+  const found = new Map<string, { n: number; subjects: Set<string> }>();
   for (const c of others)
-    for (const name of c.categories ?? ["Other"]) counts.set(name, (counts.get(name) ?? 0) + 1);
-  const categories = [...counts]
+    for (const name of c.categories ?? ["Other"]) {
+      const its = found.get(name) ?? { n: 0, subjects: new Set() };
+      found.set(name, its);
+      its.n++;
+      // one capability names the subject; a broad word beside it repeats the category
+      const tag = c.tags?.find(isCapability) ?? c.tags?.[0];
+      if (tag) its.subjects.add(tag.split(".")[0] as string);
+    }
+  const categories = [...found]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, n]) => `${name} (${n})`)
-    .join(", ");
+    .map(([name, { n, subjects }]) =>
+      subjects.size ? `${name} (${n}: ${[...subjects].sort().join(", ")})` : `${name} (${n})`,
+    )
+    .join("; ");
   return `Commands: this application has ${others.length} more commands than your tools show. First decide how to handle what the user says:
 - Answer at once when you need nothing from the application.
-- When you know what you are looking for, find it with ${tool(FindCommands.id)}: a few English words, a category or a tag. The categories: ${categories}.
+- When you know what you are looking for, find it with ${tool(FindCommands.id)}: a few English words, a category or a tag. The categories, each with the tags of its commands: ${categories}. A tag holds those under it: git holds git.read.
 - When the request is broad or takes several steps, call ${tool(ChooseCommands.id)} with the whole request: a helper reads what every command does and names those that fit.
 Then run what you found with ${RUN}: its id, and arguments that follow its \`input\`. Use only ids you were given. If nothing fits after two searches, say so.`;
 }

@@ -284,8 +284,8 @@ export const Search = command("search", {
   title: "Search",
   description:
     "Searches the text of the files of all projects, or of one folder, by words and by meaning. It tells the file and the place of each result.",
-  categories: ["Search"],
-  tags: ["search.files"],
+  categories: ["Files"],
+  tags: ["search.read"],
   keywords: ["find", "look", "documents", "content", "full-text"],
   access: "read",
   embed: "at-once",
@@ -340,8 +340,8 @@ export const FindSimilar = command("find-similar", {
   title: "Find Similar",
   description:
     "Finds the documents closest in meaning to a document, to one of its sections, or to a text you give. It tells the closest section of each.",
-  categories: ["Search"],
-  tags: ["search.files.similar"],
+  categories: ["Files"],
+  tags: ["search.read"],
   keywords: ["related", "like", "alike", "meaning", "neighbours", "vector"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -373,8 +373,8 @@ export const SearchPattern = command("search-pattern", {
   title: "Search by Pattern",
   description:
     "Finds the lines of the files that match a regular expression, as grep does, with the file and the number of each line.",
-  categories: ["Search"],
-  tags: ["search.files.pattern"],
+  categories: ["Files"],
+  tags: ["search.read"],
   keywords: ["grep", "regexp", "regex", "code", "exact", "line"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -406,8 +406,8 @@ export const Status = command("status", {
   title: "Search Indexes",
   description:
     "Tells how the index of each project stands: whether it is on, its kinds, how many files it holds, whether it is being updated, and how many files failed.",
-  categories: ["Indexes"],
-  tags: ["indexes.inspect"],
+  categories: ["Files"],
+  tags: ["indexes.read"],
   keywords: ["index", "documents", "count"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -431,8 +431,8 @@ export const Unread = command("unread", {
   title: "Files Not Read",
   description:
     "Lists the files that the search can't find because their text could not be read, with the reason for each: scanned, protected, too large, damaged, a kind without text, or an index step that failed.",
-  categories: ["Indexes"],
-  tags: ["indexes.inspect"],
+  categories: ["Files"],
+  tags: ["indexes.read"],
   keywords: ["missing", "failed", "skipped", "scanned", "index"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -455,8 +455,8 @@ export const Reindex = command("reindex", {
   title: "Index Again",
   description:
     "Brings the indexes up to date with the files of all projects, or of one folder, and tells what was added, updated and removed. Changed files are indexed by themselves: use it when a search misses one. For a large project, don't wait: ask for the status later.",
-  categories: ["Indexes"],
-  tags: ["indexes.refresh"],
+  categories: ["Files"],
+  tags: ["indexes.run"],
   keywords: ["refresh", "update", "rebuild", "sync", "index"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -514,7 +514,7 @@ export const CreateIndex = command("create-index", {
   title: "Create Index",
   description:
     "Gives a project an index, so that its files are found by a search, and starts to fill it. You choose what it is made of: words, meaning, parts of words, and which files it takes. The status tells when it is ready.",
-  categories: ["Indexes"],
+  categories: ["Files"],
   tags: ["indexes.manage"],
   keywords: ["enable", "add", "vector", "full-text", "n-gram", "embeddings"],
   access: "write",
@@ -540,7 +540,7 @@ export const UpdateIndex = command("update-index", {
   title: "Change Index",
   description:
     "Changes what the index of a project is made of: its kinds, and which files it takes. What you leave out stays as it is.",
-  categories: ["Indexes"],
+  categories: ["Files"],
   tags: ["indexes.manage"],
   keywords: ["configure", "vector", "full-text", "n-gram", "exclude", "extensions"],
   access: "write",
@@ -565,7 +565,7 @@ export const RemoveIndex = command("remove-index", {
   title: "Remove Index",
   description:
     "Deletes the index of a project, or only some kinds of it, and leaves it off: a search finds nothing there any more. The files stay, and the index can be created again.",
-  categories: ["Indexes"],
+  categories: ["Files"],
   tags: ["indexes.manage"],
   keywords: ["delete", "disable", "drop", "clear"],
   access: "write",
@@ -587,8 +587,8 @@ export const GetBlock = command("block", {
   title: "Block",
   description:
     "Reads the whole text of one section of a document that a search found, by the document's address and the section's key.",
-  categories: ["Search"],
-  tags: ["search.files"],
+  categories: ["Files"],
+  tags: ["search.read"],
   keywords: ["read", "section", "page", "passage", "text"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -628,8 +628,8 @@ export const FindCommands = command("find-commands", {
   title: "Find Commands",
   description:
     "Finds the commands of this application that can do something, by words, by meaning, by category or by tag. It gives each one's arguments. With nothing asked for, it lists the categories.",
-  categories: ["Commands"],
-  tags: ["commands.find"],
+  categories: ["Assistant"],
+  tags: ["commands.read"],
   keywords: ["tools", "actions", "help"],
   access: "read",
   expose: ["agent"],
@@ -647,7 +647,8 @@ export const FindCommands = command("find-commands", {
     category: s.optional(s.string({ description: "Only of this category" })),
     tags: s.optional(
       s.array(s.string(), {
-        description: 'Only of one of these groups ("files.organize", or "files" for all under it)',
+        description:
+          'Only of one of these groups ("git.write.branches", or "git" for all under it)',
       }),
     ),
     limit: s.optional(
@@ -676,6 +677,7 @@ export const FindCommands = command("find-commands", {
 /** Opens the search view. */
 export const ShowSearch = command("show", {
   title: "Search",
+  categories: ["Files"],
   tags: ["search", "files"],
   access: "read",
   input: {},
@@ -686,8 +688,8 @@ export const ShowIndexes = command("show-indexes", {
   title: "Indexes",
   description:
     "Opens the panel of the search indexes for the person: how each stands, what it is made of, and buttons to change it.",
-  categories: ["Indexes"],
-  tags: ["indexes.inspect"],
+  categories: ["Files"],
+  tags: ["indexes"],
   keywords: ["panel", "open", "manage", "progress"],
   access: "read",
   expose: ["agent"],

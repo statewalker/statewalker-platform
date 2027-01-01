@@ -3,6 +3,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/join",
     "title": "File sync: Join",
+    "categories": ["Sharing"],
+    "tags": ["sync.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -104,6 +106,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/leave",
     "title": "File sync: Leave",
+    "categories": ["Sharing"],
+    "tags": ["sync.manage"],
     "input": {
       "type": "object",
       "properties": {
@@ -163,8 +167,8 @@
     "id": "org.statewalker.file-sync/list",
     "title": "File sync: List",
     "description": "Lists the folders shared with other computers, and the shared ones joined here.",
-    "categories": ["Sync"],
-    "tags": ["sync.inspect"],
+    "categories": ["Sharing"],
+    "tags": ["sync.read"],
     "keywords": ["share", "peers", "computers", "synchronize"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -238,6 +242,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/serve-read",
     "title": "File sync: Serve a pull",
+    "categories": ["Sharing"],
+    "tags": ["sync.share"],
     "access": "read",
     "input": {
       "type": "object",
@@ -309,6 +315,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/serve-write",
     "title": "File sync: Serve a push",
+    "categories": ["Sharing"],
+    "tags": ["sync.share"],
     "input": {
       "type": "object",
       "properties": {
@@ -379,6 +387,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/share",
     "title": "File sync: Share",
+    "categories": ["Sharing"],
+    "tags": ["sync.share"],
     "access": "admin",
     "input": {
       "type": "object",
@@ -458,6 +468,7 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/show",
     "title": "File sync",
+    "categories": ["Sharing"],
     "tags": ["sync", "sharing"],
     "access": "read",
     "input": {
@@ -481,6 +492,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/sync",
     "title": "File sync: Sync",
+    "categories": ["Sharing"],
+    "tags": ["sync.share"],
     "input": {
       "type": "object",
       "properties": {
@@ -568,6 +581,8 @@
     "kind": "command",
     "id": "org.statewalker.file-sync/unshare",
     "title": "File sync: Unshare",
+    "categories": ["Sharing"],
+    "tags": ["sync.share"],
     "access": "admin",
     "input": {
       "type": "object",

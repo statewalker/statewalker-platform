@@ -36,6 +36,8 @@ export const pageView = (user: string, uri: string) =>
   `${PREVIEW_VIEW_PREFIX}page-${encodeURIComponent(user)}-${encodeURIComponent(uri)}`;
 export const ShowPage = command("page", {
   title: "Preview of a Page",
+  categories: ["Development"],
+  tags: ["preview"],
   access: "read",
   embed: "at-once",
   input: { uri: s.string({ description: "The file (resource://…) a build makes a page of" }) },
@@ -50,6 +52,7 @@ export const ShowPage = command("page", {
  * (404); an agent's call too (403): neither is a failure of the command. */
 export const ShowPreview = command("show", {
   title: "Preview",
+  categories: ["Development"],
   tags: ["preview", "development"],
   access: "read",
   input: { project: s.optional(s.string({ description: "A project's name or its folder's URI" })) },
@@ -157,7 +160,7 @@ export const ReadPage = command("read-page", {
   description:
     "Tells what a built page shows: its text, its console and its errors, each with its place in the sources. To check a web page or a notebook after a build.",
   categories: ["Development"],
-  tags: ["preview.inspect"],
+  tags: ["preview.read"],
   keywords: ["console", "log", "error", "notebook", "cell", "browser", "check", "see", "output"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -238,7 +241,7 @@ export const UsePage = command("use-page", {
   title: "Preview: Use a Page",
   description: `Clicks, types and chooses on the page of a project, in the user's own preview, and tells what changed on it and what its console said. To try what you built as a person would. ${ID}/read-page with \`controls\` tells what there is to use. It is the user's own app: what a click sends or deletes there is real.`,
   categories: ["Development"],
-  tags: ["preview.use"],
+  tags: ["preview.run"],
   keywords: ["try", "test", "click", "press", "fill", "form", "type", "button", "phone", "browser"],
   access: "write",
   expose: ["agent", "mcp"],

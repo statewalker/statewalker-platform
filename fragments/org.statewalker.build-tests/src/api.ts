@@ -80,7 +80,7 @@ const Report = s.object({
 });
 export type TestReport = Infer<typeof Report>;
 const notFound = s.object({ project: s.string() }, { description: 'No project "{project}"' });
-const tools = { expose: ["agent", "mcp"] as const, categories: ["Build"] };
+const tools = { expose: ["agent", "mcp"] as const };
 
 /** Runs every test file of a project now (the one its caller works in, unless it names one), and
  * answers what they said. After an edit the files it reaches run by themselves. */
@@ -88,7 +88,8 @@ export const RunTests = command("run", {
   title: "Run All Tests",
   description:
     "Runs all tests of a project now and answers which passed and which failed, and why.",
-  tags: ["build.run"],
+  categories: ["Development"],
+  tags: ["tests.run"],
   keywords: ["test", "vitest", "check", "spec"],
   ...tools,
   input: { project: s.optional(project) },
@@ -101,7 +102,8 @@ export const ListTests = command("list", {
   title: "Tests: Results",
   description:
     "Lists what a project's test files said the last time each ran: after an edit they run by themselves.",
-  tags: ["build.inspect"],
+  categories: ["Development"],
+  tags: ["tests.read"],
   keywords: ["test", "failures", "results", "vitest"],
   access: "read",
   ...tools,
@@ -116,6 +118,7 @@ export const ListTests = command("list", {
 /** Opens the caller's Tests view. */
 export const ShowTests = command("show", {
   title: "Tests",
+  categories: ["Development"],
   tags: ["tests", "development"],
   access: "read",
   input: {},
