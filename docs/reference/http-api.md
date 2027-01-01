@@ -114,13 +114,15 @@ All are under `/runtimes/<user>/<name>/`.
 | --- | --- |
 | `POST api/<method>` | Calls a public method of the runtime. Body `{ "args": […] }`, reply `{ "value": … }` |
 | `POST attach` | What a client needs to attach: its workspace as data |
-| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes |
+| `GET content?uri=<uri>`, `PUT content?uri=<uri>` | Reads or writes a file's bytes, 100 MB at most in one request |
 | `POST commands/<id>` | Runs a command exposed to `"http"`. The body is its arguments, the reply `{ "value": … }` |
 | `<method> http/<fragment id>/<path>` | A command's own route. Its arguments come from the path, the query and the body; the reply is the value itself |
 | `<method> fragments/<fragment id>/<path>` | A fragment's own `fetch`. Reading is enough for GET and HEAD, other methods need the right to write |
 | `POST mcp` | The runtime as an MCP server |
 | `GET .well-known/openapi.json` | The OpenAPI document of the commands this caller may run |
 | `GET ws/runtime`, `ws/events`, `ws/storage` | WebSockets: views; the runtime's events; storages the page lends |
+
+A request that is too long is answered with a 413, `{ error: { code: "too-long", message } }`: more than 32 MB of JSON (64 MB for `importRuntime`), or 100 MB of bytes.
 
 A fragment's `fetch` never receives the caller's token or cookies, and cannot set cookies.
 
