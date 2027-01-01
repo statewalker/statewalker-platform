@@ -100,6 +100,32 @@ it("Alt+F10 opens a paragraph's tools with the focus in them, Escape gives it ba
   expect(focus).toHaveBeenCalledTimes(1);
 });
 
+it("by keyboard, the arrows lead from a value to the tools beside it, and choosing keeps them", async () => {
+  // an editor takes the focus as it changes its text
+  const set = vi.fn(() => screen.getByLabelText("text").focus());
+  const choices = ["normal", "title"].map((id) => ({ id, label: id }));
+  const style = tool("style", {
+    atSelection: true,
+    value: { type: "choice", is: "normal", choices, set },
+  });
+  const { text } = await shown("text", [style, tool("bold", { atSelection: true })]);
+  fireEvent.keyDown(text, { key: "F10", altKey: true });
+  const field = screen.getByRole("combobox", { name: "style" });
+  const bold = screen.getByRole("button", { name: "bold" });
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: "title" } });
+  expect(set).toHaveBeenCalledExactlyOnceWith("title");
+  await drawn();
+  await drawn();
+  expect(strip()).not.toBeNull();
+  expect(document.activeElement).toBe(field);
+  // the arrow is the toolbar's: the field keeps its value
+  expect(fireEvent.keyDown(field, { key: "ArrowRight" })).toBe(false);
+  await vi.waitFor(() => expect(document.activeElement).toBe(bold));
+  fireEvent.keyDown(bold, { key: "ArrowLeft" });
+  await vi.waitFor(() => expect(document.activeElement).toBe(field));
+});
+
 it("a shape has its tools beside it while it is selected, over it where there is room", async () => {
   const { tell, text } = await shown("shape", [tool("fill", { atSelection: true })]);
   expect(handle()).toBeNull();
