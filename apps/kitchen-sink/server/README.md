@@ -76,7 +76,8 @@ networks:
 docker compose run --rm app invite /data/kitchen-sink ann
 ```
 
-Whoever opens it signs in as `ann`, with a key that stays in their browser. Add `--recover` for
+Whoever opens it signs in as `ann`, with a key that stays in their browser. The page offers to create
+a passkey too, which lets `ann` in on another device or after losing that key. Add `--recover` for
 somebody who lost it: they keep what others shared with them.
 
 ## Back up
