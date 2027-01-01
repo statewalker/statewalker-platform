@@ -28,7 +28,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | `branch-create` | Git: New Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `branch-delete` | Git: Delete Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask`, `unmerged` |
 | `switch` | Git: Switch Branch | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
-| `restore` | Git: Restore | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
+| `restore` | Git: Restore | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused`, `nobody-to-ask` |
 | `remotes` | Git: Remotes | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `remote-add` | Git: Add Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `remote-remove` | Git: Remove Remote | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |

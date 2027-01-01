@@ -18,6 +18,7 @@ import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { noModel } from "@statewalker/system.agents/no-model";
 import { FileContent, OpenResource, ProjectFiles } from "@statewalker/system.files/api";
 import { type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   AddFacts,
   AddPage,
@@ -652,18 +653,15 @@ async function editContents(ctx: Ctx, input: EditInput) {
   } else if (input.do === "remove") {
     const under = items.filter((x) => item && x.line > item.line && x.line < item.end).length;
     if ((input.confirm ?? true) && item && (item.href !== undefined || under)) {
-      const { choice } = await ask(ctx, {
+      const sure = await confirmed(ctx, {
         title: say("contents.remove.sure", { title: item.title }),
         message: [
           ...(under ? [say("contents.remove.under", { count: under })] : []),
           say("contents.remove.text"),
         ].join(" "),
-        choices: [
-          { id: "ok", label: say("contents.remove"), variant: "destructive" },
-          { id: "cancel", label: say("cancel") },
-        ],
+        yes: say("contents.remove"),
       });
-      if (choice !== "ok") return cancelled;
+      if (!sure) return cancelled;
     }
     e = { do: "remove", at };
   } else if (input.do === "move") e = { do: "move", at, to: input.to ?? "down" };
@@ -793,7 +791,7 @@ interface Given {
   title: string;
   text: string;
   sources: Quoted[];
-  confirm?: boolean | undefined;
+  ask?: boolean | undefined;
 }
 
 /** Asks which site a page goes to, of those the caller may write to, and for its title. */
@@ -828,7 +826,7 @@ async function addPage(ctx: Ctx, given: Given) {
   const { text, sources } = given;
   const say = await sayIn(workspace);
   let { uri, title } = given;
-  if (given.confirm ?? uri === undefined) {
+  if (given.ask ?? uri === undefined) {
     const at = uri === undefined ? undefined : await siteFor(ctx, uri);
     if (uri !== undefined && !at) return fail(AddPage, "no-site", { uri });
     const placed = await placeFor(ctx, say, { ...given, uri: at && addressOf(at.uri) });

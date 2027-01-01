@@ -174,7 +174,7 @@ async function markedOf(scope: Ctx, name: string, paths: readonly string[]) {
 async function confirmed(
   scope: Ctx,
   project: string,
-  what: "discard" | "resolve" | "marks" | "abort" | "delete" | "branch",
+  what: "discard" | "restore" | "resolve" | "marks" | "abort" | "delete" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
@@ -193,7 +193,9 @@ async function confirmed(
                 ? "resolve.titleAll"
                 : what === "marks"
                   ? "marks.titleAll"
-                  : "discard.titleAll",
+                  : what === "restore"
+                    ? "restore.titleAll"
+                    : "discard.titleAll",
               {
                 count: paths.length,
               },
@@ -458,13 +460,16 @@ export const commands = () => [
     withRepo(scope, project, "tree", (repo) => repo.run("switch", { name, create: !!create })),
   ),
   // at least one path: the input's schema says so
-  command(Restore, async (scope, { project, paths, source, staged }) =>
-    withRepo(scope, project, "tree", (repo) =>
+  command(Restore, async (scope, { project, paths, source, staged, confirm = true }) => {
+    // the index alone loses no file
+    if (confirm && !staged && !(await confirmed(scope, project, "restore", paths)))
+      return { paths: [] };
+    return withRepo(scope, project, "tree", (repo) =>
       repo.run("restore", {
         paths: strings(paths).map(clean),
         ...(source ? { source } : {}),
         staged: !!staged,
       }),
-    ),
-  ),
+    );
+  }),
 ];

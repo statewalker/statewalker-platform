@@ -348,9 +348,10 @@ export const Restore = command("restore", {
     paths,
     source: s.optional(described("A commit or branch to restore from (the index by default)")),
     staged: flag("Restore the index instead of the working tree"),
+    confirm,
   },
   output: s.object({ paths: s.array(s.string()) }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 
 /** Puts changes in the index (`git add`): with no paths, every change. A conflicting file staged is

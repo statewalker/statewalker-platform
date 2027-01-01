@@ -117,10 +117,13 @@ describe("a repository made by the git CLI round-trips", () => {
 
   test("restore puts a file back from the index, or from a commit", async () => {
     const dir = cliRepository();
-    const { alice, ok } = await start([onDisk(dir)]);
-    await ok(alice, Restore, { project: "p", paths: ["a.txt"] });
+    const { alice, ok, run } = await start([onDisk(dir)]);
+    // what was changed since would be lost: asked about, and there is no page to ask on
+    const asked = await run(alice, Restore, { project: "p", paths: ["a.txt"] });
+    expect(asked.status).toBe(422);
+    await ok(alice, Restore, { project: "p", paths: ["a.txt"], confirm: false });
     expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("one\ntwo\n");
-    await ok(alice, Restore, { project: "p", paths: ["a.txt"], source: "HEAD~1" });
+    await ok(alice, Restore, { project: "p", paths: ["a.txt"], source: "HEAD~1", confirm: false });
     expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("one\n");
     expect(git(dir, "diff", "--stat").trim()).toContain("a.txt");
   });
@@ -259,7 +262,9 @@ describe("access", () => {
     const bobs = await ok<Status>(bob, GetStatus, { project: "p" });
     expect(bobs.entries.map((e) => e.path)).toEqual(["a.txt", "new.txt"]);
     expect((await run(bob, Commit, { project: "p", message: "x" })).status).toBe(403);
-    expect((await run(bob, Restore, { project: "p", paths: ["a.txt"] })).status).toBe(403);
+    expect(
+      (await run(bob, Restore, { project: "p", paths: ["a.txt"], confirm: false })).status,
+    ).toBe(403);
     // a diff says the same whatever the repository's configuration
     put(dir, "secret/key.txt", "HIDDEN\n");
     put(dir, "a.txt", "SHOWN\n");

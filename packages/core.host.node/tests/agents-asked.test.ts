@@ -42,7 +42,8 @@ const acts = defineFragment({
     ),
     command(Remove, async (ctx, { confirm = true }) => {
       if (!confirm) return "removed";
-      if (ctx.ask) return (await ctx.ask({ title: "Sure?" })).accepted ? "removed" : "kept";
+      if (ctx.ask)
+        return (await ctx.ask({ title: "Sure?", message: "" })).accepted ? "removed" : "kept";
       throw new CommandFailure(Remove.id, { code: "nobody-to-ask", message: "", data: {} });
     }),
   ],

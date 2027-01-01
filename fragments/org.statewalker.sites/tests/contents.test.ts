@@ -118,6 +118,11 @@ test("a path with a comma stays one path, given or typed", async () => {
 
 test("a page goes only once its removal is confirmed", async () => {
   const a = await setup();
+  // no page open: nobody to ask
+  const { topics } = await a.run(SiteStatus, { uri: SITE });
+  await expect(
+    a.run(EditContents, { uri: SITE, do: "remove", at: topics[0].at }),
+  ).rejects.toMatchObject({ code: "nobody-to-ask" });
   const p = await page(a);
   const asked = "Remove “Budget” from the contents?";
   await p.act("edit", { do: "remove", at: p.at("Budget") });
@@ -127,7 +132,7 @@ test("a page goes only once its removal is confirmed", async () => {
   await p.tab.until(() => !p.dialog());
   expect(p.titles()).toHaveLength(3);
   await p.act("edit", { do: "remove", at: p.at("Budget") });
-  await p.answer(asked, "ok");
+  await p.answer(asked, "yes");
   await p.tab.until(() => p.now().topics.length === 1);
 }, 60_000);
 

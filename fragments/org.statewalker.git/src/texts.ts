@@ -231,6 +231,10 @@ export const CONFIRM = {
   "discard.message":
     "Changed files go back to the last staged or committed version, new files are deleted. Ignored files and repositories inside stay. This cannot be undone.",
   "discard.ok": "Discard",
+  "restore.title": "Put {name} back?",
+  "restore.titleAll": "Put {count} files back?",
+  "restore.message": "What was changed in them since is lost. This cannot be undone.",
+  "restore.ok": "Put Back",
   "resolve.title": "Keep one side of {name}?",
   "resolve.titleAll": "Keep one side of {count} files?",
   "resolve.message":
