@@ -50,6 +50,7 @@
     "@statewalker/fragment.sites": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
+    "@statewalker/fragment.workers": "workspace:^",
     "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",

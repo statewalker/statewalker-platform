@@ -254,7 +254,7 @@ reader's tab on CellB.
 | `testApplication(fragments, { owner, settings, offered, messages })` | a minimal application, in process | `packages/core.host.node/src/testing.ts` | today |
 | `fragmentPackage(dir)` | a package's halves, paired by its entries | `packages/core.host.node/src/testing.ts` | today |
 | `upgradeKeeps(fragments, { from, write, read, view })` | fails when an upgrade loses data | `packages/core.host.node/src/testing.ts` | today |
-| `fragmentConfig(url, { workerd, node, testTimeout })` | the Vitest projects `node`, `workerd`, `archive` | `@statewalker/devkit.app.node/vitest` | today |
+| `fragmentConfig(url, { workerd, archive, node, testTimeout })` | the Vitest projects `node`, `workerd`, `archive` (`archive: false` leaves the last out) | `@statewalker/devkit.app.node/vitest` | today |
 | `Subscriber` | a member's tab: models, writes, actions | `@statewalker/core.host/testing` | today |
 | `contractProblems(api)` | commands missing a title, an output or descriptions | `packages/core.sdk/src/contract.ts` | today |
 | `scripts/run.ts <host>` | an app's scenario on a host | each app's `scripts/run.ts` | today |

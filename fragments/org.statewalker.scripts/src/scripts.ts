@@ -24,6 +24,8 @@ import type { Answering } from "./page.js";
 import type { BuildScripts } from "./pipeline.js";
 import type { Trigger } from "./schedules.js";
 
+export { projectKey } from "./keys.js";
+
 /** What a project's instance asks the runtime when a schedule is due. */
 export const FOLLOWED = "schedules";
 /** What the main instance asks the runtime when a request came for a project's page. */
@@ -33,14 +35,6 @@ export const ANSWERING = "page";
  * needs secrets. */
 export const ACTING = "act";
 export const SECRETS = "secrets";
-
-/** The key of the instance that holds the scripts of the project whose folder is `uri`, unless the
- * project was moved there (server.ts `keyOf`). */
-export async function projectKey(uri: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(uri));
-  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `project-${hex.slice(0, 32)}`;
-}
 
 /** The key of the instance that holds what the scripts of the project of instance `key` keep. */
 export const dataKey = (key: string): string => `data-${key}`;

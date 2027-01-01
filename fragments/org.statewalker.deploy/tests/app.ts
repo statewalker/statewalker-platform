@@ -5,7 +5,9 @@ import { fragmentPackage, testApplication, testHost } from "@statewalker/core.ho
 import { commandsOf, withServer } from "@statewalker/core.sdk";
 import build from "@statewalker/fragment.build";
 import { server as buildServer } from "@statewalker/fragment.build/server";
+import bundle from "@statewalker/fragment.build-bundle";
 import { esbuildFrom, useEsbuild } from "@statewalker/fragment.build-bundle/esbuild";
+import { server as bundleServer } from "@statewalker/fragment.build-bundle/server";
 import modules from "@statewalker/fragment.build-modules";
 import { server as modulesServer } from "@statewalker/fragment.build-modules/server";
 import notebooks from "@statewalker/fragment.build-notebooks";
@@ -17,6 +19,9 @@ import preview from "@statewalker/fragment.preview";
 import scripts from "@statewalker/fragment.scripts";
 import * as scriptsApi from "@statewalker/fragment.scripts/api";
 import { server as scriptsServer } from "@statewalker/fragment.scripts/server";
+import workers from "@statewalker/fragment.workers";
+import * as workersApi from "@statewalker/fragment.workers/api";
+import { server as workersServer } from "@statewalker/fragment.workers/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -39,6 +44,7 @@ const running = async () => [
   withServer(files, filesServer),
   preview,
   withServer(scripts, scriptsServer),
+  withServer(workers, workersServer),
   await fragmentPackage(new URL("..", import.meta.url)),
 ];
 
@@ -54,8 +60,9 @@ export async function start(sources: Record<string, string>, scriptsManifest: ob
     [
       ...(await running()),
       withServer(build, buildServer),
-      withServer(modules, modulesServer),
       withServer(notebooks, notebooksServer),
+      withServer(bundle, bundleServer),
+      withServer(modules, modulesServer),
       withServer(git, gitServer),
     ],
     { owner: "alice", again: true, env: ADDRESSES },
@@ -73,7 +80,10 @@ export async function start(sources: Record<string, string>, scriptsManifest: ob
   };
   await write(".project/manifest.json", JSON.stringify(manifest));
   for (const [path, text] of Object.entries(sources)) await write(path, text);
-  return { app, write, on: commandsOf(app, api), scripts: commandsOf(app, scriptsApi) };
+  return {
+    ...{ app, write, on: commandsOf(app, api), scripts: commandsOf(app, scriptsApi) },
+    workers: commandsOf(app, workersApi),
+  };
 }
 
 /** Counts its runs, and answers which code it is. */

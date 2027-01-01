@@ -61,11 +61,17 @@ function workerTransport() {
   const url = workerUrl(BASE, params);
   const worker = new Worker(url, { type: "module" });
   const pending = new Map<number, (response: Response) => void>();
+  /** What each connection's end calls, by the id it was asked with. */
+  const closing = new Map<number, () => void>();
   let next = 0;
   const ready = new Promise<void>((resolve, reject) => {
     worker.addEventListener("message", ({ data }) => {
       if (data.ready) resolve();
       if (data.failed) reject(new Error(data.failed));
+      if (data.closed !== undefined) {
+        closing.get(data.closed)?.();
+        closing.delete(data.closed);
+      }
       if (data.id !== undefined) pending.get(data.id)?.(responseOf(data));
     });
   });
@@ -77,15 +83,19 @@ function workerTransport() {
       worker.postMessage({ id, path, method, body, headers });
     });
   };
-  /** A connection to a runtime's view hub, relayed by the worker. */
+  /** A connection to a runtime's view hub, relayed by the worker; `onClose` hears its end, as a
+   * WebSocket's (the runtime started again on other code). */
   const connect = async (
     name: string,
     kind: ConnectionKind,
     token: string,
+    onClose?: () => void,
   ): Promise<MessagePort> => {
     await ready;
     const { port1, port2 } = new MessageChannel();
-    worker.postMessage({ connect: name, kind, token }, [port2]);
+    const id = next++;
+    if (onClose) closing.set(id, onClose);
+    worker.postMessage({ id, connect: name, kind, token }, [port2]);
     return port1;
   };
   return { send, connect };
@@ -449,8 +459,8 @@ async function refusal(name: string, token: string): Promise<401 | 403 | undefin
 }
 
 /** A connection to runtime `name`'s view hub (or its storage connection). `onClose` hears a
- * WebSocket close (the runtime slept, the server restarted; or `moved`: this page has a new
- * session): the caller connects again. */
+ * WebSocket close (the runtime slept or started again, the server restarted; or `moved`: this page
+ * has a new session): the caller connects again. */
 export async function connect(
   name: string,
   onClose?: Closed,
@@ -459,7 +469,7 @@ export async function connect(
   const user = await holder(name);
   const token = await tokenFor(name);
   const tab = worker();
-  if (tab) return tab.connect(name, kind, token);
+  if (tab) return tab.connect(name, kind, token, onClose && (() => onClose()));
   const url = new URL(connectionPath(kind, name), location.href);
   url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");

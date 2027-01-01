@@ -14,9 +14,10 @@
 //                                         signs in as the owner of a runtime, without a login. The
 //                                         platform is the page's own, and nothing but this page can
 //                                         ask: the application's Worker has no such route
-//   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
+//   { id, connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
 //                                         (/runtimes/<user>/<name>/ws/<runtime|events|storage>)
-//                                         relayed to the port
+//                                         relayed to the port. When the WebSocket closes (the
+//                                         runtime started again), { closed: <id> } tells the page
 // and it posts { ready: true } once the runtime runs, or { failed: <stack> }. Loaded with
 // `?debug=1`, the Worker's DEBUG_API is "1": the debug routes answer.
 //
@@ -173,6 +174,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port: MessagePort,
       kind: "runtime" | "events" | "storage",
       token: string,
+      id: number | undefined,
     ) => {
       const request = new Request(
         `http://browser${connectionPath(kind, name)}?token=${encodeURIComponent(token)}`,
@@ -186,7 +188,11 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       if (!ws) return port.close();
       ws.accept();
       ws.addEventListener("message", (e) => port.postMessage(e.data));
-      ws.addEventListener("close", () => port.close());
+      ws.addEventListener("close", () => {
+        port.close();
+        // the port's other end hears no close in every browser
+        scope.postMessage({ closed: id });
+      });
       port.onmessage = (e) => ws.send(e.data);
     };
 
@@ -218,6 +224,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           port,
           kind === "storage" || kind === "events" ? kind : "runtime",
           String(token ?? ""),
+          id,
         );
       }
       let res: Response;
