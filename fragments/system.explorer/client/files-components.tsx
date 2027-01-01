@@ -267,7 +267,7 @@ export function FilesTree(p: ComponentProps) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const parent = scrollParent(el);
+    let parent = scrollParent(el);
     const update = () => {
       const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / height));
@@ -277,11 +277,28 @@ export function FilesTree(p: ComponentProps) {
     update();
     // before the browser paints: a list that scrolls fast would else always show a frame without rows
     const onScroll = () => flushSync(update);
-    parent.addEventListener("scroll", onScroll, { passive: true });
-    const resize = new ResizeObserver(update);
-    resize.observe(parent);
-    return () => {
+    const resize = new ResizeObserver(() => {
+      // drawn in a tab behind another, the list is in no page yet and has no panel around it
+      if (parent !== scrollParent(el)) {
+        unfollow();
+        follow();
+      }
+      update();
+    });
+    const follow = () => {
+      parent = scrollParent(el);
+      parent.addEventListener("scroll", onScroll, { passive: true });
+      resize.observe(parent);
+    };
+    const unfollow = () => {
       parent.removeEventListener("scroll", onScroll);
+      resize.unobserve(parent);
+    };
+    follow();
+    // told too when its tab comes to the front
+    resize.observe(el);
+    return () => {
+      unfollow();
       resize.disconnect();
     };
   }, [height]);
