@@ -633,10 +633,11 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
   /** The project whose page was shown as a build that ended left it. */
   const [whole, setWhole] = useState("");
   const building = m.building === true;
+  /** The builds ran to their end: files written before the view hears of a first one are no page. */
+  const over = !building && (m.ended === true || !!m.failed);
   useEffect(() => {
-    if (session && sessionFor === project && !building && (built || m.page?.file))
-      setWhole(project);
-  }, [session, sessionFor, project, building, built, m.page?.file]);
+    if (session && sessionFor === project && over) setWhole(project);
+  }, [session, sessionFor, project, over]);
   useEffect(() => {
     // what a build that runs has written is a part of a page: the one shown stays until it ends
     if (building) return;

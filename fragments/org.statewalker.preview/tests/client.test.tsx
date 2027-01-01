@@ -257,7 +257,7 @@ test("a new build loads the page again where it is; new styles alone are taken i
 });
 
 test("while a build runs, the page of the last one stays, and what is written is not shown half", async () => {
-  const { frame, asked, tell, move } = await previewed("half", {});
+  const { frame, asked, tell, move } = await previewed("half", { ended: true });
   const shown = frame();
   await tell({ kind: "start", path: "/" });
   asked.mockClear();
@@ -270,6 +270,13 @@ test("while a build runs, the page of the last one stays, and what is written is
   await move({ version: 5, built: true, building: false });
   expect(asked.mock.calls).toEqual([[{ [MESSAGE]: { do: "reload" } }, expect.anything()]]);
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("files written before the view hears of a first build are no page of a last one", async () => {
+  const { move } = await previewed("early-files", { ended: false });
+  await move({ version: 3, building: true });
+  expect(document.querySelector("iframe")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe(TEXTS["view.first"]);
 });
 
 test("a page that starts as soon as its frame is there is heard", async () => {
