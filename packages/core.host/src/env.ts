@@ -54,6 +54,9 @@ export interface Env {
   /** The origins of the public addresses, `https://{name}.sites.example.org`: a wildcard DNS name and
    * certificate that lead here, best on a domain the workbench is not on. Without it, there are none. */
   PUBLIC_ORIGIN?: string;
+  /** The addresses, by commas, of proxies in front that are not on this machine or its private
+   * network: what they say of a visitor's address is believed (visitor-address.ts). */
+  TRUSTED_PROXIES?: string;
   /** "1": whoever owns an app runtime may bring people in to this host, with an invite made on its
    * page. Without it, only the host's keeper makes invites (`statewalker-invite`). */
   AUTH_INVITES?: string;

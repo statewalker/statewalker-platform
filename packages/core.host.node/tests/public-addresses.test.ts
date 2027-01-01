@@ -103,6 +103,22 @@ test("a visitor with no account gets the site, and nothing of the platform", asy
   expect((await visit("http://app.example.org/a")).status).toBe(404);
 });
 
+test("a site learns where a visitor connects from, not what they write of it", async () => {
+  await start({ TRUSTED_PROXIES: "198.51.100.1" });
+  await names("ann", "take", ID, "one", "tools");
+  const from = async (clientIp: string) => {
+    const request = new Request("http://tools.sites.example.org/", {
+      headers: { "x-forwarded-for": "9.9.9.9" },
+    });
+    // as workerd tells it
+    await host.fetch(Object.defineProperty(request, "cf", { value: { clientIp } }));
+    return Object.fromEntries(asked.at(-1)?.headers ?? [])["x-forwarded-for"];
+  };
+  expect(await from("203.0.113.7:4433")).toBe("203.0.113.7");
+  expect(await from("198.51.100.1:4433")).toBe("9.9.9.9");
+  expect(await from("127.0.0.1:4433")).toBe("9.9.9.9");
+});
+
 test("a name stays its app runtime's, over restarts and when nothing answers there", async () => {
   await start();
   const at = "http://tools.sites.example.org/";

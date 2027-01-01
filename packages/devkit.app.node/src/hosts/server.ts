@@ -111,6 +111,9 @@ AUTH_ARRIVALS=
 # under it leads here, best on another domain than ADDRESS, and not on
 # SESSION_ZONE. Empty: nothing is opened to visitors
 PUBLIC_ORIGIN=
+# The address of the web server in front, if it is not on this machine or its private network;
+# several by commas. It is believed on where a visitor comes from, and nobody else is
+TRUSTED_PROXIES=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
 # on: people's scripts run here, and fragments are installed while it runs. Such code can read this
@@ -168,6 +171,7 @@ export async function startServer(
     const server = await servePage(app, port, fetch, host.connect, known, {
       listen,
       ...(sites ? { sites } : {}),
+      ...(settings.TRUSTED_PROXIES ? { proxies: settings.TRUSTED_PROXIES } : {}),
       ...(settings.SESSION_ZONE ? { sessionZone: settings.SESSION_ZONE } : {}),
     });
     return {
