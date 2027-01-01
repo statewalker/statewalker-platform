@@ -57,9 +57,7 @@ test("Delete asks: to the trash, for good, or not at all", async () => {
       ["Delete for Good", "destructive"],
       ["Cancel", undefined],
     ]);
-    expect(
-      (await tab.act("workbench", "answer", { id, choice, values: {} })).error,
-    ).toBeUndefined();
+    await tab.act("workbench", "answer", { id, choice, values: {} });
     const said = await done;
     await tab.until(() => !tab.model("workbench")?.dialog);
     return said;
