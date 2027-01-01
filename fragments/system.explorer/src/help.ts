@@ -54,7 +54,7 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
 
 - Drag files onto a folder: a question lets you copy or move them. It works from one storage to another too, and with several files selected.
 - Drag files or folders from your computer onto a folder to upload them. If some names are taken, one question lets you replace them, keep both or skip them.
-- A deleted file goes to the trash for 30 days: press **Undo** in the message, or open **Trash** in the **View** menu. **Delete for Good…**, in the Edit menu, passes the trash by.`,
+- Deleting asks first. **Delete** moves to the trash for 30 days: press **Undo** in the message, or open **Trash** in the **View** menu. **Delete for Good** frees the space at once, and nothing brings the file back.`,
       keywords: ["duplicate", "remove", "erase", "trash", "drag", "drop", "clipboard"],
       commands: [
         Cut.id,

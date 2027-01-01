@@ -50,7 +50,11 @@ export const RunHere = command("run-here", {
   categories: ["Workspace"],
   tags: ["fragments.manage"],
   input: { project },
-  output: s.object({ id: s.string(), repository: s.string() }),
+  output: s.object({
+    id: s.string(),
+    repository: s.string(),
+    surfaceId: s.string({ description: "The Fragments view, where the owner agrees" }),
+  }),
   errors,
 });
 

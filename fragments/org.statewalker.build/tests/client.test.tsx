@@ -140,3 +140,13 @@ test("a stale view (a build moved on) is read again", () => {
   render(<BuildProblems {...props} />);
   expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
 });
+
+test("a view not read yet is read, and does not say that no project has a builder", () => {
+  const { props, run } = clientWith({ labels: TEXTS });
+  const view = render(<BuildProblems {...props} />);
+  expect(screen.getByText("Looking at the projects…")).toBeTruthy();
+  expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
+  view.unmount();
+  render(<BuildProblems {...clientWith({ labels: TEXTS, builds: [] }).props} />);
+  expect(screen.getByText("No project here has a builder.")).toBeTruthy();
+});

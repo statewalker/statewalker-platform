@@ -43,8 +43,10 @@ row](tests/screenshots/8-sql-form.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and
-[`org.statewalker.planner`](../../fragments/org.statewalker.planner), and the trial
-[`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox).
+[`org.statewalker.planner`](../../fragments/org.statewalker.planner), the trial
+[`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), and
+[`org.statewalker.extractions`](../../fragments/org.statewalker.extractions), which has only functions
+for other code yet.
 
 **Limits.**
 

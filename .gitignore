@@ -16,3 +16,6 @@ apps/*/shipped/
 
 # DuckDB as every host runs it, made by the package's build (fragments/org.statewalker.sql-tables/scripts)
 fragments/org.statewalker.sql-tables/src/generated*/
+
+# what real models answered on the contracts (fragments/org.statewalker.extractions/tests/contracts)
+fragments/org.statewalker.extractions/tests/contracts/out/

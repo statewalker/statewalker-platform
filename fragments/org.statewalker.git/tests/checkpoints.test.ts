@@ -133,7 +133,7 @@ describe("checkpoints by command", () => {
     const { trashed } = await ok<{ trashed: string[] }>(
       alice,
       { id: "system.files/delete" },
-      { uris: ["resource://p/a.txt", "resource://p/gone.txt"] },
+      { uris: ["resource://p/a.txt", "resource://p/gone.txt"], confirm: false },
     );
     expect(git(dir, "status", "--porcelain").trim()).toBe("D a.txt");
     const status = await ok<Status>(alice, GetStatus, { project: "p" });

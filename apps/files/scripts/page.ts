@@ -239,13 +239,17 @@ export async function filesPageChecks(
   console.log("   context menu > Rename…: plans.md, its tab followed");
   await row("plans.md").click();
   await page.locator("body").press("Delete");
+  await dialog.getByText("Delete plans.md?").waitFor();
+  await dialog.getByRole("button", { name: "Delete for Good", exact: true }).waitFor();
+  await shot("3-delete");
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await row("plans.md").waitFor({ state: "detached" });
   const trashed = page
     .locator("[data-sonner-toast]")
     .filter({ hasText: "Moved to the trash: plans.md" });
   await trashed.getByRole("button", { name: "Undo" }).click();
   await row("plans.md").click();
-  console.log("   the Delete key moved it to the trash, and Undo brought it back");
+  console.log("   the Delete key asked and moved it to the trash, and Undo brought it back");
   await page.locator("body").press("Shift+Delete");
   await dialog.getByText("Delete plans.md?").waitFor();
   // the agent sees the same dialog, and could answer it

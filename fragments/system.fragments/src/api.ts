@@ -379,6 +379,7 @@ export const ShowFragments = command("show", {
   title: "Fragments",
   categories: ["Workspace"],
   tags: ["fragments"],
+  keywords: ["feature", "install", "extension", "plugin", "add-on"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),

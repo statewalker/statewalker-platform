@@ -77,7 +77,23 @@ function Heading({ props }: ComponentProps) {
   const level = Math.min(4, Math.max(1, Number(props.level) || 3));
   const Tag = `h${level + 1}` as "h2";
   const size = ["text-xl", "text-lg", "text-base", "text-sm"][level - 1];
-  return <Tag className={cn("font-semibold tracking-tight", size)}>{str(props.text)}</Tag>;
+  const at = useRef<HTMLHeadingElement>(null);
+  const focus = props.focus === true;
+  // the button that made it appear had the keys, or lost them while it worked
+  useEffect(() => {
+    const now = document.activeElement;
+    const own = now && at.current?.closest("[data-panel]")?.contains(now);
+    if (focus && (!now || now === document.body || own)) at.current?.focus();
+  }, [focus]);
+  return (
+    <Tag
+      ref={at}
+      tabIndex={focus ? -1 : undefined}
+      className={cn("font-semibold tracking-tight outline-none", size)}
+    >
+      {str(props.text)}
+    </Tag>
+  );
 }
 
 /** An editor's title (`editorHead`): drawn in another view's slot; in a panel its tab says it. */
@@ -266,9 +282,12 @@ export function pageRegistry(
     Image: { render: Image },
     Heading: {
       render: Heading,
-      schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [
-        "text",
-      ]),
+      // `focus`: it takes the keys as it appears (a question that an action of its view asks)
+      schema: schema(
+        "Heading",
+        { text: def("DynamicString"), level: { type: "number" }, focus: { type: "boolean" } },
+        ["text"],
+      ),
     },
     EditorHead: {
       render: EditorHead,

@@ -204,7 +204,7 @@ import { SignIn } from "./sign-in.js";
 import { titleRows } from "./slots.js";
 import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
-import { filePath, fileTitle } from "./tab-titles.js";
+import { apartFrom, filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
 import { pageTools } from "./tools.js";
@@ -313,9 +313,19 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
  * the editor's own name for itself where it says one: `editor` in its data. */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
   const model = modelOf(surfaceId, client);
-  const { editor } = (model ?? {}) as { editor?: unknown };
+  const { editor, uri } = (model ?? {}) as { editor?: unknown; uri?: unknown };
+  const said = pageSurfaces.title(surfaceId, model, t);
+  if (said && client && typeof uri === "string" && !isEditor(surfaceId)) {
+    // the versions of two files of one name
+    const others = client.surfaceIds().flatMap((id) => {
+      const other = id === surfaceId || notPanel(id) ? undefined : client.model(id);
+      const about = (other as { uri?: unknown } | undefined)?.uri;
+      return typeof about === "string" && pageSurfaces.title(id, other, t) === said ? [about] : [];
+    });
+    return [said, apartFrom(uri, others)].filter(Boolean).join(" · ");
+  }
   return (
-    pageSurfaces.title(surfaceId, model, t) ??
+    said ??
     fileTitle(
       surfaceId,
       pageTabs.all().map((tab) => tab.surfaceId),
@@ -1112,6 +1122,21 @@ function Dock({
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const id = (e.target as Element).closest<HTMLElement>("[data-panel]")?.dataset.panelId;
+      const own = id ? api.getPanel(id) : undefined;
+      // it closes a window that opens as one (the help); what is typed in its search goes first
+      const floats =
+        own?.group.api.location.type === "floating" &&
+        pageSurfaces
+          .wishes(viewIn(own), client.model(viewIn(own)))
+          .some((p) => "zone" in p && p.zone === "floating");
+      if (own && floats) {
+        const field = e.target as HTMLInputElement;
+        if (field.type === "search" && field.value) return;
+        e.preventDefault();
+        own.api.close();
+        if (api.activePanel) focusIn(element, api.activePanel.id);
+        return;
+      }
       const pane = id ? openerOf(id) : undefined;
       if (!pane || !oppositeOf(api, pane, openerOf)) return;
       e.preventDefault();
@@ -1298,9 +1323,10 @@ function Dock({
       panel.api.setTitle(titleOf(surfaceId, t, client));
       if (api.activePanel === panel) front.set(client, surfaceId);
     }
-    // two files of one name each say more
+    // two files of one name each say more, and two views of them
     for (const panel of api.panels) {
-      if (!isEditor(viewIn(panel))) continue;
+      const about = (client.model(viewIn(panel)) as { uri?: unknown } | undefined)?.uri;
+      if (!isEditor(viewIn(panel)) && typeof about !== "string") continue;
       const title = titleOf(viewIn(panel), t, client);
       if (panel.title !== title) panel.api.setTitle(title);
     }
@@ -1334,7 +1360,13 @@ function Dock({
           for (const panel of api?.panels ?? []) {
             if (viewIn(panel) !== id) continue;
             const next = titleOf(id, t, client);
-            if (panel.api.title !== next) panel.api.setTitle(next);
+            if (panel.api.title === next) continue;
+            panel.api.setTitle(next);
+            // another view of its name may have to say more now
+            if (!isEditor(id))
+              for (const other of api?.panels ?? [])
+                if (other !== panel && !isEditor(viewIn(other)))
+                  other.api.setTitle(titleOf(viewIn(other), t, client));
           }
       }),
     [api, client, t],
