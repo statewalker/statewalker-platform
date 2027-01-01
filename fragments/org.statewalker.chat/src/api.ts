@@ -98,6 +98,8 @@ export const MAX_DRAFT = 20_000;
 /** A new session (untitled: its first message names it), opened in its view. */
 export const NewSession = command("new", {
   title: "New Chat",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: {
     title: s.optional(s.string({ description: "Its title; none: its first message's" })),
     collection: s.optional(
@@ -122,6 +124,8 @@ export const NewSession = command("new", {
  * documents, or every document the caller's agent may read. */
 export const RestOn = command("rest-on", {
   title: "Choose the Documents of the Chat",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: {
     id: Id,
     collection: s.optional(
@@ -139,6 +143,8 @@ export const RestOn = command("rest-on", {
 /** Chooses what a session's next messages are for: a plan, or the work. */
 export const SetMode = command("mode", {
   title: "Plan or Build in the Chat",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: { id: Id, mode: ModeSchema },
   output: SessionSchema,
   errors: { "not-found": NotFound },
@@ -172,6 +178,8 @@ export interface WaitingElement extends ChosenElement {
  * of the session they opened last, or of a new one when none is open. */
 export const PointAt = command("point-at", {
   title: "Ask About These Elements",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   input: {
     elements: s.array(ElementSchema, { minItems: 1, maxItems: MAX_CHOSEN, description: "Them" }),
@@ -190,6 +198,8 @@ export const PointAt = command("point-at", {
 /** Takes elements out of the message box of a session's view: removed, or sent. */
 export const LetGo = command("let-go", {
   title: "Remove Chosen Elements",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   access: "read",
   input: {
     view: s.string({ description: "The session's view (its surface)" }),
@@ -200,6 +210,8 @@ export const LetGo = command("let-go", {
 /** The sessions, the last changed first. */
 export const ListSessions = command("list", {
   title: "Chats",
+  categories: ["Assistant"],
+  tags: ["chats.read"],
   access: "read",
   input: {},
   output: s.object({
@@ -209,6 +221,8 @@ export const ListSessions = command("list", {
 /** The sessions whose title or messages hold a text, the last changed first. */
 export const FindSessions = command("find", {
   title: "Find in Chats",
+  categories: ["Assistant"],
+  tags: ["chats.read"],
   access: "read",
   input: { query: s.string({ description: "What was said, or a part of a title" }) },
   output: s.object({
@@ -227,6 +241,8 @@ export const FindSessions = command("find", {
  * this message's alone; none, the session's. */
 export const SendMessage = command("send", {
   title: "Send to the Chat",
+  categories: ["Assistant"],
+  tags: ["chats.run"],
   input: {
     id: Id,
     text: s.string({ description: "What the user says (not empty)" }),
@@ -249,6 +265,8 @@ export const SendMessage = command("send", {
  * when it ends: the session's view shows it, and `history` has it after. */
 export const AskNew = command("ask-new", {
   title: "Ask in a New Chat",
+  categories: ["Assistant"],
+  tags: ["chats.run"],
   input: {
     text: s.string({
       pattern: /\S/,
@@ -266,6 +284,8 @@ export const AskNew = command("ask-new", {
  * ends, with what the turn added so far. */
 export const StopSession = command("stop", {
   title: "Stop the Chat",
+  categories: ["Assistant"],
+  tags: ["chats.run"],
   input: { id: Id },
   output: s.object({ stopped: s.boolean({ description: "Whether a turn was running" }) }),
   errors: { "not-found": NotFound },
@@ -283,6 +303,8 @@ const Named = s.object({
  * `query`, as the paths its file tools take. */
 export const FindFiles = command("find-files", {
   title: "Find a File to Name",
+  categories: ["Assistant"],
+  tags: ["chats.read"],
   access: "read",
   input: {
     query: s.string({ description: "A part of the name; empty, the topmost" }),
@@ -294,6 +316,8 @@ export const FindFiles = command("find-files", {
  * caller's agent may not read left out. For files dragged into a message. */
 export const NameFiles = command("name-files", {
   title: "Name Files in a Message",
+  categories: ["Assistant"],
+  tags: ["chats.read"],
   access: "read",
   input: {
     uris: s.array(s.string(), {
@@ -306,6 +330,8 @@ export const NameFiles = command("name-files", {
 /** A session's events, oldest first. */
 export const SessionHistory = command("history", {
   title: "Chat History",
+  categories: ["Assistant"],
+  tags: ["chats.read"],
   access: "read",
   input: { id: Id },
   output: EventsSchema,
@@ -316,6 +342,8 @@ export const SessionHistory = command("history", {
  * the page may read what the answer was made from. */
 export const KeepAnswer = command("keep-answer", {
   title: "Save the Answer as a Page",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: {
     id: Id,
     event: s.integer({ minimum: 0, description: "The answer: its place in the history, from 0" }),
@@ -340,6 +368,8 @@ const Changed = (description: string) => s.optional(s.array(s.string(), { descri
  * and `since` names it. */
 export const UndoTurn = command("undo-turn", {
   title: "Undo What an Answer Changed",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: {
     id: Id,
     mark: s.string({ description: "The turn's changes: the `mark` of its last event's `changes`" }),
@@ -359,6 +389,8 @@ export const UndoTurn = command("undo-turn", {
  * is not in `over` nothing is done, and `since` names it. */
 export const ReviewChanges = command("review-changes", {
   title: "Accept or Discard What Waits in a Chat",
+  categories: ["Assistant"],
+  tags: ["chats"],
   // each change is written, or run, with the checks of its own
   access: "read",
   input: {
@@ -382,6 +414,8 @@ export const ReviewChanges = command("review-changes", {
 /** Renames a session. */
 export const RenameSession = command("rename", {
   title: "Rename Chat",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: { id: Id, title: s.string({ description: "Its new title (not empty)" }) },
   output: SessionSchema,
   errors: {
@@ -394,6 +428,8 @@ export const RenameSession = command("rename", {
  * asks before it deletes these. */
 export const DeleteSession = command("delete", {
   title: "Delete Chat",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: { id: Id },
   output: s.object({ ok: s.literal(true, { description: "Deleted" }) }),
   errors: { "not-found": NotFound },
@@ -401,6 +437,8 @@ export const DeleteSession = command("delete", {
 /** Brings a deleted session back, with what was said there (the Undo of its notice). */
 export const RestoreSession = command("restore", {
   title: "Bring a Deleted Chat Back",
+  categories: ["Assistant"],
+  tags: ["chats.write"],
   input: { id: Id },
   output: SessionSchema,
   errors: { "not-found": NotFound },
@@ -408,18 +446,24 @@ export const RestoreSession = command("restore", {
 /** Opens a chat where nothing was said yet: the caller's, if they have one, else a new one. */
 export const StartChat = command("start", {
   title: "New Chat",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   output: Surface,
 });
 /** Opens the caller's last chat, a new one when they have none. */
 export const LastChat = command("last", {
   title: "Last Chat",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   output: Surface,
 });
 /** Opens a session's view. */
 export const OpenSession = command("open", {
   title: "Open Chat",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   input: { id: Id },
   output: Surface,
@@ -429,6 +473,8 @@ export const OpenSession = command("open", {
  * another. It is a session like the others from its first message on. */
 export const PageChat = command("page", {
   title: "Ask About This Page",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   embed: "at-once",
   embedIn: "about",
@@ -446,6 +492,8 @@ export const PageChat = command("page", {
  * (`PageChat`). */
 export const AskAbout = command("ask-about", {
   title: "Ask About This File",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   input: { uri: s.string({ description: "The file: resource://<project>/<path>" }) },
   output: Surface,
@@ -457,6 +505,8 @@ export const AskAbout = command("ask-about", {
  * (`resultView`). The command is not run again. */
 export const ShowAnswer = command("show-answer", {
   title: "Show a Tool's Answer",
+  categories: ["Assistant"],
+  tags: ["chats"],
   access: "read",
   input: {
     view: s.string({ description: "The session's view (its surface)" }),
@@ -469,6 +519,7 @@ export const ShowAnswer = command("show-answer", {
 /** Opens the Sessions view. */
 export const ShowSessions = command("sessions", {
   title: "Chats",
+  categories: ["Assistant"],
   tags: ["chats", "assistant"],
   access: "read",
   output: Surface,
@@ -477,6 +528,7 @@ export const ShowSessions = command("sessions", {
 /** Opens the list of what waits for the caller's review, in all their chats. */
 export const ShowReviews = command("reviews", {
   title: "Changes to Review",
+  categories: ["Assistant"],
   tags: ["chats", "activity"],
   access: "read",
   output: Surface,

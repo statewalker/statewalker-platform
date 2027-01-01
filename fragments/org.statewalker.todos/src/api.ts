@@ -31,8 +31,8 @@ export type TodoList = Infer<typeof ItemsSchema>;
 export const ListTodos = command("list", {
   title: "List Todos",
   description: "Lists the todos: those still to do, and the last finished ones.",
-  categories: ["Todos"],
-  tags: ["todos.inspect"],
+  categories: ["Notes"],
+  tags: ["todos.read"],
   keywords: ["tasks", "to-do", "plan"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -43,7 +43,7 @@ export const ListTodos = command("list", {
 export const AddTodo = command("add", {
   title: "Add Todo",
   description: "Adds a todo.",
-  categories: ["Todos"],
+  categories: ["Notes"],
   tags: ["todos.write"],
   keywords: ["task", "to-do", "remember", "reminder", "create"],
   expose: ["agent", "mcp"],
@@ -61,7 +61,7 @@ export const FinishTodo = command("finish", {
   title: "Finish Todo",
   description:
     "Marks a todo as done: it leaves the list of those to do. With done: false, a finished one goes back to that list.",
-  categories: ["Todos"],
+  categories: ["Notes"],
   tags: ["todos.write"],
   keywords: ["task", "to-do", "done", "complete", "check off", "tick", "reopen"],
   expose: ["agent", "mcp"],
@@ -81,6 +81,8 @@ export const FinishTodo = command("finish", {
  * no agent gets it. */
 export const ClearTodos = command("clear", {
   title: "Clear Todos",
+  categories: ["Notes"],
+  tags: ["todos.write"],
   input: {
     finished: s.optional(s.boolean({ description: "true: the finished ones alone" })),
   },
@@ -89,6 +91,8 @@ export const ClearTodos = command("clear", {
 /** Puts back what a clear took, before what was added since: its notice's Undo. The user's only. */
 export const RestoreTodos = command("restore", {
   title: "Restore Todos",
+  categories: ["Notes"],
+  tags: ["todos.write"],
   input: {
     items: s.array(s.string(), { description: "The todos that were still to do" }),
     done: s.array(s.string(), { description: "Those that were finished" }),
@@ -98,6 +102,7 @@ export const RestoreTodos = command("restore", {
 /** Opens the Todos view. */
 export const ShowTodos = command("show", {
   title: "Todos",
+  categories: ["Notes"],
   tags: ["todos", "notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),

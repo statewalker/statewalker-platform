@@ -189,8 +189,8 @@ export const Init = command("init", {
   title: "Git: Init",
   description:
     "Makes a project a git repository. Without a .gitignore, it gets one that leaves out what its builds write.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["repository", "create", "version control"],
   ...tools,
   input: { project, branch: s.optional(branch) },
@@ -200,8 +200,8 @@ export const Init = command("init", {
 export const GetStatus = command("status", {
   title: "Git: Status",
   description: "Lists the files changed since the last commit, and the current branch.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["changes", "modified", "version control"],
   access: "read",
   ...tools,
@@ -214,8 +214,8 @@ export const GetStatus = command("status", {
 export const Diff = command("diff", {
   title: "Git: Diff",
   description: "Shows the lines changed since the last commit, in the project or in one file.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["changes", "compare", "patch", "version control"],
   access: "read",
   ...tools,
@@ -233,8 +233,8 @@ export const Diff = command("diff", {
 export const Commit = command("commit", {
   title: "Git: Commit",
   description: "Records the changes of a project, all or some files, with a message.",
-  categories: ["Git"],
-  tags: ["git.commit", ASK_FIRST],
+  categories: ["Development"],
+  tags: ["git.write.commits", ASK_FIRST],
   keywords: ["save", "changes", "version control"],
   ...tools,
   input: {
@@ -254,8 +254,8 @@ export const Commit = command("commit", {
 export const Log = command("log", {
   title: "Git: Log",
   description: "Lists the latest commits of a project.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["history", "changes", "version control"],
   access: "read",
   ...tools,
@@ -273,8 +273,8 @@ export const Log = command("log", {
 export const ListBranches = command("branches", {
   title: "Git: Branches",
   description: "Lists the branches of a project.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["version control"],
   access: "read",
   ...tools,
@@ -285,8 +285,8 @@ export const ListBranches = command("branches", {
 export const CreateBranch = command("branch-create", {
   title: "Git: New Branch",
   description: "Makes a new branch.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["version control"],
   ...tools,
   input: {
@@ -300,8 +300,8 @@ export const CreateBranch = command("branch-create", {
 export const DeleteBranch = command("branch-delete", {
   title: "Git: Delete Branch",
   description: "Deletes a branch.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["remove", "version control"],
   ...tools,
   input: { project, name: branch, force: flag("Delete it even if it is not merged"), ask },
@@ -313,8 +313,8 @@ export const DeleteBranch = command("branch-delete", {
 export const Switch = command("switch", {
   title: "Git: Switch Branch",
   description: "Switches a project to another branch, made first when asked.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["checkout", "version control"],
   ...tools,
   input: { project, name: branch, create: flag("Make the branch first, from HEAD") },
@@ -326,8 +326,8 @@ export const Switch = command("switch", {
 export const Restore = command("restore", {
   title: "Git: Restore",
   description: "Puts files back as they were in the last commit, or in another one.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["undo", "revert", "discard", "checkout", "version control"],
   ...tools,
   input: {
@@ -345,8 +345,8 @@ export const Restore = command("restore", {
 export const Stage = command("stage", {
   title: "Git: Stage Changes",
   description: "Stages files for the next commit, all changes or some files.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["add", "index", "version control"],
   ...tools,
   input: {
@@ -361,8 +361,8 @@ export const Stage = command("stage", {
 export const Unstage = command("unstage", {
   title: "Git: Unstage Changes",
   description: "Takes files out of the next commit; the files stay as they are.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["reset", "index", "version control"],
   ...tools,
   input: { project, paths: s.optional(paths) },
@@ -375,8 +375,8 @@ export const Discard = command("discard", {
   title: "Git: Discard Changes",
   description:
     "Throws away the changes of files that are not staged: tracked files go back, new files are deleted.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["undo", "revert", "clean", "checkout", "version control"],
   ...tools,
   input: { project, paths, ask },
@@ -388,8 +388,8 @@ export const Discard = command("discard", {
 export const Resolve = command("resolve", {
   title: "Git: Resolve Conflicts",
   description: "Resolves conflicting files by taking one side: the current branch's or the other.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["conflict", "merge", "ours", "theirs"],
   ...tools,
   input: {
@@ -408,8 +408,8 @@ export const Resolve = command("resolve", {
 export const Merge = command("merge", {
   title: "Git: Merge Branch",
   description: "Merges another branch into the current one.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["join", "combine", "version control"],
   ...tools,
   input: { project, name: branch },
@@ -420,8 +420,8 @@ export const Merge = command("merge", {
 export const AbortMerge = command("merge-abort", {
   title: "Git: Abort Merge",
   description: "Gives up a merge with conflicts and puts the files back as before it.",
-  categories: ["Git"],
-  tags: ["git.branches"],
+  categories: ["Development"],
+  tags: ["git.write.branches"],
   keywords: ["cancel", "conflict", "undo", "version control"],
   ...tools,
   input: { project, ask },
@@ -432,6 +432,8 @@ export const AbortMerge = command("merge-abort", {
  * what `commit` did to it. */
 export const OpenChanges = command("open-changes", {
   title: "Git: Open Changes",
+  categories: ["Development"],
+  tags: ["git"],
   access: "read",
   input: {
     project,
@@ -446,8 +448,8 @@ export const OpenChanges = command("open-changes", {
 export const ListCommitFiles = command("commit-files", {
   title: "Git: Files of a Commit",
   description: "Lists the files a commit changed.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["history", "show", "changes", "version control"],
   access: "read",
   ...tools,
@@ -461,8 +463,8 @@ export const OpenVersion = command("open-version", {
   title: "Git: Open a Version as a Folder",
   description:
     "Mounts a version of a project, read-only, as a folder next to the project's own, until it is closed.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.write.versions"],
   keywords: ["history", "checkout", "worktree", "commit", "browse"],
   ...tools,
   input: {
@@ -484,8 +486,8 @@ export const OpenVersion = command("open-version", {
 export const CloseVersion = command("close-version", {
   title: "Git: Close a Version",
   description: "Takes away the folder of a version; the repository keeps the version.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.write.versions"],
   keywords: ["history", "unmount", "worktree"],
   ...tools,
   input: { uri: s.string({ minLength: 1, description: "The version's folder, or a file in it" }) },
@@ -496,8 +498,8 @@ export const CloseVersion = command("close-version", {
 export const Ignore = command("ignore", {
   title: "Git: Add to .gitignore",
   description: "Leaves files or folders out of git, by lines in the project's .gitignore.",
-  categories: ["Git"],
-  tags: ["git.commit"],
+  categories: ["Development"],
+  tags: ["git.write.commits"],
   keywords: ["exclude", "untracked", "version control"],
   ...tools,
   input: { project, paths },
@@ -512,8 +514,8 @@ export const Ignore = command("ignore", {
 export const ListRemotes = command("remotes", {
   title: "Git: Remotes",
   description: "Lists the remote repositories of a project.",
-  categories: ["Git"],
-  tags: ["git.inspect"],
+  categories: ["Development"],
+  tags: ["git.read"],
   keywords: ["github", "server", "origin"],
   access: "read",
   ...tools,
@@ -524,8 +526,8 @@ export const ListRemotes = command("remotes", {
 export const AddRemote = command("remote-add", {
   title: "Git: Add Remote",
   description: "Adds a remote repository to a project.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["github", "server", "origin"],
   ...tools,
   input: {
@@ -539,8 +541,8 @@ export const AddRemote = command("remote-add", {
 export const RemoveRemote = command("remote-remove", {
   title: "Git: Remove Remote",
   description: "Takes a remote repository away from a project.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["github", "server", "origin"],
   ...tools,
   input: { project, name: remote },
@@ -551,8 +553,8 @@ export const RemoveRemote = command("remote-remove", {
 export const Push = command("push", {
   title: "Git: Push",
   description: "Sends the commits of a branch to the remote repository.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.share"],
   keywords: ["publish", "upload", "github"],
   ...tools,
   input: {
@@ -576,8 +578,8 @@ export const Push = command("push", {
 export const Fetch = command("fetch", {
   title: "Git: Fetch",
   description: "Learns which commits the remote repository has, without merging them.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["update", "download", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), token },
@@ -592,8 +594,8 @@ export const Fetch = command("fetch", {
 export const Sync = command("sync", {
   title: "Git: Synchronize",
   description: "Pulls the commits of the remote repository, then pushes one's own.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.share"],
   keywords: ["pull", "push", "publish", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), token },
@@ -612,8 +614,8 @@ export const Sync = command("sync", {
 export const Clone = command("clone", {
   title: "Git: Clone Repository",
   description: "Copies a remote repository, its files and its history, into an empty project.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["download", "checkout", "github"],
   ...tools,
   input: {
@@ -636,8 +638,8 @@ export const Clone = command("clone", {
 export const Pull = command("pull", {
   title: "Git: Pull",
   description: "Gets the commits of the remote repository and merges them.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["fetch", "update", "download", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), branch: s.optional(branch), token },
@@ -677,8 +679,8 @@ export const ExportBundle = command("bundle-export", {
   title: "Git: Export as Bundle",
   description:
     "Writes a project's history, whole or since a commit, as one file: a git bundle, to keep or to take elsewhere.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["backup", "archive", "save", "download", "version control"],
   ...tools,
   input: {
@@ -708,8 +710,8 @@ export const ImportBundle = command("bundle-import", {
   title: "Git: Import from Bundle",
   description:
     "Brings the branches, tags and commits of a git bundle to a project, or makes an empty project of it.",
-  categories: ["Git"],
-  tags: ["git.remotes"],
+  categories: ["Development"],
+  tags: ["git.write.remotes"],
   keywords: ["restore", "backup", "archive", "clone", "version control"],
   ...tools,
   input: {
@@ -791,6 +793,8 @@ export const CHECKPOINTS = ".statewalker-checkpoints";
 
 export const ListCheckpoints = command("checkpoints", {
   title: "Git: Checkpoints",
+  categories: ["Development"],
+  tags: ["git.read"],
   access: "read",
   input: { project, max },
   output: s.object({ checkpoints: s.array(CheckpointSchema) }),
@@ -799,6 +803,8 @@ export const ListCheckpoints = command("checkpoints", {
 /** Takes a checkpoint now; `taken` false when nothing changed since the last one (its id). */
 export const TakeCheckpoint = command("checkpoint", {
   title: "Git: Take a Checkpoint",
+  categories: ["Development"],
+  tags: ["git.write.checkpoints"],
   input: { project, message: s.optional(described("What the checkpoint is of")) },
   output: s.object({ id: s.string(), taken: s.boolean() }),
   errors: { "unknown-project": unknownProject },
@@ -807,6 +813,8 @@ export const TakeCheckpoint = command("checkpoint", {
  * the state it replaced (restore it to undo). */
 export const RestoreCheckpoint = command("checkpoint-restore", {
   title: "Git: Restore a Checkpoint",
+  categories: ["Development"],
+  tags: ["git.write.checkpoints"],
   input: {
     project,
     id: s.string({ minLength: 1, description: "The checkpoint's id" }),
@@ -834,6 +842,7 @@ export const HISTORY_VIEW_PREFIX = "git-";
  * work in, the first until they work in one. */
 export const ShowHistory = command("show", {
   title: "Git",
+  categories: ["Development"],
   tags: ["git", "development"],
   access: "read",
   input: {
