@@ -11,15 +11,35 @@
 // The person compares the digits to know that the device they are adding is the one they hold: the
 // link may have been opened by somebody else first. The host, which issues every token, makes them.
 //
-//   POST /auth/devices         { name, <proof> } -> { devices }
-//   POST /auth/devices/remove  { name, device, <proof> } -> { devices }
+//   POST /auth/devices         { name, <proof> } -> { devices, passkeys }
+//   POST /auth/devices/remove  { name, device, <proof> } -> { devices, passkeys }
+//
+// A passkey (@statewalker/core.sdk/access/passkey) lets a new browser in without another device: it
+// signs for the key that browser made, which then signs in as any device does.
+//
+//   POST /auth/passkeys/add     { name, id, publicKey, algorithm, label, <proof> } -> { devices, passkeys }
+//   POST /auth/passkeys/remove  { name, passkey, <proof> } -> { devices, passkeys }
+//   POST /auth/passkeys/open    { name, id, device, label, challenge,
+//                                 clientData, authenticatorData, signature } -> { name }
 //
 // <proof>: person (the asking device's key), challenge and signature, for `deviceSubject`. Each side
 // of a link then names itself by the ticket it was given.
 
 import { AuthError } from "@statewalker/core.sdk/access";
-import { deviceSubject, isUserName, type ProofSubject } from "@statewalker/core.sdk/access/sign-in";
+import {
+  passkeyChallenge,
+  passkeyKey,
+  passkeyName,
+  passkeyProved,
+} from "@statewalker/core.sdk/access/passkey";
+import {
+  deviceSubject,
+  isPersonKey,
+  isUserName,
+  type ProofSubject,
+} from "@statewalker/core.sdk/access/sign-in";
 import type { Device, Env, LinkState } from "../index.js";
+import { retireLost } from "./person-keys.js";
 
 export const DEVICE_ROUTES = [
   "/auth/devices",
@@ -28,15 +48,20 @@ export const DEVICE_ROUTES = [
   "/auth/link/open",
   "/auth/link/state",
   "/auth/link/answer",
+  "/auth/passkeys/add",
+  "/auth/passkeys/remove",
+  "/auth/passkeys/open",
 ];
 
 const REFUSED = "This device does not open that name here";
+const NOT_HERE = "This passkey does not open that name here";
 const GONE = "This link no longer works. Make a new one.";
 
 type Reply = { value: unknown } | { error: string; status: number };
 
 /** Answers a route of a person's devices; undefined for any other. `key`: the asking device's;
- * `proven` checks its proof, and gives the challenge to use up. */
+ * `proven` checks its proof, and gives the challenge to use up. `host`: the address a passkey must
+ * have signed on; `fresh` reads a challenge of this host. */
 export async function devices(
   route: string,
   body: Record<string, unknown>,
@@ -46,6 +71,8 @@ export async function devices(
     purpose: ProofSubject["purpose"],
     subject: string,
   ) => Promise<{ id: string; expires: number }>,
+  host: string,
+  fresh: (challenge: string) => { id: string; expires: number },
 ): Promise<Reply | undefined> {
   if (!DEVICE_ROUTES.includes(route)) return undefined;
   const text = (name: string) => (typeof body[name] === "string" ? (body[name] as string) : "");
@@ -59,7 +86,15 @@ export async function devices(
     if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
   };
   const list = async () => ({
-    value: { devices: (await profile.call("devices", [])) as Device[] },
+    value: {
+      devices: (await profile.call("devices", [])) as Device[],
+      passkeys: (await profile.call("passkeys", [])).map(({ id, label, added, used }) => ({
+        id,
+        label,
+        added,
+        ...(used ? { used } : {}),
+      })),
+    },
   });
   const at = (state: unknown): Reply =>
     state ? { value: state as LinkState } : { error: GONE, status: 410 };
@@ -73,7 +108,46 @@ export async function devices(
       await ask("remove", device);
       if ((await profile.call("removeDevice", [device])) === "last")
         return { error: "This is the only device that opens the name", status: 409 };
+      await retireLost(env, name);
       return list();
+    }
+    case "/auth/passkeys/add": {
+      const passkey = {
+        id: text("id"),
+        publicKey: text("publicKey"),
+        algorithm: Number(body.algorithm),
+      };
+      if (!/^[\w-]{1,1400}$/.test(passkey.id) || !(await passkeyKey(passkey)))
+        return { error: "passkeys: id, publicKey and algorithm", status: 400 };
+      await ask("add-passkey", await passkeyName(passkey));
+      if ((await profile.call("addPasskey", [passkey, text("label")])) === "full")
+        return { error: "This name has too many passkeys: remove one first", status: 409 };
+      return list();
+    }
+    case "/auth/passkeys/remove": {
+      const passkey = text("passkey");
+      await ask("remove-passkey", passkey);
+      await profile.call("removePasskey", [passkey]);
+      return list();
+    }
+    case "/auth/passkeys/open": {
+      const [id, device, challenge] = [text("id"), text("device"), text("challenge")];
+      const { id: once, expires } = fresh(challenge);
+      if (!(await isPersonKey(device))) return { error: "passkeys: device", status: 400 };
+      const passkey = await profile.call("passkey", [id]);
+      const proof = {
+        clientData: text("clientData"),
+        authenticatorData: text("authenticatorData"),
+        signature: text("signature"),
+      };
+      const signed = await passkeyChallenge({ host, device, challenge });
+      if (!passkey || !(await passkeyProved(passkey, proof, { host, challenge: signed })))
+        throw new AuthError(401, NOT_HERE);
+      if (!(await profile.call("spend", [once, expires]))) throw new AuthError(401, NOT_HERE);
+      if (!(await profile.call("openWithPasskey", [id, device, text("label")])))
+        throw new AuthError(401, NOT_HERE); // removed meanwhile
+      await retireLost(env, name);
+      return { value: { name } };
     }
     case "/auth/link":
       await ask("link");

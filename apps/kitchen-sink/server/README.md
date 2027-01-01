@@ -35,6 +35,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | --- | --- |
 | `SESSION_ZONE` | The domain of the projects' own pages. Empty: no Preview opens |
 | `PUBLIC_ORIGIN` | The addresses of deployments opened to visitors, such as `https://{name}.sites.example.org`, best on another domain. They need a DNS record, a certificate and a block in the Caddyfile, as those of `SESSION_ZONE`. Empty: a deployment opens to nobody but its members |
+| `TRUSTED_PROXIES` | The address (or the networks, `172.64.0.0/13`, by commas) of the web server in front, if it is neither on this machine nor on its private network. It is believed on where a visitor comes from |
 | `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |
@@ -76,7 +77,7 @@ docker compose run --rm app invite /data/kitchen-sink ann
 ```
 
 Whoever opens it signs in as `ann`, with a key that stays in their browser. Add `--recover` for
-somebody who lost it.
+somebody who lost it: they keep what others shared with them.
 
 ## Back up
 

@@ -2,18 +2,25 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { PersonDevice } from "../../src/connection/index.js";
+import { PasskeyError } from "../../src/connection/passkey.js";
 import { YouSettings, type YouSettingsProps } from "../../src/shell/you-settings.js";
 
 afterEach(cleanup);
 const login = async () => false;
 const here = { key: "k1", label: "Chrome on Linux", here: true };
 const phone = { key: "k2", label: "Safari on iPhone", seen: Date.now(), here: false };
+const passkey = { id: "p1", label: "Chrome on Linux", added: Date.now() };
+const only = (...devices: PersonDevice[]) => ({ devices, passkeys: [] });
 /** A person whose only device is this one; `more` says otherwise. */
 const someone = (more: Partial<NonNullable<YouSettingsProps["who"]>> = {}) => ({
   name: async () => "bob",
   forget: vi.fn(async () => {}),
-  devices: async () => [here],
-  removeDevice: vi.fn(async () => [here]),
+  ways: async () => only(here),
+  removeDevice: vi.fn(async () => only(here)),
+  hasPasskeys: () => false,
+  addPasskey: vi.fn(async () => ({ devices: [here], passkeys: [passkey] })),
+  removePasskey: vi.fn(async () => only(here)),
   startLink: vi.fn(),
   linkState: vi.fn(),
   answerLink: vi.fn(),
@@ -26,7 +33,9 @@ it("names the person, and signs out only once they confirm", async () => {
   render(<YouSettings open={login} who={who} restart={restart} />);
   expect(await screen.findByText("bob")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
-  expect(screen.getByText(/the only key to “bob”/).textContent).toMatch(/shared with you again/);
+  expect(screen.getByText(/the only key to “bob”/).textContent).toMatch(
+    /what others shared with you stay/,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Stay Signed In" }));
   expect(who.forget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
@@ -53,7 +62,7 @@ it("offers no sign-out where nobody signs in", async () => {
 });
 
 it("lists the devices, and removes another one once confirmed", async () => {
-  const who = someone({ devices: async () => [here, phone] });
+  const who = someone({ ways: async () => only(here, phone) });
   render(<YouSettings open={login} who={who} />);
   expect(await screen.findByText("(this browser)")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Remove Chrome on Linux" })).toBeNull();
@@ -64,8 +73,17 @@ it("lists the devices, and removes another one once confirmed", async () => {
   expect(who.removeDevice).toHaveBeenCalledWith("k2");
 });
 
+it("says when this browser is the only way in, and not once there is another", async () => {
+  const { unmount } = render(<YouSettings open={login} who={someone()} />);
+  expect(await screen.findByText(/Only this browser opens “bob”/)).toBeTruthy();
+  unmount();
+  render(<YouSettings open={login} who={someone({ ways: async () => only(here, phone) })} />);
+  await screen.findByText("Safari on iPhone");
+  expect(screen.queryByText(/Only this browser opens/)).toBeNull();
+});
+
 it("does not call a key the only one while another device is linked", async () => {
-  render(<YouSettings open={login} who={someone({ devices: async () => [here, phone] })} />);
+  render(<YouSettings open={login} who={someone({ ways: async () => only(here, phone) })} />);
   await screen.findByText("Safari on iPhone");
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
   expect(screen.getByText(/link it from another of your devices/)).toBeTruthy();
@@ -74,8 +92,37 @@ it("does not call a key the only one while another device is linked", async () =
 
 it("does not count a linked device that never signed in as another way in", async () => {
   const never = { key: "k3", label: "Firefox on Android", added: Date.now(), here: false };
-  render(<YouSettings open={login} who={someone({ devices: async () => [here, never] })} />);
+  render(<YouSettings open={login} who={someone({ ways: async () => only(here, never) })} />);
   await screen.findByText("Firefox on Android");
   fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
   expect(screen.getByText(/the only key to “bob”/)).toBeTruthy();
+});
+
+it("adds a passkey: this browser is then not the only way in", async () => {
+  const who = someone({ hasPasskeys: () => true });
+  render(<YouSettings open={login} who={who} />);
+  await screen.findByText(/Only this browser opens/);
+  fireEvent.click(screen.getByRole("button", { name: "Add a Passkey…" }));
+  expect(await screen.findByText("Added in Chrome on Linux")).toBeTruthy();
+  expect(screen.queryByText(/Only this browser opens/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Sign Out/ }));
+  expect(screen.getByText(/sign in with your passkey/)).toBeTruthy();
+});
+
+it("removes a passkey once confirmed, also where this browser can make none", async () => {
+  const who = someone({ ways: async () => ({ devices: [here], passkeys: [passkey] }) });
+  render(<YouSettings open={login} who={who} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Remove the passkey added in/ }));
+  expect(who.removePasskey).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove the Passkey" }));
+  await vi.waitFor(() => expect(screen.queryByText("Your passkeys")).toBeNull());
+  expect(who.removePasskey).toHaveBeenCalledWith("p1");
+  expect(screen.queryByRole("button", { name: "Add a Passkey…" })).toBeNull();
+});
+
+it("says so when no passkey was made", async () => {
+  const addPasskey = () => Promise.reject(new PasskeyError("known"));
+  render(<YouSettings open={login} who={someone({ hasPasskeys: () => true, addPasskey })} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add a Passkey…" }));
+  expect(await screen.findByText(/already has a passkey/)).toBeTruthy();
 });

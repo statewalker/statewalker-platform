@@ -13,6 +13,7 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
 import type { Invitation, SignedIn } from "../connection/index.js";
+import { passkeyMessage } from "./passkey-message.js";
 import { useT } from "./workbench.js";
 
 export interface SignInProps {
@@ -29,6 +30,8 @@ export interface SignInProps {
   /** Says no to an invite to a workspace. */
   decline?(invite: string): Promise<void>;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
+  /** Signs in with a passkey; none where this browser has none. */
+  passkey?(): Promise<SignedIn>;
   onSignedIn(signed: SignedIn): void;
 }
 
@@ -40,6 +43,7 @@ export function SignIn({
   refused,
   enroll,
   decline,
+  passkey,
   onSignedIn,
 }: SignInProps) {
   const t = useT();
@@ -80,6 +84,17 @@ export function SignIn({
     } catch (e) {
       setInvite(undefined); // another link may work
       setError(String((e as Error)?.message ?? e));
+      setBusy(false);
+    }
+  };
+  const usePasskey = async () => {
+    if (!passkey) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      onSignedIn(await passkey());
+    } catch (e) {
+      setError(passkeyMessage(t, e));
       setBusy(false);
     }
   };
@@ -167,6 +182,11 @@ export function SignIn({
         <Button type="submit" disabled={busy || (!invite && !link.trim())}>
           {to ? t("signIn.join", "Join") : t("signIn.continue", "Continue")}
         </Button>
+        {passkey && !invite ? (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void usePasskey()}>
+            {t("signIn.passkey", "Sign In with a Passkey")}
+          </Button>
+        ) : null}
         {to && decline ? (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void refuse()}>
             {t("signIn.decline", "Decline")}

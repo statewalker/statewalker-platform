@@ -9,6 +9,7 @@ export * from "./narrow.js";
 export * from "./offline.js";
 export * from "./open.js";
 export * from "./page-actions.js";
+export * from "./passkey.js";
 export * from "./person.js";
 export * from "./platform.js";
 export * from "./storages.js";

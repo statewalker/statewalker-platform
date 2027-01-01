@@ -29,6 +29,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keeper does, with `statewalker-invite` |
 | `AUTH_ARRIVALS` | Who may move an application here from another host, running: `"1"`, everybody who is signed in; or names, by commas. Without it, nobody. The host around the Worker takes them: see [Moving to another host](#moving-to-another-host) |
 | `PUBLIC_ORIGIN` | The [public addresses](http-api.md#public-addresses) of what is opened to visitors, such as `https://{name}.sites.example.org`. Needs `ADDRESSES`. Without it, nothing can be opened |
+| `TRUSTED_PROXIES` | The addresses or networks (`172.64.0.0/13`), by commas, of web servers in front that are not on this machine or its private network. What they say of a visitor's address (`X-Forwarded-For`) is believed. From anybody else it is dropped, and the address of the connection counts |
 | `DEBUG_API` | `"1"` opens the debug routes |
 | `RUNTIME_REMOVAL_DAYS` | How long a removed runtime can be restored: 0 to 30, 30 by default |
 

@@ -20,6 +20,8 @@
 @source "../../../fragments/org.statewalker.charts/src";
 @source "../../../fragments/org.statewalker.chat/src";
 @source "../../../fragments/org.statewalker.chat/client";
+@source "../../../fragments/org.statewalker.developer/src";
+@source "../../../fragments/org.statewalker.developer/client";
 @source "../../../fragments/org.statewalker.collections/src";
 @source "../../../fragments/org.statewalker.collections/client";
 @source "../../../fragments/org.statewalker.compare/src";

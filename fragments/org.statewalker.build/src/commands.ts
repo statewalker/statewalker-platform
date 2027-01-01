@@ -28,6 +28,7 @@ import {
   ConfigureBuilder,
   ListBuilders,
   ListProblems,
+  ListTemplates,
   NewProject,
   outputFolder,
   RebuildProject,
@@ -35,7 +36,7 @@ import {
 } from "./api.js";
 import { buildsOf, configured, entryIn } from "./builds.js";
 import { chainOf } from "./chain.js";
-import { newProject } from "./new-project.js";
+import { listTemplates, newProject } from "./new-project.js";
 import { showProblems } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -250,6 +251,7 @@ export const commands = () => [
     const now = await ctx.get(Projects).of(p.uri, as);
     return { builder: await buildsWith(ctx, spec, now ?? p) };
   }),
+  command(ListTemplates, listTemplates),
   command(NewProject, newProject, {
     menu: { menu: "file", group: "new", order: 3, icon: "folder-plus" },
   }),

@@ -13,6 +13,7 @@ What you write a fragment with. A fragment is a feature of an application (an ed
 | `./client` | The contract of a fragment's client half, the React or DOM components it adds to the page: `ClientModule`, `ClientRenderer`, `ClientContext` |
 | `./access` | Who may do what: roles, levels and path rules (`levelOf`, `pathAccess`, `redact`, `AuthError`) |
 | `./access/tokens` | Session tokens: issue, narrow and check them (`issueToken`, `attenuate`, `asAgent`, `authorize`) |
+| `./access/passkey` | Passkeys that let a new browser open a person's name: what one signs, and the host's check (`passkeyChallenge`, `passkeyProved`) |
 | `./access/peer` | A host's signed word for a peer it has identified (`attestPeer`, `attestedPeer`) |
 | `./archive` | What an installable fragment's archive holds, and the recipe every tool that builds one follows (`definitionFacts`, `archiveFiles`, `clientStyles`, `fragmentManifest`, `checkRelease`), and what a host reads of one (`readManifest`, `archiveOf`) |
 | `./fragment.schema.json` | The JSON Schema of an archive's `fragment.json` |
@@ -22,7 +23,7 @@ What you write a fragment with. A fragment is a feature of an application (an ed
 
 ## Requires
 
-- Any JavaScript runtime. `./access/peer` also needs Web Crypto.
+- Any JavaScript runtime. `./access/peer` and `./access/passkey` also need Web Crypto.
 - `@statewalker/webrun-files` (the interface of a storage), `@statewalker/webrun-views` (view types and the A2UI builders), `@cfworker/json-schema` (checks the `s.*` schemas) and, for `./access/tokens` only, `@statewalker/webrun-biscuit` ([Biscuit](https://www.biscuitsec.org/) tokens).
 - No schema library. If you prefer Valibot, zod 4 or ArkType to `s.*`, add it to your own fragment: every place that takes a schema accepts theirs.
 

@@ -2,7 +2,7 @@
 // with no token, and to nothing else. No route of the platform answers here, whatever the path.
 
 import type { AddressTarget, Env, VisitAnswer, VisitRequest } from "../index.js";
-import { ADDRESSES_OBJECT, publicOrigin } from "../index.js";
+import { ADDRESSES_OBJECT, peerOf, publicOrigin, tellVisitor } from "../index.js";
 import { bytesOf, TooLong } from "./body.js";
 
 /** The longest body of a visitor's request, in bytes. */
@@ -37,11 +37,13 @@ export async function visit(request: Request, env: Env, name: string): Promise<R
     : undefined;
   if (sends && !body) return said(413, "The request is too long");
   const { pathname, search } = new URL(request.url);
+  const headers = new Headers(request.headers);
+  tellVisitor(headers, peerOf(request), env.TRUSTED_PROXIES);
   const asked: VisitRequest = {
     // as the visitor sees it: a web server in front may have ended TLS
     url: `${publicOrigin(env.PUBLIC_ORIGIN, name)}${pathname}${search}`,
     method,
-    headers: [...request.headers].filter(([header]) => header !== "proxy-authorization"),
+    headers: [...headers].filter(([header]) => header !== "proxy-authorization"),
     ...(body?.length && { body }),
   };
   const names = found.get(env) ?? new Map<string, AddressTarget>();

@@ -12,7 +12,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { resolve, sep } from "node:path";
 import type { Duplex } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { connectionOf, MAX_BYTES, type Port, publicNameAt } from "@statewalker/core.host";
+import {
+  connectionOf,
+  MAX_BYTES,
+  type Port,
+  publicNameAt,
+  tellVisitor,
+} from "@statewalker/core.host";
 import { type Hosting, hostingHeaders } from "@statewalker/core.sdk";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
@@ -76,6 +82,9 @@ export interface ServePageOptions {
   /** Whether a request's `authorization` is somebody's. Given, anybody else's body over 1 MB is
    * refused before it is held in memory: for a server on the internet. */
   known?(authorization: string | undefined): boolean;
+  /** The host's `TRUSTED_PROXIES`: proxies in front, elsewhere than on this machine and its private
+   * network, whose word on a visitor's address is taken. */
+  proxies?: string;
   /** Hosts served from a folder of their own, at their root: a request whose `Host` names one
    * (`match`, the host name without its port) gets that folder's file at its path, else the
    * folder's `index.html`. A fragment's session origins on the loopback
@@ -105,6 +114,7 @@ export async function servePage({
   connect,
   known,
   sites,
+  proxies,
   hosts = [],
   hosting = {},
   sessionZone,
@@ -153,6 +163,7 @@ export async function servePage({
       for (const [key, value] of Object.entries(req.headers))
         if (typeof value === "string") headers.set(key, value);
         else if (Array.isArray(value)) for (const v of value) headers.append(key, v);
+      tellVisitor(headers, req.socket.remoteAddress, proxies);
       let response: Response;
       try {
         response = await fetch(

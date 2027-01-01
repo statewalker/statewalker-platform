@@ -17,7 +17,12 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench, Workbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { NewProject, ProjectTemplate, type ProjectTemplateSpec } from "../src/api.js";
+import {
+  ListTemplates,
+  NewProject,
+  ProjectTemplate,
+  type ProjectTemplateSpec,
+} from "../src/api.js";
 
 const OWNER = "org.statewalker.build.sample";
 const template = (id: string, more: Partial<ProjectTemplateSpec> = {}) =>
@@ -101,6 +106,13 @@ test("a project is made of a template, by its name", async () => {
       code: "no-template",
       data: { template: id, templates: `${OWNER}/first, ${OWNER}/second` },
     });
+  expect(await app.run(ListTemplates, {})).toEqual({
+    templates: ["first", "second"].map((name) => ({
+      id: `${OWNER}/${name}`,
+      title: `${OWNER}/${name}`,
+      description: "a sample",
+    })),
+  });
   // without a folder: where the person is, beside the project they have open
   open.folder = "resource://w/one/docs";
   expect(await app.run(NewProject, { name: "two" })).toMatchObject({ project: "resource://w/two" });

@@ -179,6 +179,8 @@ test("the host's fetch sees every request header and sends every response header
     headers: { accept: "text/html", "if-none-match": '"0"' },
   });
   expect(seen?.get("accept")).toBe("text/html");
+  // who connects, where nobody in front says
+  expect(seen?.get("x-forwarded-for")).toBe("127.0.0.1");
   expect(seen?.get("if-none-match")).toBe('"0"');
   expect(res.status).toBe(302);
   expect(res.headers.get("location")).toBe("/elsewhere");

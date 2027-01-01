@@ -14,10 +14,10 @@ import {
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import assistant from "@statewalker/fragment.assistant";
-import { AGENT, AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { AGENT, AgentPlugin, type SessionEvent } from "@statewalker/fragment.assistant/api";
 import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import build from "@statewalker/fragment.build";
-import { Builder, PROBLEMS, SOURCES } from "@statewalker/fragment.build/api";
+import { Builder, PROBLEMS, ProjectTemplate, SOURCES } from "@statewalker/fragment.build/api";
 import { reportProblems } from "@statewalker/fragment.build/builder";
 import { server as buildServer } from "@statewalker/fragment.build/server";
 import { ListTests, type TestReport } from "@statewalker/fragment.build-tests/api";
@@ -25,8 +25,9 @@ import chat from "@statewalker/fragment.chat";
 import { server as chatServer } from "@statewalker/fragment.chat/server";
 import markdown from "@statewalker/fragment.markdown";
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
-import { type PageReport, ReadPage } from "@statewalker/fragment.preview/api";
+import { type PageReport, ReadPage, ShowPreview } from "@statewalker/fragment.preview/api";
 import agents from "@statewalker/system.agents";
+import { Agents, GetAgentsStatus } from "@statewalker/system.agents/api";
 import { server as agentsServer } from "@statewalker/system.agents/server";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
@@ -127,7 +128,64 @@ const probe = defineFragment({
   ],
 });
 
-export async function start({ builds = true, tested = true, shown = true } = {}) {
+/** What a project starts from here. */
+const templates = defineFragment({
+  id: "org.example.samples",
+  title: "Samples",
+  contributes: ["plain", "page"].map((name, order) =>
+    provide(ProjectTemplate, {
+      level: "workspace",
+      create: () => ({
+        id: `org.example.samples/${name}`,
+        title: name,
+        description: `a ${name} sample`,
+        order,
+        open: "read.txt",
+        files: (named) => ({
+          ".project/manifest.json": JSON.stringify({
+            name: named,
+            builders: ["org.example.texts"],
+          }),
+          "read.txt": `About ${named}`,
+        }),
+      }),
+    }),
+  ),
+});
+
+/** An agent that answers each message with `answer`. */
+const answering = (said: string[], answer: () => Promise<string>) =>
+  defineFragment({
+    id: "system.agents",
+    contributes: [
+      provide(Agents, {
+        level: "workspace",
+        create: () =>
+          ({
+            status: async () => ({ available: true, configured: true }),
+            send: async (_: unknown, text: string): Promise<SessionEvent[]> => {
+              said.push(text);
+              return [
+                { role: "user", text, at: 1 },
+                { role: "agent", text: await answer(), at: 2 },
+              ];
+            },
+          }) as never,
+      }),
+      // as the real one's: what the chat asks to know whether an agent answers
+      command(GetAgentsStatus, async () => ({ available: true, configured: true })),
+    ],
+  });
+export async function start({
+  builds = true,
+  tested = true,
+  shown = true,
+  project = true,
+  answer = undefined as (() => Promise<string>) | undefined,
+} = {}) {
+  /** What was sent to the agent, and the projects whose page was shown. */
+  const sent: string[] = [];
+  const pages: (string | undefined)[] = [];
   const says: Says = {
     tests: { files: [], passed: 0, failed: 0, skipped: 0, running: false },
     page: () => ({ path: "/", title: "Site", text: "Hello", errors: 0, console: [] }) as PageReport,
@@ -153,6 +211,10 @@ export async function start({ builds = true, tested = true, shown = true } = {})
                 says.asked.push(input);
                 return says.page();
               }),
+              command(ShowPreview, async (_ctx, { project }) => {
+                pages.push(project);
+                return { surfaceId: "preview" };
+              }),
             ],
           }),
         ]
@@ -164,28 +226,30 @@ export async function start({ builds = true, tested = true, shown = true } = {})
       workbench,
       withServer(files, filesServer),
       withServer(markdown, markdownServer),
-      withServer(agents, agentsServer),
+      answer ? answering(sent, answer) : withServer(agents, agentsServer),
       withServer(assistant, assistantServer),
       withServer(chat, chatServer),
       withServer(build, buildServer),
       await fragmentPackage(new URL("..", import.meta.url)),
       probe,
+      templates,
       ...extra,
     ],
     { owner: "alice" },
   );
   const write = (path: string, text: string, folder = SITE) =>
     app.run(WriteFile, { uri: `${folder}/${path}`, text });
-  await write(
-    ".project/manifest.json",
-    JSON.stringify({
-      name: "site",
-      builders: [
-        ...(builds ? ["org.example.texts"] : []),
-        ...(tested ? ["org.example.tests"] : []),
-      ],
-    }),
-  );
+  if (project)
+    await write(
+      ".project/manifest.json",
+      JSON.stringify({
+        name: "site",
+        builders: [
+          ...(builds ? ["org.example.texts"] : []),
+          ...(tested ? ["org.example.tests"] : []),
+        ],
+      }),
+    );
   const agent = asAgent(await app.host.login("alice"), AGENT);
   /** Runs a command as alice's agent. */
   const asked = async (token: { id: string }, args: object = {}): Promise<Json> => {
@@ -203,6 +267,8 @@ export async function start({ builds = true, tested = true, shown = true } = {})
   return {
     app,
     says,
+    sent,
+    pages,
     write,
     asked,
     run: app.run as (token: { id: string }, args?: object) => Promise<Json>,

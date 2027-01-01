@@ -35,7 +35,7 @@ import { cellbHost, type HostApp, servePage } from "./run.js";
 const USAGE = `usage:
   init <folder> <address>            a new installation, for the address people open
   start <folder> [--listen <address>]   serves it, on 127.0.0.1 or that address, until SIGTERM
-  invite <folder> <name> [--recover] [--days <n>]   a link that signs a person in
+  invite <folder> <name> [--recover | --reassign] [--days <n>]   a link that signs a person in
   backup <folder> <file.tar.gz>      copies a stopped installation
   restore <file.tar.gz> <folder>     brings a copy back into a folder that does not exist yet`;
 
@@ -111,6 +111,9 @@ AUTH_ARRIVALS=
 # under it leads here, best on another domain than ADDRESS, and not on
 # SESSION_ZONE. Empty: nothing is opened to visitors
 PUBLIC_ORIGIN=
+# The address of the web server in front, if it is not on this machine or its private network;
+# several, or networks such as 172.64.0.0/13, by commas. It is believed on where a visitor comes from, and nobody else is
+TRUSTED_PROXIES=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0
 # on: people's scripts run here, and fragments are installed while it runs. Such code can read this
@@ -168,6 +171,7 @@ export async function startServer(
     const server = await servePage(app, port, fetch, host.connect, known, {
       listen,
       ...(sites ? { sites } : {}),
+      ...(settings.TRUSTED_PROXIES ? { proxies: settings.TRUSTED_PROXIES } : {}),
       ...(settings.SESSION_ZONE ? { sessionZone: settings.SESSION_ZONE } : {}),
     });
     return {
@@ -239,6 +243,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       allowPositionals: true,
       options: {
         recover: { type: "boolean" },
+        reassign: { type: "boolean" },
         days: { type: "string", default: "7" },
         listen: { type: "string" },
       },
@@ -259,6 +264,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       const invite = issueInvite(settings.AUTH_SECRET_KEY as string, second, {
         ttl: days * 86_400_000,
         recover: values.recover ?? false,
+        reassign: values.reassign ?? false,
       });
       console.log(inviteLink(`${settings.ADDRESS}/`, second, invite));
     } else throw new Error(USAGE);

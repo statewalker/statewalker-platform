@@ -76,9 +76,8 @@ export function countAi(ctx: Ctx, asker: Asker | undefined, tokens: number): voi
   visits.put(at, (visits.get(at) ?? 0) + tokens);
 }
 
-/** The network address a visitor comes from, as the nearest server in front says: what the visitor
- * wrote themselves stands before it (with no server in front, all of it is theirs,
- * statewalker/statewalker-platform#1006). Of IPv6 the part that one household or office has. ""
+/** The network address a visitor comes from, as the host or the nearest server in front says: what the
+ * visitor wrote themselves stands before it. Of IPv6 the part that one household or office has. ""
  * where nothing says: those visitors count as one. */
 export function addressOf(headers: ScriptRequest["headers"]): string {
   const of = (name: string) =>
