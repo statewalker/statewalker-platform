@@ -113,6 +113,28 @@ async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
   await form.getByText("Brass nails: added.").waitFor();
 }
 
+/** Draws a box over the head of the stove's manual and blacks it out, with a word of its text. */
+async function blackOut(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/stove-manual.pdf` });
+  await page.getByRole("button", { name: "Mark areas to black out" }).click();
+  const box = await page.locator("[data-page='1'] [data-marking]").boundingBox();
+  if (!box) throw new Error("The manual's first page is not shown");
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.03);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.1, { steps: 4 });
+  await page.mouse.up();
+}
+async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
+  await blackOut(page, run);
+  await page.getByRole("button", { name: "Black Out… (1)" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Words to take out/).fill("wood");
+  await dialog.getByRole("button", { name: "Black Out", exact: true }).click();
+  await page.getByText("stove-manual, blacked out.pdf is made").first().waitFor();
+  await run("system.files/open", { uri: `${NOTES}/documents/stove-manual, blacked out.pdf` });
+  await tab(page, "stove-manual, blacked out.pdf").waitFor();
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -137,6 +159,8 @@ export async function pageChecks({ page, open }: HostPage) {
     await page.locator("canvas:visible, img[src^=blob]:visible").first().waitFor();
   }
   console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
+  await blackedOut(page, run);
+  console.log("   a part of a PDF marked in its viewer, and blacked out with a word of its text");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await askSeveral(page, run);
@@ -200,6 +224,8 @@ export const SHOTS: PageShot[] = [
   }),
   // a page with a search, and forms that change what scripts keep
   shot("8-sql-form", pageWithForms),
+  // a box drawn on a PDF, before it is blacked out
+  shot("9-black-out", blackOut),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

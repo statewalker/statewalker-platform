@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { appBuilder, type BuildOptions } from "@statewalker/devkit.app.node";
 import type { HostApp } from "@statewalker/devkit.app.node/hosts";
+import { shipPdfium } from "../../../fragments/org.statewalker.pdf-tools/scripts/ship-pdfium.ts";
 import { shipSite } from "../../../fragments/org.statewalker.sql-tables/scripts/site.ts";
 import { catalog } from "../catalog.ts";
 import pkg from "../package.json" with { type: "json" };
@@ -64,11 +65,12 @@ const builder = appBuilder(build);
 
 export const { catalogFragments } = builder;
 
-let shipping: Promise<void> | undefined;
+let shipping: Promise<unknown> | undefined;
 /** What the sites of notebooks ask in SQL with, among the files the application ships
- * (org.statewalker.sql-tables): shipped/org.statewalker.sql-tables/. */
+ * (shipped/org.statewalker.sql-tables/), and PDFium, which draws the pages of PDFs as pictures
+ * (shipped/org.statewalker.pdf-tools/). */
 const ship = () => {
-  shipping ??= shipSite(root);
+  shipping ??= Promise.all([shipSite(root), shipPdfium(root)]);
   return shipping;
 };
 
