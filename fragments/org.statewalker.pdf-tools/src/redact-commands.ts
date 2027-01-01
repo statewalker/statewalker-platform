@@ -60,7 +60,7 @@ const redact = command(
             said.push(
               await ctx.t(
                 "redact.unread",
-                "Pages that are pictures, whose words were not seen: {pages}",
+                "Look at these pages: words in their pictures or special fonts were not seen: {pages}",
                 { pages: unread },
               ),
             );
