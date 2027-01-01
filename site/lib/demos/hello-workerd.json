@@ -30,9 +30,7 @@
               "add": [],
               "exclude": []
             },
-            "mounts": [
-              "notes"
-            ],
+            "mounts": ["notes"],
             "projects": []
           }
         }
@@ -98,10 +96,7 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": [
-          "org.statewalker.hello/greetings",
-          {}
-        ]
+        "args": ["org.statewalker.hello/greetings", {}]
       },
       "answer": {
         "status": 200,
@@ -371,11 +366,7 @@
                             "description": "Its first sentence"
                           }
                         },
-                        "required": [
-                          "id",
-                          "title",
-                          "summary"
-                        ]
+                        "required": ["id", "title", "summary"]
                       },
                       "description": "The best first"
                     },
@@ -391,18 +382,12 @@
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "term",
-                          "definition"
-                        ]
+                        "required": ["term", "definition"]
                       },
                       "description": "The words of this application that were named"
                     }
                   },
-                  "required": [
-                    "pages",
-                    "terms"
-                  ]
+                  "required": ["pages", "terms"]
                 }
               },
               {
@@ -417,9 +402,7 @@
                       "description": "The page's id, as it was found"
                     }
                   },
-                  "required": [
-                    "topic"
-                  ],
+                  "required": ["topic"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -459,21 +442,11 @@
                             "description": "Its first sentence"
                           }
                         },
-                        "required": [
-                          "id",
-                          "title",
-                          "summary"
-                        ]
+                        "required": ["id", "title", "summary"]
                       }
                     }
                   },
-                  "required": [
-                    "id",
-                    "title",
-                    "text",
-                    "commands",
-                    "related"
-                  ]
+                  "required": ["id", "title", "text", "commands", "related"]
                 }
               },
               {
@@ -536,9 +509,7 @@
                                 "type": "number"
                               }
                             },
-                            "required": [
-                              "done"
-                            ]
+                            "required": ["done"]
                           },
                           "resources": {
                             "type": "array",
@@ -547,11 +518,7 @@
                             }
                           },
                           "waitsOn": {
-                            "enum": [
-                              "request",
-                              "ask-user",
-                              "approval"
-                            ],
+                            "enum": ["request", "ask-user", "approval"],
                             "type": "string"
                           },
                           "error": {
@@ -580,9 +547,7 @@
                       }
                     }
                   },
-                  "required": [
-                    "jobs"
-                  ]
+                  "required": ["jobs"]
                 }
               },
               {
@@ -604,9 +569,7 @@
                       "description": "The last log stamp read: only the lines after it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -631,14 +594,7 @@
                       "type": "string"
                     },
                     "status": {
-                      "enum": [
-                        "queued",
-                        "running",
-                        "waiting",
-                        "complete",
-                        "errored",
-                        "cancelled"
-                      ],
+                      "enum": ["queued", "running", "waiting", "complete", "errored", "cancelled"],
                       "type": "string"
                     },
                     "cancelling": {
@@ -654,9 +610,7 @@
                           "type": "number"
                         }
                       },
-                      "required": [
-                        "done"
-                      ]
+                      "required": ["done"]
                     },
                     "resources": {
                       "type": "array",
@@ -665,11 +619,7 @@
                       }
                     },
                     "waitsOn": {
-                      "enum": [
-                        "request",
-                        "ask-user",
-                        "approval"
-                      ],
+                      "enum": ["request", "ask-user", "approval"],
                       "type": "string"
                     },
                     "error": {
@@ -699,11 +649,7 @@
                             "type": "string"
                           }
                         },
-                        "required": [
-                          "stamp",
-                          "at",
-                          "text"
-                        ]
+                        "required": ["stamp", "at", "text"]
                       }
                     },
                     "stamp": {
@@ -739,9 +685,7 @@
                       "description": "The job's id, as the command that started it gave it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -766,14 +710,7 @@
                       "type": "string"
                     },
                     "status": {
-                      "enum": [
-                        "queued",
-                        "running",
-                        "waiting",
-                        "complete",
-                        "errored",
-                        "cancelled"
-                      ],
+                      "enum": ["queued", "running", "waiting", "complete", "errored", "cancelled"],
                       "type": "string"
                     },
                     "cancelling": {
@@ -789,9 +726,7 @@
                           "type": "number"
                         }
                       },
-                      "required": [
-                        "done"
-                      ]
+                      "required": ["done"]
                     },
                     "resources": {
                       "type": "array",
@@ -800,11 +735,7 @@
                       }
                     },
                     "waitsOn": {
-                      "enum": [
-                        "request",
-                        "ask-user",
-                        "approval"
-                      ],
+                      "enum": ["request", "ask-user", "approval"],
                       "type": "string"
                     },
                     "error": {
@@ -846,9 +777,7 @@
                       "description": "Who to greet (1 to 100 characters)"
                     }
                   },
-                  "required": [
-                    "name"
-                  ],
+                  "required": ["name"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -862,10 +791,7 @@
                       "minimum": 0
                     }
                   },
-                  "required": [
-                    "message",
-                    "count"
-                  ]
+                  "required": ["message", "count"]
                 }
               },
               {
@@ -896,10 +822,7 @@
                       ]
                     }
                   },
-                  "required": [
-                    "count",
-                    "last"
-                  ]
+                  "required": ["count", "last"]
                 }
               },
               {
@@ -922,10 +845,7 @@
                       "description": "How long to wait first (1 to 3600 seconds)"
                     }
                   },
-                  "required": [
-                    "name",
-                    "seconds"
-                  ],
+                  "required": ["name", "seconds"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -936,9 +856,7 @@
                       "description": "The job's id"
                     }
                   },
-                  "required": [
-                    "job"
-                  ]
+                  "required": ["job"]
                 }
               },
               {
@@ -953,9 +871,7 @@
                       "description": "The job's id, as greet-later gave it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 },
                 "outputSchema": {
@@ -975,16 +891,11 @@
                           "minimum": 0
                         }
                       },
-                      "required": [
-                        "message",
-                        "count"
-                      ]
+                      "required": ["message", "count"]
                     },
                     "error": {}
                   },
-                  "required": [
-                    "status"
-                  ]
+                  "required": ["status"]
                 }
               }
             ],
@@ -1063,10 +974,7 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": [
-          "org.statewalker.hello/show",
-          {}
-        ]
+        "args": ["org.statewalker.hello/show", {}]
       },
       "answer": {
         "status": 200,
