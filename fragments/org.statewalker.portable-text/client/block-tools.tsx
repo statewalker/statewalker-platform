@@ -51,6 +51,9 @@ import { Beside } from "./suggest.js";
 
 /** The block menu that is open, and what opens one. */
 export interface MenuAt {
+  /** The block it is the menu of. */
+  path: Path;
+  /** The blocks that turn into something else, in the document's order: `path` is one of them. */
   paths: readonly Path[];
   rect: DOMRect;
   /** Only what the blocks can be turned into. */
@@ -179,9 +182,9 @@ export function menuOf(editor: Editor, path: Path, at: Element): MenuAt {
   const block = at.closest(BLOCK)?.getBoundingClientRect() ?? own;
   const selected = getSelectedBlocks(editor.getSnapshot()).map((b) => b.path as Path);
   const same = JSON.stringify(path);
-  const others = selected.filter((p) => JSON.stringify(p) !== same);
   return {
-    paths: others.length < selected.length ? [...others, path] : [path],
+    path,
+    paths: selected.some((p) => JSON.stringify(p) === same) ? selected : [path],
     rect: new DOMRect(own.left, block.top, block.width, block.height),
   };
 }
@@ -219,17 +222,16 @@ interface Entry {
 function entriesOf(
   editor: Editor,
   root: ParentNode | undefined,
-  { paths, kinds }: MenuAt,
+  { path, paths, kinds }: MenuAt,
   block: PortableTextBlock,
 ): { label?: string; entries: Entry[] }[] {
-  const path = paths.at(-1) as Path;
   const fields = block as { tone?: unknown; language?: unknown };
   const into = (k: { id: string; title: string; icon: string }, on = false): Entry => ({
     id: k.id,
     label: t(`tools.${k.id}`, {}, k.title),
     icon: k.icon,
     on,
-    run: () => turnInto(editor, root, paths, k.id),
+    run: () => turnInto(editor, root, paths, k.id, path),
   });
   const turn =
     block._type === "block"
@@ -308,8 +310,7 @@ export function BlockMenu({
 }) {
   const editor = useEditor();
   const list = useRef<HTMLDivElement>(null);
-  const path = menu.paths.at(-1);
-  const block = path && blockAt(editor, path);
+  const block = blockAt(editor, menu.path);
   useEffect(() => {
     list.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
   }, []);
@@ -374,7 +375,7 @@ export function BlockMenu({
                   data-entry={tool.id}
                   className="flex size-7 items-center justify-center rounded-sm outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground aria-checked:bg-accent"
                   onClick={() => {
-                    selectWords(editor, path as Path, block);
+                    selectWords(editor, menu.path, block);
                     back();
                     tool.run?.();
                   }}
@@ -448,7 +449,12 @@ function Callout({ attributes, children, node, path, readOnly }: ContainerRender
             title={t("callout.kind", {}, "Change the kind of block")}
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) =>
-              open({ paths: [path], rect: e.currentTarget.getBoundingClientRect(), kinds: true })
+              open({
+                path,
+                paths: [path],
+                rect: e.currentTarget.getBoundingClientRect(),
+                kinds: true,
+              })
             }
           >
             {label}

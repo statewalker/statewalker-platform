@@ -13,6 +13,7 @@ import {
   StorageTypes,
 } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import type { Listings } from "./listings.js";
 import { childUri, kindOf, locate, nameOf, within } from "./paths.js";
 
 /** The top of the tree. */
@@ -110,8 +111,12 @@ export async function nearest(workspace: Workspace, uri: string): Promise<string
 }
 
 /** What is in `folder`: its storage's entries and the mounts inside it, not sorted (the top is in
- * the mounts' order). */
-export async function listTree(workspace: Workspace, folder: string): Promise<Listing> {
+ * the mounts' order). `stored` answers what the storages list. */
+export async function listTree(
+  workspace: Workspace,
+  folder: string,
+  stored: Listings,
+): Promise<Listing> {
   const inner = mounted(workspace, folder);
   const own = new Set(inner.filter((e) => e.kind === "mount").map((e) => e.uri));
   let at: ReturnType<typeof locate>;
@@ -122,7 +127,7 @@ export async function listTree(workspace: Workspace, folder: string): Promise<Li
   }
   const entries = new Map<string, Entry>();
   try {
-    for await (const e of at.files.list(at.path)) {
+    for (const e of await stored.of(at)) {
       const uri = childUri(folder, e.name);
       if (own.has(uri)) continue;
       entries.set(uri, {

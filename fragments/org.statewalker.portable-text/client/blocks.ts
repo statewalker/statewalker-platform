@@ -271,21 +271,22 @@ export function startUnder(editor: Editor): boolean {
   return !!heading;
 }
 
-/** Turns the blocks at `paths`, beside one another, into `kind`. */
+/** Turns the blocks at `paths`, beside one another and in the document's order, into `kind`; asked
+ * at `from`, whose own kinds count when it is a special block. */
 export function turnInto(
   editor: Editor,
   root: ParentNode | undefined,
   paths: readonly Path[],
   kind: string,
+  from: Path | undefined = paths.at(-1),
 ) {
+  if (from && blockAt(editor, from)?._type === "callout") return ofCallout(editor, from, kind);
   const found = paths.flatMap((path) => {
     const block = blockAt(editor, path);
     return block ? [{ path, block }] : [];
   });
   const last = found.at(-1);
   if (!last) return;
-  const { block } = last;
-  if (block._type === "callout") return ofCallout(editor, last.path, kind);
   const texts = found.filter((f) => f.block._type === "block");
   const text = TEXT[kind];
   if (text)

@@ -18,6 +18,8 @@ export interface StoredDraft {
   disk: Uint8Array;
   edited: ArrayBuffer;
   told: Record<string, number>;
+  /** What another engine's edits took out of it, which the person is not told yet. */
+  owed?: Record<string, number>;
   /** The engine that wrote `edited`; without it, the Document Viewer's. */
   by?: EngineId;
 }

@@ -955,6 +955,16 @@ function commandPicker(
   const items = all.flatMap((m: Json) => [
     ...toolEntries(m.id, tools, t)
       .filter((entry) => !entry.disabled)
+      // a tool with a value is one entry for each thing it can be: "Zoom: Fit Width"
+      .flatMap((entry) =>
+        entry.items
+          ? entry.items.map((choice) => ({
+              ...entry,
+              label: `${entry.label}: ${choice.label}`,
+              onSelect: choice.onSelect,
+            }))
+          : [entry],
+      )
       .map(
         (entry, i): PickerItem => ({
           id: `${m.id}:tool:${i}`,

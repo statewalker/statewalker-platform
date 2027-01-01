@@ -26,8 +26,13 @@ function textStart(paragraph: Element, { page, text }: Drawn): number {
 }
 
 /** Where the paragraph with the cursor is, for its tools; `changes` is another one as the document
- * changes. */
-export function useParagraphPlace(scroller: HTMLElement | null, drawn: Drawn, changes: unknown) {
+ * changes, `layout` as its pages are laid out anew (another zoom, comments beside them). */
+export function useParagraphPlace(
+  scroller: HTMLElement | null,
+  drawn: Drawn,
+  changes: unknown,
+  layout: string,
+) {
   const [at, setAt] = useState<{ paragraph: Element; field: HTMLElement | null }>();
   useEffect(() => {
     if (!scroller) return setAt(undefined);
@@ -36,16 +41,20 @@ export function useParagraphPlace(scroller: HTMLElement | null, drawn: Drawn, ch
       if (!node || !scroller.contains(node)) return;
       const element = node instanceof Element ? node : node.parentElement;
       const paragraph = element?.closest(drawn.paragraph);
-      const field = document.activeElement as HTMLElement | null;
+      const active = document.activeElement as HTMLElement | null;
+      // a tool used by keyboard has the focus while the text changes
+      const tool = active?.closest("[data-selection-tools]");
       if (paragraph)
-        setAt((was) =>
-          was?.paragraph === paragraph && was.field === field ? was : { paragraph, field },
-        );
+        setAt((was) => {
+          const field = tool ? (was?.field ?? null) : active;
+          return was?.paragraph === paragraph && was.field === field ? was : { paragraph, field };
+        });
     };
     document.addEventListener("selectionchange", moved);
     return () => document.removeEventListener("selectionchange", moved);
   }, [scroller, drawn]);
-  // told again as the document changes: the paragraph may be taller, or drawn anew
+  // told again as the document or the pages' layout changes: the paragraph may be taller, drawn anew
+  // or elsewhere
   return useMemo<SelectionPlace | undefined>(() => {
     if (!scroller || !at) return undefined;
     const node = at.paragraph.getAttribute(drawn.id);
@@ -68,5 +77,5 @@ export function useParagraphPlace(scroller: HTMLElement | null, drawn: Drawn, ch
       },
       focus: () => at.field?.focus(),
     };
-  }, [scroller, at, drawn, changes]);
+  }, [scroller, at, drawn, changes, layout]);
 }

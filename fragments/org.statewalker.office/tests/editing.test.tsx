@@ -516,6 +516,136 @@ test("edits go along from the Document Viewer to DOCX Editor and back, whole", a
   expect(xmlOf(saved)).toContain("footnoteReference");
 });
 
+/** DOCX Editor's tab of a document: a stand-in that writes the document as it is when asked. */
+function docxTab(uri: string, bytes: ArrayBuffer, shown: boolean) {
+  const engine = { at: { text: "" }, drawn: { text: "" } };
+  const file = { uri, name: "report.docx", bytes } as never;
+  let sight = shown;
+  const view = renderHook(
+    ({ shown }: { shown: boolean }) =>
+      useSaving(
+        {
+          id: "docx-editor",
+          model: engine.drawn,
+          now: () => engine.at,
+          canUndo: false,
+          edited: async () => {
+            const { text } = engine.at;
+            return buffer(word(text));
+          },
+        },
+        file,
+        t,
+        shown,
+      ),
+    { initialProps: { shown } },
+  );
+  const tab = {
+    get now() {
+      return view.result.current;
+    },
+    show(shown: boolean) {
+      sight = shown;
+      tab.draw();
+    },
+    edit(text: string) {
+      engine.at = { text };
+      tab.draw();
+    },
+    draw() {
+      engine.drawn = engine.at;
+      view.rerender({ shown: sight });
+    },
+    async load() {
+      await waitFor(() => expect(tab.now.opened).toBeDefined());
+      const opened = tab.now.opened as Opened;
+      await act(async () => {
+        tab.edit(textOf(new Uint8Array(opened.bytes)));
+        tab.now.onImported(opened);
+      });
+    },
+  };
+  return tab;
+}
+
+test("what is typed while a save begins stays unsaved (DOCX Editor)", async () => {
+  const d = await open(word("Hello"));
+  d.hook.unmount();
+  const tab = docxTab(d.uri, d.bytes, true);
+  await tab.load();
+  await waitFor(() => expect(tab.now.editable).toBe(true));
+  tab.edit("Hello there");
+  const saving = tab.now.save();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  // the engine has its document already: this is not in it
+  tab.edit("Hello there, you");
+  await act(() => saving);
+  expect(textOf(d.write.mock.calls[0]?.[1] as Uint8Array)).toBe("Hello there");
+  expect(tab.now.unsaved).toBe(true);
+  await act(() => tab.now.save());
+  expect(textOf(d.write.mock.calls[1]?.[1] as Uint8Array)).toBe("Hello there, you");
+  expect(tab.now.unsaved).toBe(false);
+});
+
+test("what the Document Viewer's engine lost is told at the next save, in whatever tab", async () => {
+  const kept = new Map<string, StoredDraft & { at: number }>();
+  setDraftDatabase({
+    get: async (key) => kept.get(key),
+    put: async (key, entry) => void kept.set(key, entry),
+    delete: async (key) => void kept.delete(key),
+    tidy: async () => {},
+  });
+  // the engine joins its paragraphs: they can't be compared, and the note is gone
+  const original = word("Hello", `${NOTE}</w:p><w:p><w:r><w:t>Two</w:t></w:r>`);
+  const taken = async () => {
+    const viewer = await open(original, { shown: true });
+    const docx = docxTab(viewer.uri, viewer.bytes, false);
+    viewer.edit("Hello there");
+    await waitFor(() => expect(docx.now.question?.ask).toBe("elsewhere"));
+    viewer.show(false);
+    docx.show(true);
+    await waitFor(() =>
+      expect(textOf(new Uint8Array(docx.now.opened?.bytes as ArrayBuffer))).toBe("Hello there"),
+    );
+    await docx.load();
+    await waitFor(() => expect(docx.now).toMatchObject({ editable: true, unsaved: true }));
+    return { viewer, docx };
+  };
+  const lost = { ask: "lost", lost: ["note"] };
+  try {
+    // back in the viewer, whose engine loses nothing more
+    const { viewer, docx } = await taken();
+    docx.edit("Hello there, you");
+    docx.show(false);
+    viewer.show(true);
+    await waitFor(() => expect(openedText(viewer)).toBe("Hello there, you"));
+    await viewer.load();
+    await waitFor(() => expect(viewer.now.unsaved).toBe(true));
+    await viewer.save();
+    expect(viewer.now.question).toMatchObject(lost);
+    expect(viewer.write).not.toHaveBeenCalled();
+    // told once
+    await act(async () => (viewer.now.question as { go(): void }).go());
+    await waitFor(() => expect(viewer.write).toHaveBeenCalledOnce());
+    viewer.edit("Hello there, all");
+    await viewer.save();
+    expect(viewer.write).toHaveBeenCalledTimes(2);
+
+    // or the page ends, and another has the edits again
+    const before = await taken();
+    before.docx.edit("Hello there, you");
+    await waitFor(() => expect(kept.size).toBe(1), { timeout: 4000 });
+    copies.clear();
+    const after = docxTab(before.viewer.uri, before.viewer.bytes, true);
+    await after.load();
+    await waitFor(() => expect(after.now.unsaved).toBe(true));
+    await act(() => after.now.save());
+    expect(after.now.question).toMatchObject(lost);
+  } finally {
+    setDraftDatabase(undefined);
+  }
+});
+
 /** One document in two tabs, `a` in front with unsaved edits. */
 async function two() {
   const original = word("Hello");
