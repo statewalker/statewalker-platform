@@ -28,7 +28,6 @@ import {
   WatchFiles,
 } from "./api.js";
 import { refusing, resourceAt } from "./failures.js";
-import { filledSpec } from "./filled.js";
 import { scanner } from "./scan.js";
 import { inTrash } from "./trash-paths.js";
 
@@ -234,7 +233,7 @@ class Stream implements ProjectChangesApi {
       const vault = project.workspace.require(Vault);
       // the runtime's own watch, whoever opened it
       const storage = project.workspace.requireFor(Storage, undefined);
-      poll = async () => storage.poll(await filledSpec(project, spec));
+      poll = async () => storage.poll(await vault.fill(spec));
       stop = () =>
         void vault.fill(spec).then(
           (filled) => storage.unwatch(filled),

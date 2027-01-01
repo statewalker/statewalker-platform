@@ -31,7 +31,6 @@ import {
 import { decodeText, neverText, readBytes, Unreadable } from "./content/document.js";
 import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
-import { filledSpec } from "./filled.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
 import { inTrash, withoutTrash } from "./trash-paths.js";
@@ -120,14 +119,14 @@ export const adapters = () => [
       // a storage a page holds is called through the page; any other, through this
       // fragment's instance
       const page = isPageBackend(spec.backend) ? project.workspace.require(PageFiles) : undefined;
+      const vault = project.workspace.require(Vault);
       const storage = project.workspace.requireFor(Storage, undefined);
       const where = `${spec.backend}: ${spec.root ?? spec.handle}`;
       const rpc = new Proxy({} as FilesRpc, {
         get:
           (_, method) =>
           async (...args: unknown[]) => {
-            if (!page)
-              return storage.rpc(await filledSpec(project, spec), method as keyof FilesRpc, args);
+            if (!page) return storage.rpc(await vault.fill(spec), method as keyof FilesRpc, args);
             // no page to call: a failure the caller can act on (`storage-unavailable`)
             const unavailable = () =>
               new Refusal(
