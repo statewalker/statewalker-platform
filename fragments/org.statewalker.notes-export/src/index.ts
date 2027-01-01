@@ -119,14 +119,15 @@ export default defineFragment({
       const day = dayOf(made);
       const title = await ctx.t("file.title", "Notes of {day}", { day });
       const folder = await ctx.t("file.folder", "Exports");
-      // two of one day have a file each: the first is named after the day alone. None is ever
+      // two of one day have a file each: the first is named after the day alone, the next "…, 2"
+      // (a file "… (2)" is one of an earlier version, with the number of another export). None is ever
       // removed, so that its place among them stays
       const numberOf = ({ id }: { id: string }) => Number(id.replace(/^e/, ""));
       const before = all.filter((e) => dayOf(e) === day && numberOf(e) < numberOf(made)).length;
       const { uri } = ctx.workspace.resource(
         [
           root.replace(/\/+$/, ""),
-          ...[folder, `${title}${before ? ` (${before + 1})` : ""}.md`].map(encodeURIComponent),
+          ...[folder, `${title}${before ? `, ${before + 1}` : ""}.md`].map(encodeURIComponent),
         ].join("/"),
       );
       // written once: what someone changed in it since stays

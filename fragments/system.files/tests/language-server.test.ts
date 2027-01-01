@@ -225,10 +225,30 @@ test("a name given in every file: Undo and Redo take the others along, and a ref
   expect(rename).not.toHaveBeenCalled(); // what was typed since, alone
   undo(view);
   expect(view.state.doc.toString()).toBe("greet()");
-  expect(rename.mock.calls).toEqual([[{ text: "welcome()", offset: 0, name: "greet" }]]);
+  await vi.waitFor(() =>
+    expect(rename.mock.calls).toEqual([[{ text: "welcome()", offset: 0, name: "greet" }]]),
+  );
   redo(view);
   expect(view.state.doc.toString()).toBe("welcome()");
-  expect(rename.mock.lastCall).toEqual([{ text: "greet()", offset: 0, name: "welcome" }]);
+  await vi.waitFor(() =>
+    expect(rename.mock.lastCall).toEqual([{ text: "greet()", offset: 0, name: "welcome" }]),
+  );
+
+  // Redo right after Undo waits for the other files that Undo writes
+  let written = () => {};
+  rename.mockClear();
+  rename.mockImplementationOnce(async () => {
+    await new Promise<void>((done) => {
+      written = done;
+    });
+    return [];
+  });
+  undo(view);
+  redo(view);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(rename).toHaveBeenCalledTimes(1);
+  written();
+  await vi.waitFor(() => expect(rename).toHaveBeenCalledTimes(2));
   dispose();
 });
 
@@ -345,4 +365,28 @@ test("while one types, completions are asked for and problems are not, until the
   const before = asked.filter((a) => a.startsWith("diagnostic")).length;
   await new Promise((done) => setTimeout(done, 700));
   expect(asked.filter((a) => a.startsWith("diagnostic")).length).toBe(before);
+});
+
+test("a file to check again while it is being checked is checked once more", async () => {
+  const uri = "resource://w/a.ts";
+  const answers: ((items: unknown[]) => void)[] = [];
+  const ask = vi.fn(
+    () => new Promise((done) => answers.push((items) => done({ items }))) as Promise<unknown>,
+  );
+  const server = commandTransport({}, ask);
+  const told: unknown[] = [];
+  server.subscribe((message) => told.push(JSON.parse(message).params?.diagnostics));
+  server.send(
+    JSON.stringify({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, text: "a", version: 1 } },
+    }),
+  );
+  server.recheck(uri); // another file was mended
+  await new Promise((done) => setTimeout(done, 800));
+  expect(ask).toHaveBeenCalledTimes(1);
+  answers[0]?.(["red"]);
+  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2), { timeout: 3000 });
+  answers[1]?.([]);
+  await vi.waitFor(() => expect(told).toEqual([["red"], []]));
 });

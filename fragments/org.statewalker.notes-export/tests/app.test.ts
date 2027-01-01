@@ -105,5 +105,12 @@ test("an export opens as a file of the project, written once", async () => {
   await run(WriteFile, { uri, text: "mine\n" });
   expect(await run(OpenExport, { id })).toEqual({ uri });
   expect((await run(ReadFile, { uri })).text).toBe("mine\n");
+  // the day's second has a number of its own; an earlier version's "… (2)" is another export's
+  const { id: second } = await run(ExportNotes);
+  const old = uri.replace(/\.md$/, encodeURIComponent(" (2)") + ".md");
+  await run(WriteFile, { uri: old, text: "of another export\n" });
+  const its = await run(OpenExport, { id: second });
+  expect(decodeURIComponent(its.uri)).toMatch(/Notes of \d{4}-\d\d-\d\d, 2\.md$/);
+  expect((await run(ReadFile, { uri: its.uri })).text).toMatch(/^# Notes of /);
   await expect(run(OpenExport, { id: "e9" })).rejects.toMatchObject({ code: "not-found" });
 }, 60_000);

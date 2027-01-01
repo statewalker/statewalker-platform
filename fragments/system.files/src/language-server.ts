@@ -351,6 +351,14 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
     return files.flatMap(({ edits }) => changesOf(doc, edits));
   };
 
+  let last: Promise<unknown> = Promise.resolve();
+  /** `options.rename`, one at a time: a name is looked for in the other files as they are kept, so
+   * one starts once the one before has written them. */
+  const renameInTurn = (ask: Parameters<NonNullable<typeof options.rename>>[0]) => {
+    const own = last.then(() => options.rename?.(ask) ?? []);
+    last = own.catch(() => {});
+    return own;
+  };
   /** The names given here in every file, as the text was before and after: Undo and Redo of one take
    * the other files along. */
   const given: { before: Name; after: Name }[] = [];
@@ -363,9 +371,9 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
         const [had, has] = undone ? [after, before] : [before, after];
         if (!startState.doc.eq(had.doc) || !newDoc.eq(has.doc)) continue;
         // (this file has the name already: the answer's changes of it are not needed)
-        void options
-          .rename?.({ text: had.doc.toString(), offset: had.offset, name: has.name })
-          .catch((e) => say(view, messageOf(e)));
+        renameInTurn({ text: had.doc.toString(), offset: had.offset, name: has.name }).catch((e) =>
+          say(view, messageOf(e)),
+        );
         break;
       }
     }
@@ -389,7 +397,7 @@ export function languageServer(options: LanguageServerOptions): LanguageServer {
       if (!name || name === doc.sliceString(word.from, word.to)) return;
       try {
         const changes = options.rename
-          ? await options.rename({ text: doc.toString(), offset: word.from, name })
+          ? await renameInTurn({ text: doc.toString(), offset: word.from, name })
           : await renamed(doc, word.from, name);
         const made = make(view, doc, changes);
         if (made && options.rename) {
@@ -525,6 +533,8 @@ export function commandTransport(
   const docs = new Map<string, { text: string; version: number }>();
   /** The files whose problems are being asked for, one question at a time. */
   const checking = new Set<string>();
+  /** Those of them to ask for again: something else changed meanwhile. */
+  const again = new Set<string>();
   /** The files whose problems are asked for once typing stops. */
   const waiting = new Map<string, ReturnType<typeof setTimeout>>();
   const forget = (uri: string) => {
@@ -555,13 +565,15 @@ export function commandTransport(
     // (one that is being asked for sees by itself that the text has moved on)
     if (!doc || checking.has(uri) || !handlers.size) return;
     checking.add(uri);
+    again.delete(uri);
     const { version } = doc;
     const report = await answer(uri, "textDocument/diagnostic", { textDocument: { uri } });
     checking.delete(uri);
     const { items: diagnostics = [] } = (report ?? {}) as { items?: lsp.Diagnostic[] };
     send({ method: "textDocument/publishDiagnostics", params: { uri, version, diagnostics } });
     const now = docs.get(uri);
-    if (now && now.version !== version && !waiting.has(uri)) checkSoon(uri);
+    const moved = now && (now.version !== version || again.has(uri));
+    if (moved && !waiting.has(uri)) checkSoon(uri);
   };
   const notified: Record<string, (params: never) => void> = {
     "textDocument/didOpen": ({ textDocument: { uri, text, version } }: DidOpen) => {
@@ -579,7 +591,9 @@ export function commandTransport(
   };
   return {
     recheck: (uri) => {
-      if (docs.has(uri)) checkSoon(uri);
+      if (!docs.has(uri)) return;
+      if (checking.has(uri)) again.add(uri);
+      checkSoon(uri);
     },
     send(message) {
       const { id, method, params } = JSON.parse(message);
