@@ -302,20 +302,27 @@ const draftField = (parameter: string) => `draft/${parameter}`;
 const draftId = (parameter: string) => `draft.${part(parameter)}`;
 const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];
 
+/** What who answers a request reads, by what they did: an approval is told in the words of its button. */
+const SENT = {
+  answered: "Your answer was sent: {message}",
+  approved: "You approved: {message}",
+  rejected: "You rejected: {message}",
+  declined: "You declined: {message}",
+};
+
 /** Closes a request's view once its request is answered or declined (nothing is left there), and
- * tells who did it that it was sent. */
-async function closeAnswered({ ctx: scope, object }: Action, message: string) {
+ * tells who did it what was sent. `act`: the answer, or the decline. */
+async function closeAnswered(context: Action, act: typeof answer, declined?: "declined") {
+  const { ctx: scope, object, input } = context;
+  const { kind, message = "" } = (object.data.request ?? {}) as { kind?: string; message?: string };
+  if (!(await act(onItsRequest(context)))) return;
   await scope.get(Views).close(object.id);
+  const sent =
+    declined ?? (kind !== "approval" ? "answered" : input.value === true ? "approved" : "rejected");
   const { user } = callerOf(scope).who;
   scope.workspace
     .get(Workbench)
-    ?.notify(
-      "success",
-      await scope.t("request.sent", "Your answer was sent: {message}", { message }),
-      {
-        user,
-      },
-    );
+    ?.notify("success", await scope.t(`request.sent.${sent}`, SENT[sent], { message }), { user });
 }
 
 export const views = [
@@ -698,14 +705,8 @@ export const views = [
     components: () => [{ id: "root", component: REQUEST_COMPONENT }],
     actions: {
       [A.upload]: async (context) => void (await upload(onItsRequest(context))),
-      async [A.answer](context) {
-        const { message = "" } = (context.object.data.request ?? {}) as { message?: string };
-        if (await answer(onItsRequest(context))) await closeAnswered(context, message);
-      },
-      async [A.decline](context) {
-        const { message = "" } = (context.object.data.request ?? {}) as { message?: string };
-        if (await decline(onItsRequest(context))) await closeAnswered(context, message);
-      },
+      [A.answer]: (context) => closeAnswered(context, answer),
+      [A.decline]: (context) => closeAnswered(context, decline, "declined"),
       /** Opens the request's run, for the caller. */
       async [A.open]({ object, ctx: scope }) {
         await guarded(object, async () => {

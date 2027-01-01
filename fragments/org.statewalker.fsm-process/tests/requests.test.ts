@@ -81,9 +81,7 @@ test("a request opens as its addressee's view, is answered there, and the run mo
   // answered, its view closes
   await bob.until(() => !bob.surfaces().includes(surfaceId));
   // and the page says that the answer went
-  await bob.until(() =>
-    notes(bob, "bob").some((n) => n.message === "Your answer was sent: Approve this?"),
-  );
+  await bob.until(() => notes(bob, "bob").some((n) => n.message === "You approved: Approve this?"));
 }, 60_000);
 
 test("a request opens from the runs and from the run surfaces; a decline needs a reason", async () => {

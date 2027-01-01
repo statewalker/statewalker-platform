@@ -140,7 +140,12 @@ test("Escape leaves the cells for the sheets, and for what comes after a table o
   act(() => grid.focus());
   expect(fireEvent.keyDown(grid, { key: "Tab" })).toBe(true);
   expect(document.activeElement).toBe(grid);
+  // the engine gives the keys back at a press outside its cells
+  const outside = vi.fn();
+  document.addEventListener("pointerdown", outside, true);
   expect(fireEvent.keyDown(grid, { key: "Escape" })).toBe(false);
+  document.removeEventListener("pointerdown", outside, true);
+  expect(outside).toHaveBeenCalledOnce();
   expect(document.activeElement?.getAttribute("role")).toBe("tab");
   expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
 });

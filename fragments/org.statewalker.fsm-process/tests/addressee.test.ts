@@ -11,6 +11,7 @@ import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   AnswerRequest,
+  CancelRun,
   ID,
   ListRuns,
   OpenRequestView,
@@ -146,4 +147,32 @@ test("a claim's approver is asked, and an owner who answers in their place is na
     to: "bob",
     answer: { by: "bob", inPlaceBy: "alice", value: { decision: "reject" } },
   });
+}, 60_000);
+
+test("whoever is asked reads what they answered, and that a request went when its run was cancelled", async () => {
+  const { runAs, tab, requestIn } = await team();
+  const bob = await tab("bob");
+  const told = () =>
+    (((bob.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[]).map(
+      (n) => n.message,
+    );
+  const claim = async (title: string) => {
+    const { run } = await runAs("alice", StartRun, { process: "Expense" });
+    await runAs("alice", AnswerRequest, {
+      run,
+      key: "details",
+      value: { title, amount: 80, approver: "bob" },
+    });
+    return run as string;
+  };
+  const gutters = await claim("Gutters");
+  await bob.act(await requestIn(bob, gutters), "answer", { value: false });
+  await bob.until(() => told().includes('You rejected: Approve "Gutters", 80?'));
+
+  const paint = await claim("Paint");
+  await bob.until(() => told().some((m) => m.includes("asks:")));
+  await runAs("alice", CancelRun, { run: paint });
+  const gone = `Expense ${paint} was cancelled, and no longer asks you: Approve "Paint", 80?`;
+  await bob.until(() => told().includes(gone));
+  expect(told().filter((m) => m.includes("Paint"))).toEqual([gone]);
 }, 60_000);
