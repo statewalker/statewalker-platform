@@ -11,6 +11,7 @@ import {
   type ForwardedResponse,
   failed,
   instancesOf,
+  isFailed,
   type ServerOf,
 } from "@statewalker/core.sdk";
 import type { FileMove } from "@statewalker/system.files/api";
@@ -62,11 +63,11 @@ function edited(
   ctx: Ctx,
   file: string,
   steps: readonly Step[],
-): { changed: number; ids: string[][]; rev: number } | NotMade {
+): { changed: number; ids: string[][] } | NotMade {
   try {
     const { ids, answer } = storeOf(ctx).edit(whoOf(ctx), steps);
     if (answer.changed) tell(ctx, file, answer);
-    return { changed: answer.changed, ids, rev: answer.rev };
+    return { changed: answer.changed, ids };
   } catch (e) {
     if (!(e instanceof WrongStep)) throw e;
     return failed(e.why.code, { step: e.step, ...e.why.data }) as NotMade & Failed<string, unknown>;
@@ -175,8 +176,8 @@ const methods = {
   drop(ctx, file: string, drop: Drop) {
     const store = storeOf(ctx);
     const steps = store.dropped(drop);
-    if (!steps.length) return { changed: 0, ids: [] as string[][], rev: store.rev };
-    return edited(ctx, file, steps);
+    const made = steps.length ? edited(ctx, file, steps) : { changed: 0, ids: [] as string[][] };
+    return isFailed(made) ? made : { ...made, rev: store.rev };
   },
   look: (ctx, ids: readonly string[], rev?: number) => storeOf(ctx).look(ids, rev),
   within: (ctx, box: Box, inGroup?: string) => storeOf(ctx).within(box, inGroup),

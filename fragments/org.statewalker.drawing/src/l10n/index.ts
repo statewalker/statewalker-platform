@@ -1,4 +1,4 @@
-// The translation sidecar of org.statewalker.bookmarks: its German, French and Russian texts,
+// The translation sidecar of org.statewalker.drawing: its German, French and Russian texts,
 // one <locale>.json each. Nothing else of the fragment imports it.
 
 import { defineSidecar } from "@statewalker/core.sdk";

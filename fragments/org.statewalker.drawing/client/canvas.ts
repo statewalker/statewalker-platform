@@ -429,10 +429,11 @@ export class Canvas {
     this.draw();
   }
 
-  /** Goes into the group under the pointer. */
+  /** Goes into the group under the pointer, if it is one: what the first click took may not be
+   * known here yet. */
   #deeper(e: MouseEvent): void {
     const { hand, run } = this.options;
-    if (this.tool !== "select" || !hand()?.selected?.one?.holds) return;
+    if (this.tool !== "select" || !hand()) return;
     void run("enter", { at: this.#at(e), zoom: this.camera.zoom });
   }
 

@@ -1,8 +1,9 @@
 // The drawings' runtime half: their commands, and the adapter that the fragment's views and other
 // fragments work with (src/drawings.ts).
 
-import { adapter, command, defineFragment, via } from "@statewalker/core.sdk";
+import { adapter, command, defineFragment, provide, via } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
 import {
   Drawings,
   EditDrawing,
@@ -14,6 +15,7 @@ import {
   VECTOR_MAP,
 } from "./api.js";
 import { drawings, followMoves, Hands, hands } from "./drawings.js";
+import { drawingHelp } from "./help.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -26,6 +28,7 @@ export default defineFragment({
     adapter(Hands, hands),
     ...views(),
     followMoves,
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => drawingHelp }) }),
     command(NewDrawing, via(Drawings, "create"), {
       args: ({ file, steps = [] }) => [file, steps],
     }),

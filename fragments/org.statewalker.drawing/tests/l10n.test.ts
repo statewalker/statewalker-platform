@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
+import { LABELS } from "../src/labels.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(SRC, "l10n");
@@ -17,7 +18,9 @@ const errors = Object.values(api).flatMap((token) =>
     ? Object.keys(token.errors ?? {}).map((code) => `error.${code}`)
     : [],
 );
-const KEYS = [...new Set([...asked, ...errors])].sort();
+const labels = Object.keys(LABELS).map((key) => `drawing.${key}`);
+const help = ["keywords", "text", "title"].map((key) => `help.drawing.${key}`);
+const KEYS = [...new Set([...asked, ...errors, ...labels, ...help])].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<

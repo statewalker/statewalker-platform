@@ -394,11 +394,11 @@ catalogs:
       specifier: ^0.5.2
       version: 0.5.2
     '@statewalker/webrun-views':
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.5.0
+      version: 0.5.0
     '@statewalker/webrun-views-react':
-      specifier: ^0.6.0
-      version: 0.6.0
+      specifier: ^0.7.0
+      version: 0.7.0
     '@tailwindcss/cli':
       specifier: ^4.3.5
       version: 4.3.5
@@ -2323,10 +2323,10 @@ importers:
         version: 0.3.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -2863,10 +2863,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       esbuild-wasm:
         specifier: 'catalog:'
         version: 0.28.2
@@ -3033,10 +3033,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3112,10 +3112,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3200,7 +3200,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
@@ -3219,7 +3219,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3421,7 +3421,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -3437,7 +3437,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3540,10 +3540,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
@@ -3632,12 +3632,15 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clipper2-ts:
         specifier: 'catalog:'
         version: 3.0.1
@@ -3672,9 +3675,6 @@ importers:
       '@statewalker/devkit.app.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app.node
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -3911,10 +3911,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dragology:
         specifier: 'catalog:'
         version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4065,10 +4065,10 @@ importers:
         version: 0.3.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -4224,7 +4224,7 @@ importers:
         version: link:../system.l10n
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       jpeg-js:
         specifier: 'catalog:'
         version: 0.4.4
@@ -4240,7 +4240,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4392,10 +4392,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -4538,10 +4538,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@codemirror/view':
         specifier: 'catalog:'
@@ -4733,7 +4733,7 @@ importers:
         version: link:../system.l10n
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4755,7 +4755,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4857,7 +4857,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: 'catalog:'
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
@@ -4924,7 +4924,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -5096,10 +5096,10 @@ importers:
         version: 0.4.0
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       idb-keyval:
         specifier: 'catalog:'
         version: 6.3.0
@@ -5360,10 +5360,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -5469,10 +5469,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -5567,10 +5567,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -5685,10 +5685,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       acorn:
         specifier: 'catalog:'
         version: 8.19.2
@@ -5821,10 +5821,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -5936,10 +5936,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -6009,7 +6009,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -6034,7 +6034,7 @@ importers:
         version: link:../org.statewalker.preview
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -6109,7 +6109,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -6158,7 +6158,7 @@ importers:
         version: link:../org.statewalker.preview
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -6551,10 +6551,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -6842,7 +6842,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -7103,10 +7103,10 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -7170,7 +7170,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -7180,7 +7180,7 @@ importers:
         version: link:../../packages/core.host.node
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7256,7 +7256,7 @@ importers:
         version: link:../system.workbench
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.host':
         specifier: workspace:^
@@ -7266,7 +7266,7 @@ importers:
         version: link:../../packages/core.host.node
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7461,7 +7461,7 @@ importers:
         version: 0.13.3
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
     devDependencies:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
@@ -7553,7 +7553,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -7651,7 +7651,7 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -7724,10 +7724,10 @@ importers:
         version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.5.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -12197,13 +12197,16 @@ packages:
   '@statewalker/webrun-tailwind@0.5.2':
     resolution: {integrity: sha512-pddVk+Qv+vKaYTm1KzUFOuDTg5hb157t8DaHLcH0HdwMHShBqIBqIvAxSpLImUeic4AI4OA+Fx3Rf0tOq88vuA==}
 
-  '@statewalker/webrun-views-react@0.6.0':
-    resolution: {integrity: sha512-qmx2oQmhx2e+f4RHp92rVR09r4zdmcezy4iVQlcKxxRcYXyMBzHzi4S4Pqh7MQD8v5mH30q757BIsRmKIVb59w==}
+  '@statewalker/webrun-views-react@0.7.0':
+    resolution: {integrity: sha512-6SQR63WVGTpMRhOym6zbXL+cE2yooimDwGYvaUit5Df+714X8amtfn3vSbDfCTi7p0uu1iNU0Zz8PdUBYOX1PQ==}
     peerDependencies:
       react: ^19.0.0
 
   '@statewalker/webrun-views@0.4.0':
     resolution: {integrity: sha512-CalfykQlm4vomexE/hw3MeDMQsiPpuoYQTauqOjS50IZr7BM7I3Fzdg1ZS/fTwxyKY8YUfpSfNustQ4FnBWxCQ==}
+
+  '@statewalker/webrun-views@0.5.0':
+    resolution: {integrity: sha512-wIU6TjKABQEOkOHmyhOkEfOxPZy0xOYkGswpuAZy+1m2NvHhmjB9A8Oj8oXLqlPQA5OBS/fitUn91t/XoSajDw==}
 
   '@sveltejs/acorn-typescript@1.0.13':
     resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
@@ -20789,10 +20792,10 @@ snapshots:
       '@statewalker/webrun-modules': 0.5.2
       tailwindcss: 4.3.5
 
-  '@statewalker/webrun-views-react@0.6.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@statewalker/webrun-views-react@0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@a2ui/web_core': 0.18.0
-      '@statewalker/webrun-views': 0.4.0
+      '@statewalker/webrun-views': 0.5.0
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       lucide-react: 1.92.0(@types/react@19.3.0)(react@19.3.1)
@@ -20805,6 +20808,10 @@ snapshots:
       - react-dom
 
   '@statewalker/webrun-views@0.4.0':
+    dependencies:
+      '@statewalker/shared-baseclass': 0.1.6
+
+  '@statewalker/webrun-views@0.5.0':
     dependencies:
       '@statewalker/shared-baseclass': 0.1.6
 

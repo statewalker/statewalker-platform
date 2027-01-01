@@ -171,6 +171,65 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a page with a search and a form, which shows the row that it added");
 }
 
+/** The plan of the cabin: its walls, its rooms, and the stove that a click selects. */
+async function drawPlan(page: Page, run: ReturnType<typeof runIn>): Promise<void> {
+  const file = `${NOTES}/cabin/plan.drawing`;
+  const ink = "#1f2933";
+  const room = (id: string, x: number, y: number, w: number, h: number, fill: string) => ({
+    do: "create",
+    id,
+    kind: "rectangle",
+    x,
+    y,
+    style: { fill, stroke: ink, width: 6 },
+    props: { w, h },
+  });
+  const word = (text: string, x: number, y: number, size = 22, w = 200) => ({
+    do: "create",
+    kind: "text",
+    x,
+    y,
+    style: { fill: ink },
+    props: { text, size, w },
+  });
+  await run("org.statewalker.drawing/new", {
+    file,
+    steps: [
+      room("living", 0, 0, 480, 380, "#fff3df"),
+      room("bedroom", 480, 0, 300, 220, "#e3eefc"),
+      room("bath", 480, 220, 300, 160, "#e0f5ec"),
+      word("Living room", 28, 26),
+      word("Bedroom", 508, 26),
+      word("Bath", 508, 246),
+      room("table", 90, 200, 150, 90, "#e8c9a0"),
+      {
+        ...room("stove", 350, 60, 84, 84, "#ff8a5c"),
+        style: { fill: "#ff8a5c", stroke: ink, width: 3 },
+      },
+      word("The stove", 190, 92, 18, 90),
+      {
+        do: "create",
+        kind: "arrow",
+        style: { stroke: ink, width: 2.5 },
+        props: { from: { x: 282, y: 104 }, to: { node: "stove" } },
+      },
+    ],
+  });
+  await run("system.files/open", { uri: file });
+  const drawing = page.getByRole("application");
+  await drawing.waitFor();
+  await page.waitForTimeout(2500); // its tiles, and the fade of its words
+  const at = await drawing.boundingBox();
+  if (!at) throw new Error("the drawing has no place");
+  // the drawing is fitted in, its middle in the middle
+  const zoom = Math.min((at.width - 80) / 786, (at.height - 80) / 386, 1);
+  await page.mouse.click(
+    at.x + at.width / 2 + (392 - 390) * zoom,
+    at.y + at.height / 2 + (102 - 190) * zoom,
+  );
+  await page.locator("[data-selected]").waitFor();
+}
+
 const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => Promise<void>) => ({
   name,
   viewport: { width: 1440, height: 900 },
@@ -226,6 +285,8 @@ export const SHOTS: PageShot[] = [
   shot("8-sql-form", pageWithForms),
   // a box drawn on a PDF, before it is blacked out
   shot("9-black-out", blackOut),
+  // the plan of the cabin as a drawing, its stove selected
+  shot("10-drawing", drawPlan),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

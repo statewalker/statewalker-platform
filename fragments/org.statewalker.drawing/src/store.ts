@@ -366,15 +366,16 @@ export class Store {
     const [had] = this.#sql("SELECT data FROM tiles WHERE z = ? AND x = ? AND y = ?", z, x, y);
     if (had)
       return packed(new Uint8Array(had.data as ArrayBuffer), new DecompressionStream("gzip"));
-    const { rev } = this;
-    const bytes = cut(this.#scene, this.#dealt, tile);
-    const data = await packed(bytes, new CompressionStream("gzip"));
-    // a change may have come meanwhile
-    if (rev === this.rev) {
+    for (;;) {
+      const { rev } = this;
+      const bytes = cut(this.#scene, this.#dealt, tile);
+      const data = await packed(bytes, new CompressionStream("gzip"));
+      // a change came meanwhile: nobody would be told that this tile is out of date
+      if (rev !== this.rev) continue;
       this.#sql("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", z, x, y, data);
       this.#keep(tile);
+      return bytes;
     }
-    return bytes;
   }
 
   press = (on: Press) => press(this.#scene, this.#dealt, on);
