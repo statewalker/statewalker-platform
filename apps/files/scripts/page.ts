@@ -337,6 +337,13 @@ export async function filesPageChecks(
   await at.fill("2");
   await at.press("Enter");
   await read("Part 2").waitFor();
+  // a zoom at the same moment keeps the page gone to, not the one before
+  await at.fill("3");
+  await at.evaluate((field) => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.querySelector<HTMLElement>('button[aria-label="Zoom in"]')?.click();
+  });
+  await read("Part 3").waitFor();
   console.log("   its outline marks the page read, gone to by a bookmark or by its number");
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
