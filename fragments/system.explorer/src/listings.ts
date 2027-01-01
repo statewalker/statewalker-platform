@@ -12,10 +12,31 @@ import { type Located, within } from "./paths.js";
 const MAX_FOLDERS = 500;
 const MAX_ENTRIES = 200_000;
 
+/** How long a view waits for a folder (ms): one that takes longer shows what it held before, or that
+ * it loads, and is told when it is there. Nobody's click waits for a storage. */
+const PATIENCE = 250;
+/** How long a failure that came late is told instead of asking again (ms). */
+const FAILURE_KEPT = 5000;
+
 interface Kept {
   mount: Mount;
-  entries: Promise<FileInfo[]>;
-  count: number;
+  /** What it held when it was last listed; `current` until something in it changes. */
+  entries?: FileInfo[];
+  current: boolean;
+  /** The listing on its way, and its number. */
+  asked?: Promise<FileInfo[]>;
+  n: number;
+  /** The number of the listing `entries` are of. */
+  of: number;
+  /** Somebody went on without the listing on its way. */
+  awaited?: boolean;
+  failed?: { error: unknown; at: number };
+}
+
+/** A folder's entries; `loading` when its storage has not answered and it was not listed before. */
+export interface Stored {
+  entries: FileInfo[];
+  loading?: boolean;
 }
 
 const specOf = (mount: Mount): FilesSpec => mount.require(ProjectFiles).spec;
@@ -33,44 +54,82 @@ function shares(mount: Mount, changed: Mount): boolean {
 
 export class Listings {
   #workspace: Workspace;
+  /** Told when a folder somebody went on without is there. */
+  #arrived: () => void;
   #kept = new Map<string, Kept>();
 
-  constructor(workspace: Workspace) {
+  constructor(workspace: Workspace, arrived: () => void) {
     this.#workspace = workspace;
+    this.#arrived = arrived;
   }
 
-  /** What the storage of the folder `at` lists in it. A failure isn't kept. */
-  of({ uri, files, path, resource: { mount } }: Located): Promise<FileInfo[]> {
-    const before = this.#kept.get(uri);
+  /** What the storage of the folder `at` lists in it; with `whole`, however long that takes. */
+  async of(at: Located, whole = false): Promise<Stored> {
+    const { mount } = at.resource;
+    let kept = this.#kept.get(at.uri);
     // another mount at the same place is another storage
-    if (before && before.mount === mount) return before.entries;
-    const kept: Kept = {
-      mount,
-      count: 0,
-      entries: (async () => {
-        const entries: FileInfo[] = [];
-        for await (const entry of files.list(path)) entries.push(entry);
-        return entries;
-      })(),
-    };
-    this.#kept.set(uri, kept);
-    kept.entries.then(
-      ({ length }) => {
-        kept.count = length;
+    if (!kept || kept.mount !== mount) {
+      kept = { mount, current: false, n: 0, of: 0 };
+      this.#kept.set(at.uri, kept);
+    }
+    if (kept.current && kept.entries) return { entries: kept.entries };
+    const { failed } = kept;
+    if (failed && Date.now() - failed.at < FAILURE_KEPT) throw failed.error;
+    const asked = kept.asked ?? this.#ask(at, kept);
+    if (whole) return { entries: await asked };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((done) => {
+      timer = setTimeout(() => done(undefined), PATIENCE);
+    });
+    const entries = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
+    if (entries) return { entries };
+    kept.awaited = true;
+    return kept.entries ? { entries: kept.entries } : { entries: [], loading: true };
+  }
+
+  #ask({ files, path }: Located, kept: Kept): Promise<FileInfo[]> {
+    const n = ++kept.n;
+    const asked = (async () => {
+      const entries: FileInfo[] = [];
+      for await (const entry of files.list(path)) entries.push(entry);
+      return entries;
+    })();
+    kept.asked = asked;
+    kept.failed = undefined;
+    const settle = (answer: { entries: FileInfo[] } | { error: unknown }) => {
+      // the last one asked; an older one (something changed meanwhile) is better than none
+      const last = kept.asked === asked;
+      if (last) kept.asked = undefined;
+      const { awaited } = kept;
+      if ("entries" in answer) {
+        if (n < kept.of) return;
+        kept.entries = answer.entries;
+        kept.of = n;
+        kept.current = last;
         this.#trim();
-      },
-      () => this.#kept.get(uri) === kept && this.#kept.delete(uri),
+      } else if (last) {
+        kept.entries = undefined;
+        if (awaited) kept.failed = { error: answer.error, at: Date.now() };
+      } else return;
+      if (!awaited) return;
+      kept.awaited = !last;
+      this.#arrived();
+    };
+    asked.then(
+      (entries) => settle({ entries }),
+      (error) => settle({ error }),
     );
-    return kept.entries;
+    return asked;
   }
 
   #trim() {
     let entries = 0;
-    for (const { count } of this.#kept.values()) entries += count;
-    for (const [uri, { count }] of this.#kept) {
+    for (const kept of this.#kept.values()) entries += kept.entries?.length ?? 0;
+    for (const [uri, kept] of this.#kept) {
       if (this.#kept.size <= MAX_FOLDERS && entries <= MAX_ENTRIES) return;
+      if (kept.asked) continue;
       this.#kept.delete(uri);
-      entries -= count;
+      entries -= kept.entries?.length ?? 0;
     }
   }
 
@@ -92,10 +151,17 @@ export class Listings {
         within(folder, uri) ||
         (kept.mount !== mount && shares(kept.mount, mount))
       )
-        this.#kept.delete(folder);
+        this.#stale(kept);
   }
 
+  /** All of them are listed again. */
   clear(): void {
-    this.#kept.clear();
+    for (const kept of this.#kept.values()) this.#stale(kept);
+  }
+
+  #stale(kept: Kept) {
+    kept.current = false;
+    kept.asked = undefined;
+    kept.failed = undefined;
   }
 }

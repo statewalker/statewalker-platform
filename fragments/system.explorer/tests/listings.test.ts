@@ -21,6 +21,8 @@ type Json = any;
 /** The folders listed since last looked at. */
 const listed: string[] = [];
 let far: FilesApi | undefined;
+/** What a listing waits for before it starts. */
+let slow: Promise<unknown> | undefined;
 registerFilesBackend("far", async (_, storage) => {
   far ??= await openFiles({ backend: "memory", root: "far" }, storage);
   const files = far;
@@ -29,7 +31,11 @@ registerFilesBackend("far", async (_, storage) => {
       if (key === "list")
         return (path: string, options?: ListOptions) => {
           if (!options?.recursive) listed.push(path);
-          return files.list(path, options);
+          const before = slow;
+          return (async function* () {
+            await before;
+            yield* files.list(path, options);
+          })();
         };
       const value = files[key as keyof FilesApi];
       return typeof value === "function" ? value.bind(files) : value;
@@ -48,12 +54,59 @@ const kinds = defineFragment({
   ],
 });
 
-test("a folder is listed again only when something in it changed", async () => {
+async function setup() {
+  far = undefined;
+  listed.length = 0;
   const app = await testApplication(
     [l10n, workbench, withServer(filesRuntime, filesServer), explorer, kinds],
     { owner: "alice" },
   );
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  return { app, run };
+}
+
+test("a storage that is slow to list keeps no click waiting", async () => {
+  const { app, run } = await setup();
+  await run(WriteFile, { uri: "resource://notes/one.md", text: "1" });
+  await run(MountStorage, { type: "far", values: {}, title: "Big", mountPoint: "big" });
+  await run(WriteFile, { uri: "resource://big/slow/a.txt", text: "a" });
+  const tab = new Subscriber("tab", await app.connect());
+  await run(ShowExplorer);
+  const names = () => (tab.model("explorer")?.rows ?? []).map((r: Json) => r.name);
+  const click = (uri: string, kind: string) => tab.act("explorer", "click", { uri, kind });
+  await tab.until(() => names().includes("slow") && names().includes("one.md"));
+
+  let answer = () => {};
+  const hangs = () => {
+    slow = new Promise<void>((done) => {
+      answer = done;
+    });
+  };
+  // a folder opened for the first time says that it loads, and the next click is taken
+  hangs();
+  await click("resource://big/slow", "directory");
+  await tab.until(() => names().includes("Loading…"));
+  await click("resource://notes/one.md", "file");
+  await tab.until(() => tab.model("explorer").selected === "resource://notes/one.md");
+  expect(names()).toContain("Loading…");
+  answer();
+  await tab.until(() => names().includes("a.txt"));
+  expect(names()).not.toContain("Loading…");
+
+  // one listed before keeps what it showed until the storage answers
+  hangs();
+  await run(WriteFile, { uri: "resource://big/slow/b.txt", text: "b" });
+  await click("resource://notes", "mount");
+  await tab.until(() => !names().includes("one.md"));
+  expect(names()).toContain("a.txt");
+  expect(names()).not.toContain("b.txt");
+  answer();
+  await tab.until(() => names().includes("b.txt"));
+  slow = undefined;
+}, 30_000);
+
+test("a folder is listed again only when something in it changed", async () => {
+  const { app, run } = await setup();
   await run(WriteFile, { uri: "resource://notes/one.md", text: "1" });
   await run(MountStorage, { type: "far", values: {}, title: "Big", mountPoint: "big" });
   for (const name of ["a.txt", "b.txt", "sub/c.txt", "sub/d.txt"])
@@ -62,18 +115,19 @@ test("a folder is listed again only when something in it changed", async () => {
   await run(ShowExplorer);
   const row = (name: string) =>
     (tab.model("explorer")?.rows ?? []).find((r: Json) => r.name === name);
+  const selected = (uri: string) => tab.model("explorer")?.selected === uri;
   const click = (uri: string) => tab.act("explorer", "click", { uri, kind: "file" });
   const since = () => listed.splice(0);
 
   // a file in a subfolder: both folders are listed, and its breadcrumb reads the same listings
   await run(Reveal, { uri: "resource://big/sub/c.txt" });
-  await tab.until(() => row("c.txt")?.selected);
+  await tab.until(() => row("c.txt") && selected("resource://big/sub/c.txt"));
   await tab.until(() => tab.model("explorer")?.crumbs?.length === 2);
   expect(new Set(since())).toEqual(new Set(["/", "/sub"]));
 
   // clicks, and a change in another storage, list nothing
   await click("resource://big/sub/d.txt");
-  await tab.until(() => row("d.txt")?.selected);
+  await tab.until(() => selected("resource://big/sub/d.txt"));
   await run(WriteFile, { uri: "resource://notes/two.md", text: "2" });
   await tab.until(() => row("two.md"));
   expect(since()).toEqual([]);

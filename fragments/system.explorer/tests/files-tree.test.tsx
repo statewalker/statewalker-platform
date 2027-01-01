@@ -43,6 +43,8 @@ function tree(mode: "tree" | "list" = "tree", more: object = {}) {
     total: 2,
     offset: 0,
     selectedIndex: 0,
+    selected: "resource://notes",
+    selection: ["resource://notes/a.md"],
     labels: { tree: "Tree", list: "List", more: "More", ...TOOLS },
     rows: [
       {
@@ -53,7 +55,6 @@ function tree(mode: "tree" | "list" = "tree", more: object = {}) {
         depth: 0,
         root: true,
         expanded: true,
-        cursor: true,
         icon: "folder",
       },
       {
@@ -62,7 +63,6 @@ function tree(mode: "tree" | "list" = "tree", more: object = {}) {
         name: "a.md",
         kind: "file",
         depth: 1,
-        selected: true,
         icon: "file",
       },
     ],
@@ -312,14 +312,41 @@ it("sends the keys to the runtime and keeps the focus on the tree", () => {
   expect(sent.filter((a) => a.name !== "scroll")).toEqual([
     { name: "move", context: { by: 1, extend: false } },
     { name: "right", context: {} },
-    { name: "click", context: { uri: "resource://notes", kind: "mount" } },
+    // the row the cursor was moved to, which the runtime has not confirmed yet
+    {
+      name: "run",
+      context: expect.objectContaining({
+        command: "system.files/open",
+        uri: "resource://notes/a.md",
+        args: { reveal: false },
+      }),
+    },
   ]);
   expect(document.activeElement).toBe(root);
 });
 
+it("marks the row clicked at once, then follows the runtime", async () => {
+  let taken = () => {};
+  const run = tree();
+  run.mockImplementation(
+    () =>
+      new Promise((done) => {
+        taken = () => done(undefined);
+      }),
+  );
+  const [folder, file] = screen.getAllByRole("treeitem") as [HTMLElement, HTMLElement];
+  fireEvent.click(folder);
+  expect(folder.getAttribute("aria-selected")).toBe("true");
+  expect(file.getAttribute("aria-selected")).toBe("false");
+  // the runtime did not take it: its own selection shows again
+  await act(async () => taken());
+  expect(folder.getAttribute("aria-selected")).toBe("false");
+  expect(file.getAttribute("aria-selected")).toBe("true");
+});
+
 it("Enter opens a file as a command of this page: the file takes the keys", () => {
   const row = { index: 0, uri: "resource://notes/a.md", name: "a.md", kind: "file", depth: 0 };
-  const run = tree("tree", { rows: [{ ...row, cursor: true, icon: "file" }], total: 1 });
+  const run = tree("tree", { rows: [{ ...row, icon: "file" }], selected: row.uri, total: 1 });
   fireEvent.keyDown(screen.getByRole("tree"), { key: "Enter" });
   const { name, context } = (run.mock.calls.at(-1) as unknown[])[1] as {
     name: string;
