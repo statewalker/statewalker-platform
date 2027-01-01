@@ -131,8 +131,10 @@ async function standInModel() {
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const part of req) body += part;
-    asked.push({ key: req.headers.authorization ?? "", owners: ownersIn(body) });
-    const { messages = [], stream, tools = [] } = JSON.parse(body || "{}") as Json;
+    const { model, ...request } = JSON.parse(body || "{}") as Json;
+    const { messages = [], stream, tools = [] } = request;
+    const key = req.headers.authorization ?? "";
+    asked.push({ key: `${key}. ${model}`, owners: ownersIn(JSON.stringify(request)) });
     const said = JSON.stringify(messages.findLast((m: Json) => m.role === "user")?.content ?? "");
     const content = `You said: ${said.match(/mk\.[a-z-]+\.said-\d+/g)?.at(-1)}`;
     // long enough that the users' turns overlap
@@ -752,7 +754,7 @@ export async function usersScenario(run: HostRun, data: string, places: Place[])
   model.close();
   assert.ok(model.asked.length >= 3 * withChat.length, "the agents asked the model");
   for (const { key, owners } of model.asked) {
-    // one application's words, on its own user's key
+    // one application's words, on its own user's key, by a model of theirs
     assert.equal(owners.length, 1, `a request with ${key} holds the words of ${owners}`);
     const asking = sessions.find((s) => s.owner === owners[0]);
     assert.deepEqual(ownersIn(`${key}.`), [asking?.user], `${owners}'s request with ${key}`);
