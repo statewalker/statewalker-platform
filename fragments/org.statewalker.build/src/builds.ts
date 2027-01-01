@@ -352,6 +352,8 @@ export class Builds {
   #entries = new Map<string, Entry>();
   #active = false;
   #following = false;
+  /** Changes heard whose files are not marked to be synced yet: a build asked for waits for them. */
+  #marking = new Set<Promise<void>>();
   #version = 0;
   #listeners = new Set<() => void>();
   /** The members told an entry's build failed (by entry): each is told of a failure, then of the
@@ -506,6 +508,20 @@ export class Builds {
   }
 
   async #changed(uris: readonly string[]) {
+    const marked = deferred();
+    this.#marking.add(marked.promise);
+    let runs: Promise<unknown>[];
+    try {
+      runs = await this.#marked(uris);
+    } finally {
+      this.#marking.delete(marked.promise);
+      marked.resolve();
+    }
+    await Promise.all(runs);
+  }
+
+  /** What changed, marked to be synced; the builds it started. */
+  async #marked(uris: readonly string[]): Promise<Promise<unknown>[]> {
     const projects = await this.projects();
     const touched = new Map<string, { project: ProjectData; paths: Set<string> }>();
     const freed = new Set<Entry>();
@@ -553,7 +569,7 @@ export class Builds {
     }
     // the run looks at its kept outputs again (#411)
     for (const entry of freed) runs.push(this.#submit(entry).catch(() => {}));
-    await Promise.all(runs);
+    return runs;
   }
 
   /** Builds a project's entries, those that judge the others (`BuilderSpec.last`) after them, and
@@ -582,6 +598,8 @@ export class Builds {
    * `full` runs every task again. Resolves with their infos once their jobs end. */
   async build(entries: Entry[], full = false, jobs?: BuildJobsApi): Promise<BuildInfo[]> {
     this.activate();
+    // what was written before this was asked for is in it
+    await Promise.all(this.#marking);
     const byProject = new Map<string, Entry[]>();
     for (const entry of entries)
       byProject.set(entry.project.uri, [...(byProject.get(entry.project.uri) ?? []), entry]);

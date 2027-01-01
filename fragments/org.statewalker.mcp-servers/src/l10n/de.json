@@ -34,5 +34,9 @@
   "view.refresh": "Werkzeuge aktualisieren",
   "view.remove": "Entfernen",
   "view.writes": "Schreibt: {tools}",
-  "views.servers": "MCP-Server"
+  "views.servers": "MCP-Server",
+  "remove.title": "Server {name} entfernen?",
+  "remove.message": "Sein Schlüssel verlässt den Tresor und wird niemandem mehr gezeigt. Das kann nicht rückgängig gemacht werden.",
+  "remove.yes": "Server entfernen",
+  "removed": "MCP-Server entfernt: {name}"
 }

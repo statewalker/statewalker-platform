@@ -17,29 +17,34 @@ import type { Unreachable, Way } from "./connect.js";
 import type { KeptServer, Key, Listing, ServersApi, ToolCall } from "./servers.js";
 import { slug, unique } from "./tool-schema.js";
 
-const state = {
-  servers: s.map(
+const Kept = s.object({
+  id: s.string(),
+  name: s.string(),
+  slug: s.string(),
+  address: s.string(),
+  user: s.optional(s.string()),
+  keyed: s.boolean(),
+  header: s.optional(s.string()),
+  tools: s.array(
     s.object({
-      id: s.string(),
+      key: s.string(),
       name: s.string(),
-      slug: s.string(),
-      address: s.string(),
-      user: s.optional(s.string()),
-      keyed: s.boolean(),
-      header: s.optional(s.string()),
-      tools: s.array(
-        s.object({
-          key: s.string(),
-          name: s.string(),
-          title: s.string(),
-          description: s.string(),
-          reads: s.boolean(),
-          input: s.json<JsonSchema>({ type: "object" }),
-        }),
-      ),
-      left: s.integer(),
+      title: s.string(),
+      description: s.string(),
+      reads: s.boolean(),
+      input: s.json<JsonSchema>({ type: "object" }),
     }),
   ),
+  left: s.integer(),
+});
+
+/** How long a removed server can come back. */
+const DAY = 24 * 60 * 60_000;
+
+const state = {
+  servers: s.map(Kept),
+  /** Those that were removed and can come back: none has a key. */
+  removed: s.map(s.object({ server: Kept, at: s.number() })),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -61,6 +66,16 @@ function own(ctx: Ctx, id: string) {
   const server = serversOf(ctx).find((x) => x.id === id);
   if (!server) return failed("not-found", { id });
   return changes(ctx, server.user) ? server : failed("owner-only", {});
+}
+
+/** Lets go of those removed a day ago; the alarm comes for the rest. */
+function letGo({ state, alarm }: Ctx) {
+  const removed = state.map("removed");
+  const times: number[] = [];
+  for (const [id, { at }] of removed.list())
+    if (at > Date.now() - DAY) times.push(at);
+    else removed.delete(id);
+  if (times.length) alarm.set(Math.min(...times) + DAY);
 }
 
 const told = ({ emit }: Ctx) => emit(changed(ServersChanged, {}));
@@ -124,9 +139,31 @@ export function mcpServersServer(options: Pick<Way, "internalHosts"> = {}) {
       const server = own(ctx, id);
       if (isFailed(server)) return server;
       ctx.state.map("servers").delete(id);
+      if (!server.keyed) ctx.state.map("removed").put(id, { server, at: Date.now() });
+      letGo(ctx);
       told(ctx);
       return server;
     },
+    restore: (ctx, id: string) => {
+      const kept = ctx.state.map("removed").get(id)?.server;
+      const { principal } = ctx.envelope;
+      if (!kept || (principal !== undefined && kept.user !== undefined && kept.user !== principal))
+        return failed("not-found", { id });
+      if (!changes(ctx, kept.user)) return failed("owner-only", {});
+      const all = ctx.state
+        .map("servers")
+        .list()
+        .map(([, server]) => server);
+      if (all.filter((x) => x.user === kept.user).length >= MAX_SERVERS)
+        return failed("too-many", { most: MAX_SERVERS });
+      // another one may have its name for the agents by now
+      const server = { ...kept, slug: unique(kept.slug, new Set(all.map((x) => x.slug))) };
+      ctx.state.map("servers").put(id, server);
+      ctx.state.map("removed").delete(id);
+      told(ctx);
+      return server;
+    },
+    alarm: (ctx) => letGo(ctx),
     call: async (ctx, { id, tool: name, args }: ToolCall, { key }: Key) => {
       const server = serversOf(ctx).find((x) => x.id === id);
       const tool = server?.tools.find((t) => t.key === name);

@@ -98,5 +98,6 @@
   "view.ready.amount": "Сумма денег",
   "view.ready.email": "Адрес электронной почты",
   "view.things": "Чаты, задачи и другое",
-  "view.inFiles": "В файлах"
+  "view.inFiles": "В файлах",
+  "index.removed": "Индекс удалён: {project}"
 }

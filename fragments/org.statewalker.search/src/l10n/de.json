@@ -98,5 +98,6 @@
   "view.ready.amount": "Ein Geldbetrag",
   "view.ready.email": "Eine E-Mail-Adresse",
   "view.things": "Chats, Aufgaben und mehr",
-  "view.inFiles": "In den Dateien"
+  "view.inFiles": "In den Dateien",
+  "index.removed": "Index entfernt: {project}"
 }

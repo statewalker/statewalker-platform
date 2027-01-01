@@ -9,6 +9,7 @@ import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import {
   APPEARANCE_VIEW,
+  ChoosePerspective,
   dialogsView,
   PageTabs,
   SETTINGS_VIEW,
@@ -146,6 +147,33 @@ test("a member's look is their own: the owner's profile, or kept here for any ot
   await app.call("share", "carol", "viewer");
   const again = await page("carol");
   expect(again.chosen()).toEqual({});
+  app.sleep();
+});
+
+test("the perspective a member chose is theirs, on every page of theirs", async () => {
+  const app = await testApplication([workbench, l10n], { owner: "alice" });
+  await app.call("share", "bob", "viewer");
+  const page = async (user: string) => {
+    const tab = new Subscriber(user, await app.connect(user));
+    await app.runAs(user, PageTabs, { page: user, open: [] });
+    const own = () => (tab.model(dialogsView(user)) as Json)?.perspective;
+    await tab.until(() => own() !== undefined);
+    return { tab, own };
+  };
+  const [alice, bob] = [await page("alice"), await page("bob")];
+  expect([alice.own(), bob.own()]).toEqual([null, null]);
+  // at once, and one who only reads too
+  await Promise.all([
+    app.run(ChoosePerspective, { perspective: "org.example.home" }),
+    app.runAs("bob", ChoosePerspective, { perspective: "org.example.work" }),
+  ]);
+  await alice.tab.until(() => alice.own() === "org.example.home");
+  await bob.tab.until(() => bob.own() === "org.example.work");
+  await expect(
+    app.run(SetSetting, { key: "system.workbench/members.perspectives", value: {} }),
+  ).rejects.toThrow();
+  // an export of the workspace names nobody
+  expect(((await app.call("exportRuntime")) as Json).settings.workspace).toEqual({});
   app.sleep();
 });
 

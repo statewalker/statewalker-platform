@@ -52,5 +52,7 @@
   "missing.key": "Aucun modèle ne répond encore ici : il manque sa clé. C’est vous qui la donnez, pour tous ici.",
   "missing.model": "Aucun modèle ne répond encore ici : aucun n’est choisi. C’est vous qui le choisissez, pour tous ici.",
   "missing.setKey": "Définir la clé",
-  "missing.choose": "Choisir un modèle"
+  "missing.choose": "Choisir un modèle",
+  "key.forget.title": "Oublier la clé du modèle des agents ?",
+  "key.forget.message": "Les agents ne répondront plus tant que vous n’aurez pas donné une autre clé. Celle-ci ne peut pas être relue : cette action est irréversible."
 }

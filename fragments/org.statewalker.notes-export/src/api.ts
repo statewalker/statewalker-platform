@@ -71,7 +71,7 @@ export const ExportNotes = command("export", {
   title: "Export Notes",
   description: "Exports all quick notes to one file now.",
   categories: ["Notes"],
-  tags: ["notes.export"],
+  tags: ["notes.write.export"],
   keywords: ["download", "save"],
   expose: ["agent", "mcp"],
   input: {},
@@ -82,7 +82,7 @@ export const ListExports = command("list", {
   title: "List Exports",
   description: "Lists the exports of notes made so far.",
   categories: ["Notes"],
-  tags: ["notes.inspect"],
+  tags: ["notes.read"],
   keywords: ["history", "download"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -92,6 +92,8 @@ export const ListExports = command("list", {
 /** Writes an export as a Markdown file of the first project, once, and opens it. */
 export const OpenExport = command("open", {
   title: "Open Export",
+  categories: ["Notes"],
+  tags: ["notes.write.export"],
   input: { id: s.string({ description: "The export's id (from list)" }) },
   output: s.object({ uri: s.string({ description: "The file" }) }),
   errors: {
@@ -102,6 +104,8 @@ export const OpenExport = command("open", {
 /** Opens the Exports view. */
 export const ShowExports = command("show", {
   title: "Exports",
+  categories: ["Notes"],
+  tags: ["notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
@@ -114,7 +118,7 @@ export const ExportSlowly = command("export-slowly", {
   title: "Export Notes as a Job",
   description: "Exports all quick notes as a background job.",
   categories: ["Notes"],
-  tags: ["notes.export"],
+  tags: ["notes.write.export"],
   keywords: ["download", "save", "job"],
   expose: ["agent", "mcp"],
   input: {

@@ -15,6 +15,7 @@ import { expect, test } from "vitest";
 import {
   CopyTo,
   Delete,
+  DeleteForGood,
   ListFiles,
   Mount,
   MoveTo,
@@ -149,9 +150,13 @@ test("a delete says what goes in plain words, with what a folder holds", async (
   await run(WriteFile, { uri: "resource://notes/my%20trip/deep/b.md", text: "b" });
   await run(WriteFile, { uri: "resource://notes/c.md", text: "c" });
   const one = run(Delete, { uri: "resource://notes/c.md" });
-  expect((await answer("cancel")).message).toBe("/notes/c.md\n\nThis cannot be undone.");
+  expect((await answer("cancel")).message).toBe(
+    "/notes/c.md\n\nDelete moves to the trash: for 30 days it can come back, and still takes up space in its storage. Delete for Good frees the space now, and cannot be undone.",
+  );
   await one;
-  const two = run(Delete, { uris: ["resource://notes/my%20trip", "resource://notes/c.md"] });
+  const two = run(DeleteForGood, {
+    uris: ["resource://notes/my%20trip", "resource://notes/c.md"],
+  });
   expect((await answer("delete")).message).toBe(
     "/notes/my trip (2 files)\n/notes/c.md\n\nThis cannot be undone.",
   );
@@ -164,14 +169,16 @@ test("a delete takes a file with its folder once, goes on after one that stays, 
   for (const name of ["trip/a.md", "kept.md", "z.md"])
     await run(WriteFile, { uri: `resource://far/${name}`, text: "t" });
   const uris = ["trip", "trip/a.md", "kept.md", "z.md"].map((n) => `resource://far/${n}`);
-  const gone = run(Delete, { uris });
+  const gone = run(DeleteForGood, { uris });
   expect((await answer("delete")).title).toBe("Delete 3 items?");
   expect(await gone).toEqual({
     deleted: ["resource://far/trip", "resource://far/z.md"],
     failed: ["resource://far/kept.md"],
   });
   expect(await names("resource://far")).toEqual(["kept.md"]);
-  await expect(run(Delete, { uri: "resource://far/kept.md", confirm: false })).rejects.toThrow();
+  await expect(
+    run(DeleteForGood, { uri: "resource://far/kept.md", confirm: false }),
+  ).rejects.toThrow();
   await expect(run(Delete, { uris: ["resource://far", "resource://far/kept.md"] })).rejects.toThrow(
     "root",
   );

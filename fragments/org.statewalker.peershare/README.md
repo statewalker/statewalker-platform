@@ -14,6 +14,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 | `add-service` | Add a Shared Service | write |  | `refused` |
 | `edit-service` | Edit a Shared Service | write |  | `refused` |
 | `remove-service` | Remove a Shared Service | write |  | `refused` |
+| `restore-service` | Bring a Shared Service Back | write |  | `refused` |
 | `toggle-service` | Pause or Resume a Shared Service | write |  | `refused` |
 | `set-default` | Make a Service the Default | write |  | `refused` |
 | `show` | PeerShare | read |  |  |
@@ -43,7 +44,7 @@ Lets a member share HTTP services on their own machine (a dev server, a local ap
 
 **Halves**
 
-- Server part (its fragment instance): `sharer`, `setName`, `add`, `edit`, `remove`, `toggle`, `setDefault`.
+- Server part (its fragment instance): `sharer`, `setName`, `add`, `edit`, `remove`, `restore`, `toggle`, `setDefault`.
 - Client half (`../client/client.tsx`): the components `PeerShareSharer`, `PeerShareGuest`.
 - Assets: `shell/relay.html`, `shell/relay-sw.js`, `shell/index.html`, `shell/_shell/relay.js`, `shell/_shell/ws-shim.js`.
 

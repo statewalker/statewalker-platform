@@ -5,6 +5,7 @@
 import { type Ctx, Vault, viewType } from "@statewalker/core.sdk";
 import { act, bind, column, row, text } from "@statewalker/core.sdk/a2ui";
 import { type DialogAnswer, Workbench } from "@statewalker/system.workbench/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import { hasOwnerKey, unavailable } from "./agents.js";
 import { ClearProviderKey, KeyChanged, MODEL_KEY_TYPE, SetProviderKey, VAULT_KEY } from "./api.js";
 
@@ -39,7 +40,22 @@ export async function setKey(ctx: Ctx, given: string | undefined): Promise<{ ok:
   return { ok: true };
 }
 
-export async function clearKey(ctx: Ctx): Promise<{ ok: true }> {
+export async function clearKey(
+  ctx: Ctx,
+  { confirm = true }: { confirm?: boolean },
+): Promise<{ ok: boolean }> {
+  if (
+    confirm &&
+    !(await confirmed(ctx, {
+      title: await ctx.t("key.forget.title", "Forget the key of the agents' model?"),
+      message: await ctx.t(
+        "key.forget.message",
+        "The agents stop answering until you give another key. This one can't be read back: this cannot be undone.",
+      ),
+      yes: await ctx.t("key.forget", "Forget Key"),
+    }))
+  )
+    return { ok: false };
   await ctx.get(Vault).remove(VAULT_KEY, { caller: ctx.caller });
   ctx.workspace.publish(KeyChanged, {});
   return { ok: true };

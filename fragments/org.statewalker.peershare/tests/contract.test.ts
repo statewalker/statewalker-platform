@@ -27,7 +27,7 @@ test("the fragment is org.statewalker.peershare, its api's ID", () => {
 });
 
 test("every command the api names is under the fragment's id, and none is an agent's", () => {
-  expect(commands().length).toBe(9);
+  expect(commands().length).toBe(10);
   for (const c of commands()) {
     expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
     expect(c.expose ?? []).toEqual([]);
@@ -87,6 +87,7 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "add",
     "edit",
     "remove",
+    "restore",
     "toggle",
     "setDefault",
   ]);

@@ -18,6 +18,7 @@ import {
 import { AuthError } from "@statewalker/core.sdk/access";
 import { CONTENT, type ContentRow, Products } from "@statewalker/fragment.build/api";
 import { ProjectManifests } from "@statewalker/system.files/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import { CommandIndex, SearchIndex } from "./adapter.js";
 import {
   COMMANDS_LIMIT,
@@ -188,10 +189,9 @@ async function choose(
   const scope = (await scopesOf(ctx.workspace)).find((s) => s.project === uri);
   if (!uri || !scope) return fail(token, "not-a-project", {});
   const index = ctx.get(SearchIndex);
-  if (token.id === UpdateIndex.id) {
-    const [status] = await index.status([{ project: uri, prefix: "" }]);
-    if (!status?.on) return fail(UpdateIndex, "no-index", {});
-  }
+  const [status] =
+    token.id === CreateIndex.id ? [] : await index.status([{ project: uri, prefix: "" }]);
+  if (token.id === UpdateIndex.id && !status?.on) return fail(UpdateIndex, "no-index", {});
   const refused = await ctx.workspace
     .require(ProjectManifests)
     .update(
@@ -200,7 +200,11 @@ async function choose(
       ctx.caller ? { caller: ctx.caller } : {},
     );
   if (refused) return fail(token, refused, {});
-  return { index: { project: uri, ...(await index.chosen(scope, change.without)) } };
+  return {
+    index: { project: uri, ...(await index.chosen(scope, change.without)) },
+    /** The kinds it was of, for what takes some away. */
+    before: status?.on ? status.kinds : [],
+  };
 }
 
 /** The categories of `commands`, by name, with the tags and the number of those of each. */
@@ -364,18 +368,34 @@ export const commands = () => [
     }
     return { indexes: reports };
   }),
-  command(CreateIndex, (ctx, { project, ...choice }) =>
-    choose(ctx, CreateIndex, project, { on: true, ...choice }),
-  ),
-  command(UpdateIndex, (ctx, { project, ...choice }) => choose(ctx, UpdateIndex, project, choice)),
-  command(RemoveIndex, (ctx, { project, kinds }) =>
-    choose(
+  command(CreateIndex, async (ctx, { project, ...choice }) => {
+    const { index } = await choose(ctx, CreateIndex, project, { on: true, ...choice });
+    return { index };
+  }),
+  command(UpdateIndex, async (ctx, { project, ...choice }) => {
+    const { index } = await choose(ctx, UpdateIndex, project, choice);
+    return { index };
+  }),
+  command(RemoveIndex, async (ctx, { project, kinds }) => {
+    const whole = !kinds || kinds.includes("words");
+    const done = await choose(
       ctx,
       RemoveIndex,
       project,
-      !kinds || kinds.includes("words") ? { on: false } : { without: kinds },
-    ),
-  ),
+      whole ? { on: false } : { without: kinds },
+    );
+    const { index, before } = done;
+    // what it is made of stays in the manifest: turned on again, it is made as it was
+    if (before.length > index.kinds.length) {
+      const [undo, args] = whole
+        ? [CreateIndex, { project: index.project }]
+        : [UpdateIndex, { project: index.project, kinds: before }];
+      const name = index.project.slice(index.project.lastIndexOf("/") + 1);
+      const said = await ctx.t("index.removed", "Index removed: {project}", { project: name });
+      await offerUndo(ctx, said, undo, args);
+    }
+    return { index };
+  }),
   command(GetBlock, async (ctx, { uri, key }) => {
     const found = scopeOf(await scopesOf(ctx.workspace), nameOf(ctx.workspace, uri) ?? "");
     if (!found?.path) return {};
@@ -424,7 +444,7 @@ export const commands = () => [
         .open({ id: searchView(user), type: SEARCH_TYPE, params: { user } });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "files", order: 3, icon: "search", key: "Ctrl+Shift+F" } },
+    { menu: { menu: "view", order: 3, icon: "search", key: "Ctrl+Shift+F" } },
   ),
   command(
     ShowIndexes,

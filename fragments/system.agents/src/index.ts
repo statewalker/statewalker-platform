@@ -106,7 +106,7 @@ export default defineFragment({
     missingCommand(),
     // the owner's vault, written under the caller's token (an admin's, and the owner's alone)
     command(SetProviderKey, (ctx, { key }) => setKey(ctx, key)),
-    command(ClearProviderKey, (ctx) => clearKey(ctx)),
+    command(ClearProviderKey, clearKey),
     keyType,
     settingsGroup({
       id: MODEL_SETTINGS,

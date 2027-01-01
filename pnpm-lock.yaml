@@ -1385,6 +1385,9 @@ importers:
       '@statewalker/fragment.developer':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.developer
+      '@statewalker/fragment.development':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.development
       '@statewalker/fragment.doc-versions':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.doc-versions
@@ -1400,6 +1403,9 @@ importers:
       '@statewalker/fragment.git':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.git
+      '@statewalker/fragment.household':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.household
       '@statewalker/fragment.image':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image
@@ -1442,6 +1448,9 @@ importers:
       '@statewalker/fragment.reports':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.reports
+      '@statewalker/fragment.research':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.research
       '@statewalker/fragment.scripts':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.scripts
@@ -3387,6 +3396,31 @@ importers:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  fragments/org.statewalker.development:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   fragments/org.statewalker.doc-versions:
     dependencies:
       '@statewalker/core.sdk':
@@ -3498,6 +3532,37 @@ importers:
       workerd:
         specifier: 'catalog:'
         version: 1.20261217.1
+
+  fragments/org.statewalker.extractions:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/fragment.sites':
+        specifier: workspace:^
+        version: link:../org.statewalker.sites
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
+    devDependencies:
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   fragments/org.statewalker.file-sync:
     dependencies:
@@ -3893,6 +3958,31 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.household:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -5132,6 +5222,31 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.research:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
@@ -6881,6 +6996,9 @@ importers:
       '@statewalker/httpeers-libp2p':
         specifier: 'catalog:'
         version: 0.8.1
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
     devDependencies:
       '@chainsafe/libp2p-noise':
         specifier: 'catalog:'
@@ -6897,6 +7015,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

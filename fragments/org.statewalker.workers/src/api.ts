@@ -91,7 +91,8 @@ export const ReadWorker = command("state", {
   title: "Worker: State",
   description:
     "Tells whether a project's Worker runs, what its wrangler.json asks for that is not here, and which Durable Objects it used.",
-  categories: ["Worker"],
+  categories: ["Development"],
+  tags: ["workers.read"],
   access: "read",
   expose: ["agent", "mcp"],
   input: { project },
@@ -103,7 +104,8 @@ export const ReadLog = command("log", {
   title: "Worker: Read the Log",
   description:
     "Reads what a project's Worker and its Durable Objects answered, wrote to the console and threw, with the place in the source.",
-  categories: ["Worker"],
+  categories: ["Development"],
+  tags: ["workers.read"],
   access: "read",
   expose: ["agent", "mcp"],
   input: {
@@ -123,6 +125,19 @@ export const ReadLog = command("log", {
 
 export const ClearLog = command("clear-log", {
   title: "Worker: Clear the Log",
+  categories: ["Development"],
+  tags: ["workers.write"],
+  input: { project },
+  output: s.object({}),
+  errors,
+});
+
+/** Shows again what the last `ClearLog` took away, for a day: its Undo. */
+export const RestoreLog = command("restore-log", {
+  title: "Worker: Bring the Cleared Log Back",
+  categories: ["Development"],
+  tags: ["workers.write"],
+  access: "write",
   input: { project },
   output: s.object({}),
   errors,
@@ -130,6 +145,8 @@ export const ClearLog = command("clear-log", {
 
 export const EraseData = command("erase-data", {
   title: "Worker: Erase the Data of Its Durable Objects…",
+  categories: ["Development"],
+  tags: ["workers.write"],
   input: {
     project,
     confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
@@ -149,7 +166,8 @@ export const SetVariable = command("set-variable", {
   title: "Worker: Set a Variable or Secret…",
   description:
     "Sets a variable of a project's Worker, beside those of its wrangler.json. A secret is kept in the owner's vault: only the owner sets it.",
-  categories: ["Worker"],
+  categories: ["Development"],
+  tags: ["workers.manage"],
   input: {
     project,
     name: s.optional(variableName),
@@ -174,15 +192,22 @@ export const SetVariable = command("set-variable", {
 
 export const RemoveVariable = command("remove-variable", {
   title: "Worker: Remove a Variable",
-  categories: ["Worker"],
-  input: { project, name: variableName },
-  output: s.object({ removed: s.boolean() }),
+  categories: ["Development"],
+  tags: ["workers.manage"],
+  input: {
+    project,
+    name: variableName,
+    confirm: s.optional(s.boolean({ description: "false: a secret goes without a question" })),
+  },
+  output: s.object({ removed: s.boolean({ description: "false when there was none, or kept" }) }),
   errors,
 });
 
 /** Opens the caller's view of the Worker of the project they work in. */
 export const ShowWorker = command("show", {
   title: "Worker",
+  categories: ["Development"],
+  tags: ["workers", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string({ description: "The view's id" }) }),
@@ -199,7 +224,9 @@ export const workerView = (user: string) => `worker-${user ? encodeURIComponent(
 export interface WorkerApi {
   objects(): Promise<ObjectInfo[]>;
   log(after: number, limit: number): Promise<LogLine[]>;
+  /** Shows none of the lines so far; `unclear` shows them again, within a day. */
   clear(): Promise<void>;
+  unclear(): Promise<void>;
   /** Answers how many Durable Objects it erased. */
   erase(): Promise<number>;
   /** The errors of `version`, each place once, the last first. */
