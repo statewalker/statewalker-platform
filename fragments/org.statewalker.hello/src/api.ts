@@ -103,6 +103,7 @@ export const GreetingJob = command("greeting-job", {
 /** Opens the Hello view. */
 export const ShowHello = command("show", {
   title: "Hello",
+  tags: ["demo", "development"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

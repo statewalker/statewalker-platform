@@ -71,6 +71,7 @@ const NoMount = s.object({}, { description: "Nothing is mounted to show" });
 
 export const ShowExplorer = command("show-explorer", {
   title: "Explorer",
+  tags: ["files"],
   access: "read",
   input: None,
   output: Shown,
@@ -135,6 +136,7 @@ export const Reveal = command("reveal", {
 
 export const Properties = command("properties", {
   title: "File Properties",
+  tags: ["about", "files"],
   access: "read",
   input: At("The entry to show; the selection's when absent"),
   output: Shown,

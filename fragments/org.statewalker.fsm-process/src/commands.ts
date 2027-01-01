@@ -93,12 +93,12 @@ export const commands = [
   command(
     ShowProcesses,
     async (scope) => ({ surfaceId: await openFor(scope, LIBRARY_TYPE, viewIds.library) }),
-    { menu: { menu: "view", group: "activity", order: 1, icon: "workflow" } },
+    { menu: { menu: "view", order: 1, icon: "workflow" } },
   ),
   command(
     ShowRuns,
     async (scope) => ({ surfaceId: await openFor(scope, RUNS_TYPE, viewIds.runs) }),
-    { menu: { menu: "view", group: "activity", order: 2, icon: "history" } },
+    { menu: { menu: "view", order: 2, icon: "history" } },
   ),
   command(OpenRun, (scope, { run }) =>
     engineAct(OpenRun, async () => {
@@ -112,7 +112,7 @@ export const commands = [
   command(
     ShowDebugger,
     async (scope) => ({ surfaceId: await openFor(scope, TARGETS_TYPE, debugIds.targets) }),
-    { menu: { menu: "view", group: "activity", order: 3, icon: "eye" } },
+    { menu: { menu: "view", order: 3, icon: "eye" } },
   ),
   command(OpenDebugger, (scope, input) =>
     engineAct(OpenDebugger, async () => ({

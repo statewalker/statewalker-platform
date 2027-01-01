@@ -622,6 +622,7 @@ export const NOTES_TEMPLATE = keyOf("scripts");
 /** Opens the caller's Scripts view, on a script when `file` is given. */
 export const ShowScripts = command("show", {
   title: "Scripts",
+  tags: ["scripts", "development"],
   access: "read",
   input: { project, file: s.optional(file) },
   output: s.object({ surfaceId: s.string() }),
@@ -927,6 +928,7 @@ export const ResumeRuns = command("resume", {
 /** Opens the caller's view of the variables and the grant. */
 export const ShowAccess = command("show-access", {
   title: "Scripts' Variables and Grant",
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),
@@ -1073,6 +1075,7 @@ export const CopyData = command("copy-data", {
 /** Opens the caller's Data view. */
 export const ShowData = command("show-data", {
   title: "Scripts' Data",
+  tags: ["scripts", "development"],
   access: "read",
   input: { project },
   output: s.object({ surfaceId: s.string() }),

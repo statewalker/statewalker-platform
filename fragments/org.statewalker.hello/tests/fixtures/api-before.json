@@ -175,6 +175,7 @@
     "kind": "command",
     "id": "org.statewalker.hello/show",
     "title": "Hello",
+    "tags": ["demo", "development"],
     "access": "read",
     "output": {
       "type": "object",

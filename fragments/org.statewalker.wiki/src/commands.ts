@@ -101,6 +101,6 @@ export const commands = () => [
       if (snapshot) await ctx.get(Views).update(surfaceId, { snapshot, source: null });
       return { surfaceId };
     },
-    { menu: { menu: "view", group: "notes", order: 1, icon: "book-open" } },
+    { menu: { menu: "view", order: 2, icon: "book-open" } },
   ),
 ];

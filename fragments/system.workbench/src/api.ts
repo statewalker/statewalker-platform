@@ -402,6 +402,7 @@ export const MoveApplication = command("move-application", {
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {
   title: "Outline",
+  tags: ["about", "files"],
   access: "read",
   input: {},
   output: Shown,
@@ -506,6 +507,14 @@ export const ToggleTheme = command("toggle-theme", {
     ),
   },
   output: s.object({ theme: s.enum(["light", "dark"]) }),
+});
+/** Keeps which perspective (`Perspective`) the caller works in, for their other devices: the page
+ * that runs it shows it already. */
+export const ChoosePerspective = command("choose-perspective", {
+  title: "Choose a Perspective",
+  access: "read", // it changes how the page looks to whoever runs it, nothing else
+  input: { perspective: s.string({ minLength: 1, maxLength: 128, description: "Its id" }) },
+  output: s.object({ perspective: s.string() }),
 });
 /** A notification for whoever runs it (their page, their agent), and for everyone when the
  * runtime itself does; a fragment tells others with the `Workbench` adapter. No actions here: a button runs a command as

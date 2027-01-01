@@ -220,7 +220,7 @@ export default defineFragment({
     }),
     ...variableCommands,
     command(ShowWorker, async (ctx, { project }) => ({ surfaceId: await openView(ctx, project) }), {
-      menu: [{ menu: "view", group: "development", order: 7, icon: "cpu" }],
+      menu: [{ menu: "view", order: 7, icon: "cpu" }],
     }),
     workerType,
   ],

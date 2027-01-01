@@ -265,6 +265,7 @@ export const ServeWrite = command("serve-write", {
 /** Opens the caller's Sync view. */
 export const ShowSync = command("show", {
   title: "File sync",
+  tags: ["sync", "sharing"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The Sync view's id" }) }),

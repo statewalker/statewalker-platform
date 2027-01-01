@@ -469,6 +469,7 @@ export const ShowAnswer = command("show-answer", {
 /** Opens the Sessions view. */
 export const ShowSessions = command("sessions", {
   title: "Chats",
+  tags: ["chats", "assistant"],
   access: "read",
   output: Surface,
 });
@@ -476,6 +477,7 @@ export const ShowSessions = command("sessions", {
 /** Opens the list of what waits for the caller's review, in all their chats. */
 export const ShowReviews = command("reviews", {
   title: "Changes to Review",
+  tags: ["chats", "activity"],
   access: "read",
   output: Surface,
   keywords: ["review", "accept", "discard", "agent", "waiting", "draft"],

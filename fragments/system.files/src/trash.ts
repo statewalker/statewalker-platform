@@ -449,7 +449,7 @@ export const trash = () => [
           .open({ id: trashView(user), type: TRASH_TYPE, params: { user } }),
       };
     },
-    { menu: { menu: "view", group: "files", order: 9, icon: "trash-2" } },
+    { menu: { menu: "view", order: 9, icon: "trash-2" } },
   ),
   trashType,
 ];

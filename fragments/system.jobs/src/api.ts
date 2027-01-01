@@ -104,6 +104,7 @@ export const CancelJob = command("cancel", {
 /** Opens the caller's Jobs list. */
 export const ShowJobs = command("show", {
   title: "Jobs",
+  tags: ["jobs", "activity"],
   access: "read",
   input: {},
   output: Shown,

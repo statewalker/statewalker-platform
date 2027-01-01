@@ -227,6 +227,7 @@ export const OwnFolder = command("own-folder", {
 /** Opens the Collections view. */
 export const ShowCollections = command("show", {
   title: "Collections",
+  tags: ["collections", "assistant"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

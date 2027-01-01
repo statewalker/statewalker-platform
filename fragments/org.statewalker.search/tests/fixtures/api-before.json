@@ -326,6 +326,7 @@
     "kind": "command",
     "id": "org.statewalker.search/show",
     "title": "Search",
+    "tags": ["search", "files"],
     "access": "read",
     "input": {
       "type": "object",

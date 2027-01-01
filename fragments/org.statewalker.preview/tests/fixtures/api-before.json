@@ -7,6 +7,7 @@
     "kind": "command",
     "id": "org.statewalker.preview/show",
     "title": "Preview",
+    "tags": ["preview", "development"],
     "access": "read",
     "input": {
       "type": "object",

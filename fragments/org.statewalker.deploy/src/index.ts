@@ -373,7 +373,7 @@ export default defineFragment({
       return ctx.command(ShowPreview)({ project: mount.root });
     }),
     command(ShowDeployments, async (ctx) => ({ surfaceId: await openView(ctx) }), {
-      menu: [{ menu: "view", group: "development", order: 6, icon: "rocket" }],
+      menu: [{ menu: "view", order: 6, icon: "rocket" }],
     }),
     adapter<DeploymentsApi>(Deployments, (f) => ({
       list: ({ caller } = {}) => list(f, seenBy(f, caller)),

@@ -461,6 +461,7 @@
     "kind": "command",
     "id": "org.statewalker.peershare/guest",
     "title": "PeerShare Invite",
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",
@@ -477,6 +478,7 @@
     "kind": "command",
     "id": "org.statewalker.peershare/show",
     "title": "PeerShare",
+    "tags": ["peershare", "sharing"],
     "access": "read",
     "output": {
       "type": "object",

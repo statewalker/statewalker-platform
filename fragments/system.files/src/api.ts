@@ -1325,6 +1325,7 @@ export const EmptyTrash = command("empty-trash", {
 /** Opens the caller's view of the trash. */
 export const ShowTrash = command("show-trash", {
   title: "Trash",
+  tags: ["trash", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

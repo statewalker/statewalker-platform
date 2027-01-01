@@ -158,6 +158,7 @@ export const CopyNote = command("copy", {
 /** Opens the notes view. */
 export const ShowNotes = command("show", {
   title: "Notes",
+  tags: ["notes"],
   access: "read",
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
@@ -222,6 +223,7 @@ export const ListMentions = command("mentions", {
 /** Opens the Links panel, which follows the note worked in. */
 export const ShowLinks = command("show-links", {
   title: "Links",
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -287,6 +289,7 @@ export const ListTagged = command("tagged", {
 /** Opens the Tags panel, for the project of the file worked in. */
 export const ShowTags = command("show-tags", {
   title: "Tags",
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
@@ -327,6 +330,7 @@ export const MapLinks = command("map", {
 /** Opens the map of links, which follows the note worked in. */
 export const ShowMap = command("show-map", {
   title: "Map of Links",
+  tags: ["links", "about", "files"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),

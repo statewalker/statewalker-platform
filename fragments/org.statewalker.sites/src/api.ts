@@ -501,6 +501,7 @@ export const ListSites = command("list", {
 /** Opens the caller's Sites view. */
 export const ShowSites = command("show", {
   title: "Sites",
+  tags: ["sites", "assistant"],
   access: "read",
   input: {},
   output: s.object({ surfaceId: s.string() }),

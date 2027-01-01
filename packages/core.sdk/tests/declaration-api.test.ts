@@ -20,10 +20,12 @@ import {
   defineFragment,
   fail,
   jsonSchemaOf,
+  menuGroup,
   Registry,
   validate,
   Workspace,
 } from "../src/index.js";
+import { declare } from "../src/schema.js";
 
 const Name = v.pipe(v.string(), v.minLength(1), v.maxLength(5), v.description("Who (1 to 5)"));
 
@@ -244,6 +246,32 @@ describe("command", () => {
         access: "write",
       },
     ]);
+  });
+});
+
+describe("a menu's group takes items by their command's tags", () => {
+  test("one that names no group is in the first that takes a tag of it, or one above it", () => {
+    const registry = new Registry();
+    const at = (name: string, tags: string[], group?: string) =>
+      command(
+        declare("org.example.hi").command(name, { title: name, tags }),
+        async () => undefined,
+        { menu: { menu: "view", ...(group ? { group } : {}) } },
+      );
+    const fragment = defineFragment({
+      id: "org.example.hi",
+      contributes: [
+        menuGroup({ menu: "view", id: "late", order: 2, takes: ["files", "notes"] }),
+        menuGroup({ menu: "view", id: "early", order: 1, takes: ["notes"] }),
+        menuGroup({ menu: "file", id: "other", takes: ["web"] }),
+        at("a", ["files.organize"]),
+        at("b", ["files", "notes.links"]),
+        at("c", ["files"], "own"),
+        at("d", ["web"]),
+      ],
+    });
+    contribute(registry, fragment, async () => undefined, {} as never);
+    expect(registry.menus("view").map((m) => m.group)).toEqual(["late", "early", "own", undefined]);
   });
 });
 
