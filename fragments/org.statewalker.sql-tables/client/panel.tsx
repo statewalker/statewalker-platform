@@ -377,10 +377,10 @@ export default function SqlPanel(props: ComponentProps) {
         <Alert className="rounded-none border-x-0 border-t-0">
           <AlertDescription className="flex items-center gap-2">
             <span className="min-w-0 flex-1" role="status">
-              {say("tables.made", { name: nameIn(uri) })}
+              {say("tables.added", { name: nameIn(uri) })}
             </span>
             <Button size="xs" variant="outline" onClick={() => setMade(false)}>
-              {say("tables.made.close")}
+              {say("tables.added.close")}
             </Button>
           </AlertDescription>
         </Alert>

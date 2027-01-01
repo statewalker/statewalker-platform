@@ -243,9 +243,9 @@ test("a file added to another makes a database, which goes on with the question 
   await waitFor(() => expect(screen.getByRole("table")).toBeTruthy(), { timeout: 10_000 });
   write("select count(*) from cities");
   fireEvent.click(screen.getByRole("button", { name: "Add a File…" }));
-  const items = await vi.mocked(openPicker).mock.lastCall?.[0].items();
-  const item = (items as PickerItem[]).find((i) => i.label === "cabin.xlsx");
-  (item?.choose as () => void)();
+  const items = (await vi.mocked(openPicker).mock.lastCall?.[0].items()) as PickerItem[];
+  const item = items.find((i) => i.label === "cabin.xlsx") as PickerItem;
+  (item.choose as () => void)();
   await waitFor(() => expect(asked.at(-1)).toEqual([OpenSql.id, { file: DB }]));
   expect(asked.at(-2)).toEqual([
     MakeDatabase.id,

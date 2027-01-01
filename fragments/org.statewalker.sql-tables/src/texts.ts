@@ -14,9 +14,9 @@ export const TEXTS = {
   "view.again": "Try Again",
   "tables.title": "Tables",
   "tables.add": "Add a File…",
-  "tables.made":
+  "tables.added":
     "{name} is a new file beside yours. It lists these tables, so that one query can ask them all; your data files stay as they are.",
-  "tables.made.close": "Got It",
+  "tables.added.close": "Got It",
   "tables.find": "Find a data file",
   "tables.rename": "Rename",
   "tables.name": "Name",
