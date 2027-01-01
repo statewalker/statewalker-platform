@@ -113,3 +113,30 @@ it("keeps what is collapsed as the text changes, and marks the entry that hides 
   expect(names()).toEqual(["/a", "/f"]);
   expect(selected()).toEqual(["/a"]);
 });
+
+it("a drawing's layers are hidden, locked and moved from their rows", () => {
+  const outlines = new Outlines();
+  const [go, hide, lock, move] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+  const entries = [
+    { id: "a", label: "Sky", hidden: true },
+    { id: "b", label: "Sea" },
+  ];
+  render(<OutlineView outlines={outlines} />);
+  act(() => {
+    outlines.inFront("map", true);
+    outlines.publish("map", {}, { entries, go, hide, lock, move, layers: true });
+  });
+  expect(screen.getByRole("tree", { name: "Layers" })).toBeTruthy();
+  const sky = screen.getByRole("button", { name: "Hide Sky" });
+  expect(sky.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(sky);
+  expect(hide).toHaveBeenCalledWith("a", false);
+  fireEvent.click(screen.getByRole("button", { name: "Lock Sea" }));
+  expect(lock).toHaveBeenCalledWith("b", true);
+  fireEvent.click(screen.getAllByRole("button", { name: "Move Up" })[1] as Element);
+  expect(move).toHaveBeenLastCalledWith("b", "up");
+  const row = screen.getAllByRole("treeitem")[0] as Element;
+  fireEvent.keyDown(row, { key: "ArrowDown", altKey: true, shiftKey: true });
+  expect(move).toHaveBeenLastCalledWith("a", "down");
+  expect(go).not.toHaveBeenCalled();
+});

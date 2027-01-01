@@ -33,7 +33,7 @@ export function Toolbox({
   const items = useToolsOf(panelId, tools);
   const row = useRef<HTMLDivElement>(null);
   const buttons = (items ?? []).filter(
-    (i) => !i.menuOnly && !(i.value?.type === "text" && !i.value.is),
+    (i) => !i.menuOnly && i.value?.type !== "list" && !(i.value?.type === "text" && !i.value.is),
   );
   // how the document is looked at stays in reach
   const kept = buttons.filter((i) => i.menu === "view");

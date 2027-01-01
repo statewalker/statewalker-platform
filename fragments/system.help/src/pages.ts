@@ -47,6 +47,19 @@ Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says C
       related: ["settings"],
     },
     {
+      id: "tools",
+      group: "start",
+      title: "Use a document's tools",
+      text: `The tools of a document are in the row above it. Those that find no room are behind its **…** button, and all of them are in the menus.
+
+- In a text, a small handle stands in the margin beside the paragraph with the cursor. Click it, or press \`Alt+F10\`, for the tools of that paragraph. \`Escape\` closes them.
+- **Outline**, in the View menu, lists the headings or other parts of the document. Click one to go there. For a drawing it is called **Layers**, where a part can be hidden, locked or moved.
+- **Properties**, in the View menu, shows the values of what is selected, or of the document itself, and lets you change them.`,
+      keywords: ["toolbar", "toolbox", "outline", "headings", "layers", "properties", "paragraph"],
+      commands: ["system.workbench/outline", "system.workbench/properties"],
+      related: ["commands"],
+    },
+    {
       id: "settings",
       group: "start",
       title: "Change the settings",

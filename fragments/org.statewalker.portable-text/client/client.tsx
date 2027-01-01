@@ -50,6 +50,7 @@ import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
 import { Page } from "./page-context.js";
+import { pageProperties } from "./page-properties.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
 import { type KeptSelection, keptSelection, moved, selectionOf } from "./selection.js";
@@ -314,6 +315,17 @@ function RichText({
     ...cursorKept,
     ...typing(() => root.current ?? undefined),
   ]);
+  const setFront = (markdown: string) => {
+    front.current = markdown ? propertiesBlock(markdown, front.current) : undefined;
+    setProperties(markdown);
+    changed();
+    outline();
+  };
+  const changeFront = useRef(setFront);
+  changeFront.current = setFront;
+  useEffect(() => {
+    context.properties?.(pageProperties(properties, reading, (m) => changeFront.current(m)));
+  }, [context, properties, reading]);
   const [closeMenu] = useState(() => () => setMenu(undefined));
   const page = useMemo(
     () => ({
@@ -436,14 +448,7 @@ function RichText({
                           reading={reading}
                           adding={adding}
                           setAdding={setAdding}
-                          onChange={(markdown) => {
-                            front.current = markdown
-                              ? propertiesBlock(markdown, front.current)
-                              : undefined;
-                            setProperties(markdown);
-                            changed();
-                            outline();
-                          }}
+                          onChange={setFront}
                         />
                         <PortableTextEditable
                           className="sw-pt flex-1 outline-none"

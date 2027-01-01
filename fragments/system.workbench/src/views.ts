@@ -34,6 +34,7 @@
 //   you      (a group of the settings dialog)  no data: who the page's browser signs in as (You).
 //   outline (one per member, `params.user`)  no data: the parts of the document worked in, which
 //            its editor gives the page (core.sdk/client's `outline`); the page draws it (Outline).
+//   properties (one per member)  no data either: the values of what is selected in it (Properties).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
@@ -58,6 +59,7 @@ import {
   type MoreSettingsApi,
   noticeOf,
   OUTLINE_TYPE,
+  PROPERTIES_TYPE,
   SetSetting,
   STARTBAR,
   STATUSBAR,
@@ -476,5 +478,13 @@ export const views = () => [
     place: { zone: "aside", width: 280 },
     data: [],
     components: () => [{ id: "root", component: "Outline" }],
+  }),
+  viewType({
+    type: PROPERTIES_TYPE,
+    title: "Properties",
+    icon: "sliders-horizontal",
+    place: { zone: "aside", width: 280 },
+    data: [],
+    components: () => [{ id: "root", component: "Properties" }],
   }),
 ];

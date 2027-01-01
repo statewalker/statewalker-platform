@@ -54,6 +54,11 @@ export const OUTLINE_TYPE = key("outline");
  * parts of the document they work in. */
 export const OUTLINE_VIEW_PREFIX = "outline-";
 export const outlineView = (user: string) => `${OUTLINE_VIEW_PREFIX}${encodeURIComponent(user)}`;
+/** The type of the Properties panel. */
+export const PROPERTIES_TYPE = key("properties");
+/** A member's Properties panel, filled by the page as the Outline is: the values of what is
+ * selected in the document they work in. */
+export const propertiesView = (user: string) => `properties-${encodeURIComponent(user)}`;
 
 export interface DialogInput {
   name: string;
@@ -408,6 +413,16 @@ export const MoveApplication = command("move-application", {
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {
   title: "Outline",
+  categories: ["Files"],
+  tags: ["about", "files"],
+  access: "read",
+  input: {},
+  output: Shown,
+});
+/** Opens the Properties panel: the values of what is selected in the document worked in, or of the
+ * document itself, as its editor gives them to the page. */
+export const ShowProperties = command("properties", {
+  title: "Properties",
   categories: ["Files"],
   tags: ["about", "files"],
   access: "read",

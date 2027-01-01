@@ -179,6 +179,17 @@ these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes 
 (`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
 own over a selection.
 
+Two panels beside the documents show more of the one worked in, for every editor:
+
+- **Outline**: the parts of the document, from `context.outline({ entries, active, go })`. An editor
+  whose parts lie over one another says `layers: true`, and the panel is called Layers. With `hide`,
+  `lock` and `move` each entry has an eye, a lock and arrows.
+- **Properties**: the values of what is selected, or of the document itself, from
+  `context.properties({ of, fields })` (`of` names what is selected; without it they are the
+  document's). The fields are tools with a `value` (a `text` with its `set`
+  is a field to type in, a `list` holds tags), or switches (`pressed`). With `add` and `remove` a
+  person adds and takes away. An editor that gives none has its tools `atSelection` there.
+
 ### What a view keeps
 
 A component may be drawn anew at any time: Back, a phone's tabs, a page loaded again, a second page.

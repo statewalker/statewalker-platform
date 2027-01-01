@@ -55,6 +55,7 @@ import {
   isEditor,
   KeepViewState,
   OpenViewStates,
+  OUTLINE_VIEW_PREFIX,
   PLACE_VIEW,
   ShowSettings,
   ShowWorkbench,
@@ -158,6 +159,7 @@ import {
   workedIn,
   zoneOf,
 } from "./dock.js";
+import { pageProperties } from "./document-properties.js";
 import { refuseStrayFiles } from "./dropped.js";
 import { useEditorMenu } from "./editor-menu.js";
 import { pressOnEnter } from "./enter.js";
@@ -310,9 +312,14 @@ const modelOf = (surfaceId: string, client?: ClientStub): unknown => {
   return { ...(model as object), ...(client?.model(own) as object) };
 };
 
+/** Whether the document worked in has layers. */
+const ofLayers = () => pageOutlines.current()?.value.layers === true;
+
 /** A tab's title: what the surface's client half says, else an editor's file (tab-titles.ts), with
  * the editor's own name for itself where it says one: `editor` in its data. */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
+  // the parts of a drawing lie over one another
+  if (surfaceId.startsWith(OUTLINE_VIEW_PREFIX) && ofLayers()) return t("outline.layers", "Layers");
   const model = modelOf(surfaceId, client);
   const { editor, uri } = (model ?? {}) as { editor?: unknown; uri?: unknown };
   const said = pageSurfaces.title(surfaceId, model, t);
@@ -621,6 +628,7 @@ function useFocus(
 function inFront(panelId: string, worked: boolean) {
   pageTabs.inFront(panelId);
   pageOutlines.inFront(panelId, worked);
+  pageProperties.inFront(panelId, worked);
   pageTools.inFront(panelId, worked);
 }
 
@@ -1344,11 +1352,12 @@ function Dock({
     if (dock.current) focusIn(dock.current, keys.id);
   }, [api, ids, open, ready, withModel, closing, t, client, dir, mode, wanted, places.version]);
 
-  // A change of language retitles the panels.
+  // A change of language retitles the panels, and a drawing worked in its Outline.
+  const layered = useSyncExternalStore(pageOutlines.subscribe, ofLayers);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
   useEffect(() => {
     for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(viewIn(panel), t, client));
-  }, [api, useContext(PageTexts)]);
+  }, [api, layered, useContext(PageTexts)]);
   // A title computed from the view's model (an explorer names its folder), or its view type's
   // (sent with the surface), known once it arrives.
   useEffect(
@@ -2473,6 +2482,7 @@ function Workspace({ client, registry }: AppProps) {
     pageOutlines.keep(panels);
     pageTools.keep(panels);
     pageSelections.keep(panels);
+    pageProperties.keep(panels);
   }, [panels]);
   useTabsOf(client);
   // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.

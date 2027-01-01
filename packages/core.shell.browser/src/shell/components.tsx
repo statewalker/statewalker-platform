@@ -14,6 +14,7 @@ import type {
   ComponentRender,
   DocumentOutline,
   DocumentPlace,
+  DocumentProperties,
   EditorTool,
   GoToPlace,
   InstanceContext,
@@ -35,6 +36,7 @@ import { AppearanceSettings } from "./appearance-settings.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
+import { pageProperties } from "./document-properties.js";
 import { useLevel } from "./member.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
@@ -42,6 +44,7 @@ import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
 import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
+import { Properties } from "./properties-panel.js";
 import { ResultView } from "./result-view.js";
 import { pageSelections } from "./selections.js";
 import { SettingsDialog } from "./settings-dialog.js";
@@ -218,6 +221,8 @@ function domComponent(
           pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
           pageTools.publish(panel.current, host, tools),
+        properties: (properties: DocumentProperties | undefined) =>
+          pageProperties.publish(panel.current, host, properties),
         selection: (place: SelectionPlace | undefined) =>
           pageSelections.publish(panel.current, host, place),
         places: (go: GoToPlace | undefined) =>
@@ -244,6 +249,7 @@ function domComponent(
       madeFor.current = reading;
       // one that only reads may tell of no selection
       pageSelections.retire(host);
+      pageProperties.retire(host);
       const made = render(values, { ...instance, reading });
       live.current = made instanceof HTMLElement ? { element: made } : made;
       host.current?.replaceChildren(live.current.element);
@@ -256,6 +262,7 @@ function domComponent(
         pageTools.retire(host);
         pagePlaces.retire(host);
         pageSelections.retire(host);
+        pageProperties.retire(host);
       },
       [],
     );
@@ -332,6 +339,7 @@ export function pageRegistry(
     },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
+    Properties: { render: Properties, schema: schema("Properties", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
     Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },

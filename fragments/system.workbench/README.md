@@ -20,16 +20,17 @@ The workbench every application's page shows: the menu bar, the status and activ
 | `choose-perspective` | Choose a Perspective | read |  |  |
 | `set-language` | Display Language… | write |  | `not-a-language`, `no-page` |
 | `outline` | Outline | read |  |  |
+| `properties` | Properties | read |  |  |
 | `settings` | Settings | write |  |  |
 | `move-application` | Move This Application… | write |  |  |
 
 **View types**
 
-`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/appearance`, `system.workbench/browser-data`, `system.workbench/place`, `system.workbench/you`, `system.workbench/outline`
+`system.workbench/workbench`, `system.workbench/dialogs`, `system.workbench/settings`, `system.workbench/appearance`, `system.workbench/browser-data`, `system.workbench/place`, `system.workbench/you`, `system.workbench/outline`, `system.workbench/properties`
 
 **Menu items and keys**
 
-- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`)
+- View: Toggle Dark Mode (`toggle-theme`); Display Language… (`set-language`); Outline (`outline`); Properties (`properties`)
 - File: Settings (`settings`, key `Ctrl+,`); Move This Application… (`move-application`)
 
 **Adapters and resource views**
@@ -62,6 +63,7 @@ The workbench every application's page shows: the menu bar, the status and activ
 - View objects `workbench` and `settings` (`WORKBENCH_VIEW`, `SETTINGS_VIEW`), drawn by the page as `Workbench` and `SettingsDialog`; and one member's dialogs and notifications, `dialogsView(user)` (`workbench-dialogs-<user>`, served to that member alone; its actions `answer`, `run` a notification's button as the member, its failure theirs alone, and `dismiss` one of theirs), drawn as `WorkbenchDialog` and toasts.
 - The settings group `browser-data`: the view object `browser-data` (`BROWSER_DATA_VIEW`), with no data. The page draws it as `BrowserData`: what its browser keeps, which only it can read.
 - `ShowOutline` (View > Outline) opens the member's Outline panel (`outlineView(user)`), with no data. The page draws it as `Outline`: the parts of the document worked in, which its editor gives the page (`InstanceContext.outline` of `@statewalker/core.sdk/client`); choosing one goes there.
+- `ShowProperties` (View > Properties) opens the member's Properties panel (`propertiesView(user)`), the same way: the values of what is selected in the document worked in, or of the document itself (`InstanceContext.properties`).
 - The adapter `MoreSettings` (on the workspace, provided by any number of fragments): settings and groups a fragment works out when the settings dialog loads, one per command say, beside those it declares with `setting()`. They are stored and set as any other (`SetSetting`), under the fragment's id; a group whose id extends another's (`agent-policy.files`) nests under it. The assistant's policy per command is made so.
 - `offerUndo(ctx, said, command, args)` (`@statewalker/system.workbench/undo`): tells a member that what they removed is gone, with a button that runs the command that brings it back. A removal that can be undone asks nothing first.
 - The adapter `Findable` (on the workspace, provided by any number of fragments): what a fragment keeps that is no file (a chat, a todo, a saved answer), found by a text, each with the command that opens it. `FindThings` asks them all as its caller; the Search view and the list of commands (Ctrl+P) show what it answers.

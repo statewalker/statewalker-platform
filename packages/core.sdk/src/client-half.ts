@@ -82,6 +82,10 @@ export interface InstanceContext extends ClientContext {
    * typing included. The page's Outline view shows it while the instance's view is the one worked
    * in. Optional: a page without that view has none. */
   outline?(outline: DocumentOutline | undefined): void;
+  /** Gives the page the properties of what is selected, or of the document: again as they change, and
+   * undefined without any. Without them the Properties panel has the tools `atSelection`. Optional:
+   * a page without that panel has none. */
+  properties?(properties: DocumentProperties | undefined): void;
   /** Gives the page the tools of what this instance edits or shows, or undefined when it has none;
    * called again as they change (Undo has nothing left to undo). The page shows them while the
    * instance's view is the one worked in: buttons in the toolbox under the menu bar, entries in
@@ -153,7 +157,10 @@ export type ToolValue =
       max: number;
       set(value: number): void;
     }
-  | { type: "text"; is: string };
+  /** With `set`, a field of the Properties panel; the toolbox only shows it. */
+  | { type: "text"; is: string; set?(value: string): void }
+  /** Words in any number (tags): in the Properties panel alone. */
+  | { type: "list"; is: readonly string[]; set(value: readonly string[]): void };
 
 /** A tool of an editor or a viewer: a button of the page's toolbox, an entry of a menu, or both. */
 export interface EditorTool {
@@ -218,6 +225,10 @@ export interface OutlineEntry {
    * none. */
   kind?: string;
   children?: readonly OutlineEntry[];
+  /** It isn't drawn (`DocumentOutline.hide`). */
+  hidden?: boolean;
+  /** It can't be changed by hand (`DocumentOutline.lock`). */
+  locked?: boolean;
 }
 
 /** What an editor or a viewer shows, as a tree of its parts (`InstanceContext.outline`). */
@@ -229,6 +240,27 @@ export interface DocumentOutline {
   more?: boolean;
   /** Goes to an entry: moves the cursor there, shows it, takes the focus. */
   go(id: string): void;
+  /** The parts lie over one another, as in a drawing: the panel is called Layers. */
+  layers?: boolean;
+  /** Hides a part or shows it again, where the editor can: each entry has an eye then. */
+  hide?(id: string, hidden: boolean): void;
+  /** Locks a part or unlocks it: each entry has a lock then. */
+  lock?(id: string, locked: boolean): void;
+  /** Moves a part before or after its neighbour of the same level. */
+  move?(id: string, to: "up" | "down"): void;
+}
+
+/** What the Properties panel shows of a document: the values of what is selected in it, or of the
+ * document itself (`InstanceContext.properties`). */
+export interface DocumentProperties {
+  /** What is selected, when they are of that ("Rectangle"); left out, they are the document's. */
+  of?: string;
+  /** In this order, those of one `group` together. Each has a `value`, or is a switch (`pressed`). */
+  fields: readonly EditorTool[];
+  /** Takes a property away, where there can be any. */
+  remove?(id: string): void;
+  /** Adds one by its name. */
+  add?(name: string): void;
 }
 
 /** A component's instance: its element, and, when it can, an update in place (an editor keeps its
