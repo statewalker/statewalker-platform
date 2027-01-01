@@ -4,6 +4,7 @@
 
 import { type Answer, type Ask, LIMITS } from "./limits.js";
 import { paragraphsOf, sureness } from "./paragraphs.js";
+import { turnedBack } from "./places.js";
 import { engineOf, read } from "./recognize.js";
 import tesseract from "./tesseract-core.wasm";
 
@@ -16,13 +17,17 @@ async function answer(ask: Ask, body: Uint8Array): Promise<Answer> {
   for (const [language, size] of ask.languages) {
     const engine = await engineOf(tesseract, body.subarray(at, at + size));
     at += size;
-    const words = read(engine, picture);
-    const sure = sureness(words);
-    if (!best || sure > best.sure) best = { language, sure, paragraphs: paragraphsOf(words) };
+    const its = read(engine, picture);
+    const sure = sureness(its.words);
+    if (best && sure <= best.sure) continue;
+    const { paragraphs, lines } = paragraphsOf(its.words, its);
+    best = { language, sure, paragraphs, lines: turnedBack(lines, its.turn) };
   }
-  const { language, paragraphs = [] } = best ?? {};
+  const { language, paragraphs = [], lines = [] } = best ?? {};
   // a few words don't tell a language
-  return language && paragraphs.join(" ").length > 40 ? { language, paragraphs } : { paragraphs };
+  return language && paragraphs.join(" ").length > 40
+    ? { language, paragraphs, lines }
+    : { paragraphs, lines };
 }
 
 export default {

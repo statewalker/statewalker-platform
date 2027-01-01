@@ -16,8 +16,9 @@ import { lockCommands } from "./lock-commands.js";
 import { pageCommands } from "./page-commands.js";
 import { pictureCommands } from "./picture-commands.js";
 import { redactCommands } from "./redact-commands.js";
+import { scanCommands, steps } from "./scans.js";
 import type { server } from "./server.js";
-import { PdfWork, type PdfWorkApi } from "./tokens.js";
+import { PdfWork, type PdfWorkApi, ScanJobs, type ScanJobsApi } from "./tokens.js";
 
 export default defineFragment({
   id: ID,
@@ -26,12 +27,14 @@ export default defineFragment({
   bindings: { loader: true, shipped: true },
   // its server part asks for ranges of the files, and gives back what was made
   answer,
+  steps,
   contributes: [
     ...pageCommands(),
     ...pictureCommands(),
     ...redactCommands(),
     ...formCommands(),
     ...lockCommands(),
+    ...scanCommands(),
     fileActions(),
     // what is drawn on the pages in the PDF viewer
     provide(PageTools, {
@@ -58,5 +61,9 @@ export default defineFragment({
       const runtime = f.asRuntime();
       return { run: (file, job) => runtime.server.run(file, job) };
     }),
+    // a job is its caller's
+    adapter<ScanJobsApi, typeof server>(ScanJobs, (f) => ({
+      start: (title, params) => f.server.start(title, params),
+    })),
   ],
 });

@@ -16,7 +16,7 @@ export const pdfsAt = (ctx: Ctx, uris: readonly string[]): Promise<Pdf[]> =>
 /** Does `task` with the files; for each file made `place` finds the address at which it is written.
  * When it fails, what was written of it is taken away again. Answers the pages of the first. */
 export const run = (
-  ctx: Ctx,
+  ctx: Pick<Ctx, "workspace">,
   pdfs: readonly Pdf[],
   task: Task,
   place?: (piece: Piece, write: (uri: string) => Promise<void>, size: number) => Promise<unknown>,

@@ -11,9 +11,10 @@ import {
   type SqlStorage,
 } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
-import type { RecognizedPage } from "./api.js";
+import type { PlacedPage, RecognizedPage } from "./api.js";
 import { type Answer, type Extract, LIMITS, type Limits } from "./limits.js";
 import type { Gray } from "./pixels.js";
+import { type PlacedLine, placed } from "./places.js";
 import { type LentFile, StorageFailed } from "./ranges.js";
 import { extract, type Failure, recognize } from "./workers.js";
 import { RecognizeFlow } from "./workflow.js";
@@ -45,6 +46,9 @@ export interface Turn {
 /** The server part as the fragment's runtime half calls it. */
 export interface RecognizerApi {
   find(wanted: Wanted): Promise<Found>;
+  /** As `find`, with the places of the lines: pages read before they were kept are read again. */
+  prepare(wanted: Wanted): Promise<{ waiting: number; job?: string } | undefined>;
+  places(wanted: Wanted): Promise<PlacedPage[]>;
   start(title: string, ended?: string): Promise<null>;
   turn(): Promise<Turn | null>;
   /** `away`: the file's storage failed. */
@@ -77,7 +81,10 @@ function tables(storage: SqlStorage) {
     sql(`CREATE TABLE IF NOT EXISTS address (uri TEXT NOT NULL, key TEXT NOT NULL,
       PRIMARY KEY (uri, key))`);
     sql(`CREATE TABLE IF NOT EXISTS page (key TEXT NOT NULL, page INTEGER NOT NULL,
-      paragraphs TEXT, PRIMARY KEY (key, page))`);
+      paragraphs TEXT, lines TEXT, PRIMARY KEY (key, page))`);
+    // one made before the places of lines were kept
+    if (!/\blines\b/.test(String(sql("SELECT sql FROM sqlite_master WHERE name = 'page'")[0]?.sql)))
+      sql("ALTER TABLE page ADD COLUMN lines TEXT");
     ready.add(storage);
   }
   return sql;
@@ -143,6 +150,36 @@ async function watched<T>(work: Promise<T>): Promise<T> {
 
 // ---- its methods ----
 
+const keyOf = ({ hash, kind }: Wanted, languages: string[]) =>
+  [hash, kind, languages.join("+"), VERSION].join(":");
+
+/** The file's key, its pages waiting when it is new; undefined where nothing can be recognized. */
+async function known({ loader, shipped, jobs, storage }: Ctx, wanted: Wanted) {
+  if (!loader || !shipped || !jobs) return undefined;
+  const languages = await languagesOf(shipped);
+  if (!languages.length) return undefined;
+  const sql = tables(storage);
+  const { uri, kind } = wanted;
+  const key = keyOf(wanted, languages);
+  // the file as it was before is there no more
+  if (sql("SELECT 1 FROM address WHERE uri = ? AND key <> ?", uri, key).length) {
+    sql("DELETE FROM address WHERE uri = ? AND key <> ?", uri, key);
+    tidy(sql);
+  }
+  sql("INSERT OR IGNORE INTO address (uri, key) VALUES (?, ?)", uri, key);
+  if (!sql("SELECT 1 FROM file WHERE key = ?", key).length) {
+    sql("INSERT INTO file (key, kind) VALUES (?, ?)", key, kind);
+    waits(sql, key, wanted.pages);
+  }
+  return { sql, key };
+}
+
+/** Has pages wait that the file is not known to have. */
+function waits(sql: Sql, key: string, pages: number[]) {
+  for (const page of pages.slice(0, LIMITS.pages))
+    sql("INSERT OR IGNORE INTO page (key, page) VALUES (?, ?)", key, page);
+}
+
 /** Its stored state: the job started last for the files that wait, until it finds none. */
 const state = { job: s.string() };
 /** The jobs being started: several files are read at once, and one job is for all. */
@@ -152,30 +189,38 @@ type Ctx = ServerContext<typeof state>;
 const methods = {
   /** The text of a file's pictures as far as it is known; what is not waits from now on.
    * Undefined where nothing can be recognized. */
-  async find({ loader, shipped, jobs, storage, state }: Ctx, wanted: Wanted): Promise<Found> {
-    if (!loader || !shipped || !jobs) return undefined;
-    const languages = await languagesOf(shipped);
-    if (!languages.length) return undefined;
-    const sql = tables(storage);
-    const { uri, kind } = wanted;
-    const key = [wanted.hash, kind, languages.join("+"), VERSION].join(":");
-    // the file as it was before is there no more
-    if (sql("SELECT 1 FROM address WHERE uri = ? AND key <> ?", uri, key).length) {
-      sql("DELETE FROM address WHERE uri = ? AND key <> ?", uri, key);
-      tidy(sql);
-    }
-    sql("INSERT OR IGNORE INTO address (uri, key) VALUES (?, ?)", uri, key);
-    if (!sql("SELECT 1 FROM file WHERE key = ?", key).length) {
-      sql("INSERT INTO file (key, kind) VALUES (?, ?)", key, kind);
-      for (const page of wanted.pages.slice(0, LIMITS.pages))
-        sql("INSERT OR IGNORE INTO page (key, page) VALUES (?, ?)", key, page);
-    }
+  async find(ctx: Ctx, wanted: Wanted): Promise<Found> {
+    const its = await known(ctx, wanted);
+    if (!its) return undefined;
+    const { sql, key } = its;
     const pages = sql(
       "SELECT page, paragraphs FROM page WHERE key = ? AND paragraphs IS NOT NULL ORDER BY page",
       key,
     ).map((r): RecognizedPage => [Number(r.page), JSON.parse(String(r.paragraphs))]);
-    const job = state.get("job");
+    const job = ctx.state.get("job");
     return { pages, pending: waiting(sql, key) > 0, ...(job ? { job } : {}) };
+  },
+
+  async prepare(ctx: Ctx, wanted: Wanted): ReturnType<RecognizerApi["prepare"]> {
+    const its = await known(ctx, wanted);
+    if (!its) return undefined;
+    const { sql, key } = its;
+    waits(sql, key, wanted.pages);
+    sql("UPDATE page SET paragraphs = NULL WHERE key = ? AND lines IS NULL", key);
+    const count = waiting(sql, key);
+    if (count) sql("UPDATE file SET told = 0 WHERE key = ?", key);
+    const job = ctx.state.get("job");
+    return { waiting: count, ...(job ? { job } : {}) };
+  },
+
+  async places({ shipped, storage }: Ctx, wanted: Wanted): Promise<PlacedPage[]> {
+    if (!shipped) return [];
+    const key = keyOf(wanted, await languagesOf(shipped));
+    const sql = tables(storage);
+    return wanted.pages.flatMap((page): PlacedPage[] => {
+      const lines = sql("SELECT lines FROM page WHERE key = ? AND page = ?", key, page)[0]?.lines;
+      return lines ? [[page, JSON.parse(String(lines))]] : [];
+    });
   },
 
   /** Starts the job for the files that wait, unless one runs: `ended` is one that does not. */
@@ -249,10 +294,11 @@ const methods = {
     let languages = file.language ? [String(file.language)] : await languagesOf(shipped);
 
     let count = 0;
-    const keep = (page: number, paragraphs: string[]) => {
+    const keep = (page: number, paragraphs: string[], lines: PlacedLine[] = []) => {
       sql(
-        "UPDATE page SET paragraphs = ? WHERE key = ? AND page = ?",
+        "UPDATE page SET paragraphs = ?, lines = ? WHERE key = ? AND page = ?",
         JSON.stringify(paragraphs),
+        JSON.stringify(lines),
         key,
         page,
       );
@@ -286,12 +332,18 @@ const methods = {
           since = undefined;
           ending.push(
             Promise.all(all).then((answers) => {
-              const texts = answers.flatMap((a) => (typeof a === "object" ? a.paragraphs : []));
+              const read = answers.filter((a): a is Answer => typeof a === "object");
+              const texts = read.flatMap((a) => a.paragraphs);
               const why = answers.find((a): a is Failure => typeof a !== "object");
               // by itself, what one picture gave is kept though another gave nothing
               if (why && !(why === "none" && alone !== null && texts.length))
                 failure ??= { page: head.page, why };
-              else keep(head.page, texts);
+              else
+                keep(
+                  head.page,
+                  texts,
+                  read.flatMap((a) => a.lines),
+                );
             }),
           );
           if (!ends && !beside) {
@@ -307,7 +359,7 @@ const methods = {
         // until the file's language is known, one picture at a time
         await free(languages.length > 1 || !(ends || beside) ? 1 : its.lanes);
         const lane = [...Array(its.lanes).keys()].find((n) => !lanes.has(n)) ?? 0;
-        const { width, height } = head;
+        const { width, height, place } = head;
         const call = (ctx.instances.get(`lane-${lane + 1}`) as unknown as LaneApi).recognize(
           { width, height, data: pixels },
           languages,
@@ -321,7 +373,9 @@ const methods = {
               languages = [answer.language];
               sql("UPDATE file SET language = ? WHERE key = ?", answer.language, key);
             }
-            return answer;
+            return typeof answer === "object"
+              ? { ...answer, lines: placed(answer.lines, place) }
+              : answer;
           });
         texts.push(text);
         lanes.set(

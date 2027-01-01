@@ -195,6 +195,33 @@ export const CompressPdf = command("compress", {
   errors: { ...notWorked, "no-gain": error({}, "It can't be made smaller this way") },
 });
 
+export const MakeSearchable = command("make-searchable", {
+  title: "Make a Scan Searchable",
+  description:
+    "Makes a copy of a scanned PDF whose text can be found, marked and copied: the text of its pictures is recognized and laid over them, unseen. The pages look as before, and those that have text are left alone. It is a job: it answers at once, and the new file is there when the job is done.",
+  categories: ["Files"],
+  tags: ["files.write.pdf"],
+  keywords: ["pdf", "scan", "ocr", "recognize", "text", "searchable", "find", "copy"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.optional(File),
+    name: optional(
+      s.string({ maxLength: 200 }),
+      "The new file's name; the file's with \", searchable\" when absent",
+    ),
+    folder: Folder,
+  }),
+  output: s.object({
+    job: s.string({ description: "The job that makes it" }),
+    pages: s.integer({ description: "How many scanned pages it reads" }),
+  }),
+  errors: {
+    ...notWorked,
+    "no-scans": error({ file: s.string() }, "Every page of {file} has text already"),
+    "no-recognition": error({}, "This application recognizes no text in pictures"),
+  },
+});
+
 export const PicturesToPdf = command("from-pictures", {
   title: "Pictures to PDF…",
   description:

@@ -2,6 +2,7 @@
 // apart, make it smaller or draw its pages; and on pictures, to make a PDF of them.
 
 import { Access, parentUri, provide } from "@statewalker/core.sdk";
+import { TextRecognition } from "@statewalker/fragment.ocr/api";
 import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
@@ -10,6 +11,7 @@ import {
   FillForm,
   ID,
   MAX_FILES,
+  MakeSearchable,
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
@@ -19,6 +21,16 @@ import {
   SplitPdf,
   UnprotectPdf,
 } from "./api.js";
+
+type Offered = [title: string, icon: string, command: string, args: Record<string, unknown>];
+const searchable = (title: string, file: string): Offered => [
+  title,
+  "scan-text",
+  MakeSearchable.id,
+  { file },
+];
+/** Those on passwords ask in any case, and a scan needs no answer. */
+const ASKS_NOTHING = new Set([ProtectPdf.id, UnprotectPdf.id, MakeSearchable.id]);
 
 export const fileActions = () =>
   provide(FileActions, {
@@ -36,7 +48,7 @@ export const fileActions = () =>
         const t = await workspace.require(L10n).translator(ID);
         const submenu = { title: t("action.pdf", "PDF"), icon: "file-text" };
         const files = [...uris];
-        const offered: [string, string, string, Record<string, unknown>][] = pictures
+        const offered: Offered[] = pictures
           ? [[t("action.bind", "Pictures to PDF…"), "file-text", PicturesToPdf.id, { files }]]
           : files.length > 1
             ? [[t("action.merge", "Merge PDFs…"), "files", MergePdfs.id, { files }]]
@@ -45,6 +57,9 @@ export const fileActions = () =>
                 [t("action.split", "Split…"), "scissors", SplitPdf.id, { file }],
                 [t("action.compress", "Compress…"), "chevrons-down-up", CompressPdf.id, { file }],
                 [t("action.draw", "Pages to Pictures…"), "image", PagesToPictures.id, { file }],
+                ...(workspace.registry.has(TextRecognition.id)
+                  ? [searchable(t("action.searchable", "Make Searchable"), file)]
+                  : []),
                 [t("action.fill", "Fill Form…"), "text-cursor-input", FillForm.id, { file }],
                 [t("action.sign", "Place a Signature…"), "signature", SignPdf.id, { file }],
                 [t("action.redact", "Black Out…"), "eraser", RedactPdf.id, { file }],
@@ -63,11 +78,7 @@ export const fileActions = () =>
             group: "new",
             submenu,
             command,
-            // those on passwords ask in any case
-            args:
-              command === ProtectPdf.id || command === UnprotectPdf.id
-                ? args
-                : { ...args, choose: true },
+            args: ASKS_NOTHING.has(command) ? args : { ...args, choose: true },
           }),
         );
       },

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { defineFragment, provide, withServer } from "@statewalker/core.sdk";
+import { defineFragment, provide, type Workspace, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { MarkdownAdapter, ReadDocument, WriteFile } from "@statewalker/system.files/api";
 import { documentOf, Unreadable } from "@statewalker/system.files/content";
@@ -69,9 +69,15 @@ function scanned(pictures: Buffer[], [width, height] = [1240, 700]): Buffer {
   return Buffer.concat(parts);
 }
 
+/** The workspace of the application started last. */
+let workspace: Workspace;
+
 /** Reads `.scans`, PDFs of pictures only, as org.statewalker.pdf does. */
 const scans = defineFragment({
   id: "org.statewalker.ocr.tests-scans",
+  start: (ctx) => {
+    workspace = ctx.workspace;
+  },
   contributes: [
     provide(MarkdownAdapter, {
       level: "resource",
@@ -142,7 +148,7 @@ async function app(
       },
       { timeout: 60_000, interval: 200 },
     );
-  return { ...its, write, read, done, running, asked, most };
+  return { ...its, workspace, write, read, done, running, asked, most };
 }
 
 test("a picture is read in the background, then a document like any other", async () => {
@@ -306,3 +312,45 @@ test("nothing is recognized where it is turned off, or no language is shipped", 
     expect(asked).toEqual([]);
   }
 }, 60_000);
+
+test("the places of lines are given when asked for, without reading again, or with reading turned off", async () => {
+  const { write, done, asked, workspace } = await app();
+  const uri = "resource://notes/letter.scans";
+  const page = fixture("scan.jpg");
+  await write(uri, scanned([page, page, page]));
+  await done(uri);
+  const count = asked.length;
+  const file = { uri, kind: "pdf" as const, pages: [1, 2, 3] };
+  const recognition = workspace.requireFor(TextRecognition, undefined);
+  expect(await recognition.prepare(file)).toEqual({ waiting: 0 });
+  expect(asked).toHaveLength(count);
+  const [first, ...others] = await recognition.places({ ...file, pages: [2, 3] });
+  expect(others).toHaveLength(1);
+  const [n, lines = []] = first ?? [];
+  expect(n).toBe(2);
+  // on a page of 620 by 350 points, from its top down
+  const feet = lines.map(({ at }) => at[5]);
+  expect(feet).toEqual([...feet].sort((a, b) => b - a));
+  for (const { at, words } of lines) {
+    expect(at[4]).toBeGreaterThan(0);
+    expect(at[4] + at[0]).toBeLessThan(620);
+    expect(at[3]).toBeGreaterThan(5);
+    expect(at[3]).toBeLessThan(40);
+    expect(words[0]?.[1]).toBe(0);
+  }
+  expect(lines.map(({ words }) => words.map(([text]) => text).join(" ")).join("\n")).toContain(
+    "The keeper reported that the lamp",
+  );
+
+  const off = await app({ settings: { [`${ID}/${RECOGNIZE}`]: false } });
+  const picture = { uri: "resource://notes/scan.png", kind: "picture" as const };
+  await off.write(picture.uri, fixture("scan.png"));
+  const its = off.workspace.requireFor(TextRecognition, undefined);
+  await vi.waitFor(async () => expect(await its.prepare(picture)).toEqual({ waiting: 0 }), {
+    timeout: 60_000,
+    interval: 200,
+  });
+  const [[, seen = []] = []] = await its.places({ ...picture, pages: [1] });
+  for (const { at } of seen) expect(Math.max(at[4] + at[0], at[5] + at[3])).toBeLessThanOrEqual(1);
+  expect(seen.length).toBeGreaterThan(3);
+}, 90_000);

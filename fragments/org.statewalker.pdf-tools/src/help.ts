@@ -6,6 +6,7 @@ import {
   ArrangePages,
   CompressPdf,
   FillForm,
+  MakeSearchable,
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
@@ -30,6 +31,7 @@ export const toolsHelp: HelpContribution = {
 - **Compress…** makes a smaller copy: its pictures get fewer pixels, its text stays as it is. You are told how much smaller it became.
 - **Pages to Pictures…** makes a folder with a PNG or JPEG picture of each page.
 - **Black Out…** takes words out of a copy: out of its pages, its bookmarks and its properties. What was under the black boxes is not in the file, nor are comments, attachments and earlier versions. Words in scanned pages are not seen: you are told which pages these are. For a part of a page, open the PDF, choose **Mark areas** in the viewer and draw boxes.
+- **Make Searchable** is for scans: it makes a copy whose text you can find, mark and copy. The text in the pictures of its pages is recognized and laid over them, unseen: the pages look as before. That takes some seconds a page; you are told when the copy is there. Recognized text has mistakes, and handwriting is not read.
 - **Fill Form…** asks for the fields of a form and makes a copy with your answers. The copy can be filled in again, unless you choose that nobody can change the answers. The form's own calculations are not run.
 - **Place a Signature…** puts a picture of your signature, a PNG or JPEG file beside the PDF, on a page. To sign by hand, open the PDF, choose **Sign by hand** in the viewer and draw; for an exact place of a picture, choose **Mark areas** and draw a box. This is a picture, not a digital signature: it doesn't prove who signed, or that nothing was changed since.
 - **Protect…** makes a copy that only a password opens. Keep the password: it is stored nowhere, and without it nobody opens the copy.
@@ -55,6 +57,9 @@ The other tools refuse a PDF that is protected: make a copy without its password
         "password",
         "protect",
         "black out",
+        "scan",
+        "ocr",
+        "searchable",
         "redact",
         "form",
         "fill in",
@@ -67,6 +72,7 @@ The other tools refuse a PDF that is protected: make a copy without its password
         CompressPdf.id,
         PagesToPictures.id,
         PicturesToPdf.id,
+        MakeSearchable.id,
         RedactPdf.id,
         FillForm.id,
         SignPdf.id,

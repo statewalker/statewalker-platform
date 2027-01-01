@@ -4,7 +4,7 @@
 // storage; a script runs; the search finds what is in all of it. Then all is still there after the
 // host restarted.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Subscriber } from "@statewalker/core.host/testing";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { dialogsView } from "@statewalker/system.workbench/api";
@@ -171,6 +171,29 @@ export async function kitchenSinkSteps({
   same("joined with a table of contents", /Contents/.test((await text(book.uri)).markdown), true);
   const back = await wrote("convert", { files: [word.files[0].uri, book.uri], format: "md" });
   same("and back to Markdown, in a folder", [back.files.length, back.left], [2, undefined]);
+
+  if (existsSync(`${root}shipped/org.statewalker.ocr/manifest.json`)) {
+    console.log("\nA scan made searchable: its text recognized, and laid over it");
+    const scan = `${NOTES}/documents/minutes.pdf`;
+    const fixture = "../../../fragments/org.statewalker.pdf/tests/hosts/fixtures/minutes.pdf";
+    const base64 = readFileSync(new URL(fixture, import.meta.url)).toString("base64");
+    await run("system.files/write", { uri: scan, base64 });
+    const { job, pages } = await run("org.statewalker.pdf-tools/make-searchable", { file: scan });
+    same("its scanned pages", pages, 1);
+    let its: Json;
+    do {
+      await new Promise((r) => setTimeout(r, 500));
+      its = await run("system.jobs/get", { job });
+    } while (its.ended === undefined);
+    same("the job ended well", [its.status, its.error], ["complete", undefined]);
+    // a word of the scan is found in the copy itself, and blacked out there
+    const clean = await run("org.statewalker.pdf-tools/redact", {
+      file: `${NOTES}/documents/minutes, searchable.pdf`,
+      words: ["keeper"],
+      look: true,
+    });
+    same("a word of the scan is found", clean.found > 0, true);
+  }
 
   console.log("\nA project: tested, built, committed");
   const project = `${NOTES}/web`;

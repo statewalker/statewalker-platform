@@ -107,7 +107,7 @@ test("a picture of bits, of grays, of colours and a stencil give their grays", a
       },
     ]),
   );
-  expect(all.map((f) => f.head)).toEqual([
+  expect(all.map((f) => f.head)).toMatchObject([
     { page: 1, width: 4, height: 2 },
     { page: 1, width: 2, height: 2 },
     { page: 1, width: 2, height: 1 },
@@ -152,8 +152,9 @@ test("icons and lines are left out, once the strips are together", async () => {
       },
     ]),
   );
-  expect(all.map((f) => f.head)).toEqual([
-    { page: 1, width: 40, height: 40 },
+  expect(all.map((f) => f.head)).toMatchObject([
+    // from the foot of the lower strip to the top of the upper one
+    { page: 1, width: 40, height: 40, place: [50, 0, 0, 20, 0, 70] },
     { page: 1, end: true },
   ]);
 });
@@ -176,13 +177,13 @@ test("the pages asked for, one by one; one without a picture ends at once", asyn
   });
   const file = pdf([page(1), { content: "", pictures: [] }, page(3)]);
   const all = await frames({ kind: "pdf", pages: [2, 3] }, file);
-  expect(all.map((f) => f.head)).toEqual([
+  expect(all.map((f) => f.head)).toMatchObject([
     { page: 2, end: true },
     { page: 3, width: 1, height: 1 },
     { page: 3, end: true },
   ]);
   // one that is not there is met only when it is its turn
-  expect((await frames({ kind: "pdf", pages: [1, 9] }, file)).map((f) => f.head)).toEqual([
+  expect((await frames({ kind: "pdf", pages: [1, 9] }, file)).map((f) => f.head)).toMatchObject([
     { page: 1, width: 1, height: 1 },
     { page: 1, end: true },
     { failed: expect.any(String) },
@@ -202,7 +203,7 @@ test("only what the pages asked for need of a large PDF is read", async () => {
     true,
   );
   const { all, ranges } = await talk({ kind: "pdf", pages: [2, 5] }, file);
-  expect(all.map((f) => f.head)).toEqual([
+  expect(all.map((f) => f.head)).toMatchObject([
     { page: 2, width: side, height: side },
     { page: 2, end: true },
     { page: 5, width: side, height: side },

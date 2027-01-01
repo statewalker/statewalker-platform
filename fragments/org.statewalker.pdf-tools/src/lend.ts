@@ -147,7 +147,7 @@ const taken = new WeakMap<object, Set<string>>();
 /** Runs `make`, which writes there at once, with an address in `folder` that nothing has, and no
  * other call takes meanwhile. */
 export async function withFreeName<T>(
-  ctx: Ctx,
+  ctx: Pick<Ctx, "workspace" | "caller">,
   folder: string,
   stem: string,
   extension: string,
@@ -164,7 +164,7 @@ export async function withFreeName<T>(
     try {
       const { files, path } = ctx.workspace.resource(uri).require(FileContent);
       if (await files.stats(path)) continue;
-      ctx.get(Access).assert(uri, "write", ctx);
+      ctx.workspace.require(Access).assert(uri, "write", ctx);
       return await make(uri);
     } finally {
       names.delete(uri);

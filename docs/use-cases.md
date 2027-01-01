@@ -133,8 +133,9 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 9. Fill in the form `documents/sweep-order.pdf`, and sign it by hand.
 10. Make `documents/cabin.png` a small JPEG, hide a part of it, and copy a photo without the place where it was taken.
 11. Save `welcome.md` as a PDF and as a Word file, and join it with the budget and the slides into one PDF with a table of contents.
+12. Make a copy of a scanned PDF whose words can be found and copied, and black out a word of it.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10 and the documents of 11 are new files too, and the ones they were all made of are as before.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10, the documents of 11 and the copies of 12 are new files too, and the ones they were all made of are as before.
 Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.document-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
 
 #### D5. Notes and what is left to do (Alice)

@@ -10,7 +10,8 @@ import workerSource, { id as workerId } from "./generated/worker.js";
 
 import { BY_PDFIUM, type Job, type Reason } from "./job.js";
 import { runIn, unpacked } from "./run-in.js";
-import type { PdfWorkApi } from "./tokens.js";
+import { type ScanParams, SearchableFlow } from "./scan-job.js";
+import type { PdfWorkApi, ScanJobsApi } from "./tokens.js";
 
 const methods = {
   async run(context: ServerContext, file: LentFile, job: Job) {
@@ -35,6 +36,11 @@ const methods = {
       job.task.do === "redact" ? 3 : 1,
     );
   },
-} satisfies ServerOf<PdfWorkApi>;
+  async start({ jobs }: ServerContext, title: string, params: ScanParams) {
+    if (!jobs) throw new Error("This host runs no jobs");
+    return jobs.start(SearchableFlow, { title, params, resources: [params.uri] });
+  },
+} satisfies ServerOf<PdfWorkApi & ScanJobsApi>;
 
-export const server = defineServer(methods);
+/** Its Workflow's name is its identity on the hosts and in the jobs that store it. */
+export const server = defineServer(methods, { workflows: { searchable: SearchableFlow } });

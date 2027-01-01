@@ -47,6 +47,8 @@ export type Task =
   | { do: "fields" }
   /** Writes answers by the names of their fields; `fixed`: they become a part of the pages. */
   | { do: "fill"; answers: Record<string, Answer>; fixed: boolean }
+  /** Lays recognized text over its pages: the second file, `TextOfPage[]` as JSON (layer.ts). */
+  | { do: "layer" }
   /** Puts a picture, the second file, in `area`, or so many points wide in a corner of `page` (the
    * last when absent); or `strokes` drawn by hand. */
   | {
@@ -149,6 +151,8 @@ export type Reason =
   /** A word, or what stood in an area, would still be in the file. */
   | "still-there"
   | "nothing-found"
+  /** No text was recognized on its pages. */
+  | "no-text"
   | "no-fields"
   | "no-field"
   | "read-only-field"

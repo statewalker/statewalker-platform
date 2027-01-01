@@ -21,6 +21,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 | `sign` | Place a Signature on a PDF… | write |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-page`, `bad-picture`, `no-picture` |
 | `protect` | Protect a PDF… | write |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-password`, `passwords-differ`, `second-password`, `long-password` |
 | `unprotect` | Copy a PDF without Its Password… | write |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `wrong-password`, `not-protected`, `limited` |
+| `make-searchable` | Make a Scan Searchable | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `protected`, `damaged`, `too-large`, `busy`, `not-on-this-host`, `unavailable`, `no-scans`, `no-recognition` |
 
 **Adapters and resource views**
 
@@ -30,11 +31,12 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 | `org.statewalker.pdf/page-tools` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.pdf-tools/work` | workspace | any |  |
+| `org.statewalker.pdf-tools/scan-jobs` | workspace | any |  |
 
 **Halves**
 
-- Server part (its fragment instance): `run`.
-- Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`.
+- Server part (its fragment instance): `run`, `start`.
+- Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`, `ctx.workflows`.
 
 **Requires**
 
@@ -50,6 +52,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 - `from-pictures` (`{ files?, paper?, name?, folder?, choose? }`) makes a PDF of 1 to 50 PNG and JPEG pictures, one a page, on `a4` (when absent), `letter`, or pages as large as each picture.
 - `to-pictures` (`{ file?, pages?, format?, dots?, folder?, choose? }`) draws pages as `png` (when absent) or `jpeg`, at 36 to 600 dots an inch (150 when absent), in a new folder.
 - `protect` (`{ file?, name?, folder? }`) makes a copy that only a password opens (AES-256), and that may be printed and copied or not. `unprotect` makes a copy that opens without one. Each asks the person for the password in a dialog, and with no page it answers `unavailable`. The password is no argument, so it is in no list of calls; neither agents nor MCP reach the two. It is stored nowhere.
+- `make-searchable` (`{ file?, name?, folder? }`) makes a copy of a scan whose text can be found, marked and copied. It starts a job and answers its id and how many pages have no text. The job waits for `org.statewalker.ocr` to recognize them, some seconds each, and lays each word over its place in the picture, unseen; then the person is told. The pages look as before, and those that have text are left alone. The text of a full page adds some 10 KB. Asked for again while it works, it answers the same job. Without that fragment, or its languages, it answers `no-recognition`.
 - `redact` (`{ file?, words?, whole?, areas?, look?, matches?, name?, folder?, choose? }`) makes a copy without `words`, and without what stands in `areas` (`{ page, left, top, width, height }`, in points from the upper left corner of the page as it is shown). With `look` it makes nothing and answers where the words are, each place with its number; `matches` takes only the places of these numbers. It answers how many it found, which words are nowhere (`missing`), which pages have words it can't see, in scans, large pictures or fonts that don't name their letters (`unread`: look at these), and which became pictures (`pictures`).
 - `read-form` (`{ file? }`) answers the fields of a form: name, label, kind, options and present value. It makes nothing.
 - `fill-form` (`{ file?, answers?, fixed?, name?, folder?, choose? }`) makes a copy with `answers`, by the names of the fields. With `fixed` they become a part of the pages, and the copy has no fields.
@@ -118,6 +121,7 @@ Makes new PDF files of the ones in a project: merges several into one, splits on
 
 - `@statewalker/system.files` (`FileContent`, the explorer's menu and selection), `@statewalker/system.workbench` (the dialogs, the notices, the help) and `@statewalker/system.l10n`.
 - `@statewalker/fragment.ocr/ranges`, which lends files to a Worker by ranges.
+- For `make-searchable` alone: `org.statewalker.ocr` and `org.statewalker.pdf` in the application, its languages shipped (`scripts/ship-ocr.ts` of the first), and a host that runs jobs.
 - `@cantoo/pdf-lib`, which reads and writes PDFs, MozJPEG (`@jsquash/jpeg`) and `fast-png` for pictures, `@cantoo/fontkit` with the font Roboto (`assets/`, Apache-2.0) for letters that the standard fonts lack, and PDFium (`@embedpdf/pdfium`), which draws pages, takes words out of them, and takes passwords off. They run in the Worker alone.
 - PDFium among the files the application ships, 4.6 MB: `shipPdfium(<its folder>)` of `scripts/ship-pdfium.ts` in its build, as the kitchen sink does. Without it `to-pictures`, `redact` and `unprotect` answer `not-on-this-host`, and the rest works.
 - A host with a Worker Loader: workerd, CellB on Node, Bun and in the browser, or Cloudflare. Elsewhere the commands answer `not-on-this-host`.
@@ -129,6 +133,7 @@ import {
   ArrangePages,
   CompressPdf,
   FillForm,
+  MakeSearchable,
   MergePdfs,
   PagesToPictures,
   PicturesToPdf,
@@ -147,6 +152,7 @@ const { before, after } = await ctx.command(CompressPdf)({ file: uri, level: "sm
 await ctx.command(PicturesToPdf)({ files: ["resource://notes/receipt.jpg"] });
 await ctx.command(PagesToPictures)({ file: uri, pages: "1", dots: 300 });
 await ctx.command(RedactPdf)({ file: uri, words: ["John Smith", "+33 1 23 45 67 89"] });
+await ctx.command(MakeSearchable)({ file: "resource://notes/scan.pdf" }); // { job, pages: 12 }
 await ctx.command(FillForm)({
   file: "resource://notes/order.pdf",
   answers: { name: "Ann Hill", service: "Sweep the chimney", report: true },
@@ -162,6 +168,7 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 - `tests/pictures.test.ts`: compressed PDFs, pictures made a PDF and turned, pages drawn.
 - `tests/bare.test.ts`: photos without what they say of themselves.
 - `tests/redact.test.ts`: words and areas blacked out, and looked for in the text, in every unpacked stream, in fields, comments, bookmarks and properties, and in the pixels of a scan.
+- `tests/scans.test.ts`: recognized text where its picture is, in three scripts, as PDF.js reads it; its size; the job; pages that look as before, and a word of a scan blacked out in its picture too. It runs on Node and inside workerd.
 - `tests/forms.test.ts`: fields listed, filled in and made a part of their pages; what they refuse; signatures placed on turned and cut pages; the dialogs.
 - `tests/found.test.ts`: how words are found in a text.
 - `tests/lock.test.ts`: PDFs protected and opened, as PDF.js reads them, and the password looked for in all that is stored or said.

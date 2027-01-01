@@ -8,6 +8,7 @@ export default fragmentConfig(import.meta.url, {
     "tests/found.test.ts",
     "tests/lock.test.ts",
     "tests/pictures.test.ts",
+    "tests/scans.test.ts",
     "tests/work.test.ts",
   ],
 });

@@ -1,6 +1,8 @@
 // How much the Workers that take pictures out of a file (extractor.ts) and recognize the text of one
 // (worker.ts) may take, and what they are asked and answer.
 
+import type { Matrix, PlacedLine } from "./places.js";
+
 /** Bytes of a PDF, read by ranges, and of a picture, which is held whole; pixels of a picture as it is
  * decoded, and as it is recognized (a larger one is made smaller: 300 dpi are enough); pages of a
  * file, and of those that gave no answer the most that are tried; the least width and height of a
@@ -27,10 +29,10 @@ export interface Extract {
   kind: "picture" | "pdf";
   pages: number[];
 }
-/** A frame's head: a gray picture, its pixels being the body; `end`, a page has no more of them; or
+/** A frame's head: a gray picture and where it stands on its page, its pixels being the body; `end`, a page has no more of them; or
  * why the file, or its next page, can't be read. */
 export type Head =
-  | { page: number; width: number; height: number }
+  | { page: number; width: number; height: number; place: Matrix }
   | { page: number; end: true }
   | { failed: string };
 
@@ -46,4 +48,6 @@ export interface Ask {
 export interface Answer {
   language?: string;
   paragraphs: string[];
+  /** The same text, where it stands in the picture. */
+  lines: PlacedLine[];
 }

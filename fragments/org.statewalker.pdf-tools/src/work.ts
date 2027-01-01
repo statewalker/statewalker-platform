@@ -6,6 +6,7 @@ import { compress, saved } from "./compress.js";
 import { fieldsOf, fill, signed, unsign } from "./forms.js";
 import { type Piece, Refused, type Task } from "./job.js";
 import { type Codec, type Jpeg, jpegOf } from "./jpeg.js";
+import { layText, type TextOfPage } from "./layer.js";
 import type { Limits } from "./limits.js";
 import { pagesIn, rangesOf, written } from "./page-list.js";
 import { Album } from "./pictures.js";
@@ -100,7 +101,7 @@ export async function work(
     throw new Error("That is done by another Worker");
 
   const source = await open(0);
-  const count = source.pages.length;
+  let count = source.pages.length;
   if (task.do === "count") return count;
 
   if (task.do === "compress" || task.do === "lock") {
@@ -117,7 +118,7 @@ export async function work(
     return count;
   }
 
-  if (task.do === "fields" || task.do === "fill" || task.do === "stamp") {
+  if (task.do === "fields" || task.do === "fill" || task.do === "stamp" || task.do === "layer") {
     const all = written(Array.from({ length: count }, (_, i) => i + 1));
     const was = signed(source);
     const said = was ? { signed: true } : {};
@@ -127,7 +128,11 @@ export async function work(
       return count;
     }
     if (was) unsign(source);
-    if (task.do === "fill") {
+    if (task.do === "layer") {
+      const pages = JSON.parse(new TextDecoder().decode(await read(1))) as TextOfPage[];
+      count = layText(source, pages);
+      if (!count) throw new Refused("no-text");
+    } else if (task.do === "fill") {
       if (!tools.font) throw new Error("No font was given");
       await fill(source, task.answers, task.fixed, tools.font);
     } else {

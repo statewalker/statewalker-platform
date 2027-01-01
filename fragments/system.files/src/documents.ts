@@ -342,7 +342,9 @@ export const documents = () => [
     refusing(NewDocument, (ctx, { uri, markdown, ...look }) =>
       inTurn(ctx, uri, async () => {
         const { resource, make } = await makeable(ctx, uri);
-        const { bytes, left } = await telling(uri, () => make(markdown, picturesFor(ctx, uri), look));
+        const { bytes, left } = await telling(uri, () =>
+          make(markdown, picturesFor(ctx, uri), look),
+        );
         await resource.require(FileContent).write(bytes);
         return { uri, size: bytes.length, ...leftOf(left) };
       }),

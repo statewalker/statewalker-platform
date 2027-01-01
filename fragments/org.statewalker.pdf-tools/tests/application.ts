@@ -2,7 +2,7 @@
 
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { type AnyFragment, commandsOf, withServer } from "@statewalker/core.sdk";
 import filesRuntime from "@statewalker/system.files";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -28,14 +28,27 @@ export async function withPdfium(): Promise<string> {
   return folder;
 }
 
-/** `shipped`: the folder of the files the application ships. */
-export async function application({ loads = true, locale = "", shipped = "", data = "" } = {}) {
+/** `shipped`: the folder of the files the application ships; `more`: fragments beside ours. */
+export async function application({
+  loads = true,
+  locale = "",
+  shipped = "",
+  data = "",
+  more = [] as AnyFragment[],
+} = {}) {
   // inside workerd the host has a Worker Loader of its own
   const { loader, running } = IN_WORKERD
     ? { loader: undefined, running: new Set() }
     : (await import("./loader.js")).threads();
   const app = await testApplication(
-    [l10n, workbench, withServer(filesRuntime, filesServer), withServer(tools, server), texts],
+    [
+      l10n,
+      workbench,
+      withServer(filesRuntime, filesServer),
+      withServer(tools, server),
+      texts,
+      ...more,
+    ],
     {
       owner: "alice",
       ...(loads && loader ? { bindings: { loader } } : {}),
