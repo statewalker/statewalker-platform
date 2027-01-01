@@ -136,6 +136,10 @@ export async function place(
           value: "keep",
           options,
         })),
+        choices: [
+          { id: "ok", label: await ctx.t("clash.apply", "Apply"), variant: "primary" },
+          { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+        ],
       });
       if (one.choice !== "ok") choice = "cancel";
       else each = Object.fromEntries(taken.map((name, i) => [name, one.values[`file-${i}`] ?? ""]));

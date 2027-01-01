@@ -13,7 +13,12 @@ const asked = readdirSync(SRC)
   ])
   .map((m) => [m[1], m[2]] as [string, string]);
 const ENGLISH = new Map(asked);
-const KEYS = [...ENGLISH.keys(), "menus.settings.system.fragments/show", "views.fragments"].sort();
+const KEYS = [
+  ...ENGLISH.keys(),
+  "keywords.system.fragments/show",
+  "menus.settings.system.fragments/show",
+  "views.fragments",
+].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, only those, and their parameters", (locale) => {
   const texts = JSON.parse(readFileSync(join(SRC, "l10n", `${locale}.json`), "utf8")) as Record<

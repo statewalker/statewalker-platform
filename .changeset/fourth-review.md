@@ -1,16 +1,6 @@
 ---
 "@statewalker/core.shell.browser": patch
-"@statewalker/fragment.build": patch
-"@statewalker/fragment.build-fragment": patch
-"@statewalker/fragment.folder-sync": patch
-"@statewalker/fragment.markdown": patch
-"@statewalker/fragment.office": patch
-"@statewalker/fragment.portable-text": patch
-"@statewalker/fragment.search": patch
-"@statewalker/fragment.typescript": patch
 "@statewalker/system.files": patch
-"@statewalker/system.fragments": patch
-"@statewalker/system.help": patch
 "@statewalker/system.workbench": patch
 ---
 

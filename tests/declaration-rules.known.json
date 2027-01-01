@@ -28,7 +28,6 @@
     "org.statewalker.sites/show",
     "org.statewalker.todos/show",
     "org.statewalker.wiki/show",
-    "system.fragments/show",
     "system.jobs/show",
     "system.s3/show-storages",
     "system.workbench/outline"
