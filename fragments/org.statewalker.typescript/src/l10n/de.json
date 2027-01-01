@@ -12,5 +12,6 @@
   "settings.package-types.title": "Typen von npm-Paketen holen",
   "settings.package-types.description": "Holt die Typen der Pakete, die ein Projekt importiert und nicht selbst enthält, von der npm-Registry, die so deren Namen erfährt",
   "settingsGroups.org.statewalker.typescript.title": "TypeScript",
-  "editor.rename": "Umbenennen"
+  "editor.rename": "Umbenennen",
+  "providers.org.statewalker.typescript/editor": "TypeScript-Editor"
 }

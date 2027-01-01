@@ -95,7 +95,7 @@ test("documents with one text may differ otherwise, and what has none says so", 
   cleanup();
   page({ kind: "absent" }, { kind: "text", text: "new" });
   render(<FileComparison {...propsFor(model)} />);
-  await screen.findByText("This version has no such file.");
+  await screen.findByText("There is no such file.");
 });
 
 test("a refusal is shown", async () => {

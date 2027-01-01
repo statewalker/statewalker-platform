@@ -19,5 +19,6 @@
   "help.groups.notes": "Notes",
   "help.markdown.title": "Écrire en Markdown",
   "help.markdown.text": "L’**éditeur Markdown** montre le texte même du fichier, avec son aperçu à côté. **Modifier**, **Partagé** et **Aperçu**, dans le menu Affichage, choisissent ce qui est visible.\n\n- Le menu **Format** fait les titres, les listes, les citations et les marques. Le menu **Insertion** ajoute un tableau, un bloc de code ou une image. Chaque entrée montre sa touche.\n- **Ctrl+K** fait un lien des mots sélectionnés. Tapez une partie du nom d’un fichier et choisissez-le, ou tapez une adresse web.\n- Tapez **[[** et une partie d’un nom pour un lien vers une note ou un fichier. Après le nom, **#** donne ses titres ; **[[#** donne ceux de cette note.\n- Tapez **![** et une partie d’un nom pour montrer une image, ou choisissez **Image…** dans le menu Insertion.\n- Un clic dans l’aperçu suit un lien et coche une tâche.\n\nPour écrire dans le texte mis en forme, choisissez **Texte enrichi** dans le menu Affichage.",
-  "help.markdown.keywords": "markdown, format, lien, image, aperçu, titre, partagé"
+  "help.markdown.keywords": "markdown, format, lien, image, aperçu, titre, partagé",
+  "providers.org.statewalker.markdown/editor": "Éditeur Markdown (source et aperçu)"
 }

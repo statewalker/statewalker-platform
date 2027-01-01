@@ -46,7 +46,7 @@ function Thumbnail({ page, pages }: { page: number; pages: DocumentPages }) {
       drawn?.();
     };
   }, [draw, page]);
-  return <span ref={host} aria-hidden className="block" style={{ width, height }} />;
+  return <span ref={host} aria-hidden className="relative block" style={{ width, height }} />;
 }
 
 /** The box `scroller` shows: how wide it is, and what of it is in sight. */

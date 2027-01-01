@@ -167,11 +167,14 @@ catalog:
   "@embedpdf/plugin-viewport": 2.15.1
   "@embedpdf/plugin-zoom": 2.15.1
   "@tanstack/react-virtual": ^3.13.12
-  # The free parts of DOCX Editor alone: what its paid ones hold is refused by tests/licenses.test.ts
+  # The free parts of DOCX Editor and PPTX Editor alone: what their paid ones hold is refused by
+  # tests/licenses.test.ts
   "@docx-editor.dev/core": 2.47.0
   "@docx-editor.dev/fonts": 2.47.0
   "@docx-editor.dev/i18n": 2.47.0
   "@docx-editor.dev/react": 2.47.0
+  "@pptx-editor.dev/core": 0.10.0
+  "@pptx-editor.dev/react": 0.10.0
   "@extend-ai/react-docx": 0.16.1
   "@extend-ai/react-pptx": 0.6.5
   "@extend-ai/react-xlsx": 0.24.4
@@ -299,6 +302,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.34.0
+    "@statewalker/cellb": ^0.36.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5

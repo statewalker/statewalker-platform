@@ -328,6 +328,12 @@ export function useViewTools(
 /** The width a thumbnail may take. */
 export const THUMBNAIL = PAGE_THUMBNAIL;
 
+/** The size of a thumbnail in that room, of a page or a slide of this shape. */
+export function fitted({ width, height }: { width: number; height: number }) {
+  const scale = Math.min(THUMBNAIL.width / width, THUMBNAIL.height / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
 const NONE: readonly number[] = [];
 
 /** The sizes a text like "112x63,112x63" says: an engine gives new objects each time it draws. */
@@ -336,6 +342,31 @@ export const sizesIn = (shape: string): DocumentPages["sizes"] =>
     const [width = 0, height = 0] = size.split("x").map(Number);
     return { width, height };
   });
+
+/** The document's pages for the page's Outline, where the engine draws a thumbnail in any element. */
+export function usePages(p: {
+  t: Translate;
+  of: "page" | "slide";
+  sizes: DocumentPages["sizes"];
+  active: number;
+  onGo(page: number): void;
+  draw: DocumentPages["draw"];
+}): DocumentPages {
+  const { t, of, sizes, active, draw } = p;
+  const onGo = useRef(p.onGo);
+  onGo.current = p.onGo;
+  return useMemo<DocumentPages>(
+    () => ({
+      title: t(of === "slide" ? "viewer.slides" : "viewer.pages"),
+      item: t(of === "slide" ? "viewer.slide" : "viewer.page"),
+      sizes,
+      active,
+      draw,
+      go: (page) => onGo.current(page),
+    }),
+    [t, of, sizes, active, draw],
+  );
+}
 
 /** The document's pages for the page's Outline, by thumbnails that `render` (an index, from 0)
  * draws in the viewer's own tree. `drawn` goes in what the viewer draws; `inSight`: the indexes of
@@ -362,19 +393,7 @@ export function useOutlinePages(p: {
         return rest;
       });
   }, []);
-  const onGo = useRef(p.onGo);
-  onGo.current = p.onGo;
-  const pages = useMemo<DocumentPages>(
-    () => ({
-      title: t(of === "slide" ? "viewer.slides" : "viewer.pages"),
-      item: t(of === "slide" ? "viewer.slide" : "viewer.page"),
-      sizes,
-      active,
-      draw,
-      go: (page) => onGo.current(page),
-    }),
-    [t, of, sizes, active, draw],
-  );
+  const pages = usePages({ t, of, sizes, active, draw, onGo: p.onGo });
   const inSight = useMemo(() => (hosts.size ? [...hosts.keys()] : NONE), [hosts]);
   const drawn = [...hosts].map(([index, host]) => createPortal(p.render(index), host, index));
   return { pages, drawn, inSight };
