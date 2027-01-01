@@ -45,9 +45,25 @@ import {
 
 export { SearchLines };
 
-/** A block's words: those of a note as its page shows them. */
+/** The documents that a search reads as Markdown: Word, slides, tables, PDF, web pages, e-books. */
+const READ_AS_MARKDOWN = /\.(docx|dotx|pptx|potx|xlsx|xltx|pdf|epub|html?)$/i;
+/** A table's row without its bars; the line under its head is none of its words. */
+const plainRow = (line: string) =>
+  /^[\s|:-]*$/.test(line)
+    ? ""
+    : line.replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s+\|\s+/g, " · ");
+
+/** A block's words as its page shows them. */
 const snippetOf = ({ path, snippet }: Hit) =>
-  isNote(path) ? snippet.split("\n").map(plainLine).join("\n") : snippet;
+  READ_AS_MARKDOWN.test(path)
+    ? snippet
+        .split("\n")
+        .map((line) => plainRow(plainLine(line)))
+        .filter(Boolean)
+        .join("\n")
+    : isNote(path)
+      ? snippet.split("\n").map(plainLine).join("\n")
+      : snippet;
 
 type Reading = UnreadFiles & { documents: number; indexed?: number; meaning?: number };
 

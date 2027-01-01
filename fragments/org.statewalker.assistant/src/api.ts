@@ -45,6 +45,14 @@ const RunChangesSchema = s.object(
 );
 /** The files that a turn changed, as the fragment `by` can put them back (`UndoRun`). */
 export type RunChanges = Infer<typeof RunChangesSchema>;
+/** The most files a turn's event says were read. */
+export const MAX_READ = 100;
+/** `uris`, or the storages they are in where they are too many. */
+export function fewOf(uris: Iterable<string>): string[] {
+  const all = [...new Set(uris)];
+  if (all.length <= MAX_READ) return all;
+  return [...new Set(all.map((uri) => uri.replace(/^(resource:\/\/[^/]+).*$/s, "$1")))];
+}
 /** The most files a turn's changes name. */
 export const MAX_RUN_FILES = 50;
 
@@ -54,6 +62,15 @@ export const EventSchema = s.object({
   at: s.number({ description: "When (ms)" }),
   tool: s.optional(ToolSchema),
   changes: s.optional(RunChangesSchema),
+  read: s.optional(
+    s.array(Uri("A file's URI, or the storage's of many"), {
+      description:
+        "On a turn's last event: the files its agent opened with its own tools and the shell",
+    }),
+  ),
+  anew: s.optional(
+    s.literal(true, { description: "The agent knew nothing then of what was said before" }),
+  ),
   plan: s.optional(
     s.literal(true, { description: "The answer of a turn that only planned (`plan` of `turn`)" }),
   ),
@@ -154,6 +171,8 @@ const Unavailable = s.object({ reason: s.string() }, { description: "{reason}" }
  * `stream`: a key of `TurnStreams` the turn's progress goes to while it runs. */
 export const Send = command("send", {
   title: "Send to the Assistant",
+  categories: ["Assistant"],
+  tags: ["assistant.run"],
   input: { text: Said, stream: Stream },
   output: Events,
   errors: { unavailable: Unavailable },
@@ -161,6 +180,8 @@ export const Send = command("send", {
 /** The caller's session's events, oldest first. */
 export const History = command("history", {
   title: "Session",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   access: "read",
   input: {},
   output: Events,
@@ -169,6 +190,8 @@ export const History = command("history", {
  * policy asks about, or a file change the harness asks about, kept while the runtime sleeps. */
 export const Approvals = command("approvals", {
   title: "Waiting Approvals",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   access: "read",
   input: {},
   output: s.object({
@@ -186,6 +209,8 @@ export const Approvals = command("approvals", {
  * events the turn adds. */
 export const AnswerApproval = command("answer-approval", {
   title: "Answer an Approval",
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
   access: "read",
   input: {
     id: s.string({ description: "The approval's id (from approvals)" }),
@@ -226,6 +251,8 @@ export type WaitingFile = Infer<typeof WaitingFileSchema>;
  * oldest first. Not exposed: an agent neither reads nor decides them. */
 export const ListWaiting = command("waiting-calls", {
   title: "Changes Waiting for Review",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   access: "read",
   input: {
     thread: s.optional(
@@ -247,6 +274,8 @@ export const ListWaiting = command("waiting-calls", {
  * those after it are not run. Not exposed: no agent decides. */
 export const DecideCalls = command("decide-calls", {
   title: "Accept or Discard Waiting Changes",
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
   // each call that runs has the checks of its own command
   access: "read",
   input: {
@@ -297,6 +326,8 @@ export const DecideCalls = command("decide-calls", {
 /** Opens a file of a draft beside the file as it is now. */
 export const ShowWaitingFile = command("show-waiting-file", {
   title: "Show a Change That Waits",
+  categories: ["Assistant"],
+  tags: ["assistant"],
   access: "read",
   input: {
     thread: Thread,
@@ -315,6 +346,8 @@ export const ShowWaitingFile = command("show-waiting-file", {
  * whose turn it is (as `RunTurn` takes it); none, their own session's. */
 export const StopTurn = command("stop", {
   title: "Stop",
+  categories: ["Assistant"],
+  tags: ["assistant.run"],
   access: "read",
   input: {
     thread: s.optional(s.string({ description: "The caller's harness session whose turn stops" })),
@@ -324,7 +357,13 @@ export const StopTurn = command("stop", {
 /** A new session for the caller: their events go. */
 export const ClearSession = command("clear", {
   title: "New Session",
-  input: {},
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
+  input: {
+    confirm: s.optional(
+      s.boolean({ description: "false: without asking whether what was said may go" }),
+    ),
+  },
   output: Events,
 });
 /** One turn of a session another fragment keeps (A8: the chat fragment's sessions): the user's
@@ -338,6 +377,8 @@ export const ClearSession = command("clear", {
  * no agent runs turns. */
 export const RunTurn = command("turn", {
   title: "Run a Turn",
+  categories: ["Assistant"],
+  tags: ["assistant.run"],
   input: {
     text: Said,
     stream: Stream,
@@ -363,6 +404,8 @@ const unknownRun = s.object({}, { description: "What that turn changed is not kn
  * done, and `since` names them. `undone` undoes the undo. Not exposed: no agent undoes. */
 export const UndoRun = command("undo-run", {
   title: "Undo What a Turn Changed",
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
   input: {
     by: By,
     mark: Mark,
@@ -393,6 +436,8 @@ export const UndoRun = command("undo-run", {
 /** Opens what a turn changed in one of its files: before it and after it, side by side. */
 export const ShowRunChange = command("show-run-change", {
   title: "Show What a Turn Changed",
+  categories: ["Assistant"],
+  tags: ["assistant"],
   access: "read",
   input: {
     by: By,
@@ -663,8 +708,8 @@ export const AskUser = command("ask-user", {
   title: "Ask the User",
   description:
     "Asks the person a question in a dialog and waits for the answer. Use it when a choice is theirs or something needed is missing.",
-  categories: ["Conversation"],
-  tags: ["conversation.ask"],
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   keywords: ["question", "dialog", "form", "confirm", "input"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -705,8 +750,8 @@ export const ChooseCommands = command("choose-commands", {
   title: "Choose Commands for a Task",
   description:
     "Has a helper read what every command of this application does, and name those a task needs, in order, with their arguments. Use it when a request is broad or takes several steps.",
-  categories: ["Commands"],
-  tags: ["commands.find"],
+  categories: ["Assistant"],
+  tags: ["commands.read"],
   keywords: ["tools", "plan", "steps", "select"],
   access: "read",
   expose: ["agent"],
@@ -744,8 +789,8 @@ export const AgentContext = adapter<AgentContextApi>("context");
 export const GetContext = command("get-context", {
   title: "What the Views Show",
   description: "Tells what the open views show the person now, such as the document they look at.",
-  categories: ["Conversation"],
-  tags: ["conversation.context"],
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   keywords: ["screen", "open", "current", "view", "looking"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -784,6 +829,8 @@ export function suggested(): SuggestedApi {
 /** The first questions the fragments suggest to the caller, at most four. */
 export const FirstQuestions = command("first-questions", {
   title: "First Questions",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
   access: "read",
   input: {},
   output: s.object({
@@ -824,8 +871,8 @@ export const ReadSkill = command("read-skill", {
   title: "Read a Skill",
   description:
     "Reads a skill: how some kind of work is done here. To be read before you begin work that its line fits.",
-  categories: ["Commands"],
-  tags: ["commands.inspect"],
+  categories: ["Assistant"],
+  tags: ["commands.read"],
   keywords: ["guide", "how", "instructions", "learn", "procedure"],
   access: "read",
   expose: ["agent", "mcp"],

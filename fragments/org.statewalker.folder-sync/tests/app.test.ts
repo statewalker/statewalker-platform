@@ -13,6 +13,7 @@ import {
   FilesInfo,
   Mount,
   NewFolder,
+  RestoreFromTrash,
   Unmount,
 } from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
@@ -206,6 +207,29 @@ test("many files deleted at once stay in the other folder until a person says", 
   await until(async () => (await pairOf(it)).deleted === 6);
   await it.run(SettleDeleted, { id, do: "delete" });
   await until(async () => (await it.read(`${B}/d/3.md`)) === undefined);
+}, 60_000);
+
+test("what comes back from the trash comes back to both folders, and the trash is no file of theirs", async () => {
+  const it = await app();
+  for (let i = 0; i < 6; i++) await it.write(`${A}/d/${i}.md`, `${i}`);
+  await it.write(`${A}/one.md`, "one");
+  await it.run(PairFolders, { a: A, b: B });
+  await until(async () => (await pairOf(it)).files === 7 && settled(it));
+
+  const one = await it.run(Delete, { uri: `${A}/one.md`, confirm: false });
+  await until(async () => (await it.read(`${B}/one.md`)) === undefined);
+  expect(await settled(it)).toMatchObject({ state: "synced", files: 6 });
+  await it.run(RestoreFromTrash, { refs: one.trashed });
+  await has(it, `${B}/one.md`, "one");
+  expect(await settled(it)).toMatchObject({ state: "synced", files: 7, conflicts: [] });
+
+  // many: the other folder still waits for a person's word, which it then needs no more
+  const many = await it.run(Delete, { uri: `${A}/d`, confirm: false });
+  await until(async () => (await pairOf(it)).deleted === 6);
+  await it.run(RestoreFromTrash, { refs: many.trashed });
+  await until(async () => !(await pairOf(it)).deleted && settled(it));
+  expect(await it.read(`${A}/d/3.md`)).toBe("3");
+  expect(await it.read(`${B}/d/3.md`)).toBe("3");
 }, 60_000);
 
 test("the question before a delete can say which copies go too, to who sees the pair", async () => {

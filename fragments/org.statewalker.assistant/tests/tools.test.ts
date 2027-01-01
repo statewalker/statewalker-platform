@@ -52,10 +52,18 @@ test("with few commands, without a search, or when the setting says so, it is gi
 
 test("the instructions name the categories of the commands to find, and how to find them", () => {
   const text = toolsInstructions(many, toolName);
-  expect(text).toContain("Files (10), Notes (10)");
+  expect(text).toContain("Files (10); Notes (10)");
   for (const name of [toolName(FindCommands.id), toolName(ChooseCommands.id), RUN])
     expect(text).toContain(name);
   expect(toolsInstructions([], toolName)).toBeUndefined();
+  // with what each is about, as a tag to ask for
+  const git = ["git.write.branches", "git.read", "deploy.share"].map((tag, i) =>
+    command(`org.example.git/c${i}`, {
+      categories: ["Development"],
+      tags: ["agents.ask-first", tag],
+    }),
+  );
+  expect(toolsInstructions(git, toolName)).toContain("Development (3: deploy, git)");
 });
 
 test("the helper reads the task and what each command does", () => {

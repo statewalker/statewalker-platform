@@ -43,7 +43,7 @@ export const Greet = command("greet", {
   title: "Greet",
   description: "Greets someone by name.",
   categories: ["Demo"],
-  tags: ["demo.greetings"],
+  tags: ["greetings.write"],
   keywords: ["example"],
   expose: ["agent", "mcp"],
   input: { name: Name },
@@ -55,7 +55,7 @@ export const CountGreetings = command("greetings", {
   title: "Greetings",
   description: "Tells how many greetings there were, and who was greeted last.",
   categories: ["Demo"],
-  tags: ["demo.greetings"],
+  tags: ["greetings.read"],
   keywords: ["example", "count"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -70,7 +70,7 @@ export const GreetLater = command("greet-later", {
   title: "Greet later",
   description: "Greets someone after some seconds, as a background job.",
   categories: ["Demo"],
-  tags: ["demo.greetings"],
+  tags: ["greetings.run"],
   keywords: ["example", "job"],
   expose: ["agent", "mcp"],
   input: {
@@ -89,7 +89,7 @@ export const GreetingJob = command("greeting-job", {
   title: "Greeting job",
   description: "Tells where a greeting made as a background job stands.",
   categories: ["Demo"],
-  tags: ["demo.greetings"],
+  tags: ["greetings.read"],
   keywords: ["example", "job"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -103,6 +103,7 @@ export const GreetingJob = command("greeting-job", {
 /** Opens the Hello view. */
 export const ShowHello = command("show", {
   title: "Hello",
+  tags: ["demo", "development"],
   access: "read",
   output: s.object({ surfaceId: s.string() }),
 });

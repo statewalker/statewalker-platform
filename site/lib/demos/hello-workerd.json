@@ -161,6 +161,11 @@
               "title": "Toggle Dark Mode"
             },
             {
+              "id": "system.workbench/choose-perspective",
+              "source": "system.workbench",
+              "title": "Choose a Perspective"
+            },
+            {
               "id": "system.workbench/set-language",
               "source": "system.workbench",
               "title": "Display Language…"

@@ -211,5 +211,15 @@
   "template.answers.title": "Ответы по документам",
   "template.answers.description": "страница, которая отвечает на вопросы по папке, с источниками",
   "template.digest.title": "Ночная сводка",
-  "template.digest.description": "что нового в папке, каждую ночь на одной странице"
+  "template.digest.description": "что нового в папке, каждую ночь на одной странице",
+  "schedule.removed": "Расписание удалено: {file}",
+  "source.forget.title": "Удалить источник данных {name}?",
+  "source.forget.key": "Его ключ удаляется из хранилища секретов и больше никому не будет показан. Это действие нельзя отменить.",
+  "source.forget.name": "Проект больше не называет его. Это действие нельзя отменить.",
+  "source.forget.yes": "Удалить источник",
+  "source.removed": "Источник данных удалён: {name}",
+  "variable.forget.title": "Удалить секрет {name}?",
+  "variable.forget.message": "Его значение удаляется из хранилища секретов и больше никому не будет показано. Это действие нельзя отменить.",
+  "variable.forget.yes": "Удалить секрет",
+  "variable.removed": "Переменная удалена: {name}"
 }

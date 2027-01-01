@@ -61,6 +61,7 @@ import deployPackage from "@statewalker/fragment.deploy/package.json" with { typ
 import { server as deployServer } from "@statewalker/fragment.deploy/server";
 import developer from "@statewalker/fragment.developer";
 import developerTexts from "@statewalker/fragment.developer/l10n";
+import development from "@statewalker/fragment.development";
 import docVersionsRuntime from "@statewalker/fragment.doc-versions";
 import docVersionsTexts from "@statewalker/fragment.doc-versions/l10n";
 import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json" with {
@@ -87,6 +88,7 @@ import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
 import { server as gitServer } from "@statewalker/fragment.git/server";
+import household from "@statewalker/fragment.household";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -137,6 +139,7 @@ import reportsRuntime from "@statewalker/fragment.reports";
 import reportsTexts from "@statewalker/fragment.reports/l10n";
 import reportsPackage from "@statewalker/fragment.reports/package.json" with { type: "json" };
 import { server as reportsServer } from "@statewalker/fragment.reports/server";
+import research from "@statewalker/fragment.research";
 import scriptsRuntime from "@statewalker/fragment.scripts";
 import scriptsTexts from "@statewalker/fragment.scripts/l10n";
 import scriptsPackage from "@statewalker/fragment.scripts/package.json" with { type: "json" };
@@ -340,6 +343,9 @@ export const catalog = newCatalog(
     todos,
     fsmProcess,
     matrix,
+    household,
+    research,
+    development,
     filesTexts,
     l10nTexts,
     workbenchTexts,

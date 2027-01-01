@@ -65,7 +65,7 @@
   "with.do": "Synchroniser",
   "with.folder": "Dossier dans celui-ci",
   "with.folder.help": "Il est créé s’il n’existe pas. Vide : tout le stockage.",
-  "with.message": "Les fichiers des deux dossiers restent désormais identiques, dans les deux sens. Rien n’est écrasé maintenant : entre des fichiers différents, vous choisissez.",
+  "with.message": "Les fichiers des deux dossiers restent désormais identiques, dans les deux sens. Rien n’est écrasé maintenant : entre des fichiers différents, vous choisissez. Les versions d’un document restent avec le document pour lequel elles ont été enregistrées : sa copie commence les siennes.",
   "with.storage": "Stockage",
   "with.title": "Synchroniser « {folder} »",
   "view.compare": "Comparer",

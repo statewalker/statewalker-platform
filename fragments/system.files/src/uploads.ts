@@ -5,7 +5,7 @@
 // beside those it has.
 
 import { Access, type Ctx, fromBase64, shownPath } from "@statewalker/core.sdk";
-import { FileContent, type OnClash } from "./api.js";
+import { FileContent, LARGEST_FILE, type OnClash } from "./api.js";
 import { Refusal } from "./failures.js";
 import { ask, childUri, freeName, kindOf, listed, locate } from "./ops.js";
 
@@ -13,6 +13,37 @@ import { ask, childUri, freeName, kindOf, listed, locate } from "./ops.js";
 export interface Incoming {
   name: string;
   folder: boolean;
+}
+
+/** The largest file a command carries in its JSON; the bytes of a larger one go by the content route. */
+export const INLINE_BYTES = 8 * 1024 * 1024;
+
+/** A file of an upload: with its bytes, or its size when they follow by the content route. */
+export interface Sent {
+  name: string;
+  base64?: string;
+  size?: number;
+}
+
+/** Bytes as megabytes, with one decimal at most. */
+export const inMB = (bytes: number) => Math.round(bytes / 104857.6) / 10;
+
+/** The files that are not too large; `tell` gets a text about each of the others. */
+export async function fitting(
+  ctx: Pick<Ctx, "t">,
+  files: Sent[],
+  tell: (message: string) => void,
+): Promise<Sent[]> {
+  const fits = (f: Sent) => (f.size ?? 0) <= LARGEST_FILE;
+  for (const { name, size = 0 } of files.filter((f) => !fits(f)))
+    tell(
+      await ctx.t(
+        "upload.too-large",
+        'The file "{name}" was not uploaded: it is {size} MB, and one file can have {max} MB at most.',
+        { name, size: inMB(size), max: inMB(LARGEST_FILE) },
+      ),
+    );
+  return files.filter(fits);
 }
 
 /** The segments of a file's name or path in the folder; refused when one is no name. */
@@ -35,8 +66,11 @@ export function incomingOf(files: string[], folders: string[] = []): Incoming[] 
   return [...out].map(([name, folder]) => ({ name, folder }));
 }
 
+/** The most files asked about one by one. */
+const EACH = 20;
+
 /** The name each entry gets in `folder`: its own, a free one, or none when it is left out. What is
- * there already is `onClash`'s, or asked once for all. */
+ * there already is `onClash`'s, or asked: once for all, or for each. */
 export async function place(
   ctx: Ctx,
   folder: string,
@@ -55,15 +89,22 @@ export async function place(
   }
   const taken = [...kinds.keys()];
   let choice: string | undefined = onClash;
+  let each: Record<string, string | boolean> = {};
   if (taken.length && !choice) {
     const names = listed(taken);
+    const title =
+      taken.length === 1
+        ? await ctx.t("clash.title", '"{name}" exists', { name: taken[0] })
+        : await ctx.t("upload.clash.title", "{count} of them exist already", {
+            count: taken.length,
+          });
+    const words = {
+      replace: await ctx.t("clash.replace", "Replace"),
+      keep: await ctx.t("clash.keep", "Keep Both"),
+      skip: await ctx.t("clash.skip", "Skip"),
+    };
     const answer = await ask(ctx, {
-      title:
-        taken.length === 1
-          ? await ctx.t("clash.title", '"{name}" exists', { name: taken[0] })
-          : await ctx.t("upload.clash.title", "{count} of them exist already", {
-              count: taken.length,
-            }),
+      title,
       message: await ctx.t(
         "upload.clash.message",
         "{folder} already has: {names}. Replace, keep both, or skip?",
@@ -72,24 +113,48 @@ export async function place(
       choices: [
         {
           id: "replace",
-          label: await ctx.t("clash.replace", "Replace"),
+          label: words.replace,
           variant: "destructive",
         },
-        { id: "keep", label: await ctx.t("clash.keep", "Keep Both"), variant: "primary" },
-        { id: "skip", label: await ctx.t("clash.skip", "Skip") },
+        { id: "keep", label: words.keep, variant: "primary" },
+        { id: "skip", label: words.skip },
+        ...(taken.length > 1 && taken.length <= EACH
+          ? [{ id: "each", label: await ctx.t("clash.each", "Choose for Each…") }]
+          : []),
       ],
     });
     choice = answer.choice;
+    if (choice === "each") {
+      const options = Object.entries(words).map(([value, label]) => ({ value, label }));
+      const one = await ask(ctx, {
+        title,
+        // by number: a file may have any name
+        inputs: taken.map((name, i) => ({
+          name: `file-${i}`,
+          label: name,
+          type: "select" as const,
+          value: "keep",
+          options,
+        })),
+        choices: [
+          { id: "ok", label: await ctx.t("clash.apply", "Apply"), variant: "primary" },
+          { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },
+        ],
+      });
+      if (one.choice !== "ok") choice = "cancel";
+      else each = Object.fromEntries(taken.map((name, i) => [name, one.values[`file-${i}`] ?? ""]));
+    }
   }
   const out: [string, string][] = [];
   // names no other of them may get: "a copy.txt" may come in beside "a.txt"
   const given = new Set(incoming.map((i) => i.name));
   for (const { name, folder: isFolder } of incoming) {
     const kind = kinds.get(name);
+    const chosen = choice === "each" ? each[name] : choice;
     // a file never takes a folder's place, nor a folder a file's
     const fits = (kind === "directory") === isFolder;
-    if (!kind || (choice === "replace" && fits)) out.push([name, name]);
-    else if (choice === "keep" || choice === "replace") {
+    if (!kind || (chosen === "replace" && fits)) out.push([name, name]);
+    else if (chosen === "keep" || chosen === "replace") {
       const free = await freeName(ctx, folder, name, given);
       given.add(free);
       out.push([name, free]);
@@ -99,14 +164,14 @@ export async function place(
 }
 
 /** Writes the files and the folders in `folder`, each under the name its first segment got
- * (`names`); returns the files' URIs. */
+ * (`names`); returns the files' URIs, and where those wait that came without their bytes. */
 export async function writeAll(
   ctx: Ctx,
   folder: string,
-  files: { name: string; base64: string }[],
+  files: Sent[],
   folders: string[],
   names: Record<string, string>,
-): Promise<string[]> {
+): Promise<{ uris: string[]; waiting: { name: string; uri: string }[] }> {
   const targetOf = (path: string) => {
     const [first = "", ...rest] = segments(path);
     const name = Object.hasOwn(names, first) ? names[first] : undefined;
@@ -122,11 +187,15 @@ export async function writeAll(
     at.resource.changed();
   }
   const uris: string[] = [];
+  const waiting: { name: string; uri: string }[] = [];
   for (const file of files) {
     const at = targetOf(file.name);
     if (!at) continue;
-    await at.resource.require(FileContent).write(fromBase64(file.base64));
-    uris.push(at.uri);
+    if (file.base64 === undefined) waiting.push({ name: file.name, uri: at.uri });
+    else {
+      await at.resource.require(FileContent).write(fromBase64(file.base64));
+      uris.push(at.uri);
+    }
   }
-  return uris;
+  return { uris, waiting };
 }

@@ -126,6 +126,27 @@ describe("checkpoints by command", () => {
     ).toMatchObject({ text: "v1" });
   });
 
+  test("what is in the trash is no change of the repository, nor of a checkpoint", async () => {
+    const dir = project();
+    const { alice, ok } = await start([onDisk(dir)]);
+    put(dir, "gone.txt", "untracked\n");
+    const { trashed } = await ok<{ trashed: string[] }>(
+      alice,
+      { id: "system.files/delete" },
+      { uris: ["resource://p/a.txt", "resource://p/gone.txt"], confirm: false },
+    );
+    expect(git(dir, "status", "--porcelain").trim()).toBe("D a.txt");
+    const status = await ok<Status>(alice, GetStatus, { project: "p" });
+    expect(status.entries.map((c) => c.path)).toEqual(["a.txt"]);
+
+    const { id } = await ok<{ id: string }>(alice, TakeCheckpoint, { project: "p" });
+    await ok(alice, { id: "system.files/restore-from-trash" }, { refs: trashed });
+    expect(git(dir, "status", "--porcelain")).toBe(" M a.txt\n?? gone.txt\n");
+    // the checkpoint was taken without them, and says nothing of the trash
+    const restored = await ok<{ paths: string[] }>(alice, RestoreCheckpoint, { project: "p", id });
+    expect(restored.paths.sort()).toEqual(["a.txt", "gone.txt"]);
+  });
+
   test("an unknown checkpoint is refused, and nothing changes", async () => {
     const dir = project();
     const { alice, run } = await start([onDisk(dir)]);

@@ -1,6 +1,7 @@
 // What the help says of features written here. English here; the other languages are the sidecar's,
 // under `help.*`.
 
+import { FRAGMENTS_TYPE } from "@statewalker/system.fragments/api";
 import type { HelpContribution } from "@statewalker/system.workbench/api";
 import { NewFeature, Release, RunHere } from "./api.js";
 
@@ -21,6 +22,7 @@ export const featureHelp: HelpContribution = {
 
 A project is a fragment's when its hidden file \`.project/manifest.json\` has \`"builders": ["org.statewalker.build-fragment"]\`. A new feature has it from the start.`,
       keywords: ["fragment", "extension", "plugin", "add-on", "develop", "command", "menu"],
+      views: [FRAGMENTS_TYPE],
       commands: [NewFeature.id, RunHere.id, Release.id],
     },
     {

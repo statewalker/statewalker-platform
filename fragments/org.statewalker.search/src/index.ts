@@ -25,6 +25,7 @@ import {
 } from "./api.js";
 import { commands } from "./commands.js";
 import { searchHelp } from "./help.js";
+import { followFront } from "./in-front.js";
 import { MEANING_STEP, PARTS_STEP, searchSteps, WORDS_STEP } from "./steps.js";
 import { views } from "./views.js";
 
@@ -82,6 +83,6 @@ export default defineFragment({
       .get(SearchIndex)
       .start()
       .catch((e) => console.error(`${ID}: the indexes were not started:`, e));
-    return undefined;
+    return followFront(scope.workspace);
   },
 });

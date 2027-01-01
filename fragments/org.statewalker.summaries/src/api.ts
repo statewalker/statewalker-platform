@@ -35,8 +35,8 @@ export const Overview = command("overview", {
   title: "Overview",
   description:
     "Tells what a file, a folder or a collection of documents is about, with a summary of each thing in it. Without an address: of each project. Look here before you search many documents. A model wrote the summaries: never cite them, look in the documents.",
-  categories: ["Search"],
-  tags: ["search.overview"],
+  categories: ["Files"],
+  tags: ["summaries.read"],
   keywords: ["summary", "about", "contents", "describe", "documents", "map"],
   access: "read",
   embed: "at-once",
@@ -107,6 +107,8 @@ export type ProjectSummaries = Infer<typeof ProjectSchema>;
 /** Where the summaries stand, and what they would read. */
 export const Status = command("status", {
   title: "Summaries: Status",
+  categories: ["Files"],
+  tags: ["summaries.read"],
   access: "admin",
   input: {},
   output: s.object({
@@ -123,6 +125,8 @@ const NoProject = s.object({}, { description: "There is no such project" });
 /** Has the summaries of a project made, and kept as its files change. */
 export const TurnOn = command("turn-on", {
   title: "Summaries: Turn On",
+  categories: ["Files"],
+  tags: ["summaries.manage"],
   access: "admin",
   input: {
     project: Project,
@@ -140,6 +144,8 @@ export const TurnOn = command("turn-on", {
 /** Makes no more summaries of a project, and drops those there are. */
 export const TurnOff = command("turn-off", {
   title: "Summaries: Turn Off",
+  categories: ["Files"],
+  tags: ["summaries.manage"],
   access: "admin",
   input: { project: Project },
   output: s.object({ ok: s.literal(true) }),
@@ -149,6 +155,8 @@ export const TurnOff = command("turn-off", {
 /** Makes what is missing now, those that failed too. */
 export const Update = command("update", {
   title: "Summaries: Go On",
+  categories: ["Files"],
+  tags: ["summaries.run"],
   access: "admin",
   input: {},
   output: s.object({ started: s.boolean() }),
@@ -158,6 +166,8 @@ export const Update = command("update", {
 /** Opens the Summaries view. */
 export const ShowSummaries = command("show", {
   title: "Summaries",
+  categories: ["Files"],
+  tags: ["summaries"],
   access: "admin",
   input: {},
   output: s.object({ surfaceId: s.string() }),

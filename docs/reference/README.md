@@ -10,6 +10,7 @@ Each core package has a README that says what it does, how to use it and how it 
 | --- | --- |
 | [core.sdk](core.sdk.md) | How is a fragment declared, what does its server part get, how do jobs, instances, projects and access rules behave? |
 | [core.host](core.host.md) | What do the runtime's cells do: running commands, questions to a person, jobs, views? |
+| [Categories and tags of commands](command-tags.md) | Which category and tags does a command get, and which commands does each capability hold? |
 | [HTTP API](http-api.md) | Which address does what, over HTTP, WebSocket and MCP, and what do errors look like? |
 | [Loading fragments at run time](run-time-loading.md) | How does a runtime install, upgrade and run a fragment that was not built into its host? |
 | [Fragments from git repositories](fragment-repositories.md) | Where does an application find fragments, which versions does it take, and how does a build of a project run at once? |

@@ -41,5 +41,8 @@
   "settings.tools.title": "Befehle für den Assistenten",
   "settings.tools.description": "Er sucht für jede Anfrage die Befehle, die er braucht, oder bekommt jedes Mal alle, was jede Anfrage größer macht. Bei wenigen Befehlen bekommt er immer alle.",
   "settings.tools.choices.find": "Die er findet",
-  "settings.tools.choices.all": "Alle"
+  "settings.tools.choices.all": "Alle",
+  "clear.title": "Neue Sitzung beginnen?",
+  "clear.message": "Was in dieser gesagt wurde, wird nicht mehr angezeigt. Das kann nicht rückgängig gemacht werden.",
+  "clear.yes": "Neue Sitzung beginnen"
 }

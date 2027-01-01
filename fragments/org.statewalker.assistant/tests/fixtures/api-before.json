@@ -16,6 +16,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/answer-approval",
     "title": "Answer an Approval",
+    "categories": ["Assistant"],
+    "tags": ["assistant.write"],
     "access": "read",
     "input": {
       "type": "object",
@@ -120,6 +122,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -149,6 +163,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/approvals",
     "title": "Waiting Approvals",
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -196,8 +212,8 @@
     "id": "org.statewalker.assistant/ask-user",
     "title": "Ask the User",
     "description": "Asks the person a question in a dialog and waits for the answer. Use it when a choice is theirs or something needed is missing.",
-    "categories": ["Conversation"],
-    "tags": ["conversation.ask"],
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "keywords": ["question", "dialog", "form", "confirm", "input"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -256,9 +272,16 @@
     "kind": "command",
     "id": "org.statewalker.assistant/clear",
     "title": "New Session",
+    "categories": ["Assistant"],
+    "tags": ["assistant.write"],
     "input": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking whether what was said may go"
+        }
+      },
       "required": [],
       "additionalProperties": false
     },
@@ -346,6 +369,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -364,8 +399,8 @@
     "id": "org.statewalker.assistant/get-context",
     "title": "What the Views Show",
     "description": "Tells what the open views show the person now, such as the document they look at.",
-    "categories": ["Conversation"],
-    "tags": ["conversation.context"],
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "keywords": ["screen", "open", "current", "view", "looking"],
     "access": "read",
     "expose": ["agent", "mcp"],
@@ -403,6 +438,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/history",
     "title": "Session",
+    "categories": ["Assistant"],
+    "tags": ["assistant.read"],
     "access": "read",
     "input": {
       "type": "object",
@@ -494,6 +531,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -512,6 +561,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/turn",
     "title": "Run a Turn",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "input": {
       "type": "object",
       "properties": {
@@ -628,6 +679,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -658,6 +721,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/send",
     "title": "Send to the Assistant",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "input": {
       "type": "object",
       "properties": {
@@ -758,6 +823,18 @@
                 "required": ["by", "mark", "count", "files"],
                 "description": "The files a turn changed, on its last event: `undo-run` puts them back"
               },
+              "read": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "A file's URI, or the storage's of many"
+                },
+                "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "anew": {
+                "const": true,
+                "description": "The agent knew nothing then of what was said before"
+              },
               "plan": {
                 "const": true,
                 "description": "The answer of a turn that only planned (`plan` of `turn`)"
@@ -787,6 +864,8 @@
     "kind": "command",
     "id": "org.statewalker.assistant/stop",
     "title": "Stop",
+    "categories": ["Assistant"],
+    "tags": ["assistant.run"],
     "access": "read",
     "input": {
       "type": "object",

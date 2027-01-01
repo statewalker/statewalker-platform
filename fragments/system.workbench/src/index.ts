@@ -20,6 +20,7 @@ import { L10n, LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   APPEARANCE_VIEW,
   BROWSER_DATA_VIEW,
+  ChoosePerspective,
   KeepViewState,
   MoveApplication,
   NOTICES_GROUP,
@@ -45,6 +46,7 @@ import {
 import { findCommand } from "./find.js";
 import { chooseLook, LOOKS_SETTING, lookPart, ownLook, sharedLook } from "./look.js";
 import { menuGroups } from "./menus.js";
+import { choosePerspective, PERSPECTIVES_SETTING } from "./perspective.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import {
   APPEARANCE_TYPE,
@@ -97,7 +99,8 @@ export default defineFragment({
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {
       // what each member chose is theirs alone to change
-      if (key === LOOKS_SETTING) throw new Error(`No setting "${key}"`);
+      if (key === LOOKS_SETTING || key === PERSPECTIVES_SETTING)
+        throw new Error(`No setting "${key}"`);
       if (scope === "user" && lookPart(key)) {
         await chooseLook(ctx, callerOf(ctx), key, value);
         return { key };
@@ -133,6 +136,10 @@ export default defineFragment({
       },
       { menu: { menu: "view", title: "Toggle Dark Mode", group: "appearance", icon: "sun-moon" } },
     ),
+    command(ChoosePerspective, async (ctx, { perspective }) => {
+      await choosePerspective(ctx, callerOf(ctx), perspective);
+      return { perspective };
+    }),
     settingsGroup({
       id: "appearance",
       title: "Appearance",
@@ -243,7 +250,7 @@ export default defineFragment({
             .open({ id: outlineView(user), type: OUTLINE_TYPE, params: user ? { user } : {} }),
         };
       },
-      { menu: { menu: "view", group: "files", order: 2, icon: "list-tree" } },
+      { menu: { menu: "view", order: 2, icon: "list-tree" } },
     ),
     command(
       ShowSettings,

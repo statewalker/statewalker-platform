@@ -19,12 +19,14 @@ import { followingMoves } from "@statewalker/fragment.scripts/keys";
 import { FileMoves, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ClearLog,
   EraseData,
   ID,
   ReadLog,
   ReadWorker,
+  RestoreLog,
   ShowWorker,
   WorkerChanged,
   WorkerReleases,
@@ -113,6 +115,7 @@ export default defineFragment({
             objects: () => its.objects(),
             log: (after, limit) => its.log(after, limit),
             clear: () => its.clear(),
+            unclear: () => its.unclear(),
             erase: () => its.erase(),
             failing: (version) => its.failing(version),
             variables: () => its.variables(),
@@ -174,6 +177,19 @@ export default defineFragment({
       if (!its) return fail(ClearLog, "not-found", { project: name ?? "" });
       mayWrite(ctx, its.project.uri);
       await its.worker.clear();
+      await offerUndo(
+        ctx,
+        await ctx.t("log.cleared", "Log cleared: {name}", { name: its.project.name }),
+        RestoreLog,
+        { project: its.project.uri },
+      );
+      return {};
+    }),
+    command(RestoreLog, async (ctx, { project: name }) => {
+      const its = await chosen(ctx, name);
+      if (!its) return fail(RestoreLog, "not-found", { project: name ?? "" });
+      mayWrite(ctx, its.project.uri);
+      await its.worker.unclear();
       return {};
     }),
     command(EraseData, async (ctx, { project: name, confirm = true }) => {
@@ -204,7 +220,7 @@ export default defineFragment({
     }),
     ...variableCommands,
     command(ShowWorker, async (ctx, { project }) => ({ surfaceId: await openView(ctx, project) }), {
-      menu: [{ menu: "view", group: "development", order: 7, icon: "cpu" }],
+      menu: [{ menu: "view", order: 7, icon: "cpu" }],
     }),
     workerType,
   ],

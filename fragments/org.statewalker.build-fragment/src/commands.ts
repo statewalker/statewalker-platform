@@ -145,8 +145,9 @@ export const commands = [
           project: build.name,
         }),
       });
-      await ctx.command(ShowFragments)({});
-      return { id, repository };
+      // the view where the owner agrees, for the page to bring in front
+      const { surfaceId } = await ctx.command(ShowFragments)({});
+      return { id, repository, surfaceId };
     },
     { menu: { menu: "run", title: "Run in This Workspace", group: "build", order: 4 } },
   ),

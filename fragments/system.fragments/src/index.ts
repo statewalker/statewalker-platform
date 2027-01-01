@@ -16,6 +16,7 @@ import { agentOf } from "@statewalker/core.sdk/access";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddRepository,
   BlockFragment,
@@ -118,8 +119,21 @@ export default defineFragment({
     }),
     command(RemoveRepository, async (ctx, { uri }) => {
       ctx.get(Fragments).checkOwner(callerOf(ctx));
+      const before = await placesOf(ctx);
       const repositories = await removePlace(ctx, uri);
       tell(ctx);
+      const had = before.find((p) => p.uri === uri);
+      if (had)
+        await offerUndo(
+          ctx,
+          await ctx.t("repository.removed", "Repository removed: {uri}", { uri }),
+          AddRepository,
+          {
+            uri,
+            scope: had.scope,
+            first: before.find((p) => p.scope === had.scope)?.uri === uri,
+          },
+        );
       return { repositories };
     }),
 

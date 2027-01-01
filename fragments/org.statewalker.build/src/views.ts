@@ -19,7 +19,6 @@ import { ProjectChanges } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   Build,
-  type BuildInfo,
   BuildStatus,
   BuildsChanged,
   CleanBuild,
@@ -160,11 +159,12 @@ function follow(workspace: Workspace): { n: number } {
 export async function dataOf(ctx: Ctx): Promise<Record<string, unknown>> {
   const run = ctx.runtime.run.bind(ctx.runtime);
   const [{ builds }, { problems }] = await Promise.all([
-    run(BuildStatus, {}).catch(() => ({ builds: [] as BuildInfo[] })),
+    // one that failed (the workspace is being replaced) leaves what is shown, or unread
+    run(BuildStatus, {}).catch(() => ({ builds: undefined })),
     run(ListProblems, {}).catch(() => ({ problems: [] as ProjectProblem[] })),
   ]);
   const open = await inEditors(ctx, problems).catch(() => []);
-  return { builds, problems: [...problems, ...open], error: "" };
+  return { ...(builds && { builds }), problems: [...problems, ...open], error: "" };
 }
 
 /** Opens (or brings back) the caller's Problems view, filled as the caller. */
@@ -208,6 +208,8 @@ export const views = () => {
         if (version) object.data.stale = version;
       },
       components: () => [{ id: "root", component: PROBLEMS_PANEL }],
+      // it reads as its member
+      readerActions: ["refresh"],
       actions: {
         refresh: acting(async () => {}),
         build: acting((ctx, { project, builder, full }) =>

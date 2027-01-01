@@ -1,0 +1,449 @@
+[
+  {
+    "title": "NETGEAR,INC_04_21_2003-EX-10.16-AMENDMENT TO THE DISTRIBUTOR AGREEMENT BETWEEN INGRAM MICRO AND NETGEAR",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "1996-10-01",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": true,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "SYKESHEALTHPLANSERVICESINC_04_24_1998-EX-10.14-OUTSOURCING AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "Florida",
+      "agreement_date": "1998-01-01",
+      "renewal": true,
+      "termination_for_convenience": false,
+      "exclusivity": true,
+      "cap_on_liability": false,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "ImperialGardenResortInc_20161028_DRS (on F-1)_EX-10.13_9963189_EX-10.13_Outsourcing Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "Taiwan",
+      "agreement_date": "2015-10-29",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "TICKETSCOMINC_06_22_1999-EX-10.22-SPONSORSHIP AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "California",
+      "agreement_date": "1999-02-17",
+      "renewal": true,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "HerImports_20161018_8-KA_EX-10.14_9765707_EX-10.14_Maintenance Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "Nevada",
+      "agreement_date": "2016-10-13",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "CURAEGISTECHNOLOGIES,INC_05_26_2010-EX-1-CORPORATE SPONSORSHIP AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "New York",
+      "agreement_date": "2010-05-18",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": true
+    }
+  },
+  {
+    "title": "ONEMAINHOLDINGS,INC_02_20_2020-EX-99.D-JOINT FILING AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "2020-02-20",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "RgcResourcesInc_20151216_8-K_EX-10.3_9372751_EX-10.3_Franchise Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "2015-11-17",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "LohaCompanyltd_20191209_F-1_EX-10.16_11917878_EX-10.16_Supply Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "People's Republic of China; United Nations Convention on Contract for the International Sale of Goods",
+      "agreement_date": null,
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": true
+    }
+  },
+  {
+    "title": "HUBEIMINKANGPHARMACEUTICALLTD_09_19_2006-EX-10.1-OUTSOURCING AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "Nevada",
+      "agreement_date": "2006-06-01",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": true,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "MphaseTechnologiesInc_20030911_10-K_EX-10.15_1560667_EX-10.15_Co-Branding Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "New York",
+      "agreement_date": "2003-01-21",
+      "renewal": true,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "PACIFICSYSTEMSCONTROLTECHNOLOGYINC_08_24_2000-EX-10.53-SPONSORSHIP AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "California; Hong Kong",
+      "agreement_date": "2000-04-14",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "FEDERATEDGOVERNMENTINCOMESECURITIESINC_04_28_2020-EX-99.SERV AGREE-SERVICES AGREEMENT_SECONDAMENDMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "Pennsylvania",
+      "agreement_date": "2016-03-01",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "CANOPETROLEUM,INC_12_13_2007-EX-10.1-Sponsorship Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "Texas",
+      "agreement_date": "2007-12-05",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "ALCOSTORESINC_12_14_2005-EX-10.26-AGENCY AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "2005-11-09",
+      "renewal": false,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "ZtoExpressCaymanInc_20160930_F-1_EX-10.10_9752871_EX-10.10_Transportation Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "2014-12-22",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": true
+    }
+  },
+  {
+    "title": "GRIDIRONBIONUTRIENTS,INC_02_05_2020-EX-10.3-SUPPLY AGREEMENT",
+    "kind": "short",
+    "known": {
+      "governing_law": "Colorado",
+      "agreement_date": "2020-01-27",
+      "renewal": false,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "TURNKEYCAPITAL,INC_07_20_2017-EX-1.1-Strategic Alliance Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "Florida",
+      "agreement_date": "2017-06-30",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "KUBIENT,INC_07_02_2020-EX-10.14-MASTER SERVICES AGREEMENT_Part2",
+    "kind": "short",
+    "known": {
+      "governing_law": null,
+      "agreement_date": "2020-03-26",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "LifewayFoodsInc_20160316_10-K_EX-10.24_9489766_EX-10.24_Endorsement Agreement",
+    "kind": "short",
+    "known": {
+      "governing_law": "Illinois",
+      "agreement_date": "2016-03-14",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "Columbia Laboratories, (Bermuda) Ltd. - AMEND NO. 2 TO MANUFACTURING AND SUPPLY AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "England",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": true,
+      "insurance": true
+    }
+  },
+  {
+    "title": "ASIANDRAGONGROUPINC_08_11_2005-EX-10.5-Reseller Agreement",
+    "kind": "long",
+    "known": {
+      "governing_law": "British Columbia, Canada",
+      "agreement_date": "2004-06-01",
+      "renewal": true,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "CORALGOLDRESOURCES,LTD_05_28_2020-EX-4.1-CONSULTING AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "British Columbia, Canada",
+      "agreement_date": "2020-02-01",
+      "renewal": false,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "GridironBionutrientsInc_20171206_8-K_EX-10.1_10972555_EX-10.1_Endorsement Agreement",
+    "kind": "long",
+    "known": {
+      "governing_law": "California",
+      "agreement_date": "2017-10-30",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": true,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": true
+    }
+  },
+  {
+    "title": "EbixInc_20010515_10-Q_EX-10.3_4049767_EX-10.3_Co-Branding Agreement",
+    "kind": "long",
+    "known": {
+      "governing_law": "Illinois; New York",
+      "agreement_date": "2001-01-19",
+      "renewal": false,
+      "termination_for_convenience": true,
+      "exclusivity": true,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "Zounds Hearing, Inc. - MANUFACTURING DESIGN MARKETING AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "Arizona",
+      "agreement_date": "2018-10-03",
+      "renewal": true,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "IdeanomicsInc_20160330_10-K_EX-10.26_9512211_EX-10.26_Content License Agreement",
+    "kind": "long",
+    "known": {
+      "governing_law": "New York",
+      "agreement_date": "2015-12-21",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": false
+    }
+  },
+  {
+    "title": "BELLRINGBRANDS,INC_02_07_2020-EX-10.18-MASTER SUPPLY AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "Delaware",
+      "agreement_date": "2019-10-31",
+      "renewal": true,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": true
+    }
+  },
+  {
+    "title": "ENTRUSTINC_07_24_1998-EX-10.5-STRATEGIC ALLIANCE AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "Province of Ontario, Canada",
+      "agreement_date": "1996-12-31",
+      "renewal": false,
+      "termination_for_convenience": false,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": false,
+      "insurance": false
+    }
+  },
+  {
+    "title": "FTENETWORKS,INC_02_18_2016-EX-99.4-STRATEGIC ALLIANCE AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "Texas",
+      "agreement_date": "2016-02-17",
+      "renewal": true,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": true,
+      "insurance": true
+    }
+  },
+  {
+    "title": "VirtuosoSurgicalInc_20191227_1-A_EX1A-6 MAT CTRCT_11933379_EX1A-6 MAT CTRCT_License Agreement",
+    "kind": "long",
+    "known": {
+      "governing_law": "Maryland",
+      "agreement_date": "2016-05-03",
+      "renewal": false,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": true,
+      "audit_rights": true,
+      "insurance": true
+    }
+  },
+  {
+    "title": "CCAINDUSTRIESINC_04_14_2014-EX-10.1-OUTSOURCING AGREEMENT",
+    "kind": "long",
+    "known": {
+      "governing_law": "New Jersey",
+      "agreement_date": "2014-01-20",
+      "renewal": true,
+      "termination_for_convenience": true,
+      "exclusivity": false,
+      "cap_on_liability": false,
+      "audit_rights": true,
+      "insurance": true
+    }
+  }
+]

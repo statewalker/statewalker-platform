@@ -56,7 +56,7 @@ test("it has no view and no menu item: people talk to it in the chat fragment's 
 
 // the tokens built by `declare(ID)` from core.sdk's schemas equal those of the API before it
 // (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot), kept in
-// tests/fixtures/api-before.json, byte for byte
+// tests/fixtures/api-before.json, byte for byte; what changed on purpose since is changed there too
 test("its tokens are byte for byte those of the API before declare(ID)", () => {
   const before = JSON.parse(
     readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),

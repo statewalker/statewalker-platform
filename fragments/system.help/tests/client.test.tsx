@@ -108,3 +108,18 @@ it("a page's text is escaped, and only help links are links", () => {
   expect(html).toContain('data-topic="b/c"');
   expect(html.match(/<a /g)).toHaveLength(1);
 });
+
+it("the keys go to the page that opened, not to one opened while another view has them", () => {
+  const { show } = panel(contents);
+  const topic = button(/^Beds/);
+  topic.focus();
+  show(page);
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Beds" }));
+  cleanup();
+  const other = panel(contents);
+  const elsewhere = document.body.appendChild(document.createElement("button"));
+  elsewhere.focus();
+  other.show(page);
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
+});
