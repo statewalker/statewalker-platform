@@ -170,7 +170,7 @@ import {
   setFrame,
   useOpen,
 } from "./frame.js";
-import { openLayout } from "./layout.js";
+import { openLayout, soon } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
 import { LinkToast, useLink } from "./link.js";
@@ -2634,7 +2634,8 @@ async function startTabs(
   if (kept) pageTabs.restore(kept);
   const free = await pageTabs.tell();
   passOver(pageTabs.asked());
-  if (kept) return await pageTabs.reopen();
+  // a file whose storage is not ready comes later; its tab is there
+  if (kept) return await soon(pageTabs.reopen());
   for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
@@ -2886,7 +2887,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await begin({ run: link.run, content, request, narrow });
+  for (const begin of starts) await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );
