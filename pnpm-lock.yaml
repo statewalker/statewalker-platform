@@ -1150,6 +1150,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.build
       '@statewalker/httpeers-access':
         specifier: 'catalog:'
         version: 0.2.0
@@ -1159,6 +1162,9 @@ importers:
       '@statewalker/httpeers-libp2p':
         specifier: 'catalog:'
         version: 0.8.1
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../../fragments/system.agents
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -5520,9 +5526,6 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/fragment.build-notebooks':
-        specifier: workspace:^
-        version: link:../org.statewalker.build-notebooks
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

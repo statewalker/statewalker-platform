@@ -6,7 +6,6 @@
 
 import { Projects, plainUri, type Workspace } from "@statewalker/core.sdk";
 import { Builder } from "@statewalker/fragment.build/api";
-import type { NotebooksConfig } from "@statewalker/fragment.build-notebooks/api";
 import {
   FileContent,
   type ManifestRefusal,
@@ -16,9 +15,14 @@ import {
 import { type Contents, OWN } from "./contents.js";
 import { addressOf, type SitePlace } from "./corpus.js";
 
-/** The builder's id. Its module is not loaded for it: it asks data files of the SQL tables, these the
- * scripts, these the wiki, and the wiki the sites. */
+/** The builder's id, and what is said to it here. Its package is not named: it asks data files of the
+ * SQL tables, these the scripts, these the wiki, and the wiki the sites. */
 const NOTEBOOKS = "org.statewalker.build-notebooks";
+interface NotebooksConfig {
+  title?: string;
+  pages?: (string | { name: string; path: string })[];
+  exclude?: string[];
+}
 
 type Entry = NotebooksConfig & { id: string; on?: boolean };
 const isEntry = (entry: unknown): entry is Entry | string =>

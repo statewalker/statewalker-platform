@@ -92,7 +92,6 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/fragment.build-notebooks": "workspace:^",
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@testing-library/react": "catalog:",
