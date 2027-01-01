@@ -34,7 +34,7 @@
   "error.not-found": "Aucun projet « {project} »",
   "error.no-file": "Ouvrez un script pour l’exécuter, ou choisissez-en un dans la vue Scripts",
   "error.not-built": "Les scripts de « {project} » ne sont pas encore compilés : voir Problèmes",
-  "error.no-script": "Aucun script « {file} » : un script est un fichier avec un export par défaut",
+  "error.no-script": "Aucun script « {file} » dans le projet : un script est un fichier avec un export par défaut, désigné par son chemin depuis le dossier du projet (« digest.ts ») ; org.statewalker.scripts/list les donne",
   "error.off": "Les scripts sont désactivés sur ce serveur, car ils pourraient y lire ses fichiers et son environnement. Son exploitant les active",
   "error.none": "Les scripts ne s’exécutent pas sur ce serveur : il a été démarré sur un hôte qui n’en exécute aucun. La personne qui gère le serveur peut le démarrer sur un hôte qui le fait : CellB, workerd ou Cloudflare",
   "error.no-run": "Aucune exécution « {run} »",

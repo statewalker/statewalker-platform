@@ -4,7 +4,13 @@
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { type ComponentType, lazy, Suspense } from "react";
-import { DOCUMENT_VIEWER, SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
+import {
+  DOCUMENT_VIEWER,
+  DOCX_EDITOR,
+  PPTX_EDITOR,
+  SHEET_VIEWER,
+  SLIDES_VIEWER,
+} from "../src/api.js";
 import { setPage } from "./frame.js";
 
 const onOpen = (load: () => Promise<{ default: ComponentType<ComponentProps> }>) => {
@@ -22,12 +28,20 @@ export function activate(renderer: ClientRenderer): void {
     onOpen(() => import("./document.js")),
   );
   renderer.component?.(
+    DOCX_EDITOR,
+    onOpen(() => import("./docx.js")),
+  );
+  renderer.component?.(
     SHEET_VIEWER,
     onOpen(() => import("./sheet.js")),
   );
   renderer.component?.(
     SLIDES_VIEWER,
     onOpen(() => import("./slides.js")),
+  );
+  renderer.component?.(
+    PPTX_EDITOR,
+    onOpen(() => import("./pptx.js")),
   );
 }
 

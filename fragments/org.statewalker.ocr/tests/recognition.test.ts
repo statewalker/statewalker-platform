@@ -308,7 +308,7 @@ test("nothing is recognized where it is turned off, or no language is shipped", 
   for (const how of [{ settings: { [`${ID}/${RECOGNIZE}`]: false } }, { shipped: "" }]) {
     const { write, read, asked } = await app(how);
     await write("resource://notes/scan.png", fixture("scan.png"));
-    expect(await read("resource://notes/scan.png")).toContain("not-text");
+    expect(await read("resource://notes/scan.png")).toContain("not-on-this-host");
     expect(asked).toEqual([]);
   }
 }, 60_000);

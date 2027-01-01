@@ -1,0 +1,21 @@
+{
+  "action.fill": "Tabellen füllen…",
+  "ask.cancel": "Abbrechen",
+  "ask.cost": "Das Modell muss {files} Dateien lesen: höchstens etwa {tokens} Token Text.",
+  "ask.do": "Füllen",
+  "ask.left-out": "{count} Dateien bleiben weg, weil manche, die die Tabellen lesen dürfen, sie nicht lesen dürfen.",
+  "ask.none": "Nichts Neues ist zu lesen: Die Tabellen werden neu geschrieben.",
+  "ask.title": "Tabellen füllen",
+  "error.busy": "Ihre Tabellen werden schon gefüllt",
+  "error.in-the-way": "{file} liegt am Platz einer Tabelle und stammt nicht aus einer Definition",
+  "error.no-model": "{why}",
+  "error.not-a-definition": "{definition} ist nicht brauchbar: Ihre Probleme sagen, wo und warum",
+  "error.not-found": "{definition} gibt es nicht",
+  "error.nothing": "Ihr `files` wählt keine Datei mit Text, die alle lesen dürfen, die ihre Ergebnisse lesen ({leftOut} weggelassen)",
+  "error.out-of-reach": "{projects} ist gerade nicht erreichbar, und die Tabellen brauchen die Dateien daraus: Versuchen Sie es später noch einmal",
+  "help.extractions.keywords": "extrahieren, Extraktion, Tabelle, Felder, Parquet, strukturierte Daten",
+  "help.extractions.text": "Eine Datei, deren Name auf .extraction.json endet, nennt Dateien und beschreibt, was darin zu finden ist: Tabellen und ihre Felder, mit Typ und Beschreibung. Klicken Sie mit der rechten Maustaste darauf und wählen Sie Tabellen füllen…: Sie erfahren zuerst, wie viele Dateien das Modell lesen muss und wie viel Text das etwa ist.\n\nDie Tabellen erscheinen in einem Ordner daneben, als Parquet-Dateien mit einer Datenbank, die sie benennt. So nutzen Abfragen, Abfrageseiten und Notebooks sie beim Namen. Jede Zeile sagt, aus welcher Datei sie kommt, _evidence enthält die genauen Worte hinter jedem Wert, und _files sagt, wie es um jede Datei steht.\n\nDas schnelle Modell liest jeden Text einmal. Füllen Sie die Tabellen nach einer Änderung neu: Gelesen werden nur Dateien mit anderem Text, und nur für die Felder, die neu oder anders beschrieben sind. Mit \"larger\": true bestätigt das starke Modell außerdem jedes Ja und hilft, wo eine Antwort die Prüfungen nicht besteht.\n\nEin Wert, den die Datei nicht nennt, bleibt leer. Auch ein richtiges Zitat kann mit einem falschen Wert kommen: Sehen Sie sich einige Zeilen an, bevor Sie sich darauf verlassen.",
+  "help.extractions.title": "Tabellen aus Dateien",
+  "job.fill": "Tabellen aus Dateien: {name}",
+  "job.left-out": "Weggelassene Dateien, weil manche, die die Tabellen lesen dürfen, sie nicht lesen dürfen ({count}):"
+}

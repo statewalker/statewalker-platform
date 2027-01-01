@@ -69,3 +69,35 @@ export const missing = () => new URL("./absent.wasm", import.meta.url);
   expect(named.some((u) => u.endsWith(".js"))).toBe(true);
   expect(named.some((u) => u.endsWith(".wasm"))).toBe(true);
 });
+
+test("a package's font and stylesheet are copied beside the chunks, also when named by the package", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "urls-"));
+  const styles = join(dir, "node_modules", "styles");
+  mkdirSync(styles, { recursive: true });
+  writeFileSync(join(styles, "package.json"), '{ "name": "styles", "exports": { "./*": "./*" } }');
+  writeFileSync(join(styles, "editor.css"), "p { color: red }");
+  writeFileSync(join(dir, "letters.ttf"), "font bytes");
+  writeFileSync(
+    join(dir, "app.js"),
+    `export const urls = [
+  new URL("./letters.ttf", import.meta.url).href,
+  new URL("styles/editor.css", import.meta.url).href,
+  new URL("absent/editor.css", import.meta.url).href,
+];
+`,
+  );
+  const build = await rolldown({
+    input: join(dir, "app.js"),
+    platform: "browser",
+    plugins: [urlsBeside()],
+  });
+  const out = join(dir, "out");
+  await build.write({ dir: out, format: "esm", assetFileNames: "chunks/[name]-[hash][extname]" });
+  await build.close();
+  const { urls } = (await import(/* @vite-ignore */ join(out, "app.js"))) as { urls: string[] };
+  expect(urls.slice(0, 2).map((url) => readFileSync(new URL(url), "utf8"))).toEqual([
+    "font bytes",
+    "p { color: red }",
+  ]);
+  expect(urls[2]).toMatch(/absent\/editor\.css$/); // not there to begin with: left as it is
+});

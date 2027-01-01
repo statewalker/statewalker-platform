@@ -18,6 +18,7 @@ export interface TopicItem {
 
 /** A command a page explains, where a person finds it. */
 export interface CommandItem {
+  command: string;
   title: string;
   /** The menu's title, for one of the menu bar's. */
   menu?: string;
@@ -65,6 +66,7 @@ async function commandsOf(ctx: Ctx, topic: Topic): Promise<CommandItem[]> {
     const key = own.find((i) => i.key)?.key;
     return [
       {
+        command,
         title,
         ...(menu in BAR ? { menu: t(`menus.${menu}.title`, BAR[menu] ?? menu) } : {}),
         ...(key ? { key } : {}),

@@ -17,6 +17,7 @@ Opens PDF files in a viewer in the page: thumbnails, bookmarks, find, zoom, rota
 | `system.files/file-preview` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 | `org.statewalker.pdf/reader` | workspace | any |  |
+| `org.statewalker.pdf/texts` | workspace | any |  |
 | `system.files/markdown` | resource | application/pdf, ..pdf |  |
 
 **Halves**

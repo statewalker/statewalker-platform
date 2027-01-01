@@ -138,9 +138,9 @@ test("definition and references: another file opens at its line, references by t
   });
   const open = vi.fn(async () => undefined);
   const { view, tool, dispose } = editorOf("const a = 1;\na;", run, { open });
-  tool("definition")?.run();
+  tool("definition")?.run?.();
   await vi.waitFor(() => expect(open).toHaveBeenCalledWith(OTHER, { place: { startLine: 5 } }));
-  tool("references")?.run();
+  tool("references")?.run?.();
   await vi.waitFor(() => expect(openPicker).toHaveBeenCalled());
   const items = (await vi.mocked(openPicker).mock.lastCall?.[0].items()) as PickerItem[];
   expect(items.map((i) => [i.label, i.detail])).toEqual([
@@ -170,7 +170,7 @@ test("rename: the fragment's command, asked over the text; this file changes in 
   });
   const { view, tool, dispose } = editorOf("const a = 1;\na;", run);
   view.dispatch({ selection: { anchor: 14 } });
-  tool("rename")?.run();
+  tool("rename")?.run?.();
   const form = view.dom.querySelector("form") as HTMLFormElement;
   expect(form.textContent).toContain("Neuer Name");
   const input = form.elements.namedItem("name") as HTMLInputElement;
@@ -188,7 +188,7 @@ test("a command that fails is no problem, no place and no error", async () => {
   const { run, calls } = runtime({});
   const open = vi.fn();
   const { tool, dispose } = editorOf("x.", run, { open });
-  tool("definition")?.run();
+  tool("definition")?.run?.();
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1));
   await new Promise((go) => setTimeout(go, 20));
   expect(open).not.toHaveBeenCalled();
@@ -236,12 +236,12 @@ test("the editor component: the file's text, typing as the draft, Mod-S as save"
   // the Edit menu's Go to Definition, from the cursor
   const definition = tools.find((tool) => tool.id === "definition");
   expect(definition).toMatchObject({ menu: "edit", key: "F12" });
-  definition?.run();
+  definition?.run?.();
   await vi.waitFor(() => expect(view?.state.selection.main.head).toBe(13));
   // the Run menu's breakpoint, at the cursor, and by its key
   const breakpoint = tools.find((tool) => tool.id === "breakpoint");
   expect(breakpoint).toMatchObject({ menu: "run", key: "F9" });
-  breakpoint?.run();
+  breakpoint?.run?.();
   expect(breakpointsOf(URI)).toEqual([1]);
   const f9 = new KeyboardEvent("keydown", { key: "F9", bubbles: true });
   expect(view && runScopeHandlers(view, f9, "editor")).toBe(true);

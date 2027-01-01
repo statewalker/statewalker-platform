@@ -42,8 +42,20 @@ export function wordsPattern(query: string, parts = false): RegExp | undefined {
   return new RegExp(parts ? marked : `(?<![\\p{L}\\p{N}_])(?:${marked})[\\p{L}\\p{N}_]*`, "giu");
 }
 
+/** The months as English, German and French texts write them, by their first three letters. */
+const MONTHS = [
+  "J[au][nil]",
+  "F[eé][bv]",
+  "M[aä][rity]",
+  "A[pvuo][rgû]",
+  "Sep",
+  "O[ck]t",
+  "Nov",
+  "D[eé][cz]",
+];
+
 /** Patterns ready to use, which `refusedPattern` takes: a date is written with the months of
- * `language`, or with digits. */
+ * `language` or of `MONTHS`, whatever language the page is in, or with digits. */
 export function readyPatterns(language?: string): Record<"date" | "amount" | "email", string> {
   const months = Array.from({ length: 12 }, (_, month) => {
     const parts = new Intl.DateTimeFormat(language || undefined, {
@@ -52,10 +64,12 @@ export function readyPatterns(language?: string): Record<"date" | "amount" | "em
     }).formatToParts(new Date(2024, month, 14));
     return parts.find((part) => part.type === "month")?.value.slice(0, 3) ?? "";
   });
+  const known = new RegExp(MONTHS.join("|"), "i");
   return {
     date: [
       "[0-9][./-][0-9]?[0-9][./-][0-9]",
-      ...new Set(months.map((month) => `[0-9.] ${month}`)),
+      ...MONTHS.map((month) => `[0-9.] ${month}`),
+      ...new Set(months.filter((month) => !known.test(month)).map((month) => `[0-9.] ${month}`)),
     ].join("|"),
     amount: "[0-9] ?[€$£₽]|[€$£] ?[0-9]|[0-9] EUR|[0-9] USD",
     email: "[\\w.-]+@\\w",

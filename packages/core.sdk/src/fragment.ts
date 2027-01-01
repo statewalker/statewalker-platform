@@ -881,6 +881,9 @@ export interface SettingsGroup {
   section?: "options" | "features";
   /** Lower first; then by title. */
   order?: number;
+  /** Its settings are kept as the owner's own (`scope: "user"`) and count for everyone here, as the
+   * agents' model does: the dialog says so, and not that they are one's own. */
+  everyone?: boolean;
   /** A view object the settings dialog shows in this group, below its settings (a table of
    * mounts, say): opened when the dialog loads, drawn as its surface. */
   view?: { id: string; type: string };
@@ -903,6 +906,9 @@ export interface SettingSpec {
   scope?: "user";
   /** Lower first within its group; then by contribution order. */
   order?: number;
+  /** What an application may lack that the setting needs: `text` says so under its description,
+   * while `when` holds. Translated as `settings.<key>.lacks`. */
+  lacks?: { text: string; when(workspace: Workspace): Promise<boolean> };
   /** The keys it was stored under before a rename (local, like `key`): a scope with no value
    * under `key` reads the first of them that has one, and the next write there moves it. */
   was?: readonly string[];

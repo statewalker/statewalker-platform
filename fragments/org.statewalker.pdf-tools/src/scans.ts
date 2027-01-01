@@ -11,8 +11,7 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import { type PictureFile, TextRecognition } from "@statewalker/fragment.ocr/api";
-import { lending } from "@statewalker/fragment.ocr/ranges";
-import { PdfReader, type PdfText } from "@statewalker/fragment.pdf/api";
+import { type PdfText, PdfTexts } from "@statewalker/fragment.pdf/api";
 import { FileContent, OpenResource } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -44,8 +43,8 @@ const READ: Partial<Record<Extract<PdfText, { reason: unknown }>["reason"], stri
 };
 /** The pages of `pdf` that have no text. */
 async function scansIn(ctx: Ctx, pdf: Chosen): Promise<number[]> {
-  const reader = ctx.workspace.requireFor(PdfReader, undefined);
-  const text = await lending(pdf.content, pdf.size, (file) => reader.read(file));
+  const text = await ctx.workspace.requireFor(PdfTexts, undefined).read(pdf.uri);
+  if (!text) throw new Refusing("not-found", { uri: pdf.uri });
   if ("reason" in text) {
     const code = READ[text.reason] ?? "busy";
     throw new Refusing(
@@ -72,7 +71,7 @@ const makeSearchable = command(
     const into = await folderFor(ctx, pdf, folder);
     const { workspace: ws } = ctx;
     const recognition = ws.getFor(TextRecognition, undefined);
-    if (!recognition || !ws.getFor(PdfReader, undefined) || !ws.registry.has(Jobs.id))
+    if (!recognition || !ws.getFor(PdfTexts, undefined) || !ws.registry.has(Jobs.id))
       return fail(MakeSearchable, "no-recognition", {});
     if (pdf.size > LIMITS.size)
       throw new Refusing("too-large", {

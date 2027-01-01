@@ -37,6 +37,8 @@ export interface Wanted {
 export type Found = { pages: RecognizedPage[]; pending: boolean; job?: string } | undefined;
 /** The server part as the fragment's runtime half calls it. */
 export interface RecognizerApi extends Waiting {
+  /** The languages it recognizes here; none where it can't run. */
+  languages(): Promise<string[]>;
   find(wanted: Wanted): Promise<Found>;
   /** As `find`, with the places of the lines: pages read before they were kept are read again. */
   prepare(wanted: Wanted): Promise<{ waiting: number; job?: string } | undefined>;
@@ -169,6 +171,8 @@ function waits(sql: Sql, key: string, pages: number[]) {
 type Ctx = ServerContext<typeof state>;
 
 const methods = {
+  languages: async ({ loader, shipped, jobs }: Ctx): Promise<string[]> =>
+    loader && shipped && jobs ? languagesOf(shipped) : [],
   /** The text of a file's pictures as far as it is known; what is not waits from now on.
    * Undefined where nothing can be recognized. */
   async find(ctx: Ctx, wanted: Wanted): Promise<Found> {

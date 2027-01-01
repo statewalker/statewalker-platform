@@ -58,7 +58,9 @@ export interface ProjectFiles {
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
    * missing, a write where they may not write is refused (the runtime's 403); a folder's copy
    * takes only what they see, and a folder holding an entry they may not change is neither moved
-   * nor removed (statewalker/statewalker-root#940). */
+   * nor removed (statewalker/statewalker-root#940). Its changes are told at once, as the caller's:
+   * who writes through it does not tell them again (`resource.changed()`), which would forget whose
+   * they are. */
   as(caller: string): FilesApi;
 }
 

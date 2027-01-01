@@ -280,8 +280,16 @@ const project = s.optional(
 const file = s.string({
   minLength: 1,
   maxLength: 1024,
-  description: 'The script, a path in its project ("digest.ts")',
+  description:
+    'The script, by its path from the project\'s folder: "digest.ts", not "/notes/digest.ts"',
 });
+const noScript = s.object(
+  { file: s.string() },
+  {
+    description:
+      'No script "{file}" in the project: a script is a file with a default export, named by its path from the project\'s folder ("digest.ts"); org.statewalker.scripts/list tells them',
+  },
+);
 const run = s.string({ minLength: 1, maxLength: 100, description: "The run's id" });
 
 /** A project the caller does not see, or that does not exist, or that has no scripts to run. */
@@ -342,10 +350,7 @@ const notStarted = {
     { project: s.string() },
     { description: 'No version of the scripts of "{project}" is in use yet: put one in use' },
   ),
-  "no-script": s.object(
-    { file: s.string() },
-    { description: 'No script "{file}": a script is a file with a default export' },
-  ),
+  "no-script": noScript,
   off: s.object(
     {},
     {
@@ -575,7 +580,7 @@ export const SetSchedule = command("set-schedule", {
   output: ScheduleSchema,
   errors: {
     "not-found": notFound,
-    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-script": noScript,
     "no-schedule": noSchedule,
     "bad-schedule": s.object({ reason: s.string() }, { description: "{reason}" }),
     "bad-manifest": badManifest,
@@ -635,7 +640,7 @@ export const SetPage = command("set-page", {
   output: s.object({ page: s.optional(s.string({ description: "The script that answers now" })) }),
   errors: {
     "not-found": notFound,
-    "no-script": s.object({ file: s.string() }, { description: 'No script "{file}"' }),
+    "no-script": noScript,
     "bad-manifest": badManifest,
   },
 });

@@ -79,10 +79,9 @@ test("tree mode: arrows move the cursor, Shift extends, Space toggles, Left and 
   expect(sel()).toEqual([`${N}/a/one.md`, `${N}/a/two.md`]);
   await tab.act("explorer", "toggle"); // two.md out
   await tab.until(() => sel().length === 1);
-  expect(ex().rows.find((r: Json) => r.name === "two.md")).toMatchObject({
-    cursor: true,
-    selected: false,
-  });
+  // the cursor stays on it
+  expect(ex().selected).toBe(`${N}/a/two.md`);
+  expect(sel()).toEqual([`${N}/a/one.md`]);
   await tab.act("explorer", "left"); // a file: to its folder
   await tab.until(() => ex().selected === `${N}/a`);
   await tab.act("explorer", "left"); // an open folder: closes

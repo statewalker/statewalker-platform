@@ -33,6 +33,7 @@ export default defineFragment({
     adapter<RecognizerApi, typeof server>(Recognizer, (f) => {
       const { server } = f.asRuntime();
       return {
+        languages: () => server.languages(),
         find: (wanted) => server.find(wanted),
         prepare: (wanted) => server.prepare(wanted),
         places: (wanted) => server.places(wanted),
@@ -62,8 +63,10 @@ export default defineFragment({
           if (!(await resource.require(FileContent).exists())) return undefined;
           const recognition = resource.mount.workspace.requireFor(TextRecognition, undefined);
           const found = await recognition.read({ uri: resource.uri, kind: "picture" });
-          if (found?.pending) throw new Unreadable("recognizing");
-          const paragraphs = found?.pages.flatMap(([, texts]) => texts) ?? [];
+          // turned off, or the application ships no languages: what it holds is not known
+          if (!found) throw new Unreadable("not-on-this-host");
+          if (found.pending) throw new Unreadable("recognizing");
+          const paragraphs = found.pages.flatMap(([, texts]) => texts);
           // most pictures hold no text: that is no failure to tell of
           if (!paragraphs.length) throw new Unreadable("not-text");
           const blocks = (key: () => string) =>
@@ -97,6 +100,11 @@ export default defineFragment({
       title: "Recognize text in pictures and scans",
       description:
         "Reads the text of pictures and scanned PDF pages, so that they are found. It works in the background, on this application's own host. It holds for files read from now on.",
+      lacks: {
+        text: "This application has no languages for it: no text is recognized here.",
+        when: async (workspace) =>
+          !(await workspace.requireFor(Recognizer, undefined).languages()).length,
+      },
       type: "boolean",
     }),
   ],

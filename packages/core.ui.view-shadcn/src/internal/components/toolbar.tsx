@@ -9,6 +9,7 @@ import * as React from "react";
 
 import { cn } from "../cn.js";
 import { Button, type buttonVariants } from "./button.js";
+import { NativeSelect } from "./native-select.js";
 import { Separator } from "./separator.js";
 import { Toggle, toggleVariants } from "./toggle.js";
 
@@ -125,6 +126,16 @@ function ToolbarButton({
   );
 }
 
+/** A NativeSelect in the toolbar's roving focus: the left and right arrows leave it, the up and
+ * down arrows go through its options. */
+function ToolbarSelect({ disabled, ...props }: React.ComponentProps<typeof NativeSelect>) {
+  return (
+    <ToolbarPrimitive.Button asChild disabled={disabled}>
+      <NativeSelect disabled={disabled} {...props} />
+    </ToolbarPrimitive.Button>
+  );
+}
+
 /** A Toggle (aria-pressed) in the toolbar's roving focus. */
 function ToolbarToggle({ size = "sm", ...props }: React.ComponentProps<typeof Toggle>) {
   return (
@@ -178,6 +189,7 @@ export {
   Toolbar,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarSelect,
   ToolbarSeparator,
   ToolbarToggle,
   ToolbarToggleGroup,

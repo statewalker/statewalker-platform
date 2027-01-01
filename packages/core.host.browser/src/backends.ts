@@ -15,7 +15,7 @@ import {
   registerFilesBackend,
   registerFilesWatcher,
 } from "@statewalker/core.sdk/files";
-import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
+import { DirectoryFiles } from "./directory-files.js";
 import { folderHandles } from "./folder-handles.js";
 import { opfsRoot } from "./opfs.js";
 
@@ -43,11 +43,11 @@ async function rootOf(spec: FilesSpec): Promise<FileSystemDirectoryHandle> {
 
 registerFilesBackend(
   "opfs",
-  async (spec) => new BrowserFilesApi({ rootHandle: await rootOf(spec) }),
+  async (spec) => new DirectoryFiles({ rootHandle: await rootOf(spec) }),
 );
 registerFilesBackend(
   "local",
-  async (spec) => new BrowserFilesApi({ rootHandle: await rootOf(spec) }),
+  async (spec) => new DirectoryFiles({ rootHandle: await rootOf(spec) }),
 );
 
 /** A FileSystemObserver's record, as far as the watcher reads it. */

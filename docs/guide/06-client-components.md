@@ -143,17 +143,41 @@ It gives its tools the same way, with `context.tools([...])`: each an `EditorToo
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
 also in (`edit`, `format`, `run`, ...; `menuOnly` keeps it out of the toolbox, and `statusbar` puts
 it in the page's status bar alone). `context: true` puts it in the menu of the text under the
-pointer too. The page draws them in the toolbox over that view, in its tab. Those without room are
-in the toolbox's "…" menu; those of the `view` menu always have some. While the view is the one
-worked in, they are in the menus too and the page runs their keys. With no document the editor's own
-menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among its tools: a
-person finds it in the menus. A click in a side panel changes nothing. A key pressed
+pointer too.
+
+A tool that isn't a button says what it shows with `value` in place of `run`: a `choice` (a
+paragraph's style, a zoom), a `number` between `min` and `max` (the page), or a `text` (how many
+changes there are).
+
+```ts
+{
+  id: "zoom",
+  label: "Zoom",
+  menu: "view",
+  value: { type: "choice", is: "100", choices: [{ id: "100", label: "100%" }], set: (id) => zoomTo(id) },
+}
+```
+
+The page draws the tools in the toolbox over that view, in its tab. Those without room are in the
+toolbox's "…" menu, the buttons of the `view` menu after the others and its choices last; a number
+and a text always stay. A choice is a submenu in "…" and in the menus. While the view is the one
+worked in, its tools are in the menus too and the page runs their keys. With no document the
+editor's own menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among
+its tools: a person finds it in the menus. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
-`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, `more` for an editor's own, and `acts` for
-those that run on the editor itself. A React component of
-the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead, and puts controls that
-are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
+`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, `more` for an editor's own, and
+`acts` for those that run on the editor itself. A React component of the page's tree calls
+`useDocument(surfaceId, { tools, outline, goTo })` instead, and puts what no tool can be (a find
+bar, a menu made when it opens) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.
+
+A tool that acts on the paragraph or the shape selected says so with `atSelection: true`, and the
+editor tells where that is with `context.selection(place)` (`selection` of `useDocument` and of
+`createCodeEditor`), again as it changes. In a text (`kind: "text"`) nothing appears over the words:
+the page puts a handle in the margin before the paragraph, and a click on it, or Alt+F10, opens
+these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes them. On a canvas
+(`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
+own over a selection.
 
 ### What a view keeps
 

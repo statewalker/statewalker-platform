@@ -50,6 +50,7 @@
     "@statewalker/fragment.development": "workspace:^",
     "@statewalker/fragment.doc-versions": "workspace:^",
     "@statewalker/fragment.document-tools": "workspace:^",
+    "@statewalker/fragment.extractions": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
     "@statewalker/fragment.folder-sync": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",

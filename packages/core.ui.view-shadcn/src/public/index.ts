@@ -171,6 +171,7 @@ export {
   Toolbar,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarSelect,
   ToolbarSeparator,
   ToolbarToggle,
   ToolbarToggleGroup,
