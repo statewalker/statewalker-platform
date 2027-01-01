@@ -505,6 +505,10 @@ class Reads {
     else if (what === "list") this.#read.add(`${at}/`);
     else this.#own.add(at);
   }
+  /** A command it ran wrote them. */
+  wrote(paths: readonly string[]): void {
+    for (const path of paths) this.#own.add(path);
+  }
   get read(): string[] {
     return [...this.#read].filter((path) => !this.#own.has(path)).slice(0, MAX_READS);
   }
@@ -531,16 +535,20 @@ const written = new Map<string, Map<string, number>>();
 function wrote(ctx: Ctx, [what, path]: PlatformAsk): void {
   if (what === "ai" || what === "run" || what === "source" || what === "read" || what === "list")
     return;
+  try {
+    wroteAt(ctx, [namesOf(path).join("/")]);
+  } catch {
+    // refused
+  }
+}
+
+function wroteAt(ctx: Ctx, paths: readonly string[]): void {
   const name = nameOf(ctx, "");
   const files = written.get(name) ?? new Map<string, number>();
   written.set(name, files);
   const now = Date.now();
   for (const [file, at] of files) if (now - at > WRITTEN) files.delete(file);
-  try {
-    files.set(namesOf(path).join("/"), now);
-  } catch {
-    // refused
-  }
+  for (const path of paths) files.set(path, now);
 }
 
 /** How long one request of the model may take, in milliseconds. */
@@ -643,6 +651,10 @@ function platform(
       answer = (await ctx.ask(ACTING, asked)) as Answered;
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
+    }
+    if (answer.wrote) {
+      reads?.wrote(answer.wrote);
+      wroteAt(ctx, answer.wrote);
     }
     if (deed) {
       const text =
