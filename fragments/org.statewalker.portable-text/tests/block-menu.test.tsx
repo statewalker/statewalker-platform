@@ -2,7 +2,7 @@
 // The tools of a block: behind its handle, the marks of its words among them. Nothing stands over
 // the words by itself.
 
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { opened } from "./opened.js";
 
@@ -39,3 +39,15 @@ test("with nothing selected in the block, the mark is for all of it", async () =
   await press("Italic");
   await note.becomes("one two\n\n_three_\n");
 });
+
+test.each([0, 1, 2])(
+  "selected blocks become one in the note's order, from handle %i",
+  async (at) => {
+    const note = await opened("one\n\ntwo\n\nthree\n");
+    const [first, , last] = note.value() as never as [{ _key: string }, unknown, { _key: string }];
+    await note.send({ type: "select", at: { anchor: point(first, 0), focus: point(last, 5) } });
+    const menu = await openMenu(note.page, at);
+    await act(async () => void fireEvent.click(within(menu).getByText("Code Block")));
+    await note.becomes("```\none\ntwo\nthree\n```\n");
+  },
+);
