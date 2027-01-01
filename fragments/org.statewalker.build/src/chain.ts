@@ -8,7 +8,8 @@
 // size and time are the same is not read again), and again once its last scan is older than
 // `RESCAN_MS`; in between it follows the change stream. The work runs in the runtime, a batch at a
 // time; what is left after `BUDGET_MS` is a job's (the Workflow "build"), so that it survives the
-// runtime's sleep. Whoever works on a place takes its turn (`exclusive`).
+// runtime's sleep. Whoever works on a place takes its turn (`exclusive`). The files are read apart
+// from the batches (reading.ts), several at once: a batch writes what was read meanwhile.
 
 import {
   Access,
@@ -33,6 +34,7 @@ import {
   type KV,
   type KvWrite,
   MemKV,
+  type TaskContext,
 } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
@@ -57,12 +59,12 @@ import {
   type StoredSection,
 } from "./api.js";
 import { hashOf, readText, writeBytes } from "./builder.js";
+import { CHAIN } from "./chain-id.js";
 import { piecesOf } from "./pieces.js";
+import { breathe, Reads, sleep, Tries, upTo, type Wanted } from "./reading.js";
 import { NOTICES } from "./texts.js";
 import type { TaskDone } from "./workflow.js";
 
-/** The builder a chain's job names in its parameters. */
-export const CHAIN = `${ID}/chain`;
 /** The storage of the chain's products, as the runtime (the fragment's own adapter). */
 export const ChainStorage = adapterToken<ChainStore>(`${ID}/chain-storage`);
 export interface ChainStore {
@@ -74,19 +76,26 @@ export interface ChainStore {
 /** A place used after its last scan is this old (ms) is scanned again: what changed outside the
  * runtime with no watcher reporting it. The most files a place holds (those that never have text,
  * as pictures, don't count), how long the runtime works
- * before a job goes on, and how long one step of that job does. How often a file refused as busy is
- * asked for again, and for how long while no other file of the place is read either. How long a
- * batch of files is read before it is written, and one of the files changed last, which go before
- * the others (a test changes them). */
+ * before a job goes on (at once with more tasks than `most`, so that they outlive the host), and how long one step of that job lasts, whatever it waits for: a host may
+ * start one that takes ten seconds again. How often a file refused as busy is asked for again, and
+ * for how long while no other file of the place is read either. How long files are read before what
+ * was read is written. How many are read at once, and how long one may take. How often a storage
+ * that does not answer is asked again, and for how long its job waits for it. How often a task may
+ * end the host before it is set aside. */
 export const LIMITS = {
   rescanMs: 60_000,
   files: 5000,
   budgetMs: 3000,
-  stepMs: 2000,
+  most: 100,
+  stepMs: 4000,
   busyMs: 200,
   busyFor: 120_000,
   batchMs: 10_000,
-  firstMs: 1000,
+  parallel: 4,
+  fileMs: 180_000,
+  awayMs: 2000,
+  awayFor: 600_000,
+  tries: 3,
 };
 /** Tasks committed together. */
 const BATCH = 32;
@@ -220,6 +229,7 @@ interface Entry {
   engine?: BuildEngine;
   kv?: HeldKV;
   kept?: Kept;
+  tries?: Tries;
   defs: BuilderDef[];
   /** Which step each builder is of. */
   stepOf: Map<string, string>;
@@ -230,11 +240,16 @@ interface Entry {
   /** The files reported changed, the last one last, while a step of theirs is queued: they go
    * before the others. */
   first: Set<string>;
-  /** The files the batch that runs left for the next one, and when it takes no more. */
-  later: Set<string>;
+  /** Its files being read; until when a batch waits for them. */
+  reads: Reads<Extracted>;
   batchEnd: number;
-  /** Since when each file read was refused as busy; none: the last one was read. */
-  refused?: number;
+  /** What its job waits for, as it goes on beyond a step. */
+  held: { work?: Promise<Round> };
+  queued: number;
+  /** Since when its storage does not answer. */
+  away?: number;
+  /** The tasks that ended the host too often: they are not run, and fail. */
+  aside: Set<string>;
   /** The files to run every step on again: those at or under these paths. */
   forced: Set<string>;
   /** Its steps are to be asked for again. */
@@ -254,11 +269,21 @@ interface Round {
   queued: number;
 }
 
+/** A place's storage does not answer: its page is closed, its server is down. Its work waits. */
+class Away extends Error {}
+
 // Places are worked on one piece of work at a time, whichever workspace asks: when a fragment is
 // installed, a new workspace replaces the old one while its last batch may still run. An engine
 // is the store's only writer, so one opened for another workspace since is opened again.
 const turns = new Map<string, Promise<unknown>>();
 const owners = new Map<string, Entry>();
+/** The places opened since the host started: what was running before then ended with it. */
+const opened = new Set<string>();
+/** For a test: the next places are opened as after the end of the host. */
+export const hostEnded = () => {
+  opened.clear();
+  turns.clear();
+};
 
 function exclusive<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const run = (turns.get(key) ?? Promise.resolve()).then(fn);
@@ -295,6 +320,7 @@ export class Chain {
     this.#closed = true;
     this.#stop?.();
     for (const entry of this.#entries.values()) {
+      entry.reads.stop();
       for (const w of entry.waiters) w.resolve();
       entry.waiters.clear();
       const key = this.#key(entry);
@@ -349,13 +375,11 @@ export class Chain {
 
   failures(project: string): Promise<StepFailure[]> {
     return this.#read(project, async (engine, entry) =>
-      (await engine.deadLetters())
-        .filter(({ builder, key }) => builder !== EXTRACT || !entry.later.has(key))
-        .map(({ builder, key, error }) => ({
-          step: entry.stepOf.get(builder) ?? builder,
-          path: key === "*" ? "" : key,
-          error,
-        })),
+      (await engine.deadLetters()).map(({ builder, key, error }) => ({
+        step: entry.stepOf.get(builder) ?? builder,
+        path: key === "*" ? "" : key,
+        error,
+      })),
     );
   }
 
@@ -373,17 +397,29 @@ export class Chain {
     entry.job = job;
     const end = Date.now() + LIMITS.stepMs;
     let count = 0;
-    let queued = 0;
     do {
-      const round = await this.#round(entry);
+      let round: Round | undefined;
+      try {
+        round = await upTo(entry.held, () => this.#round(entry), end - Date.now());
+      } catch (e) {
+        if (!(e instanceof Away)) throw e;
+        // it goes on when the storage is back; not back for long, when someone asks
+        if (Date.now() - (entry.away ?? 0) >= LIMITS.awayFor) {
+          entry.job = undefined;
+          return { ...none, count };
+        }
+        await sleep(Math.max(0, end - Date.now()));
+        break;
+      }
+      // it goes on, and the next step waits for it
+      if (!round) break;
       count += round.count;
-      queued = round.queued;
       if (!round.more) {
         entry.job = undefined;
         return { ...none, count };
       }
     } while (Date.now() < end && !this.#closed);
-    return { done: false, tasks: [], count, queued };
+    return { done: false, tasks: [], count, queued: entry.queued };
   }
 
   async finish(job: string, project: string): Promise<null> {
@@ -391,13 +427,23 @@ export class Chain {
       .getFor(BuildJobs, undefined)
       ?.ended(jobKey(trim(project)), job)
       .catch(() => {});
+    // a job that ended before the work did: another one goes on
+    const entry = this.#entries.get(trim(project));
+    if (entry?.engine && entry.queued && entry.away === undefined) {
+      entry.job = undefined;
+      this.#work(entry);
+    }
     return null;
   }
 
   /** A job of this fragment ended. What a cancelled one left waits for the next change or the
    * next one who asks. */
   jobEnded(job: JobInfo): void {
-    for (const entry of this.#entries.values()) if (entry.job === job.id) entry.job = undefined;
+    for (const entry of this.#entries.values())
+      if (entry.job === job.id) {
+        entry.job = undefined;
+        entry.held = {};
+      }
   }
 
   // ---- the places ----
@@ -435,8 +481,11 @@ export class Chain {
         batches: new Map(),
         dirty: "all",
         first: new Set(),
-        later: new Set(),
+        reads: this.#reads(place.uri),
         batchEnd: 0,
+        held: {},
+        aside: new Set(),
+        queued: 0,
         forced: new Set(),
         scanned: 0,
         partial: false,
@@ -482,6 +531,7 @@ export class Chain {
             putFirst(best, path);
             // it waits for no more than the files being read now
             best.batchEnd = Math.min(best.batchEnd, Date.now());
+            best.reads.wake();
           }
           touched.add(best);
         }
@@ -493,6 +543,7 @@ export class Chain {
   /** A project is gone: so is what was made of it. */
   #drop(entry: Entry): void {
     this.#entries.delete(entry.place.uri);
+    entry.reads.stop();
     for (const w of entry.waiters) w.reject(new Error(`No project "${entry.place.uri}"`));
     entry.waiters.clear();
     void this.#exclusive(entry, () => this.#forget(entry.place.uri)).catch((e) =>
@@ -558,8 +609,20 @@ export class Chain {
     let handed = false;
     for (;;) {
       if (this.#over(entry)) return;
-      const { more } = await this.#round(entry);
+      let away: Away | undefined;
+      const { more } = await this.#round(entry).catch((e) => {
+        if (!(e instanceof Away)) throw e;
+        away = e;
+        return { more: true };
+      });
       if (!more) return;
+      if (away) {
+        // who asks is answered with what there is; a job waits for the storage
+        for (const w of entry.waiters) entry.scanned ? w.resolve() : w.reject(away);
+        entry.waiters.clear();
+        if (entry.scanned) await this.#hand(entry);
+        return;
+      }
       if (Date.now() < end) continue;
       // long work outlives the runtime's sleep as a job; the loop goes on only for who waits
       if (!handed) handed = await this.#hand(entry);
@@ -608,12 +671,26 @@ export class Chain {
         await this.#exclusive(entry, async () => {
           if (!this.#over(entry)) await this.#open(entry);
         });
-      return await this.#batch(entry);
+      const round = await this.#batch(entry);
+      entry.away = undefined;
+      return round;
     } catch (e) {
+      const away = e instanceof Away;
       // what is in memory may be ahead of what is written: opened again from there
-      entry.engine = undefined;
-      throw e;
+      if (!away) entry.engine = undefined;
+      if (!away && (this.#over(entry) || !(await this.#isAway(entry.place)))) throw e;
+      entry.away ??= Date.now();
+      throw away ? e : new Away(e instanceof Error ? e.message : String(e), { cause: e });
     }
+  }
+
+  /** Whether the storage of a place does not answer, for whatever reason. */
+  async #isAway({ files, folder }: Place): Promise<boolean> {
+    const answers = files.stats(folder || "/").then(
+      () => true,
+      () => false,
+    );
+    return !(await Promise.race([answers, sleep(LIMITS.fileMs / 6).then(() => false)]));
   }
 
   #batch(entry: Entry): Promise<Round> {
@@ -638,27 +715,34 @@ export class Chain {
       }
       for (const w of waiting) w.synced = true;
       let queued = await this.#settle(entry, engine);
-      if (!queued.size) return { more: this.#left(entry), count: 0, queued: 0 };
+      if (!queued.size) {
+        entry.reads.want([]);
+        await entry.tries?.idle();
+        return { more: this.#left(entry), count: 0, queued: 0 };
+      }
+      // before the first of many runs: what ends the host leaves a job that goes on
+      if (entry.queued > LIMITS.most) await this.#hand(entry);
       const kv = entry.kv as HeldKV;
-      const first = await firstOf(entry);
-      const [builder] = first ?? (await queuedIn(kv, 1))[0] ?? [];
-      const steps = engine.steps({ maxTasks: this.#batchOf(entry, builder) });
+      const next = await this.#next(entry, engine);
+      if (!next) return { more: true, count: 0, queued: entry.queued };
+      const [builder, rows] = next;
+      const steps = engine.steps({ maxTasks: rows.length });
       let count = 0;
-      entry.later.clear();
-      entry.batchEnd = Date.now() + Math.min(LIMITS.batchMs, first ? LIMITS.firstMs : Infinity);
       try {
-        kv.only = first?.[1];
-        const next = await steps.next();
-        if (!next.done) {
-          const failed = next.value.failed - entry.later.size;
-          count = next.value.tasks - next.value.released - entry.later.size;
-          if (failed) console.warn(`${next.value.builder}: ${failed} files failed in a project`);
+        kv.only = rows;
+        const done = await steps.next();
+        if (!done.done) {
+          const { failed, tasks, released } = done.value;
+          count = tasks - released;
+          if (failed) console.warn(`${done.value.builder}: ${failed} files failed in a project`);
         }
       } finally {
         kv.only = undefined;
         await steps.return(undefined as never);
       }
-      if (entry.later.size) await this.#putBack(entry, engine);
+      // they ended, and not the host: but those set aside stay so
+      const ended = rows.map(([key]) => taskOf(builder, taskIn(key)));
+      await entry.tries?.done(ended.filter((task) => !entry.aside.has(task)));
       queued = await this.#settle(entry, engine);
       if (count)
         for (const listener of [...this.#listeners])
@@ -667,22 +751,126 @@ export class Chain {
           } catch (e) {
             console.error(`${CHAIN}: a listener failed:`, e);
           }
-      const left = [...queued.values()].reduce((n, q) => n + q, 0);
+      const left = entry.queued;
       return { more: left > 0 || this.#left(entry), count, queued: left };
     });
   }
 
-  /** Queues the files that the batch left for the next one. */
-  async #putBack(entry: Entry, engine: BuildEngine): Promise<void> {
-    const kv = entry.kv as HeldKV;
-    kv.held = true;
-    try {
-      for (const path of entry.later) await engine.requeue(EXTRACT, path);
-    } finally {
-      entry.later.clear();
-      kv.held = false;
-      await kv.flush();
+  /** The tasks to run now, of one builder; none, while only files being read are waited for. */
+  async #next(entry: Entry, engine: BuildEngine): Promise<Turn | undefined> {
+    const first = await firstOf(entry);
+    const queue: Row[] = [];
+    for await (const row of (entry.kv as HeldKV).scan(QUEUE)) queue.push(row);
+    const turn = first?.[0] ?? builderIn(queue[0]?.[0] ?? "");
+    const of = (builder: string) => queue.filter(([key]) => builderIn(key) === builder);
+    if (turn !== EXTRACT) return this.#careful(entry, engine, turn, first?.[1] ?? of(turn));
+    const files = of(EXTRACT);
+    const read = await this.#readSome(entry, engine, files, first?.[1] ?? []);
+    if (read.length) return [EXTRACT, read];
+    if (entry.reads.awaySince !== undefined) throw new Away(`${entry.place.uri} does not answer`);
+    if (entry.reads.left || this.#left(entry)) return undefined;
+    // the last files take long: what was read goes on meanwhile, but what reads all of it
+    const all = new Set(entry.defs.filter((d) => d.kind === "reduce").map((d) => d.id));
+    const other = queue.map(([key]) => builderIn(key)).find((b) => b !== EXTRACT && !all.has(b));
+    if (other) return this.#careful(entry, engine, other, of(other));
+    await entry.reads.next(Math.min(LIMITS.batchMs, entry.batchEnd - Date.now()));
+    return undefined;
+  }
+
+  /** The first of a builder's tasks, as many as its step allows, written as running; what may end
+   * the host comes last, and alone. */
+  async #careful(
+    entry: Entry,
+    engine: BuildEngine,
+    builder: string,
+    rows: Row[],
+  ): Promise<Turn | undefined> {
+    const tries = entry.tries as Tries;
+    const now: Row[] = [];
+    const alone: Row[] = [];
+    for (const row of rows) {
+      const path = taskIn(row[0]);
+      const task = taskOf(builder, path);
+      const n = tries.of(task, await sourceOf(engine, path));
+      if (n >= LIMITS.tries) entry.aside.add(task);
+      else entry.aside.delete(task);
+      (n ? alone : now).push(row);
+      if (now.length >= this.#batchOf(entry, builder)) break;
     }
+    const run = now.length ? now : alone.slice(0, 1);
+    // with nothing beside it that could be blamed for it, or it for that
+    if (entry.reads.alone || (!now.length && entry.reads.busy)) {
+      entry.batchEnd = Date.now() + LIMITS.batchMs;
+      await entry.reads.next(LIMITS.batchMs);
+      return undefined;
+    }
+    await tries.run(
+      "batch",
+      run.map(([key]) => taskOf(builder, taskIn(key))),
+    );
+    return [builder, run];
+  }
+
+  /** The files read by now, of those queued: waits until there are enough to write, or for
+   * `batchMs`, and not for the slow ones when nothing else is left to read. */
+  async #readSome(
+    entry: Entry,
+    engine: BuildEngine,
+    files: Row[],
+    first: readonly Row[],
+  ): Promise<Row[]> {
+    const { reads } = entry;
+    const tries = entry.tries as Tries;
+    const rows = new Map([...first, ...files].map((row) => [taskIn(row[0]), row]));
+    const changed = new Set(first.map(([key]) => taskIn(key)));
+    /** Those that are gone: there is nothing to read. */
+    const gone: Row[] = [];
+    const wanted: Wanted[] = [];
+    for (const [path, row] of rows) {
+      const of = await sourceOf(engine, path);
+      const task = taskOf(EXTRACT, path);
+      if (!of) gone.push(row);
+      else {
+        const n = tries.of(task, of);
+        if (n >= LIMITS.tries) entry.aside.add(task);
+        else entry.aside.delete(task);
+        wanted.push({ path, of, first: changed.has(path), tries: n });
+      }
+    }
+    if (gone.length) return gone.slice(0, BATCH);
+    reads.want(wanted);
+    entry.batchEnd = Date.now() + LIMITS.batchMs;
+    for (;;) {
+      const ready = wanted.filter(({ path }) => reads.ended(path)).slice(0, BATCH);
+      const late = Date.now() >= entry.batchEnd || this.#over(entry);
+      const enough = reads.full || !reads.left || changed.size > 0 || late;
+      if (ready.length && enough) return ready.map(({ path }) => rows.get(path) as Row);
+      if (late || !reads.left || reads.awaySince !== undefined) return [];
+      await reads.next(entry.batchEnd - Date.now());
+    }
+  }
+
+  /** What reads the files of a place. */
+  #reads(uri: string): Reads<Extracted> {
+    const entry = () => this.#entries.get(uri);
+    return new Reads({
+      read: async (path) => {
+        const read = await extractNow(this.#ws, uriPath(`${uri}/${path}`));
+        if (read.unread === "busy") return "busy";
+        const size = read.sections?.reduce((n, { markdown }) => n + markdown.length, 0) ?? 0;
+        return { read, size };
+      },
+      away: async () => {
+        const place = entry()?.place;
+        return !!place && this.#isAway(place);
+      },
+      starting: async (paths) =>
+        entry()?.tries?.run(
+          "reads",
+          paths.map((path) => taskOf(EXTRACT, path)),
+        ),
+      limits: () => ({ ...LIMITS, waiting: BATCH, size: PUT_MAX }),
+    });
   }
 
   /** Queues every step for the files at or under `paths`. */
@@ -690,6 +878,8 @@ export class Chain {
     const kv = entry.kv as HeldKV;
     kv.held = true;
     try {
+      entry.reads.forget((path) => paths.some((p) => !p || under(path, p)));
+      await entry.tries?.forget((task) => paths.some((p) => !p || under(pathOf(task), p)));
       for (const { id, kind, inputs } of entry.defs) {
         if (paths.includes("")) await engine.invalidate(id);
         else if (kind !== "reduce")
@@ -715,6 +905,7 @@ export class Chain {
   /** Answers those whose steps have nothing left to do; what is queued, by builder. */
   async #settle(entry: Entry, engine: BuildEngine): Promise<Map<string, number>> {
     const queued = new Map(Object.entries((await engine.status()).queued));
+    entry.queued = [...queued.values()].reduce((n, q) => n + q, 0);
     if (!queued.size) forgetFirst(entry, () => false);
     for (const w of [...entry.waiters]) {
       if (!w.synced) continue;
@@ -759,7 +950,7 @@ export class Chain {
       };
       for (const def of await spec.builders(target)) {
         if (!under(def.id, spec.id)) throw new Error(`"${def.id}" is no builder of "${spec.id}"`);
-        defs.push(def);
+        defs.push({ ...def, run: (ctx) => this.#run(entry, def, ctx) });
         entry.stepOf.set(def.id, spec.id);
         versions[def.id] = version;
       }
@@ -788,8 +979,8 @@ export class Chain {
       for await (const row of kv.scan(QUEUE)) queued.push(row);
       for (const [key, value] of queued) {
         const [, , builder = "", task = ""] = key.split("\u0001");
-        if (!entry.stepOf.has(builder)) continue;
-        await engine.requeue(builder, task);
+        // of a step that is no more: one that is back runs on every file
+        if (entry.stepOf.has(builder)) await engine.requeue(builder, task);
         // with a step more or less, its place in the queue is another: the old one goes
         await kv.commit([{ key, ifValue: value }]);
       }
@@ -800,10 +991,30 @@ export class Chain {
       kv.held = false;
       await kv.flush();
     }
+    const again = new Set(stale.map((d) => d.id));
+    const waiting = new Set<string>();
+    for await (const [row] of kv.scan(QUEUE)) waiting.add(taskOf(builderIn(row), taskIn(row)));
+    entry.tries = await Tries.open(folder, !opened.has(key), async (task) =>
+      waiting.has(task) ? sourceOf(engine, pathOf(task)) : undefined,
+    );
+    opened.add(key);
+    // another version may read what ended this one
+    await entry.tries.forget((task) => again.has(task.slice(0, -pathOf(task).length - 1)));
+    entry.aside.clear();
+    // and the files are read by the readers there are now
+    entry.reads.forget();
     entry.defs = defs;
     entry.kv = kv;
     entry.engine = engine;
     return engine;
+  }
+
+  /** One task, when the thread is free for it. */
+  async #run(entry: Entry, def: BuilderDef, ctx: TaskContext): Promise<void> {
+    await breathe();
+    if (def.id !== EXTRACT && entry.aside.has(taskOf(def.id, ctx.key)))
+      throw new Error(`It ended the server ${LIMITS.tries} times: left out until the file changes`);
+    await def.run(ctx);
   }
 
   /** The ids of the steps installed: this fragment's two, then the others'. */
@@ -847,7 +1058,7 @@ export class Chain {
   /** Reads each file as a document, whatever its type. */
   #extract(entry: Entry): StepSpec {
     const kept = entry.kept as Kept;
-    const extract = (uri: string) => this.#readFile(entry, uri);
+    const ws = this.#ws;
     return {
       id: EXTRACT,
       version: "1",
@@ -857,14 +1068,12 @@ export class Chain {
           inputs: [SOURCES],
           outputs: [CONTENT],
           async run(ctx) {
-            await ctx.get(SOURCES, ctx.key);
-            const read = await extract(uriPath(`${project.uri}/${ctx.key}`));
-            if (read === "later" || read === "refused") {
-              if (read === "refused") putBehind(entry, ctx.key);
-              // the engine knows only failed tasks: the batch queues it again
-              entry.later.add(ctx.key);
-              throw new Error("Read in a later batch");
-            }
+            const of = JSON.stringify(await ctx.get(SOURCES, ctx.key));
+            const found =
+              entry.reads.take(ctx.key, of) ??
+              ({ read: await extractNow(ws, uriPath(`${project.uri}/${ctx.key}`)) } as const);
+            if ("error" in found) throw found.error;
+            const { read } = found;
             if (read.sections) {
               const { hash, count } = kept.write(CONTENT, ctx.key, read.sections);
               ctx.emit(CONTENT, ctx.key, { hash, sections: count } satisfies ContentRow);
@@ -877,32 +1086,6 @@ export class Chain {
         },
       ],
     };
-  }
-
-  /** A file's sections, or why it has none. One refused because too many are being read now is
-   * asked for again, the chain itself asking for several at once; "later", or "refused" when it was:
-   * in the next batch, so that this one is written, and holds up nobody who waits for the place. */
-  async #readFile(entry: Entry, uri: string): Promise<Extracted | "later" | "refused"> {
-    for (let asked = false; ; asked = true) {
-      if (this.#over(entry) || Date.now() >= entry.batchEnd) return asked ? "refused" : "later";
-      const read = await extractNow(this.#ws, uri).catch((e) => {
-        // it had its turn
-        entry.refused = undefined;
-        throw e;
-      });
-      if (read.unread !== "busy") {
-        entry.refused = undefined;
-        return read;
-      }
-      entry.refused ??= Date.now();
-      if (Date.now() - entry.refused >= LIMITS.busyFor) {
-        // the next ones have their time too
-        entry.refused = undefined;
-        // no fact about the file, so not kept as one: a failed task runs again in the next wake
-        throw new Error(`${uri} was not read: too many files are being read`);
-      }
-      await new Promise((next) => setTimeout(next, LIMITS.busyMs));
-    }
   }
 
   /** Cuts what "extract" read into pieces. */
@@ -1062,14 +1245,6 @@ function forgetFirst({ first, dirty }: Entry, queued: (path: string) => boolean)
   for (const path of first) if (!queued(path) && !dirty.has(path)) first.delete(path);
 }
 
-/** `path` goes after the files that changed since: it could not be read now. */
-function putBehind({ first }: Entry, path: string): void {
-  if (!first.delete(path)) return;
-  const others = [...first];
-  first.clear();
-  for (const p of [path, ...others]) first.add(p);
-}
-
 /** The tasks to run before the others: a step of the files changed last, the last one first. What
  * is read goes through its quick steps before another is read, so none waits for a slow file. A step
  * that says it is slow (`batch`) comes in its turn, with these files before the others. */
@@ -1101,16 +1276,19 @@ async function firstOf(entry: Entry): Promise<[string, HeldKV["only"]] | undefin
   return [builder, tasks.filter(([b]) => b === builder).map(([, row]) => row)];
 }
 
-/** The tasks queued in an engine's store, `[builder, task]`: its rows "q", rank, builder, task
- * (webrun-builder's keys, which it reads out as counts only), in the order they run. */
-async function queuedIn(kv: KV, limit?: number): Promise<[builder: string, task: string][]> {
-  const tasks: [string, string][] = [];
-  for await (const [key] of kv.scan(QUEUE, limit ? { limit } : undefined)) {
-    const [, , builder, task] = key.split("\u0001");
-    if (builder && task !== undefined) tasks.push([builder, task]);
-  }
-  return tasks;
-}
+/** A row of an engine's queue: its key is "q", rank, builder, task (webrun-builder's keys, which it
+ * reads out as counts only), in the order they run. */
+type Row = [key: string, value: string];
+/** The tasks to run now, and their builder. */
+type Turn = [builder: string, rows: Row[]];
+const builderIn = (key: string) => key.split("\u0001")[2] ?? "";
+const taskIn = (key: string) => key.split("\u0001")[3] ?? "";
+/** A builder's task on a file, as `Tries` names it. */
+const taskOf = (builder: string, path: string) => `${builder}\u0001${path}`;
+const pathOf = (task: string) => task.slice(task.indexOf("\u0001") + 1);
+/** What the engine knows of a file, to see whether it changed; "": it is gone, or none. */
+const sourceOf = async (engine: BuildEngine, path: string) =>
+  JSON.stringify((await engine.get(SOURCES, path)) ?? "").replace(/^""$/, "");
 
 const jobKey = (uri: string) => `${CHAIN}|${uri}`;
 

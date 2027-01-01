@@ -25,14 +25,8 @@ import {
 } from "./api.js";
 import { instanceStorage } from "./builder.js";
 import { buildsOf } from "./builds.js";
-import {
-  CHAIN,
-  ChainStorage,
-  type ChainStore,
-  chainOf,
-  productsOf,
-  startedChain,
-} from "./chain.js";
+import { ChainStorage, type ChainStore, chainOf, productsOf, startedChain } from "./chain.js";
+import { CHAIN } from "./chain-id.js";
 import { commands } from "./commands.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
