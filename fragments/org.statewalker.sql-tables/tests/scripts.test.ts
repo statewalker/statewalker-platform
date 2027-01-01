@@ -261,6 +261,30 @@ inWorkerd(
   },
 );
 
+inWorkerd(
+  "a file that a command was told to write and left alone still makes the data old",
+  async () => {
+    const { app, write, make } = await lab();
+    await write(
+      "data/seen.csv.ts",
+      `export default async (_, { call, files }) => {
+  // refused: the file is there
+  await call("${SaveAnswer.id}", { files: ["${script}"], sql: "select 1", to: "${uri("lab/data/cities.csv")}" }).catch(() => {});
+  return files.read("data/cities.csv");
+};
+`,
+    );
+    await make();
+    await app.run(SetGrant, { project: "lab", commands: [SaveAnswer.id] });
+    const files = [uri("lab/data/seen.csv.ts")];
+    const count = async () =>
+      (await app.run(QuerySql, { files, sql: "select count(*) from seen" })).rows[0]?.[0];
+    expect(await count()).toBe(4);
+    await write("data/cities.csv", `${CITIES}Rome,Italy,5\n`);
+    await vi.waitFor(async () => expect(await count()).toBe(5), WAIT);
+  },
+);
+
 inWorkerd("who may not read the script's project gets nothing", async () => {
   const { app } = await lab();
   // it is found as a file is; one that makes no table, or is of no project of scripts, is not
