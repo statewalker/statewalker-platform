@@ -113,3 +113,57 @@ test("a picked folder whose .git the browser protects says so; its other files a
   await files.write("/docs/.gitignore", bytes);
   expect(tree.docs).toEqual({ ".gitignore": 5 });
 });
+
+/** Has `handle`'s files answer one after the other, `ms` each, as a slow disk does. */
+function inTurn(handle: FileSystemDirectoryHandle, ms: number) {
+  let line = Promise.resolve();
+  const slow = (file: FileSystemFileHandle) => {
+    const getFile = file.getFile.bind(file);
+    file.getFile = () => {
+      line = line.then(() => new Promise((done) => setTimeout(done, ms)));
+      return line.then(getFile);
+    };
+    return file;
+  };
+  const entriesOf = handle.entries.bind(handle);
+  handle.entries = async function* () {
+    for await (const [name, entry] of entriesOf())
+      yield [name, entry.kind === "file" ? slow(entry as FileSystemFileHandle) : entry];
+  } as typeof handle.entries;
+  handle.getFileHandle = async (name) => {
+    for await (const [key, entry] of handle.entries())
+      if (key === name) return entry as FileSystemFileHandle;
+    throw new DOMException("none", "NotFoundError");
+  };
+}
+
+test("a file asked for goes before the sizes of a listing", async () => {
+  const { handle } = directory(many);
+  inTurn(handle, 5);
+  const files = new DirectoryFiles({ rootHandle: handle });
+  const listing = collect(files, "/");
+  await new Promise((done) => setTimeout(done, 400));
+  // the first waits behind what the disk was asked already, the next ones behind a few
+  await files.stats("/f1");
+  const start = performance.now();
+  for (const name of ["/f2", "/f3", "/f4"]) expect((await files.stats(name))?.kind).toBe("file");
+  expect(performance.now() - start).toBeLessThan(300);
+  expect(await listing).toHaveLength(300);
+});
+
+test("a slow disk gives its entries as they are known, and the names first when asked", async () => {
+  const sizes = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, i]));
+  const { handle } = directory({ ...sizes, z: {} });
+  inTurn(handle, 100);
+  const files = new DirectoryFiles({ rootHandle: handle });
+  const start = performance.now();
+  const named = (await collect(files, "/", { namesFirst: true })) as { size?: number }[];
+  expect(performance.now() - start).toBeLessThan(800);
+  expect(named).toHaveLength(11);
+  expect(named[0]).toEqual({ kind: "file", name: "f0", path: "/f0", size: 0, lastModified: 7 });
+  expect(named[9]).toEqual({ kind: "file", name: "f9", path: "/f9" });
+  // the first entry does not wait for the last
+  const again = performance.now();
+  for await (const _ of files.list("/")) break;
+  expect(performance.now() - again).toBeLessThan(900);
+});

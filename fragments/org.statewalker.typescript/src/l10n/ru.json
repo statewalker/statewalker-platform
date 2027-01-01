@@ -12,5 +12,6 @@
   "settings.package-types.title": "Получать типы пакетов npm",
   "settings.package-types.description": "Берёт типы пакетов, которые проект импортирует и не содержит, из реестра npm, который так узнаёт их имена",
   "settingsGroups.org.statewalker.typescript.title": "TypeScript",
-  "editor.rename": "Переименовать"
+  "editor.rename": "Переименовать",
+  "providers.org.statewalker.typescript/editor": "Редактор TypeScript"
 }

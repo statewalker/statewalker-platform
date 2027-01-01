@@ -16,6 +16,7 @@ import {
 } from "@statewalker/core.sdk";
 import { FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
 import { FindThings, ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
+import { SearchIndex } from "./adapter.js";
 import {
   FindSimilar,
   INDEXES_PANEL,
@@ -137,6 +138,7 @@ export const views = () => [
       "things",
       "partial",
       "busy",
+      "turn",
       "status",
       "reread",
       "rereading",
@@ -154,6 +156,7 @@ export const views = () => [
       object.data.things ??= [];
       object.data.partial ??= false;
       object.data.busy ??= false;
+      object.data.turn ??= "";
       object.data.status ??= "";
       object.data.reread ??= 0;
       object.data.rereading ??= "";
@@ -170,6 +173,7 @@ export const views = () => [
         under: await ctx.t("view.under", "In a folder, such as /notes/docs; everywhere when empty"),
         search: await ctx.t("view.search", "Search"),
         searching: await ctx.t("view.searching", "Searching…"),
+        back: await ctx.t("view.back", "Back to “{query}”"),
         pattern: await ctx.t("view.pattern", "Pattern"),
         matchCase: await ctx.t("view.matchCase", "Match case"),
         patternQuery: await ctx.t("view.patternQuery", "What the lines look like: [0-9]+ March"),
@@ -180,10 +184,15 @@ export const views = () => [
         ...(await lineLabels(ctx)),
         noneUnder: await ctx.t("view.noneUnder", "Only {folder} was searched."),
         everywhere: await ctx.t("view.everywhere", "Search Everywhere"),
-        noneHint: await ctx.t(
-          "view.noneHint",
-          "Try fewer or other words. Clear the field to see which files are not read.",
-        ),
+        noneHint: [
+          ...((await ctx.get(SearchIndex).hasModel())
+            ? []
+            : [await ctx.t("view.wordsOnly", "Only the words themselves were searched for.")]),
+          await ctx.t(
+            "view.noneHint",
+            "Try fewer or other words. Clear the field to see which files are not read.",
+          ),
+        ].join(" "),
         "ready.date": await ctx.t("view.ready.date", "A date"),
         "ready.amount": await ctx.t("view.ready.amount", "An amount of money"),
         "ready.email": await ctx.t("view.ready.email", "An e-mail address"),
@@ -206,7 +215,9 @@ export const views = () => [
     components: () => [{ id: "root", component: SEARCH_PANEL }],
     readerActions: ["search"],
     actions: {
-      async search({ object, input, ctx }) {
+      /** Empties the list at once, and fills it when the answer is there; `turn` tells the page that
+       * asked that its search has begun. The searches of one view run one after the other. */
+      async search({ object, input, ctx, flush }) {
         const query = String(input.query ?? "");
         const under = String(input.under ?? "").trim();
         const byPattern = input.byPattern === true;
@@ -214,10 +225,17 @@ export const views = () => [
         object.data.query = query;
         object.data.byPattern = byPattern;
         object.data.matchCase = matchCase;
+        object.data.turn = String(input.turn ?? crypto.randomUUID());
+        object.data.results = null;
+        object.data.lines = null;
+        object.data.things = [];
+        object.data.partial = false;
+        object.data.status = "";
         object.data.busy = true;
         // their role may have changed since the view was loaded
         object.data.reader = readsOnly(ctx, String(object.params?.user ?? ""));
         try {
+          await flush();
           const where = under ? { under: typedUri(under) } : {};
           if (byPattern) {
             const found = await ctx.runtime.run(SearchPattern, {
@@ -226,8 +244,6 @@ export const views = () => [
               ...(matchCase ? {} : { ignoreCase: true }),
               limit: MAX_LINES,
             });
-            object.data.results = null;
-            object.data.things = [];
             object.data.lines = found.lines;
             object.data.partial = found.partial;
           } else {
@@ -240,15 +256,10 @@ export const views = () => [
             ]);
             object.data.things = things.found;
             object.data.results = found.results;
-            object.data.lines = null;
           }
           // only a folder they may search: the view never holds a URI hidden from its member
           object.data.under = under;
-          object.data.status = "";
         } catch (e) {
-          object.data.results = null;
-          object.data.lines = null;
-          object.data.things = [];
           object.data.status = failure(e);
         } finally {
           object.data.busy = false;

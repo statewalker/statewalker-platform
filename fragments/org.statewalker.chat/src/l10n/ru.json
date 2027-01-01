@@ -8,6 +8,8 @@
   "session.send": "Отправить",
   "session.stop": "Остановить",
   "session.thinking": "Думаю…",
+  "session.withoutBoth": "Поиск и вики отвечают и без модели, словами ваших файлов.",
+  "session.withoutSearch": "Поиск находит и без модели то, что есть в ваших файлах.",
   "session.tool": "Инструмент",
   "session.untitled": "Новый чат",
   "session.you": "Вы",

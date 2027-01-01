@@ -243,6 +243,15 @@ export class WithKeptGit implements FilesApi {
   }
 
   async *list(path: string, options?: ListOptions): AsyncIterable<FileInfo> {
+    yield* this.listedIn(path, this.#folder.list(normalizePath(path), options), options);
+  }
+
+  /** What is listed at `path`, where the folder itself lists `own` there. */
+  async *listedIn(
+    path: string,
+    own: AsyncIterable<FileInfo>,
+    options?: ListOptions,
+  ): AsyncIterable<FileInfo> {
     const at = normalizePath(path);
     if (gitAt(at)) {
       const holding = await this.#holding(at);
@@ -250,7 +259,7 @@ export class WithKeptGit implements FilesApi {
       return;
     }
     await this.#settled();
-    yield* mergeInPathOrder([this.#keptIn(at, options), this.#ownIn(at, options)]);
+    yield* mergeInPathOrder([this.#keptIn(at, options), this.#ownIn(own)]);
   }
 
   /** What is listed of the kept `.git`s in `folder`: those whose folder is still there. */
@@ -265,10 +274,10 @@ export class WithKeptGit implements FilesApi {
     }
   }
 
-  /** What is listed of the folder itself, without a `.git` that a kept one stands for. */
-  async *#ownIn(folder: string, options?: ListOptions): AsyncIterable<FileInfo> {
+  /** What is listed (`own`) of the folder itself, without a `.git` that a kept one stands for. */
+  async *#ownIn(own: AsyncIterable<FileInfo>): AsyncIterable<FileInfo> {
     const hidden = new Map<string, Promise<boolean>>();
-    for await (const entry of this.#folder.list(folder, options)) {
+    for await (const entry of own) {
       const git = gitAt(entry.path);
       if (git) {
         const kept = hidden.get(git) ?? this.#isKept(git);

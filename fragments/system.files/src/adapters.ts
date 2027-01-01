@@ -17,7 +17,7 @@ import {
   Vault,
 } from "@statewalker/core.sdk";
 import { LIST_PAGE, quickReads } from "@statewalker/core.sdk/files";
-import { type FilesApi, readFile, writeText } from "@statewalker/webrun-files";
+import { type FileInfo, type FilesApi, readFile, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
   FileContent,
@@ -34,7 +34,7 @@ import { Refusal } from "./failures.js";
 import { isPicked, type KeptElsewhere, keptGitOf, WithKeptGit } from "./kept-git.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
-import { withoutTrash } from "./trash-paths.js";
+import { inTrash, withoutTrash } from "./trash-paths.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -151,8 +151,7 @@ export const adapters = () => [
       });
       const clientOf = (rpc: FilesRpc) =>
         newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE });
-      const opened = () => {
-        if (!isPicked(spec)) return clientOf(rpc);
+      const withGit = () => {
         // the browser lets nobody write in a `.git` of such a folder: this instance keeps it
         const kept = new Proxy({} as FilesRpc, {
           get:
@@ -162,11 +161,28 @@ export const adapters = () => [
         });
         return new WithKeptGit(clientOf(rpc), clientOf(kept));
       };
-      const files = withoutTrash(servedHere(project)?.() ?? opened());
+      const here = servedHere(project)?.();
+      const git = !here && isPicked(spec) ? withGit() : undefined;
+      const files = withoutTrash(here ?? git ?? clientOf(rpc));
+      async function* namesFirst(path: string): AsyncIterable<FileInfo> {
+        for (let after: string | undefined; ; ) {
+          const asked = { limit: LIST_PAGE, namesFirst: true, ...(after ? { after } : {}) };
+          const page = await rpc.list(path, asked);
+          yield* page.entries;
+          after = page.entries.at(-1)?.path;
+          if (!page.more || !after) return;
+        }
+      }
       return {
         files,
         spec,
-        keepsGit: isPicked(spec),
+        keepsGit: !!git,
+        async *entries(path) {
+          if (here) return yield* files.list(path);
+          const all = inTrash(path);
+          const listed = git ? git.listedIn(path, namesFirst(path)) : namesFirst(path);
+          for await (const e of listed) if (all || !inTrash(e.path)) yield e;
+        },
         readOnly: kindsOf(project).some((kind) => kind.readOnly),
         async list() {
           const uris: string[] = [];

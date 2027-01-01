@@ -22,7 +22,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 
 **Halves**
 
-- Server part (its fragment instance): `find`, `start`, `waits`, `turn`, `read`, `recognize`, `told`, `later`, `forget`.
+- Server part (its fragment instance): `languages`, `find`, `start`, `waits`, `turn`, `read`, `recognize`, `told`, `later`, `forget`.
 - Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`, `ctx.workflows`.
 
 **Requires**

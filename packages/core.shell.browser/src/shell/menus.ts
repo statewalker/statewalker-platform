@@ -79,3 +79,46 @@ export function arrange(
     );
   });
 }
+
+/** An entry of the menu bar as a person goes to it: the titles of its menu, of the submenus on the
+ * way, and its own. */
+export interface MenuPath {
+  command: string;
+  path: string[];
+}
+
+interface Given {
+  title: string;
+  items: readonly { command: string; title: string; group?: string; order?: number }[];
+  groups?: readonly MenuGroupModel[];
+}
+
+/** The ways to the entries of `menus`, the submenus on them as `arrange` shows them. */
+export const pathsOf = (menus: readonly Given[]): MenuPath[] =>
+  menus.flatMap((menu) => {
+    const walk = (entries: readonly PointMenuEntry[], path: string[]): MenuPath[] =>
+      entries.flatMap((e) =>
+        e.items
+          ? walk(e.items, [...path, e.label])
+          : [{ command: (e as { command?: string }).command ?? "", path: [...path, e.label] }],
+      );
+    const entries = menu.items.map(({ command, title, group, order }) => ({
+      command,
+      label: title,
+      onSelect() {},
+      ...(group ? { group } : {}),
+      ...(order === undefined ? {} : { order }),
+    }));
+    return walk(arrange(entries, menu.groups), [menu.title]);
+  });
+
+let shown: readonly Given[] = [];
+/** The page's menu bar tells what it shows. */
+export const showsMenus = (menus: readonly Given[]) => {
+  shown = menus;
+};
+
+/** The ways to the entries of the menu bar, in the interface language, as this page shows them: an
+ * application puts its views in submenus of its own (`Application.places`), so that a fragment that
+ * tells where its view is can't know them (the help). */
+export const menuPaths = (): MenuPath[] => pathsOf(shown);

@@ -15,10 +15,10 @@ const fullDate = (locale: string, time: number) =>
 
 /** Undefined when nothing is there. */
 export async function aboutFile(ctx: Ctx, at: Located) {
-  const { runtime, workspace } = ctx;
+  const { runtime } = ctx;
   const { uri } = at;
   const { mount } = at.resource;
-  const storage = storageOf(workspace, mount);
+  const storage = await storageOf(ctx, mount);
   const top = at.path === "/";
   const stat = top ? undefined : await runtime.run(StatFile, { uri });
   if (stat && !stat.exists) return undefined;
