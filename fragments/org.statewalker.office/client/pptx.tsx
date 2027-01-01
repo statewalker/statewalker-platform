@@ -40,6 +40,7 @@ import {
   currentPage,
   Failed,
   Frame,
+  fitted,
   isZoom,
   Loading,
   notify,
@@ -48,6 +49,7 @@ import {
   tell,
   useDark,
   useFile,
+  usePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -330,6 +332,20 @@ function Presentation(p: {
     [go, count, marks, p.view, editor],
   );
   const selection = useSelected(editable ? p.view : null, editor);
+  const [width, height] = useEditorState(
+    (s) => [s.slideWidth, s.slideHeight] as const,
+    (a, b) => a.every((value, i) => value === b[i]),
+  );
+  const sizes = useMemo(
+    () => (width && height ? Array.from({ length: count }, () => fitted({ width, height })) : []),
+    [width, height, count],
+  );
+  // the engine draws a slide again as it changes
+  const draw = useCallback(
+    (to: number, into: HTMLElement) => editor?.renderThumbnail(to - 1, into) ?? (() => {}),
+    [editor],
+  );
+  const pages = usePages({ t, of: "slide", sizes, active: slide, onGo: go, draw });
   const outline = useMemo(
     () => ({
       // read again after each edit
@@ -339,8 +355,9 @@ function Presentation(p: {
       })),
       active: String(slide),
       go: (id: string) => go(Number(id)),
+      pages,
     }),
-    [editor, p.edits, slide, go],
+    [editor, p.edits, slide, go, pages],
   );
   const notDrawn = useNotDrawn(p.view, slide, p.edits);
   useDocument(surfaceId, {

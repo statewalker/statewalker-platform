@@ -1,4 +1,5 @@
-// A page's thumbnail, drawn by the file's engine when it is mounted.
+// A page's thumbnail, drawn by the file's engine when it is first seen, and kept while the file is
+// open.
 
 import type { PdfDocumentObject, PdfPageObject, Rotation } from "@embedpdf/models";
 import { THUMBNAIL } from "@statewalker/fragment.office/frame";
@@ -22,38 +23,75 @@ export function thumbnailSize(
   };
 }
 
+/** The most thumbnails kept of a file. */
+const KEPT = 300;
+
+/** The thumbnails of a file, each drawn once; `dispose` with its viewer. */
+export class PageThumbnails {
+  readonly #engine: Engine;
+  readonly #pdf: PdfDocumentObject;
+  /** By page and rotation, the last seen last: what it shows, once it is drawn. */
+  readonly #kept = new Map<string, Promise<string | undefined>>();
+  #over = false;
+
+  constructor(engine: Engine, pdf: PdfDocumentObject) {
+    this.#engine = engine;
+    this.#pdf = pdf;
+  }
+
+  /** The address of a page's picture; undefined when it could not be drawn. */
+  of(page: PdfPageObject, rotation: Rotation): Promise<string | undefined> {
+    const key = `${page.index}:${rotation}`;
+    const url = this.#kept.get(key) ?? this.#draw(page, rotation);
+    this.#kept.delete(key);
+    this.#kept.set(key, url);
+    const [oldest] = this.#kept;
+    if (oldest && this.#kept.size > KEPT) {
+      this.#kept.delete(oldest[0]);
+      void oldest[1].then(forget);
+    }
+    return url;
+  }
+
+  #draw(page: PdfPageObject, rotation: Rotation) {
+    return new Promise<string | undefined>((resolve) =>
+      this.#engine
+        .renderThumbnail(this.#pdf, page, {
+          scaleFactor: thumbnailSize(page, rotation).scale,
+          rotation: ((page.rotation + rotation) % 4) as Rotation,
+          dpr: 2,
+          withAnnotations: true,
+        })
+        .wait(
+          (blob) => resolve(this.#over ? undefined : URL.createObjectURL(blob)),
+          () => resolve(undefined), // the empty page
+        ),
+    );
+  }
+
+  dispose(): void {
+    this.#over = true;
+    for (const url of this.#kept.values()) void url.then(forget);
+    this.#kept.clear();
+  }
+}
+const forget = (url: string | undefined) => url && URL.revokeObjectURL(url);
+
 export function PageThumbnail(p: {
-  engine: Engine;
-  pdf: PdfDocumentObject;
-  index: number;
+  thumbnails: PageThumbnails;
+  page: PdfPageObject | undefined;
   rotation: Rotation;
 }) {
-  const { engine, pdf, index, rotation } = p;
+  const { thumbnails, page, rotation } = p;
   const [url, setUrl] = useState<string>();
-  const page = pdf.pages[index];
   useEffect(() => {
     if (!page) return;
-    let made: string | undefined;
-    const task = engine.renderThumbnail(pdf, page, {
-      scaleFactor: thumbnailSize(page, rotation).scale,
-      rotation: ((page.rotation + rotation) % 4) as Rotation,
-      dpr: 2,
-      withAnnotations: true,
-    });
     let live = true;
-    task.wait(
-      (blob) => {
-        if (!live) return;
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-      },
-      () => {}, // the empty page
-    );
+    void thumbnails.of(page, rotation).then((made) => live && setUrl(made));
     return () => {
       live = false;
-      if (made) URL.revokeObjectURL(made);
     };
-  }, [engine, pdf, page, rotation]);
+  }, [thumbnails, page, rotation]);
   if (!page) return null;
   const { width, height } = thumbnailSize(page, rotation);
   return (

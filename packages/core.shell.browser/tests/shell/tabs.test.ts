@@ -284,3 +284,22 @@ it("opens files from a pane in one tab, without a history, and says where the ke
   expect(await tabs.openFrom("pane-2", uri("a.md"))).not.toBe(first);
   expect(shown()).toEqual([at("b.md"), at("d.md"), at("a.md")]);
 });
+
+it("tells of each file opened, not of those shown again, nor of Back", async () => {
+  const { tabs } = start();
+  const told = vi.fn();
+  tabs.onOpened(told);
+  tabs.show(at("d.md"));
+  expect(told).not.toHaveBeenCalled();
+  const tab = (await tabs.open(uri("a.md"))) as string;
+  expect(told).toHaveBeenLastCalledWith(tab, false);
+  await tabs.open(uri("b.md"), { from: tab });
+  expect(told).toHaveBeenLastCalledWith(tab, true);
+  await tabs.open(uri("b.md"), { from: tab });
+  expect(told).toHaveBeenLastCalledWith(tab, false);
+  told.mockClear();
+  await tabs.go(tab, "back");
+  expect(told).not.toHaveBeenCalled();
+  const opposite = await tabs.openFrom("pane", uri("c.md"));
+  expect(told).toHaveBeenLastCalledWith(opposite, false);
+});

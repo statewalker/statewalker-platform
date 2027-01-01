@@ -127,6 +127,9 @@ back. Markdown's editor binds its text with `draftText` (unsent typing wins over
 An editor or a viewer gives the page the outline of what it shows with `context.outline(...)`: its
 entries as a tree, the one the cursor is in, and `go(id)`. It calls it again as the text is typed;
 the outline stays in the page, and **View > Outline** shows it while that view is the one worked in.
+A document that has pages gives them as `pages` of the same outline: their sizes, the one in sight,
+`go(page)`, and `draw(page, into)`, which the panel calls when a thumbnail comes in sight. Drawing
+returns what undoes it. Keep drawn pages, as a thumbnail is asked for again each time it is scrolled to.
 A panel of a fragment that tells of the file worked in finds which one with `useWorkedFile()`.
 An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes its `outline`
 option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of

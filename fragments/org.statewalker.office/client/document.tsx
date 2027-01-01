@@ -45,6 +45,7 @@ import {
   isZoom,
   Loading,
   type OfficeFile,
+  sizesIn,
   THUMBNAIL,
   Thumbnails,
   type Translate,
@@ -52,6 +53,7 @@ import {
   useAsked,
   useDark,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -132,6 +134,17 @@ function useFixedParagraph(t: Translate) {
   };
 }
 
+type Thumb = ReturnType<typeof useDocxPageThumbnails>["thumbnails"][number];
+const PageThumbnail = ({ of }: { of: Thumb | undefined }) =>
+  of ? (
+    <canvas
+      ref={of.canvasRef}
+      width={of.pixelWidthPx}
+      height={of.pixelHeightPx}
+      style={{ width: of.widthPx, height: of.heightPx }}
+    />
+  ) : null;
+
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -156,6 +169,16 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     maxHeightPx: THUMBNAIL.height,
     pixelRatio: 2,
     renderWindow: { visiblePageIndexes: inSight },
+  });
+
+  // each canvas has a thumbnail of its own: the engine paints one of a page
+  const [listedInSight, setListedInSight] = useState<readonly number[]>([]);
+  const { thumbnails: listed } = useDocxPageThumbnails(editor, {
+    maxWidthPx: THUMBNAIL.width,
+    maxHeightPx: THUMBNAIL.height,
+    pixelRatio: 2,
+    renderWindow: { visiblePageIndexes: listedInSight },
+    disabled: !listedInSight.length,
   });
 
   const editing = useEditing(editor, file, t, useShown(scroller));
@@ -241,6 +264,22 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     [scroller, count, ask],
   );
 
+  const shape = state === "shown" ? listed.map((p) => `${p.widthPx}x${p.heightPx}`).join() : "";
+  const sizes = useMemo(() => sizesIn(shape), [shape]);
+  const {
+    pages,
+    drawn: shown,
+    inSight: wanted,
+  } = useOutlinePages({
+    t,
+    of: "page",
+    sizes,
+    active: page,
+    onGo: go,
+    render: (i) => <PageThumbnail of={listed[i]} />,
+  });
+  useEffect(() => setListedInSight(wanted), [wanted]);
+
   const { nodes } = editor.model;
   const headings = useMemo(() => {
     const found = headingsOf(nodes);
@@ -257,8 +296,9 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         ask(heading.node);
         showParagraph(scroller, heading.node, nodes.length);
       },
+      pages,
     }),
-    [headings, active, state, scroller, nodes, ask],
+    [headings, active, state, scroller, nodes, ask, pages],
   );
   const marks = useMemo(() => scroller && new FoundMarks(scroller), [scroller]);
   useEffect(() => () => marks?.clear(), [marks]);
@@ -344,19 +384,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
           onWindow={setInSight}
           onGo={go}
         >
-          {(i) => {
-            const p = thumbnails[i];
-            return p ? (
-              <canvas
-                ref={p.canvasRef}
-                width={p.pixelWidthPx}
-                height={p.pixelHeightPx}
-                style={{ width: p.widthPx, height: p.heightPx }}
-              />
-            ) : null;
-          }}
+          {(i) => <PageThumbnail of={thumbnails[i]} />}
         </Thumbnails>
       ) : null}
+      {shown}
       {editable ? <PictureField field={picture} editor={editor} /> : null}
       {linking ? <LinkDialog t={t} editor={editor} onClose={() => setLinking(false)} /> : null}
       <div

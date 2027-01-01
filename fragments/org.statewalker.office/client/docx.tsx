@@ -32,6 +32,7 @@ import {
 import { ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
 import { markFound } from "./docx-found.js";
+import { useDocxPages } from "./docx-pages.js";
 import { PageSetupDialog } from "./docx-panels.js";
 import { act, afterSelection, DocxMenu, useDocxTools } from "./docx-tools.js";
 import { loadStyles } from "./engine-styles.js";
@@ -49,6 +50,7 @@ import {
   useAsked,
   useDark,
   useFile,
+  usePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -289,6 +291,13 @@ function Document(p: {
     );
     return { named, entries, ids };
   }, [headings]);
+  const pages = usePages({
+    t,
+    of: "page",
+    active: page,
+    onGo: go,
+    ...useDocxPages(editor, count, p.edits),
+  });
   const given = useMemo(
     () => ({
       entries: outline.entries,
@@ -299,8 +308,9 @@ function Document(p: {
         ask(id);
         show(heading.blockId);
       },
+      pages,
     }),
-    [outline, asked, ask, show],
+    [outline, asked, ask, show, pages],
   );
   /** Takes what is marked away, and stops waiting for the reader to move on. */
   const marked = useRef<(() => void) | undefined>(undefined);

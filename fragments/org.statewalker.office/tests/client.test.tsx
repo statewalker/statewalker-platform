@@ -259,8 +259,9 @@ test("the slides are in the View menu, and the slide asked for stays the one rea
   // until the reader scrolls
   fireEvent.wheel(screen.getByText("slides"));
   expect(told.outline?.active).toBe("2");
-  act(() => entry("thumbnails")?.run?.());
   expect(entry("thumbnails")?.pressed).toBe(false);
+  act(() => entry("thumbnails")?.run?.());
+  expect(entry("thumbnails")?.pressed).toBe(true);
   const level = () => entry("zoom")?.value as Extract<ToolValue, { type: "choice" }>;
   act(() => level().set("fit-page"));
   expect(level().is).toBe("fit-page");
