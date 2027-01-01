@@ -17,6 +17,14 @@ import type { Shape } from "./api.js";
 export interface Unit extends Statement {
   /** What is to be judged, where `text` alone does not say it (a table's cell). */
   claim?: string;
+  /** What whoever judges the claim is to know of it. */
+  note?: string;
+}
+
+/** A unit that is left out, and why. */
+export interface LeftOut {
+  unit: number;
+  reason: string;
 }
 
 /** Where the units stand, by their numbers. */
@@ -32,7 +40,7 @@ export interface Draft {
   units: Unit[];
   layout: Layout;
   /** The units code has refused already. */
-  failed: number[];
+  failed: LeftOut[];
 }
 
 type Row = Record<string, unknown>;
@@ -51,12 +59,13 @@ const object = (properties: Record<string, JsonSchema>, required = Object.keys(p
   required,
 });
 const FACTS = { ...list(int), description: "The numbers of the facts it rests on" };
+const COMPUTED = {
+  ...object({ op: { enum: ["sum", "difference", "count"] }, of: list(str), result: str }),
+  description:
+    "For a total or a difference that no fact states: the numbers it is made of as the facts write them, and the result as the text writes it",
+};
 const STATEMENT = object(
-  {
-    text: { ...str, description: "One sentence" },
-    facts: FACTS,
-    computed: object({ op: { enum: ["sum", "difference", "count"] }, of: list(str), result: str }),
-  },
+  { text: { ...str, description: "One sentence" }, facts: FACTS, computed: COMPUTED },
   ["text", "facts"],
 );
 
@@ -91,15 +100,19 @@ export const SCHEMAS: Record<Shape, { schema: ReturnType<typeof object>; how: st
     schema: object({
       rows: list(
         list(
-          object({ text: { ...str, description: "A few words, or empty" }, facts: FACTS }, [
-            "text",
-            "facts",
-          ]),
+          object(
+            {
+              text: { ...str, description: "A few words, or empty" },
+              facts: FACTS,
+              computed: COMPUTED,
+            },
+            ["text", "facts"],
+          ),
         ),
       ),
       columns: list(str),
     }),
-    how: 'Answer with "columns", their titles, and "rows": each has a cell for every column, in their order. A cell no fact fills is empty: write no "unknown" there.',
+    how: 'Answer with "columns", their titles, and "rows": each has a cell for every column, in their order. The first cell of a row is the name of what it is about, and nothing more. A cell no fact fills is empty: write no "unknown" there.',
   },
   quiz: {
     schema: object({
@@ -142,10 +155,14 @@ export function draftOf(
   facts: readonly Fact[],
 ): Draft {
   const units: Unit[] = [];
-  const failed: number[] = [];
+  const failed: LeftOut[] = [];
   const known = new Map(facts.map((f) => [f.id, f]));
   /** Adds what a row says; undefined when it says nothing. */
-  const add = (row: Row, said = text(row.text), claim?: string): number | undefined => {
+  const add = (
+    row: Row,
+    said = text(row.text),
+    more: Pick<Unit, "claim" | "note"> = {},
+  ): number | undefined => {
     if (!said) return undefined;
     const ids = (Array.isArray(row.facts) ? row.facts : []).flatMap(
       (n) => facts[Number(n) - 1]?.id ?? [],
@@ -159,9 +176,10 @@ export function draftOf(
       text: said,
       facts: [...new Set(ids)],
       ...(computed && { computed }),
-      ...(claim && { claim }),
+      ...more,
     };
-    if (codeCheck(unit, known, () => true)) failed.push(units.length);
+    const reason = codeCheck(unit, known, () => true);
+    if (reason) failed.push({ unit: units.length, reason });
     return units.push(unit) - 1;
   };
   const all = (of: unknown) => rows(of).flatMap((row) => add(row) ?? []);
@@ -207,9 +225,13 @@ export function draftOf(
             const name = text(cells[0]?.text);
             return columns.map((column, i) => {
               const said = text(cells[i]?.text);
-              return (
-                add(cells[i] ?? {}, said, i ? `${name}, ${column}: ${said}` : undefined) ?? null
-              );
+              const more = i
+                ? {
+                    claim: `${name}, ${column}: ${said}`,
+                    note: `It is a cell of a table, in the row “${name}” and the column “${column}”. The names of the row and the column are judged apart: judge what the cell says, and that it is said of what the row names.`,
+                  }
+                : {};
+              return add(cells[i] ?? {}, said, more) ?? null;
             });
           }),
         };
@@ -225,11 +247,9 @@ export function draftOf(
             if (!question || options.length < 2 || !answered) return [];
             const why = text(q.why) || answered;
             const others = options.filter((_, i) => i !== right).join("; ");
-            const unit = add(
-              q,
-              why,
-              `${why} So of "${question}" the right answer is "${answered}", and these are wrong: ${others}.`,
-            );
+            const unit = add(q, why, {
+              claim: `${why} So of "${question}" the right answer is "${answered}", and these are wrong: ${others}.`,
+            });
             return unit === undefined ? [] : [{ question, options, right, unit }];
           }),
         };
@@ -241,7 +261,9 @@ export function draftOf(
           const parent = placed.get(Number(node.parent) - 1) ?? -1;
           const above = nodes[parent] ? units[(nodes[parent] as { unit: number }).unit]?.text : "";
           const said = text(node.text);
-          const unit = add(node, said, `The texts speak of ${above ? `${above}: ` : ""}${said}.`);
+          const unit = add(node, said, {
+            claim: `The texts speak of ${above ? `${above}: ` : ""}${said}.`,
+          });
           if (unit === undefined) continue;
           placed.set(i, nodes.push({ unit, parent }) - 1);
         }
@@ -256,6 +278,8 @@ export function draftOf(
 export interface PageWords {
   answers: string;
   sources: string;
+  /** What a cell shows whose words were left out. */
+  leftOut: string;
 }
 
 /** The page's text: its body, and a table's rows as CSV. `cite` writes the numbers of a unit's
@@ -307,13 +331,13 @@ export function bodyOf(
       const kept = layout.rows.filter((row) => stands(row[0] ?? null));
       if (!kept.length || !columns.length) return { body: "" };
       const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
-      const cells = (row: (number | null)[], one: (n: number) => string) =>
-        row.map((n) => (stands(n) ? one(n) : ""));
+      const cells = (row: (number | null)[], one: (n: number) => string, out = "") =>
+        row.map((n) => (stands(n) ? one(n) : n === null ? "" : out));
       return {
         body: [
           line(columns.map(escaped)),
           line(columns.map(() => "---")),
-          ...kept.map((row) => line(cells(row, say))),
+          ...kept.map((row) => line(cells(row, say, `*${escaped(words.leftOut)}*`))),
         ].join("\n"),
         csv: `${[columns, ...kept.map((row) => cells(row, (n) => (units[n] as Unit).text))]
           .map((row) => row.map(csvCell).join(","))

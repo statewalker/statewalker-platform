@@ -17,6 +17,7 @@ import {
   claimOf,
   type Fact,
   hashOf,
+  headsOf,
   holds,
   plain,
   support,
@@ -27,7 +28,7 @@ import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { FOLDER, FORMATS, ID, type MakeParams, RECIPE_SUFFIX } from "./api.js";
 import { madeOf, pageOf } from "./page.js";
 import { recipeWith, reportAt, titleOf } from "./reports.js";
-import { type Draft, draftOf, SCHEMAS } from "./shapes.js";
+import { type Draft, draftOf, type LeftOut, SCHEMAS } from "./shapes.js";
 import { sayIn } from "./texts.js";
 import type { Begun, Saved } from "./workflow.js";
 
@@ -235,13 +236,15 @@ export const steps = {
     const { workspace: ws } = scope;
     const recipe = await recipeFor(scope, params.recipe);
     const model = await modelOf(ws);
-    const passages: { path: string; piece: DocumentPiece }[] = [];
+    const passages: { path: string; piece: DocumentPiece; heads: string[] }[] = [];
     const rights = rightsOf(scope);
     for (const { document, from, to } of batch) {
       const { uri, path } = documents[document] as Begun["documents"][number];
       // the rules may have changed since the job began
       if (!rights.forPage(uri, params.uri)) continue;
-      for (const piece of (await piecesOf(ws, uri)).slice(from, to)) passages.push({ path, piece });
+      const pieces = await piecesOf(ws, uri);
+      for (const piece of pieces.slice(from, to))
+        passages.push({ path, piece, heads: headsOf(pieces, piece.section) });
     }
     if (!passages.length) return [];
     const most = Math.max(4, Math.ceil(LIMITS.facts / batches));
@@ -298,11 +301,12 @@ export const steps = {
         const passage = passages[Number(row?.passage) - 1];
         const [statement, quote] = [row?.statement, row?.quote];
         if (!passage || typeof statement !== "string" || typeof quote !== "string") return [];
-        const { path, piece } = passage;
+        const { path, piece, heads } = passage;
         // the exact words, or it is no fact
         if (!statement.trim() || !holds(piece.text, quote)) return [];
         const id = hashOf(`${path}\n${plain(quote)}`);
-        return [{ id, statement, quote, path, section: piece.section, place: piece.place }];
+        const { section, place } = piece;
+        return [{ id, statement, quote, path, section, place, heads }];
       })
       .slice(0, most);
   },
@@ -326,7 +330,8 @@ export const steps = {
               "of your own, no guess, no example, no conclusion they do not state. Each thing you " +
               "say names the facts it rests on, by their numbers. A number, a date or a name is " +
               "written as the fact has it. Where facts disagree, give both versions, each with its " +
-              "own fact. Say each thing once. Write about the subject, never about the facts or the " +
+              "own fact. Say each thing once. Each sentence names what it speaks of, as any other one may " +
+              "be left out. Write about the subject, never about the facts or the " +
               "documents themselves, with no links, no reference numbers and no Markdown in the " +
               `text. ${how} ${MATERIAL}`,
           },
@@ -351,12 +356,12 @@ export const steps = {
     return draft;
   },
 
-  /** Which of some units the words they rest on do not say. */
+  /** Which of some units the words they rest on do not say, and why. */
   async check(
     scope: StepScope,
     _params: MakeParams,
     { draft, facts, units }: { draft: Draft; facts: Fact[]; units: number[] },
-  ): Promise<number[]> {
+  ): Promise<LeftOut[]> {
     const model = await modelOf(scope.workspace);
     const known = new Map(facts.map((f) => [f.id, f]));
     const own: ModelApi = {
@@ -368,10 +373,16 @@ export const steps = {
       scope.job.starter,
       units.map((n) => {
         const unit = draft.units[n] as Draft["units"][number];
-        return claimOf({ ...unit, text: unit.claim ?? unit.text }, known);
+        const text = unit.claim ?? unit.text;
+        if (!unit.note) return claimOf({ ...unit, text }, known);
+        // its own names and numbers are looked for, not those of its row
+        const own = claimOf(unit, known);
+        return { ...own, text, note: [unit.note, own.note ?? ""].join(" ").trim() };
       }),
     );
-    return units.filter((_, i) => !verdicts[i]?.ok);
+    return units.flatMap((unit, i) =>
+      verdicts[i]?.ok ? [] : [{ unit, reason: verdicts[i]?.reason || "Not confirmed." }],
+    );
   },
 
   async save(
@@ -382,7 +393,7 @@ export const steps = {
       draft,
       facts,
       failed,
-    }: { begun: Begun; draft: Draft; facts: Fact[]; failed: number[] },
+    }: { begun: Begun; draft: Draft; facts: Fact[]; failed: LeftOut[] },
   ): Promise<Saved> {
     const { workspace: ws, runtime } = scope;
     const say = await sayIn(ws);
@@ -392,10 +403,9 @@ export const steps = {
     const { title } = await runtime
       .run(ListDocuments, { collection: params.collection })
       .then((r) => r.collection);
-    const out = new Set(failed);
+    const reasons = new Map(failed.map((f) => [f.unit, f.reason]));
     const { left } = begun;
     const notes = [
-      ["page.leftOut", out.size],
       ["page.unread", left.unread],
       ["page.cut", left.cut],
       ["page.more", left.more],
@@ -414,7 +424,7 @@ export const steps = {
         sources: begun.sources,
       },
       draft,
-      failed: out,
+      failed: reasons,
       facts,
       addresses: new Map(begun.documents.map((d) => [d.path, d.uri])),
       at: { project: at, folder: path.slice(0, Math.max(0, path.lastIndexOf("/"))) },
@@ -434,7 +444,7 @@ export const steps = {
       await runtime.run(WriteFile, { uri: tableOf(uri), text: page.csv });
     }
     await runtime.run(WriteFile, { uri, text: page.text });
-    return { uri, statements: draft.units.length - out.size, leftOut: out.size };
+    return { uri, statements: draft.units.length - reasons.size, leftOut: reasons.size };
   },
 };
 
