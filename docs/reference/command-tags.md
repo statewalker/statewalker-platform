@@ -225,8 +225,9 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `wikis.read` | `org.statewalker.wiki/ask`<br>`org.statewalker.wiki/search`<br>`org.statewalker.wiki/wikis` | `org.statewalker.wiki/snapshot`<br>`org.statewalker.wiki/snapshots` |
 | `wikis.run` |  | `org.statewalker.wiki/reindex` |
 | `wikis.write` |  | `org.statewalker.wiki/delete-snapshot`<br>`org.statewalker.wiki/restore-snapshot`<br>`org.statewalker.wiki/run-report`<br>`org.statewalker.wiki/save-answer` |
-| `workbench.read` |  | `system.workbench/find-things` |
-| `workbench.write` |  | `system.workbench/choose-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
+| `workbench.read` | `system.workbench/list-perspectives` | `system.workbench/find-things` |
+| `workbench.share` |  | `system.workbench/share-perspective` |
+| `workbench.write` | `system.workbench/save-perspective` | `system.workbench/choose-perspective`<br>`system.workbench/delete-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs`<br>`system.workbench/place-views` |
 | `workers.manage` |  | `org.statewalker.workers/remove-variable`<br>`org.statewalker.workers/set-variable` |
 | `workers.read` | `org.statewalker.workers/log`<br>`org.statewalker.workers/state` |  |
 | `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data`<br>`org.statewalker.workers/restore-log` |

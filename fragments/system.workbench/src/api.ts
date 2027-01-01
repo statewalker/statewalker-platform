@@ -541,6 +541,8 @@ export const ChoosePerspective = command("choose-perspective", {
  * update of that application changes nothing of it. */
 export const PlaceViews = command("place-views", {
   title: "Place Views",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   description: "Puts views in other places of a perspective, for the caller alone.",
   access: "read", // it changes how the page looks to whoever runs it, nothing else
   input: {
@@ -574,6 +576,8 @@ const PlaceOf = s.object({
  * agent proposes is kept once the person says yes. */
 export const SavePerspective = command("save-perspective", {
   title: "Save Perspective",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   description:
     "Keeps places with their views under a name, for a kind of work. Use list-perspectives first for the commands that open views. The person is asked before what an agent proposes is kept.",
   access: "read", // the caller's own; `shared` needs more
@@ -616,6 +620,8 @@ export const SavePerspective = command("save-perspective", {
 /** Lets everyone in the workspace choose a perspective the caller made, or the caller alone again. */
 export const SharePerspective = command("share-perspective", {
   title: "Share Perspective",
+  categories: ["Workspace"],
+  tags: ["workbench.share"],
   input: {
     perspective: s.string({ maxLength: 128, description: "One of the caller's" }),
     shared: s.boolean({ description: "Whether everyone here may choose it" }),
@@ -627,6 +633,8 @@ export const SharePerspective = command("share-perspective", {
  * sharing of somebody's so. */
 export const DeletePerspective = command("delete-perspective", {
   title: "Delete Perspective",
+  categories: ["Workspace"],
+  tags: ["workbench.write"],
   access: "read", // the caller's own
   input: {
     perspective: s.string({ maxLength: 128, description: "Its id" }),
@@ -638,6 +646,8 @@ export const DeletePerspective = command("delete-perspective", {
 /** The perspectives that people made, those the caller may choose, and the views there are. */
 export const ListPerspectives = command("list-perspectives", {
   title: "List Perspectives",
+  categories: ["Workspace"],
+  tags: ["workbench.read"],
   description:
     "The perspectives people saved here, and every view that a place may hold: the command that opens it, its title and its tags.",
   access: "read",
