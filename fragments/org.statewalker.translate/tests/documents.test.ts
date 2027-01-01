@@ -218,10 +218,57 @@ test("an answer is taken only with the marks, placeholders and addresses of its 
   expect(partsOf("a<1>b</1><2/>")).toEqual(["a", { open: 1 }, "b", { close: 1 }, { alone: 2 }]);
 });
 
+test("Markdown: a bracket written as a sign is a word, and a formula stays", () => {
+  for (const line of [
+    "\\[TODO] check the roof\n",
+    "- \\[ACME] says so\n\nNext.\n",
+    "\\[TODO\\] check\n\nNext.\n",
+    "\\[one\n\nNext \\]\n",
+    "# One ## {#a}\n\n## Two ##  \n\n### C#\n",
+  ])
+    expect(takenApart("a.md", line).write([])).toBe(line);
+  expect(pieces("a.md", "\\[TODO] check the roof\n")).toEqual(["[TODO] check the roof"]);
+  expect(pieces("a.md", "- \\[ACME] says so\n\nNext.\n")).toEqual(["[ACME] says so", "Next."]);
+  expect(pieces("a.md", "\\[TODO\\] check\n\nNext.\n")).toEqual(["[TODO] check", "Next."]);
+  expect(pieces("a.md", "\\[one\n\nNext \\]\n")).toEqual(["[one", "Next ]"]);
+  for (const formula of [
+    "\\[\nx = words\n\n+ y\n\\]\n",
+    "\\[ x = words \\]\n",
+    "\\[ x\n= y \\].\n",
+  ])
+    expect(pieces("a.md", `${formula}\nNext.\n`)).toEqual(["Next."]);
+  expect(pieces("a.md", "# One ## {#a}\n\n## Two ##  \n\n### C#\n")).toEqual(["One", "Two", "C#"]);
+});
+
 test("a text made to be slow is read in time", () => {
   const at = Date.now();
   for (const its of ["[", "*a ", "<b>", "`a", "_a", "$a", "> ", "|", "![", "**a*", "\\"])
     takenApart("a.md", its.repeat(60_000 / its.length)).write([]);
+  const spaces = " ".repeat(80_000);
+  for (const its of [
+    `# a${spaces}b`,
+    `# a${" #".repeat(40_000)}b`,
+    `a${spaces}b`,
+    `---\ntitle: a${spaces}b\n---\n`,
+    `|a\n|-${" -".repeat(40_000)}b|`,
+    `a\n|${"-|".repeat(40_000)}b`,
+    "a\n".repeat(40_000),
+    "a  \n".repeat(30_000),
+    "\\[ a\n".repeat(20_000),
+    `${"<b x>".repeat(20_000)}</B`,
+  ]) {
+    const taken = takenApart("a.md", its);
+    taken.write(taken.pieces.map(({ text }) => text));
+  }
+  const taken = takenApart("a.txt", `a${spaces}b`);
+  taken.write([`a${spaces}b${"\n".repeat(40_000)}c`]);
   for (const its of ["<i>", "{\\", "a-->\nb\n"]) takenApart("a.srt", its.repeat(20_000));
+  const said = (text: string) => `1\n00:00:01,000 --> 00:00:02,000\n${text}\n`;
+  for (const its of ["<", "{", "a ", "<i>a ", "a<"]) {
+    const cue = takenApart("a.srt", said("One"));
+    cue.write([its.repeat(80_000 / its.length)]);
+    takenApart("a.srt", said(its.repeat(80_000 / its.length)));
+    inLines(its.repeat(80_000 / its.length), 2);
+  }
   expect(Date.now() - at).toBeLessThan(5000);
 });

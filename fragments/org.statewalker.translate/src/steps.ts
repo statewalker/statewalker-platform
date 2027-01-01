@@ -12,7 +12,7 @@ import { ID } from "./api.js";
 import { type Answer, type Asked, LETTERS, PIECES, translatePieces, type Wanted } from "./ask.js";
 import { documentPieces } from "./documents.js";
 import type { Work, Worked, Written } from "./job.js";
-import { fingerprint, frameOf, planOf, printsOf } from "./keep.js";
+import { fingerprint, frameOf, planOf, printsOf, short } from "./keep.js";
 import { languageName } from "./languages.js";
 import type { Taken } from "./marks.js";
 import { termsFor, unfollowed } from "./terms.js";
@@ -85,7 +85,7 @@ export async function updateOf(ws: Workspace, document: Taken, uri: string, call
 const wantedOf = ({ to, from, use }: Work): Wanted => ({ to, use, ...(from ? { from } : {}) });
 
 /** The pieces as they are asked, each with what its translation is kept by: its words, and what was
- * wanted of it. A piece that a person wrote has none. */
+ * wanted of it. A piece that is there already has none, but its text. */
 async function askedOf(scope: StepScope, work: Work, document: Taken) {
   const { workspace: ws, caller } = scope;
   const { to, from, use, into } = work;
@@ -108,14 +108,21 @@ async function askedOf(scope: StepScope, work: Work, document: Taken) {
       ...(earlier ? { earlier } : {}),
     };
   });
+  const keyOf = ({ text, terms = [] }: Asked, earlier = "") => {
+    const more = terms.length || earlier ? [terms, earlier] : [];
+    return fingerprint(JSON.stringify([to, from ?? "", use, text, ...more]));
+  };
+  /** By what each is asked, whatever a person had written there. */
+  const wanted = await Promise.all(asked.map(async (its) => short(await keyOf(its))));
+  const plan = update?.plan;
+  const there = asked.map((_, n) => {
+    const before = plan?.before.get(n);
+    return plan?.stays.get(n) ?? (before?.asked === wanted[n] ? before?.text : undefined);
+  });
   const keys = await Promise.all(
-    asked.map(({ text, terms = [], earlier }, n) => {
-      if (update?.plan.stays.has(n)) return undefined;
-      const more = terms.length || earlier ? [terms, earlier ?? ""] : [];
-      return fingerprint(JSON.stringify([to, from ?? "", use, text, ...more]));
-    }),
+    asked.map((its, n) => (there[n] === undefined ? keyOf(its, its.earlier) : undefined)),
   );
-  return { asked, keys, update };
+  return { asked, keys, wanted, there, update };
 }
 const present = (keys: readonly (string | undefined)[]) => [
   ...new Set(keys.filter((key) => key !== undefined)),
@@ -198,11 +205,11 @@ export const steps = {
     const said = { of: uri, to };
     const document = await still(scope, work);
     if (!document) return { ...said, changed: true };
-    const { asked, keys, update } = await askedOf(scope, work, document);
+    const { asked, keys, wanted, there, update } = await askedOf(scope, work, document);
     const store = ws.requireFor(Kept, undefined);
     const known = await store.get(present(keys));
     const plan = update?.plan;
-    const texts = keys.map((key, n) => (key ? known[key] : plan?.stays.get(n)) ?? undefined);
+    const texts = keys.map((key, n) => (key ? known[key] : there[n]) ?? undefined);
     const left = texts.filter((text) => text === undefined).length;
     const missed = texts.filter(
       (text, n) => text !== undefined && keys[n] && unfollowed(asked[n]?.terms ?? [], text).length,
@@ -220,12 +227,12 @@ export const steps = {
       return its;
     };
     /** Kept, so that later it is known what a person corrected. */
-    const keep = async (its: string) => {
+    const keep = async (its: string): Promise<boolean> => {
       const again = documentPieces(nameOf(uri), bytes, to);
       const theirs = await printsOf(again.pieces);
       const originals = await printsOf(document.pieces);
       // without words that it had, or with others: nobody could tell which piece is which
-      if (theirs.length !== originals.length || theirs.length > PIECES_KEPT) return;
+      if (theirs.length !== originals.length || theirs.length > PIECES_KEPT) return false;
       const { from, use, terms } = work;
       await store.keep({
         ...{ uri: its, source: uri, to, use, frame: await frameOf(again) },
@@ -234,8 +241,11 @@ export const steps = {
         pieces: originals.map((original, n) => [
           original,
           plan?.stays.has(n) ? "" : (theirs[n] as string),
+          // one that could not be translated is asked again
+          texts[n] === undefined ? "" : (wanted[n] as string),
         ]),
       });
+      return true;
     };
     // what a person did is never lost: it is in the new text, or in a version, or the file stays
     const over =
@@ -258,7 +268,8 @@ export const steps = {
       name.slice(name.lastIndexOf(".")),
       save,
     );
-    await keep(at);
+    // the original has the new one from now on
+    if ((await keep(at)) && into && update) await store.next(into.uri, at);
     return { ...said, uri: at, ...about, ...(into ? { beside: true } : {}) };
   },
 

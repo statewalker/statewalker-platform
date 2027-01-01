@@ -15,8 +15,11 @@ export interface Made {
   terms?: string;
   /** All of the file but its words. */
   frame: string;
-  /** Of each piece of the original, and of its translation; "", what a person wrote there. */
-  pieces: [original: string, translation: string][];
+  /** Written anew beside itself, because a person had changed this one: that is the translation now. */
+  next?: string;
+  /** Of each piece of the original, and of its translation ("", what a person wrote there), and by what
+   * it was asked: its words and its terms. */
+  pieces: [original: string, translation: string, asked: string][];
 }
 
 const hex = (bytes: ArrayBuffer) =>
@@ -28,7 +31,7 @@ export const fingerprint = async (its: Uint8Array | string) =>
       (typeof its === "string" ? new TextEncoder().encode(its) : its) as Uint8Array<ArrayBuffer>,
     ),
   );
-const short = async (its: string) => (await fingerprint(its)).slice(0, 16);
+export const short = async (its: string) => (await fingerprint(its)).slice(0, 16);
 
 /** Of a piece with what its marks stand for: an address is a part of it. */
 export const printsOf = (pieces: readonly Piece[]) =>
@@ -113,6 +116,9 @@ const marksFit = (original: Piece, text: string) => {
 
 /** What of a translation goes into the new one. */
 export interface Plan {
+  /** What was written and nobody changed, neither there nor in the original, and by what it was asked:
+   * it is asked again only for other terms. */
+  before: Map<number, { text: string; asked: string }>;
   /** What a person wrote, where the original is as it was. */
   stays: Map<number, string>;
   /** What a person wrote, where the original has changed: the model reads it. */
@@ -124,7 +130,13 @@ export interface Plan {
 }
 
 export async function planOf(document: Taken, translation: Taken, made: Made): Promise<Plan> {
-  const plan: Plan = { stays: new Map(), earlier: new Map(), replaced: [], more: false };
+  const plan: Plan = {
+    before: new Map(),
+    stays: new Map(),
+    earlier: new Map(),
+    replaced: [],
+    more: false,
+  };
   const now = await printsOf(document.pieces);
   const written = await printsOf(translation.pieces);
   const places = aligned(
@@ -138,13 +150,16 @@ export async function planOf(document: Taken, translation: Taken, made: Made): P
   plan.more =
     theirs.size !== translation.pieces.length || (await frameOf(translation)) !== made.frame;
   for (const [i, j] of theirs) {
-    const [original, its] = made.pieces[i] as [string, string];
-    if (its === written[j]) continue;
+    const [original, its, asked] = made.pieces[i] as Made["pieces"][number];
     const theirPiece = translation.pieces[j] as Piece;
     const n = places.get(i);
     const piece = n === undefined ? undefined : document.pieces[n];
     const same = n !== undefined && now[n] === original;
     const text = piece && fitted(theirPiece, piece);
+    if (its === written[j]) {
+      if (same && asked && text !== undefined) plan.before.set(n, { text, asked });
+      continue;
+    }
     if (same && text !== undefined) plan.stays.set(n, text);
     else {
       plan.replaced.push(theirPiece.text.replace(/<[^<>]*>/g, "").slice(0, 80));

@@ -23,7 +23,7 @@ Translates a document into another language as a new file beside it, with its la
 
 **Halves**
 
-- Server part (its fragment instance): `get`, `put`, `keep`, `made`, `about`, `start`.
+- Server part (its fragment instance): `get`, `put`, `keep`, `next`, `made`, `about`, `start`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
@@ -43,10 +43,11 @@ Translates a document into another language as a new file beside it, with its la
 **Translations kept up to date**
 
 - When a translation is written, a fingerprint of each of its pieces is kept with one of the original's. So an update knows what changed in the original, and what a person corrected.
-- A person's words stay where the original did not change, with its links and looks. Only what changed is translated anew.
+- A person's words stay where the original did not change, with its links and looks. Only what changed is translated anew, and the rest keeps its words.
 - Where both changed, the piece is translated anew. The model reads what the person wrote, and the person is told which places these are (`replaced`).
-- Nothing of a person's is lost. The file is only overwritten when all corrections are in the new text, or when a version of it was kept (`org.statewalker.doc-versions`, for Office files). Otherwise the new translation is a file beside it (`beside`). So it is too when somebody changed more than words: added a paragraph, replaced a picture, or saved a Word file with another program.
-- A translation is known by its address. One that was moved or renamed, or made elsewhere, can't be updated (`no-translation`).
+- Nothing of a person's is lost. The file is only overwritten when all corrections are in the new text, or when a version of it was kept (`org.statewalker.doc-versions`, for Office files). Otherwise the new translation is a file beside it (`beside`). So it is too when somebody changed more than words: added a paragraph, replaced a picture, or saved a Word file with another program. From then on the new file is the translation that an update of the original changes; the old one stays as it is.
+- A translation is known by its address. One that was moved or renamed, or made elsewhere, can't be updated (`no-translation`). Nor can one whose original, or whose table of terms, the person may not read.
+- An update of an original leaves out the translations that the person may not change, or whose table of terms is gone.
 
 **The project's terms**
 
@@ -68,7 +69,7 @@ A table says how the project writes its words. It is `translation-terms.csv` or 
 - PowerPoint (`.pptx`): the slides, their tables, charts and diagrams, and the speaker's notes.
 - Subtitles (`.srt`, `.vtt`): each phrase, with its number, time, place and tags. A long translation gets a second line.
 - Plain text (`.txt`) in UTF-8, paragraph by paragraph.
-- Documents of up to 1,000,000 letters.
+- Documents of up to 1,000,000 letters, and texts of up to 4,000,000 with their markup.
 
 **What stays in the old language in an Office file**
 

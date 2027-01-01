@@ -15,6 +15,8 @@ export interface KeptApi {
   put(kept: [string, Answer][]): Promise<null>;
   /** Remembers a translation that was written. */
   keep(made: Made): Promise<null>;
+  /** The translation at `uri` is now the one at `next`. */
+  next(uri: string, next: string): Promise<null>;
   /** The translation at `uri`. */
   made(uri: string): Promise<Made | null>;
   /** What is known of the file at `uri`: as a translation, or the translations of it. */

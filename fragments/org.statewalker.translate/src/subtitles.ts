@@ -7,22 +7,39 @@ import { inline } from "./markup.js";
 /** The letters a line of a subtitle has room for. */
 const LINE = 42;
 
+const TAGS = /<[^<>]*>|\{[^{}]*\}/g;
+/** How many letters of it are seen. */
+const seen = (text: string) => text.replace(TAGS, "").length;
+
 /** `text` in `count` lines of about the same length, broken at spaces outside of tags. */
 export function inLines(text: string, count: number): string[] {
-  const words = text.match(/(?:<[^>]*>|\{[^}]*\}|[^\s<{]|[<{])+/g) ?? [text];
-  const long = (its: string) => its.replace(/<[^>]*>|\{[^}]*\}/g, "").length;
-  const each = long(text) / count;
+  const words: { text: string; long: number }[] = [];
+  let word = "";
+  const end = () => {
+    if (word) words.push({ text: word, long: seen(word) });
+    word = "";
+  };
+  for (const [part] of text.matchAll(/<[^<>]*>|\{[^{}]*\}|\s+|[^\s<{]+|[<{]/g))
+    if (/^\s/.test(part)) end();
+    else word += part;
+  end();
+  const each = seen(text) / count;
   const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const more = line ? `${line} ${word}` : word;
-    const past = long(more) - each;
-    if (line && lines.length < count - 1 && past > 0 && past > each - long(line)) {
-      lines.push(line);
-      line = word;
-    } else line = more;
+  let line: string[] = [];
+  let long = 0;
+  for (const its of words) {
+    const more = line.length ? long + 1 + its.long : its.long;
+    const past = more - each;
+    if (line.length && lines.length < count - 1 && past > 0 && past > each - long) {
+      lines.push(line.join(" "));
+      line = [its.text];
+      long = its.long;
+    } else {
+      line.push(its.text);
+      long = more;
+    }
   }
-  return [...lines, line].filter(Boolean);
+  return [...lines, line.join(" ")].filter(Boolean);
 }
 
 type Chunk = string | { piece: Piece; marked: Marked; source: string; lines: number; eol: string };
@@ -71,7 +88,7 @@ export function subtitlePieces(source: string, format: "srt" | "vtt"): TakenText
           const text = texts[n++];
           if (text === undefined) return its.source;
           const made = its.marked.written(text.trim(), words);
-          const long = made.replace(/<[^>]*>|\{[^}]*\}/g, "").length;
+          const long = seen(made);
           const count = Math.max(long > LINE ? its.lines : 1, long > 1.5 * LINE ? 2 : 1);
           return inLines(made, count).join(its.eol);
         })

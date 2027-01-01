@@ -504,3 +504,88 @@ test("what a person wrote and the original no longer has is in a version, and is
     JSON.stringify(tab.surfaces().map((id) => tab.model(id))).includes("“Alt”"),
   );
 });
+
+test("a translation is brought up to date only by who may read what it was made of", async () => {
+  const it = await start({
+    "a.md": "A roof.\n",
+    "b.md": "Words.\n",
+    "words.csv": "en,de\nroof,Dach\n",
+  });
+  await it.into("a.md", "de");
+  await it.into("b.md", "de", { terms: `${AT}/words.csv` });
+  await it.app.call("share", "bob", "write");
+  await it.app.call("setRules", [
+    { path: `${AT}/a.md`, mode: "hidden", user: "bob" },
+    { path: `${AT}/words.csv`, mode: "hidden", user: "bob" },
+  ]);
+  const asBob = (name: string) =>
+    it.app.runAs("bob", api.UpdateTranslation, { files: [`${AT}/${name}`] });
+  for (const name of ["a.de.md", "b.de.md", "b.md"]) {
+    const refused = (await asBob(name).then(
+      () => undefined,
+      (e: unknown) => e,
+    )) as { code: string };
+    expect(refused, name).toMatchObject({ code: "no-translation" });
+    expect(JSON.stringify([refused, String(refused)])).not.toMatch(/house\/a\.md|words/);
+  }
+});
+
+test("a translation written anew beside itself takes its place for the original", async () => {
+  const it = await start({ "a.md": "One.\n\nTwo.\n" });
+  await it.into("a.md", "de");
+  await it.write("a.de.md", "Eins.\n\nTWO.\n\nMine.\n");
+  await it.write("a.md", "One.\n\nThree.\n");
+  expect(await it.update("a.md")).toMatchObject([{ uri: `${AT}/a.de 2.md`, beside: true }]);
+  for (const text of ["Four.", "Five."]) {
+    await it.write("a.md", `One.\n\n${text}\n`);
+    expect(await it.update("a.md")).toEqual([
+      { of: `${AT}/a.md`, to: "de", uri: `${AT}/a.de 2.md` },
+    ]);
+  }
+  expect(await it.names()).toEqual(["a.de 2.md", "a.de.md", "a.md"]);
+});
+
+test("what was asked with a person's words is not asked anew without them", async () => {
+  const it = await start({
+    "a.md": "One.\n\nTwo.\n",
+    "translation-terms.csv": "en,de\nroof,Dach\n",
+  });
+  model.says = ({ text, earlier }) => (earlier ? `${earlier} Mehr.` : loud(text));
+  await it.into("a.md", "de");
+  await it.write("a.de.md", "ONE.\n\nZwo.\n");
+  await it.write("a.md", "One.\n\nTwo roofs.\n");
+  // nobody keeps versions of a text: it is written beside the old one
+  expect(await it.update("a.de.md")).toMatchObject([{ uri: `${AT}/a.de 2.md` }]);
+  const text = await it.read("a.de 2.md");
+  expect(text).toContain("Zwo. Mehr.");
+  const asked = model.asked.length;
+  expect(await it.update("a.de 2.md")).toMatchObject([{ current: true }]);
+  await it.write("a.md", "One.\n\nTwo roofs.\n\nThree.\n");
+  await it.update("a.md");
+  expect(await it.read("a.de 2.md")).toBe(`${text}\nTHREE.\n`);
+  expect(model.asked.slice(asked).flatMap(({ pieces }) => pieces.map((p) => p.text))).toEqual([
+    "Three.",
+  ]);
+  // other terms: what has them is asked again
+  await it.write("translation-terms.csv", "en,de\nroof,Bedachung\n");
+  await it.update("a.md");
+  expect(model.asked.at(-1)?.pieces.map((p) => p.text)).toContain("Two roofs.");
+});
+
+test("one translation that can't be brought up to date does not stop the others", async () => {
+  const it = await start({ "a.md": "One.\n" });
+  await it.into("a.md", "de");
+  await it.into("a.md", "fr");
+  await it.app.call("share", "bob", "write");
+  await it.app.call("setRules", [{ path: `${AT}/a.de.md`, mode: "read", user: "bob" }]);
+  await it.write("a.md", "Two.\n");
+  const asBob = (name: string) =>
+    it.app.runAs("bob", api.UpdateTranslation, { files: [`${AT}/${name}`] });
+  const { job } = (await asBob("a.md")) as { job: string };
+  await vi.waitFor(async () => expect(await it.read("a.fr.md")).toBe("TWO.\n"), {
+    timeout: 20_000,
+  });
+  expect(job).toBeTruthy();
+  expect(await it.read("a.de.md")).toBe("ONE.\n");
+  await expect(asBob("a.de.md")).rejects.toThrow();
+});

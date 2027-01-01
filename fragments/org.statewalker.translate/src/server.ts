@@ -54,6 +54,15 @@ const methods = {
     );
     return null;
   },
+  next({ storage }, uri: string, next: string): null {
+    const sql = table(storage);
+    const [row] = sql("SELECT about FROM made WHERE uri = ?", uri);
+    if (row) {
+      const about = JSON.stringify({ ...JSON.parse(row.about as string), next });
+      sql("UPDATE made SET about = ? WHERE uri = ?", about, uri);
+    }
+    return null;
+  },
   made({ storage }, uri: string): Made | null {
     const [row] = table(storage)("SELECT about, pieces FROM made WHERE uri = ?", uri);
     return row

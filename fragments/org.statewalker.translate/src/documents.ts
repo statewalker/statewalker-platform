@@ -1,9 +1,14 @@
 // The documents that can be translated, by their names.
 
+import { TooLarge } from "@statewalker/fragment.compare/archive";
 import { markdownPieces } from "./markdown.js";
 import { hasWords, literal, type Taken, type TakenText } from "./marks.js";
 import { officePieces } from "./office.js";
+import { around } from "./spaces.js";
 import { subtitlePieces } from "./subtitles.js";
+
+/** The most letters of a file that is a text, its markup too: they are all read at once. */
+const LETTERS = 4_000_000;
 
 export const DOCUMENTS = /\.(?:md|markdown|txt|srt|vtt|docx|pptx)$/i;
 
@@ -23,9 +28,10 @@ function textPieces(source: string): TakenText {
           if (!isPiece(part, i)) return part;
           const text = texts[n++];
           if (text === undefined) return part;
-          const [, before = "", after = ""] = /^(\s*)[\s\S]*?(\s*)$/.exec(part) ?? [];
+          const { before, after } = around(part);
           const words = text.trim().replaceAll(/&lt;(?=\/?\d{1,4}\/?>)/g, "<");
-          return before + words.replace(/\s*\n\s*\n\s*/g, "\n").replaceAll("\n", eol) + after;
+          const lines = words.split("\n").filter((line) => line.trim());
+          return before + lines.join(eol) + after;
         })
         .join("");
     },
@@ -42,5 +48,7 @@ export function takenApart(name: string, source: string): TakenText {
 /** Any document, to be translated into `to`. */
 export function documentPieces(name: string, bytes: Uint8Array, to: string): Taken {
   if (/\.(?:docx|pptx)$/i.test(name)) return officePieces(name, bytes, to);
-  return takenApart(name, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (text.length > LETTERS) throw new TooLarge();
+  return takenApart(name, text);
 }

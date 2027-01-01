@@ -17,6 +17,7 @@ import {
   treeOf,
 } from "@statewalker/fragment.office/package";
 import { hasWords, Marked, type Piece, partsOf, type Taken } from "./marks.js";
+import { around, inOneLine } from "./spaces.js";
 
 /** How a kind of document writes its text. */
 interface Kind {
@@ -125,6 +126,8 @@ export function officePieces(
     let under = "";
     const walk = (el: El, holder: Paragraph[]) => {
       for (const k of el.kids) {
+        // paragraphs that are filled in from elsewhere, or not to be changed
+        if (locked(xml, k)) continue;
         let into = holder;
         if (k.name === (drawn ? "a:p" : "w:p")) {
           const paragraph: Paragraph = { part, el: k, inner: [] };
@@ -206,11 +209,14 @@ export function officePieces(
         if (k.name === "w:del" || k.name === "w:moveFrom") tracked = true;
         if (HOLDS.test(k.name) && depth < DEEP && !locked(xml, k)) {
           const content = k.name === "w:sdt" ? kid(k, "w:sdtContent") : k;
-          if (content && content.close > content.inner) {
+          // what it says of itself stands before its words, and stays
+          const own = k.kids.find((its) => /^w:(?:smartTag|customXml)Pr$/.test(its.name));
+          const begin = own ? own.end : content?.inner;
+          if (content && begin !== undefined && content.close > begin) {
             const inner = atomsOf(content, depth + 1);
             if (hasText(inner)) {
               atoms.push({
-                open: () => copy(xml, k.at, content.inner, paragraph.inner),
+                open: () => copy(xml, k.at, begin, paragraph.inner),
                 close: () => copy(xml, content.close, k.end, paragraph.inner),
                 inner,
                 from: [{ el: k }],
@@ -266,8 +272,8 @@ export function officePieces(
           if (look === base || !text.trim()) marked.say(text);
           else {
             // spaces at its ends are no part of the mark
-            const [, before = "", words = "", after = ""] =
-              /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? [];
+            const { before, after } = around(text);
+            const words = text.trim();
             if (before) marked.say(before);
             marks.push({ look });
             marked.pair({ open: look, close: "", soft: !LINK.test(look) }, () => marked.say(words));
@@ -280,8 +286,7 @@ export function officePieces(
     const base = say(atoms.slice(first, end));
     const { piece } = marked;
     if (!hasWords(piece.text) || marks.length > MARKS) return undefined;
-    const before = /^\s*/.exec(piece.text)?.[0] ?? "";
-    const after = /\s*$/.exec(piece.text)?.[0] ?? "";
+    const { before, after } = around(piece.text);
     const text = piece.text.trim();
     const title = titled(xml, p, its);
     paragraph.piece = pieces.push({ ...piece, text, ...(under && !title ? { under } : {}) }) - 1;
@@ -291,7 +296,7 @@ export function officePieces(
       let made = "";
       for (const part of partsOf(before + translation.trim() + after)) {
         if (typeof part === "string") {
-          const words = escaped(part.replace(/\s*\n\s*/g, " "));
+          const words = escaped(inOneLine(part));
           const space = its === WORD ? ' xml:space="preserve"' : "";
           const look = looks.at(-1) ?? "";
           made += `<${its.run}>${inLanguage(look)}<${its.words}${space}>${words}</${its.words}></${its.run}>`;

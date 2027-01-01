@@ -238,3 +238,17 @@ test("crafted paragraphs are read and written in time", { timeout: 20_000 }, () 
     taken.write(taken.pieces.map((piece) => piece.text));
   }
 });
+
+test("paragraphs that are bound or locked as a whole stay, and a tag keeps what it says of itself", () => {
+  const block = (properties: string, text: string) =>
+    `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent>${p(r(text))}</w:sdtContent></w:sdt>`;
+  const its =
+    block('<w:dataBinding w:xpath="/a"/>', "Bound") +
+    block('<w:lock w:val="sdtContentLocked"/>', "Locked") +
+    block('<w:alias w:val="Name"/>', "Free");
+  expect(texts("a.docx", docx(its))).toEqual(["Free"]);
+  expect(body(its)).toBe(its.replace("Free", "FREE"));
+  const own = '<w:smartTagPr><w:attr w:name="a" w:val="b"/></w:smartTagPr>';
+  const tagged = p(`${r("In ")}<w:smartTag w:element="City">${own}${r("Oslo", BOLD)}</w:smartTag>`);
+  expect(body(tagged)).toBe(tagged.replace("In ", "IN ").replace("Oslo", "OSLO"));
+});

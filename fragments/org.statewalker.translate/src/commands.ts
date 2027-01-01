@@ -24,13 +24,13 @@ import {
 import { StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { MOST, Translate, UpdateTranslation } from "./api.js";
+import { ID, MOST, Translate, UpdateTranslation } from "./api.js";
 import { DOCUMENTS } from "./documents.js";
 import type { Work } from "./job.js";
 import type { Made } from "./keep.js";
 import { languageName, named, withoutLanguage } from "./languages.js";
 import { documentOf, translates, updateOf } from "./steps.js";
-import { termsFor } from "./terms.js";
+import { readable, termsFor } from "./terms.js";
 import { Kept, Translations } from "./tokens.js";
 
 type About = Omit<Made, "pieces">;
@@ -110,9 +110,31 @@ async function kept(ctx: Ctx, uri: string): Promise<boolean> {
     await ctx.command(SaveVersion)({ uri });
     return true;
   } catch (e) {
-    if (isFail(e, SaveVersion, "no-format")) return false;
-    throw e;
+    // without one the new text is written beside it
+    if (!isFail(e, SaveVersion, "no-format"))
+      console.warn(`${ID}: no version of a translation is kept:`, e);
+    return false;
   }
+}
+
+/** What is to be done to bring a translation up to date. */
+async function workOf(ctx: Ctx, { uri, source, to, from, use, terms }: About): Promise<Work> {
+  ctx.get(Access).assert(uri, "write", ctx);
+  const [original] = (await filesAt(ctx, [source], DOCUMENTS)) as [Chosen];
+  const document = await documentOf(ctx.workspace, source, to);
+  const more = { ...(from ? { from } : {}), ...(terms ? { terms } : {}) };
+  const table = terms ? { given: terms } : {};
+  await termsFor(ctx.workspace, source, { to, ...more, ...callerOf(ctx), ...table });
+  const old = await updateOf(ctx.workspace, document, uri, ctx.caller);
+  // what a person wrote and is replaced can be found in the version
+  const keeps = old && !old.plan.more && old.plan.replaced.length && (await kept(ctx, uri));
+  const name = nameOf(uri);
+  return {
+    ...{ uri: original.uri, hash: document.hash, to, use, ...more },
+    folder: parentUri(uri),
+    stem: name.slice(0, name.lastIndexOf(".")),
+    into: { uri, ...(old ? { hash: old.hash } : {}), ...(keeps ? { kept: true } : {}) },
+  };
 }
 
 const update = command(
@@ -121,36 +143,44 @@ const update = command(
     const chosen = await filesAt(ctx, files ?? (await selectedOf(ctx, DOCUMENTS)), DOCUMENTS);
     if (!(await translates(ctx.workspace))) return fail(UpdateTranslation, "no-model", {});
     const store = ctx.workspace.requireFor(Kept, undefined);
-    const found = new Map<string, About>();
+    const there = async (uri: string) =>
+      readable(ctx.workspace, uri, ctx.caller) &&
+      (await ctx.command(StatFile)({ uri })).exists === true;
+    /** By its address. `of`: the original that was given; the translation itself was not. */
+    const found = new Map<string, { about: About; of?: string }>();
     for (const file of chosen) {
       const before = found.size;
       for (const about of await store.about(file.uri)) {
-        if (!(await ctx.command(StatFile)({ uri: about.uri })).exists) continue;
-        found.set(about.uri, about);
+        const own = about.uri === file.uri;
+        if (!own && !(await there(about.uri))) continue;
+        // it was written anew beside itself
+        if (!own && about.next && (await there(about.next))) continue;
+        // who translated it may have read more than the one who asks now, who is told no name of it
+        if (
+          ![about.source, about.terms ?? about.source].every((uri) =>
+            readable(ctx.workspace, uri, ctx.caller),
+          )
+        )
+          continue;
+        if (own || !found.has(about.uri))
+          found.set(about.uri, { about, ...(own ? {} : { of: file.uri }) });
       }
       if (found.size === before && !found.has(file.uri))
         throw new Refusing("no-translation", { file: file.name });
     }
     if (found.size > MOST) throw new Refusing("too-many", { most: MOST });
     const works: Work[] = [];
-    for (const { uri, source, to, from, use, terms } of found.values()) {
-      ctx.get(Access).assert(uri, "write", ctx);
-      const [original] = (await filesAt(ctx, [source], DOCUMENTS)) as [Chosen];
-      const document = await documentOf(ctx.workspace, source, to);
-      const more = { ...(from ? { from } : {}), ...(terms ? { terms } : {}) };
-      const table = terms ? { given: terms } : {};
-      await termsFor(ctx.workspace, source, { to, ...more, ...callerOf(ctx), ...table });
-      const old = await updateOf(ctx.workspace, document, uri, ctx.caller);
-      // what a person wrote and is replaced can be found in the version
-      const keeps = old && !old.plan.more && old.plan.replaced.length && (await kept(ctx, uri));
-      const name = nameOf(uri);
-      works.push({
-        ...{ uri: original.uri, hash: document.hash, to, use, ...more },
-        folder: parentUri(uri),
-        stem: name.slice(0, name.lastIndexOf(".")),
-        into: { uri, ...(old ? { hash: old.hash } : {}), ...(keeps ? { kept: true } : {}) },
-      });
+    let refused: unknown;
+    for (const { about, of } of found.values()) {
+      try {
+        works.push(await workOf(ctx, about));
+      } catch (e) {
+        // one of several that the original has does not stop the others
+        if (!of) throw e;
+        refused ??= e;
+      }
     }
+    if (!works.length) throw refused;
     return started(ctx, works);
   }),
 );

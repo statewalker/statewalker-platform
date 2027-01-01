@@ -30,6 +30,7 @@ export default defineFragment({
         get: (keys) => server.get(keys),
         put: (kept) => server.put(kept),
         keep: (made) => server.keep(made),
+        next: (uri, next) => server.next(uri, next),
         made: (uri) => server.made(uri),
         about: (uri) => server.about(uri),
       };

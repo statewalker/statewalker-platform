@@ -1,6 +1,7 @@
 // The words of a subtitle: its tags (`<i>`, `<v Ann>`) and places (`{\an8}`) become marks.
 
 import type { Marked } from "./marks.js";
+import { closer } from "./tags.js";
 
 const DECODED: Record<string, string> = {
   amp: "&",
@@ -22,13 +23,13 @@ export function inline(out: Marked, text: string, web: boolean, depth = 0): void
       );
   };
   let at = 0;
-  const TAG = /<(\/?)([a-z]+|\d\d:[\d:.]+)[^<>]*>|\{\\[^{}]*\}/gi;
+  const ends = closer(text);
+  const TAG = /<(\/?)([a-z]+(?![a-z])|\d\d:[\d:.]+(?![\d:.]))[^<>]*>|\{\\[^{}]*\}/gi;
   for (let its = TAG.exec(text); its; its = TAG.exec(text)) {
     say(text.slice(at, its.index));
     const [all, last, name] = its;
     at = its.index + all.length;
-    const end =
-      name && !last && depth < 8 ? text.toLowerCase().indexOf(`</${name.toLowerCase()}>`, at) : -1;
+    const end = name && !last && depth < 8 ? ends(name, at) : -1;
     if (end < 0) out.alone(all);
     else {
       const inner = text.slice(at, end);

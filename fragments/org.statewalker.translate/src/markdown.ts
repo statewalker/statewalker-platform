@@ -3,6 +3,8 @@
 // source line by line, because a parsed tree does not say how the source was written.
 
 import { hasWords, Marked, type Piece, type TakenText } from "./marks.js";
+import { inOneLine, withoutTail } from "./spaces.js";
+import { closer } from "./tags.js";
 
 /** How far the end of a mark is looked for, and how deep marks go: a file may be made to be slow. */
 const FAR = 20_000;
@@ -95,6 +97,7 @@ export function inline(
   depth = 0,
 ): void {
   let said = "";
+  const ends = closer(text);
   const flush = () => {
     if (said) out.say(said);
     said = "";
@@ -192,10 +195,7 @@ export function inline(
       const tag = /^<(\/?)([a-z][a-z0-9-]*)(?:\s(?:"[^"]*"|'[^']*'|[^<>"'])*)?\/?>/i.exec(rest());
       if (tag) {
         const [all, last, name = ""] = tag;
-        const end =
-          last || all.endsWith("/>") || VOID.test(name) || !nested
-            ? -1
-            : text.toLowerCase().indexOf(`</${name.toLowerCase()}>`, i);
+        const end = last || all.endsWith("/>") || VOID.test(name) || !nested ? -1 : ends(name, i);
         if (end > 0) {
           const close = text.slice(end, end + name.length + 3);
           const inner = text.slice(i + all.length, end);
@@ -241,8 +241,7 @@ export function inline(
 
 /** Words as Markdown writes them, where nothing of them is markup. `start`: they begin a block. */
 export function escaped(words: string, { start = false, cell = false } = {}): string {
-  let text = words
-    .replace(/\s*\n\s*/g, " ")
+  let text = inOneLine(words)
     .replace(/[\\`*[]/g, "\\$&")
     .replace(/(?<![\p{L}\p{N}_])_|_(?![\p{L}\p{N}_])/gu, "\\_")
     .replace(/<(?=[a-z/!?])/gi, "\\<")
@@ -261,7 +260,14 @@ export function escaped(words: string, { start = false, cell = false } = {}): st
 const RULE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^[ \t]*>[ \t]?(?:\[![\w-]+\][+-]?[ \t]*)?/;
 const ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
-const ROW = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+/** The line under the head of a table. */
+const isRow = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .every((cell) => /^:?-+:?$/.test(cell.trim()));
 const DEFINED = /^\[([^\]^][^\]]*)\]:[ \t]*\S/;
 /** HTML that stands by itself: no paragraph goes on into it. */
 const BLOCK =
@@ -272,8 +278,27 @@ const CLOSED: [RegExp, RegExp][] = [
   [/^<!--/, /-->/],
   [/^<(?:script|style|pre|svg|math)\b/i, /<\/(?:script|style|pre|svg|math)>/i],
   [/^\$\$(?!.*\$\$)/, /\$\$/],
-  [/^\\\[/, /\\\]/],
 ];
+/** The end of a formula between `\\[` and `\\]`. The first is how a bracket is written, too. */
+const SOLVED = /(?<!\\)\\\]/;
+
+/** What ends a heading: signs of its level, and its name. */
+function tailOf(heading: string): string {
+  let its = withoutTail(heading);
+  const name = its.endsWith("}") ? its.lastIndexOf("{#") : -1;
+  if (name >= 0 && /^[\w-]+$/.test(its.slice(name + 2, -1))) its = withoutTail(its.slice(0, name));
+  let signs = its.length;
+  while (its[signs - 1] === "#") signs--;
+  if (signs < its.length && /[ \t]/.test(its[signs - 1] ?? ""))
+    its = withoutTail(its.slice(0, signs));
+  return heading.slice(its.length);
+}
+/** How a line breaks that does not go on into the next. */
+function breakOf(line: string): string | undefined {
+  let spaces = 0;
+  while (line[line.length - 1 - spaces] === " ") spaces++;
+  return spaces > 1 ? line.slice(-spaces) : line.endsWith("\\") ? "\\" : undefined;
+}
 
 /** What a line stands in (quotes, a list), and what is left of it. */
 function headOf(line: string): { head: string; rest: string; item: boolean } {
@@ -318,7 +343,7 @@ function cellsOf(row: string): { before: string; text: string }[] {
 
 /** The names in front matter whose values are read by people. */
 const TITLES =
-  /^((?:title|subtitle|description|summary|excerpt|abstract|caption|tagline|sidebar_label):[ \t]+)(\S.*?)([ \t]*)$/;
+  /^((?:title|subtitle|description|summary|excerpt|abstract|caption|tagline|sidebar_label):[ \t]+)(\S.*)$/;
 
 type Chunk = string | { piece: Piece; written: (text: string) => string; source: string };
 
@@ -332,6 +357,22 @@ export function markdownPieces(source: string): TakenText {
   }
   const chunks: Chunk[] = [];
   let under = "";
+  /** Of each line, the next one from it on that ends a formula, and the next empty one. */
+  const solved = new Uint32Array(lines.length + 1).fill(lines.length);
+  const empty = new Uint32Array(lines.length + 1).fill(lines.length);
+  for (let n = lines.length - 1; n >= 0; n--) {
+    const line = lines[n] as string;
+    solved[n] = SOLVED.test(line) ? n : (solved[n + 1] as number);
+    empty[n] = line.trim() ? (empty[n + 1] as number) : n;
+  }
+  /** The last line of a formula that begins in line `n` with `rest`; undefined when it is a text. */
+  const formula = (n: number, rest: string) => {
+    if (!rest.startsWith("\\[")) return undefined;
+    const last = solved[n] as number;
+    const alone = rest.trim() === "\\[";
+    if (last === lines.length || (!alone && last > (empty[n] as number))) return undefined;
+    return alone || /\\\][.,;]?\s*$/.test((lines[last] as string).slice(-20)) ? last : undefined;
+  };
 
   /** `text`, which the document writes as `source`. */
   const words = (
@@ -367,17 +408,19 @@ export function markdownPieces(source: string): TakenText {
     const last = lines.findIndex((line, n) => n > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
     for (; last > 0 && i <= last; i++) {
       const its = TITLES.exec(lines[i] as string);
-      const value = its && scalar(its[2] as string);
+      const said = withoutTail(its?.[2] ?? "");
+      const value = its && scalar(said);
       if (!value) {
         keep(i);
         continue;
       }
       chunks.push(its[1] as string, {
         piece: { text: value.text },
-        source: its[2] as string,
+        source: said,
         written: (text) => value.written(text.replace(/\s+/g, " ").trim()),
       });
-      if (its[3]) chunks.push(its[3]);
+      const tail = (its[2] as string).slice(said.length);
+      if (tail) chunks.push(tail);
       end(i);
     }
   }
@@ -415,6 +458,11 @@ export function markdownPieces(source: string): TakenText {
       keep(i++);
       continue;
     }
+    const last = formula(i, rest);
+    if (last !== undefined) {
+      while (i <= last) keep(i++);
+      continue;
+    }
     // code by its indent: in a list an indent is the list's
     if (blank && !inList && !head.includes(">") && /^(?: {4}|\t)/.test(line)) {
       keep(i++);
@@ -430,7 +478,7 @@ export function markdownPieces(source: string): TakenText {
       continue;
     }
     const next = lines[i + 1] ?? "";
-    if (rest.includes("|") && next.includes("|") && ROW.test(next.replace(/^[\s>]+/, ""))) {
+    if (rest.includes("|") && next.includes("|") && isRow(next.replace(/^[\s>]+/, ""))) {
       for (let n = 0; i < lines.length; n++) {
         const row = lines[i] as string;
         const its = headOf(row);
@@ -452,7 +500,7 @@ export function markdownPieces(source: string): TakenText {
     const heading = /^#{1,6}[ \t]+/.exec(rest)?.[0];
     if (heading) {
       const its = rest.slice(heading.length);
-      const tail = /(?:[ \t]+#+)?(?:[ \t]*\{#[\w-]+\})?[ \t]*$/.exec(its)?.[0] ?? "";
+      const tail = tailOf(its);
       const text = its.slice(0, its.length - tail.length);
       chunks.push(head + heading);
       words(text, { heading: true });
@@ -464,8 +512,10 @@ export function markdownPieces(source: string): TakenText {
     }
     // a paragraph: its lines up to what begins another block
     const note = NOTE.exec(rest)?.[0] ?? "";
-    let text = rest.slice(note.length);
-    let raw = text;
+    /** Its lines but the last, which shows how it breaks. */
+    let before = "";
+    let latest = rest.slice(note.length);
+    let raw = latest;
     chunks.push(head + note);
     while (i < lines.length - 1) {
       const line = lines[i + 1] as string;
@@ -473,16 +523,18 @@ export function markdownPieces(source: string): TakenText {
       if (!its.rest || its.item || RULE.test(line) || /^(?:=+|-+)[ \t]*$/.test(its.rest)) break;
       if (/^(?:`{3}|~{3}|#{1,6}[ \t]|:::|\$\$|<!--)/.test(its.rest)) break;
       if ([BLOCK, NOTE, DEFINED].some((starts) => starts.test(its.rest))) break;
-      if (its.rest.includes("|") && ROW.test((lines[i + 2] ?? "").replace(/^[\s>]+/, ""))) break;
+      if (its.rest.includes("|") && isRow((lines[i + 2] ?? "").replace(/^[\s>]+/, ""))) break;
       if (head.includes(">") !== its.head.includes(">") && its.head.includes(">")) break;
-      const hard = /(?: {2,}|\\)$/.exec(text)?.[0];
-      text = hard
-        ? `${text.slice(0, -hard.length)}${BREAK}${hard}${eol}${its.head}${BREAK}${its.rest}`
-        : `${text.trimEnd()} ${its.rest}`;
+      const hard = breakOf(latest);
+      before += hard
+        ? `${latest.slice(0, -hard.length)}${BREAK}${hard}${eol}${its.head}${BREAK}`
+        : `${latest.trimEnd()} `;
+      latest = its.rest;
       raw += eol + line;
       i++;
     }
-    const tail = /[ \t]*$/.exec(text)?.[0] ?? "";
+    const text = before + latest;
+    const tail = text.slice(withoutTail(text).length);
     const first = chunks.length;
     words(
       text.slice(0, text.length - tail.length),
@@ -490,8 +542,8 @@ export function markdownPieces(source: string): TakenText {
       raw.slice(0, raw.length - tail.length),
     );
     if (tail) chunks.push(tail);
-    const line_ = lines[i + 1];
-    if (line_ !== undefined && /^[ \t]*(?:=+|-+)[ \t]*$/.test(line_)) {
+    const below = lines[i + 1];
+    if (below !== undefined && /^[ \t]*(?:=+|-+)[ \t]*$/.test(below)) {
       const its = chunks[first];
       under = typeof its === "object" ? its.source.slice(0, 200) : "";
       if (typeof its === "object") delete its.piece.under;
