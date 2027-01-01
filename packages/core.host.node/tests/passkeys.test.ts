@@ -246,7 +246,7 @@ it("a recovery link opened on a device of the person leaves that one device", as
   expect((await signIn(fresh)).status).toBe(401);
 });
 
-it("a first device that was removed is not the person under another name", async () => {
+it("a first device that was removed cannot take another name", async () => {
   const made = authenticator();
   await add(made);
   await open(made);

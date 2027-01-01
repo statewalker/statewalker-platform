@@ -445,3 +445,38 @@ it("deletes what the browser keeps of the person when it signs out, and nothing 
     vi.unstubAllGlobals();
   }
 });
+
+it("loses neither name when the host's answer to a second one is lost", async () => {
+  const ok = (name: string) => () => Response.json({ name, token: "t" });
+  const no = (status: number) => () => Response.json({ error: "no" }, { status });
+  /** Ann opens an invite for bob: `then` are the host's answers after it wants a new key. */
+  const taking = async (...then: (() => Response)[]) => {
+    const store = memory();
+    const replies = [ok("ann"), no(422), ...then];
+    const host = hostOf(() => (replies.shift() as () => Response)());
+    const who = personAt(host.post, store, () => "app.example");
+    await who.enroll({ name: "ann", invite: "i" });
+    const ann = store.kept?.key.id;
+    await expect(who.enroll({ name: "bob", invite: "j" })).rejects.toThrow();
+    return { store, who, ann, bob: host.asked.at(-1)?.body.person };
+  };
+  const away = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  // the host took it, and its answer was lost: the same key asks again, or signs in
+  const again = await taking(no(502), ok("bob"));
+  await again.who.enroll({ name: "bob", invite: "j" });
+  expect(again.store.kept).toMatchObject({ name: "bob", key: { id: again.bob } });
+  expect(again.store.kept?.before).toBeUndefined();
+  const later = await taking(no(502), ok("bob"));
+  await later.who.signIn();
+  expect(later.store.kept).toMatchObject({ name: "bob", key: { id: later.bob } });
+  expect(later.store.kept?.before).toBeUndefined();
+  // it never heard of it, and the invite ended since: ann is still there
+  const ended = await taking(away, no(410));
+  await expect(ended.who.enroll({ name: "bob", invite: "j" })).rejects.toThrow();
+  expect(ended.store.kept).toMatchObject({ name: "ann", key: { id: ended.ann } });
+  const back = await taking(away, no(401), ok("ann"));
+  expect(await back.who.signIn()).toMatchObject({ name: "ann" });
+  expect(back.store.kept).toMatchObject({ name: "ann", key: { id: back.ann } });
+});

@@ -23,7 +23,7 @@ The page does this with three requests. Another client can do the same with [`@s
 | Request | Body | Reply |
 | --- | --- | --- |
 | `POST /auth/challenge` | none | `{ challenge }`, good for one minute and one use |
-| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }`; a 422 when the key was somebody else's: ask again with a new key |
+| `POST /auth/enroll` | `{ invite, person, challenge, signature }` | `{ name, token }`; a 422 when the key is, or was, another person's: ask again with a new key |
 | `POST /auth/sign-in` | `{ name, person, challenge, signature }` | `{ name, token }` |
 
 `person` is the public key, in base64url. A refusal is a 401 that does not tell whether the name exists; an invite already used, or a name already taken, is a 409. The browser needs `https:`, or an address on the same machine. A session token lasts one hour.
@@ -100,8 +100,9 @@ With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in
 An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
 
 - **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
-- **After a recovery** (`--recover`), nothing changes: the name stands for the same person, with another key. A session of the lost browser lasts until its token ends, one hour at most. The lost key signs nobody in any more, under any name: a browser that still has it gets a new key with its next invite. Another name that had the same key needs a recovery link of its own, and is then another person.
+- **After a recovery** (`--recover`), nothing changes: the name stands for the same person, with another key. A session of the lost browser lasts until its token ends, one hour at most.
 - **After a name was given to somebody else** (`--reassign`), they have the runtimes under that name. What others shared with it ends: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
+- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person. For a name made in an earlier version, this holds from its next sign-in. So when such a person has lost their browser, recover their name before you invite anybody new.
 - **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
 
 On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.
