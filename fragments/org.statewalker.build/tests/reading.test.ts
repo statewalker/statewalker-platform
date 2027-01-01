@@ -93,6 +93,60 @@ test("those that ended the host are read last, one at a time; too often, not at 
   reads.stop();
 });
 
+test("a file deleted while it is read, or before it is written, holds up no other", async () => {
+  const sizes: Record<string, number> = { a: 5000 };
+  const reads = made({
+    read: async (path) => {
+      await sleep(path === "b" ? 60 : 5);
+      return { read: path, size: sizes[path] ?? 1 };
+    },
+  });
+  reads.want(wanted("abcd", { c: 1, d: 1 }));
+  await until(() => reads.ended("a"));
+  expect(reads.full).toBe(true);
+  // "a" and "b" are gone: one was read, the other is being read
+  reads.want(wanted("cd", { c: 1, d: 1 }));
+  expect(reads.full).toBe(false);
+  await until(() => reads.ended("c"));
+  reads.take("c", "1");
+  reads.want(wanted("d", { d: 1 }));
+  await until(() => reads.ended("d"));
+  expect(reads.ended("b")).toBe(false);
+  reads.stop();
+});
+
+test("files refused as busy are asked for now and then, each in its turn", async () => {
+  let reading = 0;
+  let refused = 0;
+  let written = 0;
+  const reads = made(
+    {
+      read: async (path) => {
+        if (path === "z") return { read: path, size: 1 };
+        if (reading) {
+          refused++;
+          return "busy";
+        }
+        reading++;
+        await sleep(100);
+        reading--;
+        return { read: path, size: 1 };
+      },
+      starting: async () => void written++,
+    },
+    { busyMs: 20, busyFor: 5000 },
+  );
+  const files = Array.from({ length: 300 }, (_, i) => `f${i}`);
+  reads.want([...files, "z"].map((path) => ({ path, of: "1", first: false, tries: 0 })));
+  await sleep(600);
+  // two places ask every 20 ms; some files are read meanwhile
+  expect(refused).toBeGreaterThan(5);
+  expect(refused).toBeLessThan(65);
+  expect(written).toBeLessThan(10);
+  expect(files.filter(reads.ended).length).toBeGreaterThan(2);
+  reads.stop();
+});
+
 test("no more is read than is soon written, and nothing twice", async () => {
   const read: string[] = [];
   const reads = made({

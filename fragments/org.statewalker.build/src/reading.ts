@@ -184,7 +184,8 @@ export class Reads<T> {
   #alone = false;
   /** Written as being read. */
   #announced = new Set<string>();
-  /** Those refused as busy, until they are asked for again; since when none was read. */
+  /** Those refused as busy, the last one last: they come after the others; since when none was
+   * read. */
   #later = new Set<string>();
   #refused: number | undefined;
   #filling = false;
@@ -200,11 +201,12 @@ export class Reads<T> {
 
   /** The files to read, in their order, from now on. */
   want(files: Wanted[]): void {
-    // one read as it was before is read again; what is being read still takes its place
-    for (const { path, of } of files) {
-      const reading = this.#readings.get(path);
-      if (reading && reading.of !== of) this.#readings.delete(path);
-    }
+    // one read as it was before is read again, and nobody takes one that is gone; what is being read
+    // still has its place
+    const now = new Map(files.map(({ path, of }) => [path, of]));
+    for (const [path, { of }] of this.#readings)
+      if (now.get(path) !== of) this.#readings.delete(path);
+    for (const path of this.#later) if (!now.has(path)) this.#later.delete(path);
     // what may end the host comes after all the others
     this.#wanted = [...files.filter((f) => !f.tries), ...files.filter((f) => f.tries)];
     void this.#fill();
@@ -281,6 +283,20 @@ export class Reads<T> {
     });
   }
 
+  /** The files not read yet, in the order they are. */
+  *#next(): Generator<Wanted> {
+    const left = this.#wanted.filter(({ path }) => !this.#readings.has(path));
+    if (!this.#later.size) return yield* left;
+    const refused = new Map<string, Wanted>();
+    for (const file of left)
+      if (!this.#later.has(file.path)) yield file;
+      else refused.set(file.path, file);
+    for (const path of this.#later) {
+      const file = refused.get(path);
+      if (file) yield file;
+    }
+  }
+
   /** The next file to read, if there is room for it. */
   #pick(): Wanted | undefined {
     if (this.#stopped || this.#alone || this.full) return undefined;
@@ -288,8 +304,7 @@ export class Reads<T> {
     if (this.#resting) return undefined;
     // one is enough to see that a storage is back
     if (this.awaySince !== undefined && this.#active.size) return undefined;
-    for (const file of this.#wanted) {
-      if (this.#readings.has(file.path) || this.#later.has(file.path)) continue;
+    for (const file of this.#next()) {
       // what was read is written before the host may end
       if (file.tries && this.#waiting) return undefined;
       const room = file.tries ? 1 : parallel + (file.first ? 1 : 0);
@@ -334,9 +349,9 @@ export class Reads<T> {
     const paths = [file.path];
     if (!file.tries) {
       for (const [path, { outcome }] of this.#readings) if (!outcome) paths.push(path);
-      for (const { path, tries } of this.#wanted) {
+      for (const { path, tries } of this.#next()) {
         if (paths.length >= AHEAD) break;
-        if (!tries && !this.#readings.has(path) && path !== file.path) paths.push(path);
+        if (!tries && path !== file.path) paths.push(path);
       }
     }
     await this.#o.starting(paths);
@@ -379,14 +394,17 @@ export class Reads<T> {
       this.awaySince = undefined;
       if (found !== "busy") {
         this.#refused = undefined;
+        this.#later.delete(path);
         reading.outcome = found;
         return;
       }
       this.#refused ??= Date.now();
       if (Date.now() - this.#refused < busyFor) {
         putBack();
+        this.#later.delete(path);
         this.#later.add(path);
-        this.#after(busyMs, () => this.#later.delete(path));
+        // its place stays taken: the next one would be refused as well
+        await sleep(busyMs);
         return;
       }
       // the next ones have their time too; no fact about the file, so not kept as one: what failed

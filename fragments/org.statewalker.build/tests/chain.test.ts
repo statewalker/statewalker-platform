@@ -283,6 +283,26 @@ test("a file that ends the host is found, tried alone, and set aside; a change t
   expect(Object.keys(await rows(a, CONTENT))).toHaveLength(8);
 }, 30_000);
 
+test("the file suspected is deleted while it is read alone: the others are read", async () => {
+  LIMITS.batchMs = 300;
+  const names = ["f10.par", "f11.par", "f12.par", "f13.par"];
+  for (const name of names) many.hangs.add(name);
+  const a = await site(par(4), mkdtempSync(join(tmpdir(), "chain-gone-")));
+  void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
+  await until(async () => many.started.length === 4);
+  hostEnded();
+  await a.restart();
+  many.started.length = 0;
+  many.hangs.clear();
+  many.takes = 400;
+  const done = ready(a);
+  await until(async () => many.started.length === 1);
+  await a.ok(a.alice, Delete, { uri: `${SITE}/${many.started[0]}`, confirm: false });
+  await done;
+  await ready(a);
+  expect(Object.keys(await rows(a, CONTENT))).toHaveLength(3);
+});
+
 test("one that stays busy fails, and is read in the next wake", async () => {
   Object.assign(LIMITS, { busyMs: 5, busyFor: 50 });
   reader.stuck = true;
