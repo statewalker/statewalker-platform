@@ -144,7 +144,7 @@ export function piecesOf(d: string): Piece[] {
       const one = kind === "a" && (v.length === 3 || v.length === 4) ? FLAG : NUMBER;
       one.lastIndex = i;
       const n = one.exec(d)?.[1];
-      if (n === undefined) break;
+      if (n === undefined || !Number.isFinite(Number(n))) break;
       v.push(Number(n));
       i = one.lastIndex;
     }
@@ -211,6 +211,8 @@ export function pathOf(pieces: readonly Piece[]): string {
 /** The pieces of `points`: of a polyline, or a polygon. */
 export function cornersIn(points: string, closed: boolean): Piece[] {
   const all = (points.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const wrong = all.findIndex((n) => !Number.isFinite(n));
+  if (wrong >= 0) all.length = wrong;
   const out: Anchor[] = [];
   for (let i = 0; i + 1 < all.length; i += 2)
     out.push({ x: all[i] as number, y: all[i + 1] as number });

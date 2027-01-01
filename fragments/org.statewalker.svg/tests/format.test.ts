@@ -297,3 +297,47 @@ describe("objects that come, go and change places", () => {
     same(its);
   });
 });
+
+describe("a file from a stranger", () => {
+  const svg = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+
+  it("gives nothing of its scripts and links to the drawing", () => {
+    const file = svg(
+      '<script>alert(1)</script><a href="javascript:alert(2)"><rect width="5" height="5" onclick="alert(3)"/></a>' +
+        '<image href="https://example.org/seen.png" width="9" height="9"/><use href="https://example.org/a.svg#b"/>' +
+        '<rect width="5" height="5" fill="url(https://example.org/c.svg#d)"/><foreignObject><p/></foreignObject>',
+    );
+    expect(JSON.stringify(read(file).objects)).not.toMatch(/alert|example/);
+    expect(isExact(file)).toBe(false);
+  });
+
+  it("is no harm with numbers and data that are none", () => {
+    const wrong = (data: unknown) =>
+      `<g data-drawing="${JSON.stringify(data).replaceAll('"', "&quot;")}"><path d="M0 0L1 1"/></g>`;
+    const { objects } = read(
+      svg(
+        '<rect width="1e999" height="5"/><path d="M0 0L1e999 5"/><polygon points="0,0 1,1 1e999,3"/>' +
+          '<g transform="scale(1e200) scale(1e200)"/>' +
+          wrong({ kind: "arrow", props: { from: 5 } }) +
+          wrong({ kind: "path", props: { pieces: 7 } }) +
+          wrong({ kind: "ink", props: {}, style: 3 }),
+      ),
+    );
+    expect(JSON.stringify(objects)).not.toContain("null,null");
+    expect(objects.flatMap(({ m }) => m).every(Number.isFinite)).toBe(true);
+    // what is no object of a drawing is a group as any other
+    expect(objects.filter(({ kind }) => kind === "arrow" || kind === "ink")).toEqual([]);
+  });
+
+  it("keeps nobody waiting", () => {
+    const many = (n: number, text: string) => text.repeat(n);
+    const began = performance.now();
+    read(svg(many(50_000, '<g id="a"/>')));
+    read(svg(`<rect style="fill:red(${many(200_000, ";")}" width="${many(200_000, "1")}x"/>`));
+    expect(svgFormat.read(svg(many(5000, "<g>") + many(5000, "</g>")), draft)).toMatchObject({
+      reason: expect.stringContaining("200"),
+    });
+    expect(svgFormat.read(svg(many(11_000_000, " ")), draft)).toHaveProperty("reason");
+    expect(performance.now() - began).toBeLessThan(5000);
+  });
+});

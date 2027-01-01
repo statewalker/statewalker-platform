@@ -16,8 +16,8 @@ const escaped = (text: string) =>
     // biome-ignore lint/suspicious/noControlCharactersInRegex: those are what it is about
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
 
-/** Of another place nothing is loaded. */
-const paint = (colour: string) => (/url\s*\(/i.test(colour) ? "none" : colour);
+/** Of another place nothing is loaded, however it is written. */
+const paint = (colour: string) => (/url\s*\(|\\/i.test(colour) ? "none" : colour);
 
 const pathOf = (ops: readonly Op[]) =>
   ops.map(([name, ...numbers]) => name + (numbers as number[]).map(n).join(" ")).join("");

@@ -40,9 +40,11 @@ export const isLayer = (part: Part): boolean =>
 
 /** The declarations of a `style`, in their order. */
 const styleOf = (part: Part): [name: string, value: string][] =>
-  (attribute(part, "style") ?? "")
-    // not within a url(data:…;…) or a quoted name
-    .split(/;(?![^(]*\))/)
+  (
+    (attribute(part, "style") ?? "")
+      // not within a url(data:…;…)
+      .match(/(?:[^;(]|\([^)]*(?:\)|$))+/g) ?? []
+  )
     .map((one) => one.split(/:(.*)/s).map((x) => x?.trim() ?? ""))
     .filter(([name]) => name)
     .map(([name = "", value = ""]) => [name, value]);
@@ -147,13 +149,17 @@ export const cornersOf = ({ x, y, width, height }: Box): Point[] => [
   { x, y: y + height },
 ];
 
+const LONGEST = 100;
 /** A number in the drawing's own units, 0 when nothing is said; undefined for any other. */
 export const number = (part: Part, name: string): number | undefined => {
   const text = attribute(part, name);
   if (text === undefined) return 0;
-  return /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?\s*$/i.test(text)
+  // one longer than that is no number, and would take long to look at
+  if (text.length > LONGEST) return undefined;
+  const n = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?\s*$/i.test(text)
     ? Number.parseFloat(text)
-    : undefined;
+    : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
 };
 const PLACES: Record<string, readonly [x: string, y: string][]> = {
   rect: [["x", "y"]],
@@ -268,7 +274,8 @@ const UNITS: Record<string, number> = {
   in: 96,
 };
 const length = (text: string | undefined): number | undefined => {
-  const [, n, unit = ""] = /^\s*([\d.]+(?:e[-+]?\d+)?)\s*([a-z]*)\s*$/i.exec(text ?? "") ?? [];
+  const [, n, unit = ""] =
+    /^\s*([\d.]+(?:e[-+]?\d+)?)\s*([a-z]*)\s*$/i.exec((text ?? "").slice(0, LONGEST)) ?? [];
   const by = UNITS[unit.toLowerCase()];
   return n && by && Number(n) > 0 ? Number(n) * by : undefined;
 };

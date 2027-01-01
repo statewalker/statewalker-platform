@@ -234,8 +234,10 @@ export function lookOf(node: Node): readonly Node[] | undefined {
   if (!Array.isArray(node.drawn) || Object.hasOwn(KINDS, node.kind)) return undefined;
   let its = looks.get(node);
   if (!its) {
-    its = node.drawn.flatMap(({ kind, m = SAME, style, props }): Node[] => {
+    its = node.drawn.flatMap((part): Node[] => {
+      const { kind, m = SAME, style, props } = part ?? {};
       const sound =
+        Array.isArray(m) &&
         PARTS.includes(kind) &&
         !validate((KINDS[kind] as Kind).props, props).length &&
         (!style || !validate(StyleSchema, style).length) &&

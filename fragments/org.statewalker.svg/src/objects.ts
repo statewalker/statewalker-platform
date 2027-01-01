@@ -2,7 +2,16 @@
 // its place and its paint, as far as a drawing has words for it. `exact` says whether it shows the
 // whole of the file as a browser does.
 
-import type { FormatHelp, FormatObject, FormatRead } from "@statewalker/fragment.drawing/api";
+import { validate } from "@statewalker/core.sdk/schema";
+import {
+  ArrowProps,
+  type FormatHelp,
+  type FormatObject,
+  type FormatRead,
+  InkProps,
+  StyleSchema,
+  TextProps,
+} from "@statewalker/fragment.drawing/api";
 import { IDENTITY, type Matrix, readTransform, shift, times } from "./matrix.js";
 import { cornersIn, type Piece, piecesOf } from "./outline.js";
 import {
@@ -39,13 +48,21 @@ export interface Objects extends Omit<FormatRead, "known"> {
 
 /** What an element is in a drawing, as JSON, where SVG has no words for it: its looks are in it. */
 export const DATA = "data-drawing";
+/** The kinds of the drawing that SVG has no words for. */
+const OWN = { text: TextProps, arrow: ArrowProps, ink: InkProps };
+const PLAIN = ["layer", "group", "rectangle", "ellipse", "path"];
 type Said = Pick<FormatObject, "kind" | "props" | "style" | "drawn">;
 function saidBy(part: Part): Said | undefined {
   const text = part.name === "g" ? attribute(part, DATA) : undefined;
   if (text === undefined) return undefined;
   try {
     const { kind, props, style, drawn } = JSON.parse(text);
-    if (typeof kind !== "string" || !props || typeof props !== "object") return undefined;
+    if (typeof kind !== "string" || PLAIN.includes(kind) || !props || typeof props !== "object")
+      return undefined;
+    // whoever wrote the file may have written anything
+    const own = Object.hasOwn(OWN, kind) ? OWN[kind as keyof typeof OWN] : undefined;
+    if (own && validate(own, props).length) return undefined;
+    if (style !== undefined && validate(StyleSchema, style).length) return undefined;
     return { kind, props, ...(style && { style }), ...(Array.isArray(drawn) && { drawn }) };
   } catch {
     return undefined;
@@ -139,14 +156,26 @@ function overlaid(pieces: readonly Piece[]): boolean {
   );
 }
 
+/** What is larger, or deeper, would keep everybody else waiting. */
+const LARGEST = 10_000_000;
+const DEEPEST = 200;
+
 export function readObjects(
   text: string,
   help: FormatHelp,
   known: Partial<Known> = {},
 ): Objects | { line: number; reason: string } {
+  if (text.length > LARGEST)
+    return { line: 1, reason: `larger than ${LARGEST / 1_000_000} million characters` };
   const parts = readParts(text);
   const root = parts?.[0];
   if (!parts || root?.name !== "svg") return { line: 1, reason: "no SVG picture" };
+  const depths: number[] = [];
+  for (const { parent } of parts) {
+    const depth = parent ? (depths[parent.n] as number) + 1 : 0;
+    if (depth > DEEPEST) return { line: 1, reason: `elements in more than ${DEEPEST} others` };
+    depths.push(depth);
+  }
   const byId = new Map<string, Part>();
   for (const part of parts) {
     const id = attribute(part, "id");
@@ -171,7 +200,12 @@ export function readObjects(
     if (said === "currentColor") return "#000000";
     if (said === "transparent") return "none";
     const [, id] = /^url\(\s*["']?#([^"')]+)/.exec(said) ?? [];
-    if (id === undefined) return said;
+    if (id === undefined) {
+      // of elsewhere nothing is loaded
+      if (!/url\s*\(|\\/i.test(said)) return said;
+      not();
+      return "none";
+    }
     not();
     for (let of = byId.get(id), i = 0; of && i < 5; i++) {
       const stop = of.children.find((c) => c.name === "stop");
@@ -200,11 +234,20 @@ export function readObjects(
     };
   };
 
-  const visit = (part: Part, parent: string | null): void => {
+  /** How often an id was there already. */
+  const copies = new Map<string, number>();
+  const visit = (part: Part, parent: string | null, key: string): void => {
+    const places = new Map(part.children.map((child, i) => [child, i]));
     for (const child of drawnIn(part)) {
-      const own = keyOf(child).replace(/^#/, "");
+      // as `keyOf` has it, which looks for each among all
+      const named = attribute(child, "id");
+      const its = named ? `#${named}` : `${key}/${places.get(child)}`;
+      const own = its.replace(/^#/, "");
       let id = had?.[nth++] || own;
-      for (let i = 2; used.has(id); i++) id = `${own}~${i}`;
+      for (let i = copies.get(own) ?? 2; used.has(id); i++) {
+        id = `${own}~${i}`;
+        copies.set(own, i + 1);
+      }
       used.add(id);
       names[child.n] = id;
       const transform = readTransform(attribute(child, "transform"));
@@ -213,7 +256,8 @@ export function readObjects(
       const { kind, props, drawn, offset, sound } = said
         ? { ...said, drawn: said.drawn, offset: IDENTITY, sound: true }
         : shapeOf(child);
-      const readable = sound && !!transform;
+      const m = times(transform ?? IDENTITY, offset);
+      const readable = sound && !!transform && m.every(Number.isFinite);
       if (!readable || (BEYOND.some((n) => paintOf(child, n) !== undefined) && !isHidden(child)))
         not();
       if (!readable) fixed.add(id);
@@ -223,7 +267,7 @@ export function readObjects(
         id,
         kind,
         parent,
-        m: times(transform ?? IDENTITY, offset),
+        m: m.every(Number.isFinite) ? m : IDENTITY,
         ...(name && name !== attribute(child, "id") && kind !== "text" && { name }),
         ...((isHidden(child) || paintOf(child, "visibility") === "hidden") && { hidden: true }),
         // what can't be read can't be written again
@@ -232,7 +276,7 @@ export function readObjects(
         props,
         ...(drawn && { drawn }),
       });
-      if (isGroup(child) && !said) visit(child, id);
+      if (isGroup(child) && !said) visit(child, id, its);
     }
   };
 
@@ -358,7 +402,7 @@ export function readObjects(
         };
     }
   };
-  visit(root, null);
+  visit(root, null, keyOf(root));
   const { x, y, width: w, height: h } = pageOf(root);
   return { objects, names, fixed, page: { x, y, w, h }, exact, parts };
 }
