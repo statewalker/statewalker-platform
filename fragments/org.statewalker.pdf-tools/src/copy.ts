@@ -28,6 +28,9 @@ const WHOLE = new Set(["Pages", "Page", "Catalog", "StructTreeRoot", "StructElem
 /** What a program keeps for itself (it may be the whole document), and where things stand in the
  * structure of the document, which the result does not have. */
 const NEVER = new Set(["PieceInfo", "StructParent", "SD"].map(name));
+/** Say what a dictionary is. Without one, and read as nothing else, it is a list of things by names
+ * that the document chose, such as its pictures: there these keys mean nothing. */
+const KINDS = ["Type", "Subtype", "S"].map(name);
 /** Colours that are used without being named. */
 const UNNAMED = ["DefaultGray", "DefaultRGB", "DefaultCMYK"].map(name);
 const OWN = new Set([name("Resources")]);
@@ -137,7 +140,12 @@ export class Copy {
 
   #dict(dict: PDFDict, without?: ReadonlySet<PDFName>): PDFDict {
     const copy = this.#to.obj({});
+    const names = !without && !KINDS.some((key) => dict.has(key));
     for (const [key, value] of dict.entries()) {
+      if (names && !LISTS.has(key)) {
+        copy.set(key, this.value(value));
+        continue;
+      }
       if (without?.has(key) || NEVER.has(key)) continue;
       if (key === name("Dest") || (key === name("D") && this.#goesTo(dict))) {
         const target = this.target(value);
