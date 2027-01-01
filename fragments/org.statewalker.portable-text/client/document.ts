@@ -387,7 +387,9 @@ function withLineSpaces(
   }
   if (!ends.size) return text;
   const lines = text.split("\n");
-  const same = pairs(old, lines);
+  // an item added or taken away above gives the ones after it another number
+  const unnumbered = (line: string) => line.replace(/^([\s>]*)\d+(?=[.)]\s)/, "$1#");
+  const same = pairs(old.map(unnumbered), lines.map(unnumbered));
   // a line edited before its last word is the same line too
   const word = (line = "") => /\S+$/.exec(line)?.[0];
   for (const { a, b } of gaps(same, old.length, lines.length))

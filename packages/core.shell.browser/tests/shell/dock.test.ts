@@ -228,6 +228,19 @@ it("opens behind the view the person writes in, and in front of any other", () =
     act();
     expect(behind()).toBe(false);
   }
+  // the editor of a page writes a letter or a new line itself: no `input` tells it
+  const before = (inputType: string, on: HTMLElement = text) =>
+    on.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, inputType }));
+  for (const how of ["insertText", "insertParagraph"]) {
+    key("Enter");
+    before(how);
+    expect(behind()).toBe(true);
+  }
+  // Enter in a field of one line sends it
+  const field = view.appendChild(document.createElement("input"));
+  key("Enter");
+  before("insertLineBreak", field);
+  expect(behind()).toBe(false);
   type();
   text.blur();
   expect(behind()).toBe(false);
