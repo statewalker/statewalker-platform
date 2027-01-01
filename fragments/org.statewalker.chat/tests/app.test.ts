@@ -313,6 +313,15 @@ test("a new chat is asked at once: it answers in its view while the command is d
   app.sleep();
 });
 
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
   const { app, run } = await chatRuntime();
   const { id } = await run(NewSession);
@@ -429,7 +438,14 @@ test("the sessions view lists the sessions; a session's view shows why a turn ca
   // nothing runs: a stop says so
   expect(await run(StopSession, { id })).toEqual({ stopped: false });
   // deleting closes its view
-  await tab.act(list, "delete", { id });
+  await run(ShowWorkbench);
+  const kept = tab.act(list, "delete", { id });
+  await answer(tab, "test", "Delete “New chat”?", "cancel");
+  await kept;
+  expect((await run(ListSessions)).sessions).toHaveLength(1);
+  const gone = tab.act(list, "delete", { id });
+  await answer(tab, "test", "Delete “New chat”?");
+  await gone;
   await tab.until(() => tab.model(list).sessions.length === 0);
   expect(await app.run("org.statewalker.chat/list")).toEqual({ sessions: [] });
   app.sleep();
@@ -1453,7 +1469,7 @@ test("files of a draft are accepted in their session, which has their Undo; one 
   };
   await answer("cancel");
   expect(await ids()).toEqual([id]);
-  await answer("delete");
+  await answer("yes");
   expect(await ids()).toEqual([]);
   expect(tab.model(dialogsView("test"))?.notifications ?? []).toEqual([]);
   await expect(run(RestoreSession, { id })).rejects.toMatchObject({ code: "not-found" });

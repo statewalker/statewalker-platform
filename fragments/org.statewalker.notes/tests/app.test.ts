@@ -60,7 +60,14 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   const { surfaceId } = await run(ShowNotes);
   await run(ShowWorkbench);
   await tab.until(() => tab.model(surfaceId)?.notes?.length === 2);
-  await tab.act(surfaceId, "remove", { id: tab.model(surfaceId).notes[0].id });
+  const first = { id: tab.model(surfaceId).notes[0].id };
+  const kept = tab.act(surfaceId, "remove", first);
+  await answer(tab, "alice", "Remove the note “call Ada”?", "cancel");
+  await kept;
+  expect(texts(await run(ListNotes))).toEqual(["call Ada", "sweep"]);
+  const gone = tab.act(surfaceId, "remove", first);
+  await answer(tab, "alice", "Remove the note “call Ada”?");
+  await gone;
   expect(texts(await run(ListNotes))).toEqual(["sweep"]);
   const own = dialogsView("alice");
   const notice = () =>
@@ -70,6 +77,15 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   await tab.act(own, "run", { command, args });
   expect(texts(await run(ListNotes))).toEqual(["call Ada", "sweep"]);
 }, 60_000);
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
 
 test("the Notes view follows the notes and adds one", async () => {
   const { app, run } = await notesRuntime();

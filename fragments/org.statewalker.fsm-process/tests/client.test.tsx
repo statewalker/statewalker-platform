@@ -201,7 +201,10 @@ it("RunView: lists its open requests, each opened in its own view; cancels", () 
     name: "request",
     context: { key: "approved", instance: "root" },
   });
+  // it asks first
   fireEvent.click(screen.getByRole("button", { name: "Cancel the run" }));
+  expect(run).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel the run" }));
   expect(action(run, 1)).toEqual({ name: "cancel", context: { run: "r0001" } });
   // this member may not terminate: no button
   expect(screen.queryByRole("button", { name: "Terminate the run" })).toBeNull();

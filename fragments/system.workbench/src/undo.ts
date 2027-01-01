@@ -28,9 +28,9 @@ export async function offerUndo(
 }
 
 /** Asks whoever removes something, before it goes: whether they said yes. `message` says what is lost,
- * `undo` that the notice after it offers Undo, and `yes` what the button does ("Forget Key"). In band when the call's client answers that way, else in
- * a dialog for them alone; fails `unavailable` where no page can show it (a command takes
- * `confirm: false` for a caller who asked already). */
+ * `undo` that the notice after it offers Undo, and `yes` what the button does ("Forget Key"). In band
+ * when the call's client answers that way, else in a dialog for them alone; fails `unavailable` where
+ * no page can show it (a command takes `confirm: false` for a caller who asked already). */
 export async function confirmed(
   ctx: Ctx,
   question: { title: string; message?: string; undo?: boolean; yes: string },
@@ -45,6 +45,8 @@ export async function confirmed(
     .filter(Boolean)
     .join("\n\n");
   if (ctx.ask) return (await ctx.ask({ title, message })).accepted;
+  if (!workspace.registry.has(Workbench.id))
+    throw new Error(`unavailable: no page to ask "${title}"`);
   const user = ctx.caller && ctx.runtime.principal({ caller: ctx.caller }).user;
   const answer: DialogAnswer = await workspace.require(Workbench).ask({
     ...(user && { answeredBy: user }),

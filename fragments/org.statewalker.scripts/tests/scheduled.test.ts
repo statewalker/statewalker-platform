@@ -9,7 +9,7 @@ import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.work
 import { afterEach, expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
-import { SITE, start, undo } from "./app.js";
+import { answer, SITE, start, undo } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 const MINUTE = 60_000;
@@ -130,12 +130,18 @@ inWorkerd("paused, started again and removed; a copied project's is off", async 
   ]);
   const tab = new Subscriber("tab", await app.connect());
   await app.run(ShowWorkbench);
-  await on.removeSchedule({ file: "a.ts" });
+  const kept = on.removeSchedule({ file: "a.ts" });
+  await answer(tab, "alice", "Remove the schedule of a.ts?", "cancel");
+  await kept;
+  expect(await schedule()).toMatchObject({ on: true });
+  const gone = on.removeSchedule({ file: "a.ts" });
+  await answer(tab, "alice", "Remove the schedule of a.ts?");
+  await gone;
   expect(await schedule()).toBeUndefined();
   expect((await manifest()).scripts.triggers).toEqual([]);
   await undo(tab, "alice", "Schedule removed: a.ts");
   await expect.poll(schedule).toMatchObject({ on: true, timeZone: "Europe/Paris" });
-  await on.removeSchedule({ file: "a.ts" });
+  await on.removeSchedule({ file: "a.ts", confirm: false });
 
   await expect(on.setSchedule({ file: "a.ts" })).rejects.toMatchObject({ code: "no-schedule" });
   await expect(on.setSchedule({ file: "c.ts", every: "1 hour" })).rejects.toMatchObject({

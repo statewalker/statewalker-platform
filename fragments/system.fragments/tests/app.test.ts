@@ -173,7 +173,7 @@ test("the owner changes the list; an agent looks and proposes", async () => {
   await m.addRepository({ uri });
   await m.addRepository({ uri: SHELF, scope: "user", first: true });
   expect((await m.listRepositories({})).repositories.map((r) => r.uri)).toEqual([SHELF, uri]);
-  await m.removeRepository({ uri: SHELF });
+  await m.removeRepository({ uri: SHELF, confirm: false });
   await expect(m.removeRepository({ uri: SHELF })).rejects.toThrow("No such repository");
 
   const agent = asAgent(await app.host.login("alice"), "assistant");
@@ -326,12 +326,25 @@ async function undo(tab: Subscriber, user: string, said: string) {
   await tab.act(box, "run", { command, args });
 }
 
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
 test("a repository removed comes back by Undo where it was", async () => {
   const { app, m } = await setUp();
   const tab = new Subscriber("tab", await app.connect());
   await app.run(ShowWorkbench);
   for (const uri of [`${SHELF}/a`, `${SHELF}/b`]) await m.addRepository({ uri });
-  await m.removeRepository({ uri: `${SHELF}/a` });
+  await app.run(ShowWorkbench);
+  const kept = m.removeRepository({ uri: `${SHELF}/a` });
+  await answer(tab, "alice", `Remove the repository ${SHELF}/a?`, "cancel");
+  expect((await kept).repositories).toHaveLength(2);
+  await m.removeRepository({ uri: `${SHELF}/a`, confirm: false });
   await undo(tab, "alice", `Repository removed: ${SHELF}/a`);
   await expect
     .poll(async () => (await m.listRepositories({})).repositories.map((r) => r.uri))
