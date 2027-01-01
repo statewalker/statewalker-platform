@@ -1,0 +1,98 @@
+# @statewalker/fragment.translate
+
+Translates a document into another language as a new file beside it, with its layout as it was. People start it from the menu of a Markdown page, a text or subtitles in the explorer; an assistant or an MCP client calls it as a command. The workspace's own model translates the words, and the code puts them back in their places, so headings, tables, links, code, formulas and times can't be lost or changed on the way.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.translate/<name>`)
+
+| Command | Title | Access | Exposed to | Errors |
+| --- | --- | --- | --- | --- |
+| `translate` | Translate… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `no-selection`, `not-found`, `not-a-folder`, `too-large`, `not-readable`, `no-words`, `no-language`, `no-such-language`, `no-model`, `unavailable` |
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.files/file-actions` | workspace | any |  |
+| `system.workbench/help-source` | workspace | any |  |
+| `org.statewalker.translate/kept` | workspace | any |  |
+| `org.statewalker.translate/translations` | workspace | any |  |
+
+**Halves**
+
+- Server part (its fragment instance): `get`, `put`, `start`.
+- Host bindings (its server part's context): `ctx.workflows`.
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter), `system.workbench/api` (adapter)
+<!-- provides:end -->
+
+**What it does**
+
+- `translate` starts a job and answers at once. The new file is beside the document, named with the language: `offer.de.md`. `talk.en.srt` becomes `talk.de.srt`. A file that has that name already stays, and the new one gets a number.
+- With `choose`, the person chooses the language, the model and the name in a dialog first, as the menu does.
+- The person is told when the file is there, or why there is none.
+
+**What can be translated**
+
+- Markdown (`.md`, `.markdown`): paragraphs, headings, lists, quotes, tables, footnotes, the words of links, and the title and description in front matter. Code, formulas, HTML tags, comments, addresses and all other front matter stay. A paragraph written on several lines is written on one.
+- Subtitles (`.srt`, `.vtt`): each phrase, with its number, time, place and tags. A long translation gets a second line.
+- Plain text (`.txt`) in UTF-8, paragraph by paragraph.
+- Documents of up to 1,000,000 letters.
+
+**How good it is**
+
+- It is a machine's translation, by the fast model of the workspace's owner, or by the strong one when it is asked for (`use`).
+- The model reads the heading over each part and the words before it, so it can keep to the subject.
+- A part that it could not translate stays in the old language, and the job says how many there are (`left`).
+
+**What it costs, and where the words go**
+
+- The words go to the model that the owner chose for the workspace's agents, and count for its monthly limit, under the one who asked.
+- What was translated is kept for 180 days, by its words. So a job goes on after a restart, and after a change of the document only the changed parts are asked for.
+
+## Requires
+
+- `@statewalker/system.files`, `@statewalker/system.workbench` and `@statewalker/system.l10n`.
+- `@statewalker/system.agents`: the owner's model. Without it, or without a model that is set up, the menu offers nothing and the command answers `no-model`.
+- `@statewalker/system.jobs`: runs the jobs and shows them.
+- `@statewalker/fragment.pdf-tools` (`./tools`): what commands that make new files share.
+
+## Use
+
+```ts
+import { Translate } from "@statewalker/fragment.translate/api";
+
+const { job } = await ctx.command(Translate)({ file: "resource://notes/offer.md", to: "de" });
+await ctx.command(Translate)({ file, to: "pt-BR", use: "strong", name: "proposta" });
+```
+
+## Architecture
+
+```
+document ──▶ pieces with marks ──▶ the owner's model ──▶ checked ──▶ kept ──▶ new file
+             "See <1>the offer</1>."                      marks, placeholders, addresses
+```
+
+- `src/documents.ts` takes a document apart (`src/markdown.ts`, `src/subtitles.ts`) into pieces of text, and puts translations in their places. All between the pieces keeps its letters. Formatting inside a piece is a numbered mark (`src/marks.ts`); what a mark stands for is never sent.
+- `src/ask.ts` asks for up to 30 pieces at once, with a schema and no tools. A document's words are data in that request, never rules. An answer must have the marks and placeholders of its piece, and no address of its own. A wrong one is asked for once more, with what is wrong. An answer that was cut off is asked for in halves.
+- What comes back is written as words: what would be Markdown, HTML or a subtitle's time in it is escaped.
+- `src/job.ts` is the job: some requests in each step, and the writing. A model that gives no answer is asked again for about five minutes, then the person is told why. `src/steps.ts` runs in the app runtime with the rights of the one who asked; the server part (`src/server.ts`) keeps the translations.
+
+## Test
+
+- `tests/documents.test.ts`: documents taken apart and put together, answers that would be markup, and texts made to be slow.
+- `tests/app.test.ts`: documents translated in a test application by a stand-in model that answers in capitals: what is asked and never asked twice, wrong answers, a model that fails, a document that gives orders, the dialog. On Node, inside workerd, and as a built archive.
+- `tests/contract.test.ts`, `tests/l10n.test.ts`: the contract, and the German, French and Russian texts.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
+<!-- layer:end -->

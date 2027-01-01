@@ -80,6 +80,7 @@
     "@statewalker/fragment.summaries": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
     "@statewalker/fragment.transcripts": "workspace:^",
+    "@statewalker/fragment.translate": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.web-pages": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",

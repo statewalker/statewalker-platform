@@ -1526,6 +1526,9 @@ importers:
       '@statewalker/fragment.transcripts':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.transcripts
+      '@statewalker/fragment.translate':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.translate
       '@statewalker/fragment.typescript':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.typescript
@@ -6406,6 +6409,58 @@ importers:
       rolldown:
         specifier: 'catalog:'
         version: 1.5.0
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261217.1
+
+  fragments/org.statewalker.translate:
+    dependencies:
+      '@statewalker/core.sdk':
+        specifier: workspace:^
+        version: link:../../packages/core.sdk
+      '@statewalker/fragment.pdf-tools':
+        specifier: workspace:^
+        version: link:../org.statewalker.pdf-tools
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+    devDependencies:
+      '@statewalker/core.host':
+        specifier: workspace:^
+        version: link:../../packages/core.host
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/devkit.app.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app.node
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

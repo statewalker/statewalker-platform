@@ -1,0 +1,81 @@
+// Subtitles taken apart (SRT, WebVTT): the words of each phrase. Its number, its times and its place
+// on the picture stay.
+
+import { hasWords, Marked, type Piece, type Taken } from "./marks.js";
+import { inline } from "./markup.js";
+
+/** The letters a line of a subtitle has room for. */
+const LINE = 42;
+
+/** `text` in `count` lines of about the same length, broken at spaces outside of tags. */
+export function inLines(text: string, count: number): string[] {
+  const words = text.match(/(?:<[^>]*>|\{[^}]*\}|[^\s<{]|[<{])+/g) ?? [text];
+  const long = (its: string) => its.replace(/<[^>]*>|\{[^}]*\}/g, "").length;
+  const each = long(text) / count;
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const more = line ? `${line} ${word}` : word;
+    const past = long(more) - each;
+    if (line && lines.length < count - 1 && past > 0 && past > each - long(line)) {
+      lines.push(line);
+      line = word;
+    } else line = more;
+  }
+  return [...lines, line].filter(Boolean);
+}
+
+type Chunk = string | { piece: Piece; marked: Marked; source: string; lines: number; eol: string };
+
+export function subtitlePieces(source: string, format: "srt" | "vtt"): Taken {
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/);
+  const web = format === "vtt";
+  const chunks: Chunk[] = [];
+  const keep = (i: number) => chunks.push((lines[i] as string) + (i < lines.length - 1 ? eol : ""));
+
+  for (let i = 0; i < lines.length; ) {
+    const timed = (lines[i] as string).includes("-->");
+    keep(i++);
+    if (!timed) continue;
+    const said: string[] = [];
+    // some write an empty line inside a phrase: what has no time after it is left as it is
+    while (i < lines.length && (lines[i] as string).trim()) said.push(lines[i++] as string);
+    if (!said.length) continue;
+    // two who speak: each on a line of their own
+    const each = said.slice(1).some((line) => /^\s*(?:<[^>]*>)*[-–—]/.test(line));
+    const groups = each ? said.map((line) => [line]) : [said];
+    for (const [n, group] of groups.entries()) {
+      const marked = new Marked();
+      inline(marked, group.map((line) => line.trim()).join(" "), web);
+      const its = group.join(eol);
+      if (hasWords(marked.piece.text))
+        chunks.push({ piece: marked.piece, marked, source: its, lines: group.length, eol });
+      else chunks.push(its);
+      if (n < groups.length - 1) chunks.push(eol);
+    }
+    if (i < lines.length) chunks.push(eol);
+  }
+
+  const words = (text: string) => {
+    const its = text.replace(/\s+/g, " ").replaceAll("-->", "→");
+    return web ? its.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : its;
+  };
+  return {
+    pieces: chunks.flatMap((its) => (typeof its === "string" ? [] : [its.piece])),
+    write(texts) {
+      let n = 0;
+      return chunks
+        .map((its) => {
+          if (typeof its === "string") return its;
+          const text = texts[n++];
+          if (text === undefined) return its.source;
+          const made = its.marked.written(text.trim(), words);
+          const long = made.replace(/<[^>]*>|\{[^}]*\}/g, "").length;
+          const count = Math.max(long > LINE ? its.lines : 1, long > 1.5 * LINE ? 2 : 1);
+          return inLines(made, count).join(its.eol);
+        })
+        .join("");
+    },
+  };
+}
