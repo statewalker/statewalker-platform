@@ -112,7 +112,7 @@ AUTH_ARRIVALS=
 # SESSION_ZONE. Empty: nothing is opened to visitors
 PUBLIC_ORIGIN=
 # The address of the web server in front, if it is not on this machine or its private network;
-# several by commas. It is believed on where a visitor comes from, and nobody else is
+# several, or networks such as 172.64.0.0/13, by commas. It is believed on where a visitor comes from, and nobody else is
 TRUSTED_PROXIES=
 # 1: a model on this machine or its network may be used, not public addresses only
 PRIVATE_NETWORK=0

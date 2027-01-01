@@ -36,6 +36,23 @@ test("a proxy on the machine, its private network or named by the operator says 
     expect(told(peer, WRITTEN), peer).toEqual(WRITTEN);
   expect(told("203.0.113.7", WRITTEN, "198.51.100.1, 203.0.113.7")).toEqual(WRITTEN);
   expect(told("203.0.113.77", WRITTEN, "203.0.113.7")).not.toEqual(WRITTEN);
+  // a network of them, as a provider of proxies lists its own
+  const networks = "172.64.0.0/13 2606:4700::/32";
+  for (const peer of ["172.70.1.9", "172.64.0.1", "[2606:4700:10::1]:443"])
+    expect(told(peer, WRITTEN, networks), peer).toEqual(WRITTEN);
+  for (const peer of ["172.72.0.1", "2606:4701::1"])
+    expect(told(peer, WRITTEN, networks), peer).not.toEqual(WRITTEN);
+  // what is no address names nobody
+  for (const wrong of [
+    "203.0.113.0/",
+    "203.0.113.0/x",
+    "203.0.113.0/33",
+    "proxy",
+    "/0",
+    "300.0.0.0/0",
+    "::/0",
+  ])
+    expect(told("203.0.113.7", WRITTEN, wrong), wrong).not.toEqual(WRITTEN);
   // one that says nothing is the visitor
   expect(told("127.0.0.1")).toEqual({ "x-forwarded-for": "127.0.0.1" });
 });
