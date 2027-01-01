@@ -362,7 +362,9 @@ export async function filesPageChecks(
   await thumbnail.first().locator("canvas, img").waitFor();
   await thumbnail.nth(3).click();
   await read("Part 4").waitFor();
-  console.log("   its outline marks the page read, gone to by a bookmark, its number or a thumbnail");
+  console.log(
+    "   its outline marks the page read, gone to by a bookmark, its number or a thumbnail",
+  );
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
 
