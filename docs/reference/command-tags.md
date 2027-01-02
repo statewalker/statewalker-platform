@@ -125,7 +125,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `assistant.manage` |  | `org.statewalker.assistant/give-connections` |
 | `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
 | `assistant.run` |  | `org.statewalker.assistant/send`<br>`org.statewalker.assistant/stop`<br>`org.statewalker.assistant/turn` |
-| `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run` |
+| `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run`<br>`org.statewalker.assistant/undo-series` |
 | `build.manage` | `org.statewalker.build/configure-builder` |  |
 | `build.read` | `org.statewalker.build/list-builders`<br>`org.statewalker.build/problems`<br>`org.statewalker.build/status` |  |
 | `build.run` | `org.statewalker.build/build`<br>`org.statewalker.build/clean` | `org.statewalker.build-fragment/release`<br>`org.statewalker.build/rebuild` |
@@ -144,9 +144,10 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `deploy.share` | `org.statewalker.deploy/deploy`<br>`org.statewalker.deploy/use-release` | `org.statewalker.deploy/visitors` (admin) |
 | `deploy.write` |  | `org.statewalker.deploy/export` (admin) |
 | `drawings.read` | `org.statewalker.drawing/read`<br>`org.statewalker.floor-plan/show` |  |
-| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` |  |
-| `extractions.read` |  | `org.statewalker.extractions/status` |
-| `extractions.run` |  | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/run`<br>`org.statewalker.extractions/try` |
+| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` | `org.statewalker.floor-plan/new` |
+| `extractions.manage` |  | `org.statewalker.extractions/allow` (admin)<br>`org.statewalker.extractions/ask-allow` (admin)<br>`org.statewalker.extractions/forbid` (admin) |
+| `extractions.read` | `org.statewalker.extractions/status` |  |
+| `extractions.run` | `org.statewalker.extractions/run`<br>`org.statewalker.extractions/suggest`<br>`org.statewalker.extractions/try` | `org.statewalker.extractions/ask` |
 | `files.manage` |  | `system.files/configure-default-editor` |
 | `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `org.statewalker.transcripts/read-phrases`<br>`system.files/baseline`<br>`system.files/download` |
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |

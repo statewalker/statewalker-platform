@@ -14,8 +14,10 @@ import type { Kv } from "@statewalker/core.sdk";
 import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { type ApplicationFacts, Applications, type MonthOfUse } from "./applications.js";
 import { sqlKv } from "./kv.js";
 import { type Joining, type KeeperAct, People } from "./people.js";
+import type { Counts } from "./use.js";
 
 /** A browser that opens a name, by the public key it made and keeps. */
 export interface Device {
@@ -35,6 +37,13 @@ export interface KeptPasskey extends Passkey {
   added: number;
   /** When it last let a browser in. */
   used?: number;
+}
+
+/** A visitor who signed in as somebody (people.ts `join`): their name, and the key that what others
+ * shared with them names. */
+export interface Also {
+  name: string;
+  key?: string;
 }
 
 /** Where linking a device stands. Both screens show `code`; the device is added once both said yes. */
@@ -66,6 +75,8 @@ const LINK_MS = 10 * 60_000;
 const MAX_DEVICES = 20;
 const MAX_PASSKEYS = 20;
 const MAX_LABEL = 80;
+/** How many visitors may have become one person: each is named in every token of theirs. */
+const MAX_ALSO = 20;
 
 const secret = () => `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
 /** Six digits, as "482 193". */
@@ -81,10 +92,12 @@ const labelOf = (label: unknown) =>
 export class ProfileCell {
   readonly kv: Kv;
   readonly #host: People;
+  readonly #applications: Applications;
 
   constructor(storage: DoSqlStorage) {
     this.kv = sqlKv(storage.sql);
     this.#host = new People(this.kv);
+    this.#applications = new Applications(storage.sql);
   }
 
   getSetting(key: string) {
@@ -206,6 +219,24 @@ export class ProfileCell {
     if (signs)
       this.#keepDevice({ ...device, label: labelOf(signs.label) || device.label, seen: now });
     return this.person();
+  }
+
+  /** The visitors who signed in as this name: what they made is this person's, and what was shared
+   * with their key. */
+  also(): Also[] {
+    return this.kv.list("identity/also/").map(([, a]) => a as Also);
+  }
+
+  /** Whether one more visitor may become this person. */
+  mayAdd = (name: string): boolean =>
+    this.also().some((a) => a.name === name) || this.also().length < MAX_ALSO;
+
+  /** The visitor `also` is this person from now on; false when they were already. */
+  addAlso(also: Also): boolean {
+    const at = `identity/also/${also.name}`;
+    if (this.kv.get(at)) return false;
+    this.kv.put(at, also);
+    return true;
   }
 
   /** The passkeys that let a new browser open this name, the first added first. */
@@ -361,6 +392,9 @@ export class ProfileCell {
     return this.kv.get<string>("identity/key-of");
   }
 
+  /** Whether the key has a name here. */
+  isNamed = (): boolean => this.keyOf() !== undefined;
+
   /** Keeps `name` as that name, unless there is one; answers with the one it has. */
   keepKeyOf(name: string): string {
     const kept = this.keyOf();
@@ -379,9 +413,41 @@ export class ProfileCell {
     folders ? this.#host.keeps(name) : this.#host.trusts(name);
   hostIsKept = () => this.#host.isKept();
   hostStanding = (name: string) => this.#host.standing(name);
+  hostJoin = (person: string, into: string) => this.#host.join(person, into);
   hostSeen = (name: string) => this.#host.seen(name);
   hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);
   hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
+  // and its applications (applications.ts)
+  hostApplication = (runtime: string, facts: ApplicationFacts) => ({
+    ...this.#applications.tell(runtime, facts),
+    owner: this.#host.nameOf(facts.owner),
+  });
+  hostRenameApplication = (runtime: string, name: string) =>
+    this.#applications.rename(runtime, name);
+  hostForgetApplication = (runtime: string) => this.#applications.forget(runtime);
+  hostApplications = (names: string[], who?: string[]) =>
+    this.#applications
+      .of(names, who)
+      .map((its) => ({ ...its, owner: this.#host.nameOf(its.owner) }));
+  hostUnknownApplications = (runtimes: string[]) => this.#applications.unknown(runtimes);
+  hostLimits = (name: string, open: boolean) => this.#host.limits(name, open);
+  /** Counts what an application used, and answers what its owner has left: undefined without a limit. */
+  hostUse = (runtime: string, bytes: number, counts: Counts, open: boolean) => {
+    const owner = this.#applications.use(runtime, bytes, counts);
+    if (owner === undefined) return undefined;
+    const { storage } = this.#host.limits(owner, open);
+    return storage === undefined
+      ? undefined
+      : storage - this.#applications.held(this.#host.namesOf(owner));
+  };
+  hostUsed = (month: string, owners: string[], name: string, open: boolean): MonthOfUse => {
+    const { storage: limit } = this.#host.limits(name, open);
+    return {
+      ...this.#applications.usedIn(month, owners),
+      bytes: this.#applications.held(owners),
+      ...(limit === undefined ? {} : { limit }),
+    };
+  };
   hostInviteOf = (id: string) => this.#host.inviteOf(id);
   hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);
 
@@ -413,7 +479,11 @@ export class ProfileCell {
     for (const [k] of this.kv.list("identity/device/")) this.kv.delete(k);
     for (const [k] of this.kv.list("identity/passkey/")) this.kv.delete(k);
     this.kv.delete("identity/link");
-    if (anew) this.kv.put("identity/person", key);
+    if (anew) {
+      this.kv.put("identity/person", key);
+      // what was shared with the person before is not this one's; the applications go with the name
+      for (const { name } of this.also()) this.kv.put(`identity/also/${name}`, { name });
+    }
     this.kv.put(`identity/device/${key}`, { key, label: labelOf(label), added: now, seen: now });
     return "enrolled";
   }

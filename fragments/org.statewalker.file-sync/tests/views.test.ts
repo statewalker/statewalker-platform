@@ -26,7 +26,7 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   const { surfaceId: a } = (await alice.run(ShowSync)) as { surfaceId: string };
   expect(a).toBe(syncView("alice"));
   await tabA.until(() => tabA.model(a)?.labels);
-  expect(tabA.model(a).title).toBe("File sync");
+  expect(tabA.model(a).title).toBe("Sync with Another Server");
   expect(tabA.model(a).self).toContain("peer-alice");
   expect(tabA.model(a).noShares).toBe("Nothing shared yet.");
   await tabA.write(a, "/project", "/notes/shared");

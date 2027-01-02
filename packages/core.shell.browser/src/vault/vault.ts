@@ -9,6 +9,7 @@
 import {
   fromBase64,
   type Sealed,
+  StorageError,
   toBase64,
   type VaultAnswer,
   type VaultHeader,
@@ -364,6 +365,9 @@ const browserStorage = () => {
 };
 const prf = webauthnPrf();
 
+/** The reason of a vault its person did not open: the runtime says it in its own words. */
+const VAULT_CLOSED = "vault";
+
 /** The vault this page holds: its key stays in memory once the person gives the password or uses
  * this device's passkey (asked through `vaultPrompts`, which the page's dialog draws); it never
  * reaches the runtime. */
@@ -376,7 +380,7 @@ export const pageVault = vaultAgent(
         answer(unlock) {
           show(undefined);
           if (unlock) resolve(unlock);
-          else reject(new Error("The vault stays locked"));
+          else reject(new StorageError(VAULT_CLOSED, "The vault stays locked"));
         },
       }),
     ),

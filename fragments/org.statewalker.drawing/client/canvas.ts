@@ -322,6 +322,7 @@ export class Canvas {
       width,
       height,
       page: this.options.shared().page,
+      zero: !!selected?.ids.length && !drag,
       ...(!makes && { frame, ends }),
       ...(preview && { held: preview.held }),
       ...(grips && { grips }),

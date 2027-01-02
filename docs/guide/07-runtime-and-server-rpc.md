@@ -143,15 +143,18 @@ every call. From `packages/core.host/src/runtime-cell.ts`:
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
-      return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
-        runtimeId,
-        fragmentId,
-        method,
-        args,
-        envelope,
-        ...(key !== undefined ? [key] : []),
-      ] as [string, string, string, unknown[], Envelope]);
+      const answer = this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call(
+        "invoke",
+        [
+          ...[runtimeId, fragmentId, method, args, envelope],
+          ...(key !== undefined || this.#room ? [key] : []),
+          ...(this.#room ? [this.#room] : []),
+        ] as Parameters<FragmentCell["invoke"]>,
+      );
 ```
+
+The last argument, `#room`, is what the application's owner may still store, where there is a limit:
+the instance's storage takes no contents past it.
 
 The envelope is `{ appRuntime, principal?, teams?, role?, agent? }`. The principal comes from the token
 the edge verified; the instance trusts it as given, since only the host routes to an instance: no URL reaches one from

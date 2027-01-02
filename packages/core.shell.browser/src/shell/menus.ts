@@ -18,6 +18,8 @@ export type Placed<E extends PointMenuEntry = PointMenuEntry> = E & {
   group?: string;
   /** Lower first within its group; then as given. */
   order?: number;
+  /** Other words the list of commands finds it by. */
+  words?: readonly string[];
 };
 
 /** The groups for a narrow page, which has no room beside a menu: each submenu's entries in the

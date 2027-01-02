@@ -4,12 +4,19 @@
 import { type JsonSchema, type Problem, validate } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { pathOf } from "@statewalker/fragment.collections/collection";
-import { type Definition, FIELD_TYPES, type Field, type Table, type Tables } from "./api.js";
+import { MAX_PATTERN, refusedPattern } from "@statewalker/fragment.search/patterns";
+import { type Definition, FIELD_TYPES, type Field, SAVES, type Table, type Tables } from "./api.js";
 
 /** The most fields of a definition, all tables together: each has its room in one answer. */
 export const MAX_FIELDS = 100;
 /** The digits of a decimal, all of them and those after the point when the field does not say. */
 export const PRECISION = 18;
+/** What `find` takes when it does not say: on 510 contracts, a phrase for each of 14 clauses opened 56%
+ * of them at this closeness and found 79% of those with the clause. And enough files to say, when none has
+ * anything, that fewer than 5% of the others do. */
+export const NEAR = 0.4;
+export const SAMPLE = 60;
+
 export const DIGITS = 2;
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,62}$/;
@@ -52,11 +59,69 @@ export const DEFINITION = s.strict({
     description: "The documents to read",
   }),
   about: s.optional(text("Told to the model once, for all fields", 4000)),
+  update: s.optional(
+    s.enum(["auto"], {
+      description:
+        "auto: the tables are filled again by themselves as files change, once an administrator allows it",
+    }),
+  ),
+  save: s.optional(
+    s.enum(SAVES, {
+      description:
+        "What the files of the tables are: parquet keeps the types, csv and jsonl read well in git",
+    }),
+  ),
+  to: s.optional(
+    text("A SQL database that is a data source of the project: it gets the rows too", 64),
+  ),
   larger: s.optional(
     s.boolean({
       description:
         "Whether the owner's strong model confirms each yes, and is asked where the checks fail",
     }),
+  ),
+  only: s.optional(
+    text(
+      "What a file has to be, read from its first page: of one that is something else nothing is asked",
+      500,
+    ),
+  ),
+  find: s.optional(
+    s.strict(
+      {
+        fields: s.optional(
+          s.array(text("<table>, <table>.<field>, or a field's name", 130), {
+            minItems: 1,
+            maxItems: MAX_FIELDS,
+            description: "What it is for; everything when absent",
+          }),
+        ),
+        patterns: s.optional(
+          s.array(text("A regular expression with no groups, capitals or not", MAX_PATTERN), {
+            minItems: 1,
+            maxItems: 50,
+          }),
+        ),
+        like: s.optional(
+          s.array(text("What a passage would say", 500), { minItems: 1, maxItems: 20 }),
+        ),
+        near: s.optional(
+          s.number({
+            minimum: 0.2,
+            maximum: 0.95,
+            description: `How close in meaning a passage has to be to one of \`like\`, 1 for the same (${NEAR})`,
+          }),
+        ),
+        sample: s.optional(
+          s.integer({
+            minimum: 0,
+            maximum: 1000,
+            description: `How many of the files it leaves out are read all the same, to tell what is missed (${SAMPLE})`,
+          }),
+        ),
+      },
+      { description: "Searches that choose the files to read: for rare things in many files" },
+    ),
   ),
   tables: s.record(
     s.strict({
@@ -110,6 +175,58 @@ export function tablesProblems(tables: Tables, at = "/tables"): Problem[] {
 
 const pointer = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
 
+/** The fields that `find` is for, as `<table>.<field>`, or a table alone where its rows are asked whole;
+ * and those of its names that are none. */
+export function soughtIn({ tables, find }: Pick<Definition, "tables" | "find">) {
+  const all = Object.entries(tables).flatMap(([table, { each, fields }]) =>
+    each === undefined
+      ? fields.map(({ name }) => ({
+          of: `${table}.${name}`,
+          names: [table, `${table}.${name}`, name],
+        }))
+      : [{ of: table, names: [table] }],
+  );
+  const wanted = find?.fields;
+  return {
+    sought: new Set(
+      find
+        ? all.flatMap((a) => (!wanted || a.names.some((n) => wanted.includes(n)) ? [a.of] : []))
+        : [],
+    ),
+    unknown: (wanted ?? []).flatMap((name, i) =>
+      all.some((a) => a.names.includes(name)) ? [] : [i],
+    ),
+  };
+}
+
+const REFUSED = {
+  long: "is too long",
+  escape: "has \\\\p or \\\\k, which are not taken",
+  invalid: "is no regular expression",
+  group: "has a group: write its choices as patterns of their own",
+  repeats: "has more than one *, + or {…}, or more than three ?: make it simpler, or several",
+};
+
+function findProblems(given: Definition): Problem[] {
+  const { find } = given;
+  if (!find) return [];
+  return [
+    ...(find.patterns || find.like ? [] : [{ at: "/find", message: "needs patterns or like" }]),
+    ...(find.near !== undefined && !find.like
+      ? [{ at: "/find/near", message: "is only for like" }]
+      : []),
+    ...soughtIn(given).unknown.map((i) => ({
+      at: `/find/fields/${i}`,
+      message:
+        "is no table, and no field of a table of one row; a table with each is named as a whole",
+    })),
+    ...(find.patterns ?? []).flatMap((pattern, i) => {
+      const why = refusedPattern(pattern);
+      return why ? [{ at: `/find/patterns/${i}`, message: REFUSED[why] }] : [];
+    }),
+  ];
+}
+
 /** What a definition's file says, or what is wrong with it: where (a JSON Pointer) and what. */
 export function readDefinition(
   text: string,
@@ -131,6 +248,7 @@ export function readDefinition(
         : [],
     ),
     ...tablesProblems(given.tables),
+    ...findProblems(given),
   ];
   return problems.length ? { problems } : { definition: { ...given, files: files as string[] } };
 }

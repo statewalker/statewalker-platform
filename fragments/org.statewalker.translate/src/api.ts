@@ -2,6 +2,7 @@
 // them, and brought up to date.
 
 import { declare, s } from "@statewalker/core.sdk/schema";
+import { NoModel } from "@statewalker/system.agents/api";
 
 export const ID = "org.statewalker.translate";
 
@@ -39,10 +40,7 @@ const notStarted = {
   signed: error({ file: s.string() }, "{file} is signed: a translation would break its signature"),
   "no-words": error({ file: s.string() }, "{file} has no words to translate"),
   "no-such-language": error({ language: s.string() }, 'No language "{language}" is known here'),
-  "no-model": error(
-    {},
-    "No model is set up to translate: the workspace's owner chooses one in Settings, Agents' model",
-  ),
+  "no-model": NoModel,
   "no-terms": error(
     { file: s.string() },
     "{file} is no table of terms: its first row names the languages by their codes, such as en, de, fr",

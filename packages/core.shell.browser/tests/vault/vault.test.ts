@@ -2,7 +2,15 @@
 // The vault's client half: a value sealed with a new vault unseals with its password and not with
 // another, and the page's agent creates the vault on its first seal and asks the password once.
 import { expect, test } from "vitest";
-import { createVault, seal, unlockVault, unseal, vaultAgent } from "../../src/vault/vault.js";
+import {
+  createVault,
+  pageVault,
+  seal,
+  unlockVault,
+  unseal,
+  vaultAgent,
+  vaultPrompts,
+} from "../../src/vault/vault.js";
 
 test("a sealed value unseals with the vault's password, not with another", async () => {
   const { header, key } = await createVault("open sesame");
@@ -49,4 +57,11 @@ test("a person is asked again after a wrong password, told for whose key, until 
   agent.lock();
   answers.push("wrong");
   await expect(agent.answer({ op: "unseal", header, sealed })).rejects.toThrow("stays locked");
+});
+
+test("a person who closes the question leaves the vault closed, which the runtime says so (#1211)", async () => {
+  const asked = pageVault.answer({ op: "seal", value: 1 });
+  expect(vaultPrompts.current()?.create).toBe(true);
+  vaultPrompts.current()?.answer(undefined);
+  await expect(asked).rejects.toMatchObject({ name: "StorageError", reason: "vault" });
 });

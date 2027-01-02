@@ -59,6 +59,7 @@ export function serverInstance<S extends ServerMethods>(
         alarm = undefined;
       },
     },
+    used: () => {},
   };
   const ctx = new Proxy(given, {
     get(target, name) {

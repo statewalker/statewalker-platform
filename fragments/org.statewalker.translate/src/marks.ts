@@ -28,6 +28,8 @@ export interface Taken {
   pieces: Piece[];
   /** The document with these words in the places of the pieces; one without words stays as it was. */
   write(texts: readonly (string | undefined)[]): string | Uint8Array;
+  /** As `write`, the same however the program that saved the file writes its XML. */
+  steady?(texts: readonly (string | undefined)[]): string;
   /** Somebody signed the file: a changed one has no valid signature. */
   signed?: boolean;
   /** It keeps words that were taken out (tracked changes): they stay as they are. */

@@ -1,5 +1,5 @@
 // The sidecar org.statewalker.extractions.l10n is complete: every text the fragment asks
-// (`ctx.t("<key>", …)`) and the keys its contributions derive (its errors, its help), in de, fr and ru.
+// (`ctx.t("<key>", …)`) and the keys its contributions derive (its errors, its view, its help), in de, fr and ru.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +26,8 @@ const KEYS = [
     "help.extractions.title",
     "help.extractions.text",
     "help.extractions.keywords",
+    "views.definition",
+    "providers.org.statewalker.extractions/editor",
   ]),
 ].sort();
 

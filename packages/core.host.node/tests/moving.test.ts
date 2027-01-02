@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { PEOPLE } from "@statewalker/core.host";
 import {
   arrivals,
   decodeMove,
@@ -61,6 +62,35 @@ async function between(
   return { ...ends, log, request: { runtime: ID, to: THERE, ...tokens }, ...tokens };
 }
 const stepOf = (r: Request) => new URL(r.url).pathname.split("/").at(-1);
+
+test("on an open host, owners with no name there, or whom nobody trusts, edit what was moved", async () => {
+  const [from, to] = [host(), host({ AUTH_OPEN: "1" })];
+  await create(from);
+  for (const [name, h] of [
+    ["bob", from],
+    ["cleo", from],
+    ["cleo", to],
+    ["dan", from],
+  ] as const) {
+    const invite = { id: `invite-${name}`, expires: Date.now() + 60_000, recover: false };
+    await h.api("profile", name, "enroll", `key-of-${name}`, invite);
+    await h.api("profile", `key:key-of-${name}`, "keepKeyOf", name);
+  }
+  await from.api("runtime", ID, "share", "bob", "owner");
+  await from.api("runtime", ID, "share", "cleo", "owner");
+  await from.api("runtime", ID, "share", "dan", "owner");
+  // dan came there first, as a visitor
+  const visitor = (await to.api("profile", PEOPLE, "hostEnter", "key-of-dan")) as string;
+  await to.api("profile", "key:key-of-dan", "keepKeyOf", visitor);
+  const ends = await between(from, to);
+  expect(await ends.move(ends.request)).toMatchObject({ ok: true });
+  const { access } = (await to.api("runtime", ID, "describe")) as { access: object };
+  expect(access).toMatchObject({
+    "key:key-of-bob": "write",
+    "key:key-of-cleo": "admin",
+    "key:key-of-dan": "write",
+  });
+});
 
 test("a running application moves with its job, which goes on where it slept", async () => {
   const [from, to] = [host(), host()];

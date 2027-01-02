@@ -14,7 +14,7 @@ export const toolsHelp: HelpContribution = {
 
 **Join into One Document…** is there when you select two documents or more, of any types. They become chapters of one new file, in the order you give. Each begins on a new page, and a PDF can have a table of contents.
 
-Words, headings, lists, tables and links are kept. The layout is not, so a Word file becomes a PDF in this application's own look. Of pictures, only those that a Markdown text names are in the new file: PNG and JPEG, and in Word and PowerPoint GIF too.
+Words, headings, lists, tables, and links to web pages and to headings are kept. A link to another file here becomes plain words, and a chart becomes its table. The layout is not, so a Word file becomes a PDF in this application's own look. Of pictures, only those that a Markdown text names are in the new file: PNG and JPEG, and in Word and PowerPoint GIF too.
 
 To put the pages of several PDFs together as they are, use **PDF** and **Merge PDFs…** instead.
 

@@ -142,11 +142,16 @@ export async function fill(
   form.deleteXFA();
   const fonts = new Fonts(document, font, fixed);
   for (const { field, said, answer } of given) {
-    const bad = () => new Refused("bad-answer", { field: said.name, ...expected(said) });
+    // as the person sees it on the form
+    const called = said.label ?? said.name;
+    const bad = () => new Refused("bad-answer", { field: called, ...expected(said) });
     set(field, said, answer, bad);
     const written = [answer].flat().filter((each) => typeof each === "string");
     const its = await fonts.for(written.join(""));
-    if (!its) throw new Refused("no-letters", { field: said.name });
+    if (!its) {
+      const letters = fonts.lacks(written.join("")).slice(0, 10).join(" ");
+      throw new Refused("no-letters", { field: called, letters });
+    }
     // the library says so when a text does not fit its font
     look(field, its);
   }
@@ -281,6 +286,15 @@ class Fonts {
       this.#letters = new Set(this.#own.getCharacterSet());
     }
     return codes.every((c) => this.#letters?.has(c)) ? this.#own : undefined;
+  }
+
+  /** The letters of a text that neither font has, each once. */
+  lacks(text: string): string[] {
+    const has = (c: string) => {
+      const code = c.codePointAt(0) as number;
+      return code < 32 || this.#letters?.has(code);
+    };
+    return [...new Set(text)].filter((c) => !has(c));
   }
 }
 

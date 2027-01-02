@@ -506,13 +506,18 @@ export const Fragments = adapterToken<FragmentsApi>("runtime/fragments");
  * exposure, with the call's scope (its caller, and `ask` when the client answers in band). It
  * throws to refuse (the reason reaches the agent), and may ask the caller's person first (an
  * approval under Ask). A fragment provides it at the workspace level (the assistant: the user's
- * Allow/Ask/Block policy); without one, the call runs. */
+ * Allow/Ask/Block policy); without one, the call runs. What `pass` answers, if anything, is called
+ * once the call ended, done or failed: what the gate does around an agent's calls (what it changed
+ * can be taken back). `client` is what the agent's program calls itself (MCP's `clientInfo`): a name
+ * to show a person, never one to trust. */
 export interface AgentGateApi {
   pass(
     scope: CommandScope,
     command: { id: string; access: CommandAccess },
     args: unknown,
-  ): Promise<void>;
+    client?: string,
+    // biome-ignore lint/suspicious/noConfusingVoidType: a gate that only refuses answers nothing
+  ): Promise<void | (() => void)>;
   /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
    * an MCP client gets it with the server's name (`server/discover`). */
   instructions?(scope: CommandScope): Promise<string>;

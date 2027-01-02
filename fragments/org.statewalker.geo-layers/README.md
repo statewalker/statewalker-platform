@@ -25,7 +25,7 @@ GeoJSON files of a project as layers of its maps. A file of 100,000 houses is on
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `dropped`, `fileOf`, `fetch`, `at`, `begin`, `more`, `end`, `wrong`, `page`, `filed`, `stamp`, `toWrite`, `alarm`, `describe`, `find`, `edit`, `undo`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `dropped`, `fileOf`, `fetch`, `at`, `begin`, `more`, `end`, `wrong`, `page`, `filed`, `toWrite`, `alarm`, `describe`, `find`, `edit`, `undo`, `tile`.
 
 **Requires**
 

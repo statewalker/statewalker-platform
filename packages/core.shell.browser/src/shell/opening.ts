@@ -18,8 +18,9 @@ export function hideOpening(hidden: boolean): void {
   if (shown) shown.hidden = hidden;
 }
 
-const keyOf = (search: string) =>
-  `statewalker.opening:${new URLSearchParams(search).get("runtime") ?? ""}`;
+/** As the page's HTML finds it: by the application the address names, its runtime, or neither. */
+const keyOf = ({ hash, search }: Pick<Location, "hash" | "search">) =>
+  `statewalker.opening:${/^#app=([\w-]+)$/.exec(hash)?.[1] ?? new URLSearchParams(search).get("runtime") ?? ""}`;
 
 /** What is said while it opens: at once, after some seconds, and when the script did not load. */
 export interface OpeningWords {
@@ -33,15 +34,15 @@ export function keepOpening(words: OpeningWords): void {
   const style = getComputedStyle(document.documentElement);
   const colour = (name: string) => style.getPropertyValue(name).trim();
   try {
-    localStorage.setItem(
-      keyOf(location.search),
-      JSON.stringify({
-        page: colour("--background"),
-        text: colour("--foreground"),
-        accent: colour("--primary"),
-        words,
-      }),
-    );
+    const kept = JSON.stringify({
+      page: colour("--background"),
+      text: colour("--foreground"),
+      accent: colour("--primary"),
+      words,
+    });
+    localStorage.setItem(keyOf(location), kept);
+    // the address without its ID opens the same one the next time
+    localStorage.setItem(keyOf({ hash: "", search: location.search }), kept);
   } catch {
     // storage refused: the next time opens in the HTML's own colours and words
   }
