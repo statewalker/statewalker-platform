@@ -7,6 +7,7 @@ import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { PMTiles } from "pmtiles";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
@@ -200,6 +201,27 @@ test("newer data is another region, drawn as soon as it is here", async () => {
   } finally {
     world = before;
   }
+}, 60_000);
+
+test("an address in the workspace's settings, which every editor may write, is not asked", async () => {
+  const { app, run, ended } = await application();
+  for (const key of [api.SOURCE, api.ASSETS])
+    await app.run(SetSetting, {
+      key: `${api.ID}/${key}`,
+      value: `${WORLD}/evil`,
+      scope: "workspace",
+    });
+  await ended((await run.downloadRegion({ area: "Germany", detail: 7 })).job);
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((url) => url.includes("evil"))).toEqual([]);
+  // the owner's own is
+  await app.run(SetSetting, {
+    key: `${api.ID}/${api.SOURCE}`,
+    value: `${WORLD}/mine`,
+    scope: "user",
+  });
+  await expect(run.planRegion({ area: "Kenya" })).rejects.toMatchObject({ code: "no-source" });
+  expect(asked.at(-1)).toBe(`${WORLD}/mine`);
 }, 60_000);
 
 test("agents may plan and download, and every command is under the fragment's id", async () => {

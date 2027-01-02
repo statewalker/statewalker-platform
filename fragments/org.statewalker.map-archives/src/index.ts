@@ -10,6 +10,7 @@ import {
   isFailed,
   Jobs,
   provide,
+  Settings,
   setting,
   settingsGroup,
   Views,
@@ -42,6 +43,15 @@ import {
 import { help } from "./help.js";
 import { LABELS, type Label } from "./labels.js";
 import type { Given, server } from "./server.js";
+
+/** An address of their own that the application's owner chose, or the application itself. What the
+ * workspace's settings say is no address to go to: whoever edits the application may write them, while
+ * what comes from there is everybody's on this server. */
+async function addressIn(workspace: Workspace, name: string): Promise<string> {
+  const { user, application } = await workspace.require(Settings).inspect(`${ID}/${name}`);
+  const own = user ?? application;
+  return typeof own === "string" ? own.trim() : "";
+}
 
 /** What a download says when it can't go on, in the caller's language. */
 async function textsOf(workspace: Workspace, caller?: string) {
@@ -77,12 +87,12 @@ export default defineFragment({
   bindings: { bigFiles: true },
   client: { source: "../client/client.tsx", components: [BASE_MAPS] },
   contributes: [
-    adapter<BaseMapsApi, typeof server, { source: string; assets: string }>(BaseMaps, (f) => {
+    adapter<BaseMapsApi, typeof server>(BaseMaps, (f) => {
       const { server, workspace, caller } = f;
       const given = async (): Promise<Given> => {
         const [source, assets, said] = await Promise.all([
-          f.setting(SOURCE),
-          f.setting(ASSETS),
+          addressIn(workspace, SOURCE),
+          addressIn(workspace, ASSETS),
           textsOf(workspace, caller),
         ]);
         return { ...said, ...(source && { source }), ...(assets && { assets }) };
@@ -174,8 +184,10 @@ export default defineFragment({
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => help }) }),
 
     settingsGroup({ id: SETTINGS, title: "Base maps", icon: "map", order: 60 }),
+    // the owner's alone (their profile, the user scope): see `addressIn`
     setting({
       key: SOURCE,
+      scope: "user",
       group: SETTINGS,
       title: "Map of the world",
       description:
@@ -184,6 +196,7 @@ export default defineFragment({
     }),
     setting({
       key: ASSETS,
+      scope: "user",
       group: SETTINGS,
       title: "Fonts and icons",
       description:
