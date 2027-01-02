@@ -13,11 +13,7 @@ export { answering, asking, cancelled, labelsOf, listed } from "./asking.js";
 export const selected = (ctx: Ctx, kind = /\.pdf$/i, none = "no-selection") =>
   selectedOf(ctx, kind, none);
 
-const telling = async <T>(
-  ctx: Ctx,
-  work: () => Promise<T>,
-  done: (made: T) => Promise<Done>,
-) =>
+const telling = async <T>(ctx: Ctx, work: () => Promise<T>, done: (made: T) => Promise<Done>) =>
   tellingOf(
     ctx,
     { key: `${ID}/working`, text: await ctx.t("working", "Working on the PDF…") },
