@@ -5,14 +5,14 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { ListProblems } from "@statewalker/fragment.build/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID, ShowAccess } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
-import { answer, KEY, SECRET, SITE, start, TELLS, undo, vaultPage } from "./app.js";
+import { AskShop, answer, KEY, SECRET, SITE, start, TELLS, undo, vaultPage } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -175,6 +175,29 @@ inWorkerd("only an administrator changes the grant, and never an agent", async (
     "# A",
     [expect.objectContaining({ name: "a.md" })],
   ]);
+});
+
+inWorkerd("a script that an agent runs has the connections of its conversation alone", async () => {
+  const { app, on, did } = await doing();
+  await on.setGrant({ commands: [AskShop.id] });
+  const ask = ["call", AskShop.id, {}];
+  expect(await did(ask)).toEqual([{ open: true }]);
+  const agent = asAgent((await app.host.login("alice")) as string, "assistant");
+  const ran = async (connections: string[]) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${withConnections(agent, connections)}` },
+        body: JSON.stringify({
+          name: app.runtime,
+          args: [`${ID}/run`, { file: "do.ts", input: [ask] }],
+        }),
+      }),
+    );
+    return JSON.parse(((await res.json()) as { value: { answer: string } }).value.answer);
+  };
+  expect(await ran(["shop"])).toEqual([{ open: true }]);
+  expect(await ran([])).toEqual([expect.stringMatching(/^no: .*not given the connection shop/)]);
 });
 
 inWorkerd("variables: a secret is told nowhere, and given to who names it", async () => {

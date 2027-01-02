@@ -1,9 +1,9 @@
 // The drawings as people and agents work on them: the file and its lines, each step, what is taken
 // back beside others' changes, and who may do what.
 
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
-import { EditDrawing, type Step } from "../src/api.js";
+import { EditDrawing, type Step, UndoDrawing } from "../src/api.js";
 import { application, PLAN } from "./application.js";
 
 const LONG = 60_000;
@@ -300,21 +300,21 @@ test(
     await expect(as("vera").editDrawing({ file: PLAN, steps })).rejects.toThrow();
     await expect(as("vera").undoDrawing({ file: PLAN })).rejects.toThrow();
     await expect(as("mallory").readDrawing({ file: PLAN })).rejects.toThrow();
-    const agent = asAgent(await app.host.login("alice"), "assistant");
-    const answer = await app.host.fetch(
-      new Request("http://local/api/runtime/run", {
-        method: "POST",
-        headers: { authorization: `Bearer ${agent}` },
-        body: JSON.stringify({
-          name: app.runtime,
-          args: [
-            EditDrawing.id,
-            { file: PLAN, steps: [{ do: "set", ids: ["a"], name: "Agent's" }] },
-          ],
+    const token = asAgent(await app.host.login("alice"), "assistant");
+    const agent = (connections: string[], id: string, input: object) =>
+      app.host.fetch(
+        new Request("http://local/api/runtime/run", {
+          method: "POST",
+          headers: { authorization: `Bearer ${withConnections(token, connections)}` },
+          body: JSON.stringify({ name: app.runtime, args: [id, input] }),
         }),
-      }),
-    );
-    expect(answer.status).toBe(200);
+      );
+    const named = (name: string) => ({ file: PLAN, steps: [{ do: "set", ids: ["a"], name }] });
+    expect((await agent([], EditDrawing.id, named("Agent's"))).status).toBe(200);
+    // it is the same agent when its conversation is given a connection
+    expect((await agent([], EditDrawing.id, named("Again"))).status).toBe(200);
+    const undone = await agent(["shop"], UndoDrawing.id, { file: PLAN });
+    expect(await undone.json()).toMatchObject({ value: { changed: 1 } });
     // the person's own last change is the making of it, which the agent changed since
     expect(await run.undoDrawing({ file: PLAN })).toMatchObject({ changed: 0 });
   },

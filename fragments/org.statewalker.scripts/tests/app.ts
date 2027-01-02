@@ -62,6 +62,15 @@ export const AgentWrites = declare(TESTS).command("agent-writes", {
   title: "Agent Writes",
   input: { path: s.string(), text: s.string() },
 });
+/** As the tool of an outside server is, by the connection "shop". */
+export const AskShop = declare(TESTS).command("ask-shop", {
+  title: "Ask the Shop",
+  access: "read",
+  expose: ["agent"],
+  tags: ["outside.shop"],
+  input: {},
+  output: s.object({ open: s.boolean() }),
+});
 /** What the project's page answers a visitor with no account who comes from `from`. */
 export const Visit = declare(TESTS).command("visit", {
   title: "Visit",
@@ -89,6 +98,7 @@ const probe = defineFragment({
       const { bytes, ...told } = its;
       return { ...told, text: new TextDecoder().decode(bytes) };
     }),
+    command(AskShop, async () => ({ open: true })),
     command(AgentWrites, async ({ workspace, caller = "" }, { path, text }) => {
       const files = workspace.mount("w").require(ProjectFiles).as(asAgent(caller, "assistant"));
       await files.write(`/tools/${path}`, [new TextEncoder().encode(text)]);
