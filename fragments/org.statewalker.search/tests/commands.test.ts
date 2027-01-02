@@ -69,7 +69,7 @@ test("by a category and by tags; with nothing asked for, the categories", async 
   app = await start();
   const { commands, categories } = await app.ok(app.agent, FindCommands);
   expect(commands).toEqual([]);
-  expect(categories.map((c: Json) => c.name)).toEqual(["Development", "Files"]);
+  expect(categories.map((c: Json) => c.name)).toEqual(["Development", "Files", "Workspace"]);
   const builds = await app.ok(app.agent, FindCommands, { category: "development" });
   expect(ids(builds)).toEqual(expect.arrayContaining(["org.statewalker.build/build"]));
   expect(builds.commands).toHaveLength(categories[0].commands);
