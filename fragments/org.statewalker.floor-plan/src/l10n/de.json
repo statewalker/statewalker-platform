@@ -1,0 +1,10 @@
+{
+  "kinds.wall": "Wand",
+  "kinds.door": "Tür",
+  "action.show": "In 3D zeigen",
+  "model.empty": "Diese Zeichnung hat keine Wände. Zeichnen Sie welche mit dem Werkzeug Wand.",
+  "model.failed": "Dieser Browser kann den Plan nicht in 3D zeigen.",
+  "help.plan.title": "Ein Haus planen",
+  "help.plan.text": "Eine Zeichnung (eine Datei, deren Name auf **.drawing** endet) kann Wände und Türen enthalten. Eine Einheit darin ist ein Zentimeter.\n\n- Nehmen Sie **Wand** aus dem Streifen am Rand und ziehen Sie von einem Ende zum anderen; mit `Umschalt` bleibt sie gerade. Ein Ende nahe an einer anderen Wand schließt an sie an. `Escape` legt das Werkzeug weg.\n- Nehmen Sie **Tür** und klicken Sie auf eine Wand: Die Tür steht darin. Ziehen Sie die Tür an ihrer Wand entlang oder zu einer anderen. Sie geht mit ihrer Wand mit.\n- **In 3D zeigen**, im Menü der Datei im Explorer, zeigt den Plan als Modell, das jeder Änderung folgt. Ziehen dreht es, Ziehen mit der rechten Taste verschiebt es, das Mausrad holt es näher.\n\nEin Assistent macht dieselben Objekte: eine `wall` mit `{from: {x, y}, to: {x, y}, thick?, high?}` und eine `door` mit `{w?, high?}`, deren `x` und `y` ihre Mitte sind, nahe an einer Wand.",
+  "help.plan.keywords": "grundriss, haus, wand, tür, zimmer, 3d, architektur"
+}

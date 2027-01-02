@@ -74,6 +74,10 @@ import documentToolsPackage from "@statewalker/fragment.document-tools/package.j
   type: "json",
 };
 import { server as documentToolsServer } from "@statewalker/fragment.document-tools/server";
+import drawingRuntime from "@statewalker/fragment.drawing";
+import drawingTexts from "@statewalker/fragment.drawing/l10n";
+import drawingPackage from "@statewalker/fragment.drawing/package.json" with { type: "json" };
+import { server as drawingServer } from "@statewalker/fragment.drawing/server";
 import extractionsRuntime from "@statewalker/fragment.extractions";
 import extractionsTexts from "@statewalker/fragment.extractions/l10n";
 import extractionsPackage from "@statewalker/fragment.extractions/package.json" with {
@@ -84,6 +88,8 @@ import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import floorPlan from "@statewalker/fragment.floor-plan";
+import floorPlanTexts from "@statewalker/fragment.floor-plan/l10n";
 import folderSyncRuntime from "@statewalker/fragment.folder-sync";
 import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
 import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
@@ -187,6 +193,12 @@ import todosRuntime from "@statewalker/fragment.todos";
 import todosTexts from "@statewalker/fragment.todos/l10n";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
+import transcriptsRuntime from "@statewalker/fragment.transcripts";
+import transcriptsTexts from "@statewalker/fragment.transcripts/l10n";
+import transcriptsPackage from "@statewalker/fragment.transcripts/package.json" with {
+  type: "json",
+};
+import { server as transcriptsServer } from "@statewalker/fragment.transcripts/server";
 import typescriptRuntime from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
@@ -247,6 +259,9 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const transcripts = withServer(transcriptsRuntime, transcriptsServer, {
+  version: transcriptsPackage.version,
+});
 const documentTools = withServer(documentToolsRuntime, documentToolsServer, {
   version: documentToolsPackage.version,
 });
@@ -307,6 +322,7 @@ const summaries = withServer(summariesRuntime, summariesServer, {
 const extractions = withServer(extractionsRuntime, extractionsServer, {
   version: extractionsPackage.version,
 });
+const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -341,6 +357,7 @@ export const catalog = newCatalog(
     pdf,
     imageTools,
     documentTools,
+    transcripts,
     pdfTools,
     ocr,
     charts,
@@ -376,6 +393,8 @@ export const catalog = newCatalog(
     reports,
     summaries,
     extractions,
+    drawing,
+    floorPlan,
     notes,
     notesExport,
     todos,
@@ -402,6 +421,7 @@ export const catalog = newCatalog(
     pdfTexts,
     imageToolsTexts,
     documentToolsTexts,
+    transcriptsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,
@@ -437,6 +457,8 @@ export const catalog = newCatalog(
     reportsTexts,
     summariesTexts,
     extractionsTexts,
+    drawingTexts,
+    floorPlanTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,

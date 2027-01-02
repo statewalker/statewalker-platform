@@ -1,4 +1,6 @@
 {
+  "error.nobody-to-ask": "Eine Person muss erst zustimmen, und niemand ist da, den man fragen kann: Nichts wurde geändert",
+  "error.declined": "Die Person hat abgelehnt: Nichts wurde geändert",
   "editor.body": "Text",
   "editor.saved": "{name} gespeichert",
   "settingsGroups.files.title": "Dateien",
@@ -63,6 +65,8 @@
   "error.exists": "{uri} existiert bereits",
   "error.not-a-folder": "{uri} ist kein Ordner",
   "error.into-itself": "{name} kann nicht in sich selbst abgelegt werden",
+  "clash.ask": "Dateien in {folder} ersetzen?",
+  "clash.ask.message": "Ein Agent möchte ersetzen: {names}.",
   "clash.title": "„{name}“ existiert",
   "clash.replace": "Ersetzen",
   "clash.keep": "Beide behalten",

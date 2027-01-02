@@ -182,5 +182,5 @@ An application includes it by listing `org.statewalker.pdf-tools` in its `Applic
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.ocr`](../org.statewalker.ocr), [`org.statewalker.pdf`](../org.statewalker.pdf), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.document-tools`](../org.statewalker.document-tools), [`org.statewalker.image-tools`](../org.statewalker.image-tools), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.document-tools`](../org.statewalker.document-tools), [`org.statewalker.image-tools`](../org.statewalker.image-tools), [`org.statewalker.transcripts`](../org.statewalker.transcripts), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

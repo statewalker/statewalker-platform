@@ -347,6 +347,10 @@ export const EditContents = command("edit", {
     section: s.object({}, { description: "A section stands under a page" }),
     many: s.object({}, { description: "The site has as many topics as it can" }),
     sources: s.object({}, { description: "Name one file or folder to read at least" }),
+    "nobody-to-ask": s.object(
+      {},
+      { description: "A person must agree before a page is removed: open the application's page" },
+    ),
   },
 });
 
@@ -379,7 +383,7 @@ export const AddPage = command("add-page", {
       }),
       { description: "What the text rests on, in the order of its numbers; one at least" },
     ),
-    confirm: s.optional(
+    ask: s.optional(
       s.boolean({ description: "Ask for the site and the title (default when `uri` is absent)" }),
     ),
   }),

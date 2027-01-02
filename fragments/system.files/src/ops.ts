@@ -20,6 +20,7 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { type DialogAnswer, type DialogSpec, Workbench } from "@statewalker/system.workbench/api";
+import { agentMay } from "@statewalker/system.workbench/undo";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { type OnClash, ProjectFiles } from "./api.js";
@@ -653,13 +654,20 @@ export async function transfer(
           !isRoot(target) && !uris.some((source) => within(nameKey(source), nameKey(target.uri))),
       });
     });
-  const choice =
-    onClash ??
-    (await askClash(
-      at,
-      folder,
-      entries.filter((e) => e.taken),
-    ));
+  const taken = entries.filter((e) => e.taken);
+  // those that can't be replaced are refused below
+  const lost = taken.filter((e) => e.replaceable);
+  if (onClash === "replace" && lost.length)
+    await agentMay(at, async () => ({
+      title: await at.t("clash.ask", "Replace files in {folder}?", {
+        folder: shownPath(folder.uri),
+      }),
+      message: await at.t("clash.ask.message", "An agent asks to replace: {names}.", {
+        names: listed(lost.map((e) => e.name)),
+      }),
+      yes: await at.t("clash.replace", "Replace"),
+    }));
+  const choice = onClash ?? (await askClash(at, folder, taken));
   const written = new Set<string>();
   try {
     for (const entry of entries) {

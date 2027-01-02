@@ -83,6 +83,7 @@ export const TEXTS = {
   "place.page": "page {page}",
   "place.sheet": "{sheet}, rows {from}–{to}",
   "place.slide": "slide {slide}",
+  "place.time": "at {time}",
   // the report
   "report.title": "Verification of {site}",
   "report.summary":

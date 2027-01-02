@@ -20,7 +20,7 @@ Sites the assistant writes from your files: you choose the files and a tree of t
 | `list` | List Sites | read | agent, mcp |  |
 | `show` | Sites | read |  |  |
 | `status` | Site Status | read | agent, mcp | `no-site` |
-| `edit` | Edit the Contents of a Site | write | agent, mcp | `no-site`, `read-only`, `changed`, `title`, `edge`, `section`, `many`, `sources` |
+| `edit` | Edit the Contents of a Site | write | agent, mcp | `no-site`, `read-only`, `changed`, `title`, `edge`, `section`, `many`, `sources`, `nobody-to-ask` |
 | `add-page` | Add a Page to a Site | write | agent, mcp | `no-site`, `no-sites`, `read-only`, `title`, `many`, `no-sources`, `no-source`, `not-a-source`, `not-held`, `not-for-all` |
 | `contents` | Contents of a Site | read |  | `no-site` |
 | `read` | Read as a Website | read |  | `no-site` |

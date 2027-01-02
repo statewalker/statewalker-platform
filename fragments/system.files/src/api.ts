@@ -10,6 +10,7 @@
 import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 import type { FileInfo, FilesApi } from "@statewalker/webrun-files";
 import type { FileMovesApi } from "./moves.js";
 
@@ -104,10 +105,12 @@ export interface SectionPlace {
   endRow?: number;
   /** In a presentation: its slide, from 1. */
   slide?: number;
+  /** In a recording or a video: when it begins, in seconds from the start. */
+  time?: number;
 }
 
 /** A piece of a document: a heading with what follows it up to the next heading, a page, a part of
- * a sheet, a slide, a function or another symbol of a file of code. */
+ * a sheet, a slide, a minute of a recording, a function or another symbol of a file of code. */
 export interface DocumentSection {
   /** Its name in the document, the same as long as its title is ("budget", "budget-2"); "" for what
    * comes before the first heading. A symbol's is its name. */
@@ -293,6 +296,10 @@ export const DocumentEditor = adapter<DocumentEditor>("document-editor");
  * and editors that work on text read it, not the bytes: a fragment that gives another kind of
  * file a text view makes it readable by all of them (statewalker-root#705). */
 export const Text = viewToken<Rendition & { body: string }>("text");
+/** resource+picture://… : a file drawn as a picture that any browser shows (`image/svg+xml`), for
+ * where the page's own viewer is not: a site built of notes shows such a file where a picture's
+ * address names it. Give it `extensions`: they say which files have one. */
+export const Picture = viewToken<Rendition & { body: string }>("picture");
 export const FileContent = adapter<FileContent>("content");
 
 // ---- the schemas the tokens share -----------------------------------------------------------
@@ -371,6 +378,7 @@ const asking = { unavailable: Unavailable } as const;
 const transferring = {
   ...storage,
   ...asking,
+  ...AGENT_ASKED,
   "not-found": NotFound,
   "not-a-folder": NotAFolder,
   "move-root": MoveRoot,
@@ -451,7 +459,7 @@ export const ReadFile = command("read", {
 });
 const From1 = s.optional(s.integer({ minimum: 1 }));
 /** Why a file can't be read as a document: `no-text`, a document whose pages hold no text (scanned,
- * or empty); `recognizing`, not yet, as the text of its pictures is being recognized; `busy`, not now, as too many are being read;
+ * or empty); `recognizing`, not yet, as the text of its pictures is being recognized, or its sound is being heard; `busy`, not now, as too many are being read;
  * `not-on-this-host`, as its host lacks what the reading needs. */
 export const UNREADABLE = [
   "not-text",
@@ -478,6 +486,7 @@ const SectionPlaceSchema = s.object({
   startRow: From1,
   endRow: From1,
   slide: From1,
+  time: s.optional(s.number({ minimum: 0 })),
 });
 
 /** The longest text `read-document` answers with, in characters. */

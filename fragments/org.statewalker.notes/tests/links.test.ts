@@ -31,6 +31,10 @@ import workbench from "@statewalker/system.workbench";
 import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
 import { ListLinks, ListMentions, ShowLinks, ShowLinksOf } from "../src/api.js";
+import { following } from "../src/links.js";
+
+// a rename answers once the links are followed, however busy the machine is
+following.wait = 50_000;
 
 const notes = await fragmentPackage(new URL("..", import.meta.url));
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON

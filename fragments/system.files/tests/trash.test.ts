@@ -11,6 +11,7 @@ import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import {
+  CopyTo,
   Delete,
   DeleteForGood,
   EmptyTrash,
@@ -275,7 +276,11 @@ test("for good: a person is asked, and an agent's word is not enough", async () 
   const tried = await request(DeleteForGood, { uri: A, confirm: false }, agent);
   expect(tried.status).toBeGreaterThanOrEqual(400);
   expect(await exists(A)).toBe(true);
-  expect((await request(Delete, { uri: A, confirm: false }, agent)).status).toBe(200);
+  // nor for the trash, where no policy asks about agents' calls
+  expect((await request(Delete, { uri: A, confirm: false }, agent)).status).toBe(422);
+  expect((await request(Delete, { uri: A }, agent)).status).toBe(422);
+  expect(await exists(A)).toBe(true);
+  await run(Delete, { uri: A, confirm: false });
   expect(await gone()).toHaveLength(1);
   await expect(run(EmptyTrash, {})).rejects.toMatchObject({ code: "unavailable" });
   expect(await run(EmptyTrash, { confirm: false })).toEqual({ erased: 1 });
@@ -337,4 +342,31 @@ test("the instance's alarm comes for the first to go, and again for the rest", a
   // nobody answers here: it is tried again
   await one.call("alarm");
   expect(one.alarm()).toBeGreaterThan(now + 30 * 60_000);
+});
+
+test("an agent replaces files only once their person agreed", async () => {
+  const { h, run, request, write, text } = await seeded();
+  const other = "resource://notes/new/a.md";
+  await write(other, "new");
+  const agent = asAgent(await h.login("alice"), "assistant");
+  const args = { from: [other], to: "resource://notes/docs", onClash: "replace" as const };
+  expect((await request(CopyTo, args, agent)).status).toBe(422);
+  expect(await text(A)).toBe("one");
+  const tab = new Subscriber("tab", await h.connectWith(await h.login("alice"), RT));
+  await run(ShowWorkbench, {}, await h.login("alice"));
+  const view = dialogsView("alice");
+  for (const [choice, status, now] of [
+    ["cancel", 422, "one"],
+    ["yes", 200, "new"],
+  ] as const) {
+    const done = request(CopyTo, args, agent);
+    await tab.until(() => tab.model(view)?.dialog?.message?.includes("replace: a.md"));
+    await tab.act(view, "answer", { id: tab.model(view).dialog.id, choice });
+    expect((await done).status).toBe(status);
+    expect(await text(A)).toBe(now);
+  }
+  // the person's own call says it with its argument
+  await write(other, "newer");
+  await run(CopyTo, args);
+  expect(await text(A)).toBe("newer");
 });

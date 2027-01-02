@@ -97,6 +97,14 @@ export const Vault = adapterToken<VaultApi>("runtime/vault");
 export interface ContentApi {
   bytes(): Promise<Uint8Array | undefined>;
   write(bytes: Uint8Array): Promise<void>;
+  /** `length` bytes from `start`, fewer at the end, and the size of all of them, without reading the
+   * rest; undefined when it has none. Optional: without it, the runtime cuts them out of `bytes`. */
+  range?(start: number, length: number): Promise<ContentRange | undefined>;
+}
+/** A part of a resource's bytes, and the size of the whole. */
+export interface ContentRange {
+  bytes: Uint8Array;
+  size: number;
 }
 export const Content = adapterToken<ContentApi>("runtime/content");
 
@@ -112,8 +120,10 @@ export interface TextsApi {
 
 export const Texts = adapterToken<TextsApi>("runtime/texts");
 
-/** Where a call shows its result, and what it is embedded in. */
+/** Where a call shows its result, what it is embedded in, and whether a tool call runs it. */
 export interface CallPlace {
+  /** An agent's tool call runs it (`CommandScope.tool`), and every command it runs in its turn. */
+  tool?: true;
   target?: ViewTarget;
   /** The calls this one is embedded in: the runtime's own record, which stops a view from being
    * shown inside itself. Fragments pass it on, never make one. */

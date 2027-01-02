@@ -2,6 +2,7 @@
 // people, inside workerd (statewalker/statewalker-root#1148).
 
 import { testHost } from "@statewalker/core.host.node/testing";
+import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { start } from "./app.js";
@@ -40,6 +41,21 @@ inWorkerd(
     await expect(on.queryData({ sql: "delete from notes" })).rejects.toMatchObject({
       code: "writes",
     });
+    // an agent adds, and destroys nothing without a person's yes
+    const agent = asAgent(await app.host.login("alice"), "assistant");
+    const as = async (sql: string) => {
+      const res = await app.host.fetch(
+        new Request("http://local/api/runtime/run", {
+          method: "POST",
+          headers: { authorization: `Bearer ${agent}` },
+          body: JSON.stringify({ name: app.runtime, args: [`${ID}/change-data`, { sql }] }),
+        }),
+      );
+      return res.status;
+    };
+    expect(await as("create table more (n)")).toBe(200);
+    expect(await as("delete from notes")).toBe(422);
+    await on.changeData({ sql: "drop table more" });
     await on.changeData({ sql: "delete from notes where text = ?", values: ["tea"] });
     expect((await on.listData({})).tables[0]?.rows).toBe(1);
 

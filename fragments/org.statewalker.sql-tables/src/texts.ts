@@ -5,6 +5,10 @@ import type { Ctx } from "@statewalker/core.sdk";
 
 export const TEXTS = {
   "view.title": "SQL: {name}",
+  "replace.title": "Replace {name}?",
+  "replace.message":
+    "An agent asks to write the answer of a query over this file. What it holds now is lost.",
+  "replace.ok": "Replace",
   "view.reading": "Reading the files…",
   "view.unread": "The file could not be read.",
   "view.nodatabase": "This file is no database of files: {reason}",

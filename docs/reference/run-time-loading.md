@@ -251,7 +251,7 @@ export default worker.default;
 
 - **512 is the platform's value.** The largest picture that text recognition accepts (40 million pixels) needs between 256 and 384. Ordinary PDFs and scans stay under 100, and 500 small fragments in one runtime take less.
 - The limit is for each loaded Worker, not for all of them together: a reader of PDFs, each lane of text recognition and the application's runtime are Workers of their own. All instances of a fragment on a host share one.
-- To change it, edit `memory_mb`. 0 means no limit.
+- To change it, edit `memory_mb`. 0 means no limit. An application that ships a speech model for `org.statewalker.transcripts` needs 1024: the model takes about 600.
 - It works on CellB on Node, and on workerd when the devkit runs it or `workerdConfig` gets the same number (`loader: { memoryMb }`). CellB on Bun and in a browser says that it applies none. Cloudflare gives every Worker 128 MB, whatever is written here.
 
 ## Costs

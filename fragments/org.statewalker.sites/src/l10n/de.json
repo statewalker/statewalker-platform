@@ -171,6 +171,7 @@
   "place.page": "Seite {page}",
   "place.sheet": "{sheet}, Zeilen {from}–{to}",
   "place.slide": "Folie {slide}",
+  "place.time": "bei {time}",
   "problem.bad-file": "Zeile {line}: „{text}“ führt zu keiner Markdown-Datei im Ordner der Website",
   "problem.no-page": "Zeile {line}: „{text}“ steht unter keiner Seite; eine Seite ist ein Thema mit einem Link",
   "problem.same-file": "Zeile {line}: „{text}“ führt zur selben Datei wie ein anderes Thema",

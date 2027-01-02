@@ -110,6 +110,9 @@ inHost(
     // nor is an answer written elsewhere
     const kept = { files: [files[0]], sql: "from sales", to: uri("secret/out.csv") };
     expect((await run(SaveAnswer, kept)).value).toBeUndefined();
+    // nor over a file that is there, when nobody can say yes
+    const over = { ...kept, to: uri("data/cities.csv"), replace: true };
+    expect((await run(SaveAnswer, over)).error.code).toBe("nobody-to-ask");
     // a file that it moves keeps its table
     const moved = uri("data/2026.csv");
     await run(Rename, { uri: files[0], name: "2026.csv" });

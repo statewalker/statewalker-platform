@@ -11,7 +11,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 | --- | --- | --- | --- | --- |
 | `query` | Query Files with SQL | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query` |
 | `tables` | Tables of Data Files | read | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database` |
-| `save` | Save a SQL Answer as a File | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query`, `not-saved-so`, `exists`, `answer-large` |
+| `save` | Save a SQL Answer as a File | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `sql`, `no-query`, `nobody-to-ask`, `declined`, `not-saved-so`, `exists`, `answer-large` |
 | `stop` | Stop SQL Queries | read | agent, mcp |  |
 | `databases` | Databases and Data Files | read | agent, mcp |  |
 | `make` | New SQL Database from Files | write | agent, mcp | `not-found`, `not-a-table`, `old-excel`, `unreadable`, `too-large`, `not-made`, `no-engine`, `no-time`, `no-memory`, `stopped`, `not-a-database`, `too-many` |

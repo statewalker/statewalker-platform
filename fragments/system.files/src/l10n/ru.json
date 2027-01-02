@@ -1,4 +1,6 @@
 {
+  "error.nobody-to-ask": "Сначала должен согласиться человек, а спросить некого: ничего не изменено",
+  "error.declined": "Человек отказал: ничего не изменено",
   "editor.body": "Текст",
   "editor.saved": "{name} сохранён",
   "settingsGroups.files.title": "Файлы",
@@ -68,6 +70,8 @@
   "error.exists": "{uri} уже существует",
   "error.not-a-folder": "{uri} — не папка",
   "error.into-itself": "Нельзя поместить {name} внутрь себя",
+  "clash.ask": "Заменить файлы в {folder}?",
+  "clash.ask.message": "Агент просит заменить: {names}.",
   "clash.title": "«{name}» уже есть",
   "clash.replace": "Заменить",
   "clash.keep": "Оставить оба",
