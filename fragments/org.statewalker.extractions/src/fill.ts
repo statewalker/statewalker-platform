@@ -1069,9 +1069,6 @@ export async function inform(
   });
 }
 
-/** The states that are no fault: nothing was sought in some of the files. */
-const READ = new Set(["done", "not opened", "other kind"]);
-
 /** How many rows there are, and the fields that no file said anything of. */
 async function tellDone(
   scope: StepScope,
@@ -1087,11 +1084,12 @@ async function tellDone(
     for (const field of table.fields)
       if (its.every((row) => (row[field.name] ?? null) === null)) empty.push(field.name);
   }
-  const unread = files.filter((f) => !READ.has(f.state)).length;
+  const read = files.filter((f) => f.state !== "not opened" && f.state !== "other kind");
+  const unread = read.filter((f) => f.state !== "done").length;
   const say = await sayIn(scope.workspace);
   const name = definition.title ?? nameOf(folderOf(uri));
   const said = [
-    say("told.done", { name, rows, files: files.length }),
+    say("told.done", { name, rows, files: read.length }),
     ...(empty.length ? [say("told.empty", { fields: empty.join(", ") })] : []),
     ...(unread ? [say("told.unread", { count: unread })] : []),
   ];
