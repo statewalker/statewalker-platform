@@ -519,5 +519,16 @@
   "page.signIn.join": "Beitreten",
   "page.signIn.joinWithout": "Ohne Passkey beitreten",
   "page.signIn.runIt": "Betreiben Sie diese Anwendung selbst? Ihr Befehl „invite“ auf dem Server erstellt einen Link, auch für Sie.",
-  "page.signIn.decline": "Ablehnen"
+  "page.signIn.decline": "Ablehnen",
+  "page.start.title": "Willkommen",
+  "page.start.about": "Sie können sofort anfangen, ohne Konto. Dieser Browser bewahrt einen Schlüssel auf, der öffnet, was Sie hier machen; verwenden Sie also einen Browser, den allein Sie verwenden.",
+  "page.start.refused": "Der Schlüssel dieses Browsers öffnet „{name}“ nicht mehr. Melden Sie sich an, um dorthin zurückzukommen, oder fangen Sie unter einem anderen Namen neu an.",
+  "page.start.start": "Anfangen",
+  "page.start.anew": "Neu anfangen",
+  "page.start.invite": "Ich habe einen Einladungslink",
+  "page.people.visitor": "kam ohne Einladung",
+  "page.people.trust": "Vertrauen…",
+  "page.people.trustNamed": "{name} vertrauen…",
+  "page.people.trust.warning": "Skripte, Tests und Builds von {name} laufen dann auf diesem Server, wo Code unter Umständen die Dateien und Schlüssel des Servers lesen kann. {name} kann auch Adressen für Besucher öffnen.",
+  "page.people.trust.confirm": "{name} vertrauen"
 }

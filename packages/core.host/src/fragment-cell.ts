@@ -56,6 +56,7 @@ import { databaseSize, type InstanceParts } from "./parts.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
+import { folderRefused, isOfHost, noLoader } from "./trust.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -254,9 +255,22 @@ export class FragmentCell {
       );
     }
     // Workflows and jobs start from the main instance only (their runs call it back)
+    /** Whether code and folders that people chose are theirs to use here (trust.ts). */
+    const trusted = async () =>
+      !runtimes ||
+      ((await runtimes.getByName(appRuntime).call("trusts", [envelope.principal])) as boolean);
+    const loads = fragment?.bindings?.loader === true && this.#bindings.loader;
+    const host =
+      loads && !(await trusted())
+        ? { ...this.#bindings, loader: noLoader, facets: undefined }
+        : this.#bindings;
+    const open = async (spec: FilesSpec) => {
+      if (isOfHost(spec.backend) && !(await trusted())) throw folderRefused();
+      return this.#open(spec);
+    };
     const { workflows, facets, ...others } = bindingsOf(
       fragment,
-      this.#bindings,
+      host,
       appRuntime,
       (workflow, ids) => this.#jobs.created(workflow, ids),
     );
@@ -270,12 +284,12 @@ export class FragmentCell {
       // its declared state, over the same kv; checked by core.sdk's validator here, in the host
       state: this.#stateOf(fragmentId, fragment?.server),
       storage: this.#storage,
-      files: (spec) => this.#open(spec),
+      files: open,
       reopen: (spec) => {
         this.#files.delete(JSON.stringify(spec));
-        return this.#open(spec);
+        return open(spec);
       },
-      watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
+      watch: async (spec, onChange) => watchFiles(spec, await open(spec), onChange),
     };
     return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
   }

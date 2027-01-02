@@ -39,6 +39,7 @@ import {
   installsAllowed,
   isEdgeOnly,
   METHODS,
+  PEOPLE,
   type Repository,
   type RepositoryPort,
   repositoryVersion,
@@ -262,6 +263,7 @@ function checkScope(
         ? // how a person signs in is the edge's alone: installed code gives nobody's name away
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
+          (name === PEOPLE && method === "hostTrusts") || // whether who asks may run code here
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
         : binding === "ADDRESSES"
           ? name === ADDRESSES_OBJECT && !isEdgeOnly("addresses", method) && args[0] === runtime

@@ -39,6 +39,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
 | `AUTH_SETUP` | `1`: while nobody has come yet, whoever opens the address first becomes the server's keeper |
+| `AUTH_OPEN` | `1`: whoever opens the address may start without an invite, once the server has its keeper. No code of theirs runs here until a keeper trusts them in Settings > People. Their storage has no limit yet. Not with `PRIVATE_NETWORK=1` |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |
 | `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: it may call the machine's own network, for a model that runs there |

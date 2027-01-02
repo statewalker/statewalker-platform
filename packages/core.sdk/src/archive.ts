@@ -324,7 +324,7 @@ interface DefinitionLike {
   id: string;
   title?: string;
   client?: { source: string };
-  bindings?: { loader?: true };
+  bindings?: { loader?: true | "own" };
   server?: unknown;
   requires?: readonly { kind: string; id: string }[];
   contributes?: unknown;

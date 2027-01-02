@@ -51,6 +51,7 @@ export async function people(
     "renew-person": { recover: true },
   };
   const kind = inviting[ask];
+  if (ask === "trust") return act({ do: "trust", name: about });
   if (!kind)
     return act({
       do: ask === "block" || ask === "unblock" ? "block" : "keeper",

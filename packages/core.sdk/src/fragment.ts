@@ -209,8 +209,10 @@ export interface InstanceFacets {
 
 /** The host bindings a fragment declares (`Fragment.bindings`). */
 export interface BindingDeclarations {
-  /** A Worker Loader, as `ctx.loader`. */
-  loader?: true;
+  /** A Worker Loader, as `ctx.loader`. `"own"`: for nothing but code that the fragment ships, which
+   * runs for everybody. `true`: for code that people wrote or chose too, which a host runs only for
+   * those it trusts. */
+  loader?: true | "own";
   /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
    * reached by value as `workflowOf(ctx, class)` (workflows.ts). */
   workflows?: readonly WorkflowDeclaration[];
