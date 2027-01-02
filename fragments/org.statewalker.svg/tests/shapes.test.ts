@@ -2,7 +2,7 @@
 // attributes.
 
 import { expect, test } from "vitest";
-import { readTransform, times, writeTransform } from "../client/matrix.js";
+import { readTransform, times, writeTransform } from "../src/matrix.js";
 import {
   drawnIn,
   EMPTY,
@@ -22,8 +22,8 @@ import {
   seenPaint,
   shapeBetween,
   sized,
-} from "../client/shapes.js";
-import { type Part, readParts, withAttributes } from "../client/source.js";
+} from "../src/shapes.js";
+import { type Part, readParts, withAttributes } from "../src/source.js";
 
 const part = (markup: string, n = 1) => (readParts(`<svg>${markup}</svg>`) as Part[])[n] as Part;
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });

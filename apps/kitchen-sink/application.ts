@@ -20,8 +20,10 @@ import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DEVELOPMENT } from "@statewalker/fragment.development/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
 import { ID as DOCUMENT_TOOLS } from "@statewalker/fragment.document-tools/api";
+import { ID as DRAWING } from "@statewalker/fragment.drawing/api";
 import { ID as EXTRACTIONS } from "@statewalker/fragment.extractions/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
+import { ID as FLOOR_PLAN } from "@statewalker/fragment.floor-plan/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
@@ -133,6 +135,8 @@ export const kitchenSinkApp: Application = {
     REPORTS,
     SUMMARIES,
     EXTRACTIONS,
+    DRAWING,
+    FLOOR_PLAN,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,

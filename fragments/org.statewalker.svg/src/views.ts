@@ -1,14 +1,24 @@
 // The editor of SVG files: an "editor" view for image/svg+xml, before the text editor, which stays
-// under Open With. The file's text is a draft field every connection shares, as a Markdown file's
+// under Open With. A file that the drawing fragment's editor can show exactly opens there. The file's text is a draft field every connection shares, as a Markdown file's
 // is: a pause in the changes writes it, and a write from anywhere reloads it.
 
 import { Access, declare, nameOf, provide, type View, viewType } from "@statewalker/core.sdk";
-import { bind, column, Editor, editorConflict, text, watchesOwn } from "@statewalker/core.sdk/a2ui";
+import {
+  bind,
+  column,
+  Editor,
+  editorConflict,
+  editorRef,
+  text,
+  watchesOwn,
+} from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
+import { Drawings, EDITOR as SHARED_EDITOR } from "@statewalker/fragment.drawing/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { textEditorRef } from "@statewalker/system.files/editor-text";
 import { DRAWING_EDITOR, ID } from "./api.js";
 import { LABELS, type Label } from "./labels.js";
+import { isExact } from "./objects.js";
 
 const Drawing = declare(ID).adapter<View<ViewRef>>("editor");
 export const EDITOR = Drawing.id;
@@ -21,7 +31,17 @@ export const views = () => [
     title: "Drawing",
     view: Editor,
     priority: 5,
-    create: (resource) => ({ open: () => textEditorRef(EDITOR, resource) }),
+    create: (resource) => ({
+      async open() {
+        const { workspace, uri } = resource;
+        // the drawing editor, with its tools and several hands at once, where it shows all of the file
+        if (workspace.registry.match(workspace, Drawings.id).length) {
+          const text = (await resource.require(FileContent).text()) ?? "";
+          if (isExact(text)) return editorRef(SHARED_EDITOR, uri);
+        }
+        return textEditorRef(EDITOR, resource);
+      },
+    }),
   }),
   viewType({
     type: EDITOR,

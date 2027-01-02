@@ -35,13 +35,16 @@ export const drawnIn = (part: Part): Part[] => (isGroup(part) ? part.children.fi
 
 /** A layer, as Inkscape writes one: a click goes through it, to what is on it. */
 export const isLayer = (part: Part): boolean =>
-  part.name === "g" && attribute(part, "inkscape:groupmode") === "layer";
+  part.name === "g" &&
+  (attribute(part, "inkscape:groupmode") === "layer" || attribute(part, "data-layer") === "true");
 
 /** The declarations of a `style`, in their order. */
 const styleOf = (part: Part): [name: string, value: string][] =>
-  (attribute(part, "style") ?? "")
-    // not within a url(data:…;…) or a quoted name
-    .split(/;(?![^(]*\))/)
+  (
+    (attribute(part, "style") ?? "")
+      // not within a url(data:…;…)
+      .match(/(?:[^;(]|\([^)]*(?:\)|$))+/g) ?? []
+  )
     .map((one) => one.split(/:(.*)/s).map((x) => x?.trim() ?? ""))
     .filter(([name]) => name)
     .map(([name = "", value = ""]) => [name, value]);
@@ -65,22 +68,29 @@ export const inStyle = (name: string, value: string): string =>
 
 /** Paints `part`, where it says it already; undefined takes it back. Its `style` says it when a rule
  * of the file's own sheet would win over an attribute (`overruled`). */
-export function painted(
+export const painted = (
   part: Part,
   name: string,
   value: string | undefined,
   overruled = false,
-): Changes {
+): Changes => paintedAll(part, { [name]: value }, overruled);
+export function paintedAll(part: Part, values: Changes, overruled = false): Changes {
   const style = styleOf(part);
-  const said = value === undefined ? undefined : `${name}:${inStyle(name, value)}`;
-  if (!style.some(([n]) => n === name)) {
-    if (!overruled || said === undefined) return { [name]: value };
-    return { style: [...style.map(([n, v]) => `${n}:${v}`), said].join(";") };
+  const own = new Set(style.map(([name]) => name));
+  const beside: Record<string, string | undefined> = {};
+  const added: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (own.has(name)) continue;
+    if (overruled && value !== undefined) added.push(`${name}:${inStyle(name, value)}`);
+    else beside[name] = value;
   }
-  const rest = style.flatMap(([n, v]) =>
-    n !== name ? [`${n}:${v}`] : said === undefined ? [] : [said],
-  );
-  return { style: rest.length ? rest.join(";") : undefined };
+  if (!added.length && !Object.keys(values).some((name) => own.has(name))) return beside;
+  const rest = style.flatMap(([name, was]) => {
+    if (!(name in values)) return [`${name}:${was}`];
+    const value = values[name];
+    return value === undefined ? [] : [`${name}:${inStyle(name, value)}`];
+  });
+  return { ...beside, style: [...rest, ...added].join(";") || undefined };
 }
 
 export const isHidden = (part: Part): boolean => paintOf(part, "display") === "none";
@@ -110,6 +120,7 @@ export function nameOf(text: string, part: Part): string | undefined {
       .trim();
   return (
     attribute(part, "inkscape:label") ||
+    attribute(part, "data-name") ||
     words(part.children.find((c) => c.name === "title")) ||
     (part.name === "text" && words(part)) ||
     attribute(part, "id") ||
@@ -154,12 +165,17 @@ export const cornersOf = ({ x, y, width, height }: Box): Point[] => [
   { x, y: y + height },
 ];
 
-const number = (part: Part, name: string): number | undefined => {
+const LONGEST = 100;
+/** A number in the drawing's own units, 0 when nothing is said; undefined for any other. */
+export const number = (part: Part, name: string): number | undefined => {
   const text = attribute(part, name);
   if (text === undefined) return 0;
-  return /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?\s*$/i.test(text)
+  // one longer than that is no number, and would take long to look at
+  if (text.length > LONGEST) return undefined;
+  const n = /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?(px)?\s*$/i.test(text)
     ? Number.parseFloat(text)
-    : undefined;
+    : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
 };
 const PLACES: Record<string, readonly [x: string, y: string][]> = {
   rect: [["x", "y"]],
@@ -274,7 +290,8 @@ const UNITS: Record<string, number> = {
   in: 96,
 };
 const length = (text: string | undefined): number | undefined => {
-  const [, n, unit = ""] = /^\s*([\d.]+(?:e[-+]?\d+)?)\s*([a-z]*)\s*$/i.exec(text ?? "") ?? [];
+  const [, n, unit = ""] =
+    /^\s*([\d.]+(?:e[-+]?\d+)?)\s*([a-z]*)\s*$/i.exec((text ?? "").slice(0, LONGEST)) ?? [];
   const by = UNITS[unit.toLowerCase()];
   return n && by && Number(n) > 0 ? Number(n) * by : undefined;
 };
