@@ -244,8 +244,8 @@ test("the wiki speaks the interface language: its one multi-locale sidecar (org.
   const { surfaceId } = await run(ShowWiki);
   await tab.until(() => tab.model(surfaceId)?.labels?.ask === "Fragen");
   expect(tab.model(surfaceId).labels.sources).toBe("Quellen");
-  expect((await run(Ask, { question: "kubernetes" })).text).toBe(
-    "Nichts in den Wikis passt zu dieser Frage.",
+  expect((await run(Ask, { question: "kubernetes" })).text).toMatch(
+    /^Nichts in den Wikis passt zu dieser Frage\. Hier ist kein Modell eingestellt/,
   );
   h.sleep();
 });
