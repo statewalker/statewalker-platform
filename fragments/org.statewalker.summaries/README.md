@@ -23,6 +23,7 @@ What each file, folder and collection of documents is about, in a few sentences 
 
 **Menu items and keys**
 
+- View: What the Files Are About (`show-about`)
 - the settings dialog: Summaries (`show`)
 
 **Adapters and resource views**

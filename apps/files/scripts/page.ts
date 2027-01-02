@@ -748,7 +748,7 @@ export async function filesPageChecks(
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "File Info", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File Properties", exact: true }).click();
   const about = page.locator("[data-file-info]");
   await about.getByText("resource://notes/welcome.md").waitFor();
   await shot("18-file-info-phone");
@@ -761,11 +761,11 @@ export async function filesPageChecks(
   await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "File Properties" }).click();
-  await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
+  await panel("properties").getByText("Location: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
   console.log(
-    "   context menu > File Info over the files; View > File Properties: its panel, in front",
+    "   context menu > File Properties over the files; View > File Properties: its panel, in front",
   );
 
   console.log(
@@ -851,9 +851,9 @@ export async function filesPageChecks(
   console.log("   follows the open file");
   // File Properties follows the tab in front
   await tab("plan.md").click();
-  await panel("properties").getByText("URI: resource://notes/docs/plan.md").waitFor();
+  await panel("properties").getByText("Location: resource://notes/docs/plan.md").waitFor();
   await row("images").click(); // a folder: nothing opens, the explorer is in front
-  await panel("properties").getByText("URI: resource://notes/images").waitFor();
+  await panel("properties").getByText("Location: resource://notes/images").waitFor();
   console.log("   File Properties follows the editor in front, then the explorer's selection");
   await viewStateChecks(connect, page, RT);
   console.log("\n24. Files dragged between storages, and from the computer (#580)");
