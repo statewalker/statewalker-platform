@@ -8,8 +8,12 @@ export const PART_TOKENS = 10_000;
  * the part before. A table's header may stand there. */
 const HEAD = 600;
 const TAIL = 800;
-/** What stands on each side of a quote, in letters, when it is asked about without its document. */
+/** What stands on each side of a quote, in letters, when it is asked about without its document: less
+ * for each place when there are several, but never less than `LEAST`. */
 const AROUND = 1000;
+const LEAST = 200;
+/** In more places than these, short words tell nothing of where they belong: all of the part is shown. */
+const PLACES = 8;
 
 export interface Part {
   text: string;
@@ -69,11 +73,37 @@ function cutBefore(text: string, from: number, to: number): number {
   return /[\uD800-\uDBFF]/.test(text[to - 1] ?? "") ? to - 1 : to;
 }
 
-/** The words of `quote` in `text` with what stands around them; undefined when they can't be placed. */
+/** The words of `quote` in `text` with what stands around them, at each place where they stand;
+ * undefined when they can't be placed. */
 export function around(text: string, quote: string): string | undefined {
   const words = plain(quote).match(/[\p{L}\p{N}]+/gu);
   if (!words) return undefined;
-  const found = new RegExp(words.join("[^\\p{L}\\p{N}]+"), "iu").exec(text);
-  if (!found) return undefined;
-  return text.slice(Math.max(0, found.index - AROUND), found.index + found[0].length + AROUND);
+  const whole = new RegExp(
+    `(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`,
+    "giu",
+  );
+  let found = [...text.matchAll(whole)];
+  if (!found.length) {
+    // the quote begins or ends within a word
+    const first = new RegExp(words.join("[^\\p{L}\\p{N}]+"), "iu").exec(text);
+    if (!first) return undefined;
+    found = [first];
+  }
+  if (found.length > PLACES) {
+    // never a whole long document
+    if (tokensOf(text) <= 1.5 * PART_TOKENS) return text;
+    found = found.slice(0, PLACES);
+  }
+  const side = Math.max(LEAST, Math.floor(AROUND / found.length));
+  const places: { start: number; end: number }[] = [];
+  for (const {
+    index,
+    0: { length },
+  } of found) {
+    const [start, end] = [Math.max(0, index - side), index + length + side];
+    const last = places.at(-1);
+    if (last && start <= last.end) last.end = end;
+    else places.push({ start, end });
+  }
+  return places.map(({ start, end }) => text.slice(start, end)).join("\n\n[…]\n\n");
 }

@@ -5,6 +5,7 @@
 import type { SectionPlace } from "@statewalker/system.files/api";
 import { linesOf, linkTo, webAddress } from "./addresses.js";
 import { cellOf, notYours, type PageChart } from "./charts.js";
+import type { Computed } from "./computed.js";
 import type { SitePage, Topic } from "./contents.js";
 import { flowBlock, LEAST, modulesOf, notTheirs, type PageFlow } from "./diagrams.js";
 import type { Repository } from "./repository.js";
@@ -21,15 +22,10 @@ export interface Fact {
   path: string;
   section: string;
   place: SectionPlace;
+  /** What stands above its words (heads.ts), where it is kept with them. */
+  heads?: string[];
   /** The commit it was read from, and where that commit's files are on the web. */
   at?: { commit: string; web?: string };
-}
-
-/** A total or a difference that stands in no file: code works it out again. */
-export interface Computed {
-  op: "sum" | "difference" | "count";
-  of: string[];
-  result: string;
 }
 
 /** A sentence of a page, with the facts it rests on. */
@@ -66,10 +62,12 @@ export interface PageTexts {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** The name of code within a line. What could make a link, an image or HTML is no name: a reader
- * of Markdown may take a backquote for part of an address before it, and read on. Nor is what
- * would begin an expression in a page of notebooks (`plainBraces`). */
-const CODE = /(?<!`)(`(?![^`]*\$\{)[^`[\]<>!\\]+`)(?!`)/;
+/** Text between backquotes, each pair from the left, as a reader of Markdown takes them. */
+const QUOTED = /(?<!`)`([^`]+)`(?!`)/g;
+/** The name of code. What could make a link, an image or HTML is no name: a reader of Markdown may
+ * take a backquote for part of an address before it, and read on. Nor is what would begin an
+ * expression in a page of notebooks (`plainBraces`). */
+const CODE = /^(?!.*\$\{)[^[\]<>!\\]+$/;
 
 /** `${` begins code in a page of notebooks, and where its text is code or not depends on all marks
  * before it: so it is never written, its brace is. */
@@ -81,14 +79,33 @@ const ADDRESS = /(?:https?:|www\.)\S*$/i;
  * the names of code between backquotes are shown as code. */
 export const escaped = (text: string) => marked(oneLine(text), true);
 
-/** A line, or a part of one (`start`: the one it starts with), as text. */
-const marked = (text: string, start: boolean) =>
-  text
-    .split(CODE)
-    .map((part, i, parts) =>
-      i % 2 && !ADDRESS.test(parts[i - 1] ?? "") ? part : escapedPart(part, start && i === 0),
-    )
-    .join("");
+/** A line, or a part of one (`start`: the one it starts with), as text. What is quoted as code and
+ * is no name of it is text like the rest, without its backquotes. */
+function marked(text: string, start: boolean): string {
+  let out = "";
+  // the text since the last name: escaped as a whole, as what makes a mark may stand on both sides
+  // of a backquote taken away
+  let plain = "";
+  let first = start;
+  const close = () => {
+    // a line begins with its first letter: a mark after a space would still be one
+    out += escapedPart(first ? plain.trimStart() : plain, first);
+    first = false;
+    plain = "";
+  };
+  let at = 0;
+  for (const { 0: quoted, 1: inner = "", index } of text.matchAll(QUOTED)) {
+    plain += text.slice(at, index);
+    at = index + quoted.length;
+    if (CODE.test(inner) && !ADDRESS.test(plain)) {
+      close();
+      out += quoted;
+    } else plain += inner;
+  }
+  plain += text.slice(at);
+  close();
+  return out;
+}
 
 const escapedPart = (text: string, first: boolean) => {
   const marks = plainBraces(text.replace(/[\\`*_[\]<>|~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&"));
@@ -97,9 +114,17 @@ const escapedPart = (text: string, first: boolean) => {
     : marks;
 };
 
-/** A text without the marks `escaped` adds, to compare pages saved before and since. */
-export const unescaped = (text: string) =>
+/** A text without the marks `escaped` adds. */
+const bare = (text: string) =>
   text.replace(/(?<!\\)&#123;/g, "{").replace(/\\(?=[^\p{L}\p{N}\s])/gu, "");
+
+/** A text to be compared with one saved before or since: without the marks `escaped` adds, nor the
+ * backquotes it may take away. */
+export const unescaped = (text: string) => bare(text).replace(/`/g, "");
+
+/** Whether a heading of a page is that title, which it may show without its backquotes. */
+export const sameHeading = (heading: string, title: string) =>
+  heading.replace(/`/g, "") === title.replace(/`/g, "");
 
 /** A fact's exact words as they are shown: those of a Markdown file without the marks of its bold
  * and slanted words, headings and links. */
@@ -233,7 +258,7 @@ export function renderPage(o: {
   const sources = sourcesOf(folder, facts, texts);
   const kept = [...o.kept];
   const keptUnder = (heading: string) => {
-    const own = kept.filter((k) => !k.at && k.heading === heading);
+    const own = kept.filter((k) => !k.at && sameHeading(k.heading, heading));
     for (const k of own) kept.splice(kept.indexOf(k), 1);
     return own.map((k) => k.text);
   };
@@ -338,7 +363,7 @@ function blocksOf(text: string, sources: string, known?: ReadonlySet<string>): B
     const [, level, written] = /^(#{1,6})\s+(\S.*)$/.exec(line) ?? [];
     if (level && written) {
       close();
-      const title = unescaped(written).trim();
+      const title = bare(written).trim();
       if (!known || known.has(hashLine(line)))
         place =
           level === "##" && title === sources

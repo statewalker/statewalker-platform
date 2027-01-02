@@ -1,12 +1,43 @@
-// The extractions fragment (statewalker/statewalker-root#1266). Now it only names the package: what
-// it has is a function other code calls (./extract). Its commands, its job and its tables come with
-// statewalker/statewalker-root#1268.
+// The extractions fragment (statewalker/statewalker-root#1266): tables filled from files by a model. A
+// definition (`*.extraction.json`) names the files and describes the fields; a job (workflow.ts, its
+// steps in fill.ts) asks the model what it was not asked yet on each text (extract.ts), the server
+// part keeps the answers, and the tables are written as Parquet files beside the definition.
 
-import { defineFragment } from "@statewalker/core.sdk";
-import { ID } from "./api.js";
+import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { Products } from "@statewalker/fragment.build/api";
+import { Model } from "@statewalker/system.agents/api";
+import { L10n } from "@statewalker/system.l10n/api";
+import { HelpSource } from "@statewalker/system.workbench/api";
+import { ID, Store, type StoreApi } from "./api.js";
+import { commands } from "./commands.js";
+import { steps } from "./fill.js";
+import { extractionsHelp } from "./help.js";
+import type { server } from "./server.js";
 
 export default defineFragment({
   id: ID,
   title: "Extractions",
-  contributes: [],
+  requires: [L10n, Model, Products],
+  steps,
+  contributes: [
+    // the runtime's own record: what is told of it was checked before (commands.ts, fill.ts). A job is
+    // its caller's
+    adapter<StoreApi, typeof server>(Store, (f) => {
+      const { server } = f.asRuntime();
+      return {
+        missing: (texts, units) => server.missing(texts, units),
+        get: (texts, units) => server.get(texts, units),
+        put: (text, kept) => server.put(text, kept),
+        words: (stored) => server.words(stored),
+        keepWords: (known) => server.keepWords(known),
+        use: (definition, texts, units) => server.use(definition, texts, units),
+        used: () => server.used(),
+        drop: (definitions) => server.drop(definitions),
+        forgetFailed: (texts, units) => server.forgetFailed(texts, units),
+        start: (title, params) => f.server.start(title, params),
+      };
+    }),
+    ...commands(),
+    provide(HelpSource, { level: "workspace", create: () => ({ help: () => extractionsHelp }) }),
+  ],
 });

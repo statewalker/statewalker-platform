@@ -6,7 +6,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, HelpPanel, pageHtml, start } from "../client/client.js";
+import { activate, HelpPanel, pageHtml, start, withSubmenus } from "../client/client.js";
 import { HELP_PANEL, helpView, ShowHelp } from "../src/api.js";
 import type { HelpModel } from "../src/views.js";
 
@@ -41,7 +41,7 @@ const page: HelpModel = {
     id: beds.id,
     title: "Beds",
     text: "A **bed**, see [watering](help:g/water).",
-    commands: [{ title: "New Bed…", menu: "File", key: "Ctrl+B" }],
+    commands: [{ command: "garden/new-bed", title: "New Bed…", menu: "File", key: "Ctrl+B" }],
     related: [water],
   },
 };
@@ -122,4 +122,36 @@ it("the keys go to the page that opened, not to one opened while another view ha
   other.show(page);
   expect(document.activeElement).toBe(elsewhere);
   elsewhere.remove();
+});
+
+it("a page opens at its start, also in a window that scrolls around the view", () => {
+  const { show } = panel(contents);
+  const around = screen.getByRole("searchbox").closest("body > div") as HTMLElement;
+  around.scrollTop = 300;
+  show(page);
+  expect(around.scrollTop).toBe(0);
+  // the same page drawn again stays where its reader is
+  around.scrollTop = 40;
+  show({ ...page });
+  expect(around.scrollTop).toBe(40);
+});
+
+it("a text names the submenu an entry is in, in this application", () => {
+  const paths = [
+    { command: "a", path: ["View", "Share", "Team"] },
+    { command: "b", path: ["View", "Activity", "Run"] },
+    { command: "c", path: ["View", "Activity", "Runs"] },
+    { command: "d", path: ["View", "Share", "Sharing", "PeerShare Invite"] },
+    { command: "e", path: ["View", "Chats"] },
+  ];
+  const told = (text: string) => withSubmenus(text, paths);
+  expect(told("**View › Team** lists")).toBe("**View › Share › Team** lists");
+  expect(told("In View › Runs, View › Run.")).toBe(
+    "In View › Activity › Runs, View › Activity › Run.",
+  );
+  expect(told("View › **PeerShare Invite**")).toBe("View › Share › Sharing › **PeerShare Invite**");
+  expect(told("View › Chats, View › Teams, Overview › Team")).toBe(
+    "View › Chats, View › Teams, Overview › Team",
+  );
+  expect(withSubmenus("View › Team", [])).toBe("View › Team");
 });

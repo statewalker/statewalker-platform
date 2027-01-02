@@ -460,14 +460,13 @@ export const views = () => {
           ctx.runtime.run(Unstage, { project, paths: strings(paths) }),
         ),
         discard: acting((ctx, project, { paths }) =>
-          ctx.runtime.run(Discard, { project, paths: strings(paths), ask: true }),
+          ctx.runtime.run(Discard, { project, paths: strings(paths) }),
         ),
         resolve: acting((ctx, project, { paths, side }) =>
           ctx.runtime.run(Resolve, {
             project,
             paths: strings(paths),
             side: side === "theirs" ? "theirs" : "ours",
-            ask: true,
           }),
         ),
         commit: acting((ctx, project, { message, staged, amend }) =>
@@ -481,7 +480,7 @@ export const views = () => {
         merge: acting(async (ctx, project, { name }) => {
           await ctx.runtime.run(Merge, { project, name: String(name) });
         }),
-        abort: acting((ctx, project) => ctx.runtime.run(AbortMerge, { project, ask: true })),
+        abort: acting((ctx, project) => ctx.runtime.run(AbortMerge, { project })),
         switch: acting((ctx, project, { name }) =>
           ctx.runtime.run(Switch, { project, name: String(name) }),
         ),
@@ -490,7 +489,7 @@ export const views = () => {
           ctx.runtime.run(Switch, { project, name: String(name), create: true }),
         ),
         deleteBranch: acting((ctx, project, { name }) =>
-          ctx.runtime.run(DeleteBranch, { project, name: String(name), ask: true }),
+          ctx.runtime.run(DeleteBranch, { project, name: String(name) }),
         ),
         sync: acting((ctx, project, { remote }) =>
           ctx.runtime.run(Sync, { project, ...(remote ? { remote: String(remote) } : {}) }),

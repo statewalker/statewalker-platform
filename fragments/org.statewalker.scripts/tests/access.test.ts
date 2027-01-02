@@ -12,7 +12,7 @@ import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { ID, ShowAccess } from "../src/api.js";
 import { projectKey } from "../src/scripts.js";
-import { KEY, SECRET, SITE, start, TELLS, undo, vaultPage } from "./app.js";
+import { answer, KEY, SECRET, SITE, start, TELLS, undo, vaultPage } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 
@@ -266,7 +266,9 @@ inWorkerd("the view: a member sets variables, an administrator the grant", async
   await tab.act(surfaceId, "grant", { folder: "../x", commands: [] });
   expect(tab.model(surfaceId).error).toMatch(/no path in the project/);
   await app.run(ShowWorkbench);
-  await tab.act(surfaceId, "remove", { name: "LANG" });
+  const gone = tab.act(surfaceId, "remove", { name: "LANG" });
+  await answer(tab, "alice", "Remove the variable LANG?");
+  await gone;
   expect((await on.listVariables({})).variables).toEqual([]);
   await undo(tab, "alice", "Variable removed: LANG");
   await expect

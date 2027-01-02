@@ -115,6 +115,7 @@ export default defineFragment({
         "The model that every agent here answers with, and its key. The workspace's owner chooses it, for everyone.",
       icon: "bot",
       order: 41,
+      everyone: true,
       view: { id: MODEL_KEY_TYPE, type: MODEL_KEY_TYPE },
     }),
     // the provider, its endpoint and model are the owner's alone (their profile, the user scope):

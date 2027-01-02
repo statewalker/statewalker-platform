@@ -84,7 +84,7 @@ test("two peers share a folder and see each other's changes (Node host)", async 
   expect(log.commits.map((c: Json) => c.author)).toContain("bob");
 
   // the share ends: Bob's next sync is refused, his changes stay committed on his side
-  await alice.run(Unshare, { id: (await alice.run(ListSync)).shares[0].id });
+  await alice.run(Unshare, { id: (await alice.run(ListSync)).shares[0].id, confirm: false });
   await bob.write(`${JOINED}/late.md`, "late\n");
   await expect(bob.run(Sync, { project: JOINED })).rejects.toThrow();
   await expect(alice.read(`${SHARED}/late.md`)).rejects.toThrow();

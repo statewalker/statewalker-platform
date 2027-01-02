@@ -200,7 +200,7 @@ test.each(HOSTS)(
       expect(step?.tools).toEqual(
         expect.arrayContaining(GUIDE_TOOLS.map((id) => id.replace(/[./]/g, "_"))),
       );
-      expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
+      expect(searched.at(-1)).toContain("(resource://notes/physics/sky.md#sky)");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
       // by the search's own view and with no second search; another member's page cannot
@@ -253,7 +253,7 @@ test.each(HOSTS)(
       const piped = await say(`CALL bash ${line}`);
       expect(piped).toContain("sea.md");
       expect(piped).not.toContain("sky.md");
-      await run(DeleteSession, { id: c.id });
+      await run(DeleteSession, { id: c.id, confirm: false });
 
       // a Word document changed by the agent: the approval shows the words before and after, and the
       // change is in the file once it is allowed; one that cannot be made is not asked about
@@ -410,10 +410,10 @@ test.each(HOSTS)(
         expect(turn?.system).toContain(`"/notes/${name}.md"`);
       }
       for (const { id, about } of (await run(ListSessions)).sessions)
-        if (about) await run(DeleteSession, { id });
+        if (about) await run(DeleteSession, { id, confirm: false });
 
       // a deleted session is gone from the list
-      await run(DeleteSession, { id: b.id });
+      await run(DeleteSession, { id: b.id, confirm: false });
       expect((await run(ListSessions)).sessions.map((s: Json) => s.id).sort()).toEqual(
         [a.id, old.id, own.id, w.id].sort(),
       );

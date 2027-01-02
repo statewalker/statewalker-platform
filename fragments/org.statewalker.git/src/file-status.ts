@@ -170,7 +170,11 @@ export function repositories(workspace: Workspace) {
     if (!found) {
       const { mount, path } = workspace.resource(uri);
       const at = path ? `/${path}` : "";
-      found = mount.require(ProjectFiles).files.exists(`${at}/${GIT_DIR}/HEAD`);
+      // a storage out of reach (another browser's folder) spoils no answer about the others
+      found = mount
+        .require(ProjectFiles)
+        .files.exists(`${at}/${GIT_DIR}/HEAD`)
+        .catch(() => false);
       asked.set(uri, found);
     }
     return found;
@@ -537,8 +541,8 @@ const fileActions = () =>
             add("action.changes", "file-diff", OpenChanges, { path });
         if (writes && uris.every(mayWrite)) {
           if (conflicts.length) {
-            add("action.ours", "check", Resolve, { paths: conflicts, side: "ours", ask: true });
-            add("action.theirs", "check", Resolve, { paths: conflicts, side: "theirs", ask: true });
+            add("action.ours", "check", Resolve, { paths: conflicts, side: "ours" });
+            add("action.theirs", "check", Resolve, { paths: conflicts, side: "theirs" });
             add("action.resolved", "check", Stage, { paths: conflicts, ask: true });
           } else {
             if (inNew || inside.some((e) => e.unstaged))
@@ -551,7 +555,7 @@ const fileActions = () =>
               "action.discard",
               "undo-2",
               Discard,
-              { paths: inside.length ? inside.map((e) => e.path) : all, ask: true },
+              { paths: inside.length ? inside.map((e) => e.path) : all },
               { destructive: true },
             );
           if (paths.every((p) => (p && states.get(p)?.state !== undefined) || states.has(`${p}/`)))

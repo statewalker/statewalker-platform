@@ -99,6 +99,8 @@ import {
   commandOfTool,
   compareVersions,
   contribute,
+  FailedCommands,
+  type FailedCommandsApi,
   type FilesSpec,
   Fragments,
   type FragmentsApi,
@@ -221,9 +223,11 @@ import {
   inputFailure,
   RUNTIME_MESSAGES,
   RUNTIME_TEXTS,
+  toldOf,
 } from "./command-checks.js";
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
+import { FailedRuns } from "./failed-runs.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
@@ -1195,6 +1199,11 @@ export class RuntimeCell {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.changed(change, payload));
     });
+    // what was read while no page held a storage, or its key, is read again once one is there
+    this.#pageFiles.onReturn = () => {
+      if (this.#active?.workspace !== workspace) return;
+      for (const mount of workspace.storages()) workspace.changed(mount.root);
+    };
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 
@@ -1362,6 +1371,7 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      hub.failed = (e, caller) => void this.#listFailed(e, caller);
       // a person may have put any view of the View menu in a place of theirs
       hub.inPlace = (command) =>
         this.#ws.registry.menus("view").some((item) => item.command === command && !item.args) ||
@@ -1369,14 +1379,38 @@ export class RuntimeCell {
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
         );
       hub.onServed = () => this.#membersChanged();
-      await this.#ready(); // the user's mounts, before the views reopen on them
-      this.#ws; // assemble before the first load
-      await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
-      const save = () => this.kv.put("views", hub.snapshot());
-      save();
+      const kept = this.kv.get<ViewSnapshot>("views") ?? [];
+      hub.expect(kept);
+      // An instance that slept, or was closed, may still have a load under way: what it stores then
+      // would undo what the one after it stored.
+      const own = crypto.randomUUID();
+      this.kv.put("views-of", own);
+      const save = () => {
+        try {
+          if (this.kv.get("views-of") === own) this.kv.put("views", hub.snapshot());
+        } catch (e) {
+          // (nobody waits for it: thrown, it would end the host's process)
+          console.warn(`The open views were not stored: ${(e as Error)?.message ?? e}`);
+        }
+      };
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
       // typing included (it changes no field: the hub's events alone would miss it).
-      hub.subscribeSnapshot(save);
+      // Once for all that changes in one go: a click changes ten fields, and the snapshot copies
+      // every open view.
+      let due = false;
+      hub.subscribeSnapshot(() => {
+        if (due) return;
+        due = true;
+        queueMicrotask(() => {
+          due = false;
+          save();
+        });
+      });
+      // (from now on: what changes while the views open again is stored with those still to come)
+      await this.#ready(); // the user's mounts, before the views reopen on them
+      this.#ws; // assemble before the first load
+      await hub.restore(kept);
+      save();
       return hub;
     })();
     return this.#hub;
@@ -1515,6 +1549,21 @@ export class RuntimeCell {
 
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
+  #failedRuns = new FailedRuns();
+
+  /** Lists a failure that reached the person `caller` is, a command's they ran or a view's action,
+   * and answers what they are told. None for an agent, nor for one that is no member any more. */
+  async #listFailed(e: unknown, caller: string | undefined) {
+    if (!caller) return undefined;
+    try {
+      const { user, level, agent } = this.principal(caller);
+      const told = agent === undefined ? await toldOf(e, level === "admin") : undefined;
+      if (told) this.#failedRuns.add(user, told);
+      return told;
+    } catch {
+      return undefined;
+    }
+  }
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
@@ -3165,11 +3214,11 @@ export class RuntimeCell {
   ): Promise<EntryReply> {
     let method = asked;
     let args = given;
+    let who: { user: string; teams: string[]; agent?: string } | undefined;
     try {
       // a peer reaches only a runtime that admits it; any other is not there for it
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
-      let who: { user: string; teams: string[]; agent?: string };
       if (method === "canTake") {
         const parts = checkedParts(args[0]);
         if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
@@ -3290,8 +3339,13 @@ export class RuntimeCell {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       if (e instanceof BadRequest) return { status: 400, error: e.message };
       // a command's failure (command-checks.ts): its status, its message, and the failure itself
-      if (e instanceof CommandFailure)
-        return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
+      if (e instanceof CommandFailure) {
+        const failure = e.toJSON();
+        // the person who ran it is answered what their own list says: no other way carries it
+        const own = method === "run" ? await this.#listFailed(e, token) : undefined;
+        if (own) failure.message = own.message;
+        return { status: failureStatus(e.code), error: failure.message, failure };
+      }
       throw e;
     }
   }
@@ -4125,13 +4179,21 @@ export class RuntimeCell {
     return view.open();
   }
 
-  /** A resource's bytes and MIME type, for the content route (./edge); undefined when
-   * it has none. */
-  async readContent(uri: string) {
+  /** A resource's bytes and MIME type, for the content route (./edge), or a range of them with the
+   * size of all; undefined when it has none. */
+  async readContent(uri: string, range?: { start: number; length: number }) {
     await this.#ready();
     const resource = this.#ws.resource(uri);
-    const bytes = await resource.require(Content).bytes();
-    return bytes && { bytes, mime: resource.mime ?? "application/octet-stream" };
+    const mime = resource.mime ?? "application/octet-stream";
+    const content = resource.require(Content);
+    if (range && content.range) {
+      const part = await content.range(range.start, range.length);
+      return part && { ...part, mime };
+    }
+    const bytes = await content.bytes();
+    if (!bytes || !range) return bytes && { bytes, mime };
+    const { start, length } = range;
+    return { bytes: bytes.slice(start, start + length), mime, size: bytes.length };
   }
 
   /** Writes a resource's bytes, from the content route. */
@@ -4857,6 +4919,7 @@ export class RuntimeCell {
         ) => (await this.#views()).keepState(view, state, userOf(caller), page),
         openStates: async ({ caller }: { caller?: string }) =>
           (await this.#views()).openStates(userOf(caller)),
+        moveUnsaved: async (from: string, to?: string) => this.#hubNow().moveUnsaved(from, to),
         moveStates: async (from: string, to: string) => (await this.#views()).moveStates(from, to),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
         serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
@@ -4887,6 +4950,19 @@ export class RuntimeCell {
       create: () => ({
         call: (spec: FilesSpec, method: string, args: unknown[]) =>
           this.#pageFiles.call(spec, method as never, args),
+      }),
+    });
+
+    // The commands that failed lately, each member's own (failed-runs.ts).
+    const mine = (o: { caller?: string }) => (o.caller ? this.principal(o.caller).user : "");
+    registry.add({
+      id: FailedCommands.id,
+      level: "workspace",
+      source: "runtime",
+      create: (): FailedCommandsApi => ({
+        list: (o) => this.#failedRuns.list(mine(o)),
+        clear: (o) => this.#failedRuns.clear(mine(o), o.id),
+        subscribe: (listener) => this.#failedRuns.subscribe(listener),
       }),
     });
 

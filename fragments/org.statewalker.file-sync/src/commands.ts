@@ -13,6 +13,7 @@ import {
   childUri,
   command,
   fail,
+  shownPath,
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { attenuate, forRuntime } from "@statewalker/core.sdk/access/tokens";
@@ -30,6 +31,7 @@ import {
 import { projectOf } from "@statewalker/fragment.git/project";
 import { ReadFile } from "@statewalker/system.files/api";
 import { Expose, Unexpose } from "@statewalker/system.peers/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   Join,
   type Joined,
@@ -50,6 +52,7 @@ import { randomId } from "./bytes.js";
 import { parseRemote } from "./mesh.js";
 import { serve } from "./serve.js";
 import { SyncStore } from "./store.js";
+import { TEXTS } from "./texts.js";
 import { showSync } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -172,13 +175,26 @@ export const commands = (mesh: () => MeshLink | undefined) => {
         link: `httpeers://${link.self}/${ctx.workspace.id}/${share.id}#${grant}`,
       };
     }),
-    command(Unshare, async (ctx, { id }) => {
+    command(Unshare, async (ctx, { id, confirm = true }) => {
       const store = ctx.get(SyncStore);
       const share = (await store.shares()).find((s) => s.id === id);
       if (!share) return fail(Unshare, "not-found", { id });
+      if (
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("unshare.title", TEXTS["unshare.title"] as string, {
+            folder: shownPath(share.project),
+          }),
+          message: await ctx.t("unshare.message", TEXTS["unshare.message"] as string, {
+            peer: share.peer,
+          }),
+          yes: await ctx.t("unshare", TEXTS.unshare as string),
+        }))
+      )
+        return { shares: await store.shares() };
       const rest = await store.removeShare(share.id);
       if (!rest.some((s) => s.peer === share.peer))
-        await ctx.runtime.run(Unexpose, { peer: share.peer });
+        await ctx.runtime.run(Unexpose, { peer: share.peer, confirm: false });
       return { shares: rest };
     }),
     command(ListSync, async (ctx) => {
@@ -219,10 +235,21 @@ export const commands = (mesh: () => MeshLink | undefined) => {
         ...(head ? { head } : {}),
       };
     }),
-    command(Leave, async (ctx, { project }) => {
+    command(Leave, async (ctx, { project, confirm = true }) => {
       const store = ctx.get(SyncStore);
       if (!(await store.joined()).some((j) => j.project === project))
         return fail(Leave, "not-joined", { project });
+      if (
+        confirm &&
+        !(await confirmed(ctx, {
+          title: await ctx.t("leave.title", TEXTS["leave.title"] as string, {
+            folder: shownPath(project),
+          }),
+          message: await ctx.t("leave.message", TEXTS["leave.message"] as string),
+          yes: await ctx.t("leave", TEXTS.leave as string),
+        }))
+      )
+        return { joined: await store.joined() };
       const rest = await store.removeJoin(project);
       await ctx.runtime.run(RemoveRemote, { project, name: REMOTE }).catch(() => {});
       return { joined: rest };

@@ -129,9 +129,10 @@ She does not know Markdown.
 2. Write it once as text beside its preview and once as rich text, and notice which is which.
 3. Move to a heading through the page's outline.
 4. Link it to the diary, follow the link, and come back.
+5. Draw the plan of the rooms in "rooms.svg": two rectangles with a name in each. Give one another color, and move it.
 
-**Done when** the file holds the heading, the list, the table, the picture and the link, and both editors show the same text.
-Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.notes`.
+**Done when** the file holds the heading, the list, the table, the picture and the link, both editors show the same text, and "rooms.svg" holds the two rectangles and their names.
+Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.svg`, `org.statewalker.notes`.
 
 #### D4. Read what I was given (Dan)
 
@@ -140,9 +141,17 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 3. Keep a web page and a pasted text as documents beside them.
 4. Find the text of a scanned page or of a photo of a letter.
 5. Open a file that nothing here can show: a `.zip`, a drawing in `.dwg`.
+6. Join two PDFs into one, and make another without its first page.
+7. Make a PDF of two photos, and a smaller copy of it for an email.
+8. Black out a name and a part of a page of a PDF before it is given to others.
+9. Fill in the form `documents/sweep-order.pdf`, and sign it by hand.
+10. Make `documents/cabin.png` a small JPEG, hide a part of it, and copy a photo without the place where it was taken.
+11. Save `welcome.md` as a PDF and as a Word file, and join it with the budget and the slides into one PDF with a table of contents.
+12. Make a copy of a scanned PDF whose words can be found and copied, and black out a word of it.
+13. Write down what is said in a recording, and make subtitles for a video of it; find a word said in another by the search, and listen to it from there, with the text beside the player.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them.
-Fragments: `org.statewalker.pdf`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10, the documents of 11, the copies of 12 and the texts of 13 are new files too, and the ones they were all made of are as before.
+Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.document-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`, `org.statewalker.transcripts`.
 
 #### D5. Notes and what is left to do (Alice)
 
@@ -154,6 +163,18 @@ Fragments: `org.statewalker.pdf`, `org.statewalker.office`, `org.statewalker.web
 
 **Done when** `org.statewalker.notes/list` and `org.statewalker.todos/list` hold them after a reload, and the export exists.
 Fragments: `org.statewalker.notes`, `org.statewalker.notes-export`, `org.statewalker.todos`.
+
+#### D6. Draw a plan (Alice)
+
+She wants to show Bob where the stove goes.
+
+1. Draw the room: the walls, the door, the stove and an arrow to it with a word, by hand or by asking the assistant.
+2. Have the stove moved and turned, then take that back.
+3. Bob colours the door meanwhile. Take back your own last change once more.
+4. Make a second plan of walls and doors as objects, a door in one of the walls. Look at it in 3D, and move the wall with the door in it.
+
+**Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour. In the second plan the door went with its wall, in the drawing and in 3D.
+Fragments: `org.statewalker.drawing`, `org.statewalker.floor-plan`.
 
 ### Find and ask
 
@@ -176,10 +197,12 @@ Fragments: `org.statewalker.search`.
 5. Keep the answer to 3 as a note, with its sources.
 6. Make a report from the collection.
 7. Turn on the summaries of the project, having seen what they will cost, and see what each document is about.
+8. Describe a table of the offers in `documents/offers.extraction.json` (who, price, date), see what filling it will
+   cost, fill it, and ask it in SQL for the prices.
 
 **Done when** the answer names its source, the source opens at its words, from the kept note too, and the answer to 4 is "not in these documents". The overview names a
 document by what it is about, and only those Dan may read.
-Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`.
+Fragments: `org.statewalker.collections`, `org.statewalker.chat`, `org.statewalker.assistant`, `system.agents`, `org.statewalker.reports`, `org.statewalker.notes`, `org.statewalker.summaries`, `org.statewalker.extractions`.
 
 #### F3. A wiki of what we know (Dan)
 
@@ -379,12 +402,17 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.developer`](../fragments/org.statewalker.developer) | M1 |
 | [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
+| [`org.statewalker.document-tools`](../fragments/org.statewalker.document-tools) | D4 |
+| [`org.statewalker.drawing`](../fragments/org.statewalker.drawing) | D6 |
+| [`org.statewalker.extractions`](../fragments/org.statewalker.extractions) | F2 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
+| [`org.statewalker.floor-plan`](../fragments/org.statewalker.floor-plan) | D6 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | S5, F4, M2 |
 | [`org.statewalker.household`](../fragments/org.statewalker.household) | S4, S5 |
-| [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3 |
+| [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3, D4 |
+| [`org.statewalker.image-tools`](../fragments/org.statewalker.image-tools) | D4 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
 | [`org.statewalker.matrix`](../fragments/org.statewalker.matrix) | K4 |
@@ -394,6 +422,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.ocr`](../fragments/org.statewalker.ocr) | D4 |
 | [`org.statewalker.office`](../fragments/org.statewalker.office) | D1, D2, D4 |
 | [`org.statewalker.pdf`](../fragments/org.statewalker.pdf) | D4 |
+| [`org.statewalker.pdf-tools`](../fragments/org.statewalker.pdf-tools) | D4 |
 | [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) | K4 |
 | [`org.statewalker.portable-text`](../fragments/org.statewalker.portable-text) | D3, M3 |
 | [`org.statewalker.preview`](../fragments/org.statewalker.preview) | M1, M3, M6 |
@@ -405,7 +434,9 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.sql-pages`](../fragments/org.statewalker.sql-pages) | D2 |
 | [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
+| [`org.statewalker.svg`](../fragments/org.statewalker.svg) | D3 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
+| [`org.statewalker.transcripts`](../fragments/org.statewalker.transcripts) | D4 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |
 | [`org.statewalker.wiki`](../fragments/org.statewalker.wiki) | F3 |

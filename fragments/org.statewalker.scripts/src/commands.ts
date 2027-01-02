@@ -428,12 +428,22 @@ export const commands = (): Contribution[] => [
     const turned = await scripts.turn(file, on);
     return isFailed(turned) ? fail(SetSchedule, "no-schedule", { file }) : turned;
   }),
-  command(RemoveSchedule, async (ctx, { project: name, file }) => {
+  command(RemoveSchedule, async (ctx, { project: name, file, confirm = true }) => {
     const { project, scripts, sees } = await scriptsOf(ctx, RemoveSchedule, name);
     mayWrite(ctx, project.uri);
     const { schedules } = await scripts.state();
     if (!sees({ file }) || !schedules.some((s) => s.file === file))
       return fail(RemoveSchedule, "no-schedule", { file });
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("schedule.remove.title", TEXTS["schedule.remove.title"], { file }),
+        message: await ctx.t("schedule.remove.message", TEXTS["schedule.remove.message"]),
+        undo: true,
+        yes: await ctx.t("schedule.remove.yes", TEXTS["schedule.remove.yes"]),
+      }))
+    )
+      return { cancelled: true as const };
     const refused = await changeManifest(ctx, project.uri, (m) => withSchedule(m, file, undefined));
     if (refused === "not-a-project")
       return fail(RemoveSchedule, "not-found", { project: project.name });
@@ -507,18 +517,26 @@ export const commands = (): Contribution[] => [
     mayWrite(ctx, project.uri);
     const had = (await scripts.variables()).find((v) => v.name === variable);
     if (!had) return fail(RemoveVariable, "no-variable", { name: variable });
+    const its = { name: variable };
+    if (
+      confirm &&
+      !(await confirmed(
+        ctx,
+        had.secret
+          ? {
+              title: await ctx.t("variable.forget.title", TEXTS["variable.forget.title"], its),
+              message: await ctx.t("variable.forget.message", TEXTS["variable.forget.message"]),
+              yes: await ctx.t("variable.forget.yes", TEXTS["variable.forget.yes"]),
+            }
+          : {
+              title: await ctx.t("variable.remove.title", TEXTS["variable.remove.title"], its),
+              undo: true,
+              yes: await ctx.t("variable.remove.yes", TEXTS["variable.remove.yes"]),
+            },
+      ))
+    )
+      return {};
     if (had.secret) {
-      if (
-        confirm &&
-        !(await confirmed(ctx, {
-          title: await ctx.t("variable.forget.title", TEXTS["variable.forget.title"], {
-            name: variable,
-          }),
-          message: await ctx.t("variable.forget.message", TEXTS["variable.forget.message"]),
-          yes: await ctx.t("variable.forget.yes", TEXTS["variable.forget.yes"]),
-        }))
-      )
-        return {};
       await ctx.get(Vault).remove(await secretKey(ctx, project.uri, variable), as(ctx));
     }
     await scripts.removeVariable(variable);
@@ -596,15 +614,18 @@ export const commands = (): Contribution[] => [
     const named = Object.hasOwn(sourcesOf(own?.manifest), name);
     if (!had && !named) return fail(RemoveSource, "no-source", { name });
     const keyed = !!had && "key" in had && had.key;
-    // connected without a key: it comes back whole
     if (
       confirm &&
-      (keyed || !had) &&
       !(await confirmed(ctx, {
         title: await ctx.t("source.forget.title", TEXTS["source.forget.title"], { name }),
-        message: keyed
-          ? await ctx.t("source.forget.key", TEXTS["source.forget.key"])
-          : await ctx.t("source.forget.name", TEXTS["source.forget.name"]),
+        // connected without a key: it comes back whole
+        ...(had && !keyed
+          ? { undo: true }
+          : {
+              message: keyed
+                ? await ctx.t("source.forget.key", TEXTS["source.forget.key"])
+                : await ctx.t("source.forget.name", TEXTS["source.forget.name"]),
+            }),
         yes: await ctx.t("source.forget.yes", TEXTS["source.forget.yes"]),
       }))
     )

@@ -127,7 +127,10 @@ export const ClearLog = command("clear-log", {
   title: "Worker: Clear the Log",
   categories: ["Development"],
   tags: ["workers.write"],
-  input: { project },
+  input: {
+    project,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: s.object({}),
   errors,
 });
@@ -197,7 +200,7 @@ export const RemoveVariable = command("remove-variable", {
   input: {
     project,
     name: variableName,
-    confirm: s.optional(s.boolean({ description: "false: a secret goes without a question" })),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
   },
   output: s.object({ removed: s.boolean({ description: "false when there was none, or kept" }) }),
   errors,

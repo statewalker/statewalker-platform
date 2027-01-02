@@ -12,7 +12,7 @@ A request carries a session token: `Authorization: Bearer <token>`, or `?token=`
 
 A person signs in with a key, not a password. Their browser makes the key pair and keeps it; the host knows the public key only, under the person's name.
 
-1. The host's keeper makes an invite link for a name: `AUTH_SECRET_KEY=… statewalker-invite alice https://app.example.org`. The host's `AUTH_HOST` names the same address, `app.example.org`. The link works once, for seven days (`--days`).
+1. The host's keeper makes an invite link for a name: `AUTH_SECRET_KEY=… statewalker-invite alice https://app.example.org`. The host's `AUTH_HOST` names the same address, `app.example.org`. The link works once, for seven days (`--days`). A new host needs none for its first person: see [The first visitor and the keepers](#the-first-visitor-and-the-keepers).
 2. The person opens the link. Their browser makes a key and takes the name with it.
 3. From then on, the page signs in by itself with that key.
 
@@ -79,14 +79,34 @@ The browser's own key still signs it in each time. The passkey vouches for that 
 - **A recovery** removes every passkey of the name.
 - **Twenty devices** may open a name. When a passkey lets one more in, the one not used for longest leaves.
 
+### The first visitor and the keepers
+
+On a new host with `AUTH_SETUP` set to `"1"`, as the `init` command of a server writes it, the first visitor sets the host up: they choose a name, their browser makes its key, and they add a passkey. They become the host's **keeper**. `/.well-known/host.json` says `auth.setup` while nobody has come yet.
+
+Nothing checks who the first visitor is, so open a new server as soon as it runs. Once anybody has come, by this way or by an invite, the host refuses it for good. A first visitor who is cut off (the server stops, the answer is lost) goes on in the same browser, and nobody else can take their place; if that browser is lost, `statewalker-invite <name> <address> --keeper` lets them in. A host that had people before it kept this list must not set `AUTH_SETUP`; an installed server with names in its `names.txt` leaves it out by itself.
+
+Keepers see the people of the host in Settings > People. They invite others, as keepers too, end an invite that waits, give a new link to somebody who lost their key, and block somebody. On a host that has people already, `statewalker-invite <name> <address> --keeper` makes a link whose person becomes a keeper: somebody who has that name opens it in their own browser.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/setup` | `{ name, person, challenge, signature, label? }`, signed as an enrolment of `setupSubject(name)` | `{ name, token, keeper }`; a 409 once somebody has come |
+| `POST /auth/people` | `{ name, ask, about? }` and a device's proof, for `deviceSubject(ask, name, about)` | `{ people, invites, invite? }`; a 403 for who is no keeper |
+
+`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block` and `unblock`, `about` a name, or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
+
+- **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, stop working at once. Nobody comes back with a passkey, another device or any link, one of `statewalker-invite` included, until a keeper lets them in again. The links a keeper made end too when they are no keeper any more.
+- **The last keeper** cannot be blocked nor lose the role (409).
+- **A keeper opens nobody's workspace** by being one. But a new link for a name lets whoever opens it in as that person, so a keeper could use one, as whoever runs the server could. The person would notice: their own browsers stop working.
+- **On a host that had people before**, each comes on the list with their next sign-in.
+
 ### Inviting people to a runtime
 
-With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in to the host, from View > Team. Without it, only the host's keeper can.
+With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in to the host, from View > Team. Without it, only the host's keepers can.
 
 | Request | Body | Reply |
 | --- | --- | --- |
 | `POST /auth/invite`, with an owner's token | `{ runtime, name, role, days? }`: `owner`, `editor` or `viewer`; 1 to 30 days, 7 by default | `{ id, name, expires, invite }` |
-| `POST /auth/invited` | `{ invite }` | `{ name, runtime?, by?, level?, state }` |
+| `POST /auth/invited` | `{ invite }` | `{ name, runtime?, by?, level?, state }`; also for an invite of a keeper, without `runtime` |
 | `POST /auth/decline` | `{ invite }` | `{ state }` |
 
 `inviteLink` of `@statewalker/core.sdk/access/sign-in` turns `invite` into a link. Whoever opens it first takes the name and gets the role on that runtime.
@@ -151,6 +171,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
+| `POST /auth/setup`, `/auth/people` | The first visitor of a new host, and what its keepers ask |
 | `POST /auth/passkeys/add`, `/auth/passkeys/remove`, `/auth/passkeys/open` | Adds and removes a passkey, and lets a new browser in with one |
 | `POST /moves/<runtime>/<move id>/receive`, `/open`, `/cancel` | Brings a running application from a browser. Needs `AUTH_ARRIVALS`, unless it was taken from this server; answered on CellB servers only |
 | `POST /moves/<runtime>/<move id>/send`, `/hand-over`, `/state`, `/take-back` | Takes a running application into a browser, says who has it, and opens the server's copy again. For its owner; answered on CellB servers only |

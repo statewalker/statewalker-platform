@@ -5,7 +5,7 @@ import { testHost } from "@statewalker/core.host.node/testing";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
-import { SITE, start } from "./app.js";
+import { AgentWrites, SITE, start } from "./app.js";
 
 // the archive's server part would need esbuild's WASM of its own
 const inWorkerd = test.runIf(testHost === "workerd");
@@ -267,6 +267,16 @@ inWorkerd("a script runs as its file is now, whether or not it was built yet", a
   expect(await on.runScript({ file: "a.ts" })).toMatchObject({ answer: "2", outdated: true });
 });
 
+inWorkerd("a script that an agent's own tool has just written runs (#996)", async () => {
+  const { app, make, on } = await start({});
+  // built before it, as the trial of statewalker/statewalker-root#1231 had it
+  await make();
+  await app.run(AgentWrites, { path: "best.ts", text: "export default () => 1;\n" });
+  expect(await on.runScript({ project: "tools", file: "best.ts" })).toMatchObject({ answer: "1" });
+  await app.run(AgentWrites, { path: "best.ts", text: "export default () => 2;\n" });
+  expect(await on.runScript({ project: "tools", file: "best.ts" })).toMatchObject({ answer: "2" });
+});
+
 inWorkerd("who may run, and what is refused", async () => {
   const { app, make, on } = await start({ "a.ts": "export default () => 1;\n" });
   // the version put in use by hand is never built for a run
@@ -275,6 +285,11 @@ inWorkerd("who may run, and what is refused", async () => {
   await on.setDeploy({ deploy: "save" });
   await make();
   await expect(on.runScript({ file: "b.ts" })).rejects.toMatchObject({ code: "no-script" });
+  // a path from the storage's root is no script's, and the answer says from where it starts
+  await expect(on.runScript({ file: "/tools/a.ts" })).rejects.toMatchObject({
+    code: "no-script",
+    message: expect.stringContaining("its path from the project's folder"),
+  });
   await expect(on.runScript({ project: "none", file: "a.ts" })).rejects.toMatchObject({
     code: "not-found",
   });

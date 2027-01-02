@@ -512,7 +512,7 @@
   "FileInfo": {
     "kind": "command",
     "id": "system.explorer/file-info",
-    "title": "File Info",
+    "title": "File Properties",
     "categories": ["Files"],
     "tags": ["files"],
     "access": "read",

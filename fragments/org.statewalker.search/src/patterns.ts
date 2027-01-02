@@ -6,7 +6,7 @@ import type { StoredSection } from "@statewalker/fragment.build/api";
 import { unfenced } from "./blocks.js";
 
 /** The longest pattern taken. */
-export const MAX_PATTERN = 200;
+export const MAX_PATTERN = 300;
 
 /** Why a pattern is not taken. */
 export type Refusal = "long" | "escape" | "invalid" | "group" | "repeats";

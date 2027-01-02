@@ -60,7 +60,7 @@ test("a runtime admits no peer until one is exposed to; then that one, or any wi
   expect(await run(Expose, { peer: ANY_PEER })).toEqual(["bob-laptop", "*"]);
   expect(await admits("eve")).toBe(true);
   expect(await run(ListPeers, {})).toEqual(["bob-laptop", "*"]);
-  expect(await run(Unexpose, { peer: ANY_PEER })).toEqual(["bob-laptop"]);
+  expect(await run(Unexpose, { peer: ANY_PEER, confirm: false })).toEqual(["bob-laptop"]);
   expect(await admits("eve")).toBe(false);
   // kept in the fragment's own instance, never a setting anyone with write could change
   expect(stored().peers).toEqual(["bob-laptop"]);
@@ -106,12 +106,26 @@ async function undo(tab: Subscriber, user: string, said: string) {
   await tab.act(box, "run", { command, args });
 }
 
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
+
 test("a peer no longer exposed to is so again by Undo", async () => {
   const app = await testApplication([l10n, workbench, peers], { owner: "alice" });
   const tab = new Subscriber("tab", await app.connect());
   await app.run(ShowWorkbench);
   await app.run(Expose, { peer: "bob-laptop" });
-  expect(await app.run(Unexpose, { peer: "bob-laptop" })).toEqual([]);
+  const kept = app.run(Unexpose, { peer: "bob-laptop" });
+  await answer(tab, "alice", "Close this workspace to bob-laptop?", "cancel");
+  expect(await kept).toEqual(["bob-laptop"]);
+  const gone = app.run(Unexpose, { peer: "bob-laptop" });
+  await answer(tab, "alice", "Close this workspace to bob-laptop?");
+  expect(await gone).toEqual([]);
   await undo(tab, "alice", "bob-laptop no longer reaches this workspace");
   await expect.poll(() => app.run(ListPeers)).toEqual(["bob-laptop"]);
 });

@@ -4,7 +4,8 @@
 import { type Ctx, type ProjectData, pathIn } from "@statewalker/core.sdk";
 import type { AgentContextScope } from "@statewalker/fragment.assistant/api";
 import { BuildStatus } from "@statewalker/fragment.build/api";
-import type { Found } from "./api.js";
+import { L10n } from "@statewalker/system.l10n/api";
+import { type Found, ID } from "./api.js";
 import { projectOf } from "./projects.js";
 
 /** The errors a message names; the agent finds the others. */
@@ -35,21 +36,23 @@ export async function draftOf(ctx: Ctx, project: ProjectData, errors: Found[]): 
 /** What to ask first: about what fails, about the project, or how to start. */
 export async function suggest(scope: AgentContextScope): Promise<string[]> {
   const ctx = scope as Ctx;
+  // the scope is the assistant's: its own `t` would look among the assistant's texts
+  const t = await ctx.workspace.require(L10n).translator(ID);
   const project = await projectOf(ctx);
   if (!project)
     return [
-      await ctx.t("ask.start", "What can I make here, and how do I start?"),
-      await ctx.t("ask.example", "Make a small example notebook with a chart, and explain it"),
+      t("ask.start", "What can I make here, and how do I start?"),
+      t("ask.example", "Make a small example notebook with a chart, and explain it"),
     ];
   const { name } = project;
   const { builds } = await ctx.runtime.run(BuildStatus, { project: project.uri });
   return [
     ...(builds.some((b) => b.state === "failed")
-      ? [await ctx.t("ask.fix", "Why does “{name}” not build? Correct it", { name })]
+      ? [t("ask.fix", "Why does “{name}” not build? Correct it", { name })]
       : []),
-    await ctx.t("ask.explain", "Explain what the project “{name}” does and how it is built", {
+    t("ask.explain", "Explain what the project “{name}” does and how it is built", {
       name,
     }),
-    await ctx.t("ask.next", "What is worth improving in “{name}”? Change nothing yet", { name }),
+    t("ask.next", "What is worth improving in “{name}”? Change nothing yet", { name }),
   ];
 }

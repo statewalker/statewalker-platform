@@ -1,7 +1,7 @@
 // The file of a kept page: its heading, its properties, and texts made to be slow to read.
 
 import { expect, test } from "vitest";
-import { fileOf, headingAt, isEdited, keptOf } from "../src/kept.js";
+import { fileOf, headingAt, isEdited, keptOf, withLines } from "../src/kept.js";
 import { readPage } from "../src/read.js";
 
 const MANY = " ".repeat(1_000_000);
@@ -37,4 +37,28 @@ test("spaces without end are read in time", async () => {
   );
   expect(page.title).toBe("x");
   expect(performance.now() - from).toBeLessThan(3000);
+});
+
+test("a pasted text keeps its lines; one broken at a width, and Markdown, do not change", () => {
+  expect(withLines("Rohr 150 mm 38 €\nBogen 45 Grad 24 €\nRosette 9 €\n\nEnde")).toBe(
+    "Rohr 150 mm 38 €  \nBogen 45 Grad 24 €  \nRosette 9 €\n\nEnde",
+  );
+  const mail =
+    "The stove was brought on Monday and stands in the room beside the\nkitchen, where the old one was; the pipe goes through the same wall\nas before.";
+  expect(withLines(mail)).toBe(mail);
+  // items and quotes are lines already
+  expect(withLines("To buy:\n- pipe\n- bend\n> said")).toBe("To buy:\n- pipe\n- bend\n> said");
+  for (const markdown of [
+    "# A\nb\nc",
+    "a **b**\nc",
+    "| a | b |\n|---|---|\n| 1 | 2 |",
+    "```\na\nb\n```",
+  ])
+    expect(withLines(markdown)).toBe(markdown);
+});
+
+test("a large pasted text is read in a moment", () => {
+  const started = Date.now();
+  for (const piece of ["](", "** a", "a\n", "\n  ", "|--"]) withLines(piece.repeat(400_000));
+  expect(Date.now() - started).toBeLessThan(8000);
 });

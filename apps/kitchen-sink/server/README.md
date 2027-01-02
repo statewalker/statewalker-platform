@@ -6,13 +6,13 @@ It runs in a container of its own: people's scripts run in it, and such code can
 container holds, its keys too. So let in only people you trust, and keep nothing else in it. The host
 is CellB on Node: one process, which keeps everything in the volume `data`.
 
-You need Docker with Compose, 4 GB of memory, 10 GB of disk, and a domain name that points to the
+You need Docker with Compose, 4 GB of memory (6 GB while it is built), 10 GB of disk, and a domain name that points to the
 server (here `kitchen.example.org`). For the pages of projects (the Preview, deployed sites, "Read as a website"), every
 name below `s.kitchen.example.org` points there too: a DNS record `*.s.kitchen.example.org`.
 
 ## Install
 
-**1. Build it.** This takes a few minutes. The address is part of the build.
+**1. Build it.** This takes a few minutes, and longer on a slow processor. The address is part of the build.
 
 ```sh
 git clone --depth 1 https://github.com/statewalker/statewalker-platform.git
@@ -38,11 +38,12 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | `TRUSTED_PROXIES` | The address (or the networks, `172.64.0.0/13`, by commas) of the web server in front, if it is neither on this machine nor on its private network. It is believed on where a visitor comes from |
 | `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
+| `AUTH_SETUP` | `1`: while nobody has come yet, whoever opens the address first becomes the server's keeper |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |
 | `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: it may call the machine's own network, for a model that runs there |
 
-**3. Start it.** It answers on port 8090 of this machine after about half a minute.
+**3. Start it.** It answers on port 8090 of this machine after 10 to 30 seconds.
 
 ```sh
 docker compose up -d
@@ -70,14 +71,21 @@ networks:
     name: <the network Caddy is on>
 ```
 
-**5. The first person.** This prints a link that works once, for seven days:
+**5. The first person.** Open the address as soon as the server answers: whoever does so first
+chooses a name, creates a passkey and becomes the keeper of the server. Nothing else checks who that
+is. To be sure of it on a public address, write `AUTH_SETUP=0` in `settings.env` before the first
+start, and make a link for yourself:
 
 ```sh
-docker compose run --rm app invite /data/kitchen-sink ann
+docker compose run --rm app invite /data/kitchen-sink ann --keeper
 ```
 
-Whoever opens it signs in as `ann`, with a key that stays in their browser. Add `--recover` for
-somebody who lost it: they keep what others shared with them.
+It works once, for seven days. The same command names a keeper on a server that has people already:
+they open the link in the browser they use.
+
+The keeper invites the others in Settings > People. Without `--keeper`, the command
+invites somebody too. Add `--recover` for somebody who lost their key and has no passkey: they keep
+what others shared with them.
 
 ## Back up
 
@@ -102,6 +110,6 @@ docker compose build && docker compose up -d
 
 ## Limits
 
-- One process on one machine: while it restarts, for about half a minute, nobody can work.
+- One process on one machine: while it restarts, for 10 to 30 seconds, nobody can work.
 - The container can reach the internet. `PRIVATE_NETWORK=0` keeps requests of the workspaces off
   your own network, but not the code of a script that means harm.

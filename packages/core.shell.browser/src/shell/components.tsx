@@ -14,9 +14,11 @@ import type {
   ComponentRender,
   DocumentOutline,
   DocumentPlace,
+  DocumentProperties,
   EditorTool,
   GoToPlace,
   InstanceContext,
+  SelectionPlace,
   WriteAnswer,
 } from "@statewalker/core.sdk/client";
 import { Button, cn, FragmentScope, Icon } from "@statewalker/core.ui.view-shadcn";
@@ -34,14 +36,18 @@ import { AppearanceSettings } from "./appearance-settings.js";
 import { BrowserDataSettings } from "./browser-data-settings.js";
 import { Chart } from "./chart.js";
 import { CopyValue } from "./copy-value.js";
+import { pageProperties } from "./document-properties.js";
 import { useLevel } from "./member.js";
 import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
+import { PeopleSettings } from "./people-settings.js";
 import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
+import { Properties } from "./properties-panel.js";
 import { ResultView } from "./result-view.js";
+import { pageSelections } from "./selections.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
@@ -216,6 +222,10 @@ function domComponent(
           pageOutlines.publish(panel.current, host, outline),
         tools: (tools: readonly EditorTool[] | undefined) =>
           pageTools.publish(panel.current, host, tools),
+        properties: (properties: DocumentProperties | undefined) =>
+          pageProperties.publish(panel.current, host, properties),
+        selection: (place: SelectionPlace | undefined) =>
+          pageSelections.publish(panel.current, host, place),
         places: (go: GoToPlace | undefined) =>
           pagePlaces.publish(
             { panelId: panel.current, surfaceId: latest.current.surfaceId },
@@ -238,6 +248,9 @@ function domComponent(
       if (live.current?.update && madeFor.current === reading) return live.current.update(values);
       live.current?.dispose?.();
       madeFor.current = reading;
+      // one that only reads may tell of no selection
+      pageSelections.retire(host);
+      pageProperties.retire(host);
       const made = render(values, { ...instance, reading });
       live.current = made instanceof HTMLElement ? { element: made } : made;
       host.current?.replaceChildren(live.current.element);
@@ -249,6 +262,8 @@ function domComponent(
         pageOutlines.retire(host);
         pageTools.retire(host);
         pagePlaces.retire(host);
+        pageSelections.retire(host);
+        pageProperties.retire(host);
       },
       [],
     );
@@ -325,8 +340,10 @@ export function pageRegistry(
     },
     // … and those that draw what only this page knows (no data)
     Outline: { render: Outline, schema: schema("Outline", {}) },
+    Properties: { render: Properties, schema: schema("Properties", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
     Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
+    People: { render: () => <PeopleSettings />, schema: schema("People", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
     Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });

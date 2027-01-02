@@ -252,7 +252,10 @@ export const commands = () => [
 
   command(FindFiles, async (ctx) => ({
     projects: await Promise.all(
-      (await projectPaths(ctx)).map(async (p) => ({ ...p, ...(await copyOf(ctx, p.uri)) })),
+      (await projectPaths(ctx)).map(async ({ unreachable: _, ...p }) => ({
+        ...p,
+        ...(await copyOf(ctx, p.uri)),
+      })),
     ),
   })),
 

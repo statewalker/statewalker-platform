@@ -11,7 +11,7 @@ export const reportsHelp: HelpContribution = {
       title: "Reports from documents",
       text: `View › Reports makes a page from the documents of a collection: a summary, questions and answers, a timeline, a comparison table, a quiz or a mind map. Choose the collection, say what it should be about if you want only a part, and choose what to make. It takes some minutes; you can stop it and go on working.
 
-Each thing a report says has a number: the document and the exact words it rests on. What the documents do not clearly say is left out, and the end of the page tells how many such statements there were, and which documents could not be read.
+Each thing a report says has a number: the document and the exact words it rests on. What the documents do not clearly say is left out; the end of the page lists it with the reason, and tells which documents could not be read.
 
 A report is a Markdown page in the folder \`reports\` of the collection's project; a table is a CSV file too. Change it as any page. When its documents change, the view says so, and **Make again** writes it anew; a page you have changed is kept, and the new one is written beside it.
 

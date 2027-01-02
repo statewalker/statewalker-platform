@@ -21,7 +21,7 @@ import {
   StatFile,
   WriteFile,
 } from "@statewalker/system.files/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   ForgetReport,
   ID,
@@ -163,9 +163,18 @@ export const commands = () => [
     return { job };
   }),
 
-  command(RemoveReport, async (ctx, { report }) => {
+  command(RemoveReport, async (ctx, { report, confirm = true }) => {
     const made = await reportAt(ctx, report);
     if (!made) return fail(RemoveReport, "not-a-report", { report });
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("remove.title", "Delete the report “{title}”?", { title: made.title }),
+        undo: true,
+        yes: await ctx.t("remove.yes", "Delete Report"),
+      }))
+    )
+      return { cancelled: true as const };
     const { text = "" } = await ctx.runtime.run(ReadFile, { uri: report });
     await ctx.runtime.run(Delete, { uri: report, confirm: false, notice: false });
     await offerUndo(

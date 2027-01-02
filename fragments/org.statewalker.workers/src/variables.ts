@@ -138,19 +138,29 @@ export const variableCommands = [
     if (!its) return fail(RemoveVariable, "not-found", { project: at ?? "" });
     mayChange(ctx, its);
     const had = (await its.worker.variables()).find((v) => v.name === name);
+    if (
+      had &&
+      confirm &&
+      !(await confirmed(
+        ctx,
+        had.secret
+          ? {
+              title: await ctx.t("variable.forget.title", "Remove the secret {name}?", { name }),
+              message: await ctx.t(
+                "variable.forget.message",
+                "Its value leaves the vault and nobody is shown it again: this cannot be undone.",
+              ),
+              yes: await ctx.t("variable.forget.yes", "Remove Secret"),
+            }
+          : {
+              title: await ctx.t("variable.remove.title", "Remove the variable {name}?", { name }),
+              undo: true,
+              yes: await ctx.t("variable.remove.yes", "Remove Variable"),
+            },
+      ))
+    )
+      return { removed: false };
     if (had?.secret) {
-      if (
-        confirm &&
-        !(await confirmed(ctx, {
-          title: await ctx.t("variable.forget.title", "Remove the secret {name}?", { name }),
-          message: await ctx.t(
-            "variable.forget.message",
-            "Its value leaves the vault and nobody is shown it again: this cannot be undone.",
-          ),
-          yes: await ctx.t("variable.forget.yes", "Remove Secret"),
-        }))
-      )
-        return { removed: false };
       await ctx.get(Vault).remove(await secretKey(ctx.workspace, its.project.uri, name), as(ctx));
     }
     const removed = await its.worker.removeVariable(name);

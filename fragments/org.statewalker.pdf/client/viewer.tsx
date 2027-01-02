@@ -56,25 +56,26 @@ import {
   Frame,
   Loading,
   type OfficeFile,
-  PageControl,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   useAsked,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { RotateCwIcon } from "lucide-react";
+import { Undo2Icon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PageTool } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
+import { FoundLayer, useFound } from "./found.js";
 import { Links } from "./links.js";
+import { Marks, type MarksState, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
-import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
+import { PageThumbnail, PageThumbnails, thumbnailSize } from "./thumbnail.js";
 
 /** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
 const MAX_SIZE = 500 * 1024 * 1024;
@@ -83,6 +84,8 @@ const MAX_PAGES = 20_000;
 /** How long PDFium may take to open a file (ms): a crafted one can keep it busy without end. */
 const OPENING = 30_000;
 const GAP = 16;
+/** What is shown of a page above the words gone to, in its points. */
+const ABOVE = 96;
 const DOCUMENT = "pdf";
 const AUTOMATIC = "automatic" as ZoomLevel;
 
@@ -122,8 +125,9 @@ const plugins = () => [
 
 export default function PdfViewer(props: ComponentProps) {
   const { reading } = useFile(props);
-  const { labels } = useModel(props.client, props.surfaceId) as {
+  const { labels, tools } = useModel(props.client, props.surfaceId) as {
     labels?: Partial<Record<LabelKey, string>>;
+    tools?: PageTool[];
   };
   const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
   const state = useInstanceState(props.surfaceId);
@@ -140,7 +144,17 @@ export default function PdfViewer(props: ComponentProps) {
   if (reading.status === "failed") return <Failed>{t("viewer.failed")}</Failed>;
   if (!file) return <Loading t={frameText(t)} />;
   if (file.bytes.byteLength > MAX_SIZE) return <Failed>{t("viewer.tooLarge")}</Failed>;
-  return <Opened key={opened.current.n} surfaceId={props.surfaceId} file={file} t={t} at={at} />;
+  return (
+    <Opened
+      key={opened.current.n}
+      surfaceId={props.surfaceId}
+      file={file}
+      t={t}
+      at={at}
+      drawing={tools}
+      onDrawn={(context) => props.client.run(props.surfaceId, { name: "drawn", context })}
+    />
+  );
 }
 
 interface FileProps {
@@ -148,6 +162,9 @@ interface FileProps {
   file: OfficeFile;
   t: T;
   at: RefObject<Reading>;
+  /** What can be drawn on the pages, for other fragments. */
+  drawing?: PageTool[];
+  onDrawn(what: Record<string, unknown>): Promise<unknown>;
 }
 
 function Opened(p: FileProps) {
@@ -270,9 +287,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   const [strip, setStrip] = useViewState(surfaceId, "strip", false);
   const [finding, setFinding] = useState(false);
   const [selected, setSelected] = useState(false);
+  const marks = useMarks(useCallback((page: number) => pdf.pages[page - 1]?.rotation ?? 0, [pdf]));
   const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>([]);
-  const marks = useRef(bookmarks);
-  marks.current = bookmarks;
+  const places = useRef(bookmarks);
+  places.current = bookmarks;
   const page = scrolled.currentPage;
   /** The bookmark read: the last one before what is at the top. */
   const [reading, setReading] = useState(-1);
@@ -330,15 +348,22 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       }),
     [scrolling, zoom, rotate, go, pdf],
   );
+  const found = useFound(engine, pdf);
+  const { show: markFound } = found;
   const goTo = useCallback(
-    ({ page: to }: DocumentPlace) => {
+    ({ page: to, found }: DocumentPlace) => {
       if (!to) return;
       const there = Math.min(to, pdf.pageCount);
-      // the pages are not laid out yet
-      if (from.current) from.current = { ...from.current, page: there, y: 0 };
-      else go({ page: there, y: 0 });
+      const at = (y: number) => {
+        // the pages are not laid out yet
+        if (from.current) from.current = { ...from.current, page: there, y };
+        else go({ page: there, y });
+      };
+      at(0);
+      // what was found further down the page, with some lines above it
+      markFound(there, to === there ? found : undefined, (y) => at(Math.max(0, y - ABOVE)));
     },
-    [go, pdf],
+    [go, pdf, markFound],
   );
   const { zoomLevel } = zoomed;
   const state = useInstanceState(surfaceId);
@@ -359,7 +384,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         const { scaled, viewportY } = first;
         const y = (scaled.pageY - viewportY - GAP) / scaled.scale;
         at.current = { ...at.current, page: first.pageNumber, y };
-        setReading(bookmarkAt(marks.current, { page: first.pageNumber, y }));
+        setReading(bookmarkAt(places.current, { page: first.pageNumber, y }));
         state.changed();
       }),
     [scrolling, at, state],
@@ -391,12 +416,33 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [selection],
   );
 
+  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
+  const [thumbnails, setThumbnails] = useState<PageThumbnails>();
+  useEffect(() => {
+    const made = new PageThumbnails(engine, pdf);
+    setThumbnails(made);
+    return () => made.dispose();
+  }, [engine, pdf]);
+  const thumbnail = (i: number) =>
+    thumbnails ? (
+      <PageThumbnail thumbnails={thumbnails} page={pdf.pages[i]} rotation={rotation} />
+    ) : null;
+  const listed = useOutlinePages({
+    t: frameText(t),
+    of: "page",
+    sizes,
+    active: page,
+    onGo: (n) => go({ page: n, y: 0 }),
+    render: thumbnail,
+  });
+  const { pages } = listed;
   const headings = useMemo(() => headingEntries(bookmarks), [bookmarks]);
   const active = headings.ids[asked ?? reading];
   const outline = useMemo(
     () => ({
       entries: headings.entries,
       active,
+      pages,
       go(id: string) {
         const n = headings.ids.indexOf(id);
         const place = bookmarks[n]?.place;
@@ -405,7 +451,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         ask(n);
       },
     }),
-    [headings, active, bookmarks, ask, go],
+    [headings, active, bookmarks, ask, go, pages],
   );
   const own = useMemo<EditorTool[]>(
     () => [
@@ -450,9 +496,21 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     turning.current = page;
     rotate?.rotateForward();
   };
+  const marking = useRef(marks);
+  marking.current = marks;
+  const { drawing } = p;
   const tools = useMemo<EditorTool[]>(
     () => [
       ...own,
+      ...(drawing ?? []).map(({ draws, label }) => ({
+        id: `mark-${draws}`,
+        label,
+        icon: draws === "lines" ? "signature" : "square-dashed",
+        group: "areas",
+        menu: "edit" as const,
+        pressed: marks.on === draws,
+        run: () => marking.current.toggle(draws),
+      })),
       ...viewing,
       {
         id: "rotate",
@@ -460,15 +518,13 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         icon: "rotate-cw",
         group: "zoom",
         menu: "view",
-        menuOnly: true,
         run: () => turn.current(),
       },
     ],
-    [own, viewing, t],
+    [own, viewing, t, drawing, marks.on],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
-  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
   const renderPage = useCallback(
     ({ pageIndex }: PageLayout) => (
       <Rotate documentId={DOCUMENT} pageIndex={pageIndex}>
@@ -497,12 +553,14 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
             pageIndex={pageIndex}
             className="pointer-events-none"
           />
+          <FoundLayer found={found} documentId={DOCUMENT} page={pageIndex + 1} />
           <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
           <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
+          <Marks marks={marks} documentId={DOCUMENT} page={pageIndex + 1} />
         </PagePointerProvider>
       </Rotate>
     ),
-    [engine, pdf, go],
+    [engine, pdf, go, marks, found],
   );
 
   return (
@@ -512,24 +570,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       uri={file.uri}
       bar={
         <>
-          <ThumbnailsToggle t={frameText(t)} on={strip} onChange={setStrip} />
-          <PageControl
-            t={frameText(t)}
-            label={t("viewer.page")}
-            page={page}
-            count={pdf.pageCount}
-            onGo={(n) => go({ page: n, y: 0 })}
-          />
-          <ZoomControl t={frameText(t)} {...zooming} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("viewer.rotate")}
-            title={t("viewer.rotate")}
-            onClick={() => turn.current()}
-          >
-            <RotateCwIcon />
-          </Button>
+          <Drawn tools={p.drawing} marks={marks} t={t} onDrawn={p.onDrawn} />
           {finding ? (
             <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
           ) : null}
@@ -545,9 +586,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
           onWindow={nothing}
           onGo={(n) => go({ page: n, y: 0 })}
         >
-          {(i) => <PageThumbnail engine={engine} pdf={pdf} index={i} rotation={rotation} />}
+          {thumbnail}
         </Thumbnails>
       ) : null}
+      {listed.drawn}
       <GlobalPointerProvider documentId={DOCUMENT} className="min-w-0 flex-1">
         {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
         <Viewport
@@ -562,6 +604,51 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         </Viewport>
       </GlobalPointerProvider>
     </Frame>
+  );
+}
+
+/** What to do with what was drawn, or how to draw it. */
+function Drawn(p: { tools?: PageTool[]; marks: MarksState; t: T; onDrawn: FileProps["onDrawn"] }) {
+  const { marks, t } = p;
+  const tool = p.tools?.find(({ draws }) => draws === marks.on);
+  if (!tool) return null;
+  const lines = tool.draws === "lines";
+  const { length } = lines ? marks.strokes : marks.areas;
+  if (!length) {
+    const hint = t(lines ? "viewer.linesHint" : "viewer.areasHint");
+    return <span className="text-muted-foreground text-xs">{hint}</span>;
+  }
+  const given = lines ? { strokes: marks.strokes } : { areas: marks.areas };
+  return (
+    <>
+      {tool.runs
+        .filter(({ one }) => !one || length === 1)
+        .map(({ command, label }, i) => (
+          <Button
+            key={command}
+            size="sm"
+            variant={i ? "outline" : "default"}
+            onClick={() => void p.onDrawn({ command, ...given })}
+          >
+            {label}
+            {lines ? null : ` (${length})`}
+          </Button>
+        ))}
+      {lines ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("viewer.undoLine")}
+          title={t("viewer.undoLine")}
+          onClick={marks.removeLastLine}
+        >
+          <Undo2Icon />
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" onClick={marks.clear}>
+        {t("viewer.clearAreas")}
+      </Button>
+    </>
   );
 }
 

@@ -96,6 +96,24 @@ test("the shell's words are the command's arguments", () => {
     expect(() => argsFrom(input, { args })).toThrow();
 });
 
+test("the files in one JSON object are paths or URIs too, and nothing else is changed", () => {
+  const input = {
+    properties: {
+      database: { type: "string" },
+      uris: { type: "array", items: { type: "string" } },
+      query: text("A file's text"),
+      to: { type: "string" },
+    },
+  };
+  const uri = (word: string) => `uri:${word}`;
+  const given = { database: "/notes/shop.json", uris: ["a.md", "b.md"], query: "/x", to: "v2" };
+  const wanted = { ...given, database: "uri:/notes/shop.json", uris: ["uri:a.md", "uri:b.md"] };
+  expect(argsFrom(input, { args: [JSON.stringify(given)] }, uri)).toEqual(wanted);
+  expect(argsFrom(input, { args: ["-"], stdin: JSON.stringify(given) }, uri)).toEqual(wanted);
+  const array = ["--uris", '["a.md"]'];
+  expect(argsFrom(input, { args: array }, uri)).toEqual({ uris: ["uri:a.md"] });
+});
+
 test("files are paths of the shell or resource URIs, their names escaped", async () => {
   const { ran, run } = shell();
   await run("search", ["x", "--under", ".."]);

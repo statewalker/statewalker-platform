@@ -5,9 +5,24 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (core.shell.browser/src/components.tsx).
 
-import type { Contribution, RuntimeLink } from "./index.js";
+import type { FoundText } from "./found.js";
+import type { ContentRange, Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
+export { clock } from "./clock.js";
+export {
+  FOUND_HIGHLIGHT,
+  FOUND_NEAREST_HIGHLIGHT,
+  FoundMarks,
+  type FoundMatch,
+  type FoundText,
+  foundIn,
+  foundInParts,
+  movedOn,
+  nearestFound,
+  rangeBetween,
+  untilMovedOn,
+} from "./found.js";
 export { mergeTexts, type TextEdit, textEdits } from "./text-merge.js";
 
 export interface ClientContext extends RuntimeLink {
@@ -45,6 +60,10 @@ export interface ResourceContent {
   /** The bytes; undefined when the resource has none. */
   read(uri: string): Promise<Uint8Array | undefined>;
   write(uri: string, bytes: Uint8Array): Promise<void>;
+  /** At most `length` bytes from `start` and the size of all of them, without loading the rest (a
+   * video); undefined when the resource has none. The answer may hold fewer: ask for the next ones
+   * then. Optional: a page that only reads whole files has none. */
+  range?(uri: string, start: number, length: number): Promise<ContentRange | undefined>;
 }
 
 /** The runtime's answer to a write of a bound property. */
@@ -82,11 +101,18 @@ export interface InstanceContext extends ClientContext {
    * typing included. The page's Outline view shows it while the instance's view is the one worked
    * in. Optional: a page without that view has none. */
   outline?(outline: DocumentOutline | undefined): void;
+  /** Gives the page the properties of what is selected, or of the document: again as they change, and
+   * undefined without any. Without them the Properties panel has the tools `atSelection`. Optional:
+   * a page without that panel has none. */
+  properties?(properties: DocumentProperties | undefined): void;
   /** Gives the page the tools of what this instance edits or shows, or undefined when it has none;
    * called again as they change (Undo has nothing left to undo). The page shows them while the
    * instance's view is the one worked in: buttons in the toolbox under the menu bar, entries in
    * the menu bar's menus. Optional: a page without a toolbox has none. */
   tools?(tools: readonly EditorTool[] | undefined): void;
+  /** Tells the page where the paragraph with the cursor, or the shape selected, is: again as it
+   * changes, and undefined without one. Optional: a page without a toolbox has none. */
+  selection?(place: SelectionPlace | undefined): void;
   /** Gives the page how to go to a place of the document this instance shows (`openFile` with a
    * `place`), once it can: the page goes to a place asked for before that. Undefined when it no
    * longer can. Optional: a page that opens no file at a place has none. */
@@ -119,6 +145,8 @@ export interface DocumentPlace {
   page?: number;
   /** A slide, from 1. */
   slide?: number;
+  /** A time of a recording or a video, in seconds from its start. */
+  time?: number;
   /** A sheet of a workbook, by its name, and rows of it, from 1. */
   sheet?: string;
   startRow?: number;
@@ -126,10 +154,46 @@ export interface DocumentPlace {
   /** A section, by its key (system.files' `DocumentSection`); "" for what is before the first
    * heading. */
   section?: string;
+  /** What a search found there: marked until the reader moves on, and the match they were shown
+   * brought in sight. A document that holds it no more shows the place and marks nothing. */
+  found?: FoundText;
 }
 
 /** Shows a place of a document. */
 export type GoToPlace = (place: DocumentPlace) => void;
+
+/** The value of a tool, which the page draws and changes: one of some choices (a zoom, a paragraph's
+ * style), a whole number between bounds (a page), or a text that only tells something ("Saved"). */
+export type ToolValue =
+  | {
+      type: "choice";
+      /** The `id` of the choice in force; one that is no choice is shown as none. */
+      is: string;
+      choices: readonly { id: string; label: string }[];
+      set(id: string): void;
+    }
+  | {
+      type: "number";
+      /** Undefined: not known yet, and the field is greyed. */
+      is: number | undefined;
+      min: number;
+      /** Shown after the number ("3 / 12"). */
+      max: number;
+      set(value: number): void;
+    }
+  /** A color as CSS writes it, or "none": a well in the toolbox, and a field to type it in the
+   * Properties panel. In no menu, as a number. */
+  | {
+      type: "color";
+      is: string;
+      /** The color of a line: its well is a ring. */
+      line?: boolean;
+      set(value: string): void;
+    }
+  /** With `set`, a field of the Properties panel; the toolbox only shows it. */
+  | { type: "text"; is: string; set?(value: string): void }
+  /** Words in any number (tags): in the Properties panel alone. */
+  | { type: "list"; is: readonly string[]; set(value: readonly string[]): void };
 
 /** A tool of an editor or a viewer: a button of the page's toolbox, an entry of a menu, or both. */
 export interface EditorTool {
@@ -159,7 +223,33 @@ export interface EditorTool {
   enabled?: boolean;
   /** A switch, and whether it is on. */
   pressed?: boolean;
-  run(): void;
+  /** A value in place of a button. A choice is a submenu in its menu; a number and a text are in the
+   * toolbox alone, which always has room for them. */
+  value?: ToolValue;
+  /** A tool of the hand, as a drawing program's: what the pointer does on the canvas until another is
+   * taken (select, draw a rectangle). One at a time is `pressed`; `run` takes it. They stand in a
+   * strip at the canvas's edge, not in the toolbox; a `key` of one letter ("R") suits them. */
+  inHand?: boolean;
+  /** It acts on the paragraph or the shape selected: it is also beside that (`SelectionPlace`). */
+  atSelection?: boolean;
+  /** What it does; nothing for a tool with a value, which has its `set`. */
+  run?(): void;
+}
+
+/** Where the selection of a document is on the screen, for the tools that act on it
+ * (`EditorTool.atSelection`). */
+export interface SelectionPlace {
+  /** "text": a paragraph. Nothing appears over its words: a handle stands before it, in the margin,
+   * and a click on it opens the tools, clear of the paragraph. "shape": a thing on a canvas, whose
+   * tools stand beside it while it is selected. */
+  kind: "text" | "shape";
+  /** The view's scrolling area: the tools stay within it. */
+  within: HTMLElement;
+  /** The paragraph or the shape, now, as `getBoundingClientRect` says it; undefined while it is not
+   * drawn. The handle needs about 20 px before it. */
+  rect(): DOMRect | undefined;
+  /** Takes the focus back, the selection as it was. */
+  focus(): void;
 }
 
 /** An entry of an outline: a heading, a declaration, a key, an element. */
@@ -172,6 +262,10 @@ export interface OutlineEntry {
    * none. */
   kind?: string;
   children?: readonly OutlineEntry[];
+  /** It isn't drawn (`DocumentOutline.hide`). */
+  hidden?: boolean;
+  /** It can't be changed by hand (`DocumentOutline.lock`). */
+  locked?: boolean;
 }
 
 /** What an editor or a viewer shows, as a tree of its parts (`InstanceContext.outline`). */
@@ -183,7 +277,51 @@ export interface DocumentOutline {
   more?: boolean;
   /** Goes to an entry: moves the cursor there, shows it, takes the focus. */
   go(id: string): void;
+  /** The parts lie over one another, as in a drawing: the panel is called Layers. */
+  layers?: boolean;
+  /** Hides a part or shows it again, where the editor can: each entry has an eye then. */
+  hide?(id: string, hidden: boolean): void;
+  /** Locks a part or unlocks it: each entry has a lock then. */
+  lock?(id: string, locked: boolean): void;
+  /** Moves a part before or after its neighbour of the same level. */
+  move?(id: string, to: "up" | "down"): void;
+  /** The document's pages or slides, when it has some: listed by their thumbnails. */
+  pages?: DocumentPages;
 }
+
+/** What the Properties panel shows of a document: the values of what is selected in it, or of the
+ * document itself (`InstanceContext.properties`). */
+export interface DocumentProperties {
+  /** What is selected, when they are of that ("Rectangle"); left out, they are the document's. */
+  of?: string;
+  /** In this order, those of one `group` together. Each has a `value`, or is a switch (`pressed`). */
+  fields: readonly EditorTool[];
+  /** Takes a property away, where there can be any. */
+  remove?(id: string): void;
+  /** Adds one by its name. */
+  add?(name: string): void;
+}
+
+/** The pages of a document, as the Outline view lists them: by thumbnails that the document's own
+ * viewer draws, only those in sight. */
+export interface DocumentPages {
+  /** What they are, translated: "Pages", "Slides". */
+  title: string;
+  /** What one is, translated: "Page", "Slide". */
+  item: string;
+  /** The size of each one's thumbnail in CSS pixels, within `PAGE_THUMBNAIL`, in their order. */
+  sizes: readonly { width: number; height: number }[];
+  /** The one being read, from 1. */
+  active?: number;
+  /** Draws the thumbnail of a page (from 1) in an element of its size, which came in sight, until
+   * the returned function is called. One seen before is best kept: it comes in sight again. */
+  draw(page: number, into: HTMLElement): () => void;
+  /** Shows a page (from 1), as `GoToPlace` does. */
+  go(page: number): void;
+}
+
+/** The most a page's thumbnail takes, in CSS pixels. */
+export const PAGE_THUMBNAIL = { width: 112, height: 150 };
 
 /** A component's instance: its element, and, when it can, an update in place (an editor keeps its
  * cursor and history while its text echoes back). Without `update`, a change of a property builds

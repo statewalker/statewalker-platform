@@ -24,15 +24,18 @@ import {
   type Section,
 } from "./api.js";
 import {
+  hrefOf,
   importsIn,
   isCarried,
   isCode,
   isConfig,
   isKit,
   isMarkdown,
+  isPictured,
   localPath,
   modulePath,
   pagePath,
+  picturePath,
   scriptPath,
   scriptsOf,
   sourcesOf,
@@ -103,12 +106,19 @@ function cdnOf({ cdn = DEFAULT_CDN, packages }: NotebooksConfig): Cdn {
   return { cdn, ...(origin && packages !== "cdn" && { origin }) };
 }
 
+/** The files that are drawn as pictures: how their names end, and the SVG of one. */
+export interface Pictures {
+  pictured: readonly string[];
+  of(uri: string): Promise<string>;
+}
+
 /** The notebooks' builder, with its fragment's server part: what makes a page and a module, what
  * fetches a package, and where packages are kept; `sql`: what answers `sql` cells, where there is. */
 export function pipeline(
   target: BuildTarget,
   server: NotebooksServerApi,
   sql?: SqlSitesApi,
+  pictures?: Pictures,
 ): BuilderDef[] {
   const { storage, page: render, module: compile, fetched } = server;
   const config = target.config as NotebooksConfig;
@@ -143,6 +153,7 @@ export function pipeline(
     ...cdn,
     runtime: config.runtime ?? DEFAULT_RUNTIME,
     ...(config.styles && { styles: config.styles }),
+    ...(pictures?.pictured.length && { pictured: pictures.pictured }),
   };
   /** The site as its notebooks make it. */
   const siteFrom = async (ctx: TaskContext) =>
@@ -202,6 +213,20 @@ export function pipeline(
         if (!isMarkdown(path) && !isKit(path, text)) {
           await writeBytes(target.output, path, bytes);
           ctx.emit(OUTPUTS, rowKey(path, path), { out: path });
+          if (pictures && isPictured(path, pictures.pictured)) {
+            const out = picturePath(path);
+            try {
+              await writeBytes(
+                target.output,
+                out,
+                await pictures.of(`${target.project.uri}/${hrefOf(path)}`),
+              );
+              ctx.emit(OUTPUTS, rowKey(out, path), { out });
+            } catch (e) {
+              const message = `It can't be drawn: ${e instanceof Error ? e.message : e}`;
+              reportProblems(ctx, DEF, [{ builder: ID, path, severity: "error", message }]);
+            }
+          }
           const scripts = scriptsOf(text);
           if (scripts.length) ctx.emit(PAGE_IMPORTS, path, scripts);
           return;

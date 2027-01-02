@@ -67,9 +67,12 @@ export function numbersIn(text: string): Set<string> {
   return found;
 }
 
-/** The numbers of `text` that `known` does not have, as they are written. */
+/** The numbers of `text` that `known` does not have, as they are written. Digits within a word
+ * ("A2UI", "i18n") are part of a name. */
 export function unknownNumbers(text: string, known: ReadonlySet<string>): string[] {
-  return [...text.matchAll(NUMBER)].flatMap(([token]) => {
+  return [...text.matchAll(NUMBER)].flatMap(({ 0: token, index }) => {
+    const [before, after] = [text.slice(0, index), text.slice(index + token.length)];
+    if (/\p{L}$/u.test(before) && /^\p{L}/u.test(after)) return [];
     const v = valuesOf(token);
     const ok = "any" in v ? v.any.some((n) => known.has(n)) : v.all.every((n) => known.has(n));
     return ok ? [] : [token];

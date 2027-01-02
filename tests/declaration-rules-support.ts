@@ -37,13 +37,14 @@ const DRAWN = (() => {
 
 /** The commands that take something away, by their ids. */
 const REMOVES =
-  /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|revoke)(-|$)|-(remove|delete)$/;
-/** Those that neither offer Undo nor ask in their own handler, and why that is right. */
+  /^(remove|delete|erase|clear|forget|discard|drop|unmount|unpair|uninstall|unexpose|unshare|leave|empty|terminate|revoke)(-|$)|-(remove|delete)$/;
+/** Those that do not ask in their own handler, and why that is right. */
 const OTHERWISE: Record<string, string> = {
-  "system.files/delete": "goes to the trash, with Undo, under `refusing`",
+  "system.files/delete": "asks, under `refusing`",
   "system.files/delete-for-good": "asks, under `refusing`",
   "system.files/unmount": "asks, under `refusing`",
-  "org.statewalker.folder-sync/unpair": "both folders keep their files",
+  "system.files/empty-trash": "asks, under `refusing`",
+  "org.statewalker.fsm-process/terminate": "its view asks",
   "org.statewalker.git/remote-remove": "its view asks; the commits stay",
   "org.statewalker.reports/forget": "a failure's notice: nothing made is lost",
   "org.statewalker.scripts/delete-blob": "its view asks",
@@ -60,6 +61,7 @@ interface DeclaredCommand {
   description?: string;
   expose?: readonly string[];
   tags?: readonly string[];
+  errors?: Record<string, unknown>;
   output?: { properties?: Record<string, unknown> };
   run?: unknown;
 }
@@ -159,16 +161,22 @@ export const RULES: Record<string, (d: Declarations) => string[]> = {
       .map(([icon, commands]) => `${icon}: ${[...commands].sort().join(", ")}`);
   },
 
-  // What is taken away offers its Undo (`offerUndo`), or is asked about first where it can't come
-  // back (`ask`), in the command's own handler; or it is in `OTHERWISE`, with why.
-  "what a command removes can come back, or it asks first": (d) =>
+  // A question comes before anything is taken away (`confirmed`, `ask`), in the command's own handler,
+  // whether it can come back (`offerUndo`) or not; or it is in `OTHERWISE`, with why.
+  "a command asks before it removes something": (d) =>
     d.commands
       .filter(({ value: { id, run } }) => {
         const removes = REMOVES.test(id.slice(id.indexOf("/") + 1));
-        return (
-          removes && !/\b(offerUndo|ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE)
-        );
+        return removes && !/\b(ask|confirmed)\)?\(/.test(String(run)) && !(id in OTHERWISE);
       })
+      .map((c) => c.value.id),
+
+  // An agent may call with no page open: the command says so, and how to go on.
+  "a command that agents may run and that asks says when nobody is there to ask": (d) =>
+    d.commands
+      .filter(({ value: { expose } }) => expose?.some((e) => e === "agent" || e === "mcp"))
+      .filter(({ value: { run } }) => /\bconfirmed\)?\(/.test(String(run)))
+      .filter(({ value: { errors } }) => !errors?.["nobody-to-ask"])
       .map((c) => c.value.id),
 
   // (an item with arguments of its own does a part of what its command does)

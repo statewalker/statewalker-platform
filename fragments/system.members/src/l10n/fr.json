@@ -80,5 +80,8 @@
   "help.invite.keywords": "inviter, invitation, partager, équipe, membre, personnes, utilisateur, lien, accès",
   "help.roles.title": "Les rôles, et retirer un accès",
   "help.roles.text": "Chaque personne a un rôle dans un espace de travail :\n\n- Un **lecteur** lit les fichiers, les pages, les résultats. Rien de ce qu’il fait ne les change.\n- Un **éditeur** change aussi le contenu : il écrit des fichiers, lance des builds et des scripts.\n- Un **propriétaire** décide en plus qui est là, des stockages et de ce qui est installé.\n\nUn propriétaire change un rôle, ou retire un accès avec **Retirer**, dans **Affichage › Équipe**. Cela vaut aussitôt, même sur les pages ouvertes, et la personne peut être ajoutée de nouveau. Ce qu’elle a fait reste. Personne ne change son propre rôle : un autre propriétaire le fait.\n\n**Quitter**, dans la même vue, abandonne votre propre accès.",
-  "help.roles.keywords": "rôle, propriétaire, éditeur, lecteur, droits, permission, lecture seule, retirer, quitter"
+  "help.roles.keywords": "rôle, propriétaire, éditeur, lecteur, droits, permission, lecture seule, retirer, quitter",
+  "invite.revoke.title": "Annuler l’invitation de {name} ?",
+  "invite.revoke.message": "Son lien ne fonctionne plus.",
+  "invite.revoke.yes": "Annuler l’invitation"
 }

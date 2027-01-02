@@ -27,7 +27,7 @@ import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { slotsIn } from "@statewalker/system.files/embedded-calls";
-import { ShowSettings, Workbench } from "@statewalker/system.workbench/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   CHAT_REVIEWS,
   CHAT_SESSION,
@@ -47,15 +47,7 @@ import {
   SESSION_TYPE,
   SESSIONS_TYPE,
 } from "./api.js";
-import {
-  adopt,
-  goesForGood,
-  inThread,
-  isNew,
-  questionsAbout,
-  shownSteps,
-  whose,
-} from "./commands.js";
+import { adopt, inThread, isNew, questionsAbout, shownSteps, whose } from "./commands.js";
 import { failure, turnIn, unsentOf } from "./turns.js";
 
 /** Drops the one with this id, never another one in its place; whether it was there. */
@@ -64,6 +56,19 @@ const forget = (data: Record<string, unknown>, id: unknown): boolean => {
   data.unsent = all.filter((m) => m.id !== id);
   return unsentOf(data).length < all.length;
 };
+
+/** What answers in this application while no model does; nothing where nothing would. */
+async function withoutModel(ctx: Ctx): Promise<string | undefined> {
+  // (by their ids: the chat works in an application without them)
+  const has = (id: string) => !!ctx.workspace.registry.command(id);
+  if (!has("org.statewalker.search/show")) return undefined;
+  return has("org.statewalker.wiki/show")
+    ? ctx.t(
+        "session.withoutBoth",
+        "The search and the wiki answer without a model too, with the words of your files.",
+      )
+    : ctx.t("session.withoutSearch", "The search finds what is in your files without a model too.");
+}
 
 /** The texts of a list of changes to review. */
 const reviewLabels = async (ctx: Ctx) => ({
@@ -114,29 +119,6 @@ async function waitingIn(ctx: Ctx, user: string) {
   for (const [thread, { calls, files }] of all)
     if (!calls.length && !files.length) all.delete(thread);
   return all;
-}
-
-/** Asks before a session goes whose deletion no Undo brings back whole. */
-async function mayGo(ctx: Ctx, session: ChatSession): Promise<boolean> {
-  const title = session.title || (await ctx.t("session.untitled", "New chat"));
-  const user = whose(ctx);
-  const { choice } = await ctx.get(Workbench).ask({
-    ...(user && { answeredBy: user }),
-    title: await ctx.t("session.delete.title", "Delete “{title}”?", { title }),
-    message: await ctx.t(
-      "session.delete.message",
-      "What its agent remembers, and the changes that wait there for your decision, go with it. They can't be brought back.",
-    ),
-    choices: [
-      {
-        id: "delete",
-        label: await ctx.t("session.delete.ok", "Delete Chat"),
-        variant: "destructive",
-      },
-      { id: "cancel", label: await ctx.t("session.delete.cancel", "Cancel") },
-    ],
-  });
-  return choice === "delete";
 }
 
 export const views = () => [
@@ -223,10 +205,7 @@ export const views = () => [
       },
       async delete({ object, input, ctx }) {
         try {
-          const id = String(input.id);
-          const session = await ctx.get(Chats).find(whose(ctx), id);
-          if (session && (await goesForGood(ctx, session)) && !(await mayGo(ctx, session))) return;
-          await ctx.runtime.run(DeleteSession, { id });
+          await ctx.runtime.run(DeleteSession, { id: String(input.id) });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
@@ -440,6 +419,7 @@ export const views = () => [
         remove: await ctx.t("session.remove", "Remove"),
         note: await ctx.t("session.note", "Save as note"),
         noted: await ctx.t("session.noted", "Saved as a note"),
+        sources: await ctx.t("session.sources", "Sources"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),
@@ -451,8 +431,13 @@ export const views = () => [
         notRead: await ctx.t("session.notRead", "the search has not read it"),
       };
       // why nobody would answer a message here, told before one is sent
+      const missing = await missingModel(ctx, String(object.params?.user ?? "")).catch(
+        () => undefined,
+      );
+      const meanwhile = missing && (await withoutModel(ctx));
       object.data.silent =
-        (await missingModel(ctx, String(object.params?.user ?? "")).catch(() => undefined)) ?? null;
+        (missing && { ...missing, why: [missing.why, meanwhile].filter(Boolean).join(" ") }) ??
+        null;
       object.data.status ??= "";
       object.data.busy ??= false;
       object.data.current ??= null;

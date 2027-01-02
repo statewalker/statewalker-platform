@@ -68,7 +68,18 @@ test("each pair with where it stands, a conflict settled from it, and its end", 
   expect(await press(pair.lines[0].buttons[2])).toMatchObject({ ok: true });
   await tab.until(() => now().pairs[0]?.detail === "The same. Files: 1");
   expect(await it.read(`${A}/n.md`)).toBe("theirs");
-  await press(pair.buttons[1]);
+  await it.run(ShowWorkbench);
+  const stop = async (choice: string) => {
+    const pressed = press(pair.buttons[1]);
+    const box = dialogsView("alice");
+    const dialog = () => (tab.model(box) as Json)?.dialog;
+    await tab.until(() => dialog()?.title === "Stop synchronizing a and b?");
+    await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+    await pressed;
+  };
+  await stop("cancel");
+  expect((await it.run(ListPairs)).pairs).toHaveLength(1);
+  await stop("yes");
   await tab.until(() => now().none.startsWith("No folder is synchronized"));
 }, 60_000);
 
@@ -98,7 +109,10 @@ test("a folder is paired from the explorer: the other one is asked for, and made
     ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []).map((n: Json) => n.message);
   await tab.until(() => told().length === 1);
   expect(told()[0]).toMatch(/are the same now, and are kept so\. Files: 1$/);
-  await it.run(UnpairFolders, { id: ((await it.run(ListPairs)).pairs[0] as Json).id });
+  await it.run(UnpairFolders, {
+    id: ((await it.run(ListPairs)).pairs[0] as Json).id,
+    confirm: false,
+  });
   await tab.until(() => told().length === 2);
   expect(told()[1]).toMatch(/no longer synchronized\. Both keep their files\.$/);
 }, 60_000);

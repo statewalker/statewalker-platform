@@ -50,7 +50,7 @@ beforeEach(() => {
   appPlaces.start({ places: PLACES, perspectives: [perspective] }, "alice/own");
 });
 
-it("a view goes to another place, and closes when it is taken out of the last", () => {
+it("a view goes to another place, and is shown in none when it is taken out of the last", () => {
   const { client, sent } = page();
   // no view: nothing to place
   expect(placeEntries(client, "x/theme", texts)).toEqual([]);
@@ -65,10 +65,13 @@ it("a view goes to another place, and closes when it is taken out of the last", 
     [PlaceViews.id, { perspective: "app", views: { "x/git": ["files", "build"] } }],
   ]);
   build?.onSelect();
-  expect(sent.splice(0)).toEqual([
-    [PlaceViews.id, { perspective: "app", views: { "x/git": [] } }],
-    ["git:1", "close"],
-  ]);
+  expect(sent.splice(0)).toEqual([[PlaceViews.id, { perspective: "app", views: { "x/git": [] } }]]);
+  // open still, as others may look at it, and in no place here
+  expect(appPlaces.of("git:1", "x/git")).toEqual(["build"]);
+  appPlaces.own({ perspectives: [], placed: { app: { "x/git": [] } } });
+  appPlaces.settle([{ id: "git:1", by: "x/git" }]);
+  expect(appPlaces.of("git:1", "x/git")).toEqual([]);
+  appPlaces.own({ perspectives: [], placed: {} });
   // as the application has them: nothing to put back
   resetViews(client);
   expect(sent).toEqual([]);

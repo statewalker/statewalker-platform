@@ -119,10 +119,10 @@ export function InviteDialog({
             <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />
             <p className="text-xs text-muted-foreground">{say(labels, "guests.name.hint")}</p>
             <DialogFooter>
+              <Button type="submit">{say(labels, "guests.invite.make")}</Button>
               <Button type="button" variant="outline" onClick={onClose}>
                 {say(labels, "services.cancel")}
               </Button>
-              <Button type="submit">{say(labels, "guests.invite.make")}</Button>
             </DialogFooter>
           </form>
         ) : (

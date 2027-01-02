@@ -21,20 +21,38 @@
         "id": {
           "type": "string",
           "description": "The session's id (from list)"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"],
       "additionalProperties": false
     },
     "output": {
-      "type": "object",
-      "properties": {
-        "ok": {
-          "const": true,
-          "description": "Deleted"
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true,
+              "description": "Deleted"
+            }
+          },
+          "required": ["ok"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true,
+              "description": "The person kept it"
+            }
+          },
+          "required": ["cancelled"]
         }
-      },
-      "required": ["ok"]
+      ]
     },
     "errors": {
       "not-found": {

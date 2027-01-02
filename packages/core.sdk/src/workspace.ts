@@ -498,12 +498,16 @@ export class Resource extends Adaptable {
     this.workspace.changed(this.uri);
   }
 
-  /** A value derived from this resource, recomputed when the resource changes. */
+  /** A value derived from this resource, recomputed when the resource changes. A promise that
+   * fails is not kept. */
   memo<T>(key: string, compute: () => T): T {
     const hit = this.#memo.get(key);
     if (hit && hit.version === this.version) return hit.value as T;
     const value = compute();
-    this.#memo.set(key, { version: this.version, value });
+    const kept = { version: this.version, value };
+    this.#memo.set(key, kept);
+    if (value instanceof Promise)
+      value.catch(() => this.#memo.get(key) === kept && this.#memo.delete(key));
     return value;
   }
 

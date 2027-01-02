@@ -17,14 +17,24 @@ export function formatMessage(text: string, params: MessageParams = {}, locale?:
   });
 }
 
+const formats = new Map<string, unknown>();
+/** The `kind` of Intl format for `locale`, made once: making one takes far longer than using it. */
+function kept<T>(kind: string, locale: string | undefined, make: () => T): T {
+  const key = `${kind} ${locale ?? ""}`;
+  const format = (formats.get(key) as T | undefined) ?? make();
+  formats.set(key, format);
+  return format;
+}
+
 /** One value as `formatMessage` writes it. */
 export function formatValue(value: unknown, locale?: string): string {
   try {
     if (typeof value === "number" || typeof value === "bigint")
-      return new Intl.NumberFormat(locale).format(value);
-    if (value instanceof Date) return new Intl.DateTimeFormat(locale).format(value);
+      return kept("number", locale, () => new Intl.NumberFormat(locale)).format(value);
+    if (value instanceof Date)
+      return kept("date", locale, () => new Intl.DateTimeFormat(locale)).format(value);
     if (Array.isArray(value) && value.every((v) => typeof v === "string"))
-      return new Intl.ListFormat(locale).format(value);
+      return kept("list", locale, () => new Intl.ListFormat(locale)).format(value);
   } catch {
     // A locale or a value Intl refuses (an invalid date): written as a string below.
   }

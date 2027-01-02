@@ -35,6 +35,7 @@ function corpusOf(text: string): Corpus {
     has: (hash) => hash === text,
     finder: new Finder(passages, (p) => p.piece.text),
     stands: ({ quote }) => plain(text).includes(plain(quote)),
+    heads: () => [],
   };
 }
 const files = new Map<string, string>();

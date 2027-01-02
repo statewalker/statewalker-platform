@@ -16,6 +16,7 @@ import {
 import { FileContent } from "@statewalker/system.files/api";
 import { ID } from "./api.js";
 import { CONTENTS, isContents } from "./contents.js";
+import { headsOf } from "./heads.js";
 import type { Fact } from "./page.js";
 import { type Repository, repositoryOf } from "./repository.js";
 import { Finder, hashOf, plain } from "./words.js";
@@ -57,6 +58,8 @@ export interface Corpus {
   has(passage: string): boolean;
   /** Whether a fact's file still holds its words. */
   stands(fact: Pick<Fact, "path" | "section" | "quote">): boolean;
+  /** What stands above a fact's words in its file (heads.ts). */
+  heads(fact: Pick<Fact, "path" | "section">): readonly string[];
 }
 
 /** The project, or else the mount, that holds `uri` (as its files are named). */
@@ -124,7 +127,15 @@ export async function sitesIn(ws: Workspace, project: string): Promise<SitePlace
 
 /** What was read of each project's files, while the runtime is awake. */
 interface Kept {
-  pieces: Map<string, { hash: string; passages: PassageOf[]; plain?: Map<string, string> }>;
+  pieces: Map<
+    string,
+    {
+      hash: string;
+      passages: PassageOf[];
+      plain?: Map<string, string>;
+      heads?: Map<string, string[]>;
+    }
+  >;
   corpora: Map<string, Corpus>;
 }
 const kept = new WeakMap<Workspace, Map<string, Kept>>();
@@ -279,6 +290,20 @@ export async function corpusOf(
       }
       const words = plain(quote);
       return words.length > 0 && text.includes(words);
+    },
+    heads({ path, section }) {
+      const file = read.has(path) ? cache.pieces.get(path) : undefined;
+      if (!file) return [];
+      file.heads ??= new Map();
+      let heads = file.heads.get(section);
+      if (!heads) {
+        heads = headsOf(
+          file.passages.map((p) => p.piece),
+          section,
+        );
+        file.heads.set(section, heads);
+      }
+      return heads;
     },
   };
   cache.corpora.set(site.uri, corpus);

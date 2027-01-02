@@ -81,5 +81,6 @@
   "help.processes.text": "Un processus est un travail en étapes auquel plusieurs personnes prennent part, comme une approbation : l’une demande, une autre répond, et le processus continue de lui-même, pendant des jours s’il le faut.\n\n- **Affichage › Processus** montre ceux que vous pouvez démarrer. Choisissez-en un, remplissez son formulaire et appuyez sur **Démarrer**. Un champ prévu pour une personne propose les membres qui peuvent répondre.\n- **Affichage › Exécutions** montre ceux qui sont démarrés, ce que chacun attend et de qui. Ouvrez-en un pour lire ses questions, ses réponses et son résultat.\n- Quand un processus vous demande quelque chose, une notification vous le dit. Son formulaire s’ouvre à droite : répondez-y, ou appuyez sur **Décliner** et dites pourquoi.\n- **Annuler l’exécution**, dans l’exécution, met fin à celle dont on n’a plus besoin.\n\nLa page peut être fermée entre-temps : le processus attend. La façon dont il vous prévient est dans les paramètres, avec les notifications.",
   "help.processes.keywords": "processus, flux, approbation, approuver, refuser, demande, exécution, formulaire",
   "views.debug": "Débogueur",
-  "menus.view.org.statewalker.fsm-process/show-debugger": "Débogueur"
+  "menus.view.org.statewalker.fsm-process/show-debugger": "Débogueur",
+  "run.confirm.cancel": "Annuler cette exécution ? On lui demande de s’arrêter, et elle ne reprend pas ensuite."
 }

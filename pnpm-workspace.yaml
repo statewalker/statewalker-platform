@@ -6,6 +6,8 @@ packages:
   - ".claude/skills/create-fragment/template"
 
 catalog:
+  # Writing Parquet files in plain JavaScript (fragments/org.statewalker.extractions), on every host.
+  hyparquet-writer: ^0.18.13
   # Scripts (fragments/org.statewalker.scripts): counting the steps of a script where the host can't end
   # it, the place in the source of an error thrown in a bundle, and when a cron expression comes.
   acorn: ^8.19.2
@@ -22,10 +24,52 @@ catalog:
   # for the whole file), and leaves pictures where they are for `maxImageSize: 0`. A new version
   # needs the patch again.
   unpdf: 3.1.0
+  # Pages of PDFs taken apart and put together (org.statewalker.pdf-tools), in a Worker of its own.
+  "@cantoo/pdf-lib": 2.11.1
+  # Its fonts: answers of a form in Cyrillic and other letters the standard fonts of PDF lack.
+  "@cantoo/fontkit": 2.0.12
+  # Its JPEG codec: MozJPEG as WebAssembly.
+  "@jsquash/jpeg": 2.1.0
+  "@jsquash/webp": 2.1.0
+  # Lays out the pages of PDFs made from Markdown (org.statewalker.document-tools), in a Worker of its
+  # own. The fonts it brings have another license and are not shipped.
+  pdfmake: 0.3.17
+  # Drawings (fragments/org.statewalker.drawing): outlines (clipper2-ts, simplify-js, lineclip), what lies
+  # where (rbush), lines of text without a screen (pretext), arrows, the order of objects, and vector
+  # tiles. All of it runs in a Durable Object.
+  "@chenglou/pretext": ^1.0.0
+  clipper2-ts: ^3.0.1
+  fractional-indexing: ^4.0.0
+  lineclip: ^2.0.0
+  "@mapbox/vector-tile": ^3.0.0
+  "@maplibre/vt-pbf": ^4.3.5
+  pbf: ^5.2.1
+  perfect-arrows: ^0.3.7
+  perfect-freehand: ^1.2.3
+  rbush: ^4.0.1
+  "@types/rbush": ^4.0.0
+  simplify-js: ^1.2.4
+  # the page's half: MapLibre draws the tiles. Pinned: its flat projection (`identity`) is experimental.
+  maplibre-gl: 6.23.1
+  # A floor plan in three dimensions (fragments/org.statewalker.floor-plan).
+  three: ^0.188.0
+  "@types/three": ^0.188.0
   # Text recognition (fragments/org.statewalker.ocr): Tesseract as WebAssembly, and PNG decoding.
   # A new version of Tesseract has to be shipped again (its scripts/ship-ocr.ts).
   tesseract-wasm: 0.11.0
   fast-png: ^8.0.0
+  # Recordings to text (fragments/org.statewalker.transcripts): the sound of MP3, AAC, Opus, Vorbis and
+  # FLAC in plain TypeScript, and ONNX Runtime as WebAssembly, which runs the speech model. A new version
+  # of the runtime has to be shipped again (its scripts/ship-speech.ts).
+  "@ts-audio/aac": 0.3.0
+  "@ts-audio/core": 0.3.0
+  "@ts-audio/flac": 0.3.0
+  "@ts-audio/mp3": 0.3.0
+  "@ts-audio/ogg": 0.3.0
+  "@ts-audio/opus": 0.3.0
+  "@ts-audio/vorbis": 0.3.0
+  "@ts-audio/wav": 0.3.0
+  onnxruntime-web: 1.31.1
   # the parser of @portabletext/markdown, at its version
   markdown-it: ^15.0.3
   # the diagrams of the Markdown view (fragments/org.statewalker.markdown)
@@ -161,6 +205,14 @@ catalog:
   "@embedpdf/plugin-viewport": 2.15.1
   "@embedpdf/plugin-zoom": 2.15.1
   "@tanstack/react-virtual": ^3.13.12
+  # The free parts of DOCX Editor and PPTX Editor alone: what their paid ones hold is refused by
+  # tests/licenses.test.ts
+  "@docx-editor.dev/core": 2.47.0
+  "@docx-editor.dev/fonts": 2.47.0
+  "@docx-editor.dev/i18n": 2.47.0
+  "@docx-editor.dev/react": 2.47.0
+  "@pptx-editor.dev/core": 0.10.0
+  "@pptx-editor.dev/react": 0.10.0
   "@extend-ai/react-docx": 0.16.1
   "@extend-ai/react-pptx": 0.6.5
   "@extend-ai/react-xlsx": 0.24.4
@@ -213,8 +265,8 @@ catalog:
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view
   # types, and their React renderer.
-  "@statewalker/webrun-views": ^0.4.0
-  "@statewalker/webrun-views-react": ^0.6.0
+  "@statewalker/webrun-views": ^0.5.0
+  "@statewalker/webrun-views-react": ^0.7.0
   # The FSM process engine (statewalker/statewalker-root#785): not on npm before its first release
   # (statewalker/statewalker-root#669), so the root package.json's `pnpm.overrides` takes it from
   # vendor/statewalker-fsm/, packed at a commit of statewalker-fsm's main (its README). Once 0.1.0
@@ -288,6 +340,6 @@ catalogs:
   # repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@statewalker/cellb": ^0.34.0
+    "@statewalker/cellb": ^0.36.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5

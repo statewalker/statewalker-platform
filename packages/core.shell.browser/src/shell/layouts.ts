@@ -171,6 +171,7 @@ export function stackFront({
   home,
   saved,
   layout = [],
+  behind = () => false,
 }: {
   ids: readonly string[];
   seen: readonly string[];
@@ -179,14 +180,16 @@ export function stackFront({
   saved?: string | undefined;
   /** The surfaces the application's layout opened, in its order. */
   layout?: readonly string[];
+  /** Whether a view opens behind: another page of the person's may have opened it by itself. */
+  behind?: (id: string) => boolean;
 }): string {
   if (!seen.length && saved && ids.includes(saved)) return saved;
   if (!seen.length && layout.length) {
-    const outside = ids.filter((id) => !layout.includes(id) && id !== home).at(-1);
+    const outside = ids.filter((id) => !layout.includes(id) && id !== home && !behind(id)).at(-1);
     const lead = layout.find((id) => ids.includes(id));
     if (outside ?? lead) return (outside ?? lead) as string;
   }
-  const last = ids.filter((id) => !seen.includes(id) && id !== home).at(-1);
+  const last = ids.filter((id) => !seen.includes(id) && id !== home && !behind(id)).at(-1);
   if (last) return last;
   if (ids.includes(active)) return active;
   return ids.includes(home) ? home : (ids[0] ?? home);

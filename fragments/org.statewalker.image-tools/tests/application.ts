@@ -1,0 +1,56 @@
+// The fragment's test application: a person's project with pictures, and the commands run in it.
+
+import "@statewalker/core.host.node/backends";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { commandsOf, withServer } from "@statewalker/core.sdk";
+import image from "@statewalker/fragment.image";
+import filesRuntime from "@statewalker/system.files";
+import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { server as filesServer } from "@statewalker/system.files/server";
+import l10n from "@statewalker/system.l10n";
+import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
+import workbench from "@statewalker/system.workbench";
+import * as api from "../src/api.js";
+import tools from "../src/index.js";
+import texts from "../src/l10n/index.js";
+import { server } from "../src/server.js";
+import { fields, png } from "./pictures.js";
+
+export const IN_WORKERD = navigator.userAgent === "Cloudflare-Workers";
+export const AT = "resource://notes/photos";
+
+export async function application({ loads = true, locale = "" } = {}) {
+  // inside workerd the host has a Worker Loader of its own
+  const { loader, running } = IN_WORKERD
+    ? { loader: undefined, running: new Set() }
+    : (await import("./loader.js")).threads();
+  const app = await testApplication(
+    [
+      l10n,
+      workbench,
+      withServer(filesRuntime, filesServer),
+      image,
+      withServer(tools, server),
+      texts,
+    ],
+    {
+      owner: "alice",
+      ...(loads && loader ? { bindings: { loader } } : {}),
+      ...(locale ? { settings: { [LOCALE_SETTING]: locale } } : {}),
+    },
+  );
+  const write = (name: string, bytes: Uint8Array) =>
+    app.run(WriteFile, { uri: `${AT}/${name}`, base64: Buffer.from(bytes).toString("base64") });
+  const read = async (uri: string) => {
+    const { base64 = "" } = (await app.run(ReadFile, { uri, encoding: "base64" })) as {
+      base64?: string;
+    };
+    return new Uint8Array(Buffer.from(base64, "base64"));
+  };
+  const names = async (uri = AT) =>
+    ((await app.run(ListFiles, { uri })) as { entries: { name: string }[] }).entries
+      .map(({ name }) => name)
+      .sort();
+  await write("a.png", await png(fields(400, 200)));
+  return { app, run: commandsOf(app, api), write, read, names, running };
+}

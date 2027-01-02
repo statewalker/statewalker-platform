@@ -63,6 +63,7 @@ import {
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { oppositePane } from "../src/api.js";
 import { takeFiles } from "./drop-files.js";
 import {
@@ -86,7 +87,9 @@ const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 /** A row's height: on a phone or a touch screen a 44 px tap target (the list is positioned by it). */
 const ROW = { desktop: 28, phone: 44 };
 /** Rows drawn beyond the visible ones, and asked for beyond them. */
-const OVERSCAN = { draw: 10, ask: 60 };
+const OVERSCAN = { draw: 10, ask: 120 };
+/** The longest one ask for rows holds up the next (ms): its answer may never come. */
+const ASK_WAIT = 3000;
 
 /** The nearest ancestor that scrolls: the panel, or on phones the page's stack. */
 function scrollParent(el: HTMLElement): HTMLElement {
@@ -183,6 +186,28 @@ function useOwnView(client: ComponentProps["client"], surfaceId: string): string
   );
 }
 
+/** A row that says something of its folder, and is no entry of it. */
+const isNote = (row: Json) => row.kind === "error" || row.kind === "loading";
+
+/** The explorer's cursor and selection: the runtime's (`model`), and what was picked here until the
+ * runtime has taken it, so that a click shows at once however far the runtime is. */
+function useAhead(model: Json) {
+  const [picked, setPicked] = useState<string>();
+  const last = useRef(0);
+  return {
+    selected: picked ?? str(model.selected),
+    selection: picked === undefined ? ((model.selection ?? []) as string[]) : [picked],
+    pick(uri: string, taken: Promise<unknown>) {
+      const mine = ++last.current;
+      const done = () => {
+        if (last.current === mine) setPicked(undefined);
+      };
+      setPicked(uri);
+      taken.then(done, done);
+    },
+  };
+}
+
 /** What a drag of `uri` takes: the selection it is in, else itself. A storage or a folder that only
  * leads to one stays where it is. */
 export function dragged(uri: string, selection: string[], rows: Json[]): string[] {
@@ -222,6 +247,8 @@ export function FilesTree(p: ComponentProps) {
   const [shown, setShown] = useState({ first: 0, last: 40 });
   const [editing, setEditing] = useState<string>();
   const asked = useRef("");
+  /** The view asked for rows that has not answered yet. */
+  const [asking, setAsking] = useState<string>();
   const about = useFileInfoPanel(p, str(model.info));
   const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined, about.own);
   const statuses = useStatusMenu(p);
@@ -231,12 +258,16 @@ export function FilesTree(p: ComponentProps) {
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
   /** `act` for what moves the cursor or the selection: the next key's command is about it. */
   const pick = (name: string, context: Json = {}) => void pickOn(client, surfaceId, name, context);
+  const ahead = useAhead(model);
+  /** The row `uri` picked alone: marked at once, while the runtime is told. */
+  const pickRow = (uri: string, name: string, context: Json) =>
+    ahead.pick(uri, pickOn(client, surfaceId, name, context));
 
   // What the scroll container shows of the list, on scroll and resize.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const parent = scrollParent(el);
+    let parent = scrollParent(el);
     const update = () => {
       const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / height));
@@ -244,17 +275,39 @@ export function FilesTree(p: ComponentProps) {
       setShown((s) => (s.first === first && s.last === last ? s : { first, last }));
     };
     update();
-    parent.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(update);
-    resize.observe(parent);
+    // before the browser paints: a list that scrolls fast would else always show a frame without rows
+    const onScroll = () => flushSync(update);
+    const resize = new ResizeObserver(() => {
+      // drawn in a tab behind another, the list is in no page yet and has no panel around it
+      if (parent !== scrollParent(el)) {
+        unfollow();
+        follow();
+      }
+      update();
+    });
+    const follow = () => {
+      parent = scrollParent(el);
+      parent.addEventListener("scroll", onScroll, { passive: true });
+      resize.observe(parent);
+    };
+    const unfollow = () => {
+      parent.removeEventListener("scroll", onScroll);
+      resize.unobserve(parent);
+    };
+    follow();
+    // told too when its tab comes to the front
+    resize.observe(el);
     return () => {
-      parent.removeEventListener("scroll", update);
+      unfollow();
       resize.disconnect();
     };
   }, [height]);
 
   // Another window when the visible rows (and a margin) are not all in the one held.
+  // One ask at a time: what was scrolled past meanwhile is not asked for, only where it stops.
   useEffect(() => {
+    const of = own ?? surfaceId;
+    if (asking === of) return;
     const need = {
       from: Math.max(0, shown.first - OVERSCAN.draw),
       to: Math.min(total, shown.last + OVERSCAN.draw),
@@ -263,12 +316,16 @@ export function FilesTree(p: ComponentProps) {
     const start = Math.max(0, shown.first - OVERSCAN.ask);
     const count = shown.last - shown.first + 2 * OVERSCAN.ask;
     // where it asks is part of the key: when its own window goes (a reconnect), the explorer
-    // is asked again for the same rows
-    const key = `${own ?? surfaceId}:${start}:${count}`;
+    // is asked again for the same rows; so are the rows held, as another change may take them away
+    const key = `${of}:${start}:${count}:${offset}:${rows.length}`;
     if (asked.current === key) return;
     asked.current = key;
-    runOn(client, own ?? surfaceId, "scroll", { start, count });
-  }, [shown, offset, rows.length, total, client, surfaceId, own]);
+    setAsking(of);
+    const late = new Promise((r) => setTimeout(r, ASK_WAIT));
+    const taken = client.run(of, { name: "scroll", context: { start, count } });
+    const done = () => setAsking((now) => (now === of ? undefined : now));
+    void Promise.race([taken, late]).then(done, done);
+  }, [shown, offset, rows.length, total, client, surfaceId, own, asking]);
 
   // The cursor, moved by a key or from elsewhere (Reveal, a new file), scrolls into view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the cursor moves
@@ -281,14 +338,15 @@ export function FilesTree(p: ComponentProps) {
     parent.scrollTop += top + selectedIndex * height - parent.clientHeight / 3;
   }, [selectedIndex]);
 
-  const cursor = rows.find((r) => r.cursor === true);
+  const cursor = rows.find((r) => r.uri === ahead.selected);
   // files of the computer dropped beside the rows: into the folder shown, else the only storage
   const tops = rows.filter((r) => r.depth === 0 && r.kind !== "up");
   const shownFolder =
     str((list && model.folder) || model.root) ||
     (!list && tops.length === 1 && total <= rows.length ? str(tops[0]?.uri) : "");
   const beside = useDrop(p, shownFolder || undefined, takeFiles(t), true);
-  const selection: string[] = model.selection ?? [];
+  const { selection } = ahead;
+  const marked = new Set(selection);
   const page = Math.max(1, shown.last - shown.first - 2);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
@@ -298,9 +356,13 @@ export function FilesTree(p: ComponentProps) {
     const mod = e.ctrlKey || e.metaKey;
     // Left and Right swap under right-to-left (statewalker-root#914)
     const k = inlineKey(e.key, e.currentTarget);
-    if (k === "ArrowDown" || k === "ArrowUp")
-      pick("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
-    else if (k === "PageDown" || k === "PageUp")
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      const by = k === "ArrowDown" ? 1 : -1;
+      const next = !e.shiftKey && cursor && rows[rows.indexOf(cursor) + by];
+      if (next && !isNote(next) && next.kind !== "up")
+        pickRow(str(next.uri), "move", { by, extend: false });
+      else pick("move", { by, extend: e.shiftKey });
+    } else if (k === "PageDown" || k === "PageUp")
       pick("move", { by: k === "PageDown" ? page : -page, extend: e.shiftKey });
     else if (k === "Home" || k === "End")
       pick("move", { by: k === "Home" ? "first" : "last", extend: e.shiftKey });
@@ -333,8 +395,13 @@ export function FilesTree(p: ComponentProps) {
   const drawn = rows.filter(
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
+  const here = new Set(drawn.map((r) => Number(r.index)));
+  const waiting: number[] = [];
+  for (let i = shown.first; i < Math.min(total, shown.last); i++) if (!here.has(i)) waiting.push(i);
   const info = useFileInfo(
-    drawn.filter((r) => !["up", "error", "virtual"].includes(r.kind)).map((r) => str(r.uri)),
+    drawn
+      .filter((r) => !["up", "error", "loading", "virtual"].includes(r.kind))
+      .map((r) => str(r.uri)),
     model.info,
   );
   const room = useRoom(box);
@@ -387,6 +454,9 @@ export function FilesTree(p: ComponentProps) {
             <TreeItem
               p={p}
               row={row}
+              selected={marked.has(str(row.uri))}
+              cursor={row === cursor}
+              pick={pickRow}
               list={list}
               labels={labels}
               onMount={storages.show}
@@ -404,6 +474,22 @@ export function FilesTree(p: ComponentProps) {
                 if (name !== undefined && name !== row.name)
                   act("run", { command: "system.files/rename", uri: row.uri, args: { name } });
               }}
+            />
+          </div>
+        ))}
+        {waiting.map((index) => (
+          <div
+            key={index}
+            data-waiting
+            aria-hidden
+            className="absolute inset-x-0 flex items-center gap-2 ps-12"
+            style={{ top: index * height, height }}
+          >
+            <span className="size-3.5 shrink-0 rounded-sm bg-muted-foreground/15" />
+            <span
+              className="h-2.5 rounded-sm bg-muted-foreground/15"
+              // names of several lengths, each the same while it waits
+              style={{ width: `${30 + ((index * 17) % 35)}%` }}
             />
           </div>
         ))}
@@ -646,6 +732,9 @@ const besideName = (depth: number, list: boolean) =>
 function TreeItem({
   p,
   row,
+  selected,
+  cursor,
+  pick,
   list,
   labels,
   onMount,
@@ -661,6 +750,10 @@ function TreeItem({
 }: {
   p: ComponentProps;
   row: Json;
+  selected: boolean;
+  cursor: boolean;
+  /** Picks it alone, with the action `name`. */
+  pick(uri: string, name: string, context: Json): void;
   list: boolean;
   labels: Json;
   /** Its Mount button: the kinds of storage to mount in it. */
@@ -686,10 +779,20 @@ function TreeItem({
   const drop = useDrop(
     p,
     // files of the computer dropped on a file go beside it
-    kind === "virtual" || kind === "error" ? undefined : uri || undefined,
+    kind === "virtual" || isNote(row) ? undefined : uri || undefined,
     takeFiles(t),
     kind === "file",
   );
+  if (kind === "loading")
+    return (
+      <p
+        className="flex h-full items-center text-xs text-muted-foreground"
+        style={{ paddingInlineStart: `${0.5 + depth * 0.875}rem` }}
+        role="status"
+      >
+        {str(row.name)}
+      </p>
+    );
   if (kind === "error")
     return (
       <p
@@ -701,8 +804,6 @@ function TreeItem({
         <StorageError p={p} message={str(row.name)} mount={str(row.mount)} labels={labels} />
       </p>
     );
-  const selected = row.selected === true;
-  const cursor = row.cursor === true;
   // the name first: what it leaves of the row goes to the rest
   const free =
     room.width === undefined
@@ -761,7 +862,8 @@ function TreeItem({
           pickOn(p.client, p.surfaceId, "toggle", { uri });
         else if (kind !== "up" && e.shiftKey)
           pickOn(p.client, p.surfaceId, "move", { to: uri, extend: true });
-        else pickOn(p.client, p.surfaceId, "click", { uri, kind });
+        else if (kind === "up") pickOn(p.client, p.surfaceId, "click", { uri, kind });
+        else pick(uri, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}
       // A finger held on the row: it is selected, then its menu opens there (#635).

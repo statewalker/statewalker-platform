@@ -102,7 +102,9 @@ test("pages asked for at once are read one after the other", async () => {
     ids.push(asked.id);
     await tab.act(view, "told", { id: asked.id, version, ...REPORT, text });
   }
-  expect((await Promise.all(reads)).map((r) => r.value?.text)).toEqual(["first", "second"]);
+  // either may be asked for first
+  const texts = (await Promise.all(reads)).map((r) => r.value?.text);
+  expect(texts.sort()).toEqual(["first", "second"]);
 });
 
 test("a page that may show a file hidden from agents is not read to one", async () => {

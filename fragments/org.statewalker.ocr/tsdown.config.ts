@@ -7,6 +7,8 @@ export default defineConfig({
     "src/server.ts",
     "src/ranges.ts",
     "src/ranges-worker.ts",
+    "src/background.ts",
+    "src/background-server.ts",
     "src/l10n/index.ts",
   ],
   unbundle: true,

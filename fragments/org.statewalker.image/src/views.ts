@@ -20,7 +20,14 @@ import {
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { FileContent } from "@statewalker/system.files/api";
-import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
+import {
+  ID as IMAGE,
+  IMAGE_VIEWER,
+  type ImageMeta,
+  ImageTools,
+  MetaView,
+  ThumbView,
+} from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
 import { formatOf, IMAGES, meta } from "./meta.js";
 
@@ -85,7 +92,7 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "info", "uri", "mime", "rev", "thumb", "labels"],
+    data: ["title", "info", "uri", "mime", "rev", "thumb", "labels", "tools"],
     async load(object, ctx) {
       const resource = ctx.workspace.resource(object.params.uri);
       const m = await meta(resource);
@@ -105,8 +112,18 @@ export const views = () => [
       object.data.mime = real ? resource.mime : "";
       // the bytes' revision: a new one makes the page read them again (the uri stays the same)
       object.data.rev = real ? revisionOf(bytes) : "";
+      object.data.tools =
+        real && ctx.workspace.registry.has(ImageTools.id)
+          ? await ctx.workspace.require(ImageTools).tools(resource.mime)
+          : [];
       object.data.labels = {
         "viewer.loading": await ctx.t("viewer.loading", "Loading the image…"),
+        "viewer.mark": await ctx.t("viewer.mark", "Mark areas"),
+        "viewer.markHint": await ctx.t(
+          "viewer.markHint",
+          "Draw boxes on the picture. A click removes one.",
+        ),
+        "viewer.clear": await ctx.t("viewer.clear", "Clear"),
         "viewer.failed": await ctx.t("viewer.failed", "The image could not be read."),
       };
       object.data.thumb = real
@@ -114,6 +131,22 @@ export const views = () => [
         : await ctx.t("viewer.thumbnail", "Thumbnail: {thumb}", {
             thumb: (await resource.view(ThumbView, { w: "256" }).open()).body,
           });
+    },
+    // the command itself checks what its caller may do
+    readerActions: ["marked"],
+    actions: {
+      /** The boxes drawn on the picture are given to the command that was chosen for them. */
+      async marked({ object, input: { command, areas }, ctx }) {
+        const { uri } = object.params;
+        const { mime } = ctx.workspace.resource(uri);
+        const tools = await ctx.workspace.require(ImageTools).tools(mime);
+        // the page names one of the commands it was given, and no other
+        if (!tools.some((tool) => tool.command === command)) return;
+        await ctx.runtime.run(
+          { id: command } as never,
+          { file: uri, areas, choose: true } as never,
+        );
+      },
     },
     watches: watchesOwn,
     components: () => [

@@ -127,33 +127,83 @@ back. Markdown's editor binds its text with `draftText` (unsent typing wins over
 An editor or a viewer gives the page the outline of what it shows with `context.outline(...)`: its
 entries as a tree, the one the cursor is in, and `go(id)`. It calls it again as the text is typed;
 the outline stays in the page, and **View > Outline** shows it while that view is the one worked in.
+A document that has pages gives them as `pages` of the same outline: their sizes, the one in sight,
+`go(page)`, and `draw(page, into)`, which the panel calls when a thumbnail comes in sight. Drawing
+returns what undoes it. Keep drawn pages, as a thumbnail is asked for again each time it is scrolled to.
 A panel of a fragment that tells of the file worked in finds which one with `useWorkedFile()`.
 An editor on `createCodeEditor` (`@statewalker/system.files/code-editor`) passes its `outline`
 option along (`{ outline: (o) => context.outline?.(o) }`) and has it from the text's syntax; one of
 blocks makes its entries from its headings with `headingEntries`.
 
 It says how to go to a place of its document with `context.places((place) => …)`, once it can: a
-`DocumentPlace` names a page, a slide, rows of a sheet, lines, or a section by its key, and each
+`DocumentPlace` names a page, a slide, a time of a recording, rows of a sheet, lines, or a section by its key, and each
 editor reads the fields it knows (`headingAt` of `@statewalker/system.files/addresses` finds a
 section's heading; `createCodeEditor` has a `places` option for lines). A panel opens a file there
 with `openFile(uri, { place })`: a search result, say. The page keeps the place until the document
-is ready.
+is ready. A place may have `found`, the words a search found there, which the editor marks until the
+reader moves on, without changing the document: `FoundMarks` does it for a text drawn as elements,
+and `createCodeEditor` by itself ([what each kind of file marks](../reference/found-text.md)).
 
 It gives its tools the same way, with `context.tools([...])`: each an `EditorTool` with an id, a
 label, an icon, a key and what it `run`s, whether it is `enabled` or `pressed`, and the `menu` it is
 also in (`edit`, `format`, `run`, ...; `menuOnly` keeps it out of the toolbox, and `statusbar` puts
 it in the page's status bar alone). `context: true` puts it in the menu of the text under the
-pointer too. The page draws them in the toolbox over that view, in its tab. Those without room are
-in the toolbox's "…" menu; those of the `view` menu always have some. While the view is the one
-worked in, they are in the menus too and the page runs their keys. With no document the editor's own
-menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among its tools: a
-person finds it in the menus. A click in a side panel changes nothing. A key pressed
+pointer too.
+
+A tool that isn't a button says what it shows with `value` in place of `run`: a `choice` (a
+paragraph's style, a zoom), a `number` between `min` and `max` (the page), or a `text` (how many
+changes there are), or a `color` as CSS writes it or "none" (a shape's fill), which is a well that
+opens the browser's choice of a color (`line: true` draws it as a ring).
+
+```ts
+{
+  id: "zoom",
+  label: "Zoom",
+  menu: "view",
+  value: { type: "choice", is: "100", choices: [{ id: "100", label: "100%" }], set: (id) => zoomTo(id) },
+}
+```
+
+The page draws the tools in the toolbox over that view, in its tab. Those without room are in the
+toolbox's "…" menu, the buttons of the `view` menu after the others and its choices last; a number
+and a text always stay. A choice is a submenu in "…" and in the menus. While the view is the one
+worked in, its tools are in the menus too and the page runs their keys. With no document the
+editor's own menus are gone, and Undo and Redo are greyed. Whatever a view's own buttons do is among
+its tools: a person finds it in the menus. A click in a side panel changes nothing. A key pressed
 in a document is never the shortcut of a file selected in the explorer. `createCodeEditor` has a
-`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, `more` for an editor's own, and `acts` for
-those that run on the editor itself. A React component of
-the page's tree calls `useDocument(surfaceId, { tools, outline, goTo })` instead, and puts controls that
-are more than buttons (a zoom, a page number) in `<ToolControls surfaceId={surfaceId}>`, both from
+`tools` option for Save, Undo, Redo, Find, Go to Line and the folds, `more` for an editor's own, and
+`acts` for those that run on the editor itself. A React component of the page's tree calls
+`useDocument(surfaceId, { tools, outline, goTo })` instead, and puts what no tool can be (a find
+bar, a menu made when it opens) in `<ToolControls surfaceId={surfaceId}>`, both from
 `@statewalker/core.shell.browser`.
+
+A tool that acts on the paragraph or the shape selected says so with `atSelection: true`, and the
+editor tells where that is with `context.selection(place)` (`selection` of `useDocument` and of
+`createCodeEditor`), again as it changes. In a text (`kind: "text"`) nothing appears over the words:
+the page puts a handle in the margin before the paragraph, and a click on it, or Alt+F10, opens
+these tools, clear of the paragraph. Typing, Escape or a click elsewhere closes them. On a canvas
+(`kind: "shape"`) they stand beside the shape while it is selected. An editor draws no bar of its
+own over a selection.
+
+A tool that stays in the hand (`inHand`: select, draw a rectangle) is not in the toolbox: such tools
+stand in a strip at the edge of the document, on a phone in a bar at its foot, one of them `pressed`.
+An editor draws no strip of its own.
+
+A person can pull a `group` of tools out of the toolbox or the strip, by dragging one of them or from
+the menu of its right button (`Shift+F10`): the group then floats over the document until it is put
+back. Where it floats is kept in the browser for each kind of document, and **Reset Layout** puts
+all back. An editor does nothing for it, but gives its tools a `group` that makes sense alone.
+
+Two panels beside the documents show more of the one worked in, for every editor:
+
+- **Outline**: the parts of the document, from `context.outline({ entries, active, go })`. An editor
+  whose parts lie over one another says `layers: true`, and the panel is called Layers. With `hide`,
+  `lock` and `move` each entry has an eye, a lock and arrows.
+- **Properties**: the values of what is selected, or of the document itself, from
+  `context.properties({ of, fields })` (`of` names what is selected; without it they are the
+  document's). The fields are tools with a `value` (a `text` with its `set`
+  is a field to type in, a `list` holds tags), or switches (`pressed`). With `add` and `remove` a
+  person adds and takes away. An editor that gives none has its tools `atSelection` there.
 
 ### What a view keeps
 

@@ -26,7 +26,7 @@ function inMarkdown(steps: readonly Step[]) {
   const tools = formatting(() => view);
   for (const step of steps) {
     const { head } = view.state.selection.main;
-    if ("use" in step) tools.find((tool) => tool.id === step.use)?.run();
+    if ("use" in step) tools.find((tool) => tool.id === step.use)?.run?.();
     else if ("select" in step)
       view.dispatch({ selection: EditorSelection.single(head - step.select, head) });
     else view.dispatch(view.state.replaceSelection(step.type));

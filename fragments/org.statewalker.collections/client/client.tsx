@@ -6,6 +6,7 @@ import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client
 import {
   type Dropped,
   droppedFiles,
+  keysFollow,
   openFile,
   useDrop,
   useModel,
@@ -347,6 +348,7 @@ export function CollectionPanel({ client, surfaceId }: ComponentProps) {
   const asks = model.asks === true;
   const ask = (draft?: string) => {
     setRefused("");
+    keysFollow();
     void Promise.resolve(run?.(NEW_CHAT, { collection, ...(draft ? { draft } : {}) })).catch((e) =>
       setRefused(messageOf(e)),
     );

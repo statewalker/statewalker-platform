@@ -90,6 +90,8 @@ export class AppPlaces {
   #own: OwnPlaces = NO_OWN;
   /** The ids there were as the person asked to save one: the new one comes to the front. */
   #saving: readonly string[] | undefined;
+  /** The open views on their way out of every place. */
+  #leaves: readonly string[] = [];
   /** As their applications have them. */
   #base: readonly Perspective[] = [];
   #perspectives: readonly Perspective[] = [];
@@ -180,6 +182,12 @@ export class AppPlaces {
     this.#renew(this.#described, kept);
   }
 
+  /** The person takes these open views out of every place: they stay open, for others, and are shown in
+   * none once the places come without them. */
+  out(surfaceIds: readonly string[]): void {
+    this.#leaves = surfaceIds;
+  }
+
   /** The person saves the places they see: that one comes to the front once it is there. */
   save(): void {
     this.#saving = this.#own.perspectives.map((p) => p.id);
@@ -201,8 +209,14 @@ export class AppPlaces {
       this.#kept = kept;
       this.#save();
     }
+    if (this.#leaves.length) {
+      const out = Object.fromEntries(this.#leaves.map((id) => [id, ""]));
+      this.#kept = { ...this.#kept, homes: { ...this.#kept.homes, ...out } };
+      this.#leaves = [];
+      this.#save();
+    }
     // the same one still: what is open stays where it is
-    if (kept || was === this.#chosen || !was || !this.#chosen) this.#before = open && new Set();
+    if (kept || was === this.#chosen || !was || !this.#chosen) this.#before = open;
     this.#changed();
   }
 

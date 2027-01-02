@@ -8,10 +8,77 @@
     <title>Files</title>
     <!-- the brand's icon takes its place once the page knows it -->
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./build/app.css" />
+    <!-- What the page shows until the application is drawn. It needs nothing else: neither the
+         application's script nor its styles. The page keeps its colours and words for the next time
+         (@statewalker/core.shell.browser, opening.ts). The same in every application. -->
+    <style>
+      [data-opening] {
+        --page: light-dark(#fbfaf7, #1b1b1a);
+        --text: light-dark(#2b2a27, #e8e6e1);
+        --accent: var(--text);
+        color-scheme: light dark;
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: 1.5rem;
+        text-align: center;
+        font: 14px/1.5 system-ui, sans-serif;
+        background: var(--page);
+        color: var(--text);
+      }
+      [data-opening][hidden] { display: none; }
+      [data-opening] strong { font-size: 1.25rem; font-weight: 600; }
+      [data-opening] p { margin: 0; min-height: 3em; max-width: 24rem; }
+      [data-opening] i {
+        width: 2rem;
+        height: 2rem;
+        border: 3px solid color-mix(in srgb, var(--accent) 20%, transparent);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: opening 0.9s linear infinite;
+      }
+      [data-opening="failed"] i { display: none; }
+      @keyframes opening { to { rotate: 1turn; } }
+      @media (prefers-reduced-motion: reduce) { [data-opening] i { animation-duration: 6s; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="./build/app.js"></script>
+    <div id="root">
+      <div data-opening role="status">
+        <i aria-hidden="true"></i>
+        <strong dir="auto">Files</strong>
+        <p dir="auto">Opening…</p>
+      </div>
+    </div>
+    <script>
+      {
+        const box = document.querySelector("[data-opening]");
+        const say = (text) => box.querySelector("p").replaceChildren(text);
+        let words = {};
+        try {
+          const runtime = new URLSearchParams(location.search).get("runtime") ?? "";
+          const kept = JSON.parse(localStorage.getItem(`statewalker.opening:${runtime}`) ?? "{}");
+          for (const name of ["page", "text", "accent"])
+            if (kept[name]) box.style.setProperty(`--${name}`, kept[name]);
+          words = kept.words ?? {};
+        } catch {}
+        say(words.opening ?? "Opening…");
+        setTimeout(() => {
+          if (box.dataset.opening !== "failed")
+            say(words.slow ?? "Still opening. The first time takes longer.");
+        }, 8000);
+        window.openingFailed = () => {
+          box.dataset.opening = "failed";
+          say(words.failed ?? "The application could not be loaded. Check the connection, then load this page again.");
+        };
+      }
+    </script>
+    <!-- after what is shown first, which would wait for them -->
+    <link rel="stylesheet" href="./build/app.css" />
+    <script type="module" src="./build/app.js" onerror="openingFailed()"></script>
   </body>
 </html>

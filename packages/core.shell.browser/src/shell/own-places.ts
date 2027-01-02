@@ -39,15 +39,14 @@ function viewsOf(client: ClientStub): MenuItem[] {
 const run = (client: ClientStub, command: { id: string }, args: object) =>
   void runCommand(client, WORKBENCH, { command: command.id, args });
 
-/** Puts the view of `command` in a place, or takes it out; out of all, it closes. */
+/** Puts the view of `command` in a place, or takes it out; out of all, it is shown in none. */
 function toggle(client: ClientStub, command: string, place: string): void {
   const perspective = appPlaces.current()?.id;
   if (perspective === undefined) return;
   const views = appPlaces.toggled(command, place);
-  run(client, PlaceViews, { perspective, views });
   if (!views[command]?.length)
-    for (const id of client.surfaceIds?.() ?? [])
-      if (openedBy(client, id) === command) void client.run(id, { name: "close" });
+    appPlaces.out((client.surfaceIds?.() ?? []).filter((id) => openedBy(client, id) === command));
+  run(client, PlaceViews, { perspective, views });
 }
 
 /** The places that the view of `command` may stand in, those where it stands marked. */

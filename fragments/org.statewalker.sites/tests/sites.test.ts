@@ -82,6 +82,25 @@ test("what no source supports is written again once, then removed", async () => 
   expect(report).toContain("900 is not what its numbers make (800).");
 }, 60_000);
 
+test("what leaned on a sentence taken out is written again, or stays as it was", async () => {
+  const a = await start();
+  const [it, that] = ["It is agreed.", "Agreed is 1200."];
+  model.plant.Budget = [{ text: "Budget pleased all." }, { text: it }, { text: that }];
+  model.leans = { [it]: "It is the budget", [that]: "the budget" };
+  model.again[it] = { text: "The budget is agreed." };
+  // no fact says it: what was confirmed stays
+  model.again[that] = { text: "The splendid budget is agreed." };
+  await a.site();
+  const page = await a.read("about/budget.md");
+  expect(page).not.toContain("pleased");
+  expect(page).toContain("The budget is agreed.");
+  expect(page).not.toContain(` ${it}`);
+  expect(page).toContain(that);
+  expect(page).not.toContain("splendid");
+  expect(model.asked.filter((tool) => tool === "leaning Budget")).toHaveLength(1);
+  expect(model.told["leaning Budget"]).toContain("Taken out:\n<file>\nBudget pleased all.");
+});
+
 test("a sentence that repeats another is written again or left out, and a topic is told what stands before it", async () => {
   const a = await start();
   model.plant.Budget = [

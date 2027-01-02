@@ -110,11 +110,13 @@ test("Markdown: a link's address is found in another section, and is no text of 
 });
 
 test("crafted text is read in time, or refused", () => {
-  // each text by itself; a build machine is a few times slower than the 2 seconds the worst takes
-  let start = performance.now();
+  // each text by itself, in the time this thread computes: the clock also counts the tests that
+  // run beside it, and on a busy build machine passed a limit five times the worst text's 2 seconds
+  const spent = () => process.threadCpuUsage().user / 1000;
+  let start = spent();
   const inTime = () => {
-    expect(performance.now() - start).toBeLessThan(10_000);
-    start = performance.now();
+    expect(spent() - start).toBeLessThan(10_000);
+    start = spent();
   };
   for (const text of [
     `#${" ".repeat(500_000)}\u2028`,
@@ -508,4 +510,20 @@ test("a script of many slashes takes no more time than another", () => {
   const started = Date.now();
   symbolsOf([`x=${"[/".repeat(200_000)}`], "js");
   expect(Date.now() - started).toBeLessThan(2000);
+});
+
+test("a file's bytes are read by ranges, no further than its end", async () => {
+  const { run, api } = await testRuntime();
+  const uri = "resource://notes/a.txt";
+  await run(WriteFile, { uri, text: "0123456789" });
+  const part = async (start: number, length: number) => {
+    const { bytes, size } = (await api("readContent", uri, { start, length })) as {
+      bytes: Uint8Array;
+      size: number;
+    };
+    return [new TextDecoder().decode(bytes), size];
+  };
+  expect(await part(2, 3)).toEqual(["234", 10]);
+  expect(await part(8, 100)).toEqual(["89", 10]);
+  expect(await part(10, 5)).toEqual(["", 10]);
 });

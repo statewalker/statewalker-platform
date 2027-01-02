@@ -70,6 +70,7 @@
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-browser": "catalog:"
   },
   "devDependencies": {

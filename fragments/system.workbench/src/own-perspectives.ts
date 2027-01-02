@@ -267,6 +267,8 @@ export const ownPerspectives = () => [
               "It goes for everyone it is shared with. Its views stay in the application.",
             )
           : await ctx.t("perspective.delete.message", "Its views stay in the application."),
+      // an owner who stops the sharing of somebody's has nothing to bring back with
+      undo: theirs,
       yes: theirs
         ? await ctx.t("perspective.delete.yes", "Delete")
         : await ctx.t("perspective.unshare.yes", "Stop Sharing"),

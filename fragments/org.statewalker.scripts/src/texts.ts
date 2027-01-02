@@ -2,6 +2,11 @@
 // (`labels`), and the sidecar has the other languages under the same keys.
 
 export const TEXTS = {
+  "schedule.remove.title": "Remove the schedule of {file}?",
+  "schedule.remove.message": "The script stays, and runs by hand alone.",
+  "schedule.remove.yes": "Remove Schedule",
+  "variable.remove.title": "Remove the variable {name}?",
+  "variable.remove.yes": "Remove Variable",
   "schedule.removed": "Schedule removed: {file}",
   "variable.forget.title": "Remove the secret {name}?",
   "variable.forget.message":

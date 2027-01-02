@@ -125,10 +125,10 @@ export function ServiceForm({ draft, services, labels, onSave, onCancel }: Servi
           </div>
           <p className="text-xs text-muted-foreground">{say(labels, "services.default.hint")}</p>
           <DialogFooter>
+            <Button type="submit">{say(labels, "services.save")}</Button>
             <Button type="button" variant="outline" onClick={onCancel}>
               {say(labels, "services.cancel")}
             </Button>
-            <Button type="submit">{say(labels, "services.save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

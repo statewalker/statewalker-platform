@@ -112,6 +112,12 @@ function columnOf(name: string | undefined): number | undefined {
 }
 
 export function excel(source: Source): ContentDocument | undefined {
+  const sheets = excelSheets(source);
+  return sheets && workbookDocument(sheets, source.budget);
+}
+
+/** The sheets' cells, as the content says them. */
+export function excelSheets(source: Source): Sheet[] | undefined {
   const { archive, budget } = source;
   const shared = sharedStrings(source);
   const styles = cellStyles(archive);
@@ -185,5 +191,5 @@ export function excel(source: Source): ContentDocument | undefined {
     close();
     sheets.push({ name, rows });
   }
-  return workbookDocument(sheets, budget);
+  return sheets;
 }

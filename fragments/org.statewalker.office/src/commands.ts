@@ -1,5 +1,5 @@
 // The cells of a workbook read by their names, for whoever changes them. And what the runtime does
-// for a Word document edited in the page: says who may edit it, and before
+// for a document or a presentation edited in the page: says who may edit it, and before
 // each save checks that the file is still the one edited and has a version of it kept.
 
 import { Access, command, fail, fromBase64, isFail, type Resource } from "@statewalker/core.sdk";
@@ -13,8 +13,8 @@ import { MAX_FILE } from "./parts.js";
 import { revisionOf } from "./revision.js";
 import { type NamedCells, namedTable } from "./table.js";
 
-/** The formats the engine writes: not the old binary one, nor OpenDocument. */
-const EDITABLE = /\.(docx|docm|dotx|dotm)$/i;
+/** The formats the engines write: not the old binary ones, nor OpenDocument. */
+const EDITABLE = /\.(docx|docm|dotx|dotm|pptx|pptm|ppsx|potx)$/i;
 
 /** Keeps a version of a file as it is, as whoever asks, where the application keeps versions of its
  * format; throws when it should be kept and cannot. */

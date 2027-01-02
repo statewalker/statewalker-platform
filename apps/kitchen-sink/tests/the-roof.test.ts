@@ -173,7 +173,7 @@ test("K1: a second copy holds what was agreed, and stays whole once it is stoppe
     expect(await names(right)).toEqual(await names(left));
   };
   await same();
-  await alice(`${SYNC}/unpair`, { id: pair.id });
+  await alice(`${SYNC}/unpair`, { id: pair.id, confirm: false });
 
   // changed in both while nothing keeps them the same: she chooses
   await alice("system.files/write", { uri: `${left}/costs.csv`, text: "roof,100\n" });
@@ -189,7 +189,7 @@ test("K1: a second copy holds what was agreed, and stays whole once it is stoppe
     (t) => t.includes("120"),
   );
   await same();
-  await alice(`${SYNC}/unpair`, { id: again.pair.id });
+  await alice(`${SYNC}/unpair`, { id: again.pair.id, confirm: false });
   expect(await names(right)).toEqual(await names(left));
   expect(await words(alice, `${right}/roof-offer-agreed.docx`)).toContain("30 April");
   expect(await words(alice, `${right}/roof-offer.docx`)).toContain("15 May");

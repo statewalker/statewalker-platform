@@ -51,7 +51,7 @@ export function placesIn(
   return shown.flatMap(({ place: { takes, ...place }, views }) => {
     const others = taken(takes).filter((command) => !named.has(command));
     // the groups at the end stay there
-    const last = views.findLastIndex((view) => !isGroup(view)) + 1;
+    const last = views.reduce((after, view, i) => (isGroup(view) ? after : i + 1), 0);
     const groups = takes ? views.splice(last) : [];
     const all = [...views, ...others, ...groups];
     return all.length ? [{ ...place, views: all, ...(takes ? { takes } : {}) }] : [];

@@ -351,14 +351,14 @@ async function fileInfo(level?: string) {
       rows: [row(A)],
       selection: [A],
       info: "1",
-      menu: [{ command: "system.explorer/file-info", title: "File Info", icon: "info" }],
+      menu: [{ command: "system.explorer/file-info", title: "File Properties", icon: "info" }],
     },
     level,
   );
   await settle();
   fireEvent.contextMenu(screen.getByText("a.md"));
   await settle();
-  fireEvent.click(screen.getByRole("menuitem", { name: "File Info" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "File Properties" }));
   await settle(); // the file's own lines, then what others know of it
   await settle(300);
   return view;

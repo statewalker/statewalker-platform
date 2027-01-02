@@ -15,7 +15,9 @@ import {
   shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
+import { confirmed as asked } from "@statewalker/system.workbench/undo";
 import { readText } from "@statewalker/webrun-files";
 import {
   AbortMerge,
@@ -48,8 +50,8 @@ import {
   serial,
   tellWritten,
 } from "./project.js";
-import { perform, withRepo } from "./repositories.js";
-import { CONFIRM } from "./texts.js";
+import { perform, refusedIn, withRepo } from "./repositories.js";
+import { CONFIRM, KEPT_HERE } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
 import type { Change } from "./work.js";
@@ -168,18 +170,19 @@ async function markedOf(scope: Ctx, name: string, paths: readonly string[]) {
   return marked;
 }
 
-/** Whether the caller's person agrees to lose changes: asked on their page. */
+/** Whether the caller's person agrees to lose changes. Who may not make them is refused first. */
 async function confirmed(
   scope: Ctx,
-  what: "discard" | "resolve" | "marks" | "abort" | "branch",
+  project: string,
+  what: "discard" | "resolve" | "marks" | "abort" | "delete" | "branch",
   paths: readonly string[],
 ) {
   const text = (key: keyof typeof CONFIRM, params?: Record<string, unknown>) =>
     scope.t(key, CONFIRM[key], params);
-  const user = whose(scope);
+  const need = what === "delete" || what === "branch" ? "write" : "tree";
+  await withRepo(scope, project, need, async () => {});
   const shown = paths.length > 10 ? [...paths.slice(0, 10), "…"] : paths;
-  const answer = await scope.get(Workbench).ask({
-    ...(user ? { answeredBy: user } : {}),
+  return asked(scope, {
     title:
       what !== "abort" && paths.length === 1
         ? await text(`${what}.title`, { name: paths[0] })
@@ -198,12 +201,16 @@ async function confirmed(
     message: [...(paths.length > 1 ? [...shown, ""] : []), await text(`${what}.message`)].join(
       "\n",
     ),
-    choices: [
-      { id: "yes", label: await text(`${what}.ok`), variant: "destructive" },
-      { id: "cancel", label: await text("dialog.cancel") },
-    ],
+    yes: await text(`${what}.ok`),
   });
-  return answer.choice === "yes";
+}
+
+/** Says where the history of a folder of the person's computer is. */
+async function tellKept(scope: Ctx, { root }: GitProject) {
+  if (!scope.workspace.registry.has(Workbench.id)) return;
+  const user = whose(scope);
+  const text = await scope.t("init.kept", KEPT_HERE, { folder: shownPath(root) });
+  scope.get(Workbench).notify("success", text, user ? { user } : {});
 }
 
 export const commands = () => [
@@ -224,13 +231,14 @@ export const commands = () => [
     const at = projectOf(scope, await projectNamed(scope, project));
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
-      const made = await perform(at, "init", { branch });
+      const made = await perform(at, "init", { branch }).catch(refusedIn(at));
       if (made.created) {
         // what the builds write is no source: left out from the start, unless the project says itself
         // what is left out
         const output = await builtInto(at);
         if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
         tellWritten(at);
+        if (at.mount.require(ProjectFiles).keepsGit) await tellKept(scope, at);
       }
       return made;
     });
@@ -351,7 +359,8 @@ export const commands = () => [
     const given = strings(paths).map(clean);
     if (ask) {
       const marked = await markedOf(scope, await projectNamed(scope, project), given);
-      if (marked.length && !(await confirmed(scope, "marks", marked))) return { paths: [] };
+      if (marked.length && !(await confirmed(scope, project, "marks", marked)))
+        return { paths: [] };
     }
     return withRepo(scope, project, "tree", (repo) => repo.run("stage", { paths: given }));
   }),
@@ -360,14 +369,14 @@ export const commands = () => [
       repo.run("unstage", { paths: strings(paths).map(clean) }),
     ),
   ),
-  command(Discard, async (scope, { project, paths, ask }) => {
-    if (ask && !(await confirmed(scope, "discard", paths))) return { paths: [] };
+  command(Discard, async (scope, { project, paths, confirm = true }) => {
+    if (confirm && !(await confirmed(scope, project, "discard", paths))) return { paths: [] };
     return withRepo(scope, project, "tree", (repo) =>
       repo.run("discard", { paths: strings(paths).map(clean) }),
     );
   }),
-  command(Resolve, async (scope, { project, paths, side, ask }) => {
-    if (ask && !(await confirmed(scope, "resolve", paths))) return { paths: [] };
+  command(Resolve, async (scope, { project, paths, side, confirm = true }) => {
+    if (confirm && !(await confirmed(scope, project, "resolve", paths))) return { paths: [] };
     return withRepo(scope, project, "tree", (repo) =>
       repo.run("resolve", { paths: strings(paths).map(clean), side }),
     );
@@ -378,8 +387,8 @@ export const commands = () => [
       return repo.run("merge", { name, by, email });
     }),
   ),
-  command(AbortMerge, async (scope, { project, ask }) => {
-    if (ask && !(await confirmed(scope, "abort", []))) return { aborted: false };
+  command(AbortMerge, async (scope, { project, confirm = true }) => {
+    if (confirm && !(await confirmed(scope, project, "abort", []))) return { aborted: false };
     await withRepo(scope, project, "tree", (repo) => repo.run("abortMerge", {}));
     return { aborted: true };
   }),
@@ -438,16 +447,20 @@ export const commands = () => [
       repo.run("createBranch", { name, ...(from ? { from } : {}) }),
     ),
   ),
-  command(DeleteBranch, async (scope, { project, name, force, ask }) => {
+  command(DeleteBranch, async (scope, { project, name, force, confirm = true }) => {
     const deleting = (forced: boolean) =>
       withRepo(scope, project, "write", (repo) =>
         repo.run("deleteBranch", { name, force: forced }),
       );
+    if (confirm && !(await confirmed(scope, project, "delete", [name])))
+      return { name, kept: true };
     try {
       return await deleting(!!force);
     } catch (e) {
-      if (!ask || (e as CommandFailure).code !== "unmerged") throw e;
-      return (await confirmed(scope, "branch", [name])) ? deleting(true) : { name, kept: true };
+      if (!confirm || (e as CommandFailure).code !== "unmerged") throw e;
+      return (await confirmed(scope, project, "branch", [name]))
+        ? deleting(true)
+        : { name, kept: true };
     }
   }),
   command(Switch, async (scope, { project, name, create }) =>

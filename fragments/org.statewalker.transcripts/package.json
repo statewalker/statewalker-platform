@@ -1,0 +1,109 @@
+{
+  "name": "@statewalker/fragment.transcripts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The transcripts fragment (id `org.statewalker.transcripts`): what is said in recordings and videos, as texts with times or as subtitles, by Whisper in a Worker of its own on the application's own host.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.transcripts#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.transcripts"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "client"
+  ],
+  "scripts": {
+    "build": "node scripts/build-workers.mjs && tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/core.shell.browser": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/fragment.ocr": "workspace:^",
+    "@statewalker/fragment.pdf-tools": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-views-react": "catalog:",
+    "@ts-audio/aac": "catalog:",
+    "@ts-audio/core": "catalog:",
+    "@ts-audio/flac": "catalog:",
+    "@ts-audio/mp3": "catalog:",
+    "@ts-audio/ogg": "catalog:",
+    "@ts-audio/opus": "catalog:",
+    "@ts-audio/vorbis": "catalog:",
+    "@ts-audio/wav": "catalog:",
+    "onnxruntime-web": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "rolldown": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  },
+  "sideEffects": false
+}

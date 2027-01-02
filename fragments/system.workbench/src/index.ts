@@ -29,11 +29,15 @@ import {
   OUTLINE_TYPE,
   outlineView,
   PageTabs,
+  PEOPLE_VIEW,
   PLACE_VIEW,
+  PROPERTIES_TYPE,
+  propertiesView,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
   ShowOutline,
+  ShowProperties,
   ShowSettings,
   ShowWorkbench,
   THEME_SETTING,
@@ -56,6 +60,7 @@ import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import {
   APPEARANCE_TYPE,
   BROWSER_DATA_TYPE,
+  PEOPLE_TYPE,
   PLACE_TYPE,
   SETTINGS_TYPE,
   views,
@@ -183,6 +188,14 @@ export default defineFragment({
       view: { id: YOU_VIEW, type: YOU_TYPE },
     }),
     settingsGroup({
+      id: "people",
+      title: "People",
+      icon: "users",
+      description: "Who has a name on this server, and inviting others",
+      order: 82,
+      view: { id: PEOPLE_VIEW, type: PEOPLE_TYPE },
+    }),
+    settingsGroup({
       id: "place",
       title: "Where it runs",
       icon: "server",
@@ -257,6 +270,20 @@ export default defineFragment({
         };
       },
       { menu: { menu: "view", order: 2, icon: "list-tree" } },
+    ),
+    command(
+      ShowProperties,
+      async (ctx) => {
+        const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+        return {
+          surfaceId: await ctx.get(Views).open({
+            id: propertiesView(user),
+            type: PROPERTIES_TYPE,
+            params: user ? { user } : {},
+          }),
+        };
+      },
+      { menu: { menu: "view", order: 3, icon: "sliders-horizontal" } },
     ),
     command(
       ShowSettings,

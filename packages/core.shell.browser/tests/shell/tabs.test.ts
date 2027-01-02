@@ -101,6 +101,31 @@ it("follows a link in its tab, and goes back and forward", async () => {
   expect(tabs.get(tab)?.back).toHaveLength(2);
 });
 
+it("goes to the tab that has the file, for what is opened from a view beside (platform#1105)", async () => {
+  const { tabs, shown } = start();
+  const offer = tabs.show(at("a.md"));
+  const budget = tabs.show(at("b.md"));
+  expect(await tabs.open(uri("a.md"), { from: budget, found: true })).toBe(offer);
+  expect(shown()).toEqual([at("a.md"), at("b.md")]);
+  expect(tabs.wanted()).toBe(offer);
+  // a file no tab has takes the place of the one in front
+  expect(await tabs.open(uri("c.md"), { from: budget, found: true })).toBe(budget);
+  expect(shown()).toEqual([at("a.md"), at("c.md")]);
+  await tabs.open(uri("a.md"), { from: budget, newTab: true, found: true });
+  expect(shown()).toEqual([at("a.md"), at("c.md"), at("a.md")]);
+});
+
+it("keeps the editor chosen for the file, for what is opened from a view beside", async () => {
+  const { tabs, shown } = start();
+  const chosen = tabs.show(`${at("a.md")}#x/source`);
+  const other = tabs.show(at("b.md"));
+  expect(await tabs.open(uri("a.md"), { from: other, found: true })).toBe(chosen);
+  expect(shown()).toEqual([`${at("a.md")}#x/source`, at("b.md")]);
+  // a link in a text opens in the editor of such files
+  await tabs.open(uri("a.md"), { from: other });
+  expect(shown()).toEqual([`${at("a.md")}#x/source`, at("a.md")]);
+});
+
 it("opens a link in a new tab when asked, and without a tab to open it in", async () => {
   const { tabs, shown } = start();
   const tab = tabs.show(at("a.md"));
@@ -258,4 +283,23 @@ it("opens files from a pane in one tab, without a history, and says where the ke
   // the other pane has its own
   expect(await tabs.openFrom("pane-2", uri("a.md"))).not.toBe(first);
   expect(shown()).toEqual([at("b.md"), at("d.md"), at("a.md")]);
+});
+
+it("tells of each file opened, not of those shown again, nor of Back", async () => {
+  const { tabs } = start();
+  const told = vi.fn();
+  tabs.onOpened(told);
+  tabs.show(at("d.md"));
+  expect(told).not.toHaveBeenCalled();
+  const tab = (await tabs.open(uri("a.md"))) as string;
+  expect(told).toHaveBeenLastCalledWith(tab, false);
+  await tabs.open(uri("b.md"), { from: tab });
+  expect(told).toHaveBeenLastCalledWith(tab, true);
+  await tabs.open(uri("b.md"), { from: tab });
+  expect(told).toHaveBeenLastCalledWith(tab, false);
+  told.mockClear();
+  await tabs.go(tab, "back");
+  expect(told).not.toHaveBeenCalled();
+  const opposite = await tabs.openFrom("pane", uri("c.md"));
+  expect(told).toHaveBeenLastCalledWith(opposite, false);
 });

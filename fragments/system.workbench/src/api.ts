@@ -43,6 +43,8 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** The people of the host, in the settings: who is here, and inviting others (its keepers). */
+export const PEOPLE_VIEW = "people";
 /** Where the page's application runs, and the way elsewhere: a group of the settings dialog, filled
  * by the page. */
 export const PLACE_VIEW = "place";
@@ -54,6 +56,13 @@ export const OUTLINE_TYPE = key("outline");
  * parts of the document they work in. */
 export const OUTLINE_VIEW_PREFIX = "outline-";
 export const outlineView = (user: string) => `${OUTLINE_VIEW_PREFIX}${encodeURIComponent(user)}`;
+/** The type of the Properties panel. */
+export const PROPERTIES_TYPE = key("properties");
+/** A member's Properties panel, filled by the page as the Outline is: the values of what is
+ * selected in the document they work in. */
+export const PROPERTIES_VIEW_PREFIX = "properties-";
+export const propertiesView = (user: string) =>
+  `${PROPERTIES_VIEW_PREFIX}${encodeURIComponent(user)}`;
 
 export interface DialogInput {
   name: string;
@@ -408,6 +417,16 @@ export const MoveApplication = command("move-application", {
  * as its editor gives them to the page. */
 export const ShowOutline = command("outline", {
   title: "Outline",
+  categories: ["Files"],
+  tags: ["about", "files"],
+  access: "read",
+  input: {},
+  output: Shown,
+});
+/** Opens the Properties panel: the values of what is selected in the document worked in, or of the
+ * document itself, as its editor gives them to the page. */
+export const ShowProperties = command("properties", {
+  title: "Properties",
   categories: ["Files"],
   tags: ["about", "files"],
   access: "read",

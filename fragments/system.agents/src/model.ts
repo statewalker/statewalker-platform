@@ -35,12 +35,13 @@ export function model(workspace: Workspace, server: Pick<HarnessApi, "step">): M
       const model = options?.use === "fast" ? chosen.fast : chosen.model;
       const { maxTokens } = options ?? {};
       const user = options?.caller ?? "";
-      return server.step(
+      const answer = await server.step(
         { api, endpoint, host, model, key, user, ...(maxTokens ? { maxTokens } : {}) },
         step,
         options?.for ?? "",
         await monthlyLimit(workspace),
       );
+      return { ...answer, model };
     },
   };
 }

@@ -46,6 +46,8 @@ export interface ProjectPaths {
   paths: string[];
   /** Whether the project has more files than these. */
   truncated: boolean;
+  /** Its files could not be listed now, as its storage is out of reach: `paths` is empty for that. */
+  unreachable?: true;
 }
 
 /** The files of the projects as the caller of `by` may see them. */
@@ -61,6 +63,6 @@ export const projectPaths = (
         // a storage out of reach (another browser's folder) hides no other project's files
         console.warn(`${root}: its files are not listed`, e);
       }
-      return { uri: root, name: title, paths: [], truncated: false };
+      return { uri: root, name: title, paths: [], truncated: false, unreachable: true as const };
     }),
   );

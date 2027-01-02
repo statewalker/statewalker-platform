@@ -2,9 +2,9 @@
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
-import { undo } from "@codemirror/commands";
+import { undo, undoDepth } from "@codemirror/commands";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import type { EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import type { EditorTool, GoToPlace, SelectionPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
@@ -100,6 +100,47 @@ test("goes to a line of the text, the last one for a line past its end", () => {
   editor.dispose();
 });
 
+test("marks what was found at a place, until the reader moves on; never in the text", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let go: GoToPlace | undefined;
+  const onChange = vi.fn();
+  const editor = createCodeEditor(
+    parent,
+    "a lamp\n\nthe lamp\nLamps in the harbour\n\na lamp",
+    languageOf("a.txt"),
+    { onChange },
+    { places: (told) => (go = told) },
+  );
+  const marks = () => [...parent.querySelectorAll(".cm-found")].map((m) => m.textContent);
+  const nearest = () => parent.querySelector(".cm-found-nearest")?.textContent;
+  const found = { pattern: "lamps?", flags: "iu", near: "lamps in the harbour" };
+  go?.({ startLine: 3, endLine: 4, found });
+  expect(marks()).toEqual(["lamp", "Lamps"]);
+  expect(nearest()).toBe("Lamps");
+  const { state } = editor.view;
+  expect(state.doc.lineAt(state.selection.main.head).number).toBe(4);
+  // another writer's text leaves them
+  editor.setText("new\na lamp\n\nthe lamp\nLamps in the harbour\n\na lamp");
+  expect(marks()).toEqual(["lamp", "Lamps"]);
+  parent.querySelector(".cm-content")?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(marks()).toEqual([]);
+  // in all of it where no line is told
+  go?.({ found });
+  expect(marks()).toHaveLength(4);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(marks()).toEqual([]);
+  go?.({ found });
+  editor.view.dispatch({ changes: { from: 0, insert: "x" }, userEvent: "input.type" });
+  expect(marks()).toEqual([]);
+  // no more there: the line, and nothing marked
+  go?.({ startLine: 2, found: { pattern: "gone" } });
+  expect(marks()).toEqual([]);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(undoDepth(editor.view.state)).toBe(1);
+  editor.dispose();
+});
+
 test("an editing fragment adds its own extensions (completions, problems, hover)", () => {
   const parent = document.createElement("div");
   document.body.append(parent);
@@ -152,7 +193,7 @@ test("its tools: Undo and Redo as there is something to undo, and an editing fra
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   expect(told).toHaveLength(2); // told again only as that changes
-  tool("undo")?.run();
+  tool("undo")?.run?.();
   expect(editor.view.state.doc.toString()).toBe("one");
   expect([tool("undo")?.enabled, tool("redo")?.enabled]).toEqual([false, true]);
   editor.dispose();
@@ -215,7 +256,7 @@ test("the status bar follows the cursor once it rests; an act runs by its menu a
   told
     .at(-1)
     ?.find((t) => t.id === "format")
-    ?.run();
+    ?.run?.();
   const key = new KeyboardEvent("keydown", { key: "F", shiftKey: true, altKey: true, keyCode: 70 });
   expect(runScopeHandlers(editor.view, key, "editor")).toBe(true);
   expect(act.mock.calls).toEqual([[editor.view], [editor.view]]);
@@ -287,4 +328,29 @@ test("for one who only reads: nothing to save or change, the rest of its tools t
   editor.setText("one two");
   expect(editor.view.state.doc.toString()).toBe("one two");
   editor.dispose();
+});
+
+test("an editor of paragraphs tells where the one with the cursor is; not one that only reads", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const told: SelectionPlace[] = [];
+  const start = (readOnly: boolean) =>
+    createCodeEditor(
+      parent,
+      "# One\n\ntwo\nthree\n\nfour",
+      languageOf("a.md"),
+      { onChange: () => undefined },
+      { readOnly, selection: (place) => told.push(place) },
+    );
+  const editor = start(false);
+  expect(told.at(-1)).toMatchObject({ kind: "text", within: editor.view.scrollDOM });
+  const blocks = vi.spyOn(editor.view, "lineBlockAt");
+  editor.view.dispatch({ selection: { anchor: "# One\n\ntwo\nth".length } });
+  told.at(-1)?.rect();
+  // from the start of "two" to the end of "three"
+  expect(blocks.mock.calls.slice(-2).map(([at]) => at)).toEqual([7, 16]);
+  editor.dispose();
+  told.length = 0;
+  start(true).dispose();
+  expect(told).toEqual([]);
 });

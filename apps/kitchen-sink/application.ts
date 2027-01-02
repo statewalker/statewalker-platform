@@ -19,12 +19,17 @@ import { ID as DEPLOY, ShowDeployments } from "@statewalker/fragment.deploy/api"
 import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DEVELOPMENT } from "@statewalker/fragment.development/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
+import { ID as DOCUMENT_TOOLS } from "@statewalker/fragment.document-tools/api";
+import { ID as DRAWING } from "@statewalker/fragment.drawing/api";
+import { ID as EXTRACTIONS } from "@statewalker/fragment.extractions/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
+import { ID as FLOOR_PLAN } from "@statewalker/fragment.floor-plan/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as HOUSEHOLD } from "@statewalker/fragment.household/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
+import { ID as IMAGE_TOOLS } from "@statewalker/fragment.image-tools/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MATRIX, ShowMatrix } from "@statewalker/fragment.matrix/api";
@@ -34,6 +39,7 @@ import { ID as NOTES_EXPORT } from "@statewalker/fragment.notes-export/api";
 import { ID as OCR } from "@statewalker/fragment.ocr/api";
 import { ID as OFFICE } from "@statewalker/fragment.office/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
+import { ID as PDF_TOOLS } from "@statewalker/fragment.pdf-tools/api";
 import { ID as PEERSHARE, ShowGuest, ShowSharer } from "@statewalker/fragment.peershare/api";
 import { ID as PORTABLE_TEXT } from "@statewalker/fragment.portable-text/api";
 import { ID as PREVIEW, PREVIEW_TYPE, ShowPreview } from "@statewalker/fragment.preview/api";
@@ -45,7 +51,9 @@ import { ShowSites, ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as SQL_PAGES } from "@statewalker/fragment.sql-pages/api";
 import { ID as SQL } from "@statewalker/fragment.sql-tables/api";
 import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
+import { ID as SVG } from "@statewalker/fragment.svg/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
+import { ID as TRANSCRIPTS } from "@statewalker/fragment.transcripts/api";
 import { ID as TYPESCRIPT } from "@statewalker/fragment.typescript/api";
 import { ID as WEB_PAGES } from "@statewalker/fragment.web-pages/api";
 import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
@@ -60,7 +68,7 @@ import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as MEMBERS, ShowTeam } from "@statewalker/system.members/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as S3 } from "@statewalker/system.s3/api";
-import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
+import { ShowOutline, ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
 export const kitchenSinkApp: Application = {
   id: "org.statewalker.app.kitchen-sink",
@@ -84,9 +92,14 @@ export const kitchenSinkApp: Application = {
     TYPESCRIPT,
     JAVASCRIPT,
     IMAGE,
+    SVG,
+    IMAGE_TOOLS,
+    DOCUMENT_TOOLS,
     OFFICE,
     PDF,
+    PDF_TOOLS,
     OCR,
+    TRANSCRIPTS,
     CHARTS,
     SQL,
     SQL_PAGES,
@@ -123,6 +136,9 @@ export const kitchenSinkApp: Application = {
     SITES,
     REPORTS,
     SUMMARIES,
+    EXTRACTIONS,
+    DRAWING,
+    FLOOR_PLAN,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,
@@ -162,6 +178,7 @@ export const kitchenSinkApp: Application = {
       views: [
         ShowExplorer.id,
         ShowHistory.id,
+        ShowOutline.id,
         VIEW_GROUPS.scripts,
         ShowPreview.id,
         ShowProblems.id,

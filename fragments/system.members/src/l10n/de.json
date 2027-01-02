@@ -80,5 +80,8 @@
   "help.invite.keywords": "einladen, einladung, teilen, team, mitglied, personen, benutzer, link, zugriff",
   "help.roles.title": "Rollen, und Zugriff entziehen",
   "help.roles.text": "Jede Person hat in einem Arbeitsbereich eine Rolle:\n\n- Ein **Betrachter** liest: Dateien, Seiten, Ergebnisse. Nichts davon ändert sich durch ihn.\n- Ein **Bearbeiter** ändert auch den Inhalt: schreibt Dateien, startet Builds und Skripte.\n- Ein **Eigentümer** entscheidet außerdem, wer hier ist, über die Speicher und was installiert ist.\n\nEin Eigentümer ändert eine Rolle oder entzieht den Zugriff mit **Entfernen** in **Ansicht › Team**. Das gilt sofort, auch auf offenen Seiten, und die Person kann wieder hinzugefügt werden. Was sie gemacht hat, bleibt. Niemand ändert die eigene Rolle: Das tut ein anderer Eigentümer.\n\n**Verlassen** in derselben Ansicht gibt den eigenen Zugriff auf.",
-  "help.roles.keywords": "rolle, eigentümer, besitzer, bearbeiter, betrachter, rechte, nur lesen, entziehen, entfernen, verlassen"
+  "help.roles.keywords": "rolle, eigentümer, besitzer, bearbeiter, betrachter, rechte, nur lesen, entziehen, entfernen, verlassen",
+  "invite.revoke.title": "Einladung für {name} zurückziehen?",
+  "invite.revoke.message": "Ihr Link funktioniert dann nicht mehr.",
+  "invite.revoke.yes": "Einladung zurückziehen"
 }

@@ -15,7 +15,8 @@ export function rowOfLine(rows: readonly string[][], line: number): number {
   return Math.max(1, rows.length);
 }
 
-const letters = (column: number): string =>
+/** A column's name, from 0: "A", "AB". */
+export const letters = (column: number): string =>
   (column >= 26 ? letters(Math.floor(column / 26) - 1) : "") +
   String.fromCharCode(65 + (column % 26));
 

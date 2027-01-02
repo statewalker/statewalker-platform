@@ -43,7 +43,7 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
     code: "empty",
     message: "A note cannot be empty",
   });
-  await expect(run(RemoveNote, { id: "n99" })).rejects.toMatchObject({
+  await expect(run(RemoveNote, { id: "n99", confirm: false })).rejects.toMatchObject({
     code: "not-found",
     message: 'No note "n99"',
     data: { id: "n99" },
@@ -52,7 +52,7 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   expect(await run(CopyNote, { id: bread.id })).toEqual({ text: "buy bread" });
   app.sleep();
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "call Ada"]);
-  expect(await run(RemoveNote, { id: bread.id })).toEqual({ id: bread.id });
+  expect(await run(RemoveNote, { id: bread.id, confirm: false })).toEqual({ id: bread.id });
   expect(texts(await run(ListNotes))).toEqual(["call Ada"]);
   // removed in the view, its notice has Undo, which puts it back in its place
   await run(AddNote, { text: "sweep" });
@@ -60,7 +60,14 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   const { surfaceId } = await run(ShowNotes);
   await run(ShowWorkbench);
   await tab.until(() => tab.model(surfaceId)?.notes?.length === 2);
-  await tab.act(surfaceId, "remove", { id: tab.model(surfaceId).notes[0].id });
+  const first = { id: tab.model(surfaceId).notes[0].id };
+  const kept = tab.act(surfaceId, "remove", first);
+  await answer(tab, "alice", "Remove the note “call Ada”?", "cancel");
+  await kept;
+  expect(texts(await run(ListNotes))).toEqual(["call Ada", "sweep"]);
+  const gone = tab.act(surfaceId, "remove", first);
+  await answer(tab, "alice", "Remove the note “call Ada”?");
+  await gone;
   expect(texts(await run(ListNotes))).toEqual(["sweep"]);
   const own = dialogsView("alice");
   const notice = () =>
@@ -70,6 +77,15 @@ test("notes added, listed, copied and removed, kept across a sleep; an empty one
   await tab.act(own, "run", { command, args });
   expect(texts(await run(ListNotes))).toEqual(["call Ada", "sweep"]);
 }, 60_000);
+
+/** Answers the question on `user`'s page, once it is there: `title` is its title. */
+async function answer(tab: Subscriber, user: string, title: string, choice = "yes") {
+  const box = dialogsView(user);
+  // biome-ignore lint/suspicious/noExplicitAny: a view's data
+  const dialog = (): any => tab.model(box)?.dialog;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(box, "answer", { id: dialog().id, choice, values: {} });
+}
 
 test("the Notes view follows the notes and adds one", async () => {
   const { app, run } = await notesRuntime();
@@ -82,6 +98,16 @@ test("the Notes view follows the notes and adds one", async () => {
   expect(await tab.act(surfaceId, "add", { text: "from the view" })).toEqual({ ok: true });
   await tab.until(() => tab.model(surfaceId).notes.length === 2);
   expect(texts(await run(ListNotes))).toEqual(["buy bread", "from the view"]);
+}, 60_000);
+
+test("with nobody to ask, a removal says so and removes nothing", async () => {
+  const { run } = await notesRuntime();
+  const { id } = await run(AddNote, { text: "buy bread" });
+  await expect(run(RemoveNote, { id })).rejects.toMatchObject({
+    code: "nobody-to-ask",
+    message: expect.stringMatching(/^Nobody is there to ask/),
+  });
+  expect(texts(await run(ListNotes))).toEqual(["buy bread"]);
 }, 60_000);
 
 test("agents and MCP reach list, add and remove; a reader lists, a stranger nothing", async () => {

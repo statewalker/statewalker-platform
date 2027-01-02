@@ -271,21 +271,22 @@ export function startUnder(editor: Editor): boolean {
   return !!heading;
 }
 
-/** Turns the blocks at `paths`, beside one another, into `kind`. */
+/** Turns the blocks at `paths`, beside one another and in the document's order, into `kind`; asked
+ * at `from`, whose own kinds count when it is a special block. */
 export function turnInto(
   editor: Editor,
   root: ParentNode | undefined,
   paths: readonly Path[],
   kind: string,
+  from: Path | undefined = paths.at(-1),
 ) {
+  if (from && blockAt(editor, from)?._type === "callout") return ofCallout(editor, from, kind);
   const found = paths.flatMap((path) => {
     const block = blockAt(editor, path);
     return block ? [{ path, block }] : [];
   });
   const last = found.at(-1);
   if (!last) return;
-  const { block } = last;
-  if (block._type === "callout") return ofCallout(editor, last.path, kind);
   const texts = found.filter((f) => f.block._type === "block");
   const text = TEXT[kind];
   if (text)
@@ -563,10 +564,11 @@ export const typing = (root: () => ParentNode | undefined) => [
   }),
 ];
 
-/** Starts a picture as one types it, `![`, where the project's pictures are listed. Escape before
- * one is chosen takes it out again: what was asked for is not wanted. */
-export function startPicture(editor: Editor): void {
-  editor.send({ type: "insert.text", text: "![" });
+/** Starts a picture (`![`) or a link (`[[`) as one types it, where the project's pictures or notes are
+ * listed. Escape before one is chosen takes it out again: what was asked for is not wanted. */
+export function startTyped(editor: Editor, text: "![" | "[["): void {
+  const begun = text === "![" ? /!\[[^\]\n]*$/ : /\[\[[^\]\n]*$/;
+  editor.send({ type: "insert.text", text });
   const pressed = (e: KeyboardEvent) => {
     const { selection, value } = editor.getSnapshot().context;
     const focus = selection?.focus;
@@ -575,7 +577,7 @@ export function startPicture(editor: Editor): void {
         | { children?: { _key: string; text?: string }[] }
         | undefined
     )?.children?.find((c) => c._key === (focus?.path[2] as { _key?: string })?._key);
-    const from = span?.text?.slice(0, focus?.offset).search(/!\[[^\]\n]*$/) ?? -1;
+    const from = span?.text?.slice(0, focus?.offset).search(begun) ?? -1;
     if (from >= 0 && e.key !== "Escape") return; // its name is being typed
     window.removeEventListener("keydown", pressed, true);
     if (from < 0 || !focus) return;

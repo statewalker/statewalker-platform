@@ -11,7 +11,7 @@ import type { Corpus, PassageOf } from "./corpus.js";
 import { escaped, type Fact, keptBlocks, quoteOf, says, unescaped } from "./page.js";
 import { each, has, maybe, num, record, type SiteState, statementsOf, str } from "./state.js";
 import type { Say } from "./texts.js";
-import { claimOf, codeCheck } from "./verify.js";
+import { claimOf, codeCheck, quotedOf } from "./verify.js";
 import { Finder, hashOf, plain } from "./words.js";
 
 /** The most letters a measurement reads: some 700 requests; the files after it are told as unread. */
@@ -111,7 +111,7 @@ export interface Claim {
   id: string;
   file: string;
   text: string;
-  quotes: { path: string; text: string }[];
+  quotes: { path: string; text: string; heads?: string[] }[];
   note?: string;
   /** What code already found wrong with it. */
   wrong?: string;
@@ -149,8 +149,8 @@ export async function claimsOf(o: {
         gone++;
         continue;
       }
-      const wrong = codeCheck(statement, facts, o.corpus.stands);
-      add({ file, ...claimOf(statement, facts), ...(wrong && { wrong }) });
+      const wrong = codeCheck(statement, facts, o.corpus.stands, o.corpus.heads);
+      add({ file, ...claimOf(statement, facts, o.corpus.heads), ...(wrong && { wrong }) });
     }
     for (const { text } of own)
       add({
@@ -158,7 +158,9 @@ export async function claimsOf(o: {
         text,
         quotes: o.corpus.finder
           .find(text, PASSAGES)
-          .map(({ item }) => ({ path: item.path, text: item.piece.text })),
+          .map(({ item: { path, piece } }) =>
+            quotedOf({ path, quote: piece.text }, o.corpus.heads({ path, section: piece.section })),
+          ),
       });
   }
   return { claims: [...claims.values()], gone };

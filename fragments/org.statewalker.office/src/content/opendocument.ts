@@ -165,7 +165,11 @@ function text(source: Source): ContentDocument {
   return byHeadings(source.name, found);
 }
 
-function spreadsheet(source: Source): ContentDocument {
+const spreadsheet = (source: Source): ContentDocument =>
+  workbookDocument(openSheets(source), source.budget);
+
+/** The sheets' cells, as the content says them. */
+export function openSheets(source: Source): Sheet[] {
   const { archive, budget } = source;
   // what a cell says counts where it is written out, once for each time it is repeated; what is read
   // of one row, and what its cells then hold, are bounded as a document is
@@ -238,7 +242,7 @@ function spreadsheet(source: Source): ContentDocument {
     }
     reader.take(next);
   }
-  return workbookDocument(sheets, budget);
+  return sheets;
 }
 
 function presentation(source: Source): ContentDocument {

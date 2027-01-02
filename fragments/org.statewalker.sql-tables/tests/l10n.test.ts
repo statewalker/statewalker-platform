@@ -18,6 +18,10 @@ const ENGLISH: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(errors).map(([code, { description = "" }]) => [`error.${code}`, description]),
   ),
+  "commands.query.title": "Query Files with SQL",
+  "commands.tables.title": "Tables of Data Files",
+  "commands.databases.title": "Databases and Data Files",
+  "commands.save.title": "Save a SQL Answer as a File",
   "views.query-result": "Query Files with SQL",
   "help.sql.title": "",
   "help.sql.text": "",

@@ -9,6 +9,7 @@ import { expect, test } from "vitest";
 import {
   AbortMerge,
   Commit,
+  DeleteBranch,
   Discard,
   GetStatus,
   Ignore,
@@ -86,15 +87,19 @@ test("discarding puts a tracked file back to what is staged, deletes a new one, 
   put(dir, "new/y.txt", "y\n");
   git(dir, "rm", "-q", "--cached", "docs/c.txt");
   const { alice, ok } = await start([onDisk(dir)]);
-  await ok(alice, Discard, { ...P, paths: ["a.txt", "new/x.txt"] });
+  await ok(alice, Discard, { ...P, paths: ["a.txt", "new/x.txt"], confirm: false });
   expect(read(dir, "a.txt")).toBe("staged\n");
   expect(read(dir, "b.txt")).toBe("kept\n");
   expect(existsSync(join(dir, "new/x.txt"))).toBe(false);
   expect(existsSync(join(dir, "new/y.txt"))).toBe(true);
-  await ok(alice, Discard, { ...P, paths: ["new"] });
+  await ok(alice, Discard, { ...P, paths: ["new"], confirm: false });
   expect(existsSync(join(dir, "new"))).toBe(false);
   // a staged change is not the working tree's: nothing to discard
-  const { paths } = await ok<{ paths: string[] }>(alice, Discard, { ...P, paths: ["a.txt"] });
+  const { paths } = await ok<{ paths: string[] }>(alice, Discard, {
+    ...P,
+    paths: ["a.txt"],
+    confirm: false,
+  });
   expect(paths).toEqual([]);
   expect(short(dir)).toContain("M  a.txt");
 });
@@ -124,9 +129,9 @@ test("a merge with conflicts names them, is resolved side by side and committed"
     { path: "a.txt", state: "conflicting", staged: "U", unstaged: "U" },
     { path: "b.txt", state: "conflicting", staged: "U", unstaged: "D" },
   ]);
-  await ok(alice, Resolve, { ...P, paths: ["a.txt"], side: "ours" });
+  await ok(alice, Resolve, { ...P, paths: ["a.txt"], side: "ours", confirm: false });
   expect(read(dir, "a.txt")).toBe("main\n");
-  await ok(alice, Resolve, { ...P, paths: ["b.txt"], side: "theirs" });
+  await ok(alice, Resolve, { ...P, paths: ["b.txt"], side: "theirs", confirm: false });
   expect(existsSync(join(dir, "b.txt"))).toBe(false);
   expect(short(dir)).toEqual(["D  b.txt"]);
   await ok(alice, Commit, { ...P, message: "merged", staged: true });
@@ -143,7 +148,7 @@ test("a conflict edited by hand is resolved by staging it; a merge is given up w
   put(dir, "a.txt", "both\n");
   await ok(alice, Stage, { ...P, paths: ["a.txt"] });
   expect(short(dir)).toEqual(["M  a.txt", "UD b.txt"]);
-  await ok(alice, AbortMerge, P);
+  await ok(alice, AbortMerge, { ...P, confirm: false });
   expect(git(dir, "status", "--short")).toBe("");
   expect(read(dir, "a.txt")).toBe("main\n");
 });
@@ -167,7 +172,7 @@ test("a file that still holds conflict marks is staged from a page only once its
   expect(await stage("cancel")).toEqual({ paths: [] });
   expect(short(dir)).toContain("UU a.txt");
   expect(await stage("yes")).toEqual({ paths: ["a.txt"] });
-  await ok(alice, AbortMerge, P);
+  await ok(alice, AbortMerge, { ...P, confirm: false });
   // resolved by hand: nothing is asked
   await ok(alice, Merge, { ...P, name: "side" });
   put(dir, "a.txt", "both\n");
@@ -256,6 +261,27 @@ test("what is ignored is written as git reads it, once", async () => {
   expect((await statuses()).entries.map((e) => e.path)).toEqual([".gitignore", "d.txt"]);
 });
 
+test("what loses changes asks first, unless told that the person agreed", async () => {
+  const dir = repository();
+  put(dir, "a.txt", "two\n");
+  git(dir, "branch", "side");
+  const { h, alice, ok, run } = await start([onDisk(dir)]);
+  const discard = { ...P, paths: ["a.txt"] };
+  // no page is open: nobody can say yes
+  expect((await run(alice, Discard, discard)).error).toMatch(/Nobody is there to ask/);
+  expect((await run(alice, DeleteBranch, { ...P, name: "side" })).error).toMatch(/Nobody/);
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+  await ok(alice, ShowWorkbench, {});
+  const kept = ok(alice, Discard, discard);
+  await tab.until(() => dialog());
+  await tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice: "cancel" });
+  expect(await kept).toEqual({ paths: [] });
+  expect(short(dir)).toEqual([" M a.txt"]);
+  await ok(alice, DeleteBranch, { ...P, name: "side", confirm: false });
+  expect(git(dir, "branch", "--list", "side")).toBe("");
+});
+
 test("a member some entry is not writable to changes nothing", async () => {
   const dir = diverged();
   put(dir, "docs/c.txt", "two\n");
@@ -285,13 +311,17 @@ test("discarding a new folder keeps what git clean keeps: ignored files, reposit
   git(join(dir, "lib"), "add", ".");
   git(join(dir, "lib"), "commit", "-q", "-m", "not pushed");
   const { alice, ok, run } = await start([onDisk(dir)]);
-  const { paths } = await ok<{ paths: string[] }>(alice, Discard, { ...P, paths: ["lib", "pkg"] });
+  const { paths } = await ok<{ paths: string[] }>(alice, Discard, {
+    ...P,
+    paths: ["lib", "pkg"],
+    confirm: false,
+  });
   expect(paths).toEqual(["pkg/i.txt"]);
   expect(existsSync(join(dir, "pkg/i.txt"))).toBe(false);
   expect(read(dir, "pkg/.env")).toBe("secret\n");
   expect(git(join(dir, "lib"), "log", "--format=%s").trim()).toBe("not pushed");
   // alone, it is said
-  const refused = await run(alice, Discard, { ...P, paths: ["lib/"] });
+  const refused = await run(alice, Discard, { ...P, paths: ["lib/"], confirm: false });
   expect(refused.error).toMatch(/lib: a repository of its own/);
   expect(existsSync(join(dir, "lib/x.txt"))).toBe(true);
 });
@@ -302,7 +332,7 @@ test("a merge is finished with what was resolved, and leaves the other changes",
   put(dir, "new.txt", "new\n");
   const { alice, ok } = await start([onDisk(dir)]);
   await ok(alice, Merge, { ...P, name: "side" });
-  await ok(alice, Resolve, { ...P, paths: ["a.txt", "b.txt"], side: "ours" });
+  await ok(alice, Resolve, { ...P, paths: ["a.txt", "b.txt"], side: "ours", confirm: false });
   // (nothing staged differs from the last commit: it is a merge all the same)
   await ok(alice, Commit, { ...P, message: "merged", staged: true });
   expect(git(dir, "log", "-1", "--format=%p").trim().split(" ")).toHaveLength(2);

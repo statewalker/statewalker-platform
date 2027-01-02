@@ -31,6 +31,7 @@ test.each(Object.entries({ de, fr, ru }))("%s has every text", (_, texts) => {
     "help.recognition.title",
     "job.title",
     "settings.recognize.description",
+    "settings.recognize.lacks",
     "settings.recognize.title",
   ]);
   for (const text of Object.values(texts)) expect(text.trim()).not.toBe("");

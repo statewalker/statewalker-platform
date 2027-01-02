@@ -1,7 +1,7 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
 import { command, fail, Views, via } from "@statewalker/core.sdk";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   type Answer,
   Ask,
@@ -21,6 +21,7 @@ import {
 } from "./api.js";
 import { ask } from "./ask.js";
 import { find, whose, wikisFor } from "./find.js";
+import { linkOf } from "./index-core.js";
 import { refresh, statsOf } from "./indexer.js";
 import { tellStep } from "./steps.js";
 
@@ -32,7 +33,10 @@ export const commands = () => [
   command(ListWikis, async (ctx) => ({ wikis: await statsOf(ctx, await wikisFor(ctx)) })),
   command(SearchWiki, async (ctx, { query, wiki, limit, size }) => {
     const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-    const found = await find(ctx, String(query ?? ""), wiki, n, size);
+    const found = (await find(ctx, String(query ?? ""), wiki, n, size)).map((s) => ({
+      ...s,
+      cite: linkOf(s),
+    }));
     if (size !== undefined) return { results: found };
     return { results: found.map(({ text: _text, ...result }) => result) };
   }),
@@ -73,7 +77,20 @@ export const commands = () => [
   command(GetSnapshot, via(WikiStore, "snapshot"), {
     args: ({ id }, ctx) => [whose(ctx), String(id)],
   }),
-  command(DeleteSnapshot, async (ctx, { id }) => {
+  command(DeleteSnapshot, async (ctx, { id, confirm = true }) => {
+    const known = (await ctx.get(WikiStore).snapshots(whose(ctx))).find((s) => s.id === id);
+    if (!known) return fail(DeleteSnapshot, "no-snapshot", { id });
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("viewer.delete.title", "Delete the saved answer “{title}”?", {
+          title: known.title,
+        }),
+        undo: true,
+        yes: await ctx.t("viewer.delete.yes", "Delete Answer"),
+      }))
+    )
+      return { cancelled: true as const };
     const title = await ctx.get(WikiStore).deleteSnapshot(whose(ctx), id);
     if (title === null) return fail(DeleteSnapshot, "no-snapshot", { id });
     await offerUndo(

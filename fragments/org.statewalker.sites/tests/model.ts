@@ -3,8 +3,8 @@
 // plants), and calls a sentence supported when each of its words stands in the texts beside it.
 // Every request is kept, so a test counts them.
 
-import { defineFragment, provide } from "@statewalker/core.sdk";
-import { ID, Model, type ModelStep } from "@statewalker/system.agents/api";
+import { command, defineFragment, provide } from "@statewalker/core.sdk";
+import { GetMissingModel, ID, Model, type ModelStep } from "@statewalker/system.agents/api";
 
 interface Planted {
   text: string;
@@ -26,6 +26,8 @@ export const model = {
   told: {} as Record<string, string>,
   /** Leaves them out even then. */
   deaf: false,
+  /** Sentences that speak of what was taken out, each with what. */
+  leans: {} as Record<string, string>,
   /** Sentences that repeat another, or none that is named. */
   repeat: [] as [string, string?][],
   /** Pairs of sentences that disagree. */
@@ -53,6 +55,7 @@ export function reset(): void {
     asked: [],
     plant: {},
     again: {},
+    leans: {},
     repeat: [],
     disagree: [],
     omit: [],
@@ -72,6 +75,9 @@ export function reset(): void {
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const files = (text: string) =>
   [...text.matchAll(/<file [^>]*>\n([\s\S]*?)\n<\/file>/g)].map((m) => m[1] as string);
+/** The headings above the words of a claim, which count as said. */
+const heads = (text: string) =>
+  [...text.matchAll(/<file [^>]* heading="([^>]*)">/g)].map((m) => m[1] as string);
 const topicOf = (user: string) => /^Topic: (.*)$/m.exec(user)?.[1] ?? "";
 
 export function answer(tool: string, user: string): object {
@@ -114,11 +120,18 @@ export function answer(tool: string, user: string): object {
     return {
       verdicts: user.split(/\n\n(?=Sentence \d+: )/).map((part, i) => {
         const said = words(/^Sentence \d+: (.*)$/m.exec(part)?.[1] ?? "");
-        const known = new Set(files(part).flatMap(words));
+        const known = new Set([...files(part), ...heads(part)].flatMap(words));
         const missing = said.filter((w) => !known.has(w));
         return missing.length
           ? { sentence: i + 1, verdict: "silent", reason: `Nothing says ${missing[0]}` }
           : { sentence: i + 1, verdict: "supported", reason: "" };
+      }),
+    };
+  if (tool === "leaning")
+    return {
+      leaning: [...user.matchAll(/^Sentence (\d+): (.*)$/gm)].flatMap((m) => {
+        const reason = model.leans[m[2] as string];
+        return reason ? [{ sentence: Number(m[1]), reason }] : [];
       }),
     };
   if (tool === "charts")
@@ -227,6 +240,13 @@ export function answer(tool: string, user: string): object {
 export default defineFragment({
   id: ID,
   contributes: [
+    command(GetMissingModel, async () =>
+      model.ready
+        ? {}
+        : {
+            missing: { why: "No model is chosen", actions: [{ label: "Choose", command: "x/y" }] },
+          },
+    ),
     provide(Model, {
       level: "workspace",
       create: () => ({

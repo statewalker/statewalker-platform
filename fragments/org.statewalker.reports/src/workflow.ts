@@ -10,7 +10,7 @@ import {
 } from "@statewalker/core.sdk";
 import type { Fact } from "@statewalker/fragment.sites/checked";
 import type { MakeParams } from "./api.js";
-import type { Draft } from "./shapes.js";
+import type { Draft, LeftOut } from "./shapes.js";
 
 /** The documents, and the passages read in each request. */
 export interface Begun {
@@ -63,13 +63,14 @@ export class MakeFlow extends WorkflowEntrypoint<MakeParams> {
         }
     }
     await job?.progress({ done: total - 2, total });
-    const draft = await call<Draft>("write", "write", facts);
+    const draft = await call<Draft>("draft", "write", facts);
     await job?.progress({ done: total - 1, total });
-    const failed: number[] = [...draft.failed];
-    const judged = draft.units.flatMap((_, i) => (draft.failed.includes(i) ? [] : [i]));
+    const failed: LeftOut[] = [...draft.failed];
+    const refused = new Set(failed.map((f) => f.unit));
+    const judged = draft.units.flatMap((_, i) => (refused.has(i) ? [] : [i]));
     for (let i = 0; i < judged.length; i += CLAIMS)
       failed.push(
-        ...(await call<number[]>(`check ${i / CLAIMS + 1}`, "check", {
+        ...(await call<LeftOut[]>(`judge ${i / CLAIMS + 1}`, "check", {
           draft,
           facts,
           units: judged.slice(i, i + CLAIMS),

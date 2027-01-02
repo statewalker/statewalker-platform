@@ -48,7 +48,8 @@ export const MAX_SIZE = 100_000;
 /** A section of a document an index holds: what follows a heading, a page, a sheet, or a chunk of
  * a text with no headings (at blank lines). `key` names it in the document: a heading's slug
  * ("vector-index", "" for what is before the first) or "p<n>" for a text chunk. Its place is in
- * lines for a text, else its page, its slide, or its sheet and rows. */
+ * lines for a text, else its page, its slide, its second in a recording,
+ * or its sheet and rows. */
 export interface Block extends SectionPlace {
   key: string;
   title: string;
@@ -173,6 +174,7 @@ const blockShape = {
   startRow: Place,
   endRow: Place,
   slide: Place,
+  time: s.optional(s.number({ minimum: 0 })),
 };
 const HitSchema = s.object({
   ...blockShape,
@@ -573,11 +575,23 @@ export const RemoveIndex = command("remove-index", {
   input: {
     project: ProjectName,
     kinds: Kinds("Only these kinds (meaning, parts); the whole index when absent, or with words"),
+    confirm: s.optional(
+      s.boolean({
+        description: "false: does not ask once more, for an agent whose call was approved already",
+      }),
+    ),
   },
   output: s.object({ index: ChosenSchema }),
   errors: {
     "not-a-project": NotAProject,
     "several-projects": SeveralProjects,
+    "nobody-to-ask": s.object(
+      {},
+      {
+        description:
+          "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed",
+      },
+    ),
     "bad-manifest": BadManifest,
   },
 });

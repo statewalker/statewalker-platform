@@ -73,7 +73,7 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     // told in one wording, its button only for who may choose it
     expect(await run(alice, GetMissingModel)).toEqual({
       missing: {
-        why: "No model answers here yet: none is chosen.",
+        why: "No model answers here yet: none is chosen. You choose it, for everyone here.",
         actions: [
           { label: "Choose a model", command: ShowSettings.id, args: { group: `${ID}/model` } },
         ],

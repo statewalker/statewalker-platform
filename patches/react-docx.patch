@@ -1,0 +1,26 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 05418607ded2f163b70143aa76533c03bde6b177..eaad96d743688a5af028329ffbb719d0636ee4b3 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -67350,7 +67350,7 @@ function DocxEditorViewer({
+         )
+       );
+       const editable = (!hasImage || hasOnlyAbsoluteImages || node.children.every(
+-        (child) => child.type === "text" || child.type === "image" && !child.floating && !child.contentNodes?.length
++        (child) => child.type === "text" || child.type === "form-field" || child.type === "image" && !child.floating && !child.contentNodes?.length
+       )) && !isReadOnly && !shouldRenderParagraphSegmentWithPretext && !hasDualWrappedFloatingImage && options?.forceReadOnly !== true && (!hasPartialLineRange || paragraphSegmentIsActiveEditable) && !isManualPageBreakParagraph;
+       const beforeSpacingPx = effectiveParagraphBeforeSpacingPx(
+         editor.model,
+diff --git a/dist/index.js b/dist/index.js
+index e58f3729964dfb8299318901e6a215895d99c8b7..d7eb9b374ca5fe9c7c434bd6b811c9be14e42b2e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -65051,7 +65051,7 @@ function DocxEditorViewer({
+         )
+       );
+       const editable = (!hasImage || hasOnlyAbsoluteImages || node.children.every(
+-        (child) => child.type === "text" || child.type === "image" && !child.floating && !child.contentNodes?.length
++        (child) => child.type === "text" || child.type === "form-field" || child.type === "image" && !child.floating && !child.contentNodes?.length
+       )) && !isReadOnly && !shouldRenderParagraphSegmentWithPretext && !hasDualWrappedFloatingImage && options?.forceReadOnly !== true && (!hasPartialLineRange || paragraphSegmentIsActiveEditable) && !isManualPageBreakParagraph;
+       const beforeSpacingPx = effectiveParagraphBeforeSpacingPx(
+         editor.model,

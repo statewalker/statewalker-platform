@@ -19,7 +19,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `use-version` | Scripts: Put a Version in Use | write | agent, mcp | `not-found`, `no-version` |
 | `set-deploy` | Scripts: Set How Versions Get in Use | write | agent, mcp | `not-found`, `bad-manifest` |
 | `set-schedule` | Scripts: Set a Schedule | write | agent, mcp | `not-found`, `no-script`, `no-schedule`, `bad-schedule`, `bad-manifest` |
-| `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest` |
+| `remove-schedule` | Scripts: Remove a Schedule | write | agent, mcp | `not-found`, `no-schedule`, `bad-manifest`, `nobody-to-ask` |
 | `set-page` | Scripts: Set the Page | write | agent, mcp | `not-found`, `no-script`, `bad-manifest` |
 | `show` | Scripts | read |  |  |
 | `list-variables` | Scripts: List Variables | read | agent, mcp | `not-found` |

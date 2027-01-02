@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.extractions`: typed rows filled from the text of a document by a model, as a definition of tables and fields asks, each value with the words that prove it.",
+  "description": "The fragment `org.statewalker.extractions`: typed tables filled from files by a model, as a definition of files, tables and fields asks, each value with the words that prove it, written as Parquet files that SQL reads.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -37,6 +37,18 @@
       "import": "./dist/extract.js",
       "default": "./dist/extract.js"
     },
+    "./server": {
+      "source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "default": "./dist/server.js"
+    },
+    "./l10n": {
+      "source": "./src/l10n/index.ts",
+      "types": "./dist/l10n/index.d.ts",
+      "import": "./dist/l10n/index.js",
+      "default": "./dist/l10n/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -55,11 +67,23 @@
   },
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
+    "@statewalker/fragment.collections": "workspace:^",
     "@statewalker/fragment.sites": "workspace:^",
-    "@statewalker/system.agents": "workspace:^"
+    "@statewalker/fragment.sql-tables": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "hyparquet-writer": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/fragment.office": "workspace:^",
+    "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",

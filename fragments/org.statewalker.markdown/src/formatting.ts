@@ -270,6 +270,8 @@ export function formatting(view: () => EditorView): EditorTool[] {
     group,
     menu,
     ...(key ? { key } : {}),
+    // the deeper headings are in the menu
+    ...(menu === "format" && !/^heading-[4-6]$/.test(id) ? { atSelection: true } : {}),
     run() {
       act(view());
       view().focus();

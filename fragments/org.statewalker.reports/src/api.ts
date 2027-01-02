@@ -173,8 +173,14 @@ export const RemoveReport = command("remove", {
   title: "Delete Report",
   categories: ["Assistant"],
   tags: ["reports.write"],
-  input: { report: s.string({ description: "The report: its page's URI" }) },
-  output: s.object({ report: s.string() }),
+  input: {
+    report: s.string({ description: "The report: its page's URI" }),
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.union([
+    s.object({ report: s.string() }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "not-a-report": NotReport },
 });
 /** Brings a removed report back as it was (the Undo of its notice). */

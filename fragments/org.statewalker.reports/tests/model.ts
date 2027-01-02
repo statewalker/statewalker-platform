@@ -38,6 +38,9 @@ reset();
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const files = (text: string) =>
   [...text.matchAll(/<file [^>]*>\n([\s\S]*?)\n<\/file>/g)].map((m) => m[1] as string);
+/** The headings above the words of a claim, which count as said. */
+const heads = (text: string) =>
+  [...text.matchAll(/<file [^>]* heading="([^>]*)">/g)].map((m) => m[1] as string);
 /** What the prompt says around a claim is not judged. */
 const FRAME = new Set(words("The texts speak of: So of the right answer is and these are wrong"));
 
@@ -59,9 +62,13 @@ function answer(tool: string, user: string): object {
   return {
     verdicts: user.split(/\n\n(?=Sentence \d+: )/).map((part, i) => {
       const said = words(/^Sentence \d+: (.*)$/m.exec(part)?.[1] ?? "");
-      const known = new Set(files(part).flatMap(words));
+      const known = new Set([...files(part), ...heads(part)].flatMap(words));
       const ok = said.every((w) => known.has(w) || FRAME.has(w));
-      return { sentence: i + 1, verdict: ok ? "supported" : "silent", reason: "" };
+      return {
+        sentence: i + 1,
+        verdict: ok ? "supported" : "silent",
+        reason: ok ? "" : "The texts do not say it",
+      };
     }),
   };
 }

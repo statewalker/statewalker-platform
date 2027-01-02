@@ -18,7 +18,7 @@ import {
 import { AuthError } from "@statewalker/core.sdk/access";
 import { CONTENT, type ContentRow, Products } from "@statewalker/fragment.build/api";
 import { ProjectManifests } from "@statewalker/system.files/api";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import { CommandIndex, SearchIndex } from "./adapter.js";
 import {
   COMMANDS_LIMIT,
@@ -176,6 +176,8 @@ async function choose(
   token: typeof CreateIndex | typeof UpdateIndex | typeof RemoveIndex,
   name: string,
   change: Change,
+  /** Asked before anything changes; what is there stays when it says no. */
+  agreed?: (name: string) => Promise<boolean>,
 ) {
   const wanted = name.replace(/\/+$/, "");
   const projects = ctx.workspace.registry.has(Projects.id)
@@ -192,6 +194,8 @@ async function choose(
   const [status] =
     token.id === CreateIndex.id ? [] : await index.status([{ project: uri, prefix: "" }]);
   if (token.id === UpdateIndex.id && !status?.on) return fail(UpdateIndex, "no-index", {});
+  if (agreed && status?.on && !(await agreed(uri.slice(uri.lastIndexOf("/") + 1))))
+    return { index: { project: uri, ...(await index.chosen(scope)) }, before: [] };
   const refused = await ctx.workspace
     .require(ProjectManifests)
     .update(
@@ -376,13 +380,29 @@ export const commands = () => [
     const { index } = await choose(ctx, UpdateIndex, project, choice);
     return { index };
   }),
-  command(RemoveIndex, async (ctx, { project, kinds }) => {
+  command(RemoveIndex, async (ctx, { project, kinds, confirm = true }) => {
     const whole = !kinds || kinds.includes("words");
     const done = await choose(
       ctx,
       RemoveIndex,
       project,
       whole ? { on: false } : { without: kinds },
+      confirm
+        ? async (name) =>
+            confirmed(ctx, {
+              title: await ctx.t("index.remove.title", "Remove the index of {project}?", {
+                project: name,
+              }),
+              message: whole
+                ? await ctx.t(
+                    "index.remove.message",
+                    "Searches find nothing there any more. The files stay.",
+                  )
+                : await ctx.t("index.remove.kinds", "Only a part of it goes. The files stay."),
+              undo: true,
+              yes: await ctx.t("index.remove.yes", "Remove Index"),
+            })
+        : undefined,
     );
     const { index, before } = done;
     // what it is made of stays in the manifest: turned on again, it is made as it was

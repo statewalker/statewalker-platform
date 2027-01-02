@@ -13,7 +13,7 @@ test("bold and link go around the selection; bold again takes it off", () => {
   const run = (id: string) =>
     formatting(() => view)
       .find((t) => t.id === id)
-      ?.run();
+      ?.run?.();
   const selected = () =>
     view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
   run("bold");
@@ -36,7 +36,7 @@ function after(doc: string, ids: string[], at?: number) {
   for (const id of ids)
     formatting(() => view)
       .find((t) => t.id === id)
-      ?.run();
+      ?.run?.();
   const { head } = view.state.selection.main;
   const text = view.state.doc.toString();
   view.destroy();
@@ -86,7 +86,7 @@ test("a whole line selected is that line only; what is typed next goes after the
     });
     formatting(() => view)
       .find((t) => t.id === id)
-      ?.run();
+      ?.run?.();
     const formatted = view.state.doc.toString();
     view.dispatch(view.state.replaceSelection("x"));
     const text = view.state.doc.toString();

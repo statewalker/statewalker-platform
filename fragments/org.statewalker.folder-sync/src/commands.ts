@@ -13,6 +13,7 @@ import {
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   ListPairs,
   PAIRS_TYPE,
@@ -206,14 +207,23 @@ export const commands = () => [
     }
   }),
 
-  command(UnpairFolders, async (ctx, { id }) => {
+  command(UnpairFolders, async (ctx, { id, confirm = true }) => {
     const found = await own(ctx, UnpairFolders, id);
     const pairs = pairsOf(ctx.workspace);
     const { a = "", b = "" } = pairs.uris(found);
-    await pairs.remove(found);
     const say = await sayIn(ctx.workspace);
     const user = whose(ctx);
     const names = { a: titleOf(ctx.workspace, found.a), b: titleOf(ctx.workspace, found.b) };
+    if (
+      confirm &&
+      !(await confirmed(ctx, {
+        title: say("stop.title", names),
+        message: say("stop.message"),
+        yes: say("stop.yes"),
+      }))
+    )
+      return { cancelled: true as const };
+    await pairs.remove(found);
     ctx.get(Workbench).notify("info", say("notice.stopped", names), user ? { user } : {});
     return { a, b };
   }),

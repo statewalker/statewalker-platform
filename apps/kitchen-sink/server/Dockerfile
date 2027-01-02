@@ -11,6 +11,7 @@ RUN corepack pnpm install --frozen-lockfile \
     corepack pnpm --filter "@statewalker/kitchen-sink.app^..." run build \
   && cd apps/kitchen-sink \
   && node scripts/build.ts \
+  && node scripts/server.ts prepare \
   && rm -rf "$(corepack pnpm store path)" \
   && install -d -o node -g node -m 700 /data
 USER node

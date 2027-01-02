@@ -276,6 +276,7 @@ test("what is lost is asked for first, a branch with commits of its own too", as
   git(dir, "switch", "-q", "main");
   const deleted = tab.act(surfaceId, "deleteBranch", { name: "side" });
   await answers("Delete the branch side?", "yes");
+  await answers("Delete side with its own commits?", "yes");
   await deleted;
   await tab.until(() => m().branches.branches.length === 1);
   expect(git(dir, "branch", "--list").trim()).toBe("* main");

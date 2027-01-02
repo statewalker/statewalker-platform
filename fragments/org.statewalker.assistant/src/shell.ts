@@ -101,13 +101,20 @@ function wordAs(name: string, schema: Schema | undefined, word: string, uri: Uri
     return word === "true";
   }
   try {
-    return JSON.parse(word);
+    return jsonAs(name, schema, JSON.parse(word), uri);
   } catch {
     if (types.length) throw new Usage(`--${name} takes JSON`);
     return word;
   }
 }
 type Uris = (word: string) => string;
+
+/** A value given as JSON, its files as URIs as they are in words; the rest as it was given. */
+function jsonAs(name: string, schema: Schema | undefined, value: unknown, uri: Uris): unknown {
+  if (Array.isArray(value)) return value.map((v) => jsonAs(name, schema?.items, v, uri));
+  const text = schema?.enum || [schema?.type ?? []].flat().includes("string");
+  return text && value && typeof value === "string" && isPath(name, value) ? uri(value) : value;
+}
 
 /** The arguments a command is called with, from the shell's words: one JSON object (or `-`, from
  * what is piped in), or options by the names of its input, the rest being its required arguments
@@ -117,6 +124,7 @@ export function argsFrom(
   { args: words, stdin }: Pick<AgentShellRun, "args" | "stdin">,
   uri: Uris = (word) => word,
 ): Record<string, unknown> {
+  const properties = input.properties ?? {};
   const json = words[0] === "-" ? (stdin ?? "") : words[0]?.trimStart().startsWith("{") && words[0];
   if (words.length === 1 && json !== false && json !== undefined) {
     let given: unknown;
@@ -127,9 +135,10 @@ export function argsFrom(
     }
     if (typeof given !== "object" || given === null || Array.isArray(given))
       throw new Usage("the arguments are one JSON object");
-    return given as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(given).map(([name, v]) => [name, jsonAs(name, properties[name], v, uri)]),
+    );
   }
-  const properties = input.properties ?? {};
   const out: Record<string, unknown> = {};
   const rest: string[] = [];
   const set = (name: string, word: string) => {

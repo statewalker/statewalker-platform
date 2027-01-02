@@ -123,6 +123,7 @@ const answerLabels = async (ctx: Ctx) => ({
   lines: await ctx.t("viewer.lines", "lines {start}–{end}"),
   page: await ctx.t("viewer.page", "page {page}"),
   slide: await ctx.t("viewer.slide", "slide {slide}"),
+  time: await ctx.t("viewer.time", "at {time}"),
   rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
   notCovered: await ctx.t(
     "viewer.notCovered",
@@ -345,7 +346,8 @@ export const views = () => [
       },
       async "delete-snapshot"({ object, input, ctx }) {
         try {
-          await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          const done = await ctx.runtime.run(DeleteSnapshot, { id: String(input.id) });
+          if ("cancelled" in done) return;
           object.data.kept = false;
           if ((object.data.snapshot as Snapshot | null)?.id === input.id)
             object.data.snapshot = null;

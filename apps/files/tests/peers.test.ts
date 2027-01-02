@@ -137,7 +137,7 @@ test("a runtime without system.peers, or one that does not list the peer, is not
 
   const { h, peer, call, grant, stop } = await setup();
   expect((await call(peer, grant, "run", ListFiles.id, {})).status).toBe(200);
-  await h.api("runtime", RT, "run", Unexpose.id, { peer: BOB_MACHINE });
+  await h.api("runtime", RT, "run", Unexpose.id, { peer: BOB_MACHINE, confirm: false });
   expect((await call(peer, grant, "run", ListFiles.id, {})).status).toBe(404);
   await stop();
 });

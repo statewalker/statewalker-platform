@@ -9,6 +9,7 @@
 import {
   type CommandToken,
   type Ctx,
+  FailedCommands,
   Projects,
   pathIn,
   Views,
@@ -142,6 +143,9 @@ function follow(workspace: Workspace): { n: number } {
     await Promise.all(problems.map((id) => views.reload(id)));
   };
   const quietly = (about: (uris: Set<string>) => boolean) => void move(about).catch(() => {});
+  // a command failed, or was taken off the list
+  if (registry.has(FailedCommands.id))
+    workspace.require(FailedCommands).subscribe(() => quietly(() => true));
   if (registry.has(ProjectChanges.id))
     workspace
       .require(ProjectChanges)
@@ -162,7 +166,11 @@ export async function dataOf(ctx: Ctx): Promise<Record<string, unknown>> {
     run(ListProblems, {}).catch(() => ({ problems: [] as ProjectProblem[] })),
   ]);
   const open = await inEditors(ctx, problems).catch(() => []);
-  return { ...(builds && { builds }), problems: [...problems, ...open], error: "" };
+  const { workspace, caller } = ctx;
+  const failures = workspace.registry.has(FailedCommands.id)
+    ? workspace.require(FailedCommands).list(caller ? { caller } : {})
+    : [];
+  return { ...(builds && { builds }), problems: [...problems, ...open], failures, error: "" };
 }
 
 /** Opens (or brings back) the caller's Problems view, filled as the caller. */
@@ -195,7 +203,7 @@ export const views = () => {
       title: "Problems",
       icon: "alert",
       on: [BuildsChanged, ProblemsChanged],
-      data: ["title", "labels", "builds", "problems", "error", "stale", "fixes"],
+      data: ["title", "labels", "builds", "problems", "failures", "error", "stale", "fixes"],
       async load(object, ctx) {
         const labels = await labelsOf(ctx);
         object.data.labels = labels;
@@ -207,9 +215,14 @@ export const views = () => {
       },
       components: () => [{ id: "root", component: PROBLEMS_PANEL }],
       // it reads as its member
-      readerActions: ["refresh"],
+      readerActions: ["refresh", "dismiss"],
       actions: {
         refresh: acting(async () => {}),
+        // takes a command that failed off the caller's own list
+        dismiss: acting(async ({ workspace, caller }, { id }) => {
+          if (caller && workspace.registry.has(FailedCommands.id))
+            workspace.require(FailedCommands).clear({ caller, ...(id ? { id: String(id) } : {}) });
+        }),
         build: acting((ctx, { project, builder, full }) =>
           ctx.runtime.run(Build, {
             project: String(project),

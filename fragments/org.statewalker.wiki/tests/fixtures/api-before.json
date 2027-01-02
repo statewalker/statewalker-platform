@@ -88,6 +88,9 @@
               },
               "cite": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite"]
@@ -164,18 +167,36 @@
         "id": {
           "type": "string",
           "description": "A saved answer's or report's id"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: without asking the person"
         }
       },
       "required": ["id"]
     },
     "output": {
-      "type": "object",
-      "properties": {
-        "ok": {
-          "const": true
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": ["ok"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "const": true,
+              "description": "The person kept it"
+            }
+          },
+          "required": ["cancelled"]
         }
-      },
-      "required": ["ok"]
+      ]
     },
     "errors": {
       "no-snapshot": {
@@ -536,7 +557,7 @@
   "SearchWiki": {
     "kind": "command",
     "id": "org.statewalker.wiki/search",
-    "title": "Search the Wikis",
+    "title": "Search the Documents",
     "description": "Finds the sections of the wikis that match some words best, each with its citation.",
     "categories": ["Assistant"],
     "tags": ["wikis.read"],
@@ -624,6 +645,9 @@
               },
               "text": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]

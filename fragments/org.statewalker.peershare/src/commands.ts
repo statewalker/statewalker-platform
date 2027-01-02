@@ -12,7 +12,7 @@ import {
   Views,
   via,
 } from "@statewalker/core.sdk";
-import { offerUndo } from "@statewalker/system.workbench/undo";
+import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddService,
   EditService,
@@ -92,9 +92,23 @@ export const commands = [
   command(EditService, async (ctx, args) =>
     changing(ctx, EditService, ctx.get(Sharers).edit(whose(ctx), args.id, draftOf(args))),
   ),
-  command(RemoveService, async (ctx, { id }) => {
+  command(RemoveService, async (ctx, { id, confirm = true }) => {
     const sharers = ctx.get(Sharers);
-    const service = (await sharers.sharer(whose(ctx))).services.find((s) => s.id === id);
+    const sharer = await sharers.sharer(whose(ctx));
+    const service = sharer.services.find((s) => s.id === id);
+    if (
+      service &&
+      confirm &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("service.remove.title", TEXTS["service.remove.title"], {
+          name: service.name,
+        }),
+        message: await ctx.t("service.remove.message", TEXTS["service.remove.message"]),
+        undo: true,
+        yes: await ctx.t("service.remove.yes", TEXTS["service.remove.yes"]),
+      }))
+    )
+      return sharer;
     const left = await changing(ctx, RemoveService, sharers.remove(whose(ctx), id));
     if (service)
       await offerUndo(

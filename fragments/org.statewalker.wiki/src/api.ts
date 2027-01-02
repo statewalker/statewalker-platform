@@ -45,7 +45,8 @@ export interface SearchResult extends SectionPlace {
   title: string;
   score: number;
   snippet: string;
-  /** How an answer cites it: `[[/<path>#<section>]]`. */
+  /** How an answer cites it: `[[/<path>#<section>]]`; what the command `search` gives is a Markdown
+   * link to the section instead, which opens it from a chat or a note too. */
   cite: string;
   /** Its text, or what `size` leaves of it, when the search asked for it. */
   text?: string;
@@ -118,6 +119,7 @@ const CitationShape = {
   startRow: s.optional(s.number()),
   endRow: s.optional(s.number()),
   slide: s.optional(s.number()),
+  time: s.optional(s.number()),
   snippet: s.string(),
   cite: s.string(),
 };
@@ -188,7 +190,7 @@ export const ListWikis = command("wikis", {
 });
 /** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
 export const SearchWiki = command("search", {
-  title: "Search the Wikis",
+  title: "Search the Documents",
   description:
     "Finds the sections of the wikis that match some words best, each with its citation.",
   categories: ["Assistant"],
@@ -319,8 +321,14 @@ export const DeleteSnapshot = command("delete-snapshot", {
   title: "Delete a Saved Answer",
   categories: ["Assistant"],
   tags: ["wikis.write"],
-  input: s.object({ id: SnapshotId }),
-  output: s.object({ ok: s.literal(true) }),
+  input: s.object({
+    id: SnapshotId,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  }),
+  output: s.union([
+    s.object({ ok: s.literal(true) }),
+    s.object({ cancelled: s.literal(true, { description: "The person kept it" }) }),
+  ]),
   errors: { "no-snapshot": NoSnapshot },
 });
 

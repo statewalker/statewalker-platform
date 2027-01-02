@@ -1,6 +1,6 @@
 // A report's page: its body, the exact words of its sources, and what it was made of.
 
-import { plainUri } from "@statewalker/core.sdk";
+import { clock, plainUri } from "@statewalker/core.sdk";
 import { escaped, type Fact, hashOf, linkTo, quoteOf } from "@statewalker/fragment.sites/checked";
 import { addressOf } from "@statewalker/system.files/addresses";
 import type { SectionPlace } from "@statewalker/system.files/api";
@@ -64,6 +64,7 @@ export function madeOf(text: string): (Made & { edited: boolean }) | undefined {
 const placeOf = (p: SectionPlace, say: Say): string => {
   if (p.page !== undefined) return say("place.page", { page: p.page });
   if (p.slide !== undefined) return say("place.slide", { slide: p.slide });
+  if (p.time !== undefined) return say("place.time", { time: clock(p.time) });
   if (p.sheet !== undefined)
     return p.startRow === undefined
       ? p.sheet
@@ -79,12 +80,33 @@ const shown = (fact: Fact) => {
   return quote.length > QUOTE_SHOWN ? `${quote.slice(0, QUOTE_SHOWN).trimEnd()}…` : quote;
 };
 
+const LEFT_OUT = 50;
+/** What the report would have said, each with why it does not: a reader can look it up. */
+function leftOutOf({ units }: Draft, failed: ReadonlyMap<number, string>, say: Say): string[] {
+  if (!failed.size) return [];
+  const lines = [...failed]
+    .sort(([a], [b]) => a - b)
+    .slice(0, LEFT_OUT)
+    .map(
+      ([n, reason]) =>
+        `- ${escaped(units[n]?.claim ?? units[n]?.text ?? "")}  \n  ${escaped(reason)}`,
+    );
+  const more = failed.size - lines.length;
+  return [
+    `*${escaped(say("page.leftOut", { count: failed.size }))}*`,
+    [...lines, ...(more ? [`- ${escaped(say("page.leftOutMore", { count: more }))}`] : [])].join(
+      "\n",
+    ),
+  ];
+}
+
 /** The page as it is saved. `at`: its project's address and its folder in it; a document of another
  * project is linked by its whole address. */
 export function pageOf(o: {
   made: Omit<Made, "text" | "csv">;
   draft: Draft;
-  failed: ReadonlySet<number>;
+  /** The units left out, each with why. */
+  failed: ReadonlyMap<number, string>;
   facts: readonly Fact[];
   /** A document's address, by its path. */
   addresses: ReadonlyMap<string, string>;
@@ -106,7 +128,7 @@ export function pageOf(o: {
   const { body, csv } = bodyOf(
     o.made.title,
     draft,
-    failed,
+    new Set(failed.keys()),
     (unit) =>
       unit.facts
         .flatMap((id) => {
@@ -120,7 +142,7 @@ export function pageOf(o: {
           return `[${n}](${linkOf(fact)} "${title}")`;
         })
         .join(" "),
-    { answers: say("page.answers"), sources: say("page.sources") },
+    { answers: say("page.answers"), sources: say("page.sources"), leftOut: say("page.cell") },
   );
   if (!body) return undefined;
   const sources = [...numbers].map(([id, n]) => {
@@ -134,6 +156,7 @@ export function pageOf(o: {
     body,
     `## ${say("page.sources")}`,
     sources.join("\n"),
+    ...leftOutOf(draft, failed, say),
     ...o.notes.map((note) => `*${escaped(note)}*`),
   ].join("\n\n");
   const table = csv === undefined ? {} : { csv: hashOf(csv) };

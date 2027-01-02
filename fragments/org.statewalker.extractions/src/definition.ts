@@ -3,6 +3,7 @@
 
 import { type JsonSchema, type Problem, validate } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import { pathOf } from "@statewalker/fragment.collections/collection";
 import { type Definition, FIELD_TYPES, type Field, type Table, type Tables } from "./api.js";
 
 /** The most fields of a definition, all tables together: each has its room in one answer. */
@@ -51,6 +52,12 @@ export const DEFINITION = s.strict({
     description: "The documents to read",
   }),
   about: s.optional(text("Told to the model once, for all fields", 4000)),
+  larger: s.optional(
+    s.boolean({
+      description:
+        "Whether the owner's strong model confirms each yes, and is asked where the checks fail",
+    }),
+  ),
   tables: s.record(
     s.strict({
       each: s.optional(text("What one row is; without it, a document gives one row")),
@@ -115,9 +122,17 @@ export function readDefinition(
   }
   const shape = validate(DEFINITION, value);
   if (shape.length) return { problems: shape };
-  const definition = value as Definition;
-  const problems = tablesProblems(definition.tables);
-  return problems.length ? { problems } : { definition };
+  const given = value as Definition;
+  const files = given.files.map(pathOf);
+  const problems = [
+    ...files.flatMap((file, i) =>
+      file === undefined
+        ? [{ at: `/files/${i}`, message: "is no path of a project: <project>/<path>" }]
+        : [],
+    ),
+    ...tablesProblems(given.tables),
+  ];
+  return problems.length ? { problems } : { definition: { ...given, files: files as string[] } };
 }
 
 // ---- a JSON Schema as fields --------------------------------------------------------------------

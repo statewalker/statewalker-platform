@@ -115,7 +115,7 @@ test("the documents closest in meaning to a document, a section or a text, as th
   expect(await code({ uri, key: "none" })).toBe("nothing-there");
   expect(await code({})).toBe("nothing-to-compare");
   expect(await code({ uri, text: "car" })).toBe("nothing-to-compare");
-  await ok(alice, RemoveIndex, { project: "Site", kinds: ["meaning"] });
+  await ok(alice, RemoveIndex, { project: "Site", kinds: ["meaning"], confirm: false });
   expect(await code({ uri, under: SITE })).toBe("no-meaning");
 }, 30_000);
 
@@ -168,7 +168,7 @@ test("a pattern finds lines, with their numbers as they are in the file", async 
   expect(await run(alice, SearchPattern, { pattern: "(a+)+$" })).toMatchObject({
     code: "bad-pattern",
   });
-  await ok(alice, RemoveIndex, { project: "Site" });
+  await ok(alice, RemoveIndex, { project: "Site", confirm: false });
   expect((await find("TODO", { under: SITE })).lines).toEqual([]);
 }, 30_000);
 

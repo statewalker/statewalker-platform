@@ -201,7 +201,12 @@ it("RunView: lists its open requests, each opened in its own view; cancels", () 
     name: "request",
     context: { key: "approved", instance: "root" },
   });
+  // it asks first
   fireEvent.click(screen.getByRole("button", { name: "Cancel the run" }));
+  expect(run).toHaveBeenCalledTimes(1);
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel the run" }),
+  );
   expect(action(run, 1)).toEqual({ name: "cancel", context: { run: "r0001" } });
   // this member may not terminate: no button
   expect(screen.queryByRole("button", { name: "Terminate the run" })).toBeNull();
@@ -347,6 +352,22 @@ it("RunToolbar: live and paused, its acts run the contract's actions", () => {
   expect(action(run)).toEqual({ name: "step", context: { kind: "into" } });
   fireEvent.click(within(region).getByRole("button", { name: "Continue" }));
   expect(action(run, 1)).toEqual({ name: "continue", context: {} });
+});
+
+it("RunToolbar: Cancel and Terminate ask first", async () => {
+  const { props, run } = clientWith({ context: live, control: { status: "running", held: [] } });
+  render(<RunToolbar {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Terminate" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("It ends at once");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep Running" }));
+  await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel Run" }),
+  );
+  expect(action(run)).toEqual({ name: "cancel", context: {} });
 });
 
 it("RunToolbar: a definition starts, paused or not; a finished run is read-only", () => {

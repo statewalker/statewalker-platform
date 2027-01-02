@@ -120,7 +120,10 @@ export const RemoveRepository = command("remove-repository", {
   categories: ["Workspace"],
   tags: ["fragments.manage"],
   access: "admin",
-  input: { uri: Repository },
+  input: {
+    uri: Repository,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
   output: PlacesSchema,
   errors: {
     "not-found": s.object({ uri: s.string() }, { description: "No such repository here: {uri}" }),

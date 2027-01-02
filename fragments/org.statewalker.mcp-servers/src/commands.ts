@@ -240,13 +240,16 @@ export const commands = () => [
     if (
       confirm &&
       mine &&
-      known.keyed &&
       !(await confirmed(ctx, {
         title: await ctx.t("remove.title", "Remove the server {name}?", { name: known.name }),
-        message: await ctx.t(
-          "remove.message",
-          "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
-        ),
+        ...(known.keyed
+          ? {
+              message: await ctx.t(
+                "remove.message",
+                "Its key leaves the vault and nobody is shown it again: this cannot be undone.",
+              ),
+            }
+          : { undo: true }),
         yes: await ctx.t("remove.yes", "Remove Server"),
       }))
     )

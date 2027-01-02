@@ -16,6 +16,7 @@ import type { Fact, Statement } from "./page.js";
 import * as prompts from "./prompts.js";
 import { SHARED } from "./run.js";
 import { each, has, maybe, num, statementsOf, str } from "./state.js";
+import { quotedOf } from "./verify.js";
 import { Finder, hashOf, numbersIn, plain, termsOf, unknownNumbers } from "./words.js";
 import type { Worked } from "./workflow.js";
 
@@ -403,19 +404,21 @@ export class Healths {
         const { path, piece } = passage;
         // the exact words, and no number of the model's own
         if (!corpus.stands({ path, section: piece.section, quote: now.quote })) return [];
-        if (unknownNumbers(now.statement, numbersIn(now.quote)).length) return [];
+        const heads = corpus.heads({ path, section: piece.section });
+        const known = numbersIn([now.quote, ...heads].join("\n"));
+        if (unknownNumbers(now.statement, known).length) return [];
         const old = sources.length ? sources.map((n) => own.facts[n] as Fact) : own.facts;
-        return [{ due, path, facts: old.map((f) => f.id), ...now }];
+        return [{ due, path, heads, facts: old.map((f) => f.id), ...now }];
       });
       // judged as the page will be: a statement its words do not say would leave a gap there
       const verdicts = good.length
         ? await prompts.support(
             model,
             caller,
-            good.map((g) => ({ text: g.statement, quotes: [{ path: g.path, text: g.quote }] })),
+            good.map((g) => ({ text: g.statement, quotes: [quotedOf(g, g.heads)] })),
           )
         : [];
-      good.forEach(({ due, statement, ...one }, i) => {
+      good.forEach(({ due, statement, heads: _, ...one }, i) => {
         if (verdicts[i]?.ok)
           add(health, { id: claimId(due), kind: "claim", ...due, now: statement, ...one });
       });

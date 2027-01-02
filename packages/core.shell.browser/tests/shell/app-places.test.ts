@@ -290,3 +290,20 @@ it("beside a perspective somebody made, an application without places has the st
   expect(places.perspectives().map((p) => p.id)).toEqual(["app", "own:1"]);
   expect([places.on, places.list().length]).toEqual([true, 3]);
 });
+
+it("put back as it was made, the front place takes no view that was open before", () => {
+  const places = new AppPlaces();
+  const perspectives = ["app", "other"].map((id) => ({ id, title: id, icon: "x", places: PLACES }));
+  places.start({ places: PLACES, perspectives }, "alice/c");
+  places.own({ perspectives: [], placed: { app: { "x/git": ["files"] } } });
+  const open = [
+    { id: "jobs", by: "x/jobs" },
+    { id: "git", by: "x/git" },
+  ];
+  places.settle(open);
+  expect([places.of("jobs", "x/jobs"), places.of("git", "x/git")]).toEqual([[], ["files"]]);
+  places.reset();
+  places.own({ perspectives: [], placed: {} });
+  places.settle(open);
+  expect([places.of("jobs", "x/jobs"), places.of("git", "x/git")]).toEqual([[], []]);
+});

@@ -112,7 +112,17 @@ test("one saved is its maker's until they share it, and opens views only", async
     icon: "layout-grid",
     mine: true,
     shared: false,
-    places: [{ ...desk, views: [at("git"), at("explorer"), "system.workbench/outline"] }],
+    places: [
+      {
+        ...desk,
+        views: [
+          at("git"),
+          at("explorer"),
+          "system.workbench/outline",
+          "system.workbench/properties",
+        ],
+      },
+    ],
   });
   expect(carol.mine()).toEqual([]);
 
@@ -120,7 +130,12 @@ test("one saved is its maker's until they share it, and opens views only", async
   // changed by its maker, it changes for all
   const views = { [at("explorer")]: [], [at("notes")]: ["desk"] };
   await app.runAs("bob", PlaceViews, { perspective: id, views });
-  const changed = [at("git"), "system.workbench/outline", at("notes")];
+  const changed = [
+    at("git"),
+    "system.workbench/outline",
+    "system.workbench/properties",
+    at("notes"),
+  ];
   await bob.tab.until(
     () =>
       JSON.stringify(bob.mine()[0]?.places[0]?.views.slice().sort()) ===

@@ -62,6 +62,10 @@ export default defineFragment({
       title: "Search by meaning",
       description:
         "Finds texts that say the same in other words. The texts stay here: no language model or outside service reads them.",
+      lacks: {
+        text: "This application has no model for it: only the words themselves are found.",
+        when: async (workspace) => !(await workspace.requireFor(SearchIndex, undefined).hasModel()),
+      },
       type: "boolean",
     }),
     setting({

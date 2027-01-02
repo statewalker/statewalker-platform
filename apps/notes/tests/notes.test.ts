@@ -20,6 +20,7 @@ import {
   SetSetting,
   ShowWorkbench,
   STATUSBAR,
+  WORKBENCH_VIEW,
 } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../catalog.ts";
@@ -51,12 +52,19 @@ test("notes are added, listed in the order added, removed, and kept across a sle
   expect(texts((await run(ListNotes)).notes)).toEqual(["buy milk", "answer Alice"]);
   // New Note with its text given asks nothing
   await run(NewNote, { text: "call Bob" });
-  await run(RemoveNote, { id: b.id });
+  await run(RemoveNote, { id: b.id, confirm: false });
   expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
   await expect(run(AddNote, { text: "  " })).rejects.toThrow(/empty/i);
   h.sleep();
   expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
 });
+
+/** Answers the question on the page once it is there. */
+async function yes(tab: Subscriber, title: string) {
+  const dialog = () => tab.model(WORKBENCH_VIEW)?.dialog as Json;
+  await tab.until(() => dialog()?.title === title);
+  await tab.act(WORKBENCH_VIEW, "answer", { id: dialog().id, choice: "yes", values: {} });
+}
 
 test("the notes view lists them as the settings say, and follows every change", async () => {
   const { h, run } = await notesRuntime();
@@ -87,7 +95,10 @@ test("the notes view lists them as the settings say, and follows every change", 
   expect(shown()).toEqual(["apples", "cherries", "pears"]);
   // removed from the view itself
   const cherries = tab.model(surfaceId).notes.find((n: Json) => n.text === "cherries");
-  expect(await tab.act(surfaceId, "remove", { id: cherries.id })).toEqual({ ok: true });
+  await run(ShowWorkbench);
+  const removed = tab.act(surfaceId, "remove", { id: cherries.id });
+  await yes(tab, "Remove the note “cherries”?");
+  expect(await removed).toEqual({ ok: true });
   await tab.until(() => shown().length === 2);
   h.sleep();
 });
@@ -99,7 +110,7 @@ test("Copy gives the note's text; the view speaks French when the user does", as
   await expect(run(CopyNote, { id: "nope" })).rejects.toThrow(/nope/);
 
   const tab = new Subscriber("tab", h.connect(RT));
-  await run(RemoveNote, { id: note.id });
+  await run(RemoveNote, { id: note.id, confirm: false });
   const { surfaceId } = await run(ShowNotes);
   await tab.until(() => tab.model(surfaceId)?.empty);
   expect(tab.model(surfaceId).empty).toBe("No notes yet");
@@ -128,7 +139,7 @@ test("New Note's notification offers Undo, which removes the note it added (N3b)
     (tab.model(bench)?.notifications ?? []).find((n: Json) => /call Carol/.test(n.message));
   await tab.until(() => added());
   expect(added().actions).toEqual([
-    { label: "Undo", command: RemoveNote.id, args: { id: note.id } },
+    { label: "Undo", command: RemoveNote.id, args: { id: note.id, confirm: false } },
     {
       label: "Open",
       command: OpenFile.id,

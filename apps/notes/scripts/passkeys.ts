@@ -1,5 +1,6 @@
 // A person's passkey in a real browser (statewalker/statewalker-platform#1074): added in the
-// settings, it lets a new browser in as the same person; a browser that is the only way into the
+// settings, or while taking an invite (statewalker/statewalker-root#1334), it lets a new browser in as
+// the same person; a browser that is the only way into the
 // name says so once; and once the passkey is removed, it opens nothing. Chromium's virtual
 // authenticator answers in place of the person's phone.
 
@@ -24,6 +25,14 @@ export async function passkeyCheck(browser: Browser) {
   });
   const server = await servePage(app, 0, h.fetch, async (name, kind, token) => {
     const port = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port, close: () => port.close() };
+  });
+  const blank = localHost(catalog, {
+    data: mkdtempSync(`${tmpdir()}/notes-setup-`),
+    env: { AUTH_DEV: "0", AUTH_SETUP: "1" },
+  });
+  const newServer = await servePage(app, 0, blank.fetch, async (name, kind, token) => {
+    const port = (await blank.connectWith(token, name, kind)) as MessagePort;
     return { port, close: () => port.close() };
   });
   const contexts: { close(): Promise<void> }[] = [];
@@ -56,7 +65,7 @@ export async function passkeyCheck(browser: Browser) {
     const laptop = await person();
     const invite = issueInvite(h.env.AUTH_SECRET_KEY as string, "ann");
     await laptop.page.goto(inviteLink(origin, "ann", invite));
-    await laptop.page.getByRole("button", { name: "Continue" }).click();
+    await laptop.page.getByRole("button", { name: "Continue without a Passkey" }).click();
     const told = laptop.page.getByText(/Only this browser opens your name here\. Add/);
     await told.waitFor();
     await shot(laptop.page, "only-key");
@@ -73,9 +82,9 @@ export async function passkeyCheck(browser: Browser) {
       authenticatorId: laptop.authenticatorId,
     });
     assert.equal(credentials.length, 1);
-    const withPasskey = async () => {
+    const withPasskey = async (held = credentials) => {
       const fresh = await person();
-      for (const credential of credentials)
+      for (const credential of held)
         await fresh.cdp.send("WebAuthn.addCredential", {
           authenticatorId: fresh.authenticatorId,
           credential,
@@ -101,9 +110,58 @@ export async function passkeyCheck(browser: Browser) {
     await late.button.click();
     await late.page.getByText("This passkey does not open that name here").waitFor();
     console.log("   once removed, it opens nothing");
+
+    // an invited person makes theirs as they come in
+    const bob = await person();
+    const bobs = issueInvite(h.env.AUTH_SECRET_KEY as string, "bob");
+    await bob.page.goto(inviteLink(origin, "bob", bobs));
+    const create = bob.page.getByRole("button", { name: "Create a Passkey" });
+    await create.waitFor();
+    await shot(bob.page, "invited");
+    await create.click();
+    await bob.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    const made = await bob.cdp.send("WebAuthn.getCredentials", {
+      authenticatorId: bob.authenticatorId,
+    });
+    assert.equal(made.credentials.length, 1);
+    const phone = await withPasskey(made.credentials);
+    await phone.button.click();
+    await phone.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    console.log("   an invited person made one on arrival, and it opens their name elsewhere");
+
+    // a new server: its first visitor keeps it, and invites the next one from the settings
+    const there = `http://localhost:${(newServer.address() as AddressInfo).port}/`;
+    const first = await person();
+    await first.page.goto(there);
+    await first.page.getByLabel("Your name").fill("cleo");
+    await shot(first.page, "set-up");
+    await first.page.getByRole("button", { name: "Create a Passkey" }).click();
+    await first.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    const second = await person();
+    await second.page.goto(there);
+    await second.page.getByLabel("Invite link").waitFor();
+    assert.equal(await second.page.getByLabel("Your name").count(), 0);
+    await first.page.keyboard.press("Control+,");
+    await first.page.getByRole("button", { name: "People" }).first().click();
+    await first.page.getByLabel("Invite somebody").fill("dan");
+    await first.page.getByRole("button", { name: "Make an Invite Link" }).click();
+    await first.page.getByText(/Send this link to dan/).waitFor();
+    const given = /http[^\s"<]+#invite=dan\.[\w%=-]+/.exec(
+      await first.page.locator("body").innerHTML(),
+    )?.[0];
+    assert.ok(given, "the link is shown");
+    await shot(first.page, "people");
+    await second.page.goto("about:blank");
+    await second.page.goto(given);
+    await second.page.getByText("cleo invites you.").waitFor();
+    await second.page.getByRole("button", { name: "Create a Passkey" }).click();
+    await second.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    console.log("   the first visitor of a new server keeps it, and invites the next one");
   } finally {
     for (const context of contexts) await context.close();
     server.close();
-    h.close();
+    newServer.close();
+    await h.close();
+    await blank.close();
   }
 }

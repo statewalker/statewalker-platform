@@ -194,3 +194,12 @@ it("a view that shows an embedded page stays put, also from a layout saved befor
   expect(pruned.panels.notes.renderer).toBe("always");
   expect(pruned.panels.explorer).toEqual(saved.panels.explorer);
 });
+
+it("a view that opens behind takes no phone's front, unless it was there", () => {
+  const behind = (id: string) => id === "outline";
+  const given = { active: "", home: "explorer", layout: ["explorer"], behind };
+  const ids = ["explorer", "outline"];
+  expect(stackFront({ ...given, ids, seen: [] })).toBe("explorer");
+  expect(stackFront({ ...given, ids, seen: [], saved: "outline" })).toBe("outline");
+  expect(stackFront({ ...given, ids, seen: ["explorer"], active: "explorer" })).toBe("explorer");
+});

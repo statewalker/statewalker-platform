@@ -9,19 +9,35 @@
 // Source of the pattern: statewalker-platform fragments/system.a2ui (a fragment contributes a
 // catalog component to the `catalog` point) and apps/files' editors chosen by MIME type.
 
-import { adapter, defineFragment, provide } from "@statewalker/core.sdk";
+import { adapter, defineFragment, provide, type Resource } from "@statewalker/core.sdk";
 import { TextRecognition } from "@statewalker/fragment.ocr/api";
 import { answerRange, lending } from "@statewalker/fragment.ocr/ranges";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { Unreadable } from "@statewalker/system.files/content";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
-import { ID, PDF_VIEWER, PdfReader, type PdfReaderApi } from "./api.js";
+import {
+  ID,
+  PDF_VIEWER,
+  PdfReader,
+  type PdfReaderApi,
+  type PdfText,
+  PdfTexts,
+  type PdfTextsApi,
+} from "./api.js";
 import { pdfDocument } from "./document.js";
 import { fileInfo } from "./file-info.js";
 import { pdfHelp } from "./help.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
+
+async function textOf(resource: Resource): Promise<PdfText | undefined> {
+  const content = resource.require(FileContent);
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind !== "file") return undefined;
+  const reader = resource.mount.workspace.requireFor(PdfReader, undefined);
+  return lending(content, stats.size, (file) => reader.read(file));
+}
 
 export default defineFragment({
   id: ID,
@@ -40,6 +56,8 @@ export default defineFragment({
       const runtime = f.asRuntime();
       return { read: (file, limits) => runtime.server.read(file, limits) };
     }),
+    // it lends the file itself: a fragment installed as an archive has another copy of `lending`
+    adapter<PdfTextsApi>(PdfTexts, (f) => ({ read: (uri) => textOf(f.workspace.resource(uri)) })),
     provide(MarkdownAdapter, {
       level: "resource",
       mime: ["application/pdf"],
@@ -48,11 +66,8 @@ export default defineFragment({
       facts: { version: 4 },
       create: (resource) => ({
         async document() {
-          const content = resource.require(FileContent);
-          const stats = await content.files.stats(content.path);
-          if (stats?.kind !== "file") return undefined;
-          const reader = resource.mount.workspace.requireFor(PdfReader, undefined);
-          const text = await lending(content, stats.size, (file) => reader.read(file));
+          const text = await textOf(resource);
+          if (!text) return undefined;
           if ("reason" in text) throw new Unreadable(text.reason);
           // scanned pages are pictures: their text is recognized where the application can
           const pages = text.pages.flatMap((page, i) => (page.length ? [] : [i + 1]));
