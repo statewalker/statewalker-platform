@@ -1,4 +1,6 @@
 {
+  "error.nobody-to-ask": "Eine Person muss erst zustimmen, und niemand ist da, den man fragen kann: Nichts wurde geändert",
+  "error.declined": "Die Person hat abgelehnt: Nichts wurde geändert",
   "action.make": "Neue SQL-Datenbank aus diesen Dateien",
   "action.query": "Mit SQL abfragen",
   "answer.all": "Antworten",
@@ -99,6 +101,9 @@
   "view.nodatabase": "Diese Datei ist keine Datenbank aus Dateien: {reason}",
   "view.noengine": "Die SQL-Engine konnte nicht geladen werden: {reason}",
   "view.nofiles": "Neben dieser Abfrage liegen keine Datendateien.",
+  "replace.title": "{name} ersetzen?",
+  "replace.message": "Ein Agent möchte die Antwort einer Abfrage über diese Datei schreiben. Ihr jetziger Inhalt geht verloren.",
+  "replace.ok": "Ersetzen",
   "view.reading": "Die Dateien werden gelesen…",
   "view.title": "SQL: {name}",
   "view.unread": "Die Datei konnte nicht gelesen werden.",

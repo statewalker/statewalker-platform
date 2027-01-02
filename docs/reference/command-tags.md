@@ -147,9 +147,9 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `extractions.read` |  | `org.statewalker.extractions/status` |
 | `extractions.run` |  | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/run`<br>`org.statewalker.extractions/try` |
 | `files.manage` |  | `system.files/configure-default-editor` |
-| `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `system.files/baseline`<br>`system.files/download` |
+| `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `org.statewalker.transcripts/read-phrases`<br>`system.files/baseline`<br>`system.files/download` |
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |
-| `files.write.content` | `org.statewalker.document-tools/convert`<br>`org.statewalker.document-tools/join`<br>`system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
+| `files.write.content` | `org.statewalker.document-tools/convert`<br>`org.statewalker.document-tools/join`<br>`org.statewalker.transcripts/transcribe`<br>`org.statewalker.translate/translate`<br>`org.statewalker.translate/update-translation`<br>`system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
 | `files.write.organize` | `system.files/copy-to`<br>`system.files/delete`<br>`system.files/duplicate`<br>`system.files/move-to`<br>`system.files/move`<br>`system.files/new-file`<br>`system.files/new-folder`<br>`system.files/rename` | `system.explorer/drop`<br>`system.files/copy`<br>`system.files/cut`<br>`system.files/paste`<br>`system.files/place-files`<br>`system.files/upload` |
 | `files.write.pdf` | `org.statewalker.pdf-tools/arrange`<br>`org.statewalker.pdf-tools/compress`<br>`org.statewalker.pdf-tools/fill-form`<br>`org.statewalker.pdf-tools/from-pictures`<br>`org.statewalker.pdf-tools/make-searchable`<br>`org.statewalker.pdf-tools/merge`<br>`org.statewalker.pdf-tools/redact`<br>`org.statewalker.pdf-tools/split`<br>`org.statewalker.pdf-tools/to-pictures` | `org.statewalker.pdf-tools/protect`<br>`org.statewalker.pdf-tools/sign`<br>`org.statewalker.pdf-tools/unprotect` |
 | `files.write.pictures` | `org.statewalker.image-tools/clean`<br>`org.statewalker.image-tools/convert`<br>`org.statewalker.image-tools/edit`<br>`org.statewalker.image-tools/hide`<br>`org.statewalker.image-tools/watermark` |  |
@@ -174,7 +174,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `links.read` | `org.statewalker.notes/links`<br>`org.statewalker.notes/map`<br>`org.statewalker.notes/mentions`<br>`org.statewalker.notes/tagged`<br>`org.statewalker.notes/tags` |  |
 | `members.manage` |  | `system.members/cancel-invitation` (admin)<br>`system.members/leave`<br>`system.members/remove` (admin)<br>`system.members/set-role` (admin) |
 | `members.read` |  | `system.members/invitations` (admin)<br>`system.members/list` |
-| `models.manage` |  | `system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
+| `models.manage` |  | `org.statewalker.transcripts/forget-service-key` (admin)<br>`org.statewalker.transcripts/set-service-key` (admin)<br>`system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
 | `models.read` |  | `system.agents/missing`<br>`system.agents/status`<br>`system.agents/usage` (admin) |
 | `notes.read` | `org.statewalker.markdown/recent`<br>`org.statewalker.notes-export/list`<br>`org.statewalker.notes/list` | `org.statewalker.markdown/outline`<br>`org.statewalker.notes/copy` |
 | `notes.write` | `org.statewalker.notes/add`<br>`org.statewalker.notes/daily-note`<br>`org.statewalker.notes/remove` | `org.statewalker.markdown/save`<br>`org.statewalker.notes/new-note`<br>`org.statewalker.notes/restore` |
@@ -231,8 +231,9 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `wikis.read` | `org.statewalker.wiki/ask`<br>`org.statewalker.wiki/search`<br>`org.statewalker.wiki/wikis` | `org.statewalker.wiki/snapshot`<br>`org.statewalker.wiki/snapshots` |
 | `wikis.run` |  | `org.statewalker.wiki/reindex` |
 | `wikis.write` |  | `org.statewalker.wiki/delete-snapshot`<br>`org.statewalker.wiki/restore-snapshot`<br>`org.statewalker.wiki/run-report`<br>`org.statewalker.wiki/save-answer` |
-| `workbench.read` |  | `system.workbench/find-things` |
-| `workbench.write` |  | `system.workbench/choose-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
+| `workbench.read` | `system.workbench/list-perspectives` | `system.workbench/find-things` |
+| `workbench.share` |  | `system.workbench/share-perspective` |
+| `workbench.write` | `system.workbench/save-perspective` | `system.workbench/choose-perspective`<br>`system.workbench/delete-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs`<br>`system.workbench/place-views` |
 | `workers.manage` |  | `org.statewalker.workers/remove-variable`<br>`org.statewalker.workers/set-variable` |
 | `workers.read` | `org.statewalker.workers/log`<br>`org.statewalker.workers/state` |  |
 | `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data`<br>`org.statewalker.workers/restore-log` |

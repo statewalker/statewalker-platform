@@ -8,7 +8,7 @@ A result of the search opens its file at its place, and the document marks the w
 
 ## The contract
 
-`openFile(uri, { place })` opens a file at a place. Beside the page, slide, rows, lines or section, a place may have `found`:
+`openFile(uri, { place })` opens a file at a place. Beside the page, slide, rows, time, lines or section, a place may have `found`:
 
 | Field | What it holds |
 | --- | --- |
@@ -25,7 +25,7 @@ An editor or a viewer gets the place as before, from `context.places((place) => 
 
 | Export | For |
 | --- | --- |
-| `FoundMarks` | A text drawn as elements: `show(found, within)` marks it with the browser's own highlights (`::highlight`), again when it is drawn anew, and brings the match in sight. The elements stay as they are. |
+| `FoundMarks` | A text drawn as elements: `show(found, within)` marks it with the browser's own highlights (`::highlight`), again when it is drawn anew, and brings the match in sight. The elements stay as they are. What is beside the text, such as the time of a phrase, has the attribute `data-aside` and is not read. |
 | `foundIn`, `nearestFound` | The matches in a text, and which one the reader meant. |
 | `foundInParts` | The same, in paragraphs or cells. |
 | `untilMovedOn` | Hears that the reader moved on. |
@@ -45,6 +45,7 @@ An editor or a viewer gets the place as before, from `context.places((place) => 
 | Excel, CSV | Spreadsheet Viewer | The cells that hold the words; the rows, when none does | Charts and pictures |
 | PowerPoint | Presentation Viewer | The words on the slide | Words found only in a slide's notes; charts and pictures |
 | PowerPoint | PPTX Editor | The words on the slide, where one look goes over the whole word | Words found only in a slide's notes; charts and pictures |
+| Recording, video | Player | The words in the phrases of that place | |
 | E-book | E-book reader | The words in the chapter | |
 
 A result found by its meaning alone has its place opened, and the words of the query marked where they occur. A file of another kind opens as it does elsewhere.

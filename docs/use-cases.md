@@ -80,6 +80,19 @@ The workspace has everything that Carol and Dan use too, and she wants the few t
 **Done when** the household's places are in view after the reload, her file is still open, and nothing that she saw elsewhere is gone from the View menu.
 Fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`, `system.workbench`.
 
+#### S5. My own places (Alice, with Bob)
+
+The household's places are nearly right: she wants the Git view beside her files, and no Trash.
+
+1. In the household perspective, put Git in Files and take the Trash out.
+2. Keep what she sees under a name of hers, and reload the page.
+3. Share it with the workspace. Bob chooses it.
+4. Put the household one back as it was made.
+5. Delete her own, then change her mind.
+
+**Done when** hers is listed again for her and for Bob, with Git in Files, and the household one has the Trash and no Git.
+Fragments: `org.statewalker.household`, `system.workbench`, `org.statewalker.git`.
+
 ### Documents
 
 #### D1. Agree on an offer (Alice)
@@ -135,9 +148,11 @@ Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.sta
 10. Make `documents/cabin.png` a small JPEG, hide a part of it, and copy a photo without the place where it was taken.
 11. Save `welcome.md` as a PDF and as a Word file, and join it with the budget and the slides into one PDF with a table of contents.
 12. Make a copy of a scanned PDF whose words can be found and copied, and black out a word of it.
+13. Write down what is said in a recording, and make subtitles for a video of it; find a word said in another by the search, and listen to it from there, with the text beside the player.
+14. Translate a Word offer, a presentation, a page of notes and the subtitles of a video into another language, with their layout as it was; bring the translation up to date after the original changed, with my corrections and our own terms kept.
 
-**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10, the documents of 11 and the copies of 12 are new files too, and the ones they were all made of are as before.
-Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.document-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`.
+**Done when** each document answers `system.files/read-document`, and the web page's file names its address and the day it was read. The files of 5 are named for what they are, with a way to take them to a program that opens them. The PDFs of 6 to 9 are new files, the one of 8 says the name nowhere, the one of 9 shows the answers and the signature, the pictures of 10, the documents of 11, the copies of 12, the texts of 13 and the translations of 14 are new files too, and the ones they were all made of are as before.
+Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.image`, `org.statewalker.image-tools`, `org.statewalker.document-tools`, `org.statewalker.office`, `org.statewalker.web-pages`, `org.statewalker.ocr`, `org.statewalker.transcripts`, `org.statewalker.translate`.
 
 #### D5. Notes and what is left to do (Alice)
 
@@ -395,8 +410,8 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.floor-plan`](../fragments/org.statewalker.floor-plan) | D6 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
-| [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |
-| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4 |
+| [`org.statewalker.git`](../fragments/org.statewalker.git) | S5, F4, M2 |
+| [`org.statewalker.household`](../fragments/org.statewalker.household) | S4, S5 |
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3, D4 |
 | [`org.statewalker.image-tools`](../fragments/org.statewalker.image-tools) | D4 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
@@ -422,6 +437,8 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
 | [`org.statewalker.svg`](../fragments/org.statewalker.svg) | D3 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
+| [`org.statewalker.transcripts`](../fragments/org.statewalker.transcripts) | D4 |
+| [`org.statewalker.translate`](../fragments/org.statewalker.translate) | D4 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
 | [`org.statewalker.web-pages`](../fragments/org.statewalker.web-pages) | D4 |
 | [`org.statewalker.wiki`](../fragments/org.statewalker.wiki) | F3 |
@@ -436,5 +453,5 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`system.members`](../fragments/system.members) | K2 |
 | [`system.peers`](../fragments/system.peers) | K4 |
 | [`system.s3`](../fragments/system.s3) | K1 |
-| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, K2, K3 |
+| [`system.workbench`](../fragments/system.workbench) | S1, S2, S4, S5, K2, K3 |
 <!-- coverage:end -->

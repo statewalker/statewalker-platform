@@ -28,7 +28,8 @@ it("says the submenus on the way, those of the application's places too", () => 
     // a submenu of one entry is that entry itself
     { id: "find", title: { en: "Find" }, icon: "search", views: ["x/search"] },
   ];
-  const paths = pathsOf([menuOfPlaces(view, places as never, "de", "Weitere")]);
+  const titles = { others: "Weitere", perspective: "Perspektive" };
+  const paths = pathsOf([menuOfPlaces(view, places as never, "de", titles)]);
   const way = (command: string) => paths.find((p) => p.command === command)?.path;
   expect(way("x/team")).toEqual(["Ansicht", "Teilen", "Team"]);
   expect(way("x/guest")).toEqual(["Ansicht", "Teilen", "Freigaben", "Gast"]);

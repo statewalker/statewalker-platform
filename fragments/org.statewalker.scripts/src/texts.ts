@@ -158,6 +158,10 @@ export const TEXTS = {
   "erase.message":
     "Every table and every blob is erased, for good. The scripts and their runs stay.",
   "erase.ok": "Erase",
+  "change.title": "Let an agent change the data?",
+  "change.message":
+    "It asks to run this on the data of the scripts. What it deletes or overwrites is gone for good.",
+  "change.ok": "Change the Data",
   "delete.title": "Delete “{name}”?",
   "delete.message": "The blob is deleted for good.",
   "delete.ok": "Delete",

@@ -1219,6 +1219,18 @@
         },
         "required": ["updates"],
         "description": "The push was refused: {updates}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -1290,6 +1302,18 @@
         },
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -1326,6 +1350,10 @@
         "staged": {
           "type": "boolean",
           "description": "Restore the index instead of the working tree"
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "false: does not ask once more, for an agent whose call was approved already; what is lost cannot be brought back"
         }
       },
       "required": ["project", "paths"],
@@ -1376,6 +1404,12 @@
         },
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "Nobody is there to ask: open the application's page, or pass confirm: false once the person agreed"
       }
     }
   },

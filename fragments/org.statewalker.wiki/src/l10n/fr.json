@@ -23,6 +23,7 @@
   "viewer.page": "page {page}",
   "viewer.rows": "{sheet}, lignes {start}–{end}",
   "viewer.slide": "diapositive {slide}",
+  "viewer.time": "à {time}",
   "viewer.noSaved": "Aucune réponse ni rapport enregistré",
   "viewer.none": "Pas encore de wiki : chaque dossier de premier niveau d'un projet en est un.",
   "viewer.open": "Ouvrir",

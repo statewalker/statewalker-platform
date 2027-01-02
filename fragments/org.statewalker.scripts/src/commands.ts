@@ -22,7 +22,7 @@ import { AuthError, heldToPart } from "@statewalker/core.sdk/access";
 import { Build } from "@statewalker/fragment.build/api";
 import { ProjectFiles, ProjectManifests } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
+import { agentMay, confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import { showAccess } from "./access-view.js";
 import { asksAi } from "./ai.js";
 import {
@@ -702,6 +702,13 @@ export const commands = (): Contribution[] => [
   }),
   command(ChangeData, async (ctx, { project, sql, values }) => {
     const { data } = await dataOf(ctx, ChangeData, project);
+    // a word in a text asks too: once too often is better than once too few
+    if (/\b(delete|update|drop|alter|replace)\b/i.test(sql))
+      await agentMay(ctx, async () => ({
+        title: await ctx.t("change.title", TEXTS["change.title"]),
+        message: `${await ctx.t("change.message", TEXTS["change.message"])}\n\n${sql}`,
+        yes: await ctx.t("change.ok", TEXTS["change.ok"]),
+      }));
     const rows = await data.query(sql, values ?? [], true);
     if (!isFailed(rows)) return rows;
     const refused = rows["~failed"];
@@ -715,6 +722,11 @@ export const commands = (): Contribution[] => [
   }),
   command(DeleteBlob, async (ctx, { project, key }) => {
     const { data } = await dataOf(ctx, DeleteBlob, project);
+    await agentMay(ctx, async () => ({
+      title: await ctx.t("delete.title", TEXTS["delete.title"], { name: key }),
+      message: await ctx.t("delete.message", TEXTS["delete.message"]),
+      yes: await ctx.t("delete.ok", TEXTS["delete.ok"]),
+    }));
     if (!(await data.deleteBlob(key))) return fail(DeleteBlob, "no-blob", { key });
     return {};
   }),

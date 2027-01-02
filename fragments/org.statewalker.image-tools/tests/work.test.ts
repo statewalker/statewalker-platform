@@ -154,6 +154,7 @@ test("cut, then turned to the right, then mirrored", async () => {
 
 test("a JPEG that is only turned keeps its pixels, also one that the camera turned", async () => {
   const jpeg = await as("jpeg");
+  const pixels = Buffer.from((await pixelsOf(jpeg)).data);
   // as it is shown: each turn of the camera, then ours
   for (let camera = 1; camera <= 8; camera++) {
     const photo = withCamera(jpeg, camera);
@@ -169,9 +170,8 @@ test("a JPEG that is only turned keeps its pixels, also one that the camera turn
       expect(seen(await pixelsOf(shown.bytes)), `${camera}`).toBe(
         seen(await pixelsOf(wanted.bytes)),
       );
-      expect(Buffer.from((await pixelsOf(made.bytes)).data)).toEqual(
-        Buffer.from((await pixelsOf(jpeg)).data),
-      );
+      // `toEqual` takes most of a second for so many bytes
+      expect(Buffer.from((await pixelsOf(made.bytes)).data).equals(pixels)).toBe(true);
       expect(holds(made.bytes, "GPS")).toBe(false);
     }
   }

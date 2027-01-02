@@ -103,7 +103,7 @@ test("a server that wants a token gets it; without it the push fails", async () 
 
 test("remotes: added, listed and removed through the runtime, seen by the CLI", async () => {
   const { dir, server } = await served();
-  const { alice, ok } = await start([onDisk(dir)]);
+  const { h, alice, ok } = await start([onDisk(dir)]);
   await ok(alice, AddRemote, { project: "p", name: "mirror", url: server.url("mirror.git") });
   expect(git(dir, "remote", "get-url", "mirror").trim()).toBe(server.url("mirror.git"));
   const { remotes } = await ok<{ remotes: Remote[] }>(alice, ListRemotes, { project: "p" });
@@ -111,6 +111,14 @@ test("remotes: added, listed and removed through the runtime, seen by the CLI", 
     { name: "mirror", url: server.url("mirror.git") },
     { name: "origin", url: server.url("repo.git") },
   ]);
+  // a tool's removal, and its forced push, ask a person first
+  for (const [tool, args] of [
+    ["remote-remove", { project: "p", name: "mirror" }],
+    ["push", { project: "p", remote: "mirror", force: true }],
+  ] as const)
+    await expect(
+      h.api("runtime", RT, "tool", `org_statewalker_git__${tool}`, args, alice),
+    ).rejects.toThrow(/nothing was changed/);
   await ok(alice, RemoveRemote, { project: "p", name: "mirror" });
   expect(git(dir, "remote").trim()).toBe("origin");
 });

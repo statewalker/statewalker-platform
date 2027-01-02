@@ -5,6 +5,7 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
+import { AgentGate, defineFragment, provide } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import l10n from "@statewalker/system.l10n";
@@ -315,10 +316,21 @@ registerFilesBackend("test-no-case", () => {
   });
 });
 
+/** A policy that asks about agents' calls, and passes them all. */
+const policy = defineFragment({
+  id: "test.policy",
+  contributes: [
+    provide(AgentGate, { level: "workspace", create: () => ({ pass: async () => {} }) }),
+  ],
+});
+
 /** An owner and their agent, who may write what `writes` says and only read the rest. */
 async function agentOf(writes: string[], reads: string[] = []) {
   moves = undefined;
-  const h = await testRuntime({ mounts: [{ name: "far", files: { backend: "test-no-case" } }] });
+  const h = await testRuntime({
+    mounts: [{ name: "far", files: { backend: "test-no-case" } }],
+    fragments: [policy],
+  });
   const alice = await h.h.login("alice");
   const run = h.run as (command: { id: string }, args: object, token?: string) => Promise<Json>;
   const at = (path: string) => `resource://far/${path}`;

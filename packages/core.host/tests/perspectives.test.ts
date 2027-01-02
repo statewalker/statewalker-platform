@@ -8,13 +8,15 @@ import {
   command,
   contribute,
   defineFragment,
+  placesIn,
+  placeViews,
   Registry,
   STANDARD_PLACES,
   VIEW_TAGS,
 } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import { beforeEach, expect, test } from "vitest";
-import { perspectivesOf, placesIn } from "../src/perspectives.js";
+import { perspectivesOf } from "../src/perspectives.js";
 
 const ID = "org.example.views";
 const view = (name: string, tags: string[], item: object = {}) =>
@@ -75,11 +77,36 @@ test("a group of tabs takes its views by tags too, and stays after what its plac
     id: "files",
     title: "files",
     icon: "folder",
-    views: [at("explorer"), { title: "Links", icon: "link", tabs: [at("map")] }],
+    views: [
+      at("explorer"),
+      { title: "Links", icon: "link", tabs: [at("map")], takes: ["notes.links"] },
+    ],
+    takes: ["files"],
+  });
+  // kept and asked again, it is the same; what somebody took out is not taken again
+  expect(placesIn([shown as ApplicationPlace], registry)).toEqual([shown]);
+  expect(seen(placesIn([place("files", [], ["files"])], registry, [at("map")]))).toEqual({
+    files: ["explorer"],
   });
   expect(
     placesIn([{ ...files, views: [{ ...links, takes: ["web"] }], takes: [] }], registry),
   ).toEqual([]);
+});
+
+test("a person puts a view in other places, or in none", () => {
+  const links = { title: "Links", icon: "link", tabs: [at("map"), at("odd")] };
+  const places = [
+    { ...place("files", ["explorer", "notes"]), views: [at("explorer"), at("notes"), links] },
+    place("build", ["git"]),
+  ];
+  const moved = { [at("notes")]: ["build"], [at("map")]: [], [at("git")]: ["gone"] };
+  expect(placeViews(places, moved).map((p) => p.views)).toEqual([
+    [at("explorer"), { ...links, tabs: [at("odd")] }],
+    [at("git"), at("notes")],
+  ]);
+  // already there: as it was
+  expect(placeViews(places, { [at("explorer")]: ["files"] })).toEqual(places);
+  expect(placeViews(places)).toEqual(places);
 });
 
 const own = (places?: ApplicationPlace[]): Application => ({
@@ -98,9 +125,9 @@ const installed = (id: string, places?: ApplicationPlace[]): AnyFragment =>
 const ids = (app: Application, ...fragments: AnyFragment[]) =>
   perspectivesOf(app, fragments, registry).map((p) => p.id);
 
-test("the workspace's application has one; without places nothing is grouped", () => {
-  expect(ids(own())).toEqual([]);
-  expect(ids(own(), installed("org.example.plain"))).toEqual([]);
+test("the workspace's application has one; without places it is that of the standard ones", () => {
+  expect(ids(own())).toEqual(["org.example.app"]);
+  expect(ids(own(), installed("org.example.plain"))).toEqual(["org.example.app"]);
   expect(ids(own([place("files", ["explorer"])]))).toEqual(["org.example.app"]);
 });
 
