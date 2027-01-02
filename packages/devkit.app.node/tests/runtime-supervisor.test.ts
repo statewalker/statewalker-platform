@@ -355,3 +355,26 @@ test("a runtime made before its application had a supervisor keeps what it store
       );
     });
 }, 120_000);
+
+test("under the supervisor too, a full storage refuses what a fragment keeps, until it isn't", async () => {
+  await runOnHost(app, "cellb", async (run) => {
+    const rt = "carol/full";
+    const api = (method: string, ...args: unknown[]) => run.api("runtime", rt, method, ...args);
+    const keep = (size: number) =>
+      api("run", `${BUILTIN}/keep`, { size }).then(
+        () => "kept",
+        (e: Error) => e.message,
+      );
+    const limit = (limits: object) =>
+      run.api("profile", PEOPLE, "hostAct", "ann", { do: "limits", limits });
+    await api("create", { id: rt, owner: "carol", application: supervisedApp.id });
+    await run.api("profile", PEOPLE, "hostClaim", "ann");
+    await limit({ person: { storage: 1_000_000 } });
+    expect(await keep(900_000)).toBe("kept");
+    await api("reportUse");
+    expect(await keep(900_000)).toMatch(/storage here is full/);
+    await limit({});
+    await api("reportUse");
+    expect(await keep(900_000)).toBe("kept");
+  });
+}, 120_000);
