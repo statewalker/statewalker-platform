@@ -1037,17 +1037,16 @@ export class RuntimeCell {
     if (name) this.#busy.add(name);
     if (this.#reporting !== undefined) return;
     const soon = !this.#connections.size || (this.#room && this.#room.left <= 0);
-    this.#reporting = setTimeout(
-      () =>
-        void this.reportUse().catch((e) => {
-          // it moved or was deleted meanwhile: there is nothing of it to tell
-          if (e?.name !== "ObjectClosedError")
-            console.warn("The host was not told what was used", e);
-        }),
-      soon ? 5_000 : 30_000,
-    );
+    this.#reporting = setTimeout(() => this.#tell(), soon ? 1_000 : 30_000);
     // (on Node) it keeps no process alive
     (this.#reporting as { unref?: () => void }).unref?.();
+  }
+
+  #tell() {
+    void this.reportUse().catch((e) => {
+      // it moved or was deleted meanwhile: there is nothing of it to tell
+      if (e?.name !== "ObjectClosedError") console.warn("The host was not told what was used", e);
+    });
   }
 
   /** Tells the host what this runtime and its fragments' instances used since the last time, and
@@ -1756,6 +1755,8 @@ export class RuntimeCell {
     return () => {
       this.#connections.delete(revoked);
       stop();
+      // nobody is left: told now, for a timer that waits keeps the host from putting it to sleep
+      if (!this.#connections.size && this.#reporting !== undefined) this.#tell();
     };
   }
 
