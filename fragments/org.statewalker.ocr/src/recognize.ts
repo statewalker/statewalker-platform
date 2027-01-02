@@ -74,14 +74,26 @@ function lies(engine: OCREngine, picture: Gray): number {
   }
 }
 
-/** The words of a picture, however it is turned. */
-export function read(engine: OCREngine, picture: Gray): Word[] {
-  if (picture.width < LIMITS.smallest || picture.height < LIMITS.smallest) return [];
+/** The words of a picture, however it is turned: `turn` says by how much, clockwise, it was turned
+ * to be read, and `width` and `height` are its size then. */
+export interface Words {
+  words: Word[];
+  turn: number;
+  width: number;
+  height: number;
+}
+export function read(engine: OCREngine, picture: Gray): Words {
+  const { width, height } = picture;
+  const none = { words: [], turn: 0, width, height };
+  if (width < LIMITS.smallest || height < LIMITS.smallest) return none;
   const rotation = lies(engine, picture);
-  if (!rotation) return wordsIn(engine, picture);
-  const upright = wordsIn(engine, turned(picture, 360 - rotation));
+  const asItIs = () => ({ ...none, words: wordsIn(engine, picture) });
+  if (!rotation) return asItIs();
+  const turn = 360 - rotation;
+  const its = turned(picture, turn);
+  const upright = { words: wordsIn(engine, its), turn, width: its.width, height: its.height };
   // the guess goes by the shape of Latin letters: not to be trusted when little comes of it
-  if (sureness(upright) > 0.8) return upright;
-  const asItIs = wordsIn(engine, picture);
-  return sureness(asItIs) > sureness(upright) ? asItIs : upright;
+  if (sureness(upright.words) > 0.8) return upright;
+  const other = asItIs();
+  return sureness(other.words) > sureness(upright.words) ? other : upright;
 }

@@ -144,13 +144,62 @@ async function pageWithForms(page: Page, run: ReturnType<typeof runIn>) {
 /** Draws a box over the head of the stove's manual and blacks it out, with a word of its text. */
 async function blackOut(page: Page, run: ReturnType<typeof runIn>) {
   await run("system.files/open", { uri: `${NOTES}/documents/stove-manual.pdf` });
-  await page.getByRole("button", { name: "Mark areas to black out" }).click();
+  await page.getByRole("button", { name: "Mark areas" }).click();
   const box = await page.locator("[data-page='1'] [data-marking]").boundingBox();
   if (!box) throw new Error("The manual's first page is not shown");
   await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.03);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.1, { steps: 4 });
   await page.mouse.up();
+}
+/** Signs the sweep's order by hand, over its line. */
+async function signByHand(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/sweep-order.pdf` });
+  await page.getByRole("button", { name: "Sign by hand" }).click();
+  const sheet = page.locator("[data-page='1'] [data-drawing]");
+  // its line is below the edge of a small window
+  await sheet.hover();
+  await page.mouse.wheel(0, 250);
+  await page.waitForTimeout(300);
+  const box = await sheet.boundingBox();
+  if (!box) throw new Error("The order is not shown");
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  await page.mouse.move(...at(0.58, 0.69));
+  await page.mouse.down();
+  for (let i = 1; i <= 40; i++)
+    await page.mouse.move(...at(0.58 + i * 0.006, 0.685 - 0.018 * Math.sin(i / 2.2)));
+  await page.mouse.up();
+}
+async function signed(page: Page, run: ReturnType<typeof runIn>) {
+  await signByHand(page, run);
+  await page.getByRole("button", { name: "Place a Signature…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("not a digital signature").waitFor();
+  await dialog.getByRole("button", { name: "Place It" }).click();
+  await page.getByText("sweep-order, signed.pdf is made").first().waitFor();
+  await run("system.files/open", { uri: `${NOTES}/documents/sweep-order, signed.pdf` });
+  await tab(page, "sweep-order, signed.pdf").waitFor();
+}
+/** Draws a box on the picture of the cabin. */
+async function markPicture(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/cabin.png` });
+  const view = page
+    .locator("[data-panel]")
+    .filter({ has: page.getByAltText("cabin.png") })
+    .last();
+  await view.getByRole("button", { name: "Mark areas" }).click();
+  const box = await view.locator("[data-marking]").boundingBox();
+  if (!box) throw new Error("The picture is not shown");
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+}
+async function hidden(page: Page, run: ReturnType<typeof runIn>) {
+  await markPicture(page, run);
+  await page.getByRole("button", { name: "Hide… (1)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hide Them" }).click();
+  await page.getByText("cabin, covered.png is made").first().waitFor();
 }
 async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
   await blackOut(page, run);
@@ -189,6 +238,12 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   Word, PowerPoint, Markdown, Excel and PDF, each in its viewer");
   await blackedOut(page, run);
   console.log("   a part of a PDF marked in its viewer, and blacked out with a word of its text");
+  await signed(page, run);
+  console.log("   a form signed by hand in its viewer");
+  await hidden(page, run);
+  console.log("   a part of a picture marked in its viewer, and hidden");
+  await joined(page, run);
+  console.log("   three documents joined into one PDF, in the dialog");
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await severalQueries(page, run);
@@ -211,6 +266,24 @@ const shot = (name: string, act: (page: Page, run: ReturnType<typeof runIn>) => 
     await page.waitForTimeout(2500);
   },
 });
+
+/** The dialog that joins three documents, opened as the explorer's menu does. */
+async function joining(page: Page, run: ReturnType<typeof runIn>) {
+  const files = ["welcome.md", "documents/budget.xlsx", "documents/plan.pptx"].map(
+    (name) => `${NOTES}/${name}`,
+  );
+  // it answers once the dialog is
+  void run("org.statewalker.document-tools/join", { files, choose: true }).catch(() => {});
+  await page.getByRole("dialog").getByText("Join Documents into One").waitFor();
+}
+async function joined(page: Page, run: ReturnType<typeof runIn>) {
+  await joining(page, run);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name of the new document").fill("The roof");
+  await dialog.getByRole("button", { name: "Join", exact: true }).click();
+  // in the explorer: only what is started in the page itself is told of by a message
+  await page.getByText("The roof.pdf", { exact: true }).first().waitFor({ timeout: 60_000 });
+}
 
 export const SHOTS: PageShot[] = [
   // a new workspace: what the samples are, with a chart; the app built and running beside it
@@ -264,6 +337,12 @@ export const SHOTS: PageShot[] = [
   shot("8-sql-form", pageWithForms),
   // a box drawn on a PDF, before it is blacked out
   shot("9-black-out", blackOut),
+  // a form signed by hand, before the copy is made
+  shot("9-sign", signByHand),
+  // a box drawn on a picture, before it is hidden
+  shot("9-hide", markPicture),
+  // documents of three types about to become one
+  shot("9-join", joining),
   // a notebook whose cells ask the project's tables, beside its page in the site: one cell as the page
   // runs, one answered when the site was built. The build fetches the site's packages
   shot("7-notebook", async (page, run) => {

@@ -183,8 +183,11 @@ export class Page {
         const c = this.#cells;
         if (its.FPDFText_IsGenerated(text, i) === 1 || its.FPDFText_GetUnicode(text, i) <= 32)
           continue;
-        if (!its.FPDFText_GetCharBox(text, i, c, c + 8, c + 16, c + 24)) continue;
-        const [l = 0, r = 0, b = 0, t = 0] = new Float64Array(bytesAt(c, 32).buffer);
+        const unseen = this.#unseen(text, i);
+        if (!unseen && !its.FPDFText_GetCharBox(text, i, c, c + 8, c + 16, c + 24)) continue;
+        const [l = 0, r = 0, b = 0, t = 0] = unseen
+          ? [unseen.left, unseen.right, unseen.bottom, unseen.top]
+          : new Float64Array(bytesAt(c, 32).buffer);
         const [x, y] = [(l + r) / 2, (b + t) / 2];
         if (boxes.some((box) => x > box.left && x < box.right && y > box.bottom && y < box.top))
           return true;
@@ -224,8 +227,37 @@ export class Page {
         const [left = 0, top = 0, right = 0, bottom = 0] = this.#numbers(8, 4);
         if (right > left && top > bottom) boxes.push({ left, top, right, bottom });
       }
+      for (let i = from; i < to; i++) {
+        const its = this.#unseen(text, i);
+        const last = boxes.at(-1);
+        if (its && last && sameLine(last, its))
+          Object.assign(last, {
+            left: Math.min(last.left, its.left),
+            right: Math.max(last.right, its.right),
+          });
+        else if (its) boxes.push(its);
+      }
       return boxes;
     });
+  }
+
+  /** The place of a letter that is there and not drawn, as of the text that was recognized in a scan:
+   * its font may have no shapes, or others than the picture under it. So it is all the room that a
+   * letter of its size takes, and a little more. Undefined for one that is drawn. */
+  #unseen(text: number, i: number): Box | undefined {
+    const { its, bytesAt } = this.#open;
+    const object = its.FPDFText_GetTextObject(text, i);
+    if (!object || its.FPDFTextObj_GetTextRenderMode(object) !== NO_MARK) return undefined;
+    if (!its.FPDFText_GetLooseCharBox(text, i, this.#cells)) return undefined;
+    const room = new Float32Array(bytesAt(this.#cells, 16).slice().buffer);
+    const [left = 0, top = 0, right = 0, bottom = 0] = room;
+    const more = Math.min(Math.abs(right - left), Math.abs(top - bottom)) * 0.15;
+    return {
+      left: Math.min(left, right) - more,
+      right: Math.max(left, right) + more,
+      bottom: Math.min(top, bottom) - more,
+      top: Math.max(top, bottom) + more,
+    };
   }
 
   /** An area as the page is shown, in the page's own units; undefined when it is not on it. */
@@ -459,6 +491,14 @@ export class Page {
     return false;
   }
 }
+
+/** The way of drawing a text that leaves no mark. */
+const NO_MARK = 3;
+const sameLine = (a: Box, b: Box) =>
+  Math.abs(a.top - b.top) < 0.5 &&
+  Math.abs(a.bottom - b.bottom) < 0.5 &&
+  a.left <= b.right &&
+  b.left <= a.right;
 
 /** The part of a page that pictures with words in them take. */
 const SCAN = 0.1;

@@ -6,10 +6,10 @@ import { Jobs, Projects, plainUri, type Workspace } from "@statewalker/core.sdk"
 import { Products } from "@statewalker/fragment.build/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID, type PictureFile, type TextRecognitionApi } from "./api.js";
+import { ID, type PictureFile, type PlacedPage, type TextRecognitionApi } from "./api.js";
 import { LIMITS } from "./limits.js";
 import { lending, readRange } from "./ranges.js";
-import type { RecognizerApi } from "./server.js";
+import type { RecognizerApi, Wanted } from "./server.js";
 import type { Part } from "./workflow.js";
 
 const TITLE = "Recognize the text of scanned pages and pictures";
@@ -75,22 +75,51 @@ export async function resume(ws: Workspace, server: RecognizerApi): Promise<void
   }
 }
 
-export async function recognize(
+/** What the server part is asked of a file; undefined when it is not there, or too large. */
+async function wanted(
   ws: Workspace,
-  server: RecognizerApi,
   { uri, kind, pages = [1] }: PictureFile,
-): ReturnType<TextRecognitionApi["read"]> {
+): Promise<Wanted | undefined> {
   const content = resourceAt(ws, uri)?.get(FileContent);
   if (!content || !ws.registry.has(Jobs.id)) return undefined;
   const stats = await content.files.stats(content.path);
   if (stats?.kind !== "file" || stats.size > (kind === "pdf" ? LIMITS.size : LIMITS.picture))
     return undefined;
   const its = await identify(content);
-  if (!its) return undefined;
-  const found = await server.find({ uri, hash: its.hash, kind, pages });
+  return its && { uri, hash: its.hash, kind, pages };
+}
+
+export async function recognize(
+  ws: Workspace,
+  server: RecognizerApi,
+  file: PictureFile,
+): ReturnType<TextRecognitionApi["read"]> {
+  const its = await wanted(ws, file);
+  const found = its && (await server.find(its));
   if (!found) return undefined;
   if (found.pending) await work(ws, server, found.job);
   return { pages: found.pages, pending: found.pending };
+}
+
+export async function prepare(
+  ws: Workspace,
+  server: RecognizerApi,
+  file: PictureFile,
+): ReturnType<TextRecognitionApi["prepare"]> {
+  const its = await wanted(ws, file);
+  const found = its && (await server.prepare(its));
+  if (!found) return undefined;
+  if (found.waiting) await work(ws, server, found.job);
+  return { waiting: found.waiting };
+}
+
+export async function places(
+  ws: Workspace,
+  server: RecognizerApi,
+  file: PictureFile,
+): Promise<PlacedPage[]> {
+  const its = await wanted(ws, file);
+  return its ? server.places(its) : [];
 }
 
 /** The resource at `uri`; undefined when its mount is there no more. */

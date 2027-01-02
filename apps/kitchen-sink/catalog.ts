@@ -68,6 +68,12 @@ import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json"
   type: "json",
 };
 import { server as docVersionsServer } from "@statewalker/fragment.doc-versions/server";
+import documentToolsRuntime from "@statewalker/fragment.document-tools";
+import documentToolsTexts from "@statewalker/fragment.document-tools/l10n";
+import documentToolsPackage from "@statewalker/fragment.document-tools/package.json" with {
+  type: "json",
+};
+import { server as documentToolsServer } from "@statewalker/fragment.document-tools/server";
 import extractionsRuntime from "@statewalker/fragment.extractions";
 import extractionsTexts from "@statewalker/fragment.extractions/l10n";
 import extractionsPackage from "@statewalker/fragment.extractions/package.json" with {
@@ -97,6 +103,12 @@ import { server as gitServer } from "@statewalker/fragment.git/server";
 import household from "@statewalker/fragment.household";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
+import imageToolsRuntime from "@statewalker/fragment.image-tools";
+import imageToolsTexts from "@statewalker/fragment.image-tools/l10n";
+import imageToolsPackage from "@statewalker/fragment.image-tools/package.json" with {
+  type: "json",
+};
+import { server as imageToolsServer } from "@statewalker/fragment.image-tools/server";
 import javascript from "@statewalker/fragment.javascript";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
@@ -233,6 +245,12 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const documentTools = withServer(documentToolsRuntime, documentToolsServer, {
+  version: documentToolsPackage.version,
+});
+const imageTools = withServer(imageToolsRuntime, imageToolsServer, {
+  version: imageToolsPackage.version,
+});
 const pdfTools = withServer(pdfToolsRuntime, pdfToolsServer, { version: pdfToolsPackage.version });
 const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
@@ -318,6 +336,8 @@ export const catalog = newCatalog(
     image,
     office,
     pdf,
+    imageTools,
+    documentTools,
     pdfTools,
     ocr,
     charts,
@@ -376,6 +396,8 @@ export const catalog = newCatalog(
     imageTexts,
     officeTexts,
     pdfTexts,
+    imageToolsTexts,
+    documentToolsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,

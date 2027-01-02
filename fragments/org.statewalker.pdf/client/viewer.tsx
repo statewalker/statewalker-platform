@@ -65,14 +65,15 @@ import {
   type Zoom,
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { Undo2Icon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Area, AreaToolApi } from "../src/api.js";
+import type { PageTool } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
 import { FoundLayer, useFound } from "./found.js";
 import { Links } from "./links.js";
-import { Marks, useMarks } from "./marks.js";
+import { Marks, type MarksState, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
 import { PageThumbnail, PageThumbnails, thumbnailSize } from "./thumbnail.js";
 
@@ -124,9 +125,9 @@ const plugins = () => [
 
 export default function PdfViewer(props: ComponentProps) {
   const { reading } = useFile(props);
-  const { labels, areas } = useModel(props.client, props.surfaceId) as {
+  const { labels, tools } = useModel(props.client, props.surfaceId) as {
     labels?: Partial<Record<LabelKey, string>>;
-    areas?: AreaLabels;
+    tools?: PageTool[];
   };
   const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
   const state = useInstanceState(props.surfaceId);
@@ -150,21 +151,20 @@ export default function PdfViewer(props: ComponentProps) {
       file={file}
       t={t}
       at={at}
-      areas={areas}
-      onAreas={(areas) => props.client.run(props.surfaceId, { name: "areas", context: { areas } })}
+      drawing={tools}
+      onDrawn={(context) => props.client.run(props.surfaceId, { name: "drawn", context })}
     />
   );
 }
 
-/** What another fragment does with areas marked on the pages, when there is one. */
-type AreaLabels = Awaited<ReturnType<AreaToolApi["labels"]>>;
 interface FileProps {
   surfaceId: string;
   file: OfficeFile;
   t: T;
   at: RefObject<Reading>;
-  areas?: AreaLabels;
-  onAreas(areas: Area[]): Promise<unknown>;
+  /** What can be drawn on the pages, for other fragments. */
+  drawing?: PageTool[];
+  onDrawn(what: Record<string, unknown>): Promise<unknown>;
 }
 
 function Opened(p: FileProps) {
@@ -498,23 +498,19 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   };
   const marking = useRef(marks);
   marking.current = marks;
-  const mark = p.areas?.mark;
+  const { drawing } = p;
   const tools = useMemo<EditorTool[]>(
     () => [
       ...own,
-      ...(mark
-        ? [
-            {
-              id: "mark-areas",
-              label: mark,
-              icon: "square-dashed",
-              group: "areas",
-              menu: "edit",
-              pressed: marks.on,
-              run: () => marking.current.toggle(),
-            },
-          ]
-        : []),
+      ...(drawing ?? []).map(({ draws, label }) => ({
+        id: `mark-${draws}`,
+        label,
+        icon: draws === "lines" ? "signature" : "square-dashed",
+        group: "areas",
+        menu: "edit" as const,
+        pressed: marks.on === draws,
+        run: () => marking.current.toggle(draws),
+      })),
       ...viewing,
       {
         id: "rotate",
@@ -525,7 +521,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         run: () => turn.current(),
       },
     ],
-    [own, viewing, t, mark, marks.on],
+    [own, viewing, t, drawing, marks.on],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
@@ -574,20 +570,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       uri={file.uri}
       bar={
         <>
-          {p.areas && marks.on ? (
-            marks.areas.length ? (
-              <>
-                <Button size="sm" onClick={() => void p.onAreas(marks.areas)}>
-                  {p.areas.run} ({marks.areas.length})
-                </Button>
-                <Button variant="ghost" size="sm" onClick={marks.clear}>
-                  {t("viewer.clearAreas")}
-                </Button>
-              </>
-            ) : (
-              <span className="text-muted-foreground text-xs">{t("viewer.areasHint")}</span>
-            )
-          ) : null}
+          <Drawn tools={p.drawing} marks={marks} t={t} onDrawn={p.onDrawn} />
           {finding ? (
             <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
           ) : null}
@@ -621,6 +604,51 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         </Viewport>
       </GlobalPointerProvider>
     </Frame>
+  );
+}
+
+/** What to do with what was drawn, or how to draw it. */
+function Drawn(p: { tools?: PageTool[]; marks: MarksState; t: T; onDrawn: FileProps["onDrawn"] }) {
+  const { marks, t } = p;
+  const tool = p.tools?.find(({ draws }) => draws === marks.on);
+  if (!tool) return null;
+  const lines = tool.draws === "lines";
+  const { length } = lines ? marks.strokes : marks.areas;
+  if (!length) {
+    const hint = t(lines ? "viewer.linesHint" : "viewer.areasHint");
+    return <span className="text-muted-foreground text-xs">{hint}</span>;
+  }
+  const given = lines ? { strokes: marks.strokes } : { areas: marks.areas };
+  return (
+    <>
+      {tool.runs
+        .filter(({ one }) => !one || length === 1)
+        .map(({ command, label }, i) => (
+          <Button
+            key={command}
+            size="sm"
+            variant={i ? "outline" : "default"}
+            onClick={() => void p.onDrawn({ command, ...given })}
+          >
+            {label}
+            {lines ? null : ` (${length})`}
+          </Button>
+        ))}
+      {lines ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("viewer.undoLine")}
+          title={t("viewer.undoLine")}
+          onClick={marks.removeLastLine}
+        >
+          <Undo2Icon />
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" onClick={marks.clear}>
+        {t("viewer.clearAreas")}
+      </Button>
+    </>
   );
 }
 

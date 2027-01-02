@@ -11,7 +11,7 @@ import { HelpSource } from "@statewalker/system.workbench/api";
 import { ID, PICTURES, RECOGNIZE, TextRecognition, type TextRecognitionApi } from "./api.js";
 import { ocrHelp } from "./help.js";
 import { answerRange } from "./ranges.js";
-import { part, recognize, resume } from "./recognition.js";
+import { part, places, prepare, recognize, resume } from "./recognition.js";
 import type { RecognizerApi, server } from "./server.js";
 import { Recognizer } from "./tokens.js";
 
@@ -34,6 +34,8 @@ export default defineFragment({
       return {
         languages: () => server.languages(),
         find: (wanted) => server.find(wanted),
+        prepare: (wanted) => server.prepare(wanted),
+        places: (wanted) => server.places(wanted),
         start: (title, ended) => server.start(title, ended),
         turn: () => server.turn(),
         read: (key, file, limits) => server.read(key, file, limits),
@@ -48,6 +50,8 @@ export default defineFragment({
         (await f.setting(RECOGNIZE)) === false
           ? undefined
           : recognize(f.workspace, f.workspace.requireFor(Recognizer, undefined), file),
+      prepare: (file) => prepare(f.workspace, f.workspace.requireFor(Recognizer, undefined), file),
+      places: (file) => places(f.workspace, f.workspace.requireFor(Recognizer, undefined), file),
     })),
     provide(MarkdownAdapter, {
       level: "resource",

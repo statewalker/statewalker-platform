@@ -30,5 +30,7 @@
   "help.pdf.keywords": "pdf, Seite, Miniaturen, Zoom, suchen, Lesezeichen, drehen, Passwort",
   "providers.org.statewalker.pdf/viewer": "PDF-Betrachter",
   "viewer.clearAreas": "Leeren",
-  "viewer.areasHint": "Ziehen Sie Kästen auf den Seiten auf. Ein Klick entfernt einen."
+  "viewer.areasHint": "Ziehen Sie Kästen auf den Seiten auf. Ein Klick entfernt einen.",
+  "viewer.linesHint": "Zeichnen Sie auf die Seite",
+  "viewer.undoLine": "Letzte Linie entfernen"
 }
