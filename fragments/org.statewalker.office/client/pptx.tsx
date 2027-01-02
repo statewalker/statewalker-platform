@@ -14,7 +14,12 @@ import {
   useEditorState,
   useFonts,
 } from "@pptx-editor.dev/react";
-import type { DocumentPlace, EditorTool, SelectionPlace } from "@statewalker/core.sdk/client";
+import {
+  type DocumentPlace,
+  type EditorTool,
+  FoundMarks,
+  type SelectionPlace,
+} from "@statewalker/core.sdk/client";
 import { useDocument, useNarrow, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -93,6 +98,18 @@ const PANES = String.raw`[&_.pptx-rail]:rounded-none! [&_.pptx-rail]:border-e [&
 /** The pane takes typed notes to the presentation once a click leaves it: this is that click. */
 const keepNotes = () => document.dispatchEvent(new PointerEvent("pointerdown"));
 
+/** The slide as it is drawn to be edited. */
+const SLIDE = ".pptx-surface__slide";
+
+/** What is drawn of the slide `to`, from 1, among which what was found is marked: nothing while
+ * another one is shown. */
+export function drawnSlide(view: Element | null, editor: PptxEditorInstance | null, to: number) {
+  const range = document.createRange();
+  const drawn = view?.querySelector(SLIDE);
+  if (drawn && editor?.snapshot().currentSlide === to - 1) range.selectNodeContents(drawn);
+  return range;
+}
+
 const inNotes = (e: SyntheticEvent) => !!(e.target as Element).closest(".pptx-notes");
 
 /** Where what is selected on the slide stands, for its tools. */
@@ -133,7 +150,7 @@ function useNotDrawn(view: HTMLElement | null, slide: number, edits: unknown): b
   // looked at again on another slide and after an edit
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
-      setFound(!!view?.querySelector('.pptx-surface__slide [data-kind="frame"] > text')),
+      setFound(!!view?.querySelector(`${SLIDE} [data-kind="frame"] > text`)),
     );
     return () => cancelAnimationFrame(frame);
   }, [view, slide, edits]);
@@ -314,9 +331,16 @@ function Presentation(p: {
     ],
     [editingTools, viewing, saved, notes, setNotes, t],
   );
+  const marks = useMemo(() => p.view && new FoundMarks(p.view), [p.view]);
+  useEffect(() => () => marks?.clear(), [marks]);
   const goTo = useCallback(
-    ({ slide: to }: DocumentPlace) => to && go(Math.min(to, count)),
-    [go, count],
+    ({ slide: to, found }: DocumentPlace) => {
+      if (!to) return;
+      go(Math.min(to, count));
+      if (to > count) return marks?.clear();
+      marks?.show(found, () => drawnSlide(p.view, editor, to));
+    },
+    [go, count, marks, p.view, editor],
   );
   const selection = useSelected(editable ? p.view : null, editor);
   const pages = usePages({

@@ -2,7 +2,13 @@
 // The e-book reader in a page: a chapter at a time, the one a citation names, the one it was left
 // at; what a book holds is never markup of the page's.
 
-import type { ClientElement, ComponentRender, InstanceContext } from "@statewalker/core.sdk/client";
+import type {
+  ClientElement,
+  ComponentRender,
+  DocumentPlace,
+  FoundText,
+  InstanceContext,
+} from "@statewalker/core.sdk/client";
 import { ReadDocument } from "@statewalker/system.files/api";
 import { expect, test, vi } from "vitest";
 import { EBOOK_READER, type Ebook, type EbookReaderProps } from "../src/api.js";
@@ -22,7 +28,7 @@ function open(given: Partial<Ebook> = {}, left?: string) {
   const run = vi.fn(async (_: string, { section }: { section: string }) => ({
     markdown: `# ${section}\n\n<img src=x onerror=alert(1)>`,
   }));
-  let go: ((place: { section?: string }) => void) | undefined;
+  let go: ((place: DocumentPlace) => void) | undefined;
   let kept: (() => unknown) | undefined;
   const context = {
     run,
@@ -49,7 +55,7 @@ function open(given: Partial<Ebook> = {}, left?: string) {
     run,
     button,
     heading,
-    go: (section: string) => go?.({ section }),
+    go: (section: string, found?: FoundText) => go?.({ section, found }),
     kept: () => kept?.(),
   };
 }
@@ -77,6 +83,23 @@ test("it opens where it was left, and goes to a cited chapter", async () => {
   go("nowhere");
   go("two");
   await vi.waitFor(() => expect(heading()).toBe("two"));
+});
+
+test("what was found in a chapter is marked there, until another one is read", async () => {
+  const marks = new Map<string, Set<Range>>();
+  vi.stubGlobal("CSS", { highlights: marks });
+  vi.stubGlobal("Highlight", Set);
+  const marked = () => [...marks.values()].flatMap((ranges) => [...ranges].map(String));
+  const { made, heading, go, button } = open();
+  document.body.append(made.element);
+  await vi.waitFor(() => expect(heading()).toBe("one"));
+  go("two", { pattern: "two|three" });
+  await vi.waitFor(() => expect(marked()).toEqual(["two"]));
+  button("Next").click();
+  await vi.waitFor(() => expect(heading()).toBe("three"));
+  await new Promise((done) => setTimeout(done, 60));
+  expect(marked()).toEqual([]);
+  vi.unstubAllGlobals();
 });
 
 test("it says why there is nothing to read", async () => {

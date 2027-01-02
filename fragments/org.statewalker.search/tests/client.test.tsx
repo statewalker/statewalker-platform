@@ -9,7 +9,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchHits, SearchLines, SearchPanel, start } from "../client/client.js";
-import { marked } from "../client/lines.js";
+import { marked, wholes } from "../client/lines.js";
 import { readyPatterns } from "../client/shared.js";
 import {
   INDEXES_PANEL,
@@ -144,7 +144,12 @@ it("draws the blocks found; one opens its document, at its place", () => {
   expect(within(item).getByText(/persists embeddings/)).toBeTruthy();
   fireEvent.click(within(item).getByRole("button", { name: "Open guide/setup.md: Vector index" }));
   expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
-    place: expect.objectContaining({ section: "vector-index", startLine: 4 }),
+    place: expect.objectContaining({
+      section: "vector-index",
+      startLine: 4,
+      // the document marks what is marked here
+      found: { pattern: expect.stringContaining("vector"), flags: "iu", near: hit.snippet },
+    }),
     newTab: false,
   });
   fireEvent.click(within(item).getByRole("button", { name: /^Open/ }), { ctrlKey: true });
@@ -303,7 +308,12 @@ it("draws the lines found by file, what matches marked; one opens its file at th
     screen.getByRole("button", { name: "Open guide/setup.md, line 9: a TODO, and a todo" }),
   );
   expect(opened).toHaveBeenLastCalledWith("resource://notes/guide/setup.md", {
-    place: expect.objectContaining({ section: "vector-index", startLine: 9, endLine: 9 }),
+    place: expect.objectContaining({
+      section: "vector-index",
+      startLine: 9,
+      endLine: 9,
+      found: { pattern: "TODO|FIXME", flags: "i", near: expect.stringContaining("a TODO") },
+    }),
     newTab: false,
   });
   fireEvent.click(screen.getByRole("button", { name: /^Open b.pdf/ }), { ctrlKey: true });
@@ -604,6 +614,13 @@ it("marks the whole date or amount that a pattern ready to use finds (platform#1
   expect(of("date", "On 14 March, then 2027-02-03.")).toEqual(["14 March", "2027-02-03"]);
   expect(of("amount", "4 | 3 200 € | 12 600 €")).toEqual(["3 200 €", "12 600 €"]);
   expect(of("email", "Ask bob.m@example.org, or")).toEqual(["bob.m@example.org"]);
+});
+
+it("hands the whole of what a ready pattern finds to the document that it opens", () => {
+  const text = "3 200 € on 14 March 2026, 4.50 € (today)";
+  const whole = wholes(text, new RegExp(readyPatterns("en").amount, "giu"));
+  expect([...text.matchAll(whole as RegExp)].map(([m]) => m.trim())).toContain("3 200 €");
+  expect(() => wholes("a+b (c)", /b/giu)).not.toThrow();
 });
 
 it("offers patterns ready to use, which the search takes", () => {

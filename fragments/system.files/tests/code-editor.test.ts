@@ -2,7 +2,7 @@
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
-import { undo } from "@codemirror/commands";
+import { undo, undoDepth } from "@codemirror/commands";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import type { EditorTool, GoToPlace, SelectionPlace } from "@statewalker/core.sdk/client";
 import { expect, test, vi } from "vitest";
@@ -97,6 +97,47 @@ test("goes to a line of the text, the last one for a line past its end", () => {
   expect(line()).toBe(2);
   editor.setText("one\ntwo\nthree\nfour");
   expect(line()).toBe(2);
+  editor.dispose();
+});
+
+test("marks what was found at a place, until the reader moves on; never in the text", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  let go: GoToPlace | undefined;
+  const onChange = vi.fn();
+  const editor = createCodeEditor(
+    parent,
+    "a lamp\n\nthe lamp\nLamps in the harbour\n\na lamp",
+    languageOf("a.txt"),
+    { onChange },
+    { places: (told) => (go = told) },
+  );
+  const marks = () => [...parent.querySelectorAll(".cm-found")].map((m) => m.textContent);
+  const nearest = () => parent.querySelector(".cm-found-nearest")?.textContent;
+  const found = { pattern: "lamps?", flags: "iu", near: "lamps in the harbour" };
+  go?.({ startLine: 3, endLine: 4, found });
+  expect(marks()).toEqual(["lamp", "Lamps"]);
+  expect(nearest()).toBe("Lamps");
+  const { state } = editor.view;
+  expect(state.doc.lineAt(state.selection.main.head).number).toBe(4);
+  // another writer's text leaves them
+  editor.setText("new\na lamp\n\nthe lamp\nLamps in the harbour\n\na lamp");
+  expect(marks()).toEqual(["lamp", "Lamps"]);
+  parent.querySelector(".cm-content")?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(marks()).toEqual([]);
+  // in all of it where no line is told
+  go?.({ found });
+  expect(marks()).toHaveLength(4);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(marks()).toEqual([]);
+  go?.({ found });
+  editor.view.dispatch({ changes: { from: 0, insert: "x" }, userEvent: "input.type" });
+  expect(marks()).toEqual([]);
+  // no more there: the line, and nothing marked
+  go?.({ startLine: 2, found: { pattern: "gone" } });
+  expect(marks()).toEqual([]);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(undoDepth(editor.view.state)).toBe(1);
   editor.dispose();
 });
 

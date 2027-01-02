@@ -18,6 +18,8 @@ function published(at?: number) {
   const selection = at === undefined ? null : { focus: { path: [{ _key: blocks[at]?._key }] } };
   const outline = vi.fn<(o: DocumentOutline) => void>();
   const places = vi.fn<(go: GoToPlace) => void>();
+  const mark = vi.fn();
+  const toLine = vi.fn();
   publishOutline(
     {
       getSnapshot: () => ({ context: { value: blocks, selection } }),
@@ -25,10 +27,14 @@ function published(at?: number) {
       dom: { getStartBlockElement: () => ({ scrollIntoView: scrolled }) },
     } as never,
     { outline, places } as never,
+    toLine,
+    mark,
   );
   return {
     send,
     scrolled,
+    mark,
+    toLine,
     outline: outline.mock.lastCall?.[0] as DocumentOutline,
     goTo: places.mock.lastCall?.[0] as GoToPlace,
   };
@@ -80,6 +86,25 @@ test("goes to a section by its key, to the top for what is before the first, els
   send.mockClear();
   goTo({ section: "gone" });
   goTo({ page: 2 });
+  expect(send).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+test("what was found is marked up to the next heading; a section that is gone has no marks", () => {
+  vi.stubGlobal("requestAnimationFrame", (f: () => void) => f());
+  const { goTo, mark, toLine, send } = published();
+  const found = { pattern: "text" };
+  const [first, deep] = [blocks[1]?._key, blocks[3]?._key];
+  goTo({ section: "", found });
+  expect(mark).toHaveBeenLastCalledWith(found, undefined, first);
+  goTo({ section: "deep", found });
+  expect(mark).toHaveBeenLastCalledWith(found, deep, headingsOf(blocks)[2]?.key);
+  goTo({ startLine: 5, found });
+  expect(toLine).toHaveBeenLastCalledWith(5, found);
+  send.mockClear();
+  goTo({ section: "gone", startLine: 5, found });
+  expect(mark).toHaveBeenLastCalledWith(undefined);
+  expect(toLine).toHaveBeenLastCalledWith(5);
   expect(send).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
 });

@@ -5,9 +5,22 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (core.shell.browser/src/components.tsx).
 
+import type { FoundText } from "./found.js";
 import type { Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
+export {
+  FOUND_HIGHLIGHT,
+  FOUND_NEAREST_HIGHLIGHT,
+  FoundMarks,
+  type FoundMatch,
+  type FoundText,
+  foundIn,
+  foundInParts,
+  nearestFound,
+  rangeBetween,
+  untilMovedOn,
+} from "./found.js";
 export { mergeTexts, type TextEdit, textEdits } from "./text-merge.js";
 
 export interface ClientContext extends RuntimeLink {
@@ -129,6 +142,9 @@ export interface DocumentPlace {
   /** A section, by its key (system.files' `DocumentSection`); "" for what is before the first
    * heading. */
   section?: string;
+  /** What a search found there: marked until the reader moves on, and the match they were shown
+   * brought in sight. A document that holds it no more shows the place and marks nothing. */
+  found?: FoundText;
 }
 
 /** Shows a place of a document. */
