@@ -126,8 +126,15 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
     return act(ctx, uri, grant, ask, source, agent);
   }
   if (op === THINKING) {
-    const [, , ask, folders, left] = args as [string, string, AiAsk, Folders, number];
-    return think(ctx, uri, ask, folders, left);
+    const [, , ask, folders, left, agent] = args as [
+      string,
+      string,
+      AiAsk,
+      Folders,
+      number,
+      string?,
+    ];
+    return think(ctx, uri, ask, folders, left, agent);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];

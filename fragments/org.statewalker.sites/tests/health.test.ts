@@ -2,12 +2,20 @@
 // whom, and a check of its health whose proposals wait for a person, or their agent.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withConnections, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { FileActionsFor } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
 import { alsoLine, pagesLinked, withAlso } from "../src/also.js";
-import { AddPage, CheckSite, DecideProposals, ListSites, SiteStatus } from "../src/api.js";
+import {
+  AddPage,
+  CheckSite,
+  DecideProposals,
+  ListSites,
+  NewSite,
+  SiteStatus,
+  WriteSite,
+} from "../src/api.js";
 import { parseContents } from "../src/contents.js";
 import { ticksIn } from "../src/health-report.js";
 import { filesNamed, unnamed } from "../src/log.js";
@@ -82,6 +90,33 @@ test("a new file that fits no topic proposes one; accepted, its page is written;
     "assistant for alice: Topics added: [Garden](garden.md).",
     "assistant for alice: Pages written (1): [Garden](garden.md).",
   ]);
+}, 60_000);
+
+test("an agent that files of the project are closed to has no site written from them", async () => {
+  const a = await setup();
+  const agent = asAgent((await a.app.host.login("alice")) as string, "assistant");
+  const held = withinFiles(agent, ["**", "!notes/src/notes"]);
+  const call = async (token: string, command: { id: string }, input: object) => {
+    const res = await a.app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: a.app.runtime, args: [command.id, input] }),
+      }),
+    );
+    return { status: res.status, ...((await res.json()) as Json) };
+  };
+  for (const [command, input] of [
+    [WriteSite, { uri: SITE }],
+    [CheckSite, { uri: SITE }],
+    [DecideProposals, { uri: SITE, accept: [] }],
+    [NewSite, { from: `${ROOT}/src`, name: "pay", sources: ["src/notes/**"] }],
+  ] as const)
+    expect([command.id, (await call(held, command, input)).status]).toEqual([command.id, 403]);
+  expect(model.asked).toEqual([]);
+  const { value } = await call(agent, WriteSite, { uri: SITE });
+  expect((await a.ended(value.job)).error).toBeUndefined();
+  expect(await a.read("about/budget.md")).toContain("300 euros");
 }, 60_000);
 
 test("files that change start it too, and what is refused is not proposed again", async () => {

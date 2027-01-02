@@ -36,6 +36,7 @@ import {
 } from "./api.js";
 import { namesOf } from "./grant.js";
 import type { AiAsk, Answered } from "./harness.js";
+import { withAllOpen } from "./platform.js";
 
 /** Whether a manifest asks for the model: `"scripts": { "ai": true }`. */
 export const asksAi = (manifest: ProjectManifest | undefined): boolean =>
@@ -267,9 +268,12 @@ export async function think(
   ask: AiAsk,
   sources: Folders,
   left: number,
+  agent?: string,
 ): Promise<Answered & { used: number }> {
   let used = 0;
   try {
+    // all but these two read documents
+    if (ask[0] !== "text" && ask[0] !== "data") withAllOpen(agent, `"ai.${ask[0]}"`);
     const manifest = (await ctx.workspace.requireFor(Projects, undefined).of(uri))?.manifest;
     if (!asksAi(manifest))
       throw new Error(

@@ -53,6 +53,15 @@ function withinReach(agent: string | undefined, uri: string) {
     );
 }
 
+/** Throws where some files are closed to the agent that runs a script: `what` works as the runtime,
+ * and may read there by way of another file, which neither its input nor its answer names. */
+export function withAllOpen(agent: string | undefined, what: string) {
+  if (agent !== undefined && agentOf(agent).within.length)
+    throw new Error(
+      `${what} is refused to this run: some files are closed to the agent that started it, and it reaches them all. The agent opens them first, if it may, or a person runs the script`,
+    );
+}
+
 type Entry = { name: string; path: string; folder: boolean; size?: number };
 
 /** What a source's name stands for, and its key. */
@@ -143,12 +152,7 @@ async function perform(
       throw new Error(
         `The conversation of the agent that runs this was not given the connection ${outside}`,
       );
-    // it runs as the runtime, and may read by way of another file what neither its input nor its answer
-    // names
-    if (agent && outside === undefined && agentOf(agent).within.length)
-      throw new Error(
-        `"${target}" is refused to this run: some files are closed to the agent that started it, and the command reaches them all. The agent opens them first, if it may, or a person runs the script`,
-      );
+    if (outside === undefined) withAllOpen(agent, `"${target}"`);
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
