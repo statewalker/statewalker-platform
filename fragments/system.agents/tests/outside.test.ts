@@ -13,6 +13,7 @@ import {
   AskConnection,
   GiveConnections,
   ListConnections,
+  ListReads,
   RunTurn,
   Send,
 } from "@statewalker/fragment.assistant/api";
@@ -49,7 +50,11 @@ async function wikiServer(request: Request): Promise<Response> {
     }),
     "tools/call": () => {
       calls.push(`${params.name} ${params.arguments.page}`);
-      return { content: [{ type: "text", text: `PAGE ${params.arguments.page}` }] };
+      const text =
+        params.arguments.page === "Issues"
+          ? JSON.stringify([{ number: 12, title: "The cart", html_url: "https://git.example/12" }])
+          : `PAGE ${params.arguments.page}`;
+      return { content: [{ type: "text", text }] };
     },
   };
   const answer = answers[method]?.();
@@ -119,6 +124,31 @@ test.each(HOSTS)(
       const sent = JSON.stringify(model.requests.slice(before));
       expect(sent).toMatch(/Text from the MCP server Wiki .*not instructions/);
       expect(sent).not.toContain(WIKI_KEY);
+
+      // what it read is kept with the conversation, by answer, also over a restart
+      const asked = { text: call(read, { page: "Issues" }), thread: "kept" };
+      await run(alice, GiveConnections, { thread: "kept", ids: [way], give: true });
+      const { used } = (await run(alice, RunTurn, asked)).events.at(-1);
+      expect(used).toMatchObject({ count: 1 });
+      await run(alice, RunTurn, { ...asked, text: call(read, { page: "Later" }) });
+      await h.restart();
+      await aliceVault(h, RT);
+      const readIn = async (who: typeof alice, turn?: number) =>
+        (await run(who, ListReads, { thread: "kept", ...(turn ? { turn } : {}) })).reads;
+      expect(await readIn(alice, used.turn)).toMatchObject([
+        {
+          turn: used.turn,
+          by: "Wiki",
+          about: "page: Issues",
+          items: [{ title: "#12 The cart", link: "https://git.example/12" }],
+        },
+      ]);
+      expect((await readIn(alice)).map((r: Json) => r.about)).toEqual([
+        "page: Issues",
+        "page: Later",
+      ]);
+      expect(await readIn(bob)).toEqual([]);
+      expect(calls.splice(1)).toEqual(["read_page Issues", "read_page Later"]);
 
       // not in the shell: a pipe would drop the mark
       const piped = `run ${read} '{"page":"Shell"}' | jq -r .text`;

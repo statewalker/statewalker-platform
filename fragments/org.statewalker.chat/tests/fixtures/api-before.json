@@ -468,6 +468,19 @@
                 },
                 "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
               },
+              "used": {
+                "type": "object",
+                "properties": {
+                  "turn": {
+                    "type": "number"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["turn", "count"],
+                "description": "On a turn's last event: how much its agent read, and the turn that `reads` tells it by"
+              },
               "anew": {
                 "const": true,
                 "description": "The agent knew nothing then of what was said before"
@@ -638,6 +651,19 @@
                   "description": "A file's URI, or the storage's of many"
                 },
                 "description": "On a turn's last event: the files its agent opened with its own tools and the shell"
+              },
+              "used": {
+                "type": "object",
+                "properties": {
+                  "turn": {
+                    "type": "number"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["turn", "count"],
+                "description": "On a turn's last event: how much its agent read, and the turn that `reads` tells it by"
               },
               "anew": {
                 "const": true,

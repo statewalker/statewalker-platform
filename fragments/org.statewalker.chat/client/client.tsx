@@ -102,6 +102,7 @@ import { Connections } from "./connections.js";
 import { noteOf } from "./note.js";
 import { Rests } from "./rests.js";
 import { Review, Reviews } from "./review.js";
+import { Used } from "./used.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -1052,10 +1053,20 @@ export function ChatSession(view: ComponentProps) {
                     : {})}
                 />
               );
-            if (!changes) return [drawn];
+            const { used } = step.event;
+            const sources = used && page && (
+              <Used
+                key={`used-${used.turn}`}
+                {...used}
+                thread={String(model.thread ?? "")}
+                labels={labels}
+                run={page.run}
+              />
+            );
+            if (!changes) return [drawn, sources];
             return [
               // what was accepted for review says nothing itself
-              ...(accepted(step.event) ? [] : [drawn]),
+              ...(accepted(step.event) ? [] : [drawn, sources]),
               <Changed
                 // the row stays while its changes are undone and made again
                 key={`changed-${step.event.at}-${i}`}

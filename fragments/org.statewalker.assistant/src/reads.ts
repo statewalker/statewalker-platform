@@ -46,15 +46,18 @@ export function readsOf(workspace: Workspace, user: string, thread?: string) {
   opened.set(workspace, all);
   const key = JSON.stringify([user, thread]);
   return {
-    /** Writes down a path of the agent's files: a first-level folder is a storage. */
-    add(path: string): void {
+    /** Writes down a path of the agent's files, and answers its URI: a first-level folder is a
+     * storage. */
+    add(path: string): string | undefined {
       const [name, ...rest] = path.split("/").filter((part) => part && part !== ".");
       const mount = workspace.mounts().find((m) => m.name === name);
       // the agent's scratch folder is no one's
-      if (!mount) return;
+      if (!mount) return undefined;
       const uris = all.get(key) ?? new Set<string>();
       all.set(key, uris);
-      uris.add(rest.length ? childUri(mount.root, rest.join("/")) : mount.root);
+      const uri = rest.length ? childUri(mount.root, rest.join("/")) : mount.root;
+      uris.add(uri);
+      return uri;
     },
     /** Those of the turn that ended, forgotten here. */
     take(): string[] {

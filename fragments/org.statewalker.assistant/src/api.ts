@@ -68,6 +68,15 @@ export const EventSchema = s.object({
         "On a turn's last event: the files its agent opened with its own tools and the shell",
     }),
   ),
+  used: s.optional(
+    s.object(
+      { turn: s.number(), count: s.integer() },
+      {
+        description:
+          "On a turn's last event: how much its agent read, and the turn that `reads` tells it by",
+      },
+    ),
+  ),
   anew: s.optional(
     s.literal(true, { description: "The agent knew nothing then of what was said before" }),
   ),
@@ -766,6 +775,58 @@ export const GiveConnections = command("give-connections", {
   },
   output: ConnectionsSchema,
 });
+const ReadSchema = s.object({
+  at: s.number({ description: "When (ms)" }),
+  turn: s.number({ description: "The turn, as its last event's `used` says; 0: one not ended" }),
+  title: s.string({ description: "A file's path, or what was asked of a service" }),
+  uri: s.optional(Uri("The file")),
+  by: s.optional(s.string({ description: "The connection that gave it" })),
+  about: s.optional(s.string({ description: "What was asked for, in short" })),
+  items: s.optional(
+    s.array(
+      s.object({ title: s.string(), link: s.optional(s.string({ description: "Its web page" })) }),
+      { description: "What the answer held: issues, pages, messages" },
+    ),
+  ),
+  wrote: s.optional(s.literal(true, { description: "The call may have changed something" })),
+});
+/** One thing that an agent read: a file, or an answer of an outside service. */
+export type KeptRead = Infer<typeof ReadSchema>;
+/** The most of them told at once, the newest. */
+export const MAX_READS_TOLD = 500;
+/** What the agent read in a conversation, or for one answer of it. */
+export const ListReads = command("reads", {
+  title: "What the Agent Read",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
+  access: "read",
+  input: {
+    thread: Conversation,
+    turn: s.optional(s.number({ description: "One turn's alone" })),
+  },
+  output: s.object({
+    reads: s.array(ReadSchema, { description: "Oldest first" }),
+    more: s.optional(s.literal(true, { description: "There were older ones" })),
+  }),
+});
+/** What was read in each member's conversations. In the fragment's instance, so it lasts as long as
+ * the conversation does. */
+export interface ReadsApi {
+  /** Writes down what a turn that runs read; `key` tells the same thing read twice. */
+  noteReads(
+    user: string,
+    thread: string,
+    reads: (Omit<KeptRead, "turn"> & { key: string })[],
+  ): Promise<void>;
+  /** Gives what was read since the last turn ended to `turn`; how much it is. */
+  settleReads(user: string, thread: string, turn: number): Promise<number>;
+  /** The newest, oldest first: one more than `MAX_READS_TOLD` at most. */
+  reads(user: string, thread: string, turn?: number): Promise<KeptRead[]>;
+  /** Forgets them: a day later, unless they come back (`keepReads`), or at once, `forGood`. */
+  dropReads(user: string, thread: string, forGood: boolean): Promise<void>;
+  keepReads(user: string, thread: string): Promise<void>;
+}
+export const Reads = adapter<ReadsApi>("kept-reads");
 /** An agent's question for a connection it was not given. Answered in its turn, which knows its
  * conversation (src/outside.ts): an outside client's agent has none. */
 export const AskConnection = command("ask-connection", {

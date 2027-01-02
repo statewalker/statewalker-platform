@@ -54,6 +54,7 @@ import {
   WaitingCalls,
 } from "./api.js";
 import { draftFiles } from "./drafts.js";
+import { ledger } from "./ledger.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
 import { connections } from "./outside.js";
 import { readsOf, watched } from "./reads.js";
@@ -641,6 +642,7 @@ export function turnHost(
   const askedOf = new Map<string, Command>();
   const outside = connections(scope, answering ? undefined : (thread ?? ""));
   const { acting } = outside;
+  const kept = ledger(scope, turnsUser(scope) ?? "", answering ? undefined : (thread ?? ""));
   /** Keeps a call for the member's review: nothing runs, and the agent goes on. */
   const review = async (c: Command, args: Record<string, unknown>) => {
     const refused = (output: string) => ({ output, isError: true });
@@ -698,6 +700,7 @@ export function turnHost(
           args,
         )
         .finally(() => calls.delete(now));
+      kept.call(c, args, result, await outside.of(c));
       return { output: JSON.stringify(result ?? null) };
     } catch (e) {
       return { output: String((e as Error).message ?? e), isError: true };
@@ -826,7 +829,10 @@ export function turnHost(
       const files = (await isDrafting())
         ? await draftFiles(await acting(), turnsUser(scope) ?? "", thread ?? "", base)
         : base;
-      return watched(files, reads.add);
+      return watched(files, (path) => {
+        const uri = reads.add(path);
+        if (uri) kept.file(uri);
+      });
     },
     async beforeTools() {
       // a plan changes nothing that would have to be kept first
@@ -843,9 +849,16 @@ export function turnHost(
     },
     async ended(given) {
       const read = given.length ? reads.take() : [];
-      const events = read.length
-        ? [...given.slice(0, -1), { ...(given.at(-1) as SessionEvent), read }]
-        : given;
+      // the answer stands without its list, should that fail to be kept
+      const used = given.length ? await kept.settle().catch(() => undefined) : undefined;
+      const end = given.at(-1);
+      const events =
+        end && (read.length || used)
+          ? [
+              ...given.slice(0, -1),
+              { ...end, ...(read.length ? { read } : {}), ...(used ? { used } : {}) },
+            ]
+          : given;
       const last = events.at(-1);
       if (last?.role === "agent" && isPlanning(scope)) {
         await (await decided)?.told();

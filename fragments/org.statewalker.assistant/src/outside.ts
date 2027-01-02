@@ -23,6 +23,7 @@ import {
   Grants,
   ID,
   OUTSIDE,
+  type OutsideConnection,
 } from "./api.js";
 
 /** The connection a command belongs to; undefined for one that reaches no outside service. */
@@ -70,6 +71,12 @@ export function connections(scope: CommandScope, thread: string | undefined) {
       const id = connectionOf(c);
       if (id === undefined || (await given()).includes(id)) return undefined;
       return `${c.id} was not run: this conversation was not given the connection ${id}. Ask for it with ${AskConnection.id}, and say why you need it.`;
+    },
+    /** The connection a command belongs to, as people know it. */
+    async of(c: Command): Promise<OutsideConnection | undefined> {
+      const id = connectionOf(c);
+      if (id === undefined) return undefined;
+      return (await all()).find((x) => x.id === id) ?? { id, title: id, about: "" };
     },
     any: async () => (await all()).length > 0,
     /** What the agent is told of them. */

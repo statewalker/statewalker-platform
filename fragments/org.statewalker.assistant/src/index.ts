@@ -32,6 +32,7 @@ import {
   Drafts,
   Grants,
   ID,
+  Reads,
   Suggested,
   suggested,
   Transcripts,
@@ -80,6 +81,8 @@ export default defineFragment({
     ),
     // … and the connections to outside services that each conversation was given
     adapter(Grants, forward("given", "give")),
+    // … and what its agent read there
+    adapter(Reads, forward("noteReads", "settleReads", "reads", "dropReads", "keepReads")),
     provide(Connections, { level: "workspace", create: connectionsOf }),
     // a draft's side of a comparison
     draftVersions,
