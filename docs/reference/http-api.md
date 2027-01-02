@@ -213,6 +213,7 @@ In a fragment: `PublicAddresses` (`url`, `take`, `free`) of core.sdk gives an ad
 `POST mcp` speaks [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28). The commands exposed to `"mcp"` are its tools.
 
 - It answers `server/discover`, `tools/list` and `tools/call`. There is no session and no `initialize`: a client of an older version is told which version to use.
+- Where the application has the assistant and the search, `tools/list` holds a few tools: those for everyday work with files, those that find commands (`find-commands`), and `run_command` (`{ command, args }`), which runs any command that was found. Access, approvals and questions are those of the command it runs. The list is without the schemas of the results. With `?tools=all` at the end of the address a client gets every command, with them; with `?tools=find` the short list. When it says neither, the person's setting `org.statewalker.assistant/outside-tools` decides (by default the short one). Every command can be called by its own tool name either way.
 - `server/discover` carries the runtime's `instructions` for agents, when its application has a gate for them (the assistant's).
 - Every request carries the protocol version and the client's capabilities in `_meta`, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`, which must agree with the body.
 - The server presents itself as the application: its id, title and version.

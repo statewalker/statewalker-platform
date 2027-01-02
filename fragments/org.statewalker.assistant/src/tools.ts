@@ -5,7 +5,13 @@
 // what they look at, and those the agent plugins ask for (`tools`). With few commands, with no
 // search, or when the setting says so, it gets all of them.
 
-import { type Command, type CommandScope, isCapability } from "@statewalker/core.sdk";
+import {
+  type Command,
+  type CommandScope,
+  isCapability,
+  RUN_TOOL,
+  type ToolsChoice,
+} from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { FindCommands } from "@statewalker/fragment.search/api";
 import { AskConnection, AskUser, ChooseCommands, GetContext } from "./api.js";
@@ -15,11 +21,11 @@ export const FEW = 20;
 
 /** The setting that says which tools a turn starts with. */
 export const TOOLS = "tools";
-/** Its values: a few tools and those to find the others with, or every command. */
-export type ToolsChoice = "find" | "all";
+/** The same for the tool list of an outside agent (an MCP client) that doesn't choose itself. */
+export const OUTSIDE_TOOLS = "outside-tools";
 
 /** The tool that runs a command by its id. */
-export const RUN = "run_command";
+export const RUN = RUN_TOOL;
 export const RUN_INPUT = s.strict({
   command: s.string({ description: "The command's id, as it was found (system.files/move)" }),
   args: s.optional(
@@ -56,10 +62,12 @@ export function turnTools(
   return { given: commands.filter(isGiven), others: commands.filter((c) => !isGiven(c)) };
 }
 
-/** What the agent is told of the commands that are not its tools; `tool` names a command's tool. */
+/** What the agent is told of the commands that are not its tools; `tool` names a command's tool,
+ * and `helper` says whether it has `ChooseCommands`. */
 export function toolsInstructions(
   others: readonly Command[],
   tool: (id: string) => string,
+  helper = true,
 ): string | undefined {
   if (!others.length) return undefined;
   // each category with its subjects, the first words of its commands' tags: what to ask for by tag
@@ -82,6 +90,14 @@ export function toolsInstructions(
   return `Commands: this application has ${others.length} more commands than your tools show. First decide how to handle what the user says:
 - Answer at once when you need nothing from the application.
 - When you know what you are looking for, find it with ${tool(FindCommands.id)}: a few English words, a category or a tag. The categories, each with the tags of its commands: ${categories}. A tag holds those under it: git holds git.read.
-- When the request is broad or takes several steps, call ${tool(ChooseCommands.id)} with the whole request: a helper reads what every command does and names those that fit.
-Then run what you found with ${RUN}: its id, and arguments that follow its \`input\`. Use only ids you were given. If nothing fits after two searches, say so.`;
+${
+  helper
+    ? `- When the request is broad or takes several steps, call ${tool(ChooseCommands.id)} with the whole request: a helper reads what every command does and names those that fit.
+`
+    : ""
+}Then run what you found with ${RUN}: its id, and arguments that follow its \`input\`. Use only ids you were given. If nothing fits after two searches, say so.`;
 }
+
+/** What `RUN` says of itself to an outside agent, which may be told nothing else. */
+export const runDescription = (n: number, find: string) =>
+  `Runs one of the ${n} commands of this application that are not tools of their own: files, documents, git, search, tables, notes and more. Find it first with ${find}, which gives its id, what it does and its arguments (\`input\`).`;

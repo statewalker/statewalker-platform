@@ -427,7 +427,8 @@ export const commands = () => [
     if (refused) fail(FindCommands, "bad-pattern", { reason: await reasonOf(ctx, refused) });
     const all = ctx.workspace.registry
       .commandsFor(ctx.caller ? ctx.runtime.principal() : undefined)
-      .filter((c) => c.id !== FindCommands.id);
+      // an MCP client is told those it can run
+      .filter((c) => c.id !== FindCommands.id && (!ctx.tool || c.expose.includes("mcp")));
     if (!query && !pattern && !category && !tags?.length)
       return { commands: [], categories: categoriesOf(all) };
     const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();

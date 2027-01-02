@@ -41,6 +41,9 @@ const META = {
   client: "io.modelcontextprotocol/clientInfo",
 } as const;
 
+/** What a client may choose its tool list to hold (`ToolsChoice`). */
+const CHOICES = ["find", "all"];
+
 /** MCP's error codes (the specification's schema). */
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
@@ -270,10 +273,12 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
 }
 
 async function answer(request: Request, message: Message, enter: Enter): Promise<Json> {
+  // what the client's tool list holds, when it says so itself
+  const choice = CHOICES.find((c) => c === new URL(request.url).searchParams.get("tools"));
   const { params, capabilities } = check(request, message);
   if (message.method === "server/discover") {
     // help, never a condition: a server that can't give its instructions is still discovered
-    const reply = await enter("instructions", []).catch(() => undefined);
+    const reply = await enter("instructions", choice ? [choice] : []).catch(() => undefined);
     const told = reply && !("status" in reply) ? reply.value : undefined;
     return {
       resultType: "complete",
@@ -286,7 +291,7 @@ async function answer(request: Request, message: Message, enter: Enter): Promise
     };
   }
   if (message.method === "tools/list") {
-    const reply = await enter("tools", []);
+    const reply = await enter("tools", [choice ?? "theirs"]);
     if ("status" in reply) throw new RpcError(INVALID_REQUEST, reply.error);
     return { resultType: "complete", tools: reply.value, ttlMs: 0, cacheScope: "private" };
   }
