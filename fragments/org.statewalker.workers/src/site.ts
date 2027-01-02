@@ -24,7 +24,7 @@ import { devVars, type Read, readConfig } from "./wrangler.js";
 
 /** The secrets of a Worker that runs here, beside `wrangler.json`, as wrangler reads them. */
 const SECRETS = ".dev.vars";
-/** The bundle of a release, and the names of the secrets its project had (src/releases.ts). */
+/** The bundle of a release, and the names of the variables and secrets its project had (src/releases.ts). */
 export const BUNDLE_FILE = ".project/worker.js";
 export const SECRETS_FILE = ".project/worker.secrets.json";
 
@@ -35,7 +35,7 @@ export interface Site extends Read {
   text: string;
   /** Those of `.dev.vars`. */
   secrets?: Record<string, string>;
-  /** Of a release: the names of the secrets its project had. */
+  /** Of a release: the names of the variables and secrets its project had. */
   unset?: string[];
   /** The bundle, in the project. */
   bundle?: string;
@@ -214,9 +214,18 @@ export async function whyNot(
   };
 }
 
-/** The secrets that a release's project had and that are not set there. */
+/** The variables and secrets that a release's project had and that are not set there. */
 export const unsetOf = ({ unset = [], config }: Site, set: readonly { name: string }[]) =>
   unset.filter((name) => !(name in (config?.vars ?? {})) && !set.some((v) => v.name === name));
+
+/** How often the data of each Worker was erased. */
+const erased = new WeakMap<Workspace, Map<string, number>>();
+/** The data of the Worker at `project` was erased: the open previews load its page again. */
+export function startsAnew(workspace: Workspace, project: string): void {
+  const all = erased.get(workspace) ?? new Map<string, number>();
+  erased.set(workspace, all.set(project, (all.get(project) ?? 0) + 1));
+  workspace.publish(PageChanged, { project });
+}
 
 /** The preview's page of a project with a Worker. */
 export async function pageOf(
@@ -226,9 +235,10 @@ export async function pageOf(
   const site = await siteOf(workspace, project);
   if (!site) return undefined;
   const not = await whyNot(workspace, site);
+  const times = erased.get(workspace)?.get(project.uri);
   return {
     file: childUri(project.uri, site.config?.main ?? site.file),
-    version: site.version?.version ?? "",
+    version: [site.version?.version ?? "", ...(times ? [times] : [])].join("."),
     ...(not && { problem: not.problem }),
   };
 }

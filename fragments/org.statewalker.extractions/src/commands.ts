@@ -12,6 +12,7 @@ import {
   uriPath,
 } from "@statewalker/core.sdk";
 import { agentOf, heldToPart } from "@statewalker/core.sdk/access";
+import { pathOf as collectionPath } from "@statewalker/fragment.collections/collection";
 import { pathOf } from "@statewalker/fragment.sql-tables/sources";
 import { Unanswered } from "@statewalker/system.agents/data";
 import { noModel } from "@statewalker/system.agents/no-model";
@@ -65,7 +66,7 @@ const whose = (ctx: Ctx) => (ctx.caller ? (ctx.runtime.principal().user ?? "") :
 /** What the definition at `uri` says, or the failure of `token` that tells why it can't be used. */
 async function read(
   ctx: Ctx,
-  token: typeof Run | typeof Try | typeof Status | typeof Allow,
+  token: typeof Run | typeof Ask | typeof Try | typeof Status | typeof Allow | typeof AskAllow,
   uri: string,
 ): Promise<Definition> {
   const found = await definitionAt(ctx, uri);
@@ -215,7 +216,10 @@ export const commands = () => [
     return { files: read_, tokens };
   }),
 
-  command(Suggest, async (ctx, { files, wish }) => {
+  command(Suggest, async (ctx, { files: given, wish }) => {
+    // as a definition has them: the agent's shell makes addresses of paths. One that is no path stays,
+    // and is refused below: dropped, a file that it leaves out would be read
+    const files = given.map((file) => collectionPath(file) ?? file);
     // told to the caller alone: what they may read is enough
     const asked = { files, tables: {} };
     const plan = await planOf(ctx, `resource://-/-${SUFFIX}`, asked, () => true);
@@ -255,9 +259,16 @@ export const commands = () => [
   }),
 
   command(Ask, async (ctx, { definition: uri }) => {
-    const now = await ctx.command(Status)({ definition: uri });
-    const { files, tokens, leftOut, to, unreachable } = now;
+    const definition = await read(ctx, Ask, uri);
+    const { files, tokens, states, leftOut, to, unreachable, find } = await ctx.command(Status)({
+      definition: uri,
+    });
     if (unreachable) return fail(Ask, "out-of-reach", { projects: unreachable.join(", ") });
+    // what would stop it is told before anything is promised
+    if (!Object.keys(states).length && !leftOut.length)
+      return fail(Ask, "no-files", { files: definition.files.join(", ") });
+    if ((files || find?.untested) && !(await modelOf(ctx.workspace)))
+      return fail(Ask, "no-model", await noModel(ctx));
     const user = whose(ctx);
     const answer = await ctx.get(Workbench).ask({
       ...(user && { answeredBy: user }),
@@ -266,7 +277,7 @@ export const commands = () => [
         files
           ? await ctx.t(
               "ask.cost",
-              "The model has to read {files} files: at most about {tokens} tokens of text.",
+              "Files the model has to read: {files}, at most about {tokens} tokens of text.",
               { files, tokens },
             )
           : await ctx.t("ask.none", "Nothing new has to be read: the tables are written again."),
@@ -295,8 +306,12 @@ export const commands = () => [
       ],
     });
     if (answer.choice !== "ok") return { cancelled: true as const };
-    const { job } = await ctx.command(Run)({ definition: uri });
-    return { job };
+    const r = await ctx.command(Run).settle({ definition: uri });
+    if ("value" in r) return { job: r.value.job };
+    // its failures are this one's too: the page tells them in words
+    const { error } = r;
+    if (error.code === "internal") throw new Error(error.message);
+    return fail(Ask, error.code as "nothing", error.data as { leftOut: number });
   }),
 
   command(Allow, async (ctx, { definition: uri, tokens }) => {
@@ -308,6 +323,7 @@ export const commands = () => [
   }),
 
   command(AskAllow, async (ctx, { definition: uri }) => {
+    await read(ctx, AskAllow, uri);
     const { auto, tokens: cost } = await ctx.command(Status)({ definition: uri });
     const user = whose(ctx);
     const { choice, values } = await ctx.get(Workbench).ask({

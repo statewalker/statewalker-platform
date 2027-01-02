@@ -4,6 +4,7 @@
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { GeoJSONSource, Map as MapLibre, StyleSpecification } from "maplibre-gl";
 import type { Box, Drawn, Flavor, Region } from "../src/api.js";
+import { type Choosing, drawnBox, REGION_COLORS } from "./choosing.js";
 import { baseStyle, mapIn } from "./map.js";
 
 const ringOf = ([w, s, e, n]: Box) => [
@@ -23,14 +24,9 @@ const areasOf = (boxes: readonly Box[]): Features => ({
   })),
 });
 
-const COLOURS = {
-  light: { here: "#3b6fd4", chosen: "#d4543b" },
-  dark: { here: "#7da2f0", chosen: "#f0907d" },
-};
-
 /** The base maps' style with the boxes above all. */
 function withBoxes(style: StyleSpecification, flavor: Flavor): StyleSpecification {
-  const { here, chosen } = COLOURS[flavor === "dark" ? "dark" : "light"];
+  const { here, chosen } = REGION_COLORS[flavor === "dark" ? "dark" : "light"];
   const box = (source: string, colour: string, fill: number, width: number) =>
     [
       {
@@ -57,7 +53,7 @@ function withBoxes(style: StyleSpecification, flavor: Flavor): StyleSpecificatio
   };
 }
 
-export class Chooser {
+export class Chooser implements Choosing {
   #map: MapLibre;
   #here: readonly Box[] = [];
   #chosen: Box | undefined;
@@ -114,64 +110,26 @@ export class Chooser {
     this.#map.fitBounds([w, s, e, n], { padding: 40, duration: 400 });
   }
 
-  zoom(by: number) {
-    this.#map.zoomTo(this.#map.getZoom() + by, { duration: 200 });
-  }
-
   /** The next drag draws an area: it, or nothing when the hand did not move. */
   draw(): Promise<Box | undefined> {
     this.#stop?.();
     const map = this.#map;
-    const canvas = map.getCanvas();
     map.dragPan.disable();
     map.touchZoomRotate.disable();
-    canvas.style.cursor = "crosshair";
-    return new Promise((resolve) => {
-      let from: { x: number; y: number } | undefined;
-      const at = (e: PointerEvent) => {
-        const { left, top } = canvas.getBoundingClientRect();
-        return { x: e.clientX - left, y: e.clientY - top };
-      };
-      const box = (to: { x: number; y: number }): Box => {
-        const a = map.unproject([from?.x ?? 0, from?.y ?? 0]);
-        const b = map.unproject([to.x, to.y]);
-        return [
-          Math.min(a.lng, b.lng),
-          Math.min(a.lat, b.lat),
-          Math.max(a.lng, b.lng),
-          Math.max(a.lat, b.lat),
-        ];
-      };
-      const over = (answer?: Box) => {
-        this.#stop = undefined;
-        canvas.removeEventListener("pointerdown", down, true);
-        canvas.removeEventListener("pointermove", move, true);
-        canvas.removeEventListener("pointerup", up, true);
-        canvas.removeEventListener("pointercancel", cancel, true);
-        map.dragPan.enable();
-        map.touchZoomRotate.enable();
-        map.touchZoomRotate.disableRotation();
-        canvas.style.cursor = "";
-        resolve(answer);
-      };
-      const cancel = () => over();
-      const down = (e: PointerEvent) => {
-        from = at(e);
-        canvas.setPointerCapture(e.pointerId);
-      };
-      const move = (e: PointerEvent) => {
-        if (from) this.choose(box(at(e)));
-      };
-      const up = (e: PointerEvent) => {
-        const to = at(e);
-        const far = from && Math.abs(to.x - from.x) > 4 && Math.abs(to.y - from.y) > 4;
-        over(far ? box(to) : undefined);
-      };
-      canvas.addEventListener("pointerdown", down, true);
-      canvas.addEventListener("pointermove", move, true);
-      canvas.addEventListener("pointerup", up, true);
-      canvas.addEventListener("pointercancel", cancel, true);
-      this.#stop = cancel;
+    const { box, stop } = drawnBox(
+      map.getCanvas(),
+      ({ x, y }) => map.unproject([x, y]),
+      (box) => this.choose(box),
+    );
+    this.#stop = stop;
+    return box.finally(() => {
+      // another drawing may have begun meanwhile
+      if (this.#stop !== stop) return;
+      this.#stop = undefined;
+      if (this.#over) return;
+      map.dragPan.enable();
+      map.touchZoomRotate.enable();
+      map.touchZoomRotate.disableRotation();
     });
   }
 

@@ -16,6 +16,7 @@ export default defineConfig([
       "src/api.ts",
       "src/server.ts",
       "src/sources.ts",
+      "src/moved.ts",
       "src/statements.ts",
       "src/engine/index.ts",
       "src/engine/node.ts",

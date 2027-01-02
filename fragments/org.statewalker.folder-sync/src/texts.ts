@@ -44,7 +44,9 @@ export const TEXTS = {
   cancel: "Cancel",
   // the view
   "view.none":
-    "No folder is synchronized. Choose Synchronize With… in a folder's menu in the explorer.",
+    "No folder is synchronized. Two folders of this workspace, on any of its storages, are kept the same here: choose Synchronize With… in a folder's menu in the explorer.",
+  "view.none.server":
+    "For a folder on another machine there is another view, “Sync with Another Server”.",
   "view.none.read": "No folder is synchronized.",
   "view.waiting": "Waiting for the first check",
   "view.looking": "Checking the files",

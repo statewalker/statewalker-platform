@@ -25,6 +25,8 @@ import type { Say } from "./texts.js";
 
 /** The files shown of each pair that wait for a person. */
 const SHOWN = 20;
+/** The view that keeps a folder the same on two machines, where an application has it. */
+const OTHER_SERVER = "org.statewalker.file-sync/show";
 
 /** What the view's member may do now; undefined once they are no longer one. */
 function rightsOf(ctx: Ctx, user: string): { may: May; acts: boolean } | undefined {
@@ -188,7 +190,12 @@ export const pairsType = viewType({
         };
       }),
     );
-    data.none = seen.length ? "" : say(rights?.acts ? "view.none" : "view.none.read");
+    const others = workspace.registry.command(OTHER_SERVER);
+    data.none = seen.length
+      ? ""
+      : rights?.acts
+        ? [say("view.none"), ...(others ? [say("view.none.server")] : [])].join(" ")
+        : say("view.none.read");
     data.status ??= "";
   },
   components: () => [

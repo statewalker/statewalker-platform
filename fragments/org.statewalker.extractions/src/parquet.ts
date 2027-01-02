@@ -100,6 +100,8 @@ export interface ReadFile {
   kept: Map<string, Kept[]>;
   /** The text that gave the rows: an earlier one while the new one waits to be read. */
   text?: string;
+  /** The answer on each unit of the plan, in their order. */
+  answers?: readonly (Kept | null)[];
 }
 
 export const typeOf = (field: Field): Type =>

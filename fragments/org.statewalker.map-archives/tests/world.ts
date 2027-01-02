@@ -43,8 +43,13 @@ const table = (rows: Row[]) =>
     ]),
   );
 
-/** A PMTiles file of the whole world down to zoom `deepest`, its tables in two layers. */
-export async function worldFile(deepest = 7, made = "2026-12-30"): Promise<Uint8Array> {
+/** A PMTiles file of the whole world down to zoom `deepest`, its tables in two layers; `heights`: of
+ * pictures that say them. */
+export async function worldFile(
+  deepest = 7,
+  made = "2026-12-30",
+  heights = false,
+): Promise<Uint8Array> {
   const rows: Row[] = [];
   const pieces: Uint8Array[] = [];
   const places = new Map<string, [number, number]>();
@@ -56,7 +61,7 @@ export async function worldFile(deepest = 7, made = "2026-12-30"): Promise<Uint8
     if (text === undefined) continue;
     let place = places.get(text);
     if (!place) {
-      const piece = await pack(encoder.encode(text));
+      const piece = heights ? encoder.encode(text) : await pack(encoder.encode(text));
       place = [size, piece.length];
       places.set(text, place);
       pieces.push(piece);
@@ -79,7 +84,9 @@ export async function worldFile(deepest = 7, made = "2026-12-30"): Promise<Uint8
   const metadata = await pack(
     encoder.encode(
       JSON.stringify({
-        attribution: "OpenStreetMap",
+        attribution: heights
+          ? '<a href="https://heights.example/who">© Heights</a>'
+          : "OpenStreetMap",
         "planetiler:osm:osmosisreplicationtime": `${made}T00:00:00Z`,
       }),
     ),
@@ -105,7 +112,8 @@ export async function worldFile(deepest = 7, made = "2026-12-30"): Promise<Uint8
   numbers.forEach((n, i) => {
     view.setBigUint64(8 + i * 8, BigInt(n), true);
   });
-  for (const [i, n] of [1, 2, 2, 1, 0, deepest].entries()) view.setUint8(96 + i, n);
+  for (const [i, n] of [1, 2, heights ? 1 : 2, heights ? 4 : 1, 0, deepest].entries())
+    view.setUint8(96 + i, n);
   let to = 127;
   for (const part of [root, metadata, ...leaves, ...pieces]) {
     out.set(part, to);
@@ -115,11 +123,19 @@ export async function worldFile(deepest = 7, made = "2026-12-30"): Promise<Uint8
 }
 
 /** What a request for a path of the test's world server is answered: the world, and its fonts and icons. */
-export function served(world: () => Uint8Array, request: Request): Response {
+export function served(world: () => Uint8Array, request: Request, heights?: Uint8Array): Response {
   const { pathname } = new URL(request.url);
   const path = decodeURIComponent(pathname);
-  if (path === "/world.pmtiles") {
-    const bytes = world();
+  if (path === "/attribution.json") return Response.json([{ source: "a", license: "CC0" }]);
+  if (path === "/more/attribution.json")
+    return Response.json([
+      { source: "a", license: "CC0" },
+      { source: "b", license: "CC BY" },
+    ]);
+  if (path === "/world.pmtiles" || (heights && /^(\/more)?\/heights\.pmtiles$/.test(path))) {
+    const bytes = heights && path !== "/world.pmtiles" ? heights : world();
+    if (request.method === "HEAD")
+      return new Response(null, { headers: { "last-modified": "Fri, 11 Sep 2026 14:58:22 GMT" } });
     const version = `"${bytes.length}-${bytes.at(-1)}"`;
     const wanted = request.headers.get("if-match");
     if (wanted && wanted !== version) return new Response(null, { status: 412 });

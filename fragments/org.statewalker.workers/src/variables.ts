@@ -15,6 +15,7 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import { RemoveVariable, SetVariable, type Variable, Workers } from "./api.js";
 import { type Chosen, chosen, mayWrite } from "./chosen.js";
+import { unsetOf } from "./site.js";
 
 export const secretKey = async (workspace: Workspace, uri: string, name: string) =>
   `workers/${await workspace.requireFor(Workers, undefined).key(uri)}/${name}`;
@@ -58,7 +59,13 @@ function mayChange(ctx: Ctx, { project }: Chosen) {
 }
 
 /** Asks for what is not given; undefined when the person cancels. */
-async function asked(ctx: Ctx, { project, site }: Chosen, name?: string, secret = true) {
+async function asked(
+  ctx: Ctx,
+  { project, site }: Chosen,
+  set: readonly Variable[],
+  name?: string,
+  secret = true,
+) {
   const { choice, values } = await ctx.get(Workbench).ask({
     title: await ctx.t("variable.title", "Set a variable of {name}", { name: project.name }),
     message: await ctx.t(
@@ -69,7 +76,7 @@ async function asked(ctx: Ctx, { project, site }: Chosen, name?: string, secret 
       {
         name: "name",
         label: await ctx.t("variable.name", "Name"),
-        value: name ?? site.unset?.[0] ?? "",
+        value: name ?? unsetOf(site, set)[0] ?? "",
         required: true,
       },
       {
@@ -110,7 +117,7 @@ export const variableCommands = [
     const wanted =
       name !== undefined && value !== undefined
         ? { name, value, secret }
-        : await asked(ctx, its, name, secret);
+        : await asked(ctx, its, all, name, secret);
     if (!wanted) return { set: false };
     if (!/^[A-Za-z_]\w{0,63}$/.test(wanted.name))
       return fail(SetVariable, "bad-name", { name: wanted.name });

@@ -10,13 +10,35 @@ import fragment from "../src/index.js";
 test("the fragment is org.statewalker.extractions, with its commands and its server part", async () => {
   expect(fragment.id).toBe(api.ID);
   expect(
-    [api.Run, api.Ask, api.Try, api.Status, api.Suggest, api.Allow, api.AskAllow, api.Forbid].map(
-      (c) => c.id,
-    ),
+    [
+      api.Run,
+      api.Ask,
+      api.Try,
+      api.Status,
+      api.Suggest,
+      api.Allow,
+      api.AskAllow,
+      api.Forbid,
+      api.Grid,
+      api.ChangeColumn,
+      api.Locate,
+      api.Export,
+    ].map((c) => c.id),
   ).toEqual(
-    ["run", "ask", "try", "status", "suggest", "allow", "ask-allow", "forbid"].map(
-      (name) => `${api.ID}/${name}`,
-    ),
+    [
+      "run",
+      "ask",
+      "try",
+      "status",
+      "suggest",
+      "allow",
+      "ask-allow",
+      "forbid",
+      "grid",
+      "change-column",
+      "locate",
+      "export",
+    ].map((name) => `${api.ID}/${name}`),
   );
   expect(JSON.stringify(declaredContributions(fragment))).toContain(api.Run.id);
   const paired = await fragmentPackage(new URL("..", import.meta.url));

@@ -3,7 +3,8 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
-import { FileActionsFor } from "@statewalker/system.files/api";
+import { OpenSql } from "@statewalker/fragment.sql-tables/api";
+import { FileActionsFor, Move } from "@statewalker/system.files/api";
 import { beforeAll, expect, test } from "vitest";
 import { type Block, type BlockOf, OpenPage, ReadPage } from "../src/api.js";
 import { start, uri, withEngine } from "./app.js";
@@ -140,3 +141,20 @@ and ($since is null or date '2026-01-05' > $since) and $since::date is not disti
   expect(await count({ since: "2026-01-02" })).toEqual([[all]]);
   expect(await count({ since: "2026-01-09" })).toEqual([[0]]);
 });
+
+inHost(
+  "a page that is open follows its file when it is moved, and a query's tables do too",
+  async () => {
+    const { app } = await start();
+    const { surfaceId } = await app.run(OpenPage, { file });
+    const { surfaceId: query } = await app.run(OpenSql, { file });
+    const page = new Subscriber("alice", await app.connect("alice"));
+    await page.until(() => page.model(surfaceId)?.title);
+    await app.run(Move, { from: uri("cabin"), to: uri("home") });
+    const to = (id: string) => id.replace("cabin", "home");
+    await page.until(() => page.model(to(surfaceId))?.uri === uri("home/costs.sql"));
+    await page.until(() => page.model(to(query))?.uri === uri("home/costs.sql"));
+    await page.until(() => !page.model(surfaceId) && !page.model(query));
+  },
+  60_000,
+);

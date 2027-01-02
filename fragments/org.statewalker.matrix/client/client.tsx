@@ -120,7 +120,7 @@ export function MatrixPanel({ client, surfaceId }: ComponentProps) {
           <AlertDescription>
             {t(
               "badclient",
-              "The address of the client in the settings is not a web address: {client}",
+              "The address of the client in the settings is not a web address: {client}. One looks like https://chat.example.com",
               { client: m.client ?? "" },
             )}
           </AlertDescription>

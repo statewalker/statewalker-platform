@@ -22,6 +22,7 @@ import type { Problem } from "@statewalker/fragment.build/api";
 import { lentFiles, readText, stateServer, writeBytes } from "@statewalker/fragment.build/builder";
 import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
 import type { FileMove } from "@statewalker/system.files/api";
+import { bundledAgain } from "./again.js";
 import {
   type Asker,
   aiLeft,
@@ -68,7 +69,7 @@ import {
   type ScriptsState,
   type ScriptsVersion,
 } from "./api.js";
-import { bundledAgain, bundleScripts, hashOf, type Pins } from "./bundling.js";
+import { bundleScripts, hashOf, type Pins } from "./bundling.js";
 import {
   batch,
   blobs,

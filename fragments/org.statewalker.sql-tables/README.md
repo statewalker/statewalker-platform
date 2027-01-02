@@ -28,6 +28,8 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 | --- | --- | --- | --- |
 | `org.statewalker.sql-tables/engine` | workspace | any |  |
 | `org.statewalker.sql-tables/sites` | workspace | any |  |
+| `org.statewalker.sql-tables/answers` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
 | `system.files/moves` | workspace | any |  |
 | `org.statewalker.sql-tables/editor` | resource | ..database.json | `editor` |
 | `system.files/file-actions` | workspace | any |  |
@@ -73,6 +75,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
   - A script that failed leaves the data before it, and says why (`failed`). With no data at all its table says so (`problem`: `not-made: …`), and the others are asked all the same.
   - Who may not read the script or its project gets nothing of its data. On a host that runs no scripts there is none.
 - **The notebooks of a project ask the same tables** in their `sql` cells ([`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks)), in the page or once, as the site is built. The adapter `sites` (`SqlSites`) is for a builder of sites: which files are tables, what a database names, a query over files the builder gives, and the engine as files of the site. The data that scripts make is not among a notebook's tables yet: its loaders read it.
+- **Another fragment shows answers in its own way** through the adapter `answers` (`SqlAnswers`), as maps do their layers. `question(file)` says what a data file or a `.sql` file asks: its query, the names it leaves open, the files it reads, and a stamp that is another one when any of them changed. `tables` and `answer` ask it. The question is the same for everybody, so its answer may be kept for all, and who may not read each of its files is refused (`not-yours`). Of an Excel file all tabs count as read, of the other files beside a `.sql` file those whose table it names.
 - `save` writes all rows of a query into a `.csv` or `.parquet` file, at most 30 MB, with the caller's right to write there; it replaces a file only when told to (`replace`).
 - **A file is one table**, named as the file without its extension. **An Excel file has one for each tab**, named as the tab. A name that is taken gets a number: `cities 2`.
 - **The table of a tab is found** below a title, a date or a note. Where it is not, its cells are given: `ranges: { "Costs": "A3:F120" }`, or beside **Cells** in the view. A column that holds values of several kinds is read as texts (`asText` names it), the others by their kind. A formula saved without its result, by a program that does not calculate, reads as `NULL`, and the table tells how many there are (`unsaved`).
@@ -165,5 +168,5 @@ await app.run(SaveAnswer, {
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.scripts`](../org.statewalker.scripts), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.extractions`](../org.statewalker.extractions), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.extractions`](../org.statewalker.extractions), [`org.statewalker.geo-layers`](../org.statewalker.geo-layers), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

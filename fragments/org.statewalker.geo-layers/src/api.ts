@@ -1,5 +1,5 @@
-// The contract of the layers of maps: GeoJSON files of shapes, the commands that find and change what
-// they hold, and the adapter that maps draw them with.
+// The contract of the layers of maps: GeoJSON files of shapes and answers of SQL queries, the commands
+// that find and change what they hold, files of map tiles, and the adapter that maps draw them with.
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
@@ -7,11 +7,19 @@ import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 export const ID = "org.statewalker.geo-layers";
 const { adapter, change, command } = declare(ID);
 
-/** What the names of its files end with. */
+/** What the names of files of shapes end with: these can be changed. */
 export const SHAPES = ".geojson";
-export const isLayer = (file: string) => file.toLowerCase().endsWith(SHAPES);
+export const isShapes = (file: string) => file.toLowerCase().endsWith(SHAPES);
+/** Files whose rows are shapes: data files, and queries kept in a file. */
+export const isAsked = (file: string) =>
+  /\.(sql|csv|tsv|tab|parquet|pq|xlsx|xlsm|jsonl|ndjson|arrow|arrows|feather|ipc)$/i.test(file);
+/** Files of tiles that were drawn beforehand: they are shown as they are. */
+export const isTiles = (file: string) => /\.(pmtiles|mbtiles)$/i.test(file);
+export const isLayer = (file: string) => isShapes(file) || isAsked(file) || isTiles(file);
+/** The most shapes of an answer. */
+export const MAX_ANSWERED = 100_000;
 /** The longest file that is taken, in bytes. */
-export const MAX_FILE = 500_000_000;
+export const MAX_FILE = 1_200_000_000;
 /** The most shapes that one change is about, and the most of an area that are looked through. */
 export const MAX_CHANGED = 1000;
 export const MAX_LOOKED = 50_000;
@@ -26,8 +34,15 @@ export type GeoBox = [west: number, south: number, east: number, north: number];
 
 const File = s.string({
   maxLength: 2000,
-  description: `The layer's file, as resource://<project>/<path>${SHAPES}`,
+  description: `The layer's file, as resource://<project>/<path>${SHAPES}; or a data file (.csv, .xlsx, .parquet, .jsonl) with columns of longitude and latitude, a .sql file whose answer has them, or a file of map tiles (.pmtiles, .mbtiles)`,
 });
+const Params = s.optional(
+  s.describe(
+    s.record(s.union([s.string(), s.number(), s.boolean()])),
+    'Values for the names that a .sql file\'s query leaves open, { "kind": "cafe" } for: where kind = $kind',
+  ),
+);
+export type Params = Infer<typeof Params>;
 const At = s.array(s.number(), {
   minItems: 2,
   maxItems: 2,
@@ -43,7 +58,9 @@ const Value = s.union([s.string(), s.number(), s.boolean()]);
 const named = (description: string) => s.object({ file: s.string() }, { description });
 const opening = {
   "not-found": named('No file "{file}"'),
-  "not-a-layer": named(`"{file}" is no layer: its name has to end with ${SHAPES}`),
+  "not-a-layer": named(
+    `"{file}" is no layer: ${SHAPES}, .sql, .csv, .xlsx, .parquet, .jsonl, .pmtiles and .mbtiles files are`,
+  ),
   unreadable: s.object(
     { file: s.string(), line: s.integer(), reason: s.string() },
     { description: '"{file}" can\'t be read, line {line}: {reason}' },
@@ -56,13 +73,40 @@ const opening = {
     { file: s.string(), done: s.integer() },
     { description: '"{file}" is being read, {done}% so far: ask again in some seconds' },
   ),
+  "no-engine": s.object(
+    { file: s.string() },
+    { description: '"{file}" is asked in SQL, and this server has no SQL engine (DuckDB)' },
+  ),
+  "no-places": named(
+    '"{file}" has no places: columns named longitude and latitude (or lon and lat), or one named geojson',
+  ),
+  "no-answer": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: '"{file}" gives no shapes: {reason}' },
+  ),
+  "too-many-rows": s.object(
+    { file: s.string(), max: s.integer() },
+    { description: '"{file}" gives more than {max} shapes, or too much about them: ask for fewer' },
+  ),
+  "not-yours": named('"{file}" reads files that you may not read'),
+  "no-tiles": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: '"{file}" can\'t be shown: {reason}' },
+  ),
 } as const;
+const onlyTiles = named('"{file}" holds map tiles, and no shapes to find or to change');
 export type NotOpened =
   | Failed<"not-found", { file: string }>
   | Failed<"not-a-layer", { file: string }>
   | Failed<"unreadable", { file: string; line: number; reason: string }>
   | Failed<"too-large", { file: string; size: number; max: number }>
-  | Failed<"reading", { file: string; done: number }>;
+  | Failed<"reading", { file: string; done: number }>
+  | Failed<"no-engine", { file: string }>
+  | Failed<"no-places", { file: string }>
+  | Failed<"not-yours", { file: string }>
+  | Failed<"no-answer", { file: string; reason: string }>
+  | Failed<"no-tiles", { file: string; reason: string }>
+  | Failed<"too-many-rows", { file: string; max: number }>;
 
 // ---- what it holds ------------------------------------------------------------------------------
 
@@ -97,13 +141,26 @@ const Description = s.object({
     s.integer({ description: "The properties were looked up in one shape of so many" }),
   ),
   values: s.optional(Values),
+  tiles: s.optional(
+    s.object(
+      {
+        kind: s.enum(["vector", "pictures"]),
+        from: s.integer(),
+        to: s.integer({ description: "The zooms that it has tiles of" }),
+        layers: s.array(s.string(), { description: "The layers in its vector tiles" }),
+        name: s.optional(s.string()),
+        credits: s.optional(s.string({ description: "Whom to name beside the map" })),
+      },
+      { description: "Of a file of map tiles, which has no shapes of its own" },
+    ),
+  ),
 });
 export type Description = Omit<Infer<typeof Description>, "box"> & { box?: GeoBox };
 
 export const DescribeLayer = command("describe", {
   title: "Describe a Map Layer",
   description:
-    "Says what a GeoJSON file holds: how many points, lines and areas, where they lie, and which properties they have. With `property` also the values of that one.",
+    "Says what a GeoJSON file, a data file or a .sql file holds as shapes: how many points, lines and areas, where they lie, and which properties they have. With `property` also the values of that one. Of a file of map tiles (.pmtiles, .mbtiles) it says what its tiles are.",
   categories: ["Files"],
   tags: ["maps.read"],
   keywords: ["geojson", "map", "fields", "attributes", "statistics"],
@@ -114,6 +171,7 @@ export const DescribeLayer = command("describe", {
     property: s.optional(
       s.string({ maxLength: 200, description: "The property whose values are told" }),
     ),
+    params: Params,
   }),
   output: Description,
   errors: opening,
@@ -169,19 +227,19 @@ const tooMany = s.object(
 export const FindShapes = command("find", {
   title: "Find Shapes of a Map Layer",
   description:
-    "Finds points, lines and areas of a GeoJSON file: those that touch a box, lie near a place, have some properties, or a text in them. Without any of these it lists all.",
+    "Finds points, lines and areas of a GeoJSON file, or of what a data file or a .sql file holds: those that touch a box, lie near a place, have some properties, or a text in them. Without any of these it lists all.",
   categories: ["Files"],
   tags: ["maps.read"],
   keywords: ["geojson", "near", "within", "search", "map", "query"],
   access: "read",
   expose: ["agent", "mcp"],
-  input: s.strict({ file: File, ...query }),
+  input: s.strict({ file: File, params: Params, ...query }),
   output: s.object({
     file: s.string(),
     total: s.integer(),
     shapes: s.array(Found),
   }),
-  errors: { ...opening, "too-many": tooMany },
+  errors: { ...opening, "too-many": tooMany, "only-tiles": onlyTiles },
 });
 export type Listed = { file: string; total: number; shapes: Found[] };
 
@@ -213,6 +271,8 @@ const changes = {
 const Changes = s.strict(changes);
 export type Changes = Infer<typeof Changes>;
 
+/** What is an answer is changed in the files that were asked. */
+const given = named('"{file}" is asked in SQL: change the files it reads');
 const Edited = s.object({
   file: s.string(),
   changed: s.integer(),
@@ -232,6 +292,8 @@ export const ChangeShapes = command("change", {
   output: Edited,
   errors: {
     ...opening,
+    "an-answer": given,
+    "only-tiles": onlyTiles,
     "no-shape": s.object({ id: s.string() }, { description: 'No shape "{id}" is in this file' }),
     "bad-shape": s.object(
       { number: s.integer(), reason: s.string() },
@@ -239,8 +301,10 @@ export const ChangeShapes = command("change", {
     ),
   },
 });
+export type OnlyTiles = Failed<"only-tiles", { file: string }>;
+export type NotWritten = NotOpened | Failed<"an-answer", { file: string }> | OnlyTiles;
 export type NotEdited =
-  | NotOpened
+  | NotWritten
   | Failed<"no-shape", { id: string }>
   | Failed<"bad-shape", { number: number; reason: string }>;
 
@@ -254,7 +318,7 @@ export const UndoShapes = command("undo", {
   expose: ["agent", "mcp"],
   input: s.strict({ file: File }),
   output: Edited,
-  errors: opening,
+  errors: { ...opening, "an-answer": given, "only-tiles": onlyTiles },
 });
 export const RedoShapes = command("redo", {
   title: "Redo in a Map Layer",
@@ -265,7 +329,44 @@ export const RedoShapes = command("redo", {
   expose: ["agent", "mcp"],
   input: s.strict({ file: File }),
   output: Edited,
-  errors: opening,
+  errors: { ...opening, "an-answer": given, "only-tiles": onlyTiles },
+});
+
+// ---- files of tiles ------------------------------------------------------------------------------
+
+export const TurnTiles = command("turn-tiles", {
+  title: "MBTiles to PMTiles",
+  description:
+    "Makes a PMTiles file with the tiles of an MBTiles file, which stays. It takes less room, each tile is found with fewer requests, and every server of files can serve it to maps. It is a job: it answers at once, and the new file is there when the job is done.",
+  categories: ["Files"],
+  tags: ["maps.write"],
+  keywords: ["mbtiles", "pmtiles", "tiles", "map", "convert", "archive"],
+  expose: ["agent", "mcp"],
+  input: s.strict({
+    file: s.string({
+      maxLength: 2000,
+      description: "The MBTiles file, as resource://<project>/<path>.mbtiles",
+    }),
+    to: s.optional(
+      s.string({
+        maxLength: 2000,
+        description:
+          "The new file, as resource://<project>/<path>.pmtiles; beside the other, with its name, when absent",
+      }),
+    ),
+  }),
+  output: s.object({
+    job: s.string({ description: "The job that makes it" }),
+    file: s.string({ description: "The file that will be there" }),
+  }),
+  errors: {
+    "not-found": opening["not-found"],
+    "no-tiles": opening["no-tiles"],
+    "not-mbtiles": named('"{file}" is no .mbtiles file'),
+    "not-pmtiles": named('A file of this kind is called .pmtiles: "{file}" is not'),
+    exists: named('"{file}" is there already'),
+    "no-jobs": s.object({}, { description: "This application runs no jobs" }),
+  },
 });
 
 // ---- for the maps of other fragments ------------------------------------------------------------
@@ -283,18 +384,40 @@ export interface Opened {
   /** The last changes, by the tiles they made wrong: a page that has seen the one before the first of
    * them asks only for these anew. */
   recent: { rev: number; tiles: string[] }[];
+  /** The file holds the tiles themselves, which are of whoever made it. */
+  made?: Made;
+}
+/** What the tiles of a file are. */
+export interface Made {
+  /** PNG, JPEG or WebP; else vector tiles with these layers. */
+  pictures: boolean;
+  layers: string[];
+  /** The first zoom that has tiles. */
+  from: number;
+  /** Whom to name beside the map, as plain text. */
+  credits?: string;
+}
+/** What a layer is made of that is asked in SQL. */
+export interface Question {
+  /** The names its query leaves open, for `params`. */
+  names: string[];
+  /** The files it reads. */
+  reads: string[];
 }
 
 export interface GeoLayersApi {
-  open(file: string): Promise<Opened | NotOpened>;
-  describe(file: string, property?: string): Promise<Description | NotOpened>;
+  open(file: string, params?: Params): Promise<Opened | NotOpened>;
+  /** Undefined for a file of shapes, and for one that can't be asked: `open` says why. */
+  question(file: string): Promise<Question | undefined>;
+  describe(file: string, property?: string, params?: Params): Promise<Description | NotOpened>;
   find(
     file: string,
     query: Query,
-  ): Promise<Listed | NotOpened | Failed<"too-many", { max: number }>>;
+    params?: Params,
+  ): Promise<Listed | NotOpened | OnlyTiles | Failed<"too-many", { max: number }>>;
   change(file: string, changes: Changes): Promise<Edited | NotEdited>;
-  undo(file: string): Promise<Edited | NotOpened>;
-  redo(file: string): Promise<Edited | NotOpened>;
+  undo(file: string): Promise<Edited | NotWritten>;
+  redo(file: string): Promise<Edited | NotWritten>;
   /** Files were moved by this runtime: what is known of them goes with them. */
   moved(moves: readonly { from: string; to: string }[]): Promise<void>;
 }

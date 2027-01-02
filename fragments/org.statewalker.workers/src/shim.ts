@@ -7,6 +7,7 @@
 // error comes back as a value too, thrown anew where the call was made: one thrown over RPC is logged
 // by each host it passes.
 
+import { WHERE } from "@statewalker/fragment.scripts/again";
 import type { WorkerConfig } from "./wrangler.js";
 
 export const MAIN = "main.js";
@@ -85,9 +86,14 @@ export interface ObjectProps {
   name: string | null;
 }
 
-/** A module that tells the line it ends at: a host may put lines of its own before it. */
+/** The code that gives the stack `of` with its module by a name: Bun's has the whole of it, as a
+ * data: address. */
+const framed = (of: string) => `String(${of}).replace(/data:[^,\\s]*,[^:)\\s]*/g, "loaded.js")`;
+
+/** A module that tells the line it ends at: a host may put lines of its own before it, or bundle it
+ * with others, its functions before the rest (so a function says it, as the scripts' does). */
 export const located = (code: string): string =>
-  `${code}\n;globalThis.statewalkerPlaced = { stack: new Error().stack, line: ${code.split("\n").length + 1} };\n//# sourceURL=${APP}\n`;
+  `${code}\n;globalThis.statewalkerPlaced = { stack: ${WHERE}(), line: ${code.split("\n").length + 1} }; function ${WHERE}() { return ${framed("new Error().stack")}; }\n//# sourceURL=${APP}\n`;
 
 const json = (value: unknown) => JSON.stringify(value) ?? "undefined";
 
@@ -103,7 +109,7 @@ export default class extends WorkerEntrypoint {
       await import("./${APP}");
       return null;
     } catch (e) {
-      return { name: e?.name ?? "Error", message: String(e?.message ?? e), stack: e?.stack && String(e.stack), placed: globalThis.statewalkerPlaced };
+      return { name: e?.name ?? "Error", message: String(e?.message ?? e), stack: e?.stack && ${framed("e.stack")}, placed: globalThis.statewalkerPlaced };
     }
   }
 }
@@ -123,7 +129,7 @@ const OBJECTS = ${json(config.objects)};
 const ASSETS = ${json(config.assets?.binding)};
 
 const thrownOf = (e) => e instanceof Error || (e && typeof e === "object" && "message" in e)
-  ? { name: String(e.name ?? "Error"), message: String(e.message), ...(e.stack && { stack: String(e.stack) }), placed: globalThis.statewalkerPlaced }
+  ? { name: String(e.name ?? "Error"), message: String(e.message), ...(e.stack && { stack: ${framed("e.stack")} }), placed: globalThis.statewalkerPlaced }
   : { name: "Error", message: String(e) };
 const again = ({ name, message, stack }) => {
   const error = Object.assign(new Error(message), { name });
@@ -456,7 +462,7 @@ for (const [method, level] of Object.entries(LEVELS))
       at: Date.now(),
       level,
       text: said.length > ${maxLine} ? said.slice(0, ${maxLine}) + "…" : said,
-      thrown: { name: "", message: "", stack: String(stack), placed: globalThis.statewalkerPlaced },
+      thrown: { name: "", message: "", stack: ${framed("stack")}, placed: globalThis.statewalkerPlaced },
     });
   };
 `;

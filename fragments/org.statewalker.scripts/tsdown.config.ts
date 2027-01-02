@@ -11,6 +11,7 @@ export default defineConfig({
     "src/host.ts",
     "src/keys.ts",
     "src/trace.ts",
+    "src/again.ts",
     "src/l10n/index.ts",
   ],
   unbundle: true,

@@ -20,7 +20,7 @@ import { ID, MAX_ROWS, ReadPage, ROWS, SECONDS, SQL_PAGE } from "./api.js";
 import { pagesHelp } from "./help.js";
 import { QueryFailed, runPage, timed } from "./page.js";
 import { sayer } from "./texts.js";
-import { isPage, labelsIn, openPage, pageAction, pageView } from "./view.js";
+import { isPage, labelsIn, openPage, pageAction, pagesFollow, pageView } from "./view.js";
 
 /** What a query fails with in its place, beside the rest of the page. */
 const IN_PLACE = ["sql", "no-time", "no-memory"];
@@ -77,6 +77,7 @@ export default defineFragment({
     openPage,
     pageView,
     pageAction,
+    pagesFollow,
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => pagesHelp }) }),
   ],
   client: { source: "../client/client.tsx", components: [SQL_PAGE] },

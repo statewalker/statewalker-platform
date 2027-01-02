@@ -11,6 +11,7 @@ import {
   defineFragment,
   type MountDeclaration,
   newCatalog,
+  provide,
   withServer,
 } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
@@ -21,6 +22,7 @@ import {
   FileDeletes,
   type FileDeletesApi,
   ReadFile,
+  StorageTypes,
   WriteFile,
 } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -48,7 +50,23 @@ const also = defineFragment({
     }),
   ],
 });
-const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, compare, sync, also];
+/** A storage that nobody writes in, as a deployment is. */
+const frozen = defineFragment({
+  id: "test.frozen",
+  contributes: [
+    provide(StorageTypes, {
+      level: "workspace",
+      create: () => ({
+        ...{ id: "frozen", title: "Frozen", icon: "lock", backend: "memory", readOnly: true },
+        parameters: [],
+        toSpec: () => ({ backend: "memory", type: "frozen" }),
+        fromSpec: () => ({}),
+        describe: () => "",
+      }),
+    }),
+  ],
+});
+const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, explorer, compare, sync, also, frozen];
 /** Any application with files and an explorer, which does not list this fragment. */
 export const without: Application = {
   id: "org.statewalker.folder-sync.tests.without",

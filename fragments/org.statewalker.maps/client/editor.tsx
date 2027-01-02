@@ -6,14 +6,29 @@ import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
 import { useDocument, useInstanceState, useModel, useSeen } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input, Textarea } from "@statewalker/core.ui.view-shadcn";
 import type { GeoBox } from "@statewalker/fragment.geo-layers/api";
-import { ShowBaseMaps } from "@statewalker/fragment.map-archives/api";
+import { type Drawn, ShowBaseMaps } from "@statewalker/fragment.map-archives/api";
+import {
+  drawSimply,
+  drawsSimply,
+  hasWebGL,
+  onDrawing,
+} from "@statewalker/fragment.map-archives/look";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
-import { type Change, ChangeMap, LOOKS, type Place } from "../src/api.js";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { type Change, ChangeMap, LOOKS, type Place, RELIEFS } from "../src/api.js";
 import { LABELS, type Label } from "../src/labels.js";
 import type { MapModel } from "../src/views.js";
-import { Board, type Camera } from "./board.js";
-import type { Shape } from "./layers.js";
+import { type Board, boardIn, type Camera } from "./boards.js";
+import { creditsOf, type Shape } from "./layers.js";
 import { LayersPanel, ShapeCard, useLayers } from "./panel.js";
 
 const newId = () => crypto.randomUUID().slice(0, 8);
@@ -42,6 +57,9 @@ export default function MapEditor({
   const [panel, setPanel] = useState(false);
   const [shape, setShape] = useState<Shape>();
   const layers = useLayers(page, map, shared.layers);
+  const relief = map?.relief ?? "off";
+  const heights = relief === "off" ? undefined : drawn?.relief;
+  const credits = [...(shared.drawn?.regions ? [shared.drawn.credits] : []), ...creditsOf(layers)];
   const [, tell] = useReducer((n: number) => n + 1, 0);
   const back = useRef<Change[]>([]);
   const forth = useRef<Change[]>([]);
@@ -83,6 +101,10 @@ export default function MapEditor({
   const hand = useRef({ placing, change, locked, layers });
   hand.current = { placing, change, locked, layers };
   const there = useSeen(host) && !!map && !!drawn;
+  /** Without WebGL, as the browser has none or somebody chose it. */
+  const simple = useSyncExternalStore(onDrawing, drawsSimply);
+  /** Where it looked when something else drew it. */
+  const looked = useRef<Camera>(undefined);
   useEffect(() => {
     const container = host.current;
     if (!there || !container) return;
@@ -91,8 +113,8 @@ export default function MapEditor({
     let over = false;
     let made: Board | undefined;
     let forget = () => {};
-    const kept = state.get("camera");
-    Board.in({
+    const kept = looked.current ?? state.get("camera");
+    boardIn({
       context: page,
       container,
       drawn,
@@ -137,10 +159,11 @@ export default function MapEditor({
       over = true;
       sized.disconnect();
       forget();
+      looked.current = made?.camera;
       made?.dispose();
       setBoard(undefined);
     };
-  }, [client, surfaceId, page, state, there]);
+  }, [client, surfaceId, page, state, there, simple]);
 
   useEffect(() => {
     if (map && drawn) board?.show(map, drawn, layers, !locked);
@@ -148,17 +171,18 @@ export default function MapEditor({
   useEffect(() => board?.choose(shape), [board, shape]);
   useEffect(() => board?.select(selected), [board, selected]);
   useEffect(() => {
-    if (board) board.map.getCanvasContainer().style.cursor = placing ? "crosshair" : "grab";
+    board?.hand(placing);
   }, [board, placing]);
   useEffect(() => {
-    if (board && inHand) board.map.getCanvas().focus({ preventScroll: true });
+    if (inHand) board?.focus();
   }, [board, inHand]);
   useEffect(() => {
-    board?.map.getCanvas().setAttribute("aria-label", t("map", { name: shared.title ?? "" }));
+    board?.name(t("map", { name: shared.title ?? "" }));
   }, [board, t, shared.title]);
 
   const place = map?.places.find((p) => p.id === selected);
   const look = map?.look ?? "auto";
+  const deep = relief === "ground" && !!heights && !simple;
   const [undos, redos] = [back.current.length, forth.current.length];
   const where = JSON.stringify(
     layers.flatMap(({ layer, about }) => (about?.box && !layer.hidden ? [about.box] : [])),
@@ -268,8 +292,63 @@ export default function MapEditor({
             set: (id) => void change({ look: id as typeof look }),
           },
         },
+        {
+          id: "relief",
+          label: t("relief"),
+          group: "map",
+          menu: "view",
+          enabled: !locked,
+          value: {
+            type: "choice",
+            // without WebGL there is no 3D, and nothing offers it
+            is: simple && relief === "ground" ? "shaded" : relief,
+            choices: RELIEFS.filter((id) => !simple || id !== "ground").map((id) => ({
+              id,
+              label: t(`relief.${id}`),
+            })),
+            set: (id) => void change({ relief: id as typeof relief }),
+          },
+        },
+        ...(deep
+          ? [
+              {
+                id: "northUp",
+                label: t("northUp"),
+                icon: "arrow-up",
+                group: "map",
+                menu: "view" as const,
+                run: () => board.look({ ...board.camera, bearing: 0 }, false),
+              },
+            ]
+          : []),
+        {
+          id: "simple",
+          label: t("simple"),
+          group: "map",
+          menu: "view",
+          menuOnly: true,
+          pressed: simple,
+          // without WebGL there is nothing else to choose
+          enabled: hasWebGL(),
+          run: () => drawSimply(!simple),
+        },
       ],
-    [board, t, placing, locked, look, undos, redos, change, step, panel, boxes],
+    [
+      board,
+      t,
+      placing,
+      locked,
+      look,
+      undos,
+      redos,
+      change,
+      step,
+      panel,
+      boxes,
+      simple,
+      relief,
+      deep,
+    ],
   );
   const places = map?.places;
   const outline = useMemo(
@@ -282,7 +361,7 @@ export default function MapEditor({
               const at = places.find((p) => p.id === id)?.at;
               if (!at) return;
               setSelected(id);
-              board.look({ center: at, zoom: Math.max(board.map.getZoom(), 12) }, false);
+              board.look({ center: at, zoom: Math.max(board.camera.zoom, 12) }, false);
               board.focus(id);
             },
           }
@@ -332,19 +411,15 @@ export default function MapEditor({
           {said}
         </p>
       )}
-      {drawn && !drawn.regions && !said && (
+      {drawn && (!drawn.regions || (relief !== "off" && !heights)) && !said && (
         <p className="absolute start-2 bottom-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-md border bg-background/95 px-3 py-1.5 text-sm shadow-sm">
-          {t("none")}
+          {t(drawn.regions ? "noHeights" : "none")}
           <Button size="sm" variant="outline" onClick={() => void page.run(ShowBaseMaps.id, {})}>
             {t("baseMaps")}
           </Button>
         </p>
       )}
-      {!!drawn?.regions && (
-        <p className="pointer-events-none absolute end-0 bottom-0 bg-white/80 px-1.5 py-0.5 text-[11px] text-black">
-          {drawn.credits}
-        </p>
-      )}
+      <Credits all={credits} heights={heights} />
       {panel && map && board && (
         <LayersPanel
           page={page}
@@ -363,7 +438,7 @@ export default function MapEditor({
           show={(box) => box && board.all([box], [])}
           close={() => {
             setPanel(false);
-            board.map.getCanvas().focus({ preventScroll: true });
+            board.focus();
           }}
         />
       )}
@@ -376,7 +451,7 @@ export default function MapEditor({
           t={t}
           close={() => {
             setShape(undefined);
-            board.map.getCanvas().focus({ preventScroll: true });
+            board.focus();
           }}
         />
       )}
@@ -397,6 +472,32 @@ export default function MapEditor({
         />
       )}
     </div>
+  );
+}
+
+/** Who made what is seen; who measured the heights asks for a link. */
+function Credits({ all, heights }: { all: readonly string[]; heights: Drawn["relief"] }) {
+  const high =
+    heights?.credits &&
+    (heights.link ? (
+      <a
+        href={heights.link}
+        target="_blank"
+        rel="noreferrer"
+        className="pointer-events-auto underline"
+      >
+        {heights.credits}
+      </a>
+    ) : (
+      heights.credits
+    ));
+  if (!all.length && !high) return null;
+  return (
+    <p className="pointer-events-none absolute end-0 bottom-0 bg-white/80 px-1.5 py-0.5 text-[11px] text-black">
+      {all.join(" · ")}
+      {!!all.length && high && " · "}
+      {high}
+    </p>
   );
 }
 

@@ -1,10 +1,24 @@
 {
+  "action.turn": "Créer un fichier PMTiles",
+  "error.an-answer": "« {file} » est interrogé en SQL : modifiez les fichiers qu’il lit",
   "error.bad-shape": "La forme {number} ne peut pas être placée : {reason}",
+  "error.exists": "« {file} » existe déjà",
+  "error.no-answer": "« {file} » ne donne aucune forme : {reason}",
+  "error.no-engine": "« {file} » est interrogé en SQL, et ce serveur n’a pas de moteur SQL (DuckDB)",
+  "error.no-jobs": "Cette application n’exécute pas de tâches",
+  "error.no-places": "« {file} » n’a pas de lieux : il faut des colonnes nommées longitude et latitude (ou lon et lat), ou une nommée geojson",
   "error.no-shape": "Pas de forme « {id} » dans ce fichier",
-  "error.not-a-layer": "« {file} » n’est pas une couche de carte : son nom doit finir par .geojson",
+  "error.no-tiles": "« {file} » ne peut pas être affiché : {reason}",
+  "error.not-a-layer": "« {file} » n’est pas une couche : les fichiers .geojson, .sql, .csv, .xlsx, .parquet, .jsonl, .pmtiles et .mbtiles en sont",
   "error.not-found": "Pas de fichier « {file} »",
+  "error.not-mbtiles": "« {file} » n’est pas un fichier .mbtiles",
+  "error.not-pmtiles": "Le nom d’un tel fichier finit par .pmtiles, pas « {file} »",
+  "error.not-yours": "« {file} » lit des fichiers que vous n’avez pas le droit de lire",
+  "error.only-tiles": "« {file} » contient des tuiles de carte, et aucune forme à trouver ou à modifier",
   "error.reading": "« {file} » est grand et en cours de lecture : {done} % sont faits. Réessayez dans un instant",
   "error.too-large": "« {file} » fait {size} Mo. Une couche peut faire {max} Mo",
   "error.too-many": "Plus de {max} formes se trouvent là : choisissez une zone plus petite",
-  "error.unreadable": "« {file} » est illisible, ligne {line} : {reason}"
+  "error.too-many-rows": "« {file} » donne plus de {max} formes, ou trop de choses à leur sujet : demandez-en moins",
+  "error.unreadable": "« {file} » est illisible, ligne {line} : {reason}",
+  "turning": "{name} en PMTiles"
 }

@@ -29,6 +29,21 @@ import {
 } from "./api.js";
 import { edgesAround, edgesOfBox, metersTo, placeAt, touches } from "./places.js";
 
+/** What was looked up, and when. */
+interface Known {
+  edits: number;
+  at: number;
+  fields?: Field[];
+  values: Map<string, Values>;
+}
+/** Another file came while this one was looked at. */
+export class Changing extends Error {}
+/** So long it is told of a large layer what was known before a change, in ms. */
+const STILL = 60_000;
+/** So many features are looked at before others are answered. */
+const SOME = 50_000;
+/** A longer text is no value of a kind, in characters. */
+const SHORT = 300;
 /** With more shapes than these, the properties of one in so many are looked up. */
 const LOOKED = 100_000;
 const FIELDS = 200;
@@ -71,106 +86,143 @@ export class Layer extends ShapeTables {
     super(ctx, { world: true });
   }
 
-  /** What was looked up, until a shape changes. */
-  #known: { edits: number; fields?: Field[]; kinds?: number[]; values: Map<string, Values> } = {
-    edits: -1,
-    values: new Map(),
-  };
-  #now() {
-    if (this.#known.edits !== this.edits) this.#known = { edits: this.edits, values: new Map() };
+  /** What was looked up: until a shape changes, and of many of them for a while longer. */
+  #known: Known = { edits: -1, at: 0, values: new Map() };
+  #now(): Known {
+    const { edits, at } = this.#known;
+    if (edits !== this.edits && (this.#part === 1 || Date.now() - at > STILL))
+      this.#known = { edits: this.edits, at: Date.now(), values: new Map() };
     return this.#known;
   }
   get #part(): number {
-    return Math.max(1, Math.ceil(this.count.count / LOOKED));
+    return Math.max(1, Math.ceil(this.last / LOOKED));
+  }
+  /** Another file came so often. */
+  #file = 0;
+  override begin(step?: number): void {
+    this.#file++;
+    this.#known = { edits: -1, at: 0, values: new Map() };
+    super.begin(step);
+  }
+  /** Calls `look` with all from `first` to `last` in steps, between which others are answered. */
+  async #inSteps(
+    last: number,
+    step: number,
+    look: (first: number, last: number) => void,
+  ): Promise<void> {
+    const file = this.#file;
+    for (let first = 1; first <= last; first += step) {
+      if (first > 1) await new Promise((done) => setTimeout(done));
+      if (file !== this.#file) throw new Changing();
+      look(first, Math.min(last, first + step - 1));
+    }
+  }
+  /** Looks at the features whose properties are looked up: `?1` of a query is the list of their ids. */
+  #looked(look: (ids: string) => void): Promise<void> {
+    const part = this.#part;
+    return this.#inSteps(Math.floor(this.last / part), LOOKED / 20, (first, last) =>
+      look(JSON.stringify(Array.from({ length: last - first + 1 }, (_, i) => (first + i) * part))),
+    );
   }
 
   /** How many points, lines and areas there are. */
   get kinds(): { points: number; lines: number; areas: number } {
-    const known = this.#now();
-    if (!known.kinds) {
-      known.kinds = [0, 0, 0];
-      for (const { form, n } of this.sql("SELECT form, count(*) AS n FROM shapes GROUP BY form"))
-        known.kinds[form as number] = n as number;
-    }
-    const [points = 0, lines = 0, areas = 0] = known.kinds;
+    const [points = 0, lines = 0, areas = 0] = this.forms;
     return { points, lines, areas };
   }
   get where(): GeoBox | undefined {
     return this.box && geoBox(edgesIn(this.box));
   }
 
-  #fields(): Field[] {
+  async #fields(): Promise<Field[]> {
     const known = this.#now();
     if (known.fields) return known.fields;
-    const rows = this.sql(
-      `SELECT j.key AS name, j.type AS type, count(*) AS count, min(j.value) AS min, max(j.value) AS max
-       FROM features f, json_each(f.text, '$.properties') j
-       WHERE f.id % ? = 0 AND json_type(f.text, '$.properties') = 'object' AND j.type <> 'null'
-       GROUP BY j.key, j.type ORDER BY min(f.id * 1000 + j.id) LIMIT ?`,
-      this.#part,
-      4 * FIELDS,
-    );
     const KINDS: Record<string, Field["type"]> = {
       ...{ integer: "number", real: "number", text: "text", true: "yes/no", false: "yes/no" },
       ...{ object: "other", array: "other" },
     };
     const fields = new Map<string, Field>();
-    for (const row of rows) {
-      const { name, count } = row as { name: string; count: number };
-      const type = KINDS[row.type as string] ?? "other";
-      const [min, max] = type === "number" ? [Number(row.min), Number(row.max)] : [];
-      const had = fields.get(name);
-      if (!had) {
-        fields.set(name, {
-          ...{ name, type, count },
-          ...(min !== undefined && max !== undefined && { min, max }),
-        });
-        continue;
+    await this.#looked((ids) => {
+      for (const row of this.sql(
+        `SELECT j.key AS name, j.type AS type, count(*) AS count,
+                min(CASE WHEN j.type IN ('integer', 'real') THEN j.value END) AS min,
+                max(CASE WHEN j.type IN ('integer', 'real') THEN j.value END) AS max
+         FROM json_each(?1) i JOIN features f ON f.id = i.value, json_each(f.text, '$.properties') j
+         WHERE json_type(f.text, '$.properties') = 'object' AND j.type <> 'null'
+         GROUP BY j.key, j.type ORDER BY min(f.id * 1000 + j.id) LIMIT ?2`,
+        ids,
+        4 * FIELDS,
+      )) {
+        const { name, count } = row as { name: string; count: number };
+        const type = KINDS[row.type as string] ?? "other";
+        const [min, max] = type === "number" ? [Number(row.min), Number(row.max)] : [];
+        const had = fields.get(name);
+        if (!had) {
+          if (fields.size >= FIELDS) continue;
+          fields.set(name, {
+            ...{ name, type, count },
+            ...(min !== undefined && max !== undefined && { min, max }),
+          });
+          continue;
+        }
+        had.count += count;
+        if (had.type !== type) had.type = "mixed";
+        if (min === undefined || max === undefined) continue;
+        had.min = Math.min(had.min ?? min, min);
+        had.max = Math.max(had.max ?? max, max);
       }
-      had.count += count;
-      if (had.type !== type) had.type = "mixed";
-      if (min === undefined || max === undefined) continue;
-      had.min = Math.min(had.min ?? min, min);
-      had.max = Math.max(had.max ?? max, max);
-    }
-    known.fields = [...fields.values()].slice(0, FIELDS);
+    });
+    known.fields = [...fields.values()];
     return known.fields;
   }
-  #values(property: string): Values {
+  async #values(property: string): Promise<Values> {
     const known = this.#now();
     const had = known.values.get(property);
     if (had) return had;
-    const its = `SELECT json_extract(text, ?) AS v, json_type(text, ?) AS t FROM features WHERE id % ? = 0`;
-    const of = [path(property), path(property), this.#part];
-    const plain = "t IN ('integer', 'real', 'text', 'true', 'false')";
-    const most = this.sql(
-      `SELECT v, t, count(*) AS n FROM (${its}) WHERE ${plain} GROUP BY v, t ORDER BY n DESC, v LIMIT ?`,
-      ...of,
-      MOST,
-    ).map(({ v, t, n }) => ({
-      value: (t === "true" || t === "false" ? t === "true" : v) as string | number | boolean,
-      count: n as number,
-    }));
-    const [all] = this.sql(`SELECT count(DISTINCT v) AS n FROM (${its}) WHERE ${plain}`, ...of);
-    const steps = this.sql(
-      `SELECT min(v) AS v FROM
-         (SELECT v, ntile(5) OVER (ORDER BY v) AS q FROM (${its}) WHERE t IN ('integer', 'real'))
-       GROUP BY q ORDER BY q`,
-      ...of,
-    ).map(({ v }) => v as number);
-    const values = { property, different: all?.n as number, most, steps: [...new Set(steps)] };
+    const counts = new Map<string | number | boolean, number>();
+    const numbers: number[] = [];
+    await this.#looked((ids) => {
+      for (const { v, t, n } of this.sql(
+        `SELECT v, t, count(*) AS n FROM
+           (SELECT substr(json_extract(f.text, ?2), 1, ${SHORT}) AS cut, json_extract(f.text, ?2) AS v,
+                   json_type(f.text, ?2) AS t
+            FROM json_each(?1) i JOIN features f ON f.id = i.value)
+         WHERE t IN ('integer', 'real', 'true', 'false') OR (t = 'text' AND cut = v)
+         GROUP BY v, t`,
+        ids,
+        path(property),
+      )) {
+        const its = (t === "true" || t === "false" ? t === "true" : v) as string | number | boolean;
+        counts.set(its, (counts.get(its) ?? 0) + (n as number));
+        if (typeof its === "number") for (let i = 0; i < (n as number); i++) numbers.push(its);
+      }
+    });
+    const order = (v: string | number | boolean) => (typeof v === "string" ? 1 : 0);
+    const most = [...counts]
+      .sort(([a, n], [b, m]) => m - n || order(a) - order(b) || (a < b ? -1 : a > b ? 1 : 0))
+      .slice(0, MOST)
+      .map(([value, count]) => ({ value, count }));
+    numbers.sort((a, b) => a - b);
+    // where each fifth begins; what is over is in the first ones
+    const [fifth, over] = [Math.floor(numbers.length / 5), numbers.length % 5];
+    const steps = Array.from({ length: 5 }, (_, i) => i * fifth + Math.min(i, over))
+      .slice(0, numbers.length)
+      .map((i) => numbers[i] as number);
+    const values = { property, different: counts.size, most, steps: [...new Set(steps)] };
     known.values.set(property, values);
     return values;
   }
-  describe(property?: string): Omit<Description, "file"> {
+  async describe(property?: string): Promise<Omit<Description, "file">> {
+    const fields = await this.#fields();
+    const values = property === undefined ? undefined : await this.#values(property);
     const { where } = this;
     return {
       count: this.count.count,
       ...this.kinds,
       ...(where && { box: where }),
-      fields: this.#fields(),
+      fields,
       ...(this.#part > 1 && { part: this.#part }),
-      ...(property !== undefined && { values: this.#values(property) }),
+      ...(values && { values }),
     };
   }
 
@@ -196,7 +248,7 @@ export class Layer extends ShapeTables {
     return out;
   }
 
-  find(query: Query): { total: number; shapes: Found[] } {
+  async find(query: Query): Promise<{ total: number; shapes: Found[] }> {
     const { ids, where = [], text, geometry, from = 0, rows = ROWS } = query;
     const placed = this.#placed(query);
     const wanted = ids?.map(Number).filter((id) => Number.isSafeInteger(id));
@@ -230,6 +282,28 @@ export class Layer extends ShapeTables {
       found.sort((a, b) => far(a) - far(b) || a - b);
       total = found.length;
       shown = found.slice(from, from + rows);
+    } else if (!which && conditions.length > 1) {
+      // all of them are looked at
+      total = 0;
+      shown = [];
+      await this.#inSteps(this.last, SOME, (first, last) => {
+        const some = `${all} AND f.id >= ?2 AND f.id <= ?3`;
+        const wanted = from + rows - total;
+        if (wanted > 0)
+          for (const { id } of this.sql(
+            `SELECT s.id ${some} ORDER BY s.id LIMIT ?4`,
+            ...[asked, first, last, wanted],
+          ))
+            shown.push(id as number);
+        const [count] = this.sql(`SELECT count(*) AS n ${some}`, asked, first, last);
+        total += count?.n as number;
+      });
+      shown = shown.slice(from);
+    } else if (!which) {
+      total = this.count.shown;
+      shown = this.sql("SELECT id FROM shapes ORDER BY id LIMIT ? OFFSET ?", rows, from).map(
+        ({ id }) => id as number,
+      );
     } else {
       const [count] = this.sql(`SELECT count(*) AS n ${all}`, asked);
       total = count?.n as number;

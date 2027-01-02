@@ -27,15 +27,22 @@ import {
   GeoLayers,
   type GeoLayersApi,
   ID,
+  isAsked,
   isLayer,
+  isTiles,
   LayerChanged,
   type Listed,
   MAX_FILE,
   type NotEdited,
   type NotOpened,
+  type NotWritten,
   type Opened,
+  type Params,
+  type Question,
   TILES,
 } from "./api.js";
+import { describedTiles, openedTiles } from "./archives.js";
+import { Answers, askingOf } from "./asked.js";
 import type { server } from "./server.js";
 
 const MB = 1_000_000;
@@ -47,6 +54,17 @@ function readingsOf(workspace: Workspace): Readings {
   readers.set(workspace, its);
   return its;
 }
+
+/** What is asked in SQL now. */
+const asking = new WeakMap<Workspace, Answers>();
+function answersOf(workspace: Workspace): Answers {
+  const its = asking.get(workspace) ?? new Answers();
+  asking.set(workspace, its);
+  return its;
+}
+/** So long an answer is waited for, in ms: by a page, which is told later, and by who asks once. */
+const SOON = 2000;
+const PATIENT = 25_000;
 
 /** Said by an instance whose file is to be written. */
 export interface Unsaved {
@@ -103,13 +121,60 @@ function opening(f: AdapterLink<typeof server>) {
   }
   type Open = Exclude<Awaited<ReturnType<typeof opened>>, NotOpened>;
 
-  const readable = async <T>(file: string, work: (its: Open) => Promise<T>) => {
+  /** The layer of what `file` is asked, as the files it reads are now. */
+  async function answered(file: string, params: Params, ms: number) {
+    const answers = answersOf(workspace);
+    const reading = failed("reading", { file: nameOf(file), done: 0 });
+    const until = Date.now() + ms;
+    // a file may change while it is asked
+    for (let tries = 0; tries < 5; tries++) {
+      const question = await askingOf(workspace, caller, file, params);
+      if (isFailed(question)) return question as NotOpened;
+      const its = question as Exclude<typeof question, NotOpened>;
+      const { stamp, reads } = its;
+      const key = await f.server.keyOf(file, { values: its.values });
+      const layer = f.instance(key).server;
+      let now = await layer.at(stamp, reads);
+      if (!now) {
+        const tell = () => workspace.publish(LayerChanged, { file, rev: 0, tiles: [] });
+        const taken = () =>
+          answers.take(key, layer, file, its, until - Date.now(), tell, () =>
+            f.server.answered(key),
+          );
+        if (!answers.failure(key, stamp) && !(await taken())) return reading;
+        const why = answers.failure(key, stamp);
+        if (why) return why;
+        now = await layer.at(stamp, reads);
+      }
+      if (!now) continue;
+      if (now.problem) {
+        const { line, reason } = now.problem;
+        return failed("no-answer", { file: nameOf(file), reason: `row ${line - 1}: ${reason}` });
+      }
+      return { layer, key, now, stamp };
+    }
+    return reading;
+  }
+
+  const readable = async <T>(
+    file: string,
+    work: (its: Pick<Open, "layer" | "key" | "now" | "stamp">) => Promise<T>,
+    { params = {}, ms = PATIENT }: { params?: Params; ms?: number } = {},
+  ) => {
     may(file, "read");
-    return turns.take(file, async () => {
+    if (isAsked(file)) {
+      const its = await answered(file, params, ms);
+      return isFailed(its) ? (its as NotOpened) : work(its as Open);
+    }
+    // what is only looked at keeps nobody from the file
+    const its = await turns.take(file, () => opened(file));
+    return isFailed(its) ? (its as NotOpened) : work(its as Open);
+  };
+  const inTurn = <T>(file: string, work: (its: Open) => Promise<T>) =>
+    turns.take(file, async () => {
       const its = await opened(file);
       return isFailed(its) ? (its as NotOpened) : work(its as Open);
     });
-  };
   /** Writes what the file doesn't have yet. What somebody else wrote into it since `stamp` is taken
    * over first; answers why it can't be. */
   const written = async (file: string, { layer, content, stamp }: Open) => {
@@ -125,9 +190,11 @@ function opening(f: AdapterLink<typeof server>) {
   const writable = <F extends Failed<string, unknown> = never>(
     file: string,
     work: (layer: Layer) => Promise<Omit<Edited, "file"> | F>,
-  ): Promise<Edited | F | NotOpened> => {
+  ): Promise<Edited | F | NotWritten> => {
     may(file, "write");
-    return readable(file, async (its) => {
+    if (isAsked(file)) return Promise.resolve(failed("an-answer", { file: nameOf(file) }));
+    if (isTiles(file)) return Promise.resolve(failed("only-tiles", { file: nameOf(file) }));
+    return inTurn(file, async (its) => {
       const said = await work(its.layer);
       if (isFailed(said)) return said as F;
       const { changed, ids } = said as Omit<Edited, "file">;
@@ -138,7 +205,7 @@ function opening(f: AdapterLink<typeof server>) {
   };
   const save = async (file: string) => {
     if (caller) throw new Error("Only the runtime writes what was changed");
-    await readable(file, async (its) => {
+    await inTurn(file, async (its) => {
       if (await its.layer.toWrite()) await written(file, its);
     });
   };
@@ -152,28 +219,71 @@ function opening(f: AdapterLink<typeof server>) {
         await f.server.dropped(key);
       });
   };
-  return { readable, writable, save, moved };
+  return { may, readable, writable, save, moved };
 }
 
 export const files = (f: AdapterLink<typeof server>) => ({ save: opening(f).save });
 
+/** An answer may be another one by now, of other files: what is asked of it says which. */
+const stampOfAnswer = (file: string, stamp: string) => (isAsked(file) ? stamp : undefined);
+const changing = (file: string) => failed("reading", { file: nameOf(file), done: 0 });
+
 export function layers(f: AdapterLink<typeof server>): GeoLayersApi {
-  const { readable, writable, moved } = opening(f);
+  const { may, readable, writable, moved } = opening(f);
+  const { workspace } = f;
   return {
-    open: (file) =>
-      readable(file, async ({ key, now }): Promise<Opened> => {
-        const { problem: _, ...its } = now;
-        return { ...its, tiles: `${TILES}/${key}`, deepest: DEEPEST };
-      }),
-    describe: (file, property) =>
-      readable(file, async ({ layer }) => ({ file, ...(await layer.describe(property)) })),
-    find: (file, query) =>
-      readable(file, async ({ layer }) => {
-        const found = await layer.find(query);
-        return isFailed(found)
-          ? (found as Failed<"too-many", { max: number }>)
-          : { file, ...(found as Omit<Listed, "file">) };
-      }),
+    open(file, params) {
+      if (isTiles(file)) {
+        may(file, "read");
+        return openedTiles(workspace, file, async () => `${TILES}/${await f.server.keyOf(file)}`);
+      }
+      return readable(
+        file,
+        async ({ key, now }): Promise<Opened> => {
+          const { problem: _, ...its } = now;
+          return { ...its, tiles: `${TILES}/${key}`, deepest: DEEPEST };
+        },
+        { params, ms: SOON },
+      );
+    },
+    async question(file) {
+      may(file, "read");
+      const its = isAsked(file) ? await askingOf(f.workspace, f.caller, file) : undefined;
+      if (!its || isFailed(its)) return undefined;
+      const { names, reads } = its as Question;
+      return { names, reads };
+    },
+    describe(file, property, params) {
+      if (isTiles(file)) {
+        may(file, "read");
+        return describedTiles(workspace, file);
+      }
+      return readable(
+        file,
+        async ({ layer, stamp }) => {
+          const its = await layer.describe(property, stampOfAnswer(file, stamp));
+          return its ? { file, ...its } : changing(file);
+        },
+        { params },
+      );
+    },
+    async find(file, query, params) {
+      if (isTiles(file)) {
+        may(file, "read");
+        return failed("only-tiles", { file: nameOf(file) });
+      }
+      return readable(
+        file,
+        async ({ layer, stamp }) => {
+          const found = await layer.find(query, stampOfAnswer(file, stamp));
+          if (!found) return changing(file);
+          return isFailed(found)
+            ? (found as Failed<"too-many", { max: number }>)
+            : { file, ...(found as Omit<Listed, "file">) };
+        },
+        { params },
+      );
+    },
     change: (file, changes) =>
       writable<NotEdited>(file, (layer) => layer.edit(file, changes) as Promise<never>),
     undo: (file) => writable<never>(file, (layer) => layer.undo(file, false)),

@@ -3,6 +3,7 @@ export { type Seen, seenAs } from "./cut.js";
 export { DOT, dotAt } from "./dot.js";
 export {
   AT_ONCE,
+  giveBytes,
   type Instance,
   isStill,
   Readings,

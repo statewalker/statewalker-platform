@@ -2,6 +2,8 @@
 // 256 files of a font are one big file here: a table of where each is, then each after the other.
 
 import type { BigFiles, WorkflowStep } from "@statewalker/core.sdk";
+import { hashOf } from "./archives.js";
+import type { World } from "./source.js";
 
 /** Where Protomaps publishes them. */
 export const PUBLIC_ASSETS = "https://protomaps.github.io/basemaps-assets";
@@ -135,6 +137,37 @@ export async function copyAssets(
     await files.put(`${SET}/licenses/data.txt`, encoder.encode(DATA_LICENSE));
     await files.put(DONE, new Uint8Array([1]));
   });
+}
+
+const SOURCES = "assets/heights/";
+/** Who measured the heights of a file, with the licenses: the list that is beside it. Each version of
+ * a file has its own: regions that were copied from an older one may be here still. */
+export async function copyHeightsSources(
+  files: BigFiles,
+  step: WorkflowStep,
+  { url, version }: World,
+  signal?: AbortSignal,
+): Promise<void> {
+  const retries = { limit: 8, delay: 1000, backoff: "exponential" as const };
+  await step.do("sources", { retries, timeout: "5 minutes" }, async () => {
+    const list = await fetched(new URL("attribution.json", url).href, signal);
+    // a file of one's own may have none
+    if (list) await files.put(`${SOURCES}${await hashOf(`${url} ${version}`)}.json`, list);
+  });
+}
+/** All of them in one list, each once; undefined when there is none. */
+export async function heightsSources(files: BigFiles): Promise<string | undefined> {
+  const all = new Map<string, unknown>();
+  for (const { name } of await files.list(SOURCES)) {
+    const list = await files.read(name);
+    try {
+      const its: unknown = JSON.parse(new TextDecoder().decode(list));
+      if (Array.isArray(its)) for (const one of its) all.set(JSON.stringify(one), one);
+    } catch {
+      // whatever stood beside somebody's own file
+    }
+  }
+  return all.size ? JSON.stringify([...all.values()]) : undefined;
 }
 
 const tables = new WeakMap<BigFiles, Map<string, Promise<Uint8Array | undefined>>>();

@@ -164,7 +164,10 @@ export const commands = () => [
     const { side } = await folder(ctx, uri);
     const say = await sayIn(workspace);
     const may = mayOf(ctx);
-    const mounts = workspace.mounts().filter(({ root }) => may(root) !== "hidden");
+    // both folders are written in: no deployment, nor another storage that takes no file
+    const mounts = workspace
+      .mounts()
+      .filter((mount) => may(mount.root) !== "hidden" && !mount.require(ProjectFiles).readOnly);
     const name = side.path.split("/").pop() || workspace.mount(side.mount).title;
     const user = whose(ctx);
     // another storage first: that is what a person pairs a folder with

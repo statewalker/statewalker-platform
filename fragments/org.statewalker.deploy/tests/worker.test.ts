@@ -1,6 +1,7 @@
 // A web app deployed, inside workerd (statewalker/statewalker-root#1177): the Worker of a release runs
 // apart from the project's, with Durable Objects and variables of its own.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { Build } from "@statewalker/fragment.build/api";
 import { askPage } from "@statewalker/fragment.preview/pages";
@@ -136,3 +137,21 @@ inWorkerd("a Worker that can't run is not deployed", async () => {
   });
   await expect(on.deploy({ project: SITE })).rejects.toMatchObject({ code: "not-built" });
 });
+
+inWorkerd(
+  "the variables of the project that a deployment does not have are named there",
+  async () => {
+    const { app, on, workers } = await start(webApp("tools"));
+    await workers.setVariable({ project: SITE, name: "GREETING", value: "Hello", secret: false });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await on.showDeployments({});
+    await on.deploy({ project: SITE });
+    type Row = { unset: string; buttons: { label: string }[] };
+    const row = () => (tab.model(surfaceId)?.deployments as Row[] | undefined)?.[0];
+    await tab.until(() => row()?.unset);
+    expect(row()?.unset).toMatch(/not set here: GREETING$/);
+    expect(row()?.buttons.map((b) => b.label)).toContain("Set a variable…");
+    await workers.setVariable({ project: LIVE, name: "GREETING", value: "Hi", secret: false });
+    await tab.until(() => row()?.unset === "");
+  },
+);

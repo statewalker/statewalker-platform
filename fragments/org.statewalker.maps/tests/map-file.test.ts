@@ -18,6 +18,7 @@ test("an empty file is a map of the world, and one written by hand may leave mos
     center: [10, 30],
     zoom: 1,
     look: "auto",
+    relief: "off",
     places: [],
     layers: [],
   });
@@ -43,6 +44,22 @@ test("what is no map says why", () => {
   expect(parsed('{"places":{}}')).toEqual({ reason: '"places" is no list' });
   expect(parsed('{"places":[{"at":[1,2]},{"at":[1,200]}]}')).toEqual({
     reason: 'place 2 has no "at": [longitude, latitude]',
+  });
+});
+
+test("how the ground is shown is in the file only when it is not flat", () => {
+  const flat = file({ zoom: 3 });
+  const deep = changed(flat, { relief: "ground", pitch: 40, bearing: 90 });
+  if (typeof deep === "string") throw new Error(deep);
+  expect(deep.file.map).toMatchObject({ relief: "ground", pitch: 40, bearing: 90 });
+  const back = changed(deep.file, deep.undo);
+  if (typeof back === "string") throw new Error(back);
+  expect(written(back.file)).toBe(written(flat));
+  // a map seen from above stays so, as 0 is not what is usual in 3D
+  const above = changed(deep.file, { pitch: 0 });
+  expect(above).toMatchObject({ file: { map: { pitch: 0 } }, undo: { pitch: 40 } });
+  expect(file({ relief: "high", pitch: 900, bearing: "up" }).map).toMatchObject({
+    ...{ relief: "off", pitch: 70 },
   });
 });
 

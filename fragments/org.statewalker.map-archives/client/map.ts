@@ -7,40 +7,73 @@ import {
   addProtocol,
   Map as MapLibre,
   type MapOptions,
+  type SourceSpecification,
   type StyleSpecification,
   setWorkerUrl,
 } from "maplibre-gl";
-import { type Drawn, type Flavor, ID, styleOf } from "../src/api.js";
+import { type Drawn, type Flavor, heightsOf, ID, type Relief, styleOf } from "../src/api.js";
 import outline from "./generated/land.js";
+import { isDark, outlineColors } from "./look.js";
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
-/** The language of the names on a map: the page's. */
-export const languageOf = (document: Document = globalThis.document) =>
-  /^[a-z]{2,3}/.exec(document.documentElement.lang.toLowerCase())?.[0] ?? "en";
-/** The look that suits the page. */
-export const flavorOf = (document: Document = globalThis.document): Flavor =>
-  document.documentElement.classList.contains("dark") ? "dark" : "light";
+/** How the heights of the ground are shown: by light and shadow, or as ground with hills as well. */
+export type Ground = "shaded" | "ground";
 
-/** Tells when the page has another look or another language; answers what ends that. */
-export function onLook(tell: () => void, document: Document = globalThis.document): () => void {
-  const of = () => `${flavorOf(document)}/${languageOf(document)}`;
-  let now = of();
-  const observer = new MutationObserver(() => {
-    const next = of();
-    if (next !== now) tell();
-    now = next;
+/** The style `base` with the heights: their shadows lie on the land, and under water, roads and
+ * names. */
+export function withRelief(
+  base: StyleSpecification,
+  relief: Relief,
+  flavor: Flavor,
+  ground: Ground,
+): StyleSpecification {
+  const source: SourceSpecification = {
+    type: "raster-dem",
+    tiles: [`${FRAGMENT}://${ID}/${heightsOf(relief.rev)}`],
+    encoding: "terrarium",
+    tileSize: 512,
+    maxzoom: relief.deepest,
+    bounds: relief.box,
+  };
+  // another name with other heights: the ground would go on with the old ones else
+  const name = `ground:${relief.rev}`;
+  const water = base.layers.findIndex((l) => "source-layer" in l && l["source-layer"] === "water");
+  const layers = [...base.layers];
+  layers.splice(water < 0 ? layers.length : water, 0, {
+    id: "relief",
+    type: "hillshade",
+    source: "relief",
+    paint: isDark(flavor)
+      ? {
+          "hillshade-shadow-color": "#000",
+          "hillshade-highlight-color": "#9aa3b5",
+          "hillshade-exaggeration": 0.35,
+        }
+      : { "hillshade-shadow-color": "#4a443c", "hillshade-highlight-color": "#fff" },
   });
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class", "lang"],
-  });
-  return () => observer.disconnect();
+  return {
+    ...base,
+    // the ground reads its heights in another way than the shadows do: each has a source
+    sources: {
+      ...base.sources,
+      relief: source,
+      ...(ground === "ground" && { [name]: source }),
+    },
+    layers,
+    ...(ground === "ground" && {
+      terrain: { source: name, exaggeration: 1 },
+      sky: {
+        "sky-color": isDark(flavor) ? "#1b2230" : "#9fc9e8",
+        "horizon-color": isDark(flavor) ? "#3a4150" : "#eef3f6",
+        "fog-color": isDark(flavor) ? "#2a2f3a" : "#eef3f6",
+        "sky-horizon-blend": 0.6,
+        "horizon-fog-blend": 0.6,
+        "fog-ground-blend": 0.8,
+      },
+    }),
+  };
 }
-
-const LAND = { light: "#e2dfda", dark: "#42454d" };
-const SEA = { light: "#80deea", dark: "#31353f" };
-const isDark = (flavor: Flavor) => flavor === "dark" || flavor === "black";
 
 /** The style of the base maps, over the outline of the land of the whole world: that alone is seen
  * where no base map is. */
@@ -49,8 +82,9 @@ export async function baseStyle(
   drawn: Drawn,
   flavor: Flavor,
   language: string,
+  ground?: Ground,
 ): Promise<StyleSpecification> {
-  const shade = isDark(flavor) ? "dark" : "light";
+  const { land, sea } = outlineColors(flavor);
   const style: StyleSpecification = drawn.regions
     ? (
         await fragmentAddresses(context)({
@@ -61,12 +95,10 @@ export async function baseStyle(
     : {
         version: 8,
         sources: {},
-        layers: [
-          { id: "background", type: "background", paint: { "background-color": SEA[shade] } },
-        ],
+        layers: [{ id: "background", type: "background", paint: { "background-color": sea } }],
       };
   const [background, ...layers] = style.layers;
-  return {
+  const whole: StyleSpecification = {
     ...style,
     sources: {
       ...style.sources,
@@ -77,13 +109,23 @@ export async function baseStyle(
     },
     layers: [
       ...(background ? [background] : []),
-      { id: "land", type: "fill", source: "land", paint: { "fill-color": LAND[shade] } },
+      { id: "land", type: "fill", source: "land", paint: { "fill-color": land } },
       ...layers,
     ],
   };
+  return ground && drawn.relief ? withRelief(whole, drawn.relief, flavor, ground) : whole;
 }
 
-/** A map in `container`. MapLibre's own style sheet is not needed: the page has its own buttons, and has
+/** Whether a hand and the keys turn the map and tilt it. */
+export function turnable(map: MapLibre, turns: boolean): void {
+  const how = turns ? "enable" : "disable";
+  map.dragRotate[how]();
+  map.touchPitch[how]();
+  map.touchZoomRotate[turns ? "enableRotation" : "disableRotation"]();
+  map.keyboard[turns ? "enableRotation" : "disableRotation"]();
+}
+
+/** A map in `container`, seen from above and with north up (but see `turnable`). MapLibre's own style sheet is not needed: the page has its own buttons, and has
  * to show the credits. Throws where the page has no WebGL. */
 export function mapIn(
   context: Pick<ClientContext, "request">,
@@ -97,12 +139,10 @@ export function mapIn(
     style,
     attributionControl: false,
     fadeDuration: 0,
-    dragRotate: false,
-    pitchWithRotate: false,
     renderWorldCopies: false,
     ...options,
   });
-  map.touchZoomRotate.disableRotation();
+  turnable(map, false);
   // what its style sheet would say: a finger moves the map, not the page around it
   map.getCanvas().style.touchAction = "none";
   map.getCanvas().style.outlineOffset = "-2px";

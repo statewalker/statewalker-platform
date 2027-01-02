@@ -15,6 +15,12 @@ export default defineConfig([
     unbundle: true,
     clean: true,
   },
-  // a map in a page, drawn on the base maps, which other fragments' views begin with
-  { ...shared, entry: ["client/map.ts"], outDir: "dist/client", clean: false },
+  // a map in a page, drawn on the base maps, which other fragments' views begin with: with WebGL or
+  // without, and which of the two
+  {
+    ...shared,
+    entry: ["client/map.ts", "client/simple.ts", "client/look.ts"],
+    outDir: "dist/client",
+    clean: false,
+  },
 ]);

@@ -83,6 +83,32 @@ test("each pair with where it stands, a conflict settled from it, and its end", 
   await tab.until(() => now().none.startsWith("No folder is synchronized"));
 }, 60_000);
 
+test("a storage that nobody writes in is not offered: a deployment can't be synchronized", async () => {
+  it = await start([
+    "a",
+    {
+      name: "live",
+      title: "live",
+      mountPoint: "live",
+      files: { backend: "memory", type: "frozen" },
+    },
+    "b",
+  ]);
+  await it.write(`${A}/docs/n.md`, "n");
+  await it.run(ShowWorkbench);
+  const tab = await connect("alice");
+  const dialog = () => (tab.model(dialogsView("alice")) as Json)?.dialog;
+  const answer = (choice: string, values: object = {}) =>
+    tab.act(dialogsView("alice"), "answer", { id: dialog().id, choice, values });
+  const asked = it.run(PairWith, { uri: `${A}/docs` });
+  await tab.until(() => dialog()?.title === "Synchronize “docs”");
+  const [storages] = dialog().inputs;
+  expect(storages.value).toBe("b");
+  expect(storages.options.map((o: Json) => o.value)).toEqual(["a", "b"]);
+  await answer("cancel");
+  await asked;
+}, 60_000);
+
 test("a folder is paired from the explorer: the other one is asked for, and made", async () => {
   it = await start();
   await it.write(`${A}/docs/n.md`, "n");

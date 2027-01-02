@@ -10,12 +10,14 @@ import { RowsFromFiles } from "@statewalker/fragment.scripts/api";
 import { Model } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource, Workbench } from "@statewalker/system.workbench/api";
-import { ID, Store, type StoreApi } from "./api.js";
+import { GRID_PANEL, ID, Store, type StoreApi } from "./api.js";
 import { commands } from "./commands.js";
 import { steps } from "./fill.js";
 import { follow, problemsOf } from "./follow.js";
+import { gridCommands } from "./grid.js";
 import { SKILL } from "./guide.js";
 import { extractionsHelp } from "./help.js";
+import { making } from "./new.js";
 import { rowsFromFiles } from "./rows.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
@@ -23,6 +25,7 @@ import { views } from "./views.js";
 export default defineFragment({
   id: ID,
   title: "Extractions",
+  client: { source: "../client/client.tsx", components: [GRID_PANEL] },
   requires: [L10n, Model, Products, Views, Workbench],
   steps,
   start: ({ workspace }) => follow({ workspace }),
@@ -53,6 +56,8 @@ export default defineFragment({
       };
     }),
     ...commands(),
+    ...gridCommands(),
+    ...making(),
     ...views(),
     provide(RowsFromFiles, {
       level: "workspace",

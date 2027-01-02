@@ -72,7 +72,8 @@ const StateSchema = s.object({
     description: "Those set here, which come before the settings' own",
   }),
   unset: s.array(s.string(), {
-    description: "The secrets that the project had when it was deployed, and that are not set here",
+    description:
+      "The variables and secrets that the project had when it was deployed, and that are not set here",
   }),
   objects: s.array(ObjectSchema, { description: "The Durable Objects that were used" }),
 });
@@ -294,6 +295,9 @@ export interface WorkerReleasesApi {
   /** What the project at `uri` answers a visitor who has no account; undefined for a project with no
    * Worker. Why it failed is not told: its log says so. */
   answer(uri: string, request: VisitRequest): Promise<VisitAnswer | undefined>;
+  /** The variables and secrets, by name, that the project had when the release at `uri` was made and
+   * that are not set there. */
+  unset(uri: string): Promise<string[]>;
   /** What the project at `uri` keeps. */
   kept(uri: string): Promise<{ objects: number; variables: number }>;
   /** Undefined for a project with no Worker. */

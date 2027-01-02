@@ -3,7 +3,8 @@
 import type { JsonSchema } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import type { Field } from "../src/api.js";
-import { columnOf, readDefinition, tablesOf } from "../src/definition.js";
+import { columnOf, lineOf, readDefinition, tablesOf } from "../src/definition.js";
+import { columnsOf } from "../src/new.js";
 
 const INVOICES = {
   title: "Supplier invoices",
@@ -53,6 +54,41 @@ test("what is wrong is told with its place", () => {
   // the files by the collections' rules
   expect(at((d) => d.files.push("../other"))).toEqual(["/files/2"]);
   expect(at((d) => (d.larger = "yes"))).toEqual(["/larger"]);
+});
+
+test("a person reads what is wrong in their words, at a place with its name", () => {
+  const lines = (text: string) => {
+    const read = readDefinition(text);
+    return read.problems?.map((p) => lineOf(p, read.given));
+  };
+  const changed = (change: (d: Loose) => void) => {
+    const d = structuredClone(INVOICES) as Loose;
+    change(d);
+    return lines(JSON.stringify(d));
+  };
+  expect(lines(" ")).toEqual([
+    "The file is empty: Help, Tables from files, has an example to copy",
+  ]);
+  expect(lines("{}")).toEqual(['"files" is missing', '"tables" is missing']);
+  expect(changed((d) => (d.tables.invoices.fields[1].type = "number"))).toEqual([
+    'tables › invoices › fields › "issued" › type: has to be one of "text", "integer", "decimal", "boolean", "date", "datetime", "choice"',
+  ]);
+  expect(changed((d) => (d.tables.lines.fields = { item: "text" }))).toEqual([
+    "tables › lines › fields: is a group in { }, and has to be a list in [ ]",
+  ]);
+  expect(changed((d) => d.files.push("../x"))).toEqual([
+    'files › "../x": is no path of a project: <project>/<path>',
+  ]);
+});
+
+test("what is named becomes columns", () => {
+  expect(columnsOf("Who makes it, Gesamtpreis (€), été; цена, цена").map((f) => f.name)).toEqual([
+    "who_makes_it",
+    "gesamtpreis",
+    "ete",
+    "column_4",
+    "column_5",
+  ]);
 });
 
 test("names are columns of SQL, once each", () => {

@@ -44,6 +44,8 @@ Say in your answer:
 - how many files it rests on, and how many failed, had no text or were left out (${Status.id} tells them). A null is "the document does not say it", never no.
 - the documents (\`_file\`) of the rows that matter, so that the person can check. A right quote can still come with a wrong value.
 
+The person who opens the definition's file sees the rows as a grid: they change the columns there, and a click on a value opens its document at the words. Name the file in your answer.
+
 Also:
 - \`"larger": true\` has the strong model confirm each yes: several times dearer, for what must not be wrong. Ask the person first.
 - \`"update": "auto"\` lets the tables follow their files. Only an administrator allows it, in the view that the definition's file opens in, with a limit of tokens: you can't. Say where.

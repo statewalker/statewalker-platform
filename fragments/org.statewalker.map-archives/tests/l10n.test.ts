@@ -26,7 +26,7 @@ const KEYS = [
     "views.base-maps",
     `menus.view.${api.ShowBaseMaps.id}`,
     `settingsGroups.${api.SETTINGS}.title`,
-    ...[api.SOURCE, api.ASSETS].flatMap((key) =>
+    ...[api.SOURCE, api.ASSETS, api.HEIGHTS].flatMap((key) =>
       ["title", "description"].map((part) => `settings.${key}.${part}`),
     ),
     ...["title", "text", "keywords"].map((key) => `help.base-maps.${key}`),

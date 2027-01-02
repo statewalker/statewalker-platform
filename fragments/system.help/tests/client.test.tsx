@@ -10,6 +10,13 @@ import { activate, HelpPanel, pageHtml, start, withSubmenus } from "../client/cl
 import { HELP_PANEL, helpView, ShowHelp } from "../src/api.js";
 import type { HelpModel } from "../src/views.js";
 
+// the menu bar of the page, as an application with submenus of its own has it
+const menus = vi.hoisted(() => ({ paths: [] as { command: string; path: string[] }[] }));
+vi.mock("@statewalker/core.shell.browser", async (original) => ({
+  ...(await original<object>()),
+  menuPaths: () => menus.paths,
+}));
+
 const VIEW = helpView("alice");
 afterEach(cleanup);
 
@@ -86,6 +93,14 @@ it("shows the contents and the vocabulary; a page opens, and Back returns", () =
   expect(run).toHaveBeenLastCalledWith(ShowHelp.id, {});
   show(contents);
   expect(button("Back").hasAttribute("disabled")).toBe(true);
+});
+
+it("a summary in the contents names a menu's entry where this page has it", () => {
+  menus.paths = [{ command: "garden/team", path: ["View", "Share", "Team"] }];
+  const team = { id: "g/team", title: "Team", summary: "View › Team lists who is here." };
+  panel({ ...contents, contents: [{ id: "garden", title: "Garden", topics: [team] }] });
+  expect(screen.getByText("View › Share › Team lists who is here.")).toBeTruthy();
+  menus.paths = [];
 });
 
 it("searches as one types; says when nothing is found", async () => {

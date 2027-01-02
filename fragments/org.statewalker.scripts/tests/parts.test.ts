@@ -2,7 +2,7 @@
 // an error.
 
 import { expect, test } from "vitest";
-import { bundledAgain } from "../src/bundling.js";
+import { bundledAgain } from "../src/again.js";
 import { notesIn } from "../src/grant.js";
 import { located } from "../src/harness.js";
 import { scriptsHost } from "../src/host.js";
