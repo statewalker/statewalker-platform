@@ -43,6 +43,8 @@ export const SETTINGS_VIEW = "settings";
 export const BROWSER_DATA_VIEW = "browser-data";
 /** Who the page's browser signs in as: a group of the settings dialog, filled by the page. */
 export const YOU_VIEW = "you";
+/** The people of the host, in the settings: who is here, and inviting others (its keepers). */
+export const PEOPLE_VIEW = "people";
 /** Where the page's application runs, and the way elsewhere: a group of the settings dialog, filled
  * by the page. */
 export const PLACE_VIEW = "place";
