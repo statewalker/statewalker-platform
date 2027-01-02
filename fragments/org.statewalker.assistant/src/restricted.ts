@@ -42,15 +42,15 @@ const under = (folder: string, path: string) => path === folder || path.startsWi
 const looks = ({ tags = [], access }: Pick<Command, "tags" | "access">) =>
   access === "read" && tags.some((tag) => /^(files|search|indexes)\./.test(tag));
 
-/** The restricted folder that a call names: the folder, something in it or, where the command does not
+/** The restricted folders that a call names: a folder, something in it or, where the command does not
  * just look around, what holds it: one that moves or copies that takes the folder's files along.
- * It opens the folder to the call and marks the conversation; what it misses stays closed (`hold`). */
-export function folderOf(
+ * It opens each to the call and marks the conversation; what it misses stays closed (`hold`). */
+export function foldersNamed(
   folders: readonly string[],
   command: Pick<Command, "tags" | "access">,
   args: Record<string, unknown>,
-): string | undefined {
-  if (!folders.length) return undefined;
+): string[] {
+  if (!folders.length) return [];
   const given = urisIn(args).map((uri) => pathOf(resourceOf(uri)).replace(/\/$/, ""));
   const names = ["project", "projects", "folder", "path"]
     .flatMap((key) => args[key])
@@ -61,7 +61,7 @@ export function folderOf(
         .filter((part) => part)
         .join("/"),
     );
-  return folders.find(
+  return folders.filter(
     (folder) =>
       given.some((path) => under(folder, path) || (!looks(command) && under(path, folder))) ||
       names.some((name) => name && (under(folder, name) || `/${folder}/`.includes(`/${name}/`))),
@@ -100,8 +100,8 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
     await api().restrict(user, thread, by);
   };
   const titles = (of: RestrictedSource[]) => of.map(({ title }) => title).join(", ") || undefined;
-  const folder = async (path: string | undefined) => {
-    if (path) await mark({ id: path, title: path });
+  const open = async (paths: readonly string[]) => {
+    for (const path of paths) await mark({ id: path, title: path });
   };
   /** The folders that the conversation is not marked for. */
   const closed = async () => {
@@ -139,9 +139,9 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
     },
     /** What restricted data the conversation has read; undefined: none. */
     by: async () => titles(await sources()),
-    /** Before a call runs: the folder that it names is open to it, once the mark is kept. */
+    /** Before a call runs: the folders that it names are open to it, once their marks are kept. */
     async names(c: Command, args: Record<string, unknown>) {
-      await folder(folderOf(await closed(), c, args));
+      await open(foldersNamed(await closed(), c, args));
     },
     /** Before the agent has an answer that came from the connection `from`. Throws when the mark can't be
      * kept: the answer is not given then. */
@@ -158,7 +158,7 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
       if (access.of({ caller: without(caller, others) })(uri) !== "hidden") return;
       const path = pathOf(resourceOf(uri));
       const its = others.filter((f) => under(f, path));
-      for (const f of its.length ? its : others) await folder(f);
+      await open(its.length ? its : others);
     },
     /** What was read, where that makes a call of `c` wait for its person. Reading on where all of it
      * came from doesn't: that service has the data. */

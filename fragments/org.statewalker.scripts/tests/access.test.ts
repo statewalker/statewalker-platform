@@ -209,17 +209,13 @@ inWorkerd("a script that an agent runs reaches no file that its agent is held fr
   });
   await app.run(WriteFile, { uri: "resource://w/hr/pay/a.txt", text: "SALARY" });
   await app.run(WriteFile, { uri: "resource://w/hr/plan.txt", text: "PLAN" });
-  const named = '{ "name": "Payroll" }';
-  await app.run(WriteFile, { uri: "resource://w/hr/.project/manifest.json", text: named });
   await on.setSource({ name: "pay", kind: "folder", address: "resource://w/hr" });
   await on.setGrant({ commands: [ListProblems.id] });
-  const problems = (project: string) => ["call", ListProblems.id, { project }];
   const input = [
     ["pay", "pay/a.txt"],
     ["pay", "plan.txt"],
-    problems("resource://w/hr"),
-    problems("Payroll"),
-    problems("tools"),
+    // whatever it is given: it might read there by way of another file
+    ["call", ListProblems.id, { project: "tools" }],
   ];
   const agent = asAgent((await app.host.login("alice")) as string, "assistant");
   const ran = async (token: string) => {
@@ -232,15 +228,11 @@ inWorkerd("a script that an agent runs reaches no file that its agent is held fr
     );
     return JSON.parse(((await res.json()) as { value: { answer: string } }).value.answer);
   };
-  const [pay, plan, , , tools] = await ran(agent);
-  expect([pay, plan]).toEqual(["SALARY", "PLAN"]);
-  const refused = expect.stringMatching(/^no: .*may not reach resource:\/\/w\/hr/);
+  expect(await ran(agent)).toEqual(["SALARY", "PLAN", expect.objectContaining({ problems: [] })]);
   expect(await ran(withinFiles(agent, ["**", "!w/hr/pay"]))).toEqual([
-    refused,
+    expect.stringMatching(/^no: .*may not reach resource:\/\/w\/hr/),
     "PLAN",
-    refused,
-    refused,
-    tools,
+    expect.stringMatching(/^no: .*is refused to this run/),
   ]);
 });
 

@@ -9,13 +9,12 @@ import {
   type Ctx,
   childUri,
   isVaultRef,
-  Projects,
   pathIn,
   Vault,
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { mayConnect, notHeldToPart, urisIn } from "@statewalker/core.sdk/access";
+import { agentOf, mayConnect, notHeldToPart } from "@statewalker/core.sdk/access";
 import { connectionOf } from "@statewalker/fragment.assistant/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
@@ -44,17 +43,13 @@ function shownTo({ workspace }: Ctx, project: string, names: string[]) {
   return workspace.resource(uri);
 }
 
-/** Throws where the agent that runs a script is held to files, and not to all that is at `uris`: the
+/** Throws where the agent that runs a script is held to files, and not to all that is at `uri`: the
  * runtime reads and writes for a script, so the agent's own token does not see to it. */
-function withinReach(agent: string | undefined, uris: readonly string[]) {
-  if (agent === undefined) return;
+function withinReach(agent: string | undefined, uri: string) {
   const scope = { caller: agent, runtime: { principal: () => ({ agent }) } };
-  const all = uris.map((uri) => ({ uri }));
-  const reached = notHeldToPart(scope, all);
-  const other = all.find((at) => !reached.includes(at));
-  if (other)
+  if (agent !== undefined && !notHeldToPart(scope, [{ uri }]).length)
     throw new Error(
-      `The agent that runs this may not reach ${other.uri} by a script. If it may read there itself, it does so first, and runs the script again`,
+      `The agent that runs this may not reach ${uri} by a script. If it may read there itself, it does so first, and runs the script again`,
     );
 }
 
@@ -79,7 +74,7 @@ async function inFolder(
   if (what === "fetch" || what === "sql") throw notOf(name, "folder", what);
   const names = namesOf(path);
   const at = names.length ? childUri(uri, names.join("/")) : uri;
-  withinReach(agent, [at]);
+  withinReach(agent, at);
   const target = workspace.resource(at);
   if (what === "list") return entriesOf(target, names, () => true);
   if (!names.length) throw new Error("This is the source's folder, not a file");
@@ -119,18 +114,6 @@ async function entriesOf(
   return found.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-/** What a command is given to work on: the addresses, and the folders of the projects it is told by
- * their names. */
-async function placesIn({ workspace }: Ctx, input: unknown): Promise<string[]> {
-  const { project, projects } = (input ?? {}) as { project?: unknown; projects?: unknown };
-  const names = [project, projects].flat().map((name) => String(name ?? "").replace(/\/+$/, ""));
-  const known = workspace.registry.has(Projects.id) ? await workspace.require(Projects).list() : [];
-  return [
-    ...urisIn(input),
-    ...known.filter(({ name }) => names.includes(name)).map(({ uri }) => uri),
-  ];
-}
-
 async function perform(
   ctx: Ctx,
   project: string,
@@ -160,12 +143,16 @@ async function perform(
       throw new Error(
         `The conversation of the agent that runs this was not given the connection ${outside}`,
       );
-    withinReach(agent, await placesIn(ctx, ask[2]));
+    // it runs as the runtime, and may read by way of another file what neither its input nor its answer
+    // names
+    if (agent && outside === undefined && agentOf(agent).within.length)
+      throw new Error(
+        `"${target}" is refused to this run: some files are closed to the agent that started it, and the command reaches them all. The agent opens them first, if it may, or a person runs the script`,
+      );
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
     );
-    withinReach(agent, urisIn(answer));
     return answer === undefined ? undefined : JSON.parse(JSON.stringify(answer));
   }
   const names = namesOf(target);
