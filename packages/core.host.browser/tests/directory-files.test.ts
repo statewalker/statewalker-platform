@@ -76,18 +76,40 @@ function picked(tree: Tree = {}) {
         if (typeof node[key] === "number") throw new DOMException("file", "TypeMismatchError");
         return folder(node[key], inGit);
       },
+      async *entries() {
+        for (const [key, child] of Object.entries(node))
+          yield typeof child === "number"
+            ? [
+                key,
+                {
+                  kind: "file",
+                  name: key,
+                  getFile: async () => ({ size: child, lastModified: 7 }),
+                },
+              ]
+            : [key, folder(child, git || key.toLowerCase() === ".git")];
+      },
       async getFileHandle(key: string, { create = false } = {}) {
         if (create && (git || key.toLowerCase() === ".git")) throw refuse();
         if (create) node[key] ??= 0;
         if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
         if (typeof node[key] !== "number") throw new DOMException("dir", "TypeMismatchError");
+        let size = 0;
         return {
-          getFile: async () => ({ size: node[key], lastModified: 7 }),
+          kind: "file",
+          name: key,
+          getFile: async () => ({
+            size: node[key],
+            lastModified: 7,
+            stream: () => new Blob([new Uint8Array(node[key] as number)]).stream(),
+          }),
           createWritable: async () => ({
             write: async (part: Uint8Array) => {
-              node[key] = part.length;
+              size += part.length;
             },
-            close: async () => {},
+            close: async () => {
+              node[key] = size;
+            },
           }),
         };
       },
@@ -112,6 +134,22 @@ test("a picked folder whose .git the browser protects says so; its other files a
   expect(tree.old).toEqual({ ".git": { HEAD: 3 } });
   await files.write("/docs/.gitignore", bytes);
   expect(tree.docs).toEqual({ ".gitignore": 5 });
+});
+
+test("a folder that can't be moved whole stays where it is, with its .git", async () => {
+  const old = { ".git": { HEAD: 3, objects: { a: 9 } }, "a.txt": 1, sub: { b: 2 } };
+  const tree: Tree = { old, deep: { inner: { ".git": { HEAD: 4 } } }, plain: { c: 5 }, f: 6, g: 7 };
+  const was = structuredClone(tree);
+  const files = picked(tree);
+  const refused = { name: "StorageError", reason: "protected" };
+  await expect(files.move("/old", "/new")).rejects.toMatchObject(refused);
+  await expect(files.move("/deep/", "/.trash/1/deep")).rejects.toMatchObject(refused);
+  expect(tree).toMatchObject(was);
+  expect(tree.new).toBeUndefined();
+  expect(await files.move("/plain", "/moved")).toBe(true);
+  expect(await files.move("/f", "/g")).toBe(true);
+  expect(tree).toMatchObject({ moved: { c: 5 }, g: 6 });
+  expect(tree.plain ?? tree.f).toBeUndefined();
 });
 
 /** Has `handle`'s files answer one after the other, `ms` each, as a slow disk does. */

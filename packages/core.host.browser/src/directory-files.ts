@@ -8,7 +8,12 @@
 
 import { StorageError } from "@statewalker/core.sdk";
 import type { NamesFirst } from "@statewalker/core.sdk/files";
-import { type FileInfo, type ListOptions, listInPathOrder } from "@statewalker/webrun-files";
+import {
+  type FileInfo,
+  type ListOptions,
+  listInPathOrder,
+  normalizePath,
+} from "@statewalker/webrun-files";
 import { BrowserFilesApi, type BrowserFilesApiOptions } from "@statewalker/webrun-files-browser";
 
 /** How many files are asked at once by all listings together; and while somebody asks for a file
@@ -40,6 +45,8 @@ export class DirectoryFiles extends BrowserFilesApi {
   /** The calls for a file itself on their way, and when the last one ended. */
   #wanted = 0;
   #last = Number.NEGATIVE_INFINITY;
+  /** The moves on their way, as `copy` is asked for them where a folder can't be moved at once. */
+  readonly #moving = new Set<string>();
 
   constructor(options: BrowserFilesApiOptions) {
     super(options);
@@ -61,12 +68,43 @@ export class DirectoryFiles extends BrowserFilesApi {
     return super.createExclusive(...args).catch((e) => this.#refusal(args[0], e));
   }
 
-  override move(source: string, target: string): Promise<boolean> {
-    return this.#moved(source, target, super.move(source, target));
+  override async move(source: string, target: string): Promise<boolean> {
+    const moving = JSON.stringify([normalizePath(source), normalizePath(target)]);
+    this.#moving.add(moving);
+    try {
+      return await this.#moved(source, target, super.move(source, target));
+    } finally {
+      this.#moving.delete(moving);
+    }
   }
 
   override copy(source: string, target: string): Promise<boolean> {
+    if (this.#moving.has(JSON.stringify([source, target]))) return this.#copyWhole(source, target);
     return this.#moved(source, target, super.copy(source, target));
+  }
+
+  /** The copy whose source is deleted next: all of it, or an error and nothing of it. BrowserFilesApi
+   * passes over what it can't make, and a repository of the computer would lose its `.git`. */
+  async #copyWhole(source: string, target: string): Promise<boolean> {
+    if ((await this.stats(source))?.kind !== "directory") return super.copy(source, target);
+    try {
+      if (!(await super.copy(source, target))) return false;
+      const sizes = async (at: string) => {
+        const all = new Map<string, number>();
+        for await (const entry of this.list(at, { recursive: true }))
+          if (entry.kind === "file") all.set(entry.path.slice(at.length), entry.size);
+        return all;
+      };
+      const [before, after] = [await sizes(source), await sizes(target)];
+      for (const [path, size] of before)
+        if (after.get(path) !== size)
+          throw inGit(path) ? forbidden() : new Error(`Not copied whole: ${source}${path}`);
+      return true;
+    } catch (e) {
+      // a folder moves only where there is nothing
+      await this.remove(target).catch(() => false);
+      throw isForbidden(e) ? forbidden() : e;
+    }
   }
 
   /** What a move or a copy into `path` answers; "not done" says nothing of a browser's refusal. */
