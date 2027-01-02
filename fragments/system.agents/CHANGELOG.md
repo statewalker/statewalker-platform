@@ -1,0 +1,266 @@
+# @statewalker/system.agents
+
+## 0.1.0
+
+### Minor Changes
+
+- 05f29ce: An agent can be held to reading: `onlyReading(token)` (`@statewalker/core.sdk/access/tokens`) narrows a token so that nothing is written with it, by a command, the agent's file tools and shell, or the jobs it starts, whatever its user may do. `agentOf(principal().agent).reads` says so. A conversation whose agent only reads has a harness workspace of its own, so another conversation of the same member that writes meanwhile gives it nothing.
+- 7215222: An agent can be held to chosen files: `withinFiles(token, files)` (`@statewalker/core.sdk/access/tokens`) narrows a token so that every other file is hidden from it, in commands, searches, the agent's file tools and shell, and the jobs it starts. `principal().agent` then also names the files; `agentOf` (`@statewalker/core.sdk/access`) gives the agent's name, and `heldToPart` says whether an agent is held to a part of a folder only, and `notHeldToPart(scope, projects)` leaves those projects out, for what runs the whole folder as the runtime's own work (`holdsAll` is the same of a list of masks). What a build wrote in the folder is files as others: who holds an agent to a part leaves the output folder out, as the chat does. `WITHOUT_COLLECTIONS` leaves out the files that say what an agent is held to, and makes no part of a folder. Two conversations of one member that run at once keep each its own files. A scope made for a narrowed caller within another's (`withCaller`) says who that one is, and changes mounts as that one. A held agent sees the jobs it started under the same files, and no others.
+- 247217c: A turn's host may keep the files its agent changes apart: `AgentTurnHost.files(base)` answers the files of the turn, in the harness mode `DRAFT_MODE`, in which nothing is asked about files. Each call back of the harness is answered by the turn of the session that asks, and an approval names what waits (`action`). It needs `@statewalker/ai-host-do` 0.10.
+- 5714eb4: The commands exposed to agents run in the agent's shell too, under the same policy, so their answers pipe into `jq`, `grep` and files in one step: `search "late fees" | jq -r '.results[].uri' | doc-text | grep -i penalty`. `doc-text` writes Word, Excel, PowerPoint and PDF documents as Markdown. A turn's host gives them as `AgentTurnHost.commands`. `node` scripts run in the shell where the host isolates them.
+- 0da8aea: An answer is kept as a page only where everybody may read what its agent opened, in every turn of
+  the chat. The files that an agent opens with its own tools and the shell are on its turn's last
+  event (`read`), and `keep-answer` checks those of all turns since the agent began anew (`anew`, on
+  the message that began it), with the files those turns name.
+- b4bc121: A chat's view has a Stop button while a turn runs. It stops that chat's turn alone, through the new command `StopSession`: `StopTurn` and the `Agents` adapter's `stop` take an optional `thread`, without which they stop the member's latest turn, as before. The icon `square` joins the kit's.
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- 7128934: An answer of `Model.step` names the model that gave it (`model`).
+- 6fc0450: What the owner's model reads and writes is recorded, by day, member, fragment and model, and the owners see it in the "Model usage" view (menu View; commands `usage` and `show-usage`, adapter `Usage`). A monthly limit in tokens, `system.agents/monthly-tokens`, stops the chats and refuses `Model.step` once it is reached. A fragment names itself with `Model.step`'s `for`. German, French and Russian texts are in `@statewalker/system.agents/l10n`.
+- f0bbe19: The fragments of an application follow the same rules.
+  
+  - `offerUndo(ctx, said, command, args)` of `@statewalker/system.workbench/undo` tells a member what they removed, with a button that brings it back.
+  - A fragment tells the search and the list of Ctrl+P about what it keeps that is no file with the adapter `Findable`; `FindThings` asks them all. Ctrl+P finds files too.
+  - `missingModel`, `modelMoves` and `noModel` of `@statewalker/system.agents/no-model`, and the page's `MissingNote`, say in one way that no model answers, with the button that mends it. A declared error's data may hold `actions`, which its notification shows as buttons.
+  - An action offered on files names the `group` of the menu it stands in: `FileAction.group` is required in TypeScript.
+  - A dialog's main button says what it does: Create, Rename, Open as Project.
+  - A key pressed right after a click acts on what was clicked.
+  - New icons, among them `activity`, `folder-sync`, `gauge`, `package`, `plug` and `rocket`.
+  - `serverInstance` of `@statewalker/core.host/testing` keeps the alarm a server part sets (`alarm()`).
+- 32400f6: system.agents gives a `Model` adapter: one-shot requests of the owner's model through the harness's
+  model gateway (statewalker/statewalker-root#944). The wiki's ask and fsm-process's agent states use
+  it in place of org.statewalker.model-proxy: an application lists system.agents, and the owner
+  chooses the model in its settings and keeps the key in her vault (`SetProviderKey`).
+- 2974a32: What a command answers can be shown in a view, not only the views commands open.
+  
+  - `resultView(Command, { components, load })` contributes how a command's answer is drawn. A command run with a target that opens no view shows its answer there, with that view or, without one, as a plain table.
+  - `ViewsApi.show({ command, args, result, caller }, target)` shows an answer kept from before without running the command again. It is new and optional.
+  - An answer over 256 KiB is not drawn: a line says so.
+  - The shell exports `Slot` and `useInSlot`, for a client component that places a view's slots itself.
+  - `AgentEvent.tool` says which tool's call or answer an event is (its id, or the approval it waited on, and its name), beside the text.
+- 5962306: The smaller things people met as they carried out the use cases in the kitchen sink application.
+  
+  - `AccessApi.writer` and `ProjectChanges.writer` answer who made the last change of a file: `Writer`, a member and, when an agent wrote for them, the agent.
+  - `./addresses` of `system.files` has what an editor needs to offer files and headings: `best`, `slugsOf`, `isPicture`, `SHOWN`.
+  - New File… completes a name without an ending to a page (`.md`) and says so; Rename asks once more before a file loses its ending. Dialogs and notices say a file's name and folder, never its address.
+  - Enter in a one-line field of a view presses the only main button of its row.
+  - New File… (Alt+N) and the other keys of Alt and a letter work while a text is written.
+  - `system.agents` explains in Help how to choose a model and give its key.
+  - A supervised runtime whose code changes closes its connections before its facet is aborted, so that open pages connect to the new code.
+  - A slot's filling is asked for again each time the shown view's data has a new `outdated`.
+  - A job done within five seconds, which waited for nothing, is not told to its starter.
+  - A folder clicked in a project makes it the project its member works in.
+  - Settings shows a person's own options first, and says for whom each value is.
+- f9644c8: The host counts what each application uses by day (storage, requests, traffic, time, database rows, model tokens), and Settings > Storage and use shows it to its owner. On an open host, visitors and people have a limit of applications and storage, which a keeper changes; a full storage takes no contents, while reading and deleting work. A fragment's server part counts model tokens with `ctx.used`.
+- 9229bff: The owner may choose a fast model beside the strong one (`system.agents/fast-model`), for many small requests; the helper that chooses commands uses it. `Model.step` takes which of the two (`use`) and how long the answer may be (`maxTokens`), and says when an answer was cut off (`cut`). `askData` (`@statewalker/system.agents/data`) asks the model for data of a schema.
+- 3ffedd4: What people met as they carried out the use cases (`docs/use-cases.md`) in the kitchen sink application.
+  
+  - Each member has a main explorer and File Properties of their own: `isMainExplorer`, `isExplorerId` and `isProperties` tell their views, whose ids are `explorer` and `properties` for the owner, `explorer:<name>` and `properties:<name>` for another member. `AccessApi.who` answers the caller's user and level.
+  - Somebody who only reads opens files and folders, in editors that say so (`InstanceContext.reading`). Once they may write, their page starts again, so that nothing they type is refused.
+  - `Workbench.onActive` tells whose page brought a view to the front.
+  - The model's key is set in Settings beside the model; `configured` says whether both are there, `needs` which is missing. A setting with `scope: "user"` is offered for its user alone.
+  - Deleting several files goes on after one that fails and answers it in `failed`. A fragment that provides `FileDeletes` has the question say which other files go too.
+  - Edit's Cut, Copy, Paste and Delete act on the text while one is edited.
+  - An application built for a supervised host has its storage backends: `buildRuntimeRelease({ setup })`. S3 says `no-s3` where a host has none.
+  - A refused argument is named as it was written, with its slashes.
+- fd25a92: Fixes from an audit of the views in all the applications.
+  
+  - A dialog, and the settings, show on the page whose command asked, not on every page of everyone. A call with no page asks on every page, as before. Views' data: `onPages` beside `dialog`; `on` in the settings.
+  - `ShowSettings` takes a `group` to open at. PeerShare and the chat link to theirs.
+  - The chat says before a message is sent why no agent answers.
+  - The preview follows projects made and removed. The Problems view also lists the errors of the files open in editors.
+  - Views opened at the end share one column instead of one each, and the tab on show at a side says its title.
+  - File panels keep the names in a narrow column. Properties shows its buttons only for something selected. A page of the settings shows the groups that belong to it.
+  - An editor names its file to a screen reader and no longer repeats its title above the text (`editorHead` of core.sdk's A2UI views).
+  - Forms of File sync, Search and Sandbox take a path as it is shown (`/notes/docs`; `typedUri` and `shownPath` in core.sdk). A process's fields read as words.
+  - The text colour of secondary texts has more contrast, and an application without a favicon has one of its accent and its first letter.
+
+### Patch Changes
+
+- 22bfd96: `Agents.stop` with no `thread` stops the turn of the member's own session, no more their latest turn in any chat.
+- 9206612: Every command has one category and its tags, from one list of words.
+  
+  - Seven categories in place of 28: Files, Notes, Assistant, Development, Sharing, Activity and Workspace.
+  - A command that does something has one capability as its tag, `<subject>.<read|write|run|share|manage>`, with more detail or none (`git.write.branches`). One that only opens a view has its subject alone (`git`).
+  - **Changed:** tags made by other rules have new names: `files.organize` is `files.write.organize`, `git.inspect` is `git.read`. `docs/reference/command-tags.md` lists them all.
+  - `isCapability` and `CAPABILITY_ACTIONS` of `@statewalker/core.sdk` tell a capability from a tag for finding, for placing a view, or for the code (`agents.ask-first`).
+  - The assistant is told the subjects of each category beside the number of its commands.
+- f0bbe19: An application groups its views in places.
+  
+  - `Application.places` names them, each with a title, an icon and the commands of its views; `describe()` tells them. The page shows one at a time: the open files stay, and each place comes back as it was left. Without `places` nothing changes.
+  - Views that belong together (`tabs`) share one button and open as tabs.
+  - S3 Storages, Fragments and Model Usage are pages of the settings, which Ctrl+P finds too; Two File Panes is in the File menu.
+- 0da8aea: "Model usage" and the monthly limit count the requests by which the harness shortens a long chat's
+  history, with the turn they come before.
+- b9169a8: A deleted file goes to the trash of its storage and comes back with Undo, or from the new Trash view, for 30 days. `Delete` of `@statewalker/system.files` still asks first, and its question now offers "Delete" (to the trash), "Delete for Good" and "Cancel"; its answer names what went there in `trashed`. New commands: `DeleteForGood`, `ListTrash`, `RestoreFromTrash`, `EmptyTrash` and `ShowTrash`. `ProjectFiles` leaves the trash (`.statewalker-trash`) out of its listings. `@statewalker/system.workbench/undo` has `confirmed`, the question before something that can't come back; `ClearProviderKey` of `@statewalker/system.agents` asks it.
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [52b2457]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [27bc444]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [bf939c8]
+- Updated dependencies [05f29ce]
+- Updated dependencies [62d7171]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [e0d9777]
+- Updated dependencies [406e42d]
+- Updated dependencies [bdc3bec]
+- Updated dependencies [ea96f00]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [296702b]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [c91ec6a]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c807eae]
+- Updated dependencies [31cd7c7]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [ccfe8f2]
+- Updated dependencies [88afe55]
+- Updated dependencies [d051be3]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [c290766]
+- Updated dependencies [4eb4072]
+- Updated dependencies [5506334]
+- Updated dependencies [fabaffa]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [f5c1200]
+- Updated dependencies [7e09c25]
+- Updated dependencies [4ccd747]
+- Updated dependencies [2dd2c9a]
+- Updated dependencies [8531dbc]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [eba26b0]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [6b517ba]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [3a39de4]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [31333fe]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [db53c49]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [3a23980]
+- Updated dependencies [d330079]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [a8e8031]
+- Updated dependencies [0ac8fc1]
+- Updated dependencies [e47e504]
+- Updated dependencies [03f21ff]
+- Updated dependencies [2046585]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [e4abce8]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [dbd1eea]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [db53c49]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [5df17aa]
+- Updated dependencies [b7e63d5]
+- Updated dependencies [5a414ad]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [4e42a10]
+- Updated dependencies [0322780]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [5962306]
+- Updated dependencies [520a2d7]
+- Updated dependencies [bb5c07f]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [f9644c8]
+- Updated dependencies [44428c1]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [b9169a8]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/system.files@0.1.0
+  - @statewalker/system.workbench@0.1.0
