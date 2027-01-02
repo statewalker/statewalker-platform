@@ -9,7 +9,7 @@
 //
 // The protocol is webrun-files-rpc's (one call per method, content in chunks), as JSON frames:
 //   runtime -> page  { id, spec, method, args }
-//   page -> runtime  { id, value } | { id, error }
+//   page -> runtime  { id, value } | { id, error, refused? }   refused: a `StorageError`'s reason
 // The same connection carries the runtime's vault requests (core.shell.browser's vaultAgent): the page
 // holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
 //   runtime -> page  { id, vault: VaultRequest }
@@ -24,7 +24,12 @@ import { decode, encode, type FramePort } from "./page-protocol.js";
 
 export type { FramePort };
 
-import type { FilesSpec, VaultAnswer, VaultRequest } from "@statewalker/core.sdk";
+import {
+  type FilesSpec,
+  StorageError,
+  type VaultAnswer,
+  type VaultRequest,
+} from "@statewalker/core.sdk";
 
 type Pending = {
   resolve(v: unknown): void;
@@ -53,7 +58,7 @@ export class PageFilesHub {
   serve(port: FramePort): () => void {
     this.#pages.push(port);
     port.addEventListener("message", ({ data }) => {
-      let reply: { id: number; value?: unknown; error?: string };
+      let reply: { id: number; value?: unknown; error?: string; refused?: unknown };
       try {
         reply = decode(String(data));
       } catch (e) {
@@ -65,7 +70,12 @@ export class PageFilesHub {
       if (!p) return;
       this.#pending.delete(reply.id);
       clearTimeout(p.timer);
-      if (reply.error !== undefined) p.reject(new Error(reply.error));
+      if (reply.error !== undefined)
+        p.reject(
+          typeof reply.refused === "string"
+            ? new StorageError(reply.refused, reply.error)
+            : new Error(reply.error),
+        );
       else p.resolve(reply.value);
     });
     port.start?.();

@@ -44,10 +44,12 @@ import {
   tell,
   useDark,
   useFile,
+  usePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
 import { withNotesMaster } from "./notes-master.js";
+import { usePptxPages } from "./pptx-pages.js";
 import { act, PptxMenu, titlesOf, usePptxTools } from "./pptx-tools.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
@@ -317,6 +319,13 @@ function Presentation(p: {
     [go, count],
   );
   const selection = useSelected(editable ? p.view : null, editor);
+  const pages = usePages({
+    t,
+    of: "slide",
+    active: slide,
+    onGo: go,
+    ...usePptxPages(editor, p.edits),
+  });
   const outline = useMemo(
     () => ({
       // read again after each edit
@@ -326,8 +335,9 @@ function Presentation(p: {
       })),
       active: String(slide),
       go: (id: string) => go(Number(id)),
+      pages,
     }),
-    [editor, p.edits, slide, go],
+    [editor, p.edits, slide, go, pages],
   );
   const notesSoon = () => {
     clearTimeout(typing.current);

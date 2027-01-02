@@ -13,8 +13,8 @@
 import type { ChangeToken, CommandToken } from "./tokens.js";
 
 /** A command's failure as its caller is answered: a declared code, `invalid-input` (the arguments
- * do not fit the token's `input`: `data.problems`), or `internal` (anything else, its details only
- * in the log). */
+ * do not fit the token's `input`: `data.problems`), `storage-refused` (a `StorageError`), or
+ * `internal` (anything else, its details only in the log; `data.ref` finds them there). */
 export interface CommandError {
   code: string;
   message: string;
@@ -44,6 +44,25 @@ export class CommandFailure extends Error implements CommandError {
     };
   }
 }
+
+/** Why a storage refuses what a command asks of it, in words for the person: a command that ends with
+ * it fails with the runtime's code `storage-refused` and this message. So no address, key or path
+ * of the host goes in it. */
+export class StorageError extends Error {
+  /** What refused it: its text is the runtime's `storage.<reason>` in the interface language. */
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.name = "StorageError";
+    this.reason = reason;
+  }
+}
+
+/** Whether `e` is a `StorageError`, one that another copy of core.sdk made too. */
+export const isStorageError = (e: unknown): e is StorageError =>
+  e instanceof Error &&
+  e.name === "StorageError" &&
+  typeof (e as Partial<StorageError>).reason === "string";
 
 /** How the wire answers a failure (ADR point 10; statewalker/statewalker-root#1006): the JSON API,
  * a command's routes and the edge, with the status for its code (`invalid-input` 400, a declared
@@ -142,7 +161,7 @@ export const isFailed = (value: unknown): value is Failed =>
   typeof (value as Partial<Failed>)[FAILED]?.code === "string";
 
 /** The codes every command may fail with besides its declared ones (the runtime's). */
-export type RuntimeCodes = "invalid-input" | "internal";
+export type RuntimeCodes = "invalid-input" | "internal" | "storage-refused";
 
 /** A failure of `token` with `code`, typed: a declared code's `data` is its schema's type. */
 export type FailureOf<E, C> = CommandFailure & {

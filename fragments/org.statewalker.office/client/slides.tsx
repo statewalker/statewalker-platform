@@ -6,18 +6,20 @@ import type { DocumentPlace } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ComponentProps as ComponentPropsOf } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Failed,
   Frame,
   isZoom,
   Loading,
   type OfficeFile,
+  sizesIn,
   THUMBNAIL,
   Thumbnails,
   type Translate,
   useAsked,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -53,6 +55,16 @@ function titleOf({ nodes }: Slide): string {
   return (texts.find((x) => x.title) ?? texts[0])?.text ?? "";
 }
 
+type Drawn = ReturnType<typeof usePptxViewerThumbnails>["thumbnails"][number];
+const SlideThumbnail = ({ of }: { of: Drawn | undefined }) =>
+  of ? (
+    <span
+      ref={of.containerRef}
+      className="pointer-events-none block overflow-hidden"
+      style={{ width: of.width, height: of.height }}
+    />
+  ) : null;
+
 function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const { controller, ref } = usePptxViewer();
   const [refused, setRefused] = useState<OfficeFile>();
@@ -65,7 +77,8 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
   const slide = asked ?? first;
   const [zoom, setZoom] = useViewState<Zoom>(surfaceId, "zoom", "fit-width", isZoom);
   const [percent, setPercent] = useState(100);
-  const [strip, setStrip] = useViewState(surfaceId, "strip", true);
+  // the page's Outline has them too, in more room
+  const [strip, setStrip] = useViewState(surfaceId, "strip", false);
   const [inSight, setInSight] = useState<number[]>([]);
   const { thumbnails } = usePptxViewerThumbnails(controller, {
     resolution: { maxWidth: THUMBNAIL.width, maxHeight: THUMBNAIL.height },
@@ -79,6 +92,28 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
     },
     [controller, ask],
   );
+  // each element has a thumbnail of its own: the engine draws one of a slide in one place
+  const [listedInSight, setListedInSight] = useState<readonly number[]>([]);
+  const { thumbnails: listed } = usePptxViewerThumbnails(controller, {
+    resolution: { maxWidth: THUMBNAIL.width, maxHeight: THUMBNAIL.height },
+    renderWindow: { visibleSlideIndexes: listedInSight },
+    disabled: !listedInSight.length,
+  });
+  const shape = listed.map((s) => `${s.width}x${s.height}`).join();
+  const sizes = useMemo(() => sizesIn(shape), [shape]);
+  const {
+    pages,
+    drawn: shown,
+    inSight: wanted,
+  } = useOutlinePages({
+    t,
+    of: "slide",
+    sizes,
+    active: slide,
+    onGo: go,
+    render: (i) => <SlideThumbnail of={listed[i]} />,
+  });
+  useEffect(() => setListedInSight(wanted), [wanted]);
   const outline = useMemo(
     () => ({
       entries: titles.map((title, i) => ({
@@ -87,8 +122,9 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
       })),
       active: String(slide),
       go: (id: string) => go(Number(id)),
+      pages,
     }),
-    [titles, slide, go],
+    [titles, slide, go, pages],
   );
   const goTo = useCallback(
     ({ slide: to }: DocumentPlace) => to && go(Math.min(to, count)),
@@ -112,18 +148,10 @@ function Slides({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t
           onWindow={setInSight}
           onGo={go}
         >
-          {(i) => {
-            const s = thumbnails[i];
-            return s ? (
-              <span
-                ref={s.containerRef}
-                className="pointer-events-none block overflow-hidden"
-                style={{ width: s.width, height: s.height }}
-              />
-            ) : null;
-          }}
+          {(i) => <SlideThumbnail of={thumbnails[i]} />}
         </Thumbnails>
       ) : null}
+      {shown}
       <div className="min-w-0 flex-1 bg-muted/40" {...moves}>
         <ReactPptxViewer
           ref={ref}

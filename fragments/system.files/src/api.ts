@@ -62,6 +62,9 @@ export interface ProjectFiles {
   /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
    * the page then lets nobody type, and tells why. */
   readonly readOnly: boolean;
+  /** A folder of the person's computer, where the browser lets nobody write in a `.git`: those made
+   * here are kept in the workspace, and found in their folders all the same. */
+  readonly keepsGit?: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is

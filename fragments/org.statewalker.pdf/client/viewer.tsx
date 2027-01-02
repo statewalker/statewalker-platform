@@ -60,6 +60,7 @@ import {
   type Translate,
   useAsked,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "@statewalker/fragment.office/frame";
@@ -72,7 +73,7 @@ import { FindBar } from "./find.js";
 import { Links } from "./links.js";
 import { Marks, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
-import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
+import { PageThumbnail, PageThumbnails, thumbnailSize } from "./thumbnail.js";
 
 /** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
 const MAX_SIZE = 500 * 1024 * 1024;
@@ -405,12 +406,33 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [selection],
   );
 
+  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
+  const [thumbnails, setThumbnails] = useState<PageThumbnails>();
+  useEffect(() => {
+    const made = new PageThumbnails(engine, pdf);
+    setThumbnails(made);
+    return () => made.dispose();
+  }, [engine, pdf]);
+  const thumbnail = (i: number) =>
+    thumbnails ? (
+      <PageThumbnail thumbnails={thumbnails} page={pdf.pages[i]} rotation={rotation} />
+    ) : null;
+  const listed = useOutlinePages({
+    t: frameText(t),
+    of: "page",
+    sizes,
+    active: page,
+    onGo: (n) => go({ page: n, y: 0 }),
+    render: thumbnail,
+  });
+  const { pages } = listed;
   const headings = useMemo(() => headingEntries(bookmarks), [bookmarks]);
   const active = headings.ids[asked ?? reading];
   const outline = useMemo(
     () => ({
       entries: headings.entries,
       active,
+      pages,
       go(id: string) {
         const n = headings.ids.indexOf(id);
         const place = bookmarks[n]?.place;
@@ -419,7 +441,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         ask(n);
       },
     }),
-    [headings, active, bookmarks, ask, go],
+    [headings, active, bookmarks, ask, go, pages],
   );
   const own = useMemo<EditorTool[]>(
     () => [
@@ -497,7 +519,6 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
-  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
   const renderPage = useCallback(
     ({ pageIndex }: PageLayout) => (
       <Rotate documentId={DOCUMENT} pageIndex={pageIndex}>
@@ -571,9 +592,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
           onWindow={nothing}
           onGo={(n) => go({ page: n, y: 0 })}
         >
-          {(i) => <PageThumbnail engine={engine} pdf={pdf} index={i} rotation={rotation} />}
+          {thumbnail}
         </Thumbnails>
       ) : null}
+      {listed.drawn}
       <GlobalPointerProvider documentId={DOCUMENT} className="min-w-0 flex-1">
         {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
         <Viewport

@@ -78,7 +78,7 @@ import {
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
-import { changeMount, secretsOf } from "./storages.js";
+import { changeMount, keepsHistories, secretsOf } from "./storages.js";
 import { toTrash } from "./trash.js";
 import { fitting, INLINE_BYTES, incomingOf, inMB, place, writeAll } from "./uploads.js";
 
@@ -937,12 +937,19 @@ export const operations = () => [
       if (!workspace.mounts().some((p) => p.name === name))
         return fail(Unmount, "no-mount", { name });
       if (confirm) {
+        const stays = await ctx.t(
+          "unmount.message",
+          "Its files stay in their storage; it leaves this workspace.",
+        );
+        const history =
+          (await keepsHistories(workspace.mount(name)).catch(() => false)) &&
+          (await ctx.t(
+            "unmount.history",
+            "Its git history stays in this workspace, and is there again when this folder is mounted again.",
+          ));
         const answer = await ask(ctx, {
           title: await ctx.t("unmount.title", "Unmount {name}?", { name }),
-          message: await ctx.t(
-            "unmount.message",
-            "Its files stay in their storage; it leaves this workspace.",
-          ),
+          message: history ? `${stays}\n\n${history}` : stays,
           choices: [
             { id: "unmount", label: await ctx.t("unmount.ok", "Unmount"), variant: "destructive" },
             { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },

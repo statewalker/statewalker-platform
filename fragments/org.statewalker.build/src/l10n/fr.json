@@ -20,6 +20,7 @@
   "notify.none": "{project} ({builder}) : aucun problème",
   "notify.ok": "{project} ({builder}) : la compilation a réussi",
   "notify.problems": "Problèmes",
+  "problems.dismiss": "Retirer de la liste",
   "problems.editor": "Éditeur",
   "problems.title": "Problèmes",
   "severity.error": "Erreur",

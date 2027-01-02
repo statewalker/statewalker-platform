@@ -14,6 +14,7 @@ import {
   type Ctx,
   childUri,
   command,
+  isStorageError,
   type Mount,
   nameOf,
   parentUri,
@@ -143,6 +144,11 @@ export async function toTrash(ctx: Ctx, from: Located): Promise<string | undefin
     const left = await files.exists(from.path).catch(() => true);
     // a move done whose answer got lost (a storage elsewhere, a time limit) is a move done
     if (left || !there) {
+      // it says why, and that nothing was done: a folder whose `.git` the browser keeps in its place
+      if (left && !there && isStorageError(e)) {
+        await files.remove(`${ROOT}/${id}`).catch(() => false);
+        throw e;
+      }
       // a folder closed to us, which a disk does not move, is removed by it when it is empty alone
       if (
         left &&

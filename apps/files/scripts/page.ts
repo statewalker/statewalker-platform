@@ -146,13 +146,12 @@ export async function filesPageChecks(
   await panel(WELCOME).getByText("Saved welcome.md").waitFor();
   await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
   console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
-  // the Outline panel lists the headings, and goes to one
-  await menu("View", "Outline");
+  // the Outline came forward with the file: it lists the headings, and goes to one
   const outline = page.getByRole("tree", { name: "Outline" });
   await outline.getByText("Saved from the page").click();
   await panel(WELCOME).locator(".cm-activeLine", { hasText: "## Saved from the page" }).waitFor();
   await closeAside("Outline");
-  console.log("   the Outline panel goes to a heading");
+  console.log("   the Outline came forward with the file, and goes to a heading");
   // while typing in the editor: Ctrl+O finds a file, Ctrl+P a command, by the keyboard alone
   await code(WELCOME).click();
   await page.keyboard.press("Control+o");
@@ -324,6 +323,8 @@ export async function filesPageChecks(
   await page.getByRole("textbox", { name: "Find" }).fill("hello");
   await page.getByText("1 / 1", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
+  if (await page.locator('[data-panel^="outline"]').isVisible())
+    throw new Error("The Outline came back after it was closed");
   console.log("   the page is drawn, and its text found");
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${root}data/browser-pdf.png` });
@@ -339,7 +340,7 @@ export async function filesPageChecks(
     .locator('[data-page="1"] img')
     .first()
     .waitFor({ timeout: 30000 });
-  await call("system.workbench/outline", {});
+  await menu("View", "Outline");
   const outlined = page.locator('[data-panel^="outline"]');
   const read = (name: string) =>
     outlined.locator('[role=treeitem][aria-selected="true"]', { hasText: name });
@@ -356,7 +357,25 @@ export async function filesPageChecks(
     document.querySelector<HTMLElement>('button[aria-label="Zoom in"]')?.click();
   });
   await read("Part 3").waitFor();
-  console.log("   its outline marks the page read, gone to by a bookmark or by its number");
+  // its pages are thumbnails under the bookmarks, and one goes there
+  const thumbnail = outlined.locator("[data-outline-pages] button");
+  await thumbnail.first().locator("canvas, img").waitFor();
+  await thumbnail.nth(3).click();
+  await read("Part 4").waitFor();
+  console.log(
+    "   its outline marks the page read, gone to by a bookmark, its number or a thumbnail",
+  );
+  // its side folded by the header's button, it stays away with the next file
+  const rightSide = page.getByRole("button", { name: "Right Side", exact: true });
+  await rightSide.click();
+  await row("paper.pdf").click();
+  await panel("editor:resource://notes/paper.pdf").locator('[data-page="1"]').waitFor();
+  await page.waitForTimeout(1500);
+  if (await outlined.isVisible()) throw new Error("The Outline unfolded the side put away");
+  await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click();
+  await rightSide.click();
+  await outlined.waitFor();
+  console.log("   its side folded, it stays away");
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
 

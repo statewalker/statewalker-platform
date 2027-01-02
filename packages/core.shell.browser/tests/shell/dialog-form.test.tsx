@@ -8,7 +8,11 @@ const kept = new Map<string, { name: string }>();
 vi.mock("@statewalker/core.host.browser", () => ({
   folderHandles: {
     get: async (key: string) => kept.get(key),
-    put: async (key: string, handle: { name: string }) => void kept.set(key, handle),
+    keep: async (handle: { name: string }) => {
+      const key = crypto.randomUUID();
+      kept.set(key, handle);
+      return key;
+    },
   },
 }));
 const { DialogView } = await import("../../src/shell/dialog-form.js");
