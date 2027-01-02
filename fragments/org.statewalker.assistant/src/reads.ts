@@ -6,17 +6,17 @@ import { childUri, type Workspace } from "@statewalker/core.sdk";
 import type { FilesApi, ReadOptions } from "@statewalker/webrun-files";
 import { fewOf } from "./api.js";
 
-/** `files`, telling `read` the path of each file whose content is given, before it is, and of what was
- * copied. */
-export function watched(files: FilesApi, read: (path: string) => Promise<void>): FilesApi {
+/** `files`, telling `read` the path of each file whose content was given, and of what was copied. */
+export function watched(files: FilesApi, read: (path: string) => void): FilesApi {
   const transfer = (how: "copy" | "move") => async (from: string, to: string) => {
     const taken: string[] = [];
     if ((await files.stats(from))?.kind === "directory") {
       for await (const { kind, path } of files.list(from, { recursive: true }))
         if (kind === "file") taken.push(path);
     } else taken.push(from);
-    for (const path of taken) await read(path);
-    return files[how](from, to);
+    const done = await files[how](from, to);
+    if (done) taken.forEach(read);
+    return done;
   };
   return new Proxy(files, {
     get(target, key) {
@@ -24,7 +24,7 @@ export function watched(files: FilesApi, read: (path: string) => Promise<void>):
         return async function* (path: string, options?: ReadOptions) {
           let told = false;
           for await (const block of target.read(path, options)) {
-            if (!told) await read(path);
+            if (!told) read(path);
             told = true;
             yield block;
           }
@@ -46,18 +46,15 @@ export function readsOf(workspace: Workspace, user: string, thread?: string) {
   opened.set(workspace, all);
   const key = JSON.stringify([user, thread]);
   return {
-    /** Writes down a path of the agent's files, and answers its URI: a first-level folder is a
-     * storage. */
-    add(path: string): string | undefined {
+    /** Writes down a path of the agent's files: a first-level folder is a storage. */
+    add(path: string): void {
       const [name, ...rest] = path.split("/").filter((part) => part && part !== ".");
       const mount = workspace.mounts().find((m) => m.name === name);
       // the agent's scratch folder is no one's
-      if (!mount) return undefined;
+      if (!mount) return;
       const uris = all.get(key) ?? new Set<string>();
       all.set(key, uris);
-      const uri = rest.length ? childUri(mount.root, rest.join("/")) : mount.root;
-      uris.add(uri);
-      return uri;
+      uris.add(rest.length ? childUri(mount.root, rest.join("/")) : mount.root);
     },
     /** Those of the turn that ended, forgotten here. */
     take(): string[] {

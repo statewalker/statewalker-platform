@@ -10,7 +10,6 @@ import {
   defineFragment,
   fail,
   provide,
-  SENDS_OUT,
   withServer,
 } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
@@ -53,7 +52,6 @@ const Always = token("always", { tags: [ASK_FIRST] });
 /** One that goes on until it is stopped. */
 const Slow = token("slow", { access: "read" });
 const Read = token("read", { access: "read" });
-const Share = token("share", { tags: [SENDS_OUT] });
 /** A turn of the agent: what each call got, and what the turn was told. Not `ended`: it failed. */
 const Turn = commandToken(`${ID}/turn`, { title: "Turn", ...anything });
 
@@ -87,41 +85,33 @@ async function setUp(policy: string | undefined = "review") {
         level: "workspace",
         create: () => ({ command: Slow.id, stop: ({ name }) => slow.get(String(name))?.() }),
       }),
-      command(Share, async (_, { text }: Json) => ({ shared: text })),
       command(Read, async () => ({ lines: lines.length })),
       provide(CallPreview, {
         level: "workspace",
         create: () => ({ command: Edit.id, changes: async () => shown }),
       }),
-      command(
-        Turn,
-        async (ctx, { calls = [], thread, within, fails, answering, approved, plan }: Json) => {
-          workspace = ctx.workspace;
-          const held = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
-          const caller = plan && held ? onlyReading(held) : held;
-          const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
-            answering,
-            approved,
+      command(Turn, async (ctx, { calls = [], thread, within, fails, answering, plan }: Json) => {
+        workspace = ctx.workspace;
+        const held = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
+        const caller = plan && held ? onlyReading(held) : held;
+        const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
+          answering,
+        });
+        const told = await host.instructions?.();
+        const got = [];
+        for (const [{ id }, args] of calls) {
+          const rule = await host.gate?.({ tool: toolName(id), kind: "host", args });
+          const tool = (await host.tools?.())?.find((t) => t.name === toolName(id));
+          got.push({
+            rule: rule?.decision,
+            ...(rule?.decision === "allow" ? await tool?.run(args, {} as never) : {}),
           });
-          const told = await host.instructions?.();
-          const got = [];
-          for (const [{ id }, args, asks] of calls) {
-            const rule = await host.gate?.({ tool: toolName(id), kind: "host", args });
-            // the call that the turn goes on from was asked about before: the harness runs it at once
-            const goesOn: boolean = approved !== undefined && !got.length;
-            const tool = (await host.tools?.())?.find((t) => t.name === toolName(id));
-            got.push({
-              rule: rule?.decision,
-              ...(asks ? { asks: (rule as { reason?: string })?.reason } : {}),
-              ...(rule?.decision === "allow" || goesOn ? await tool?.run(args, {} as never) : {}),
-            });
-          }
-          if (!fails) await host.ended([]);
-          const base = {} as never;
-          const drafts = (await host.files?.(base)) !== base;
-          return { told: told ?? "", got, mode: await host.modeNow(), drafts };
-        },
-      ),
+        }
+        if (!fails) await host.ended([]);
+        const base = {} as never;
+        const drafts = (await host.files?.(base)) !== base;
+        return { told: told ?? "", got, mode: await host.modeNow(), drafts };
+      }),
     ],
   });
   const app = await testApplication([l10n, workbench, agents, assistant, example, texts], {
@@ -295,38 +285,6 @@ test("a turn that goes on from an approval alone asks: no conversation would sho
   expect(await waiting()).toEqual([]);
   // the conversation's own next turn is told
   expect((await run(Turn, {})).told).toContain("accepted, it ran");
-});
-
-test("a turn that goes on from an approval alone asks before anything goes outside", async () => {
-  const { run, rule } = await setUp("allow");
-  await rule("restricted-folders", "hr/pay");
-  const read = [Read, { uri: "resource://hr/pay/a.md" }];
-  const share = (text: string) => [Share, { text }, true];
-  const turn = async (calls: unknown[], more: object) => (await run(Turn, { calls, ...more })).got;
-  await turn([read], { thread: "a" });
-  const [{ rule: asked, asks }] = await turn([share("one")], { thread: "a" });
-  expect([asked, asks]).toEqual(["ask", expect.stringContaining("(hr/pay)")]);
-
-  // in the conversation that is known, its mark counts
-  const on = { thread: "a", answering: true };
-  expect(await turn([share("one")], on)).toMatchObject([{ rule: "ask" }]);
-  // the call that was allowed runs, as it was shown, and no other
-  const yes = { ...on, approved: asks };
-  const got = await turn([share("one"), share("two")], yes);
-  expect(got).toMatchObject([{ output: '{"shared":"one"}' }, { rule: "ask" }]);
-  const [other] = await turn([share("else")], { thread: "b", answering: true, approved: asks });
-  expect(other.rule).toBe("allow"); // that conversation read nothing
-  // what it reads now is marked for the turns that come
-  await turn([read], { thread: "c", answering: true });
-  expect(await turn([share("three")], { thread: "c" })).toMatchObject([{ rule: "ask" }]);
-  // the member's own conversation has no name
-  await turn([read], { thread: "", answering: true });
-  expect(await turn([share("four")], {})).toMatchObject([{ rule: "ask" }]);
-
-  // in one that is not known, everything that goes outside asks, and nothing restricted is read
-  const [sent, kept] = await turn([share("five"), read], { answering: true });
-  expect(sent.rule).toBe("ask");
-  expect(kept).toMatchObject({ isError: true, output: expect.stringContaining("hr/pay") });
 });
 
 test("a call keeps to the files its turn was held to, and its answer is told to no freer reader", async () => {

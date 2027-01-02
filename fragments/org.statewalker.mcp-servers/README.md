@@ -86,8 +86,6 @@ view does with "Connect agents to a part…":
 - **reads**, **writes**: what the agent policy does with its tools, in place of what it does with reads
   and writes elsewhere. A choice for one command in the settings stands over both, and only the
   workspace's owner has a say here.
-- **restricted**: what it answers must not get out. A conversation that read it asks its person before
-  each call that sends something outside, whatever the policy says (`org.statewalker.assistant`).
 
 A server without connections offers agents all its tools. Its first connection ends that, and
 removing the last one gives nothing back: agents then have none of its tools until there is another.

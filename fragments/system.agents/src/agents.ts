@@ -40,7 +40,7 @@ import {
   workspaceOf,
 } from "./host.js";
 import type { HarnessAnswer, HarnessApi, HarnessCall } from "./server.js";
-import { HELD, SECRET } from "./vars.js";
+import { SECRET } from "./vars.js";
 import { cancelTurn, RUNNING, useOf, watchTurn } from "./watch.js";
 
 /** What the owner's provider kinds speak, and their defaults. */
@@ -233,7 +233,7 @@ interface AgentsState {
 const turnKey = (user: string, thread?: string) => JSON.stringify(thread ? [user, thread] : [user]);
 /** Where a conversation held to chosen files is kept (`Held`): apart from the session it had when it
  * was held to none. */
-const heldThread = (thread = "") => `${HELD}${thread}`;
+const heldThread = (thread = "") => `held:${thread}`;
 /** A conversation once held to chosen files. In a harness workspace, what one session read or was
  * told to remember is found by the others: so it has one of its own (`own`), and another one each
  * time it is held to less. */
@@ -698,12 +698,7 @@ export function agents(workspace: Workspace, server: HarnessApi): AgentsApi {
     async approvals(member) {
       if (!(await server.available())) return [];
       const { token } = await grant(member);
-      return Promise.all(
-        (await pendingOf(token)).map(async ({ session, ...approval }) => {
-          const thread = session ? await server.threadOf(member.user, session) : undefined;
-          return { ...approval, ...(thread === undefined ? {} : { thread }) };
-        }),
-      );
+      return (await pendingOf(token)).map(({ session: _, ...approval }) => approval);
     },
 
     async answer(member, approval, allow, progress, host) {

@@ -20,7 +20,6 @@ import {
   DecideCalls,
   Drafts,
   FirstQuestions,
-  Reads,
   RunTurn,
   type SessionEvent,
   StopTurn,
@@ -588,7 +587,6 @@ export const commands = () => [
     // what its agent wanted to change goes with it
     await ctx.get(WaitingCalls).dropCalls(whose(ctx), inThread(session).thread ?? "");
     await ctx.get(Drafts).dropDraft(whose(ctx), inThread(session).thread ?? "");
-    await ctx.get(Reads).dropReads(whose(ctx), inThread(session).thread ?? "", forGood);
     ctx.get(Views).close(sessionView(whose(ctx), id));
     if (forGood) return { ok: true as const };
     await offerUndo(
@@ -599,12 +597,11 @@ export const commands = () => [
     );
     return { ok: true as const };
   }),
-  command(RestoreSession, async (ctx, { id }) => {
-    const back = await ctx.get(Chats).restore(whose(ctx), id);
-    if (!back) return fail(RestoreSession, "not-found", { id });
-    await ctx.get(Reads).keepReads(whose(ctx), inThread(back).thread ?? "");
-    return back;
-  }),
+  command(
+    RestoreSession,
+    async (ctx, { id }) =>
+      (await ctx.get(Chats).restore(whose(ctx), id)) ?? fail(RestoreSession, "not-found", { id }),
+  ),
   command(OpenSession, async (ctx, { id }) => {
     await theirs(ctx, OpenSession, id);
     return openSession(ctx, id);

@@ -78,8 +78,5 @@
   "view.remove": "Entfernen",
   "view.tools": "Werkzeuge: {tools}",
   "view.writes": "Schreibt: {tools}",
-  "views.servers": "MCP-Server",
-  "connect.restricted": "Eingeschränkt",
-  "connect.restricted.help": "Hat der Assistent daraus gelesen, fragt alles, was er in dieser Unterhaltung nach außen senden würde, zuerst Sie.",
-  "view.restricted": "Eingeschränkt"
+  "views.servers": "MCP-Server"
 }
