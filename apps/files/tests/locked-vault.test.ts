@@ -36,14 +36,20 @@ class Bucket extends MemFilesApi {
   }
 }
 
+/** By name, one for each test: the runtimes of an earlier test may still save into theirs. */
+const buckets = new Map<string, Bucket>();
+registerFilesBackend("s3", async ({ s3 }) => {
+  const bucket = buckets.get((s3 as { bucket: string }).bucket);
+  if (!bucket || bucket.away) throw new Error("the bucket does not answer");
+  return bucket;
+});
+
 /** A runtime that sleeps with "typed" in an editor of the bucket's file, which holds "saved": the
  * bucket took no write. */
 async function asleepWithTyping() {
   const bucket = new Bucket();
-  registerFilesBackend("s3", async () => {
-    if (bucket.away) throw new Error("the bucket does not answer");
-    return bucket;
-  });
+  const name = `team-${buckets.size}`;
+  buckets.set(name, bucket);
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object) =>
     viaFetch(h.fetch)("runtime", RT, "run", command.id, args) as Promise<Json>;
@@ -62,7 +68,7 @@ async function asleepWithTyping() {
   await run(AddConnection, {
     title: "Team",
     endpoint: "http://127.0.0.1:1",
-    bucket: "team",
+    bucket: name,
     accessKeyId: "AK",
     secretAccessKey: "s",
   });
