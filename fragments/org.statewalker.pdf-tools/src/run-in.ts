@@ -1,5 +1,5 @@
 // The server part of fragments whose commands have a Worker of its own work on the files of one call,
-// which the host's Worker Loader loads (`bindings: { loader: true }`). The libraries can't be
+// which the host's Worker Loader loads (`bindings: { loader: "own" }`). The libraries can't be
 // interrupted, so a file made to keep one busy is stopped with its Worker, and the host goes on. A
 // library entry (`@statewalker/fragment.pdf-tools/tools-server`).
 

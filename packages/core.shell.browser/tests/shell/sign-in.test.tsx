@@ -325,3 +325,37 @@ it("asks for an invite once somebody else set the server up first", async () => 
   await screen.findByText("This server has its keeper already");
   expect(screen.getByLabelText("Invite link")).toBeTruthy();
 });
+
+it("starts at once where nobody needs an invite, and still takes one", async () => {
+  const start = vi.fn(async () => signed);
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      start={start}
+      passkey={async () => signed}
+      enroll={async () => signed}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Sign In with a Passkey" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "I Have an Invite Link" }));
+  expect(screen.getByLabelText("Invite link")).toBeTruthy();
+  cleanup();
+  render(<SignIn start={start} enroll={async () => signed} onSignedIn={onSignedIn} />);
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(start).toHaveBeenCalledOnce();
+});
+
+it("shows an invite first where anybody may start", () => {
+  render(
+    <SignIn
+      start={async () => signed}
+      invited={{ name: "alice", invite: "i1" }}
+      enroll={async () => signed}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByRole("heading").textContent).toBe("Welcome, alice");
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+});

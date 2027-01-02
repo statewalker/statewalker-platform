@@ -241,6 +241,7 @@ import {
   type TakeAnswer,
   takesFrom,
 } from "./parts.js";
+import { PEOPLE } from "./people.js";
 import { perspectivesOf } from "./perspectives.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
@@ -256,6 +257,7 @@ import {
   type ToolInput,
   type ToolReply,
 } from "./tool-input.js";
+import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE, VISITOR_RUNTIMES } from "./trust.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -1835,6 +1837,7 @@ export class RuntimeCell {
     const archived = store
       ? ((await store.call("latest", [owner, id])) as ArchiveEntry | undefined)
       : undefined;
+    if (archived) await this.#loadable();
     if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id)) {
       if (!this.#repository)
         throw new Error(
@@ -1858,6 +1861,13 @@ export class RuntimeCell {
     // a compiled-in fragment installed from an archive runs the archive's code from now on
     if (changed && archived) await this.#reload();
     return result;
+  }
+
+  /** Refuses code from the archive store where the host loads none, or not this owner's. Every way
+   * to run an archive asks it, those that put one in the place of a compiled-in fragment too. */
+  async #loadable() {
+    if (this.#repository?.off) throw new Error(INSTALLS_OFF);
+    if (!(await this.trusts())) throw new AuthError(403, UNTRUSTED);
   }
 
   /** Installs `ids`: those found only in the archive store as one change, the others one by one. */
@@ -1896,7 +1906,7 @@ export class RuntimeCell {
   ) {
     const store = this.#store();
     const { owner, id: runtime } = this.config;
-    if (this.#repository?.off) throw new Error(INSTALLS_OFF);
+    await this.#loadable();
     /** The change that waits, and the configuration to change. */
     const latest = () => {
       const waits = this.kv.get<PendingChange>("pending");
@@ -2205,6 +2215,7 @@ export class RuntimeCell {
     const target = hash ? entries.find((e) => e.hash === hash) : entries.at(-1);
     if (!target) throw new Error(`No archive ${id}@${hash ?? "(any)"} in the store`);
     if (target.hash === this.config.resolved?.[id]?.archive) return this.config.resolved;
+    await this.#loadable();
     await store.call("use", [owner, runtime, id, target.hash]);
     // read again after the awaits, and written with none between (see install)
     const config = structuredClone(this.config);
@@ -2259,6 +2270,7 @@ export class RuntimeCell {
   async uploadArchive(archive: UploadedArchive) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
+    if (!(await this.trusts())) throw new AuthError(403, UNTRUSTED);
     return store.call("put", [this.config.owner, archive]);
   }
 
@@ -2685,8 +2697,10 @@ export class RuntimeCell {
     };
     return {
       url: (name) => (ADDRESSES && PUBLIC_ORIGIN ? publicOrigin(PUBLIC_ORIGIN, name) : undefined),
-      take: async (fragment, key, name) =>
-        host().call("take", [this.config.id, { fragment, key, name }]),
+      take: async (fragment, key, name) => {
+        if (!(await this.trusts())) throw new Error(UNTRUSTED);
+        return host().call("take", [this.config.id, { fragment, key, name }]);
+      },
       free: async (name) => {
         await host().call("free", [this.config.id, name]);
       },
@@ -2941,20 +2955,23 @@ export class RuntimeCell {
 
   /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
    * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
-   * be closed or not here; `revoked`: what it had revoked. */
-  mover(
+   * be closed or not here; `revoked`: what it had revoked. Nor a visitor whom no keeper trusts:
+   * what left could not come back, since this host takes nothing from them. */
+  async mover(
     token: string,
     name: string,
     owner: string,
     revoked: string[] = [],
-  ): { user: string } | { status: number; error: string } {
+  ): Promise<{ user: string } | { status: number; error: string }> {
     try {
       if (
         revoked.length &&
         verifyToken(token, this.#env.AUTH_PUBLIC_KEY).isRevoked(new Set(revoked))
       )
         throw new AuthError(401, "The token was revoked");
-      return { user: this.#mover(token, name, "move", owner).user };
+      const { user } = this.#mover(token, name, "move", owner);
+      if (!(await this.#trusts(user))) throw new AuthError(403, UNTRUSTED, user);
+      return { user };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       throw e;
@@ -3020,12 +3037,22 @@ export class RuntimeCell {
       throw new AuthError(403, `Only an owner changes the mounts of ${this.config.id}`, user);
   }
 
+  /** A folder of the host's machine is mounted by a keeper of the host, in their own runtime: it
+   * may hold the host's own files and its key. */
+  async #placed(caller: string | undefined, files: unknown) {
+    if (!caller || !isOfHost((files as FilesSpec | undefined)?.backend)) return;
+    const { user } = this.#callerSubject(caller);
+    if (!(await this.#trusts(user, true)) || !(await this.#trusts(this.config.owner, true)))
+      throw new AuthError(403, KEEPERS_ONLY, user);
+  }
+
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, declaration);
     const ofUser = isUserMount(declaration);
     if (caller && typeof declaration === "object" && declaration.ofRuntime)
       throw new AuthError(403, "Only the runtime itself mounts what its fragments keep");
+    if (typeof declaration === "object") await this.#placed(caller, declaration.files);
     const name = nameOf(declaration);
     if (ofUser) {
       this.#profileWrite(caller);
@@ -3046,6 +3073,7 @@ export class RuntimeCell {
   async updateMount(name: string, patch: MountPatch, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
+    await this.#placed(caller, patch.files);
     const mine = this.#userMounts().some((m) => m.name === name);
     // a mount declared here may be on an outside storage too: its new place is the owner's word
     const outside = isUserMount(this.#ws.mount(name).options);
@@ -3195,6 +3223,47 @@ export class RuntimeCell {
     return who;
   }
 
+  /** Whether the host trusts `name` with code of their own, or with the `folders` of its machine
+   * (people.ts). Where anybody signs in as anybody (`AUTH_DEV`), nobody is a keeper, and the
+   * folders are everybody's. A yes is kept for a minute: every call of a fragment that loads code
+   * asks. */
+  async #trusts(name: string, folders = false): Promise<boolean> {
+    if (folders && this.#env.AUTH_DEV === "1") return true;
+    const key = folders ? `${name}:folders` : name;
+    if ((this.#trusted.get(key) ?? 0) > Date.now()) return true;
+    if (!(await this.#env.PROFILE.getByName(PEOPLE).call("hostTrusts", [name, folders])))
+      return false;
+    if (this.#trusted.size > 200) this.#trusted.clear();
+    this.#trusted.set(key, Date.now() + 60_000);
+    return true;
+  }
+  #trusted = new Map<string, number>();
+
+  /** Whether code of this runtime's people runs on the host for `principal`, or for the runtime's
+   * own work: its owner is trusted, and so is who asks. With `folders`, whether it opens folders
+   * of the host's machine: its owner, whose profile holds such mounts, is a keeper. Those who are
+   * not had some from before, which no longer open. */
+  async trusts(principal?: string, folders = false): Promise<boolean> {
+    return (
+      (await this.#trusts(this.config.owner, folders)) &&
+      (principal === undefined || (await this.#trusts(principal)))
+    );
+  }
+
+  /** What a visitor may make: a few runtimes, which are theirs by their name. */
+  async #byVisitor(user: string, owner: string, name: string) {
+    if (await this.#trusts(user)) return;
+    if (owner !== user || !name.startsWith(`${user}/`))
+      throw new AuthError(403, `${user} may not create ${name}`, user);
+    const profile = this.#env.PROFILE.getByName(user);
+    if (!(await profile.call("reserveRuntime", [name, VISITOR_RUNTIMES])))
+      throw new AuthError(
+        403,
+        `You can have at most ${VISITOR_RUNTIMES} applications here without an invite`,
+        user,
+      );
+  }
+
   /** The same, of one who moves an application: an agent administers none. */
   #mover(token: string, name: string, method: string, owner: string, peer?: string) {
     const who = this.#newcomer(token, name, method, owner, peer);
@@ -3225,6 +3294,7 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#mover(token, name, method, parts.owner, peer);
+          if (!(await this.#trusts(who.user))) throw new AuthError(403, UNTRUSTED, who.user);
           const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
           if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);
@@ -3238,6 +3308,7 @@ export class RuntimeCell {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
         who = this.#newcomer(token, name, method, options.owner, peer);
+        if (!this.kv.get("config")) await this.#byVisitor(who.user, options.owner, name);
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
       } else if (method === "forward") {
@@ -3729,6 +3800,12 @@ export class RuntimeCell {
     // the owner holds the runtime by name: their entry is never a key
     const principal =
       level && who !== this.config.owner ? await this.#principalFor(who) : undefined;
+    // a key that has no name here may come by itself later, as a visitor
+    if (level === "admin" && who.startsWith(KEY_PREFIX) && !this.config.people?.[who])
+      throw new AuthError(403, "An owner is added by the name they have here, not by their key");
+    // an owner installs code, opens addresses and moves the application
+    if (principal && level === "admin" && !(await this.#trusts(principal)))
+      throw new AuthError(403, `${who} can be an editor or a viewer here. ${VISITOR_ROLE}`);
     // taken back by name: also what was given to the person's key itself
     const theirs =
       level || who === this.config.owner || who.startsWith(KEY_PREFIX)
@@ -4018,7 +4095,7 @@ export class RuntimeCell {
     const store = this.#store();
     if (!store || !this.#repository)
       throw new Error("This host runs only the fragments it was built with");
-    if (this.#repository.off) throw new Error(INSTALLS_OFF);
+    await this.#loadable();
     const { owner } = this.config;
     const entries: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data" | "brought">)[] = [];
     const stored: UsedArchive[] = [];

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { apiPath } from "@statewalker/core.host";
 import {
   deviceSubject,
+  ENTER,
   inviteIn,
   type ProofSubject,
   proofOf,
@@ -103,10 +104,15 @@ test("installed, copied and restored: the same person asks the same question", {
   expect(() => server("init", home, `https://${HOST}`)).toThrow(/not empty/);
 
   const key = await generatePersonKey();
-  const proof = async (at: Running, purpose: ProofSubject["purpose"], subject: string) => {
+  const proof = async (
+    at: Running,
+    purpose: ProofSubject["purpose"],
+    subject: string,
+    by = key,
+  ) => {
     const { challenge } = await at.post("/auth/challenge", {});
-    const signature = await proofOf(key, { purpose, host: HOST, subject, challenge });
-    return { person: key.id, challenge, signature };
+    const signature = await proofOf(by, { purpose, host: HOST, subject, challenge });
+    return { person: by.id, challenge, signature };
   };
   const run = async (at: Running, token: string, command: { id: string }, args: object) =>
     (await at.post(apiPath("runtime", "run", RT), { name: RT, args: [command.id, args] }, token))
@@ -213,8 +219,29 @@ test("installed, copied and restored: the same person asks the same question", {
   expect(same.text).toEqual(answer.text);
   await at.stop();
 
-  // another application's installation is refused
+  // opened to whoever comes: a visitor gets a name, which the server knows after a restart too, and
+  // nothing on its own network
   const settings = join(copy, "settings.env");
+  const set = (name: string, value: string) => {
+    const now = readFileSync(settings, "utf8");
+    writeFileSync(settings, now.replace(new RegExp(`^${name}=.*$`, "m"), `${name}=${value}`));
+  };
+  set("AUTH_OPEN", "1");
+  set("PRIVATE_NETWORK", "1");
+  expect(() => server("start", copy)).toThrow(/PRIVATE_NETWORK has to be 0/);
+  set("PRIVATE_NETWORK", "0");
+  at = await start(copy);
+  const visitor = await generatePersonKey();
+  const entered = await at.post("/auth/enter", await proof(at, "enroll", ENTER, visitor));
+  expect(entered.visitor).toBe(true);
+  await at.stop();
+  at = await start(copy);
+  const { name } = entered;
+  const back = { name, ...(await proof(at, "sign-in", name, visitor)) };
+  expect(await at.post("/auth/sign-in", back)).toMatchObject({ name, visitor: true });
+  await at.stop();
+
+  // another application's installation is refused
   chmodSync(settings, 0o600);
   writeFileSync(settings, readFileSync(settings, "utf8").replace("=chat\n", "=notes\n"));
   expect(() => server("start", copy)).toThrow(/installation of "notes"/);

@@ -225,7 +225,8 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
     // bring applications here (a tab says so), is the runtime's to answer
     expect(out.variables).toEqual([
       "AUTH_PUBLIC_KEY",
-      host === "browser" ? "AUTH_ARRIVALS" : "PUBLIC_ORIGIN",
+      // that anybody signs in as anybody here, so that no keeper is asked for (core.host's trust.ts)
+      ...(host === "browser" ? ["AUTH_ARRIVALS", "AUTH_DEV"] : ["AUTH_DEV", "PUBLIC_ORIGIN"]),
     ]);
     const refused = expect.stringMatching(/^Not this app runtime's/);
     const reaches = {
