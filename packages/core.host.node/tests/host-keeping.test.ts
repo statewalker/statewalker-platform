@@ -11,6 +11,7 @@ import {
   proofOf,
   setupSubject,
 } from "@statewalker/core.sdk/access/sign-in";
+import { issueInvite } from "@statewalker/core.sdk/access/tokens";
 import { generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { localHost } from "../src/index.js";
@@ -231,6 +232,20 @@ it("somebody deleted does not come back: not as the first visitor, nor by an inv
   // a new invite works
   const fresh = (await byBob("invite-person", "carl")).body.invite;
   expect((await take(fresh, carl)).status).toBe(200);
+});
+
+it("an operator's long invite brings nobody back either, however long ago they were deleted", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const secret = host.env.AUTH_SECRET_KEY as string;
+  const invite = issueInvite(secret, "bob", { ttl: 90 * DAY });
+  const bob = await generatePersonKey();
+  const take = () => prove("/auth/enroll", bob, "enroll", invite, { invite });
+  expect((await take()).status).toBe(200);
+  expect((await keeper("delete-person", "bob")).status).toBe(200);
+  vi.setSystemTime(Date.now() + 32 * DAY);
+  const other = await enter(await generatePersonKey());
+  expect((await keeper("delete-person", other.name)).status).toBe(200);
+  expect((await take()).status).toBe(410);
 });
 
 it("leaves visitors who share an application with somebody known", async () => {

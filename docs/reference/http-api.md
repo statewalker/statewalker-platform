@@ -161,7 +161,7 @@ A keeper does this in Settings > People, which asks with `POST /auth/people`. `a
 | `delete-application` | `{ "id", "forGood" }` | Deletes one. With `forGood` at once, else its owner can restore it during `restorableDays` |
 | `delete-person` | a name | Deletes the account for good: its applications, its keys, and its access to those of others |
 | `remove-key` | `{ "person", "key" }` | Ends one key of a person |
-| `clean-up` | `{ "days": 90, "now": true }` | Deletes the visitors who did nothing for so many days, with what they made, 200 at once. Not those who share an application with somebody who was invited, is trusted or has a passkey. Without `now` it only lists them: `idle` |
+| `clean-up` | `{ "days": 90, "now": true }` | Deletes the visitors who did nothing for so many days, with what they made, 200 at once. Not those who share an application of theirs with somebody who was invited, is trusted or has a passkey. Without `now` it only lists them: `idle` |
 | `clean-nightly` | `{ "days" }`, or `null` for never | The same, every night at 03:00 UTC: `cleanAfter` in the reply |
 
 - **Only visitors are cleaned up**: who has signed in, was invited or is trusted stays, however long they are away.
