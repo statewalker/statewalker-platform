@@ -114,9 +114,8 @@ export const LIMITS = {
 } satisfies HostLimits;
 
 const GONE = "people/gone/";
+/** When a name was deleted last. Kept for good: an operator's invite works for as long as they say. */
 const DELETED = "people/deleted/";
-/** The longest an invite works, in days. */
-export const MAX_INVITE_DAYS = 30;
 const CLEAN_AFTER = "people/clean-after";
 
 export class People {
@@ -360,8 +359,6 @@ export class People {
    * invite from before brings them back, nor their having been the host's first visitor. */
   going(name: string, now = Date.now()): void {
     for (const [k, until] of this.kv.list(GONE)) if (Number(until) <= now) this.kv.delete(k);
-    for (const [k, at] of this.kv.list(DELETED))
-      if (Number(at) + MAX_INVITE_DAYS * DAY <= now) this.kv.delete(k);
     const names = this.namesOf(name);
     for (const each of names) {
       this.kv.put(`${GONE}${each}`, now + SESSION_TTL);
