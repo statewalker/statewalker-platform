@@ -1,0 +1,33 @@
+--- op=info&v=1
+{"version":1,"sqlCounter":1,"kvCounter":1,"id":"0da986a08a928e9f0a3d080eb30e4ca40011628295a725b6f3093cb71996101e","idName":"alice/demo","inProcess":"b->a(x)","hasFacets":true,"hasExports":true,"envKeys":[]}
+--- op=info&v=1
+{"version":1,"sqlCounter":2,"kvCounter":2,"id":"0da986a08a928e9f0a3d080eb30e4ca40011628295a725b6f3093cb71996101e","idName":"alice/demo","inProcess":"b->a(x)","hasFacets":true,"hasExports":true,"envKeys":[]}
+--- op=useEnv&v=1&env=text,helper
+{"HELPER":"helper says hi to facet (props {\"tenant\":\"t1\"})","NAME":"string"}
+--- op=useEnv&v=1&env=other
+{"error":"Could not serialize object of type \"DurableObjectNamespace\". This type does not support serialization.","stack":["DataCloneError: Could not serialize object of type \"DurableObjectNamespace\". This type does not support serialization.","    at async Supervisor.run (probe-supervisor.js:151:14)"]}
+--- op=useEnv&v=1&env=loader
+{"error":"Could not serialize object of type \"WorkerLoader\". This type does not support serialization.","stack":["DataCloneError: Could not serialize object of type \"WorkerLoader\". This type does not support serialization.","    at async Supervisor.run (probe-supervisor.js:151:14)"]}
+--- op=alarmProbe&v=1
+{"error":"Facets currently cannot set alarms.","stack":["Error: Facets currently cannot set alarms.","    at async Supervisor.run (probe-supervisor.js:151:14)"]}
+--- op=alarms&v=1
+0
+--- op=useEnv&v=1&env=proxies
+{"LOADER_PROXY":"getEntrypoint refused (Entrypoints to dynamically-loaded workers cannot be transfer…); forwarded: dynamic worker through the forwarding proxy ok","OTHER_PROXY":"other DO pong"}
+--- op=nestedFacet&v=1
+"child facet ok"
+== new code: abort the facet, start it under v2
+--- op=abort
+{"aborted":true}
+--- op=info&v=2
+{"version":2,"sqlCounter":3,"kvCounter":3,"id":"0da986a08a928e9f0a3d080eb30e4ca40011628295a725b6f3093cb71996101e","idName":"alice/demo","inProcess":"b->a(x)","hasFacets":true,"hasExports":true,"envKeys":[]}
+== restart workerd over the same disk, v3
+--- op=info&v=3
+{"version":3,"sqlCounter":4,"kvCounter":4,"id":"0da986a08a928e9f0a3d080eb30e4ca40011628295a725b6f3093cb71996101e","idName":"alice/demo","inProcess":"b->a(x)","hasFacets":true,"hasExports":true,"envKeys":[]}
+== delete the facet: its database goes
+--- op=delete
+{"deleted":true}
+--- op=info&v=3
+{"version":3,"sqlCounter":1,"kvCounter":1,"id":"0da986a08a928e9f0a3d080eb30e4ca40011628295a725b6f3093cb71996101e","idName":"alice/demo","inProcess":"b->a(x)","hasFacets":true,"hasExports":true,"envKeys":[]}
+service main: The compatibility flag nodejs_compat became the default as of 2026-08-04 so does not need to be specified anymore.
+Listening on http://127.0.0.1:8801

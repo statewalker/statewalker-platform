@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "fragments/*"
   - "apps/*"
+  - "experiments/*"
   # the create-fragment skill's reference fragment, so CI typechecks, builds and tests it
   - ".claude/skills/create-fragment/template"
 

@@ -1,0 +1,74 @@
+{
+  "id": "org.statewalker.hello",
+  "version": "1.0.0",
+  "package": "@statewalker/fragment.hello",
+  "runtime": {
+    "file": "runtime.d8f333b7f901d913.js",
+    "hash": "d8f333b7f901d913",
+    "imports": [
+      "@statewalker/core.kernel",
+      "@statewalker/system.l10n/api",
+      "@statewalker/core.kernel/a2ui"
+    ]
+  },
+  "client": {
+    "file": "client.cd3b3ec98a85614c.js",
+    "hash": "cd3b3ec98a85614c",
+    "imports": [
+      "@statewalker/core.kernel"
+    ]
+  }
+}
+{
+  "id": "org.statewalker.hello",
+  "version": "1.1.0",
+  "package": "@statewalker/fragment.hello",
+  "runtime": {
+    "file": "runtime.841a5bc7824cab0e.js",
+    "hash": "841a5bc7824cab0e",
+    "imports": [
+      "@statewalker/core.kernel",
+      "@statewalker/system.l10n/api",
+      "@statewalker/core.kernel/a2ui"
+    ]
+  },
+  "client": {
+    "file": "client.8506805175badbc4.js",
+    "hash": "8506805175badbc4",
+    "imports": [
+      "@statewalker/core.kernel"
+    ]
+  }
+}
+
+== the running runtime has no hello
+
+== load hello v1 from its archive, install it in the running runtime
+loaded file:///home/user/statewalker-platform/experiments/dynamic-fragments/dist/hello/runtime.d8f333b7f901d913.js in 10.2 ms
+installed: [ 'system.l10n', 'system.workbench', 'org.statewalker.hello' ]
+{ message: 'Hello, Ada!', count: 1 }
+{ message: 'Hello, Bob!', count: 2 }
+agent tools: [
+  'org_statewalker_hello__greet',
+  'org_statewalker_hello__greetings',
+  'org_statewalker_hello__greet-later',
+  'org_statewalker_hello__greeting-job'
+]
+
+== its Workflow: the host's Workflows were fixed when it started
+greet-later refused: This host runs no Workflows
+
+== sleep: the count is in the fragment's instance
+
+== upgrade in place: load v2 (a new archive), the runtime rebuilds over the same instance
+v1.1.0 from file:///home/user/statewalker-platform/experiments/dynamic-fragments/dist/hello-v2/runtime.841a5bc7824cab0e.js
+{ message: 'Hi, Cy!', count: 3 }
+{ count: 3, last: 'Cy' }
+
+== remove from the runtime, then unload from the catalog
+fragments now: [ 'system.l10n', 'system.workbench' ]
+
+== load again, install again: the kept instance still has its count
+{ count: 3, last: 'Cy' }
+
+OK

@@ -1,0 +1,21 @@
+vendor: 22 modules, 646 KiB -> /home/user/statewalker-platform/experiments/dynamic-fragments/dist/vendor.json
+supervisor Worker: 1278 KiB
+
+== a runtime on the supervisor: its core runs in a facet, from the vendor map
+create (first facet start): 224 ms
+fragments: [ 'system.l10n', 'system.workbench' ]
+
+== upload hello's archive at run time; install it in the running runtime
+store: org.statewalker.hello@d8f333b7f901d913
+file:///home/user/statewalker-platform/experiments/dynamic-fragments/workerd/run.mjs:124
+  if (res.status !== 200 || body?.error) throw new Error(body?.error ?? `HTTP ${res.status}`);
+                                               ^
+
+Error: No fragment or feature "org.statewalker.hello"
+    at json (file:///home/user/statewalker-platform/experiments/dynamic-fragments/workerd/run.mjs:124:48)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async call (file:///home/user/statewalker-platform/experiments/dynamic-fragments/workerd/run.mjs:141:5)
+    at async timed (file:///home/user/statewalker-platform/experiments/dynamic-fragments/workerd/run.mjs:165:13)
+    at async file:///home/user/statewalker-platform/experiments/dynamic-fragments/workerd/run.mjs:186:3
+
+Node.js v22.23.5
