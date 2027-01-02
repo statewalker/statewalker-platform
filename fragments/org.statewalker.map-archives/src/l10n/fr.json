@@ -6,7 +6,7 @@
   "error.no-source": "La carte du monde de {host} est illisible : {reason}",
   "error.no-store": "Ce serveur n’a pas de stockage pour les gros fichiers, où sont gardés les fonds de carte",
   "error.not-allowed": "Seules les personnes à qui un gardien de ce serveur fait confiance y ajoutent des fonds de carte. Demandez-le à l’un d’eux, dans Paramètres > Personnes",
-  "error.keepers-source": "Seul un gardien de ce serveur prend des fonds de carte à une adresse de son choix. Videz le paramètre pour les prendre à l’adresse publique",
+  "error.keepers-source": "Seul un gardien de ce serveur prend des fonds de carte, des polices et des icônes à des adresses de son choix. Videz les paramètres pour les prendre aux adresses publiques",
   "error.exists": "« {name} » est déjà ici, ou en route",
   "error.not-found": "Aucun fond de carte « {id} »",
   "error.not-a-keeper": "Seul un gardien de ce serveur supprime ses fonds de carte, car tous ses utilisateurs les partagent",

@@ -51,7 +51,7 @@ export interface Given {
 type Want = Wanted & { name?: string };
 
 /** The most tiles of one base map, in millions: its plan is made in memory. */
-const MILLIONS = 1.5;
+const MILLIONS = 1;
 const CREDITS = "© OpenStreetMap contributors · Protomaps";
 
 const archives = new WeakMap<BigFiles, Archives>();
@@ -79,7 +79,7 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
   if (!store) return failed("no-store", {});
   const who = await standing(ctx);
   if (who === "visitor") return failed("not-allowed", {});
-  if (given.source && who !== "keeper") return failed("keepers-source", {});
+  if ((given.source || given.assets) && who !== "keeper") return failed("keepers-source", {});
   let area: Area | undefined;
   if (wanted.area !== undefined && !wanted.box) {
     area = areaNamed(wanted.area);
@@ -101,7 +101,8 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
     const source = await openSource(read);
     const plan = await planRegion(read, source, box, detail);
     if (!plan.tiles) return failed("empty", {});
-    const here = await store.its.having(box, plan.detail);
+    const made = await dayOf(source);
+    const here = await store.its.having(box, plan.detail, made);
     return {
       id: await idOf(box, plan.detail, world.version),
       world,
@@ -110,7 +111,7 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
       detail: plan.detail,
       tiles: plan.tiles,
       bytes: plan.size + (await sizeOfFront(plan)),
-      made: await dayOf(source),
+      made,
       from: new URL(world.url).host,
       ...(here ? { here: here.name } : {}),
     };
@@ -204,7 +205,7 @@ const methods = {
     if (!store || !ctx.jobs) throw new Error("This host runs no jobs");
     // what is on its way first: it may be here a moment later
     const loading = (await store.its.loading()).find((l) => l.id === id);
-    const there = loading ?? (await store.its.having(note.box, note.detail));
+    const there = loading ?? (await store.its.having(note.box, note.detail, note.made));
     if (there) return failed("exists", { name: there.name });
     const { bytes, ...rest } = note;
     await noteLoading(store.files, id, note, bytes);

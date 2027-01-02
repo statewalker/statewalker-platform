@@ -32,32 +32,27 @@ const pack = (bytes: Uint8Array) => through(bytes, new CompressionStream("gzip")
 /** Tiles by their numbers, in few bytes each: a country has a million. */
 class Tiles {
   ids = new Float64Array(1024);
-  runs = new Float64Array(1024);
+  runs = new Uint32Array(1024);
   offsets = new Float64Array(1024);
-  lengths = new Float64Array(1024);
+  lengths = new Uint32Array(1024);
   count = 0;
 
   add(id: number, run: number, offset: number, length: number) {
-    if (this.count === this.ids.length)
-      for (const key of ["ids", "runs", "offsets", "lengths"] as const) {
-        const larger = new Float64Array(this.count * 2);
-        larger.set(this[key]);
-        this[key] = larger;
-      }
+    if (this.count === this.ids.length) {
+      const room = Math.ceil(this.count * 1.5);
+      const larger = <T extends Float64Array | Uint32Array>(old: T, own: T): T => {
+        own.set(old);
+        return own;
+      };
+      this.ids = larger(this.ids, new Float64Array(room));
+      this.runs = larger(this.runs, new Uint32Array(room));
+      this.offsets = larger(this.offsets, new Float64Array(room));
+      this.lengths = larger(this.lengths, new Uint32Array(room));
+    }
     this.ids[this.count] = id;
     this.runs[this.count] = run;
     this.offsets[this.count] = offset;
     this.lengths[this.count++] = length;
-  }
-
-  *[Symbol.iterator]() {
-    for (let i = 0; i < this.count; i++)
-      yield {
-        id: this.ids[i] as number,
-        run: this.runs[i] as number,
-        offset: this.offsets[i] as number,
-        length: this.lengths[i] as number,
-      };
   }
 }
 
@@ -83,9 +78,15 @@ function tableOf(raw: Uint8Array): Tiles {
   return out;
 }
 
-/** A table of `[id, run, offset, length]`, packed. */
-function rawTable(rows: readonly (readonly [number, number, number, number])[]): Uint8Array {
-  let bytes = new Uint8Array(1024 + rows.length * 12);
+/** The rows of `table` from `from` to before `to` as a table of contents, each at `places`. They are
+ * read where they are: a country has too many for an object each. */
+function rawTable(
+  { ids, runs, lengths }: Tiles,
+  places: Float64Array,
+  from: number,
+  to: number,
+): Uint8Array {
+  let bytes = new Uint8Array(1024 + (to - from) * 12);
   let at = 0;
   const write = (value: number) => {
     if (at + 10 > bytes.length) {
@@ -100,16 +101,16 @@ function rawTable(rows: readonly (readonly [number, number, number, number])[]):
     }
     bytes[at++] = n;
   };
-  write(rows.length);
-  rows.forEach(([id], i) => {
-    write(id - (rows[i - 1]?.[0] ?? 0));
-  });
-  for (const [, run] of rows) write(run);
-  for (const [, , , length] of rows) write(length);
-  rows.forEach(([, , offset], i) => {
-    const before = rows[i - 1];
-    write(before && before[2] + before[3] === offset ? 0 : offset + 1);
-  });
+  write(to - from);
+  for (let i = from; i < to; i++)
+    write((ids[i] as number) - (i > from ? (ids[i - 1] as number) : 0));
+  for (let i = from; i < to; i++) write(runs[i] as number);
+  for (let i = from; i < to; i++) write(lengths[i] as number);
+  for (let i = from; i < to; i++) {
+    const place = places[i] as number;
+    const follows = i > from && (places[i - 1] as number) + (lengths[i - 1] as number) === place;
+    write(follows ? 0 : place + 1);
+  }
   return bytes.subarray(0, at);
 }
 
@@ -267,29 +268,21 @@ export async function planRegion(
     size,
     detail,
     async front() {
-      const rows = Array.from(
-        { length: found.count },
-        (_, i) =>
-          [
-            found.ids[i] as number,
-            found.runs[i] as number,
-            places[i] as number,
-            found.lengths[i] as number,
-          ] as const,
-      );
-      let root = await pack(rawTable(rows));
+      const { count } = found;
       let leaves: Uint8Array[] = [];
-      for (let each = TABLE; root.length > FRONT - HEADER; each *= 2) {
+      // one of very many would never go into the first bytes
+      let root = count <= 4 * TABLE ? await pack(rawTable(found, places, 0, count)) : undefined;
+      for (let each = TABLE; !root || root.length > FRONT - HEADER; each *= 2) {
         leaves = [];
-        const tables: [number, number, number, number][] = [];
+        const tables = new Tiles();
         let at = 0;
-        for (let i = 0; i < rows.length; i += each) {
-          const leaf = await pack(rawTable(rows.slice(i, i + each)));
-          tables.push([(rows[i] as readonly number[])[0] as number, 0, at, leaf.length]);
+        for (let i = 0; i < count; i += each) {
+          const leaf = await pack(rawTable(found, places, i, Math.min(count, i + each)));
+          tables.add(found.ids[i] as number, 0, at, leaf.length);
           leaves.push(leaf);
           at += leaf.length;
         }
-        root = await pack(rawTable(tables));
+        root = await pack(rawTable(tables, tables.offsets, 0, tables.count));
       }
       const leavesSize = leaves.reduce((n, leaf) => n + leaf.length, 0);
       const metadataAt = HEADER + root.length;
@@ -308,7 +301,7 @@ export async function planRegion(
         dataAt,
         size,
         tiles,
-        rows.length,
+        count,
         pieces,
       ].forEach((n, i) => {
         view.setBigUint64(8 + i * 8, BigInt(n), true);

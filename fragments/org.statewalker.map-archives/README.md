@@ -51,12 +51,12 @@ Base maps that a server keeps for itself: regions of the map of the world, with 
 
 - **`plan`** says how many tiles and bytes an area would be, without downloading it. It reads the table of contents of the map of the world only, which takes a second or two.
 - **`download`** is a job. It copies the tiles of the area, byte for byte, into one PMTiles file in the store for big files, 16 MiB at a time: a server that stops goes on where it was. The first download brings the fonts and icons too, with their licenses. A download that fails or is cancelled leaves nothing of the region behind.
-- **How near one can look** is the detail of a region: 6 shows countries and large cities, 10 towns and main roads, 12 villages, 14 streets and houses, 15 each building. The greater Paris area at 14 is 66 MB, the whole world at 6 is 45 MB, France at 14 is 4.5 GB. Ten million tiles are the most at once.
+- **How near one can look** is the detail of a region: 6 shows countries and large cities, 10 towns and main roads, 12 villages, 14 streets and houses, 15 each building. The greater Paris area at 14 is 66 MB, the whole world at 6 is 45 MB, France at 14 is 4.5 GB. One region has a million tiles at the most.
 - **Who may what.** Everybody who may open the application sees the maps. People whom a keeper of the server trusts add regions; visitors add none. Only a keeper deletes one, and is asked first. Where nobody keeps the server, as in a browser tab, the application's owner does.
 - **`find-area`** knows countries, regions and towns with more than 10,000 people, by their names in English, German, French and Russian. It asks no server, and knows no streets or addresses.
 - **The view** (View › Base Maps) has the map of the world, where a place is found or an area is drawn, and the list of the regions with the progress of those on their way.
-- **The settings** `source` and `assets` name other addresses for the map of the world (a PMTiles file with the layers of Protomaps) and for the fonts and icons. `source` is taken from a keeper alone.
-- A region never changes. Newer data is another download, and the old region can be deleted after it.
+- **The settings** `source` and `assets` name other addresses for the map of the world (a PMTiles file with the layers of Protomaps) and for the fonts and icons. Both are taken from a keeper alone, as all users of the server share what comes from there.
+- A region never changes. Newer data is another download: it is drawn as soon as it is here, and the old region can be deleted then.
 - **The routes** of the fragment, for a page's own map: `styles/<rev>/<flavor>/<language>.json`, `tiles/<rev>/<z>/<x>/<y>`, `fonts/…`, `sprites/…` and `licenses/…`. `rev` changes with the regions, so that a page may keep what it was given. Several regions are one map: the nearest look wins, and a place that none has is drawn from the tile above it.
 - **`./map`**, for the client half of another fragment: `mapIn` makes a MapLibre map that asks through the page's connection, `baseStyle` the style for it, over the outline of the land, and `onLook` tells when the page turns dark or changes its language.
 

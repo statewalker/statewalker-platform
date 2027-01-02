@@ -6,7 +6,7 @@
   "error.no-source": "Die Weltkarte bei {host} ist nicht lesbar: {reason}",
   "error.no-store": "Dieser Server hat keinen Speicher für große Dateien, in dem Grundkarten liegen",
   "error.not-allowed": "Nur wem ein Verwalter dieses Servers vertraut, fügt ihm Grundkarten hinzu. Bitten Sie einen darum, unter Einstellungen > Personen",
-  "error.keepers-source": "Nur ein Verwalter dieses Servers nimmt Grundkarten von einer eigenen Adresse. Leeren Sie die Einstellung, um sie von der öffentlichen zu nehmen",
+  "error.keepers-source": "Nur ein Verwalter dieses Servers nimmt Grundkarten, Schriften und Symbole von eigenen Adressen. Leeren Sie die Einstellungen, um sie von den öffentlichen zu nehmen",
   "error.exists": "„{name}“ ist schon hier oder unterwegs",
   "error.not-found": "Keine Grundkarte „{id}“",
   "error.not-a-keeper": "Nur ein Verwalter dieses Servers löscht seine Grundkarten, denn alle seine Nutzer teilen sie",

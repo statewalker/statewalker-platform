@@ -105,10 +105,10 @@ export class Archives {
       }));
   }
 
-  /** One that has all of `box`, as near as `detail`. */
-  async having(box: Box, detail: number): Promise<Region | undefined> {
+  /** One that has all of `box`, as near as `detail`, with data of the day `made` or of a later one. */
+  async having(box: Box, detail: number, made: string): Promise<Region | undefined> {
     const { regions } = await this.ready(true);
-    return regions.find((r) => r.detail >= detail && contains(r.box, box));
+    return regions.find((r) => r.detail >= detail && r.made >= made && contains(r.box, box));
   }
 
   /** The tile; `null`: there is nothing at that place; undefined: no base map has it. */

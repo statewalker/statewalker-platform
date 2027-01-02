@@ -185,6 +185,23 @@ test("two applications of one host share a base map", async () => {
   expect(list).toMatchObject({ regions: [{ name: "Germany", state: "ready" }] });
 }, 60_000);
 
+test("newer data is another region, drawn as soon as it is here", async () => {
+  const { run, ended } = await application();
+  await ended((await run.downloadRegion({ area: "Germany", detail: 7 })).job);
+  const before = world;
+  try {
+    world = await worldFile(7, "2027-01-01");
+    const plan = await run.planRegion({ area: "Germany", detail: 7 });
+    expect([plan.made, plan.here]).toEqual(["2027-01-01", undefined]);
+    await ended((await run.downloadRegion({ area: "Germany", detail: 7 })).job);
+    const { regions } = await run.listRegions();
+    expect(regions.map((r) => r.made)).toEqual(["2027-01-01", "2026-12-30"]);
+    expect(await run.planRegion({ area: "Germany", detail: 7 })).toMatchObject({ here: "Germany" });
+  } finally {
+    world = before;
+  }
+}, 60_000);
+
 test("agents may plan and download, and every command is under the fragment's id", async () => {
   const { app } = await application();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);

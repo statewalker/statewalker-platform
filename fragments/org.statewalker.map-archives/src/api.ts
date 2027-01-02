@@ -96,7 +96,7 @@ const errors = {
     "Only people whom a keeper of this server trusts add base maps to it. Ask one to trust you, in Settings > People",
   ),
   "keepers-source": none(
-    "Only a keeper of this server takes base maps from an address of their own. Empty the setting to take them from the public one",
+    "Only a keeper of this server takes base maps, fonts and icons from addresses of their own. Empty the settings to take them from the public ones",
   ),
 } as const;
 

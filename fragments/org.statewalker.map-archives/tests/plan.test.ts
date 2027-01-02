@@ -80,6 +80,21 @@ test("a large table of contents goes into tables of its own", async () => {
   const front = await plan.front();
   const root = Number(new DataView(front.buffer).getBigUint64(16, true));
   expect(root).toBeLessThanOrEqual(16_384 - 127);
+  const file = new Uint8Array(front.length + plan.size);
+  file.set(front);
+  let at = front.length;
+  for (const { offset, length } of plan.ranges) {
+    file.set(world.subarray(offset, offset + length), at);
+    at += length;
+  }
+  const [whole, part] = [open(world), open(file)];
+  for (const [z, x, y] of [
+    [0, 0, 0],
+    [8, 128, 0],
+    [8, 200, 90],
+    [8, 255, 127],
+  ] as const)
+    expect((await part.getZxy(z, x, y))?.data).toEqual((await whole.getZxy(z, x, y))?.data);
 }, 60_000);
 
 test("a box is few stretches, which have as many tiles as it touches", () => {
