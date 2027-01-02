@@ -1,7 +1,6 @@
-// The tiles of a drawing that were asked for: kept until something in them changes, and told of then.
+// The tiles that were asked for: kept until something in them changes, and told of then.
 
-import { type Box, joined } from "./model/matrix.js";
-import { nameOfTile, type Tile, tilesOver } from "./model/tiles.js";
+import { type Box, joined, nameOfTile, type Tile, tilesOver } from "./square.js";
 
 export type Sql = (query: string, ...values: unknown[]) => Record<string, unknown>[];
 
@@ -49,11 +48,15 @@ export class Kept {
   #all = new Map<number, Set<string>>();
   #recent: Wronged[] = [];
 
-  constructor(readonly sql: Sql) {
+  constructor(
+    readonly sql: Sql,
+    /** Where they are. */
+    readonly table = "tiles",
+  ) {
     sql(
-      "CREATE TABLE IF NOT EXISTS tiles (z INTEGER, x INTEGER, y INTEGER, data BLOB, PRIMARY KEY (z, x, y))",
+      `CREATE TABLE IF NOT EXISTS ${table} (z INTEGER, x INTEGER, y INTEGER, data BLOB, PRIMARY KEY (z, x, y))`,
     );
-    for (const { z, x, y } of sql("SELECT z, x, y FROM tiles")) this.#add({ z, x, y } as never);
+    for (const { z, x, y } of sql(`SELECT z, x, y FROM ${table}`)) this.#add({ z, x, y } as never);
   }
 
   #add({ z, x, y }: Tile): void {
@@ -62,7 +65,10 @@ export class Kept {
     its.add(`${x}/${y}`);
   }
 
-  has = ({ z, x, y }: Tile): boolean => !!this.#all.get(z)?.has(`${x}/${y}`);
+  /** Nobody keeps these any more: each is made when it is asked for. */
+  gone = false;
+
+  has = ({ z, x, y }: Tile): boolean => !this.gone && !!this.#all.get(z)?.has(`${x}/${y}`);
 
   /** The last changes, each one later than the one before: a page that has seen the change before
    * the first of them needs only these tiles anew. */
@@ -79,7 +85,13 @@ export class Kept {
   }
 
   async get({ z, x, y }: Tile): Promise<Uint8Array | undefined> {
-    const [had] = this.sql("SELECT data FROM tiles WHERE z = ? AND x = ? AND y = ?", z, x, y);
+    if (this.gone) return undefined;
+    const [had] = this.sql(
+      `SELECT data FROM ${this.table} WHERE z = ? AND x = ? AND y = ?`,
+      z,
+      x,
+      y,
+    );
     return had && packed(new Uint8Array(had.data as ArrayBuffer), new DecompressionStream("gzip"));
   }
 
@@ -88,15 +100,15 @@ export class Kept {
   async put(tile: Tile, bytes: Uint8Array, still: () => boolean): Promise<boolean> {
     const data = await packed(bytes, new CompressionStream("gzip"));
     if (!still()) return false;
-    if (data.byteLength > ROW) return true;
+    if (data.byteLength > ROW || this.gone) return true;
     const { z, x, y } = tile;
-    this.sql("INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?)", z, x, y, data);
+    this.sql(`INSERT OR REPLACE INTO ${this.table} VALUES (?, ?, ?, ?)`, z, x, y, data);
     this.#add(tile);
     return true;
   }
 
   forget(): void {
-    this.sql("DELETE FROM tiles");
+    this.sql(`DELETE FROM ${this.table}`);
     this.#all.clear();
     this.#recent = [];
   }
@@ -120,7 +132,7 @@ export class Kept {
       }
     for (const batch of batches(tiles.map(({ z, x, y }) => [z, x, y])))
       this.sql(
-        `DELETE FROM tiles WHERE (z, x, y) IN
+        `DELETE FROM ${this.table} WHERE (z, x, y) IN
          (SELECT value->>0, value->>1, value->>2 FROM json_each(?))`,
         batch,
       );

@@ -108,7 +108,8 @@ From the bottom up:
    its tests.
 
 Beside the layers, **tooling** (`devkit.*`) builds and runs applications and is never loaded by
-one. A module builds only on modules in its own layer or below it, and a fragment reaches another
+one, and **shared code** (`geo.*`) is a library that several fragments are built with and that knows
+nothing of the platform. A module builds only on modules in its own layer or below it, and a fragment reaches another
 fragment only through that fragment's `api.ts` (`tests/apps.test.ts`).
 
 ## The generated parts

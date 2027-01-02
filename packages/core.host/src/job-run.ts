@@ -26,6 +26,13 @@ export interface JobReport {
   error?: string;
 }
 
+/** What the instance answers a report: whether a cancel was recorded, and, to one that says the run
+ * is running, whether it ran before (its host ended meanwhile). */
+export interface JobReportAnswer {
+  cancelled: boolean;
+  began?: boolean;
+}
+
 /** A job's progress as reported: numbers only. */
 export function progressOf(p: JobProgress | undefined): JobProgress | undefined {
   if (!p || !Number.isFinite(Number(p.done))) return undefined;
@@ -57,8 +64,8 @@ const isEngineAbort = (e: unknown) =>
 /** `report` that is sent again when it fails: it runs in no step, so the engine does not repeat it,
  * and the instance may just be starting anew. A log line whose answer was lost is then there twice. */
 const persistent =
-  (report: (r: JobReport) => Promise<{ cancelled: boolean }>) =>
-  async (r: JobReport): Promise<{ cancelled: boolean }> => {
+  (report: (r: JobReport) => Promise<JobReportAnswer>) =>
+  async (r: JobReport): Promise<JobReportAnswer> => {
     for (const wait of REPORT_AGAIN) {
       try {
         return await report(r);
@@ -76,7 +83,7 @@ const messageOf = (e: unknown) => String((e as Error | undefined)?.message ?? e)
  * which start none once a cancel is recorded; reports how it runs and ends through `report`. */
 export async function jobRun(
   id: string,
-  report: (r: JobReport) => Promise<{ cancelled: boolean }>,
+  report: (r: JobReport) => Promise<JobReportAnswer>,
   step: WorkflowStep,
   run: (job: JobHandle, step: WorkflowStep) => Promise<unknown>,
 ): Promise<unknown> {
@@ -84,14 +91,15 @@ export async function jobRun(
   const { signal } = controller;
   const reported = persistent(report);
   const send = async (r: JobReport, by = reported) => {
-    const { cancelled } = await by(r);
+    const { cancelled, began } = await by(r);
     if (cancelled && !signal.aborted) controller.abort(new JobCancelled(id));
+    return { began };
   };
   const job: JobHandle = {
     id,
     signal,
-    progress: (p) => send({ progress: progressOf(p) ?? { done: 0 } }),
-    log: (text) => send({ log: String(text) }),
+    progress: async (p) => void (await send({ progress: progressOf(p) ?? { done: 0 } })),
+    log: async (text) => void (await send({ log: String(text) })),
     async waitOn(kind, wait) {
       const waits = jobWaitsOn(kind);
       if (!waits) throw new RangeError(`Not a person's wait: ${JSON.stringify(kind)}`);
@@ -124,7 +132,11 @@ export async function jobRun(
     async do<T>(name: string, a: unknown, b?: unknown): Promise<T> {
       await guard();
       const fn = (b ?? a) as () => Promise<T>;
+      let again = false;
       const body = async () => {
+        // a try that fails at once never polls, and nothing does between two tries
+        if (again) await send({}, report).catch(() => {});
+        again = true;
         if (signal.aborted) return CANCELLED as T;
         const timer = setInterval(() => void send({}, report).catch(() => {}), JOB_POLL);
         try {
@@ -148,8 +160,10 @@ export async function jobRun(
     waitForEvent: (name, options) => waiting(() => step.waitForEvent(name, options)),
   };
   try {
-    await send({ status: "running" });
-    if (signal.aborted) throw new JobCancelled(id);
+    const { began } = await send({ status: "running" });
+    // one cancelled while its host was down runs up to its first step, which throws: what it has
+    // begun before, it can undo
+    if (signal.aborted && !began) throw new JobCancelled(id);
     const output = await run(job, steps);
     if (signal.aborted) throw new JobCancelled(id);
     await send({ status: "complete", output });

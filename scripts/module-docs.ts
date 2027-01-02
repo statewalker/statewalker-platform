@@ -135,9 +135,18 @@ export const TOOLING = {
   has: (m: Module) => m.folder.startsWith("devkit."),
 };
 
+/** Beside the layers too: code that several fragments are built with. It knows nothing of the platform. */
+export const SHARED = {
+  name: "Shared code",
+  what: "a library that several fragments are built with; it knows nothing of the platform",
+  has: (m: Module) => m.folder.startsWith("geo."),
+};
+
 const layerOf = (m: Module) => {
   const at = LAYERS.findIndex((l) => l.has(m));
-  return at >= 0 ? { ...(LAYERS[at] as (typeof LAYERS)[0]), at } : { ...TOOLING, at: -1 };
+  return at >= 0
+    ? { ...(LAYERS[at] as (typeof LAYERS)[0]), at }
+    : { ...(SHARED.has(m) ? SHARED : TOOLING), at: -1 };
 };
 
 /** How a module names another in its README: its folder, or `apps/<name>`. */

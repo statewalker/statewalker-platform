@@ -8,6 +8,7 @@ import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import { arrivals, type MovingHost } from "@statewalker/core.host/moving";
 import type { Catalog, HostBindings } from "@statewalker/core.sdk";
 import { registerHostRoom } from "@statewalker/core.sdk/files";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
 import { roomIn } from "./backends.js";
 import { type CellHost, cellHost } from "./cell-host.js";
 import { cellMoving, moveLog } from "./moving.js";
@@ -58,6 +59,7 @@ export function localHost(
     ...options,
     env: { AUTH_ARRIVALS: "1", ...env },
     openSql: nodeSqliteOpener(data),
+    ...(data ? { files: new NodeFilesApi({ rootDir: `${data}/files` }) } : {}),
     ...(shipped ? { shipped: shippedIn(shipped) } : {}),
     before: async (request) => (await arrived()).answer(request),
   });

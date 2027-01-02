@@ -51,6 +51,10 @@ catalog:
   simplify-js: ^1.2.4
   # the page's half: MapLibre draws the tiles. Pinned: its flat projection (`identity`) is experimental.
   maplibre-gl: 6.23.1
+  # Base maps (fragments/org.statewalker.map-archives): files of map tiles read in parts, and the styles
+  # of Protomaps' maps.
+  "@protomaps/basemaps": ^5.7.2
+  pmtiles: ^4.5.0
   # A floor plan in three dimensions (fragments/org.statewalker.floor-plan).
   three: ^0.188.0
   "@types/three": ^0.188.0

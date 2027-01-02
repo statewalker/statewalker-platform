@@ -26,11 +26,14 @@ import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
 import { ID as FLOOR_PLAN } from "@statewalker/fragment.floor-plan/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
+import { ID as GEO_LAYERS } from "@statewalker/fragment.geo-layers/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as HOUSEHOLD } from "@statewalker/fragment.household/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as IMAGE_TOOLS } from "@statewalker/fragment.image-tools/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
+import { ID as MAP_ARCHIVES } from "@statewalker/fragment.map-archives/api";
+import { ID as MAPS } from "@statewalker/fragment.maps/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MATRIX, ShowMatrix } from "@statewalker/fragment.matrix/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
@@ -140,6 +143,9 @@ export const kitchenSinkApp: Application = {
     SUMMARIES,
     EXTRACTIONS,
     DRAWING,
+    MAP_ARCHIVES,
+    GEO_LAYERS,
+    MAPS,
     FLOOR_PLAN,
     // notes, todos, processes, Matrix rooms
     NOTES,

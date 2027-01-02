@@ -1,0 +1,10 @@
+{
+  "error.bad-shape": "Фигуру {number} нельзя поставить: {reason}",
+  "error.no-shape": "В этом файле нет фигуры «{id}»",
+  "error.not-a-layer": "«{file}» не слой карты: имя должно оканчиваться на .geojson",
+  "error.not-found": "Нет файла «{file}»",
+  "error.reading": "Файл «{file}» большой, он читается: готово {done} %. Попробуйте ещё раз чуть позже",
+  "error.too-large": "Размер «{file}» {size} МБ. Слой может занимать до {max} МБ",
+  "error.too-many": "Там больше {max} фигур: выберите область поменьше",
+  "error.unreadable": "«{file}» не читается, строка {line}: {reason}"
+}

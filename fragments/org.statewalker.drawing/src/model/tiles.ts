@@ -1,58 +1,23 @@
-// Vector tiles (MVT) of a drawing. It lies in the middle of a flat square, `SIDE` units wide, which
-// zoom 0 shows in one tile of 512 pixels: at zoom 11 a unit is a pixel.
+// Vector tiles (MVT) of a drawing, which lies in the middle of the square of
+// @statewalker/geo.shape-tiles.
 
 import { fromGeojsonVt } from "@maplibre/vt-pbf";
-import { clipPolygon, clipPolyline } from "lineclip";
-import type { Box, Point } from "./matrix.js";
+import {
+  boxOfTile,
+  clipPolygon,
+  clipPolyline,
+  OVER,
+  SIDE,
+  type Tile,
+} from "@statewalker/geo.shape-tiles";
+
+import type { Point } from "./matrix.js";
 import { type Part, partsOf } from "./parts.js";
 import type { Scene } from "./scene.js";
 import type { Dealt, Placed } from "./slots.js";
 
-export const SIDE = 2 ** 20;
-/** Where a unit of the drawing is a pixel. */
-export const ZOOM = Math.log2(SIDE / 512);
-/** The last zoom that has tiles of its own: closer, these are drawn larger. */
-export const DEEPEST = 18;
 /** Parts of a tile's side that are told apart. */
 const EXTENT = 8192;
-/** What is cut lies over the tile's edge by an eighth of it, so that no edge is seen. */
-const OVER = 1 / 8;
-
-export interface Tile {
-  z: number;
-  x: number;
-  y: number;
-}
-export const nameOfTile = ({ z, x, y }: Tile) => `${z}/${x}/${y}`;
-
-/** Whether there is such a tile. */
-export const isTile = ({ z, x, y }: Tile): boolean =>
-  [z, x, y].every((n) => Number.isInteger(n) && n >= 0) && z <= DEEPEST && x < 2 ** z && y < 2 ** z;
-
-/** What a tile shows, with what it takes over its edges. */
-export function boxOfTile({ z, x, y }: Tile): Box {
-  const side = SIDE / 2 ** z;
-  const over = side * OVER;
-  return {
-    x: x * side - SIDE / 2 - over,
-    y: y * side - SIDE / 2 - over,
-    w: side + 2 * over,
-    h: side + 2 * over,
-  };
-}
-
-/** The tiles at zoom `z` that show some of `box`: the first and the last, across and down. */
-export function tilesOver(box: Box, z: number) {
-  const side = SIDE / 2 ** z;
-  const place = (v: number) => Math.max(0, Math.min(2 ** z - 1, Math.floor((v + SIDE / 2) / side)));
-  const over = side * OVER;
-  return {
-    left: place(box.x - over),
-    right: place(box.x + box.w + over),
-    top: place(box.y - over),
-    bottom: place(box.y + box.h + over),
-  };
-}
 
 type Pair = [number, number];
 interface Feature {

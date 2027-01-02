@@ -2,6 +2,8 @@
 // names, and above them, slot by slot, what the page itself draws while a hand moves it. Nothing
 // here knows of a pointer or of what is selected.
 
+import { FRAGMENT, fragmentAddresses } from "@statewalker/core.shell.browser";
+import { SIDE, ZOOM } from "@statewalker/geo.shape-tiles";
 import {
   addProtocol,
   type GeoJSONSource,
@@ -13,17 +15,12 @@ import {
 } from "maplibre-gl";
 import { PASSES, type Part, partsOf } from "../src/model/parts.js";
 import type { Scene } from "../src/model/scene.js";
-import { SIDE, ZOOM } from "../src/model/tiles.js";
 import type { Camera, EditorModel } from "../src/views.js";
 import { addFonts } from "./font.js";
-import { routed } from "./page.js";
+import { pageOf } from "./page.js";
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
-const FRAGMENT = "fragment";
-addProtocol(FRAGMENT, async ({ url }) => {
-  const { host, pathname } = new URL(url.replace(FRAGMENT, "http"));
-  return { data: await routed(host, pathname.slice(1)) };
-});
+addProtocol(FRAGMENT, fragmentAddresses(pageOf));
 
 /** The map is so much larger than what is seen of it, in pixels: a word whose middle is outside is
  * there too. */

@@ -9,7 +9,9 @@
 // once it is cancelled, and `env.runtime`, the fragment's steps in its app runtime.
 
 import {
+  type BigFilesBucket,
   type Catalog,
+  fragmentBigFiles,
   openWorkflowEvent,
   type Workflow,
   type WorkflowEvent,
@@ -17,12 +19,14 @@ import {
   workflowsOf,
 } from "@statewalker/core.sdk";
 import type { Env } from "./env.js";
+import type { JobReportAnswer } from "./job-run.js";
 import { runWorkflowClass, type WorkflowHost } from "./workflow-run.js";
 
 export type { WorkflowHost } from "./workflow-run.js";
 
 /** Runs fragment Workflow `event`'s run: the class its fragment declares for it. `ctx` is the
- * host's entrypoint context; `fragments`, the host's namespace of fragment instances. */
+ * host's entrypoint context; `fragments`, the host's namespace of fragment instances; `bigFiles`,
+ * its bucket of big files. */
 export async function runFragmentWorkflow(
   catalog: Catalog,
   fragments: Pick<Env["FRAGMENT"], "getByName">,
@@ -30,6 +34,7 @@ export async function runFragmentWorkflow(
   event: WorkflowEvent<unknown>,
   step: WorkflowStep,
   expected?: { fragment: string; name: string },
+  bigFiles?: BigFilesBucket,
 ): Promise<unknown> {
   const opened = await openWorkflowEvent(event);
   // an instance of a loaded fragment's is the host's one Workflow's (statewalker-root#983)
@@ -40,11 +45,17 @@ export async function runFragmentWorkflow(
     throw new Error(
       `Instance ${event.instanceId} is not one of ${expected.fragment}/${expected.name}`,
     );
-  const declared = catalog.fragments
-    .get(fragment)
-    ?.bindings?.workflows?.find((w) => w.name === workflow);
+  const its = catalog.fragments.get(fragment);
+  const declared = its?.bindings?.workflows?.find((w) => w.name === workflow);
   if (!declared) throw new Error(`"${fragment}" declares no Workflow "${workflow}"`);
-  return runWorkflowClass(declared.class, ctx, opened, step, workflowHost(fragments, opened));
+  return runWorkflowClass(
+    declared.class,
+    ctx,
+    opened,
+    step,
+    workflowHost(fragments, opened),
+    fragmentBigFiles(its, bigFiles),
+  );
 }
 
 /** A run as its event opened (core.sdk `openWorkflowEvent`). */
@@ -74,9 +85,12 @@ export function workflowHost(
       ] as never) as Promise<unknown>,
     // started as a job (ctx.jobs, statewalker/statewalker-root#880): its progress, log and cancel
     report: (r) =>
-      instance().call("jobReport", [appRuntime, fragment, id, r] as never) as Promise<{
-        cancelled: boolean;
-      }>,
+      instance().call("jobReport", [
+        appRuntime,
+        fragment,
+        id,
+        r,
+      ] as never) as Promise<JobReportAnswer>,
     // its steps in the app runtime (the fragment's `steps`, statewalker/statewalker-root#882),
     // through its instance, which the host pins to this runtime and fragment
     runtime: (method, args) =>
@@ -116,7 +130,9 @@ export function fragmentWorkflowClasses<E>(
       run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
         // biome-ignore lint/suspicious/noExplicitAny: the base class's own fields
         const self = this as any;
-        return runFragmentWorkflow(catalog, fragmentsOf(self.env), self.ctx, event, step, expected);
+        const { env, ctx } = self;
+        const bigFiles = (env as { BIG_FILES?: BigFilesBucket }).BIG_FILES;
+        return runFragmentWorkflow(catalog, fragmentsOf(env), ctx, event, step, expected, bigFiles);
       }
     };
     Object.defineProperty(Flow, "name", { value: w.className });

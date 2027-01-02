@@ -8,6 +8,7 @@ Every feature of the platform in one workspace. Open the files below, or use the
 - [A budget in Excel](documents/budget.xlsx), [slides](documents/plan.pptx), [a manual in PDF](documents/stove-manual.pdf), [a form to fill in and sign](documents/sweep-order.pdf) (PDF, in its menu), [a picture](documents/cabin.png) (Picture, in its menu). Each text can be saved as a PDF or a Word file, in its menu too.
 - The budget or [the temperatures](data/temperatures.csv) as tables: Query with SQL, in the file's menu. [A page made of queries](documents/budget.sql): Show as a Page, in its menu.
 - [A diary in Markdown](cabin/diary.md), beside its preview, or as rich text: Open With, in its menu.
+- [A map with places and a layer on it](documents/trip.map.json). Its streets come from a base map that you download once: View, Files, Base Maps, then Paris.
 
 **A table as a chart**
 
