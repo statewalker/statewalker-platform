@@ -609,8 +609,8 @@ export class Chain {
       .finally(() => {
         entry.loop = undefined;
         // what came as it ended
-        if (entry.waiters.size || (entry.engine && entry.dirty !== "all" && entry.dirty.size))
-          this.#work(entry);
+        const changed = entry.stale || (entry.dirty !== "all" && entry.dirty.size);
+        if (entry.waiters.size || (entry.engine && changed)) this.#work(entry);
       });
   }
 
@@ -709,6 +709,8 @@ export class Chain {
     return this.#exclusive(entry, async () => {
       if (this.#over(entry)) return { more: this.#closed, count: 0, queued: 0 };
       const engine = await this.#open(entry);
+      // its steps were to be asked for again while it was opened: who came since waits for those
+      if (entry.stale) return { more: true, count: 0, queued: entry.queued };
       const waiting = [...entry.waiters];
       const dirty = entry.dirty;
       if (dirty === "all" || dirty.size) {
@@ -938,7 +940,10 @@ export class Chain {
   }
 
   #left = (entry: Entry) =>
-    entry.dirty === "all" || entry.dirty.size > 0 || [...entry.waiters].some((w) => !w.synced);
+    !!entry.stale ||
+    entry.dirty === "all" ||
+    entry.dirty.size > 0 ||
+    [...entry.waiters].some((w) => !w.synced);
 
   /** Answers those whose steps have nothing left to do; what is queued, by builder. */
   async #settle(entry: Entry, engine: BuildEngine): Promise<Map<string, number>> {
