@@ -5,7 +5,7 @@ import { openFile, useModel } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import type { ReactNode } from "react";
 import type { LineFound } from "../src/api.js";
-import { fill, type Labels, placeOf, readyPatterns } from "./shared.js";
+import { fill, foundAs, type Labels, placeOf, readyPatterns } from "./shared.js";
 
 /** `text` without the spaces around it, each part that `pattern` matches marked. */
 export function marked(
@@ -33,6 +33,16 @@ export function marked(
     from = stop;
   }
   return [...parts, text.slice(from, end)];
+}
+
+/** What finds again in a document the whole of each match in `text`. */
+export function wholes(text: string, pattern: RegExp | undefined): RegExp | undefined {
+  const all = [...(pattern ? text.matchAll(pattern) : [])].map(({ index, 0: match }) =>
+    text
+      .slice(...wholeOf(text, index, index + match.length))
+      .replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"),
+  );
+  return all.length ? new RegExp([...new Set(all)].join("|"), pattern?.flags) : pattern;
 }
 
 /** What of a word, a number or an address goes on from one character to the next: "14" of "14 March",
@@ -120,6 +130,7 @@ export function Lines({
                           place: {
                             ...found,
                             section: key,
+                            ...foundAs(ready ? wholes(text, regexp) : regexp, text),
                             ...(line === undefined ? {} : { startLine: line, endLine: line }),
                           },
                           newTab: e.ctrlKey || e.metaKey,

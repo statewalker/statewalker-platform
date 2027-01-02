@@ -53,10 +53,11 @@ test("the phrase said at a time, and the one a search found", () => {
     -1, 0, 0, 1, 1, 2, 2,
   ]);
   expect(phraseAt([], 5)).toBe(-1);
-  // a section begins before the phrase that has the words; the first with the most of them
-  expect(phraseWith(PHRASES, 0, ["roof"])).toBe(1);
-  expect(phraseWith(PHRASES, 0, ["Roof", "April"])).toBe(2);
-  expect(phraseWith(PHRASES, 2, ["nowhere"])).toBe(1);
+  const has = (pattern: string, near?: string) => ({ pattern, flags: "iu", near });
+  // a section begins before the phrase that has the words: the one the search showed
+  expect(phraseWith(PHRASES, 0, has("roof"))).toBe(1);
+  expect(phraseWith(PHRASES, 0, has("roof|april", "We repair the roof in April."))).toBe(2);
+  expect(phraseWith(PHRASES, 2, has("nowhere"))).toBe(1);
   expect(phraseWith(PHRASES, 0)).toBe(0);
   // a place is in whole seconds: the phrase before is not in the section
   expect(
@@ -66,7 +67,7 @@ test("the phrase said at a time, and the one a search found", () => {
         { start: 9.8, text: "roof" },
       ],
       9,
-      ["roof"],
+      has("roof"),
     ),
   ).toBe(1);
 });

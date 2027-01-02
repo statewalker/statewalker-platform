@@ -51,8 +51,9 @@ export async function opened(
   {
     embed,
     reading,
+    open,
     ...props
-  }: Partial<RichTextEditorProps> & Pick<InstanceContext, "embed" | "reading"> = {},
+  }: Partial<RichTextEditorProps> & Pick<InstanceContext, "embed" | "reading" | "open"> = {},
 ) {
   type Define = Parameters<ClientRenderer["define"]>;
   let make: Define[1] | undefined;
@@ -73,6 +74,7 @@ export async function opened(
     run,
     embed,
     reading,
+    open,
     places: (to: typeof go) => (go = to),
     tools: (given: readonly EditorTool[]) => (tools = given),
     write: (_field: string, value: string) => written.push(value),

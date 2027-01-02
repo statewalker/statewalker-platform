@@ -266,3 +266,39 @@ it("tells each person who comes without an invite what to do", () => {
   );
   expect(screen.getByText(/no longer opens “alice”. Sign in with your passkey/)).toBeTruthy();
 });
+
+it("sets a new server up: a name, its passkey, and in", async () => {
+  const setUp = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {});
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      setUp={setUp}
+      enroll={async () => signed}
+      addPasskey={addPasskey}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  expect(screen.getByRole("heading").textContent).toBe("Set up this server");
+  const name = screen.getByLabelText("Your name");
+  fireEvent.change(name, { target: { value: "Al ice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText(/A name has 1 to 64/);
+  expect(setUp).not.toHaveBeenCalled();
+  fireEvent.change(name, { target: { value: "Alice " } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(setUp).toHaveBeenCalledWith("alice");
+  expect(addPasskey).toHaveBeenCalledOnce();
+});
+
+it("asks for an invite once somebody else set the server up first", async () => {
+  const setUp = async () => {
+    throw Object.assign(new Error("This server has its keeper already"), { status: 409 });
+  };
+  render(<SignIn setUp={setUp} enroll={async () => signed} onSignedIn={() => {}} />);
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "alice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("This server has its keeper already");
+  expect(screen.getByLabelText("Invite link")).toBeTruthy();
+});

@@ -45,7 +45,8 @@ export interface SearchResult extends SectionPlace {
   title: string;
   score: number;
   snippet: string;
-  /** How an answer cites it: `[[/<path>#<section>]]`. */
+  /** How an answer cites it: `[[/<path>#<section>]]`; what the command `search` gives is a Markdown
+   * link to the section instead, which opens it from a chat or a note too. */
   cite: string;
   /** Its text, or what `size` leaves of it, when the search asked for it. */
   text?: string;
@@ -189,7 +190,7 @@ export const ListWikis = command("wikis", {
 });
 /** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
 export const SearchWiki = command("search", {
-  title: "Search the Wikis",
+  title: "Search the Documents",
   description:
     "Finds the sections of the wikis that match some words best, each with its citation.",
   categories: ["Assistant"],

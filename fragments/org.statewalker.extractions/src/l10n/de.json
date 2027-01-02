@@ -17,5 +17,10 @@
   "help.extractions.text": "Eine Datei, deren Name auf .extraction.json endet, nennt Dateien und beschreibt, was darin zu finden ist: Tabellen und ihre Felder, mit Typ und Beschreibung. Klicken Sie mit der rechten Maustaste darauf und wählen Sie Tabellen füllen…: Sie erfahren zuerst, wie viele Dateien das Modell lesen muss und wie viel Text das etwa ist.\n\nDie Tabellen erscheinen in einem Ordner daneben, als Parquet-Dateien mit einer Datenbank, die sie benennt. So nutzen Abfragen, Abfrageseiten und Notebooks sie beim Namen. Jede Zeile sagt, aus welcher Datei sie kommt, _evidence enthält die genauen Worte hinter jedem Wert, und _files sagt, wie es um jede Datei steht.\n\nDas schnelle Modell liest jeden Text einmal. Füllen Sie die Tabellen nach einer Änderung neu: Gelesen werden nur Dateien mit anderem Text, und nur für die Felder, die neu oder anders beschrieben sind. Mit \"larger\": true bestätigt das starke Modell außerdem jedes Ja und hilft, wo eine Antwort die Prüfungen nicht besteht.\n\nEin Wert, den die Datei nicht nennt, bleibt leer. Auch ein richtiges Zitat kann mit einem falschen Wert kommen: Sehen Sie sich einige Zeilen an, bevor Sie sich darauf verlassen.",
   "help.extractions.title": "Tabellen aus Dateien",
   "job.fill": "Tabellen aus Dateien: {name}",
-  "job.left-out": "Weggelassene Dateien, weil manche, die die Tabellen lesen dürfen, sie nicht lesen dürfen ({count}):"
+  "job.left-out": "Weggelassene Dateien, weil manche, die die Tabellen lesen dürfen, sie nicht lesen dürfen ({count}):",
+  "told.begun": "Die Tabellen von {name} werden gefüllt: {files} Dateien sind zu lesen.",
+  "told.done": "Die Tabellen von {name} sind gefüllt: {rows} Zeilen aus {files} Dateien.",
+  "told.empty": "Nichts gefunden zu: {fields}.",
+  "told.unread": "{count} Dateien waren nicht lesbar: Die Tabelle _files sagt, warum.",
+  "told.open": "Tabellen öffnen"
 }

@@ -61,5 +61,8 @@
   "viewer.deleted": "Gespeicherte Antwort gelöscht: {title}",
   "found.kind": "Gespeicherte Antwort",
   "viewer.delete.title": "Gespeicherte Antwort „{title}“ löschen?",
-  "viewer.delete.yes": "Antwort löschen"
+  "viewer.delete.yes": "Antwort löschen",
+  "commands.search.title": "Dokumente durchsuchen",
+  "commands.ask.title": "Die Wikis fragen",
+  "commands.wikis.title": "Wikis"
 }

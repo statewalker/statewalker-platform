@@ -452,3 +452,18 @@ test("a person writes the words, and may leave some places as they are", async (
   expect(texts[0]).toBe(`${SECRET} on 1`);
   expect(texts[1]).not.toContain(SECRET);
 }, 60_000);
+
+test("who answered the dialog is told which words were not found, whatever started it", async () => {
+  const { app, run, write } = await application({ shipped });
+  await write("offer.pdf", await pdf(`${SECRET} on`, 1));
+  const tab = new Subscriber("tab", await app.connect());
+  const view = dialogsView("alice");
+  // as a viewer's menu runs it: the call names no page
+  const made = run.redactPdf({ file: `${AT}/offer.pdf`, choose: true });
+  await tab.until(() => tab.model(view)?.dialog?.title === "Black Out in a PDF");
+  const values = { words: `${SECRET}\nBrant,`, whole: false, pick: false, name: "" };
+  await tab.act(view, "answer", { id: tab.model(view)?.dialog.id, choice: "ok", values });
+  expect(await made).toMatchObject({ missing: ["Brant,"] });
+  await tab.until(() => JSON.stringify(tab.model(view)).includes("Not found: Brant,"));
+  expect(JSON.stringify(tab.model(view))).toContain('"warning"');
+}, 60_000);

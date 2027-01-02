@@ -19,8 +19,11 @@ import {
   type ClientRenderer,
   draftText,
   type EditorTool,
+  FoundMarks,
+  type FoundText,
   type InstanceContext,
   type OutlineEntry,
+  rangeBetween,
 } from "@statewalker/core.sdk/client";
 import { headingAt, placeAt } from "@statewalker/system.files/addresses";
 import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
@@ -206,28 +209,37 @@ function preview(
   /** What is drawn. */
   let text = "";
   /** The section asked for before the text came. */
-  let wanted: string | undefined;
+  let wanted: { key: string; found?: FoundText } | undefined;
+  const marks = new FoundMarks(element);
   const made = {
     element,
     host,
     now(next: string) {
       text = next;
       now(text);
-      if (wanted !== undefined) made.section(wanted);
+      if (wanted) made.section(wanted.key, wanted.found);
     },
     /** Shows its heading `at`, counted from the last one. */
     heading(at: number) {
       own(HEADINGS).at(at)?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
-    /** Shows the heading of the section `key`; the top for what is before the first. */
-    section(key: string) {
+    /** Shows the heading of the section `key`; the top for what is before the first. What was found
+     * in the section is marked. */
+    section(key: string, found?: FoundText) {
       // a section's key is of its heading's source, and one in a quote or a list starts none
-      const drawn = element.querySelectorAll(":scope > :is(h1, h2, h3, h4, h5, h6)");
-      const at = headingAt(key, headingSources(text));
+      const sections = () => element.querySelectorAll(":scope > :is(h1, h2, h3, h4, h5, h6)");
+      const place = () => (key ? headingAt(key, headingSources(text)) : -1);
       // its text has not come yet
-      wanted = element.childElementCount ? undefined : key;
-      if (key) drawn[at]?.scrollIntoView({ block: "start" });
+      wanted = element.childElementCount ? undefined : { key, ...(found ? { found } : {}) };
+      const heading = sections()[place()];
+      if (key) heading?.scrollIntoView({ block: "start" });
       else element.scrollTop = 0;
+      marks.show(found, () => {
+        // where it is now: headings may come above it. A section that is no more marks nothing
+        const at = place();
+        if (key && at < 0) return document.createRange();
+        return rangeBetween(element, sections()[at], sections()[at + 1]);
+      });
     },
     later(next: string) {
       clearTimeout(timer);
@@ -235,6 +247,7 @@ function preview(
     },
     dispose() {
       clearTimeout(timer);
+      marks.clear();
       places.dispose();
       live?.dispose();
     },
@@ -293,6 +306,7 @@ export function activate(renderer: ClientRenderer): void {
       const element = el("div", "flex flex-col gap-2");
       element.dataset.markdownEditor = "";
       const panes = el("div", "sw-fill grid min-h-64");
+      panes.dataset.oneDocument = "";
       const source = el("div", "min-w-0 overflow-hidden");
       const shown = preview(
         props.uri,
@@ -465,7 +479,7 @@ export function activate(renderer: ClientRenderer): void {
           places: (go) =>
             context.places?.((place) => {
               go(place);
-              if (place.section !== undefined) shown.section(place.section);
+              if (place.section !== undefined) shown.section(place.section, place.found);
             }),
           // going to a heading shows it in the preview too
           outline: (o) => {

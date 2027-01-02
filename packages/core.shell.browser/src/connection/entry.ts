@@ -14,6 +14,8 @@ export interface Entry {
   current?: SignedIn;
   /** The name whose key the host refused. */
   refused?: string;
+  /** Why, when it was not the key: a keeper blocked them. */
+  why?: string;
 }
 
 export async function entryOf(
@@ -33,7 +35,9 @@ export async function entryOf(
     current = await who.signIn();
   } catch (e) {
     // the host refuses this key; anything else (it is away) is not a sign-in's failure
-    if ((e as { status?: number }).status !== 401) throw e;
+    const { status } = e as { status?: number };
+    if (status === 403) return { ...asked, refused: name, why: (e as Error).message };
+    if (status !== 401) throw e;
     return { ...asked, refused: name };
   }
   // a link to the name this browser already opens has nothing to add

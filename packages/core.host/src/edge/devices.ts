@@ -38,7 +38,7 @@ import {
   isUserName,
   type ProofSubject,
 } from "@statewalker/core.sdk/access/sign-in";
-import type { Device, Env, LinkState } from "../index.js";
+import { type Device, type Env, type LinkState, PEOPLE } from "../index.js";
 
 export const DEVICE_ROUTES = [
   "/auth/devices",
@@ -58,6 +58,31 @@ const GONE = "This link no longer works. Make a new one.";
 
 type Reply = { value: unknown } | { error: string; status: number };
 
+type Proven = (
+  purpose: ProofSubject["purpose"],
+  subject: string,
+) => Promise<{ id: string; expires: number }>;
+
+/** The refusal of who a keeper blocked. Said only to who proved that the name is theirs. */
+export const BLOCKED = "A keeper of this server has blocked you";
+
+/** Checks that the device `key` opens `name`, and signed this very request, once. */
+export async function askedBy(
+  env: Env,
+  proven: Proven,
+  key: string,
+  name: string,
+  what: Parameters<typeof deviceSubject>[0],
+  about?: string,
+): Promise<void> {
+  const profile = env.PROFILE.getByName(name);
+  const { id, expires } = await proven("device", deviceSubject(what, name, about));
+  if (!(await profile.call("personOf", [key]))) throw new AuthError(401, REFUSED);
+  if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
+  if ((await env.PROFILE.getByName(PEOPLE).call("hostStanding", [name])) === "blocked")
+    throw new AuthError(403, BLOCKED);
+}
+
 /** Answers a route of a person's devices; undefined for any other. `key`: the asking device's;
  * `proven` checks its proof, and gives the challenge to use up. `host`: the address a passkey must
  * have signed on; `fresh` reads a challenge of this host. */
@@ -66,10 +91,7 @@ export async function devices(
   body: Record<string, unknown>,
   env: Env,
   key: string,
-  proven: (
-    purpose: ProofSubject["purpose"],
-    subject: string,
-  ) => Promise<{ id: string; expires: number }>,
+  proven: Proven,
   host: string,
   fresh: (challenge: string) => { id: string; expires: number },
 ): Promise<Reply | undefined> {
@@ -78,12 +100,8 @@ export async function devices(
   const name = body.name;
   if (!isUserName(name)) return { error: "devices: name", status: 400 };
   const profile = env.PROFILE.getByName(name);
-  /** The asking device opens the name, and signed this very request, once. */
-  const ask = async (what: Parameters<typeof deviceSubject>[0], device?: string) => {
-    const { id, expires } = await proven("device", deviceSubject(what, name, device));
-    if (!(await profile.call("personOf", [key]))) throw new AuthError(401, REFUSED);
-    if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
-  };
+  const ask = (what: Parameters<typeof deviceSubject>[0], device?: string) =>
+    askedBy(env, proven, key, name, what, device);
   const list = async () => ({
     value: {
       devices: (await profile.call("devices", [])) as Device[],

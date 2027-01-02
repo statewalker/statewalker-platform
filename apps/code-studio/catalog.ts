@@ -82,6 +82,7 @@ import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import portableText from "@statewalker/fragment.portable-text";
+import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import reportsRuntime from "@statewalker/fragment.reports";
@@ -135,6 +136,7 @@ import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
+import peersTexts from "@statewalker/system.peers/l10n";
 import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
 import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
@@ -220,6 +222,7 @@ export const catalog = newCatalog(
     typescript,
     markdown,
     portableText,
+    portableTextTexts,
     build,
     buildBundle,
     buildFragment,
@@ -244,6 +247,7 @@ export const catalog = newCatalog(
     collections,
     reports,
     peers,
+    peersTexts,
     peershare,
     fileSync,
     agentsTexts,

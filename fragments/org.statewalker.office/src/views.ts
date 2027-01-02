@@ -61,7 +61,7 @@ const VIEWERS = [
     title: "Presentation Viewer",
     component: SLIDES_VIEWER,
     mime: [`${OOXML}.presentationml.presentation`, "application/vnd.ms-powerpoint"],
-    extensions: [".pptx", ".ppt", ".odp", ".otp"],
+    extensions: [".pptx", ".pptm", ".ppsx", ".potx", ".ppt", ".odp", ".otp"],
   },
   {
     view: own.adapter<View<ViewRef>>("pptx-editor"),

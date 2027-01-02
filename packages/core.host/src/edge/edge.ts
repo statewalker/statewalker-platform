@@ -68,6 +68,7 @@ import {
   isKind,
   isPublic,
   type Kind,
+  PEOPLE,
   publicNameAt,
   runtimeRoute,
 } from "../index.js";
@@ -532,6 +533,11 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
         ...caller.teams,
       ])
     : undefined;
+  const setup =
+    !!env.AUTH_SECRET_KEY &&
+    env.AUTH_SETUP === "1" &&
+    !peer &&
+    (await env.PROFILE.getByName(PEOPLE).call("hostIsEmpty", []));
   return {
     platform: "statewalker",
     host: { bindings, limits: { runtimeRemovalDays: removalDays(env) } },
@@ -548,6 +554,8 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
       ...(env.AUTH_SECRET_KEY && env.AUTH_INVITES === "1" && !peer
         ? { invite: "/auth/invite" }
         : {}),
+      // nobody is here yet: the first visitor keeps the host
+      ...(setup ? { setup: "/auth/setup" } : {}),
     },
     ...(caller ? { caller } : {}),
   };

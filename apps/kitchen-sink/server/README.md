@@ -38,6 +38,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | `TRUSTED_PROXIES` | The address (or the networks, `172.64.0.0/13`, by commas) of the web server in front, if it is neither on this machine nor on its private network. It is believed on where a visitor comes from |
 | `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
+| `AUTH_SETUP` | `1`: while nobody has come yet, whoever opens the address first becomes the server's keeper |
 | `AUTH_INVITES` | `1`: the owner of a workspace may invite people who are new to this server |
 | `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: it may call the machine's own network, for a model that runs there |
@@ -70,15 +71,21 @@ networks:
     name: <the network Caddy is on>
 ```
 
-**5. The first person.** This prints a link that works once, for seven days:
+**5. The first person.** Open the address as soon as the server answers: whoever does so first
+chooses a name, creates a passkey and becomes the keeper of the server. Nothing else checks who that
+is. To be sure of it on a public address, write `AUTH_SETUP=0` in `settings.env` before the first
+start, and make a link for yourself:
 
 ```sh
-docker compose run --rm app invite /data/kitchen-sink ann
+docker compose run --rm app invite /data/kitchen-sink ann --keeper
 ```
 
-Whoever opens it signs in as `ann`, with a key that stays in their browser. The page offers to create
-a passkey too, which lets `ann` in on another device or after losing that key. Add `--recover` for
-somebody who lost it: they keep what others shared with them.
+It works once, for seven days. The same command names a keeper on a server that has people already:
+they open the link in the browser they use.
+
+The keeper invites the others in Settings > People. Without `--keeper`, the command
+invites somebody too. Add `--recover` for somebody who lost their key and has no passkey: they keep
+what others shared with them.
 
 ## Back up
 

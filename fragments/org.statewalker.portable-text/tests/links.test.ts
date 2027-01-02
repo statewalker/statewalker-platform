@@ -105,6 +105,12 @@ test("where an address leads, and what the preview of a part holds", async () =>
   );
   expect(await links.placeOf("https://example.org")).toBeUndefined();
   expect(await links.placeOf("#part")).toBeUndefined();
+  // the source of an answer kept as a note may be a document of another storage (#1167)
+  expect(await links.placeOf("resource://docs/guide/The%20roof.docx#what-we-do")).toEqual({
+    path: "The roof.docx",
+    uri: "resource://docs/guide/The%20roof.docx",
+    part: "what-we-do",
+  });
 });
 
 test("a note someone made meanwhile is opened, not written over", async () => {

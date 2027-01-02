@@ -2,7 +2,15 @@
 // what is said in it. The phrase being said is marked and kept in sight; a click or Enter on another
 // plays from there.
 
-import { type ClientContext, type ClientRenderer, clock } from "@statewalker/core.sdk/client";
+import {
+  type ClientContext,
+  type ClientRenderer,
+  clock,
+  type DocumentPlace,
+  FoundMarks,
+  type FoundText,
+  rangeBetween,
+} from "@statewalker/core.sdk/client";
 import { useAllowed, useDocument, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
@@ -19,7 +27,7 @@ import {
 import { PLAYER, Transcribe } from "../src/api.js";
 import { LABELS } from "../src/labels.js";
 import { addressOf, framePage, streams, TooLarge } from "./media.js";
-import { phraseAt, phraseWith, type Said, useSaid } from "./said.js";
+import { phraseAt, phraseWith, type Said, sectionAt, useSaid } from "./said.js";
 
 interface Model {
   title?: string;
@@ -83,12 +91,13 @@ export function RecordingPlayer({ client, surfaceId }: ComponentProps) {
   const goTo = useMemo(
     () =>
       said &&
-      (({ time, words }: { time?: number; words?: readonly string[] }) => {
+      (({ time, found }: DocumentPlace) => {
         if (time === undefined) return;
-        const i = phraseWith(heard.current, time, words);
+        const i = phraseWith(heard.current, time, found);
         seek(heard.current[i]?.start ?? time);
         setAt(i);
         list.current?.show(i);
+        list.current?.mark(found, ...sectionAt(heard.current, time));
       }),
     [said, seek],
   );
@@ -325,6 +334,8 @@ function Told({ said, writes, t, onHear, onSave }: ToldProps) {
 
 interface PhrasesHandle {
   show(i: number): void;
+  /** Marks what was found in the phrases from one up to another. */
+  mark(found: FoundText | undefined, from: number, to: number): void;
 }
 interface PhrasesProps {
   ref: React.Ref<PhrasesHandle>;
@@ -346,7 +357,15 @@ function Phrases({ ref, phrases, at, onPlay, t }: PhrasesProps) {
     setAway(false);
     bring(list.current?.children[i]);
   }, []);
-  useImperativeHandle(ref, () => ({ show }), [show]);
+  const marks = useRef<FoundMarks>(undefined);
+  useEffect(() => () => marks.current?.clear(), []);
+  const mark = useCallback((found: FoundText | undefined, from: number, to: number) => {
+    const its = list.current;
+    if (!its) return;
+    marks.current ??= new FoundMarks(its);
+    marks.current.show(found, () => rangeBetween(its, its.children[from], its.children[to]));
+  }, []);
+  useImperativeHandle(ref, () => ({ show, mark }), [show, mark]);
 
   useEffect(() => {
     const now = list.current?.children[at];

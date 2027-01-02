@@ -169,6 +169,21 @@ type ShownRow = Omit<Row, "size" | "lastModified"> & {
   modified: string;
 };
 
+const ARCHIVES = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz"]);
+const DRAWINGS = new Set(["dwg", "dxf"]);
+
+/** A file's type as its properties tell it: its MIME type, else its kind by its name's extension. */
+export async function typeOf(ctx: Ctx, name: string, mime: string): Promise<string> {
+  if (mime !== "application/octet-stream") return mime;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1) : "";
+  if (!ext) return ctx.t("type.unknown", "unknown");
+  const kind = ext.toUpperCase();
+  if (ARCHIVES.has(ext.toLowerCase())) return ctx.t("type.archive", "{kind} archive", { kind });
+  if (DRAWINGS.has(ext.toLowerCase())) return ctx.t("type.drawing", "{kind} drawing", { kind });
+  return ctx.t("type.file", "{kind} file", { kind });
+}
+
 /** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
 export const formatSize = (ctx: Ctx, n: number) =>
   n < 1024
@@ -654,10 +669,11 @@ const folderList = {
             name: e.name,
             kind: e.kind,
             ...(storage ? { icon: storage.icon } : {}),
-            size: e.kind === "file" ? await formatSize(ctx, e.size ?? 0) : "",
+            // (not known yet: a slow disk)
+            size: e.size === undefined ? "" : await formatSize(ctx, e.size),
             modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
             // which version it is, for the thumbnail a page keeps of it
-            ...(look === "thumbnails" && e.kind === "file"
+            ...(look === "thumbnails" && e.kind === "file" && e.size !== undefined
               ? { rev: `${e.size}-${e.lastModified}` }
               : {}),
             type: e.kind === "file" ? workspace.resource(uri).mime : (storage?.text ?? folderKind),
@@ -1100,7 +1116,7 @@ export const views = () => [
 
   viewType({
     type: PROPERTIES_TYPE,
-    title: "Properties",
+    title: "File Properties",
     icon: "info",
     // the view in front, the selection of the view last used, a Refresh
     on: [ShownChanged, FilesRefreshed, FileInfoChanged],
@@ -1129,7 +1145,7 @@ export const views = () => [
         // a folder that only leads to the storages mounted in it
         object.data.title = nameOf(uri);
         object.data.lines = [
-          { text: await ctx.t("properties.uri", "URI: {uri}", { uri }) },
+          { text: await ctx.t("properties.uri", "Location: {uri}", { uri }) },
           {
             text: await ctx.t("properties.kind", "Kind: {kind}", {
               kind: await ctx.t("kind.folder", "folder"),
@@ -1169,7 +1185,7 @@ export const views = () => [
             ? await ctx.t("kind.folder", "folder")
             : await ctx.t("kind.file", "file");
       const lines = [
-        await ctx.t("properties.uri", "URI: {uri}", { uri: at.uri }),
+        await ctx.t("properties.uri", "Location: {uri}", { uri: at.uri }),
         await ctx.t("properties.kind", "Kind: {kind}", { kind }),
         await ctx.t("properties.storage", "Storage: {storage}", {
           storage: (await storageOf(ctx, at.resource.mount)).text,
@@ -1186,9 +1202,11 @@ export const views = () => [
           await ctx.t("properties.modified", "Modified: {date}", {
             date: formatDate(locale, stats.lastModified),
           }),
-          await ctx.t("properties.type", "Type: {type}", { type: at.resource.mime }),
+          await ctx.t("properties.type", "Type: {type}", {
+            type: await typeOf(ctx, at.name, at.resource.mime),
+          }),
           await ctx.t("properties.opensIn", "Opens in: {editor}", {
-            editor: def ? def.name : await ctx.t("properties.nothing", "nothing"),
+            editor: def ? def.name : await ctx.t("properties.nothing", "nothing here"),
           }),
         );
         object.data.isFile = true;

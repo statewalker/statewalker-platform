@@ -74,7 +74,7 @@ else if (command === "screenshots") {
         await tree(page);
         await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
         await call(page, "system.explorer/properties", { uri: "resource://notes/welcome.md" });
-        await page.getByText("URI: resource://notes/welcome.md").waitFor();
+        await page.getByText("Location: resource://notes/welcome.md").waitFor();
       },
     },
     // an image in its viewer

@@ -444,6 +444,8 @@ export interface Invite {
   reassign: boolean;
   /** The app runtime it was made in, which keeps its record and gives its person a role. */
   runtime?: string;
+  /** Whether who takes it keeps the host from then on: invites others, and blocks them. */
+  keeper: boolean;
 }
 
 /** An invite: whoever opens it first takes `name` on the host whose key signs it. `ttl` in
@@ -456,12 +458,14 @@ export function issueInvite(
     recover = false,
     reassign = false,
     runtime,
+    keeper = false,
     now = Date.now(),
   }: {
     ttl?: number;
     recover?: boolean;
     reassign?: boolean;
     runtime?: string;
+    keeper?: boolean;
     now?: number;
   } = {},
 ): string {
@@ -470,6 +474,7 @@ export function issueInvite(
   const code = datalog`invite(${crypto.randomUUID()}, ${name}, ${new Date(now + ttl)}, ${recover || reassign});`;
   if (reassign) code.add`invite_anew(${true});`;
   if (runtime !== undefined) code.add`invite_to(${runtime});`;
+  if (keeper) code.add`invite_keeper(${true});`;
   return signed(secretKey, code);
 }
 
@@ -487,6 +492,7 @@ export function readInvite(text: string, publicKey: string, now = Date.now()): I
     expires,
     recover: recover === true,
     reassign: factIn(text, publicKey, "invite_anew", 1)?.[0] === true,
+    keeper: factIn(text, publicKey, "invite_keeper", 1)?.[0] === true,
     ...(typeof runtime === "string" ? { runtime } : {}),
   };
 }

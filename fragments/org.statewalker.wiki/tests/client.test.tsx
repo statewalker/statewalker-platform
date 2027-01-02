@@ -104,7 +104,7 @@ it("is the client half the fragment declares; registers WikiViewer and the tab",
   expect(component).toHaveBeenCalledWith(WIKI_VIEWER, WikiViewer);
   expect(component).toHaveBeenCalledWith(WIKI_ANSWER, WikiAnswer);
   const info = surface.mock.calls[0]?.[0];
-  expect(info).toMatchObject({ icon: "library", zone: "main" });
+  expect(info).toMatchObject({ icon: "book-open", zone: "main" });
   expect(info.match(WIKI_VIEW)).toBe(true);
   expect(info.match("chat-session-alice-s1")).toBe(false);
 });

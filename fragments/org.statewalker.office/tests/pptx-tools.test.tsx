@@ -8,6 +8,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { drawnSlide } from "../client/pptx.js";
 import { titlesOf, usePptxTools } from "../client/pptx-tools.js";
 import type { Editing } from "../client/saving.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -285,4 +286,12 @@ test("the other tools ask the view, and Save saves", async () => {
 test("whoever may only read can still present", async () => {
   const d = await open(DECK, { editable: false });
   expect(d.ids()).toEqual(["present"]);
+});
+
+test("what was found is looked for on the slide gone to, and on no other", async () => {
+  const { editor } = await open();
+  await act(async () => editor.goToSlide(1));
+  const drawn = (to: number) => drawnSlide(document.body, editor, to).toString();
+  await waitFor(() => expect(drawn(2)).toContain("Tiles"));
+  expect(drawn(3)).toBe("");
 });

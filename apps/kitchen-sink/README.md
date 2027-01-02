@@ -36,6 +36,7 @@ files of [web/assets/samples](web/assets/samples), and its page opens on
 Its views [at start](tests/screenshots/1-start.png), [with two versions of a Word
 file](tests/screenshots/2-versions.png), [with a project under git](tests/screenshots/3-project.png)
 [with a budget asked in SQL](tests/screenshots/4-sql.png),
+[with several queries in one file](tests/screenshots/10-sql-queries.png),
 [with two files in one database, as a chart](tests/screenshots/5-database.png),
 [with a page made of queries](tests/screenshots/6-sql-page.png), [with a notebook that asks its
 project's tables](tests/screenshots/7-notebook.png), [with a page whose form added a

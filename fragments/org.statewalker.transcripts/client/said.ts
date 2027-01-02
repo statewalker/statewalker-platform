@@ -1,6 +1,6 @@
 // What is said in the recording, as the page has it: asked for again while it is being written down.
 
-import type { ClientContext } from "@statewalker/core.sdk/client";
+import { type ClientContext, type FoundText, foundInParts } from "@statewalker/core.sdk/client";
 import { useCallback, useEffect, useState } from "react";
 import { type Phrases, ReadPhrases } from "../src/api.js";
 
@@ -62,22 +62,24 @@ export function phraseAt(phrases: readonly { start: number }[], time: number): n
   return low - 1;
 }
 
-/** The phrase from `time` on that holds the most of the words, the first of them, within a few
- * minutes: a section the search found is about one. Else the one at `time`. */
+/** The phrases of the section a search found at `time`, from the first up to, and without, the last:
+ * those of a few minutes. */
+export function sectionAt(phrases: readonly { start: number }[], time: number): [number, number] {
+  const from = Math.max(0, phraseAt(phrases, time + 1)); // a place is in whole seconds
+  return [from, Math.max(from, phraseAt(phrases, time + 180) + 1)];
+}
+
+/** The phrase of that section which has what was found, the one the person was shown; else the first. */
 export function phraseWith(
   phrases: readonly { start: number; text: string }[],
   time: number,
-  words: readonly string[] = [],
+  found?: FoundText,
 ): number {
-  const from = Math.max(0, phraseAt(phrases, time + 1)); // a place is in whole seconds
-  const wanted = words.map((word) => word.toLowerCase()).filter(Boolean);
-  let best = { i: from, count: 0 };
-  for (let i = from; i < phrases.length; i++) {
-    const { start, text } = phrases[i] as { start: number; text: string };
-    if (start > time + 180) break;
-    const low = text.toLowerCase();
-    const count = wanted.filter((word) => low.includes(word)).length;
-    if (count > best.count) best = { i, count };
-  }
-  return best.i;
+  const [from, to] = sectionAt(phrases, time);
+  if (!found) return from;
+  const { matches, nearest } = foundInParts(
+    phrases.slice(from, to).map(({ text }) => text),
+    found,
+  );
+  return from + (matches[nearest]?.part ?? 0);
 }

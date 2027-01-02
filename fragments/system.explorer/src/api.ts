@@ -155,10 +155,10 @@ export const Properties = command("properties", {
   errors: { "not-found": NotFound },
 });
 
-/** What a file or a folder is: the page shows it in a panel over the files (File Info, in their
- * context menu), with what other fragments know of it (system.files' `FilesInfo`). */
+/** What a file or a folder is: the page shows it in a panel over the files (File Properties, in
+ * their context menu), with what other fragments know of it (system.files' `FilesInfo`). */
 export const FileInfo = command("file-info", {
-  title: "File Info",
+  title: "File Properties",
   categories: ["Files"],
   tags: ["files"],
   access: "read",

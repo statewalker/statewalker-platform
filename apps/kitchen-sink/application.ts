@@ -66,7 +66,7 @@ import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as MEMBERS, ShowTeam } from "@statewalker/system.members/api";
 import { ID as PEERS } from "@statewalker/system.peers/api";
 import { ID as S3 } from "@statewalker/system.s3/api";
-import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
+import { ShowOutline, ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
 export const kitchenSinkApp: Application = {
   id: "org.statewalker.app.kitchen-sink",
@@ -174,6 +174,7 @@ export const kitchenSinkApp: Application = {
       views: [
         ShowExplorer.id,
         ShowHistory.id,
+        ShowOutline.id,
         VIEW_GROUPS.scripts,
         ShowPreview.id,
         ShowProblems.id,

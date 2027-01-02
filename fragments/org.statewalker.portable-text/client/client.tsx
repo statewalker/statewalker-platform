@@ -15,14 +15,18 @@ import {
   EventListenerPlugin,
   NodePlugin,
 } from "@portabletext/editor/plugins";
+import { getSelectedTextBlocks } from "@portabletext/editor/selectors";
 import { MarkdownShortcutsPlugin } from "@portabletext/plugin-markdown-shortcuts";
 import {
   type ClientRenderer,
   draftText,
   type EditorTool,
+  FoundMarks,
+  type FoundText,
   headingEntries,
   type InstanceContext,
   mergeTexts,
+  rangeBetween,
 } from "@statewalker/core.sdk/client";
 import { headingAt, isNote, sectionIn, slugsOf } from "@statewalker/system.files/addresses";
 import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
@@ -46,6 +50,7 @@ import {
   readDocument,
   writeDocument,
 } from "./document.js";
+import { setTexts } from "./i18n.js";
 import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
@@ -72,7 +77,9 @@ export function publishOutline(
   editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
   context: InstanceContext,
   /** Goes to a line of the note's Markdown. */
-  toLine?: (line: number) => void,
+  toLine?: (line: number, found?: FoundText) => void,
+  /** Marks what was found from the block `first` up to the block `end` (the note's, without). */
+  mark?: (found: FoundText | undefined, first?: string, end?: string) => void,
 ) {
   const { value, selection } = editor.getSnapshot().context;
   const headings = headingsOf(value);
@@ -89,9 +96,9 @@ export function publishOutline(
       goTo(editor, headings[ids.indexOf(id)]?.key);
     },
   });
-  context.places?.(({ section, startLine }) => {
+  context.places?.(({ section, startLine, found }) => {
     if (section === undefined) {
-      if (startLine) toLine?.(startLine);
+      if (startLine) toLine?.(startLine, found);
       return;
     }
     const now = editor.getSnapshot().context.value;
@@ -99,7 +106,15 @@ export function publishOutline(
     const headings = now.filter((b) => keys.has(b._key));
     // a section's key is of its heading's source
     const sources = headings.map((b) => blocksToMarkdown([b]).replace(/^#+\s*/, ""));
-    goTo(editor, section ? headings[headingAt(section, sources)]?._key : now[0]?._key);
+    const at = section ? headingAt(section, sources) : -1;
+    // a section that is no more: where its lines were, with nothing marked
+    if (section && at < 0) {
+      mark?.(undefined);
+      if (startLine) toLine?.(startLine);
+      return;
+    }
+    goTo(editor, section ? headings[at]?._key : now[0]?._key);
+    mark?.(found, headings[at]?._key, headings[at + 1]?._key);
   });
 }
 
@@ -247,7 +262,21 @@ function RichText({
     outline();
     return taken.document;
   };
-  const toLine = (line: number) => {
+  const marks = useRef<FoundMarks>(undefined);
+  const mark = (found: FoundText | undefined, first?: string, end?: string) => {
+    const text = root.current?.querySelector<HTMLElement>("[data-testid=pt-editable]");
+    if (!text) return;
+    if (marks.current?.root !== text) {
+      marks.current?.clear();
+      marks.current = new FoundMarks(text);
+    }
+    const drawn = (key?: string) =>
+      key === undefined
+        ? undefined
+        : (text.querySelector(`[data-pt-path="${CSS.escape(`[_key=="${key}"]`)}"]`) ?? undefined);
+    marks.current.show(found, () => rangeBetween(text, drawn(first), drawn(end)));
+  };
+  const toLine = (line: number, sought?: FoundText) => {
     const at = editor.current;
     if (!at) return;
     const top = front.current;
@@ -255,6 +284,8 @@ function RichText({
     const found = blockAtLine(held.current, top ? [top, ...value] : value, line);
     if (!found) return;
     goTo(at, found.block._key);
+    const next = value[value.findIndex((b) => b._key === found.block._key) + 1];
+    mark(sought, found.block._key, next?._key);
     // a code block's own field, whose code opens as the block is selected
     if (found.block._type === "code")
       focusCode(root.current ?? undefined, found.block._key, found.line);
@@ -268,7 +299,7 @@ function RichText({
     clearTimeout(outlined.current);
     outlined.current = setTimeout(() => {
       if (!editor.current) return;
-      publishOutline(editor.current, context, toLine);
+      publishOutline(editor.current, context, toLine, mark);
       tell.current?.(editor.current.getSnapshot().context.value, frontMatter(front.current));
     }, 150);
   };
@@ -281,6 +312,7 @@ function RichText({
     gone.current = false;
     return () => {
       gone.current = true;
+      marks.current?.clear();
       clearTimeout(outlined.current);
       clearTimeout(pending.current);
     };
@@ -348,6 +380,12 @@ function RichText({
           e.stopPropagation();
           return setMenu(menuOf(editor.current, path, element));
         }
+        // with a block chosen that is no text (a picture, a chart), the library takes Tab for the
+        // level of a list and does nothing: it goes on to what is in the block, and out of it
+        if (e.key === "Tab" && editor.current && typedIn(e.target) === "text") {
+          if (!getSelectedTextBlocks(editor.current.getSnapshot()).length) e.stopPropagation();
+          return;
+        }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
         if (!where || !keys.press?.(e.nativeEvent, where)) return;
@@ -414,6 +452,13 @@ function RichText({
                   setReading={setReading}
                   addProperty={() => setAdding(true)}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  openLink={() => {
+                    const href = editor.current && editedLink(editor.current)?.link?.href;
+                    const { anchorNode: at } = document.getSelection() ?? {};
+                    const beside = at instanceof Element ? at : at?.parentElement;
+                    const link = beside?.closest<HTMLElement>("a") ?? beside ?? root.current;
+                    if (href && link) void card.follow(href, link as HTMLElement);
+                  }}
                   onSave={save}
                   openSource={openSource}
                   first={opensFirst}
@@ -577,6 +622,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.define(
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {
+      setTexts(props.texts);
       const element = document.createElement("div");
       const text = document.createElement("div");
       const root = createRoot(text);
@@ -719,6 +765,7 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
+          if (setTexts(next.texts)) render();
           if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
@@ -745,6 +792,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page", "texts"],
   );
 }

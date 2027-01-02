@@ -27,6 +27,14 @@ export async function passkeyCheck(browser: Browser) {
     const port = (await h.connectWith(token, name, kind)) as MessagePort;
     return { port, close: () => port.close() };
   });
+  const blank = localHost(catalog, {
+    data: mkdtempSync(`${tmpdir()}/notes-setup-`),
+    env: { AUTH_DEV: "0", AUTH_SETUP: "1" },
+  });
+  const newServer = await servePage(app, 0, blank.fetch, async (name, kind, token) => {
+    const port = (await blank.connectWith(token, name, kind)) as MessagePort;
+    return { port, close: () => port.close() };
+  });
   const contexts: { close(): Promise<void> }[] = [];
   /** A browser of its own, with an authenticator; what the page answers it with is `page`. */
   const person = async () => {
@@ -120,9 +128,40 @@ export async function passkeyCheck(browser: Browser) {
     await phone.button.click();
     await phone.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
     console.log("   an invited person made one on arrival, and it opens their name elsewhere");
+
+    // a new server: its first visitor keeps it, and invites the next one from the settings
+    const there = `http://localhost:${(newServer.address() as AddressInfo).port}/`;
+    const first = await person();
+    await first.page.goto(there);
+    await first.page.getByLabel("Your name").fill("cleo");
+    await shot(first.page, "set-up");
+    await first.page.getByRole("button", { name: "Create a Passkey" }).click();
+    await first.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    const second = await person();
+    await second.page.goto(there);
+    await second.page.getByLabel("Invite link").waitFor();
+    assert.equal(await second.page.getByLabel("Your name").count(), 0);
+    await first.page.keyboard.press("Control+,");
+    await first.page.getByRole("button", { name: "People" }).first().click();
+    await first.page.getByLabel("Invite somebody").fill("dan");
+    await first.page.getByRole("button", { name: "Make an Invite Link" }).click();
+    await first.page.getByText(/Send this link to dan/).waitFor();
+    const given = /http[^\s"<]+#invite=dan\.[\w%=-]+/.exec(
+      await first.page.locator("body").innerHTML(),
+    )?.[0];
+    assert.ok(given, "the link is shown");
+    await shot(first.page, "people");
+    await second.page.goto("about:blank");
+    await second.page.goto(given);
+    await second.page.getByText("cleo invites you.").waitFor();
+    await second.page.getByRole("button", { name: "Create a Passkey" }).click();
+    await second.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    console.log("   the first visitor of a new server keeps it, and invites the next one");
   } finally {
     for (const context of contexts) await context.close();
     server.close();
-    h.close();
+    newServer.close();
+    await h.close();
+    await blank.close();
   }
 }

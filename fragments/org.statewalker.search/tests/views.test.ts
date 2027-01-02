@@ -4,8 +4,14 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { defineFragment, provide } from "@statewalker/core.sdk";
 import { OpenResource, WriteFile } from "@statewalker/system.files/api";
-import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import {
+  dialogsView,
+  Findable,
+  ShowWorkbench,
+  WORKBENCH_VIEW,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { indexesView, ShowIndexes, ShowSearch, searchView } from "../src/api.js";
 import { fragments, type Json } from "./app.js";
@@ -91,6 +97,52 @@ test("the search view finds lines by a pattern, as its member, and words again a
   await bob.until(() => model().results?.length === 1);
   expect(model()).toMatchObject({ byPattern: false, status: "" });
   expect(model().lines ?? null).toBeNull();
+  app.sleep();
+});
+
+test("a search empties the list at once; a late answer never fills a newer one's", async () => {
+  // something found beside the files, as late as the last word of the search says (ms)
+  const slow = defineFragment({
+    id: "test.slow",
+    title: "Slow",
+    contributes: [
+      provide(Findable, {
+        level: "workspace",
+        create: () => ({
+          id: "test.slow/things",
+          async find(_scope, query) {
+            await new Promise((done) => setTimeout(done, Number(query.split(" ").pop()) || 0));
+            return [{ title: query, kind: "Thing", command: "test.slow/open" }];
+          },
+        }),
+      }),
+    ],
+  });
+  const app = await testApplication([...fragments, slow], { owner: "alice" });
+  await app.run(WriteFile, { uri: "resource://notes/plan.md", text: "# Plan\nA plan." });
+  const alice = new Subscriber("alice", await app.connect());
+  const { surfaceId } = await app.run(ShowSearch);
+  const model = () => alice.model(surfaceId);
+  await alice.until(() => model()?.labels);
+  await alice.act(surfaceId, "search", { query: "plan", turn: "1" });
+  await alice.until(() => model().results?.length === 1 && model().busy === false);
+
+  const old = alice.act(surfaceId, "search", { query: "plan 500", turn: "2" });
+  await alice.until(() => model().turn === "2" && !model().results);
+  expect(model()).toMatchObject({ query: "plan 500", busy: true, things: [] });
+  const last = alice.act(surfaceId, "search", { query: "plan 1500", turn: "3" });
+  await old;
+  await alice.until(() => model().turn === "3");
+  expect(model()).toMatchObject({ query: "plan 1500", busy: true, things: [] });
+  await last;
+  await alice.until(() => model().busy === false);
+  expect(model().things.map((t: Json) => t.title)).toEqual(["plan 1500"]);
+
+  // one that fails is no longer running either
+  await alice.act(surfaceId, "search", { query: "(a|b)", byPattern: true });
+  await alice.until(() => model().status);
+  expect(model()).toMatchObject({ busy: false, things: [] });
+  expect(model().results ?? model().lines ?? null).toBeNull();
   app.sleep();
 });
 

@@ -70,6 +70,34 @@ async function askInSql(page: Page, run: ReturnType<typeof runIn>) {
   await answer.getByText("Kitchen").waitFor();
 }
 
+/** A file of several queries: all of them by Run, then the one at the cursor. */
+async function severalQueries(page: Page, run: ReturnType<typeof runIn>) {
+  const uri = `${NOTES}/documents/questions.sql`;
+  const text = [
+    "-- what each work costs",
+    'select Item, Planned, Spent from Budget where "Left" > 1000;',
+    "",
+    "/* the largest of them; its name too */",
+    "select Item, Planned",
+    "from Budget where Item <> 'Total'",
+    "order by Planned desc limit 1;",
+    "",
+    "select count(*) as works from Budget where Item <> 'Total';",
+  ].join("\n");
+  await run("system.files/write", { uri, text });
+  await run("org.statewalker.sql-tables/open", { file: uri });
+  // the first one is asked as the file opens
+  await page.getByRole("table", { name: "Rows" }).getByText("Spent").waitFor();
+  await page.getByRole("button", { name: "Run All", exact: true }).click();
+  await page.getByRole("tab", { name: /select count/ }).click();
+  await page.getByRole("columnheader", { name: "works" }).waitFor();
+  await page.locator(".cm-content[aria-label=SQL]").getByText("order by").click();
+  await page.locator(".cm-sql-aim").nth(2).waitFor();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByRole("tab", { name: /select count/ }).waitFor({ state: "detached" });
+  await page.getByRole("status").getByText("Rows: 1 ·").waitFor();
+}
+
 /** The temperatures and the budget in one database: a query as a chart, its rows saved. */
 async function askSeveral(page: Page, run: ReturnType<typeof runIn>) {
   await run("org.statewalker.sql-tables/make", {
@@ -225,6 +253,8 @@ export async function pageChecks({ page, open }: HostPage) {
   }
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
+  await severalQueries(page, run);
+  console.log("   several queries of one file: all of them, then the one at the cursor");
   await askSeveral(page, run);
   console.log("   two files in one SQL database: a chart, and the rows saved as a file");
   await pageOfQueries(page, run);
@@ -345,6 +375,14 @@ export const SHOTS: PageShot[] = [
   }),
   // the tabs of an Excel file as tables, asked in SQL
   shot("4-sql", askInSql),
+  // several queries in one file, all of them run
+  shot("10-sql-queries", async (page, run) => {
+    await severalQueries(page, run);
+    await page.locator(".cm-content[aria-label=SQL]").blur();
+    await page.getByRole("button", { name: "Run All", exact: true }).click();
+    await page.getByRole("tablist", { name: "Answers" }).getByRole("tab").nth(1).click();
+    await page.locator(".cm-content[aria-label=SQL]").getByText("order by").click();
+  }),
   // two files in one database, a query of it as a chart
   shot("5-database", askSeveral),
   // the budget as a page made of queries

@@ -18,7 +18,7 @@ import {
   moveBlock,
   type Path,
   pathAtCursor,
-  startPicture,
+  startTyped,
 } from "./blocks.js";
 import type { CellsState } from "./cells/page.js";
 
@@ -89,6 +89,7 @@ export function PageTools({
   setReading,
   addProperty,
   editLink,
+  openLink,
   onSave,
   openSource,
   first,
@@ -105,6 +106,8 @@ export function PageTools({
   setReading(on: boolean): void;
   addProperty(): void;
   editLink(): void;
+  /** Follows the link that the cursor is in. */
+  openLink(): void;
   onSave(): void;
   /** Opens the same file as its Markdown, where there is an editor of that. */
   openSource?: () => void;
@@ -138,6 +141,7 @@ export function PageTools({
     setReading,
     addProperty,
     editLink,
+    openLink,
     onSave,
     openSource,
     setCodes,
@@ -149,6 +153,7 @@ export function PageTools({
     setReading,
     addProperty,
     editLink,
+    openLink,
     onSave,
     openSource,
     setCodes,
@@ -215,6 +220,19 @@ export function PageTools({
         pressed: active.has("link"),
         run: () => now.current.editLink(),
       },
+      ...(active.has("link")
+        ? [
+            {
+              id: "open-link",
+              label: ["tools.open-link", "Open Link"] as const,
+              group: "marks",
+              menu: "format",
+              menuOnly: true,
+              key: "Ctrl+Enter",
+              run: () => now.current.openLink(),
+            },
+          ]
+        : []),
       ...STYLES.map(
         (style): EditorTool => ({
           id: style.id,
@@ -293,7 +311,16 @@ export function PageTools({
         group: "insert",
         menu: "insert",
         // as one types it: the project's pictures are listed there
-        run: act(() => startPicture(editor)),
+        run: act(() => startTyped(editor, "![")),
+      },
+      {
+        id: "link-to",
+        label: ["tools.link-to", "Link to a Note or File…"],
+        icon: "link",
+        group: "insert",
+        menu: "insert",
+        menuOnly: true,
+        run: act(() => startTyped(editor, "[[")),
       },
       {
         id: "property",

@@ -41,6 +41,10 @@ export async function selectedOf(ctx: Ctx, kind: RegExp, none = "no-selection"):
   return its;
 }
 
+/** The calls a person answered a dialog of: they wait for what comes of it, whether the page named
+ * itself (a menu of the page's own) or not (a viewer's, which runs the command alone). */
+const answered = new WeakSet<Ctx>();
+
 const userOf = (ctx: Ctx) =>
   ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
 
@@ -76,6 +80,7 @@ export async function asking<T>(
         throw e;
       });
     if (choice !== "ok") return undefined;
+    answered.add(ctx);
     const secret = new Set(inputs.flatMap((i) => (i.type === "password" ? [i.name] : [])));
     const given = Object.fromEntries(
       Object.entries(values).map(([k, v]) => [k, secret.has(k) ? String(v) : String(v).trim()]),
@@ -97,14 +102,21 @@ export async function asking<T>(
   }
 }
 
+/** What a person is told of what was made; `warning`: it is not all that they asked for. */
+export interface Done {
+  text: string;
+  open: string;
+  level?: "warning";
+}
+
 /** Runs `work`, the person who waits told of it and of what came out. */
 export async function telling<T>(
   ctx: Ctx,
   working: { key: string; text: string },
   work: () => Promise<T>,
-  done: (made: T) => Promise<{ text: string; open: string }>,
+  done: (made: T) => Promise<Done>,
 ): Promise<T> {
-  if (!ctx.page) return work();
+  if (!ctx.page && !answered.has(ctx)) return work();
   const bench = ctx.get(Workbench);
   const user = userOf(ctx);
   const key = `${working.key}/${crypto.randomUUID()}`;
@@ -116,8 +128,8 @@ export async function telling<T>(
   } finally {
     bench.withdraw(key, user);
   }
-  const { text, open } = await done(made);
-  bench.notify("success", text, {
+  const { text, open, level = "success" } = await done(made);
+  bench.notify(level, text, {
     ...to,
     actions: [
       { label: await ctx.t("open", "Open"), command: OpenResource.id, args: { uri: open } },

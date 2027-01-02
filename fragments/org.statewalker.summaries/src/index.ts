@@ -9,8 +9,10 @@ import { Products, Step } from "@statewalker/fragment.build/api";
 import { Model } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
+import { aboutType } from "./about.js";
 import { ID, type MakeParams, Overview, Store, type StoreApi, Visible } from "./api.js";
 import { commands } from "./commands.js";
+import { fileFields } from "./file-info.js";
 import { summariesHelp } from "./help.js";
 import type { server } from "./server.js";
 import { summaryStep } from "./step.js";
@@ -51,6 +53,8 @@ export default defineFragment({
     provide(Step, { level: "workspace", create: summaryStep }),
     ...commands(),
     summariesType,
+    aboutType,
+    fileFields(),
     provide(AgentPlugin, {
       level: "workspace",
       create: (ws) => ({
