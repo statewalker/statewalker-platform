@@ -353,9 +353,9 @@ const AutoSchema = s.object(
     ),
     used: s.integer({ description: "Those used this month (UTC) by these updates" }),
     waits: s.optional(
-      s.enum(["permission", "limit", "model"], {
+      s.enum(["permission", "run", "limit", "model"], {
         description:
-          "Why nothing runs by itself: no administrator allows it, what is left of the month is too little for the next file, or no model is ready",
+          "Why nothing runs by itself: no administrator allows it, the definition was changed and nobody filled its tables by hand since, what is left of the month is too little for the next file, or no model is ready",
       }),
     ),
     stopped: s.optional(s.string({ description: "Why the last update stopped before its end" })),
@@ -524,6 +524,11 @@ export interface StoreApi {
   score(tested: { text: string; search: string; score: number }[]): Promise<null>;
   /** A definition uses these; what it used before, and nobody else does, is dropped at `ended`. */
   use(definition: string, texts: string[], units: string[]): Promise<null>;
+  /** Of each file of a definition, the text whose rows its tables have. */
+  stood(definition: string): Promise<Record<string, string>>;
+  stand(definition: string, texts: Record<string, string>): Promise<null>;
+  /** The name of this store, for what it writes elsewhere. */
+  home(): Promise<string>;
   /** The definitions that are in use. */
   used(): Promise<string[]>;
   /** Drops these definitions, and then every answer that none uses. */
@@ -542,12 +547,20 @@ export interface StoreApi {
 export const Store = adapter<StoreApi>("store");
 
 /** What the job is given. `auto`: nobody asked, a file changed. */
-export type RunParams = { definition: string; auto?: boolean };
+export type RunParams = {
+  definition: string;
+  auto?: boolean;
+  /** The fingerprint of what was agreed to: the job ends when the definition asks for something else. */
+  agreed?: string;
+};
 
 /** What is kept of a definition beside its answers. */
 export interface Followed {
   /** What an administrator allows of a month, in tokens. */
   tokens?: number;
+  /** The fingerprint of what somebody asked for who may (`agreedOf`): the definition as it was allowed,
+   * or filled by hand the last time. Updates do nothing else. */
+  agreed?: string;
   /** What updates that nobody asked for used in `month` (UTC, "2027-03"). */
   month?: string;
   used?: number;

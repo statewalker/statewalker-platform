@@ -21,6 +21,9 @@ function tables(storage: SqlStorage) {
       score REAL NOT NULL, PRIMARY KEY (text, search))`);
     sql("CREATE TABLE IF NOT EXISTS words (stored TEXT PRIMARY KEY, text TEXT NOT NULL)");
     sql("CREATE TABLE IF NOT EXISTS followed (definition TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    sql(`CREATE TABLE IF NOT EXISTS stood (definition TEXT NOT NULL, file TEXT NOT NULL,
+      text TEXT NOT NULL, PRIMARY KEY (definition, file))`);
+    sql("CREATE TABLE IF NOT EXISTS home (name TEXT NOT NULL)");
     sql("CREATE INDEX IF NOT EXISTS used_by_text ON used_text (text)");
     ready.add(storage);
   }
@@ -127,13 +130,39 @@ const methods = {
     }
     return null;
   },
+  stood: ({ storage }, definition: string): Record<string, string> =>
+    Object.fromEntries(
+      tables(storage)("SELECT file, text FROM stood WHERE definition = ?", definition).map((r) => [
+        String(r.file),
+        String(r.text),
+      ]),
+    ),
+  stand: ({ storage }, definition: string, texts: Record<string, string>): null => {
+    const sql = tables(storage);
+    sql("DELETE FROM stood WHERE definition = ?", definition);
+    sql(
+      "INSERT INTO stood (definition, file, text) SELECT ?, value ->> 0, value ->> 1 FROM json_each(?)",
+      definition,
+      JSON.stringify(Object.entries(texts)),
+    );
+    return null;
+  },
+  home: ({ storage }): string => {
+    const sql = tables(storage);
+    const known = sql("SELECT name FROM home")[0]?.name;
+    if (known) return String(known);
+    const name = crypto.randomUUID();
+    sql("INSERT INTO home (name) VALUES (?)", name);
+    return name;
+  },
   used: ({ storage }): string[] =>
     tables(storage)("SELECT DISTINCT definition FROM used_unit").map((r) => String(r.definition)),
   drop: ({ storage }, definitions: string[]): null => {
     const sql = tables(storage);
     for (const name of ["text", "unit"])
       sql(`DELETE FROM used_${name} WHERE definition ${IN}`, list(definitions));
-    sql(`DELETE FROM followed WHERE definition ${IN}`, list(definitions));
+    for (const name of ["followed", "stood"])
+      sql(`DELETE FROM ${name} WHERE definition ${IN}`, list(definitions));
     sql(`DELETE FROM kept WHERE NOT EXISTS (SELECT 1 FROM used_text t JOIN used_unit u
       ON t.definition = u.definition WHERE t.text = kept.text AND u.unit = kept.unit)`);
     for (const name of ["words", "tested"])

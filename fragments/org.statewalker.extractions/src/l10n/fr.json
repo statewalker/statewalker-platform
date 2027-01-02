@@ -79,5 +79,7 @@
   "agent.message": "Un agent demande à y écrire les lignes de {file} : les tables que la base tient de cette définition sont modifiées, et aucune autre.",
   "agent.ok": "Modifier",
   "error.nobody-to-ask": "Une personne doit d’abord accepter, et il n’y a personne à qui demander : rien n’a été modifié",
-  "error.declined": "La personne a refusé : rien n’a été modifié"
+  "error.declined": "La personne a refusé : rien n’a été modifié",
+  "problem.run": "Les tableaux ne suivent pas leurs fichiers : la définition a changé, remplissez-les une fois à la main",
+  "view.run": "Les mises à jour attendent : la définition a changé. Remplissez les tableaux une fois à la main, et ils suivront de nouveau leurs fichiers."
 }

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { type ProjectDatabase, ProjectDatabases } from "@statewalker/fragment.scripts/api";
-import { Delete, ReadFile, StatFile } from "@statewalker/system.files/api";
+import { Delete, Move, ReadFile, StatFile } from "@statewalker/system.files/api";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { Run } from "../src/api.js";
 import { LIMITS } from "../src/fill.js";
@@ -209,6 +209,26 @@ test("a file that a member of the project may not read stays out of its database
     leftOut: ["notes/deep/in/a.md"],
   });
 });
+
+test("a definition that is moved takes its tables over", async () => {
+  const its = await begin({ ...BILLS, to: "shop" });
+  await its.fill();
+  const moved = `${N}/invoices.extraction.json`;
+  await its.app.run(Move, { from: D, to: moved });
+  expect((await its.ended((await its.c.run({ definition: moved })).job)).error).toBeUndefined();
+  expect(rows("select count(*) from bills")).toEqual([[2]]);
+  expect(rows("select distinct definition from _extraction_tables")).toEqual([
+    ["notes/invoices.extraction.json"],
+  ]);
+  // that of another server may be there, where it can't be seen from here
+  shop.db.exec(
+    "update _extraction_tables set definition = 'notes/gone.extraction.json', home = 'x'",
+  );
+  expect(
+    JSON.stringify((await its.ended((await its.c.run({ definition: moved })).job)).error),
+  ).toContain("is filled by notes/gone.extraction.json");
+  expect(rows("select count(*) from bills")).toEqual([[2]]);
+}, 30_000);
 
 test("a table of somebody else, or of another definition, is never touched", async () => {
   const its = await begin({ ...BILLS, to: "shop" });

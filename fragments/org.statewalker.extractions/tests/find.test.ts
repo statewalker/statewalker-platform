@@ -3,11 +3,11 @@
 
 import { defineFragment, provide } from "@statewalker/core.sdk";
 import { Meaning } from "@statewalker/fragment.search/api";
-import { beforeAll, beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import { readDefinition } from "../src/extract.js";
 import { LIMITS } from "../src/fill.js";
-import { atMost, sampleOf, searchesOf } from "../src/find.js";
+import { atMost, sampleOf, scoresOf, searchesOf } from "../src/find.js";
 import { BILLS, D, model, reset, start, withEngine } from "./app.js";
 
 beforeAll(withEngine);
@@ -155,6 +155,39 @@ test("of a file that is something else, only the first page is read, once", asyn
   await write("in/00.md", "supplier: S0 again\n");
   await fill();
   expect(model.asked).toHaveLength(asked + 2);
+});
+
+test("a kind that is asked for later is asked of what was read before, and the rows of others go", async () => {
+  const { c, define, fill, sql } = await start(BILLS);
+  await fill();
+  model.kinds = (text) => !text.includes("Bolt");
+  await define({ ...BILLS, only: "a bill of Acme" });
+  expect(await c.status({ definition: D })).toMatchObject({ files: 2, states: { waiting: 2 } });
+  const asked = model.asked.length;
+  await fill();
+  // the first pages alone
+  expect(model.asked.slice(asked).map((a) => a.name)).toEqual(["kind", "kind"]);
+  expect(await sql("select supplier from bills")).toEqual([["Acme"]]);
+  expect((await c.status({ definition: D })).states).toEqual({ done: 1, "other kind": 1 });
+});
+
+test("many slow patterns on a long text let others work in between", async () => {
+  const searches = searchesOf({
+    patterns: Array.from({ length: 10 }, (_, i) => `[^.]*clause${i}`),
+  });
+  const pauses = vi.spyOn(globalThis, "setTimeout");
+  try {
+    const markdown = "a word ".repeat(6000);
+    const scores = await scoresOf(
+      searches,
+      [{ title: "", markdown, place: {} }] as never,
+      undefined,
+    );
+    expect(scores.every((s) => s === 0)).toBe(true);
+    expect(pauses.mock.calls.length).toBeGreaterThan(40);
+  } finally {
+    pauses.mockRestore();
+  }
 });
 
 test("what is wrong with searches is told at its place", () => {

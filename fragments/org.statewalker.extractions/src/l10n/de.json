@@ -79,5 +79,7 @@
   "agent.message": "Ein Agent möchte die Zeilen von {file} dorthin schreiben: Geändert werden die Tabellen, die die Datenbank aus dieser Definition hat, und keine anderen.",
   "agent.ok": "Ändern",
   "error.nobody-to-ask": "Eine Person muss erst zustimmen, und niemand ist da, den man fragen kann: Nichts wurde geändert",
-  "error.declined": "Die Person hat abgelehnt: Nichts wurde geändert"
+  "error.declined": "Die Person hat abgelehnt: Nichts wurde geändert",
+  "problem.run": "Die Tabellen folgen ihren Dateien nicht: Die Definition wurde geändert, füllen Sie sie einmal von Hand",
+  "view.run": "Die Aktualisierung wartet: Die Definition wurde geändert. Füllen Sie die Tabellen einmal von Hand, dann folgen sie ihren Dateien wieder."
 }

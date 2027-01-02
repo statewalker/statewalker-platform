@@ -17,6 +17,12 @@ const FILES = `"_extraction_files"`;
 /** The most letters of rows in one statement: a database takes no value of any length. */
 const CHUNK = 400_000;
 
+/** Whose tables they are: the path of a definition, and the store it is filled by. */
+export interface Owner {
+  definition: string;
+  home: string;
+}
+
 type Dialect = ProjectDatabase["dialect"];
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const say = (sql: TemplateStringsArray, ...values: unknown[]): Statement => ({ sql, values });
@@ -107,17 +113,18 @@ function inserts(dialect: Dialect, name: string, columns: Col[], rows: readonly 
  * name any more goes; one that was not made for it is never touched. */
 async function prepare(
   { dialect, transaction }: ProjectDatabase,
-  definition: string,
+  { definition, home }: Owner,
   tables: readonly { name: string; columns: Col[] }[],
+  gone: (definition: string) => Promise<boolean>,
 ): Promise<void> {
   const [, , registered = [], there = []] = await transaction([
     named(
-      `create table if not exists ${TABLES} (name text primary key, definition text not null, columns text not null)`,
+      `create table if not exists ${TABLES} (name text primary key, definition text not null, home text not null, columns text not null)`,
     ),
     named(
       `create table if not exists ${FILES} (definition text not null, file text not null, print text not null, primary key (definition, file))`,
     ),
-    named(`select name, definition, columns from ${TABLES}`),
+    named(`select name, definition, home, columns from ${TABLES}`),
     named(
       dialect === "sqlite"
         ? "select name from sqlite_master where type in ('table', 'view')"
@@ -138,13 +145,17 @@ async function prepare(
     const key = name.toLowerCase();
     wanted.add(key);
     const own = known.get(key);
-    if (own && own.definition !== definition)
-      throw new Unfit(`The table "${name}" of the database is filled by ${own.definition}`);
+    // a definition that was moved or named anew goes on with its tables; that of another server, whose
+    // files can't be seen from here, keeps them
+    const other = own && own.definition !== definition ? String(own.definition) : undefined;
+    if (other !== undefined && !(own?.home === home && (await gone(other))))
+      throw new Unfit(`The table "${name}" of the database is filled by ${other}`);
     if (!own && taken.has(key))
       throw new Unfit(`The database has a table "${name}" that was not made from a definition`);
     const shape = JSON.stringify(columns.map((c) => [c.name, c.type]));
-    if (own?.columns === shape && own.name === name && taken.has(key)) continue;
+    if (!other && own?.columns === shape && own.name === name && taken.has(key)) continue;
     if (own) drop(String(own.name));
+    if (other) anew.push(named(`delete from ${FILES} where definition = ?`, other));
     anew.push(
       named(
         `create table ${quoted(name)} (${columns.map((c) => `${quoted(c.name)} ${c.type}`).join(", ")})`,
@@ -153,9 +164,10 @@ async function prepare(
         `create index ${quoted(`_extraction_${hashOf(name).slice(0, 16)}`)} on ${quoted(name)} ("_file")`,
       ),
       named(
-        `insert into ${TABLES} (name, definition, columns) values (?, ?, ?)`,
+        `insert into ${TABLES} (name, definition, home, columns) values (?, ?, ?, ?)`,
         name,
         definition,
+        home,
         shape,
       ),
     );
@@ -171,18 +183,19 @@ async function prepare(
  * no time left (`over`). Answers how many files are left. */
 export async function sendRows(
   database: ProjectDatabase,
-  definition: string,
+  owner: Owner,
   given: Tables,
   files: readonly ReadFile[],
-  over: () => boolean,
+  { over, gone }: { over(): boolean; gone(definition: string): Promise<boolean> },
 ): Promise<number> {
+  const { definition } = owner;
   const { dialect } = database;
   const tables = Object.entries(given).map(([name, table]) => ({
     name,
     table,
     columns: columnsOf(dialect, table),
   }));
-  await prepare(database, definition, tables);
+  await prepare(database, owner, tables, gone);
   const [kept = []] = await database.transaction([
     say`select file, print from "_extraction_files" where definition = ${definition}`,
   ]);
