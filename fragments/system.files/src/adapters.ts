@@ -33,7 +33,7 @@ import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
-import { withoutTrash } from "./trash-paths.js";
+import { inTrash, withoutTrash } from "./trash-paths.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -140,12 +140,24 @@ export const adapters = () => [
             });
           },
       });
+      const here = servedHere(project)?.();
       const files = withoutTrash(
-        servedHere(project)?.() ?? newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE }),
+        here ?? newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE }),
       );
       return {
         files,
         spec,
+        async *entries(path) {
+          if (here) return yield* files.list(path);
+          const all = inTrash(path);
+          for (let after: string | undefined; ; ) {
+            const asked = { limit: LIST_PAGE, namesFirst: true, ...(after ? { after } : {}) };
+            const page = await rpc.list(path, asked);
+            for (const e of page.entries) if (all || !inTrash(e.path)) yield e;
+            after = page.entries.at(-1)?.path;
+            if (!page.more || !after) return;
+          }
+        },
         readOnly: kindsOf(project).some((kind) => kind.readOnly),
         async list() {
           const uris: string[] = [];
