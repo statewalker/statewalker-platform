@@ -92,6 +92,10 @@ removing the last one gives nothing back: agents then have none of its tools unt
 Each tool of a connection is a command of its own, `org.statewalker.mcp-servers/<connection>--<tool>`,
 so what was allowed for one connection is never allowed for another.
 
+Each conversation with the assistant begins with no connection. Its person gives it some over the
+message field, or its agent asks for one and says why (`org.statewalker.assistant`). The others
+refuse its calls with 403, by the agent's token. A server without connections is given whole.
+
 A fixed argument holds a tool to what the argument says, and no further. A tool that takes a free
 search text beside it may find more than it names: leave such a tool out.
 

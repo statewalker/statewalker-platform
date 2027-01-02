@@ -44,5 +44,11 @@
   "settings.tools.choices.all": "Alle",
   "clear.title": "Neue Sitzung beginnen?",
   "clear.message": "Was in dieser gesagt wurde, wird nicht mehr angezeigt. Das kann nicht rückgängig gemacht werden.",
-  "clear.yes": "Neue Sitzung beginnen"
+  "clear.yes": "Neue Sitzung beginnen",
+  "connection.title": "Dieser Unterhaltung „{name}“ geben?",
+  "connection.why": "Der Agent begründet es so: {why}",
+  "connection.what": "Er kann sie nutzen, bis Sie sie über dem Nachrichtenfeld zurücknehmen. Andere Unterhaltungen bekommen sie nicht.",
+  "connection.give": "Geben",
+  "connection.no": "Nicht geben",
+  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte"
 }

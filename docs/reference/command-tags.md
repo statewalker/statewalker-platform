@@ -122,7 +122,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 
 | Capability | Exposed to agents or programs | For people and code only |
 | --- | --- | --- |
-| `assistant.read` | `org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
+| `assistant.manage` |  | `org.statewalker.assistant/give-connections` |
+| `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
 | `assistant.run` |  | `org.statewalker.assistant/send`<br>`org.statewalker.assistant/stop`<br>`org.statewalker.assistant/turn` |
 | `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run` |
 | `build.manage` | `org.statewalker.build/configure-builder` |  |

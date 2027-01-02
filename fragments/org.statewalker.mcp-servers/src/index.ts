@@ -9,7 +9,7 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import { ID } from "./api.js";
 import { commands } from "./commands.js";
 import { Servers } from "./servers.js";
-import { addTools, outsideOf } from "./tools.js";
+import { addTools, outsideOf, waysOf } from "./tools.js";
 import { views } from "./views.js";
 
 export default defineFragment({
@@ -41,6 +41,10 @@ export default defineFragment({
       level: "workspace",
       create: (workspace) => ({
         ready: async () => outsideOf(workspace)?.ready(),
+        connections: async (user, caller) =>
+          (await workspace.requireFor(Servers, caller).list())
+            .filter((server) => server.user === undefined || server.user === user)
+            .flatMap(waysOf),
         choiceOf: (id) => outsideOf(workspace)?.choiceOf(id),
       }),
     }),

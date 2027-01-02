@@ -16,6 +16,7 @@ import {
   ServersChanged,
 } from "./api.js";
 import { infoOf } from "./commands.js";
+import { shown } from "./connections.js";
 import { Servers } from "./servers.js";
 
 /** Runs a command as the member whose view it is, and tells them why when it fails. */
@@ -38,9 +39,7 @@ function levelNow(ctx: Ctx, user: string) {
 
 /** What a connection is, in lines: its tools, what it is held to, what is left out. */
 async function linesOf(ctx: Ctx, { tools, fixed, hidden }: ConnectionInfo): Promise<string> {
-  const held = Object.entries(fixed).map(
-    ([name, value]) => `${name} ${typeof value === "string" ? value : JSON.stringify(value)}`,
-  );
+  const held = Object.entries(fixed).map(([name, value]) => `${name} ${shown(value)}`);
   const lines = [
     held.length ? await ctx.t("view.fixed", "Only for: {what}", { what: held.join(", ") }) : "",
     tools.length

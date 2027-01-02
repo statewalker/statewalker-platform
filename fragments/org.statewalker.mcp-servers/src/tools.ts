@@ -12,10 +12,10 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AuthError, agentOf } from "@statewalker/core.sdk/access";
-import { OUTSIDE } from "@statewalker/fragment.assistant/api";
+import { AuthError, agentOf, mayConnect } from "@statewalker/core.sdk/access";
+import { OUTSIDE, type OutsideConnection } from "@statewalker/fragment.assistant/api";
 import { AnswerSchema, CATEGORY, type Choice, ID, TOOL_ERRORS } from "./api.js";
-import { type Offer, offered } from "./connections.js";
+import { connectionsOf, type Offer, offered, shown } from "./connections.js";
 import { type KeptServer, Servers } from "./servers.js";
 import type { OutsideTool } from "./tool-schema.js";
 
@@ -36,6 +36,7 @@ export const reasonOf = (e: unknown) => String((e as Error)?.message ?? e);
  * checked here. */
 function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): Command {
   const id = commandId(server, tool, connection);
+  const { slug } = connection ?? server;
   const no = (code: keyof typeof TOOL_ERRORS, reason: string): never => {
     throw new CommandFailure(id, { code, message: reason, data: { reason } });
   };
@@ -45,7 +46,7 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
     title: `${tool.title} (${connection ? `${server.name}, ${connection.name}` : server.name})`,
     description: tool.description,
     categories: [CATEGORY],
-    tags: [`${OUTSIDE}.${(connection ?? server).slug}`],
+    tags: [`${OUTSIDE}.${slug}`],
     access: tool.reads ? "read" : "write",
     expose: ["agent"],
     ...(server.user === undefined ? {} : { only: server.user }),
@@ -57,6 +58,9 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
       // an agent held to chosen files answers from them alone, and sends nothing of them away
       if ((server.user !== undefined && user !== server.user) || agentOf(agent).within.length)
         throw new AuthError(404, `No command "${id}"`);
+      // one that its conversation was not given, whatever ran it: a script's call, a job's
+      if (!mayConnect(agent, slug))
+        throw new AuthError(403, `This conversation was not given the connection ${slug}`);
       const key = await secretOf(ctx, server).catch((e) => no("vault", reasonOf(e)));
       const answer = await ctx.get(Servers).call(
         {
@@ -75,6 +79,18 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
     },
   };
 }
+
+/** What a conversation can be given of a server: its connections, or all of it while it has none. */
+export const waysOf = (server: KeptServer): OutsideConnection[] =>
+  server.connections === undefined
+    ? [{ id: server.slug, title: server.name, about: new URL(server.address).host }]
+    : connectionsOf(server).map(({ slug, name, fixed }) => ({
+        id: slug,
+        title: name,
+        about: [server.name, ...Object.entries(fixed).map(([k, v]) => `${k} ${shown(v)}`)].join(
+          ", ",
+        ),
+      }));
 
 /** The outside commands of one workspace. */
 interface Outside {

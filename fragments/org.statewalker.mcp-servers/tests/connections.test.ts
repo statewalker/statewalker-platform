@@ -2,7 +2,7 @@
 // fields that are in no answer, and what the policy says of its tools.
 
 import { Subscriber } from "@statewalker/core.host/testing";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { FindCommands } from "@statewalker/fragment.search/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
@@ -54,11 +54,11 @@ async function tracker() {
   const token = asAgent((await app.host.login("alice")) as string, "assistant");
   /** A call as an agent's token makes it over HTTP. */
   // biome-ignore lint/suspicious/noExplicitAny: an answer is any JSON
-  const agent = async (id: string, args: object): Promise<any> => {
+  const agent = async (id: string, args: object, as = token): Promise<any> => {
     const res = await app.host.fetch(
       new Request("http://local/api/runtime/run", {
         method: "POST",
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${as}` },
         body: JSON.stringify({ name: app.runtime, args: [id, args] }),
       }),
     );
@@ -68,7 +68,7 @@ async function tracker() {
     const { commands } = await app.run(FindCommands, { category: api.CATEGORY });
     return (commands as { id: string }[]).map((c) => c.id).sort();
   };
-  return { server, app, m, agent, found, id: added.server.id, all: added.server.tools };
+  return { server, app, m, token, agent, found, id: added.server.id, all: added.server.tools };
 }
 const sent = (server: { asked: { message: { method: string; params: unknown } }[] }) =>
   server.asked.filter(({ message }) => message?.method === "tools/call");
@@ -105,6 +105,23 @@ test("an agent given one repository can't read another, whatever it sends", asyn
     arguments: { ...SHOP, state: "open" },
   });
 }, 60_000);
+
+test("an agent uses the connections of its conversation alone, by its token", async () => {
+  const { server, m, token, agent, id, all } = await tracker();
+  // of a server without a connection, the server is the way
+  const list = all[0]?.command ?? "";
+  const way = /\/(.+)--/.exec(list)?.[1] ?? "";
+  expect((await agent(list, SHOP, withConnections(token, []))).status).toBe(403);
+  expect((await agent(list, SHOP, withConnections(token, [way]))).status).toBe(200);
+
+  const made = await m.saveConnection({ server: id, tools: ["list_issues"], fixed: SHOP });
+  const issues = made.server?.connections?.[0]?.tools[0]?.command ?? "";
+  const shop = /\/(.+)--/.exec(issues)?.[1] ?? "";
+  const before = sent(server).length;
+  expect((await agent(issues, {}, withConnections(token, [way, "other"]))).status).toBe(403);
+  expect(sent(server)).toHaveLength(before);
+  expect((await agent(issues, {}, withConnections(token, [shop]))).status).toBe(200);
+});
 
 test("the agent is told what is fixed, and not offered it", async () => {
   const { app, m, id } = await tracker();

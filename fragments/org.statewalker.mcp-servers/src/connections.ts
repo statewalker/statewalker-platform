@@ -28,6 +28,10 @@ export interface KeptConnection {
 const propertiesOf = (input: JsonSchema): Record<string, unknown> =>
   (input as { properties?: Record<string, unknown> }).properties ?? {};
 
+/** A fixed value as people read it. */
+export const shown = (value: unknown): string =>
+  typeof value === "string" ? value : JSON.stringify(value);
+
 /** Whether a tool has an argument of each of these names: one that has not is not held by them. */
 export const takes = (tool: OutsideTool, names: readonly string[]): boolean =>
   names.every((name) => Object.hasOwn(propertiesOf(tool.input), name));

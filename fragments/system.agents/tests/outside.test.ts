@@ -8,7 +8,14 @@ import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { Subscriber } from "@statewalker/core.host/testing";
 import { type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
-import { ID as ASSISTANT, RunTurn, Send } from "@statewalker/fragment.assistant/api";
+import {
+  ID as ASSISTANT,
+  AskConnection,
+  GiveConnections,
+  ListConnections,
+  RunTurn,
+  Send,
+} from "@statewalker/fragment.assistant/api";
 import { AddServer, RemoveServer, SaveConnection } from "@statewalker/fragment.mcp-servers/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -84,6 +91,26 @@ test.each(HOSTS)(
       // it wakes: the tools are there when the turn is
       await h.restart();
       await aliceVault(h, RT);
+
+      // a conversation begins with nothing outside: the agent is told of the service, and refused
+      const { connections } = await run(alice, ListConnections);
+      expect(connections).toMatchObject([{ title: "Wiki", given: false }]);
+      const way = connections[0].id;
+      const closed = await said(alice, call(read, { page: "Early" }));
+      expect(closed).toContain(`was not given the connection ${way}`);
+      expect(JSON.stringify(model.requests.at(-1))).toContain(way);
+      // with no page to ask on, it asks nobody, and has none
+      const ask = call(AskConnection.id, { connection: way, why: "To read the page" });
+      expect(await said(alice, ask)).toContain("Nobody could be asked");
+      expect(calls).toEqual([]);
+      // given by the person; another conversation does not get it, nor another member's
+      await run(alice, GiveConnections, { ids: [way], give: true });
+      expect((await run(alice, ListConnections)).connections[0].given).toBe(true);
+      expect((await run(alice, ListConnections, { thread: "t" })).connections[0].given).toBe(false);
+      expect((await run(bob, ListConnections)).connections[0].given).toBe(false);
+      const other = { text: call(read, { page: "Other" }), thread: "t" };
+      expect(texts((await run(alice, RunTurn, other)).events).join()).not.toContain("PAGE Other");
+
       const before = model.requests.length;
       const answer = await said(alice, call(read, { page: "Home" }));
       expect(answer).toContain("PAGE Home");
@@ -108,6 +135,7 @@ test.each(HOSTS)(
       // a plan reads there, and writes nothing, also where the owner allows every write
       const allow = { key: `${ASSISTANT}/policy-write`, scope: "user" };
       await run(alice, SetSetting, { ...allow, value: "allow" });
+      await run(alice, GiveConnections, { thread: "plan", ids: [way], give: true });
       const plan = async (id: string) =>
         texts(
           (
@@ -138,6 +166,22 @@ test.each(HOSTS)(
       }
       expect(calls).toEqual(["read_page Home", "write_page allow"]);
 
+      // taken back, it is refused again; the agent asks, and one answer gives it, for good
+      await run(alice, GiveConnections, { ids: [way], give: false });
+      expect(await said(alice, call(read, { page: "Gone" }))).not.toContain("PAGE Gone");
+      for (const choice of ["no", "give"]) {
+        const asking = said(alice, ask);
+        await tab.until(() => tab.model(bench)?.dialog, 30_000);
+        const { id, title, message } = tab.model(bench).dialog;
+        expect(title).toContain("Wiki");
+        expect(message).toContain("To read the page");
+        await tab.act(bench, "answer", { id, choice });
+        expect(await asking).toMatch(choice === "give" ? /"given":true/ : /did not give it/);
+        await tab.until(() => !tab.model(bench)?.dialog, 30_000);
+      }
+      expect(await said(alice, call(read, { page: "Again" }))).toContain("PAGE Again");
+      expect(calls.splice(2)).toEqual(["read_page Again"]);
+
       // one tool's own policy
       const key = `${ASSISTANT}/policy-command-${read.replace("/", ":")}`;
       await run(alice, SetSetting, { key, value: "block", scope: "user" });
@@ -155,6 +199,11 @@ test.each(HOSTS)(
       const save = (more: object) => run(alice, SaveConnection, { ...part, ...more });
       const made = (await save({ reads: "allow" })).server.connections[0];
       const mine = made.tools[0].command;
+      // each connection is given on its own
+      expect(await said(alice, call(mine, {}))).not.toContain("PAGE Mine");
+      const there = (await run(alice, ListConnections)).connections;
+      expect(there).toMatchObject([{ about: "Wiki, page Mine", given: false }]);
+      await run(alice, GiveConnections, { ids: [there[0].id], give: true });
       expect(await said(alice, call(mine, {}))).toContain("PAGE Mine");
       expect(await said(alice, call(mine, { page: "Home" }))).not.toContain("PAGE Home");
       await save({ id: made.id, reads: "block" });
@@ -165,7 +214,11 @@ test.each(HOSTS)(
       // the owner's own, not for everyone: no tool of bob's agent
       await run(alice, RemoveServer, { id: server.id, confirm: false });
       const given = { name: "Hers", address, key: WIKI_KEY, everyone: false };
-      const own = (await run(alice, AddServer, given)).server.tools[0].command;
+      const hers = (await run(alice, AddServer, given)).server;
+      const own = hers.tools[0].command;
+      const ids = (await run(alice, ListConnections)).connections.map((c: Json) => c.id);
+      for (const who of [alice, bob]) await run(who, GiveConnections, { ids, give: true });
+      expect((await run(bob, ListConnections)).connections).toEqual([]);
       expect(await said(alice, call(own, { page: "Hers" }))).toContain("PAGE Hers");
       expect(await said(bob, call(own, { page: "Bobs" }))).not.toContain("PAGE Bobs");
       expect(calls).toHaveLength(3);

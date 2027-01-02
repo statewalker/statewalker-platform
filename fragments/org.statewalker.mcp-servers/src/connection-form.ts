@@ -4,7 +4,7 @@
 import type { ArgsOf, Ctx, ResultOf } from "@statewalker/core.sdk";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
 import { CHOICES, type Choice, SaveConnection } from "./api.js";
-import { type KeptConnection, takes, typedValue } from "./connections.js";
+import { type KeptConnection, shown, takes, typedValue } from "./connections.js";
 import type { KeptServer } from "./servers.js";
 
 type Given = ArgsOf<typeof SaveConnection>;
@@ -20,8 +20,6 @@ function pairsOf(text: string): { pairs: [string, string][] } | { wrong: string 
   }
   return { pairs };
 }
-
-const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 
 export async function askedConnection(
   ctx: Ctx,
