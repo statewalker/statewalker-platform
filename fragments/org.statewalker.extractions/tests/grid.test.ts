@@ -3,7 +3,7 @@
 
 import { fromBase64 } from "@statewalker/core.sdk";
 import { QuerySql } from "@statewalker/fragment.sql-tables/api";
-import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { EditFile, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import type { Definition, Field } from "../src/api.js";
 import { LIMITS } from "../src/fill.js";
@@ -182,4 +182,18 @@ test("the tables are exported as they are filled: one as CSV, all as Excel", asy
   await expect(c.export({ definition: D, as: "csv", table: "x" })).rejects.toMatchObject({
     code: "no-table",
   });
+}, 60_000);
+
+test("a column changed while another edits the same definition: both changes stay", async () => {
+  const { app, c } = await start({ ...BILLS, title: "Title 0" });
+  for (let i = 0; i < 8; i++) {
+    const put: Field = { name: `more_${i}`, type: "text" };
+    const column = c.changeColumn({ definition: D, table: "bills", put });
+    await new Promise((later) => setTimeout(later, i * 2));
+    const edits = [{ old: `Title ${i}`, new: `Title ${i + 1}` }];
+    await Promise.all([column, app.run(EditFile, { uri: D, edits })]);
+    const { text } = await app.run(ReadFile, { uri: D });
+    expect(text).toContain(`Title ${i + 1}`);
+    expect(text).toContain(`more_${i}`);
+  }
 }, 60_000);

@@ -249,10 +249,13 @@ function sheetXml(sheet: Sheet, part: string, file: NewFile, left: Left, first: 
     });
     return `<row r="${r + 1}">${cells.join("")}</row>`;
   });
-  const columns = Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, c) => {
-    const width = Math.min(60, Math.max(10, (widths[c] ?? 0) + 3));
-    return `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`;
-  });
+  const columns = Array.from(
+    { length: rows.reduce((n, r) => Math.max(n, r.length), 0) },
+    (_, c) => {
+      const width = Math.min(60, Math.max(10, (widths[c] ?? 0) + 3));
+      return `<col min="${c + 1}" max="${c + 1}" width="${width}" customWidth="1"/>`;
+    },
+  );
   // the head stays in sight, and sorts and filters what is under it
   const pane = heads
     ? `<pane ySplit="${heads}" topLeftCell="A${heads + 1}" activePane="bottomLeft" state="frozen"/>`

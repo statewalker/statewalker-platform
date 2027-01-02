@@ -2,11 +2,11 @@
 // changed in the definition's file, where a value stands in its document, and the tables as a file to
 // keep. Each acts as its caller, and none asks a model.
 
-import { type Ctx, command, fail, toBase64 } from "@statewalker/core.sdk";
+import { type Ctx, command, fail, isFail, toBase64 } from "@statewalker/core.sdk";
 import { Products } from "@statewalker/fragment.build/api";
 import { excelOf } from "@statewalker/fragment.office/excel";
 import { holds } from "@statewalker/fragment.sites/checked";
-import { FileContent, WriteFile } from "@statewalker/system.files/api";
+import { EditFile, FileContent } from "@statewalker/system.files/api";
 import { confirmed } from "@statewalker/system.workbench/undo";
 import {
   ChangeColumn,
@@ -85,7 +85,7 @@ function shownOf(plan: Plan, i: number, file: ReadFile, name: string, { each }: 
   return shown;
 }
 
-/** The changes of definitions, one after the other for each: two at once would lose one. */
+/** The changes of definitions, one after the other for each: two at once would stop one. */
 const turns = new Map<string, Promise<unknown>>();
 function inTurn<T>(uri: string, work: () => Promise<T>): Promise<T> {
   const next = (turns.get(uri) ?? Promise.resolve()).then(work, work);
@@ -152,7 +152,7 @@ export const gridCommands = () => [
       });
       if (!yes) return { cancelled: true as const };
     }
-    return inTurn(uri, async () => {
+    const once = async () => {
       const found = await definitionAt(ctx, uri);
       if (!found) return fail(ChangeColumn, "not-found", { definition: uri });
       if (found.problems)
@@ -169,8 +169,20 @@ export const gridCommands = () => [
         return fail(ChangeColumn, "no-change", {
           reason: [...new Set(problems.map((p) => p.message))].join("; "),
         });
-      await ctx.command(WriteFile)({ uri, text: changed.text });
+      // as an edit of the text that was read: an agent or an editor may write the file meanwhile
+      if (changed.text !== text)
+        await ctx.command(EditFile)({ uri, edits: [{ old: text, new: changed.text }] });
       return {};
+    };
+    return inTurn(uri, async () => {
+      for (let tries = 1; ; tries++)
+        try {
+          return await once();
+        } catch (e) {
+          const meanwhile =
+            isFail(e, EditFile, "not-there") || isFail(e, EditFile, "changed-meanwhile");
+          if (!meanwhile || tries === 5) throw e;
+        }
     });
   }),
 
