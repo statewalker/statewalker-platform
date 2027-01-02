@@ -14,7 +14,7 @@ export const pdfHelp: HelpContribution = {
 
 - \`Ctrl+F\` finds a word. The arrows beside it go from one match to the next.
 - Select text with the mouse, and copy it with \`Ctrl+C\`.
-- View › Outline lists the file's bookmarks; a click goes there.
+- The Outline, in the View menu, lists the file's bookmarks and, under them, small pictures of the pages; a click goes there.
 - The **"…"** menu turns the pages.
 
 A file protected by a password asks for it. The viewer only shows the file; it doesn't change it.`,

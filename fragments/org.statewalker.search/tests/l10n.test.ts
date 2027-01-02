@@ -23,6 +23,9 @@ const errors = Object.values(api).flatMap((token) =>
 const KEYS = [
   ...new Set([
     ...asked,
+    "commands.search.title",
+    "commands.find-similar.title",
+    "commands.search-pattern.title",
     "menus.view.org.statewalker.search/show",
     // the view type's tab and the commands' declared errors, which the runtime translates
     "views.view",

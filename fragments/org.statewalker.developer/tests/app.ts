@@ -37,6 +37,7 @@ import workbench from "@statewalker/system.workbench";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../src/api.js";
+import texts from "../src/l10n/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -231,6 +232,7 @@ export async function start({
       withServer(chat, chatServer),
       withServer(build, buildServer),
       await fragmentPackage(new URL("..", import.meta.url)),
+      texts,
       probe,
       templates,
       ...extra,

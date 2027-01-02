@@ -26,7 +26,8 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_SECRET_KEY` | Signs them. Only the edge uses it |
 | `AUTH_DEV` | `"1"` allows signing in by name, for development. A build for a deployment does not have it: see [`BuildOptions`](devkit.app.node.md) |
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Without it, people sign in with their key only on `localhost` and `127.0.0.1` |
-| `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keeper does, with `statewalker-invite` |
+| `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keepers do, in Settings > People or with `statewalker-invite` |
+| `AUTH_SETUP` | `"1"` lets the first visitor of a host where nobody has come yet take a name and [keep the host](http-api.md#the-first-visitor-and-the-keepers). Only for a new host |
 | `AUTH_ARRIVALS` | Who may move an application here from another host, running: `"1"`, everybody who is signed in; or names, by commas. Without it, nobody. The host around the Worker takes them: see [Moving to another host](#moving-to-another-host) |
 | `PUBLIC_ORIGIN` | The [public addresses](http-api.md#public-addresses) of what is opened to visitors, such as `https://{name}.sites.example.org`. Needs `ADDRESSES`. Without it, nothing can be opened |
 | `TRUSTED_PROXIES` | The addresses or networks (`172.64.0.0/13`), by commas, of web servers in front that are not on this machine or its private network. What they say of a visitor's address (`X-Forwarded-For`) is believed. From anybody else it is dropped, and the address of the connection counts |
@@ -60,7 +61,8 @@ The same steps apply to a button, an agent, an HTTP request, an MCP client and a
 | What happens in the handler | The caller gets |
 | --- | --- |
 | `fail(Token, code, data)` with a declared code | That code, its message and its data |
-| Any other error, or a result that does not fit `output` | `internal`. The details are only in the log |
+| A storage's refusal (`StorageError`), such as a folder the browser protects | `storage-refused` (422), its message the reason, `data.reason` its code |
+| Any other error, or a result that does not fit `output` | `internal`. The message names the command and a reference (`data.ref`) that finds the details in the log. The reply to a person who administers the runtime and ran the command themselves (`run`), and their Problems list, tell the error's first line too, without the host's paths, credentials and keys; other members, agents, MCP clients and the command that ran it are not told |
 | A failure of a command it ran | The same code if this command declares it too, otherwise `internal` |
 | A command of a fragment that was removed | `contribution-removed` |
 

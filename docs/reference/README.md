@@ -16,6 +16,7 @@ Each core package has a README that says what it does, how to use it and how it 
 | [Fragments from git repositories](fragment-repositories.md) | Where does an application find fragments, which versions does it take, and how does a build of a project run at once? |
 | [core.host.workerd](core.host.workerd.md) | What does a Worker of the platform need in its configuration, on workerd and on Cloudflare? |
 | [core.shell.browser](core.shell.browser.md) | How does the page start, connect, apply a brand and hold the vault? |
+| [What a search found, marked](found-text.md) | How does a document mark the words a search found, and what does each kind of file mark? |
 | [UI components](ui-components.md) | Which components does `core.ui.view-shadcn` offer, and how do the toolbar and the tree behave? |
 | [devkit.app.node](devkit.app.node.md) | What does each build produce, and how does each host run it? |
 

@@ -1,9 +1,10 @@
 // The page before anybody is signed in, on a host where people sign in with their key
 // (../connection/person.ts): someone who opens an invite sees the name it gives, and makes a passkey
 // as they take it, or goes on without one; anyone else signs in with a passkey, or pastes the link
-// of an invite. There is no password.
+// of an invite. On a new host that nobody has come to, whoever opens the page takes a name and keeps
+// it. There is no password.
 
-import { inviteIn } from "@statewalker/core.sdk/access/sign-in";
+import { inviteIn, isUserName } from "@statewalker/core.sdk/access/sign-in";
 import {
   Alert,
   AlertDescription,
@@ -30,6 +31,8 @@ export interface SignInProps {
   ended?: string;
   /** Says no to an invite to a workspace. */
   decline?(invite: string): Promise<void>;
+  /** Takes a name as the first person of a new host; none once somebody has come. */
+  setUp?(name: string): Promise<SignedIn>;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   /** Signs in with a passkey; none where this browser has none. */
   passkey?(): Promise<SignedIn>;
@@ -44,6 +47,7 @@ export function SignIn({
   ended,
   current,
   refused,
+  setUp,
   enroll,
   decline,
   passkey,
@@ -62,6 +66,9 @@ export function SignIn({
       : ended;
   const [invite, setInvite] = useState(over ? undefined : invited);
   const [link, setLink] = useState("");
+  /** Whether the server still waits for its first person, and the name they choose. */
+  const [first, setFirst] = useState(!!setUp);
+  const [chosen, setChosen] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(over);
   const [declined, setDeclined] = useState(false);
@@ -101,8 +108,36 @@ export function SignIn({
   };
   /** The name first, then its passkey: one that is not made costs nobody their invite. */
   const enterWithPasskey = async () => {
-    const signed = joined ?? (invite && (await join(invite)));
-    if (!signed || !addPasskey) return;
+    const signed = joined ?? (await (first ? begin() : invite && join(invite)));
+    if (signed) await withPasskey(signed);
+  };
+  /** The first person takes the name they chose; undefined, with the reason shown, when not. */
+  const begin = async (): Promise<SignedIn | undefined> => {
+    const name = chosen.trim().toLowerCase();
+    if (!setUp || !isUserName(name)) {
+      setError(
+        t("setUp.badName", "A name has 1 to 64 lowercase letters, digits and hyphens, no spaces."),
+      );
+      return undefined;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      return await setUp(name);
+    } catch (e) {
+      // somebody else came first: only an invite opens it now
+      if ((e as { status?: number }).status === 409) setFirst(false);
+      setError(String((e as Error)?.message ?? e));
+      setBusy(false);
+      return undefined;
+    }
+  };
+  const beginWithout = async () => {
+    const signed = await begin();
+    if (signed) onSignedIn(signed);
+  };
+  const withPasskey = async (signed: SignedIn) => {
+    if (!addPasskey) return onSignedIn(signed);
     setBusy(true);
     setError(undefined);
     try {
@@ -136,6 +171,70 @@ export function SignIn({
     } else if (found) void enter(found);
     else setError(t("signIn.notInvite", "That is not an invite link. Copy the whole link."));
   };
+  if (first)
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-6">
+        <form
+          className="grid w-full max-w-sm gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void enterWithPasskey();
+          }}
+        >
+          <h1 className="text-xl font-semibold">{t("setUp.title", "Set up this server")}</h1>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              "setUp.about",
+              "You are the first one here, so you become its keeper: you invite the others, in Settings > People. There is no password: this browser keeps a key that signs you in, so use a browser that only you use.",
+            )}
+          </p>
+          {error ? (
+            <Alert variant="destructive">
+              <Icon name="alert" />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <div className="grid gap-1.5">
+            <Label htmlFor="set-up-name">{t("setUp.name", "Your name")}</Label>
+            <Input
+              id="set-up-name"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={chosen}
+              onChange={(e) => setChosen(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "setUp.nameHelp",
+                "Others see it, and it cannot be changed. Lowercase letters, digits and hyphens.",
+              )}
+            </p>
+          </div>
+          <Button type="submit" disabled={busy || !chosen.trim()}>
+            {addPasskey ? t("signIn.create", "Create a Passkey") : t("signIn.continue", "Continue")}
+          </Button>
+          {addPasskey ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "setUp.passkey",
+                  "A passkey lets you in on your other devices, and here again if this browser loses its key.",
+                )}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || !chosen.trim()}
+                onClick={() => void beginWithout()}
+              >
+                {t("signIn.without", "Continue without a Passkey")}
+              </Button>
+            </>
+          ) : null}
+        </form>
+      </main>
+    );
   const signInWithPasskey =
     passkey && !invite ? (
       <Button type="button" disabled={busy} onClick={() => void usePasskey()}>
@@ -238,6 +337,9 @@ export function SignIn({
                     "You need an invite. Ask the person who runs this application for a link, and open it in this browser.",
                   )}
         </p>
+        {invite && invite === invited && invitation?.by && !to ? (
+          <p className="text-sm">{t("signIn.by", "{by} invites you.", { by: invitation.by })}</p>
+        ) : null}
         {invite && current ? (
           <p className="text-sm">
             {t(

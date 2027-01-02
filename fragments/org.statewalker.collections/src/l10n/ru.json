@@ -58,5 +58,7 @@
   "providers.org.statewalker.collections/editor": "Подборка",
   "remove.title": "Удалить подборку «{title}»?",
   "remove.message": "Её документы остаются на своих местах.",
-  "remove.yes": "Удалить подборку"
+  "remove.yes": "Удалить подборку",
+  "commands.list.title": "Подборки",
+  "commands.documents.title": "Документы подборки"
 }

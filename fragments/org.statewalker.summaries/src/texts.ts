@@ -6,6 +6,7 @@ import { ID } from "./api.js";
 
 export const TEXTS = {
   "job.make": "Summaries of the files",
+  "file.summary": "Summary",
 } as const;
 
 export type Say = (key: keyof typeof TEXTS, vars?: Record<string, string | number>) => string;

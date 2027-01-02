@@ -66,7 +66,7 @@ Writes down what is said in a recording or a video. People start it from the men
 
 - It opens sound and video files. Below the player stands what is said, phrase by phrase with the times. The phrase that is heard is marked and kept in sight. Where the person scrolled the text, it stays for a few seconds, and "Back to What Is Being Said" returns.
 - A click on a phrase plays from there. With the keyboard, the arrow keys, Home and End go through the phrases, and Enter plays.
-- A result of the search opens at the phrase that holds its words.
+- A result of the search opens at the phrase that holds its words, and [marks them](../../docs/reference/found-text.md).
 - While the recording is being heard, its phrases appear one after the other, with how much of it is done. "Write It Down Now" has it heard at once, and makes no file; "Save as a New File…" opens the dialog of `transcribe`. Both are there for people who may write.
 - A file is loaded by ranges of 1 MB, as the browser's player asks for them, so a large video starts at once and can be moved through. This takes a ServiceWorker, which browsers allow over https and on localhost. Elsewhere the file is loaded whole first, up to 512 MB.
 - Which files play is the browser's choice: a Matroska or an AVI file often doesn't, though what is said in it can be written down.

@@ -78,6 +78,7 @@
   "view.rows": "{sheet}, Zeilen {start}–{end}",
   "view.scanned": "ihre Seiten enthalten keinen Text: gescannt?",
   "view.search": "Suchen",
+  "view.back": "Zurück zu „{query}“",
   "view.searching": "Suche läuft…",
   "view.size": "zu groß",
   "view.slide": "Folie {slide}",
@@ -105,5 +106,8 @@
   "index.remove.message": "Suchen finden dort nichts mehr. Die Dateien bleiben.",
   "index.remove.kinds": "Nur ein Teil davon geht. Die Dateien bleiben.",
   "index.remove.yes": "Index entfernen",
-  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat",
+  "commands.search.title": "Suchen",
+  "commands.find-similar.title": "Ähnliches finden",
+  "commands.search-pattern.title": "Nach Muster suchen"
 }

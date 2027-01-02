@@ -11,6 +11,7 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { strToU8, zipSync } from "fflate";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { foundCells } from "../client/found-cells.js";
 import { officeDocument } from "../src/content/index.js";
 import office from "../src/index.js";
 
@@ -106,6 +107,21 @@ const xlsx = (rows: string, more: Record<string, string> = {}, props = "") =>
     "xl/worksheets/sheet1.xml": `<worksheet><sheetData>${rows}</sheetData></worksheet>`,
     ...more,
   });
+
+test("the cells of a workbook that hold what was found, in the rows of its section", () => {
+  const cell = (at: string, text: string) =>
+    `<c r="${at}" t="inlineStr"><is><t>${text}</t></is></c>`;
+  const rows =
+    `<row r="1">${cell("A1", "Lamp")}</row>` +
+    `<row r="3">${cell("A3", "Name")}${cell("AB3", "a lamp, a lamp")}</row>` +
+    `<row r="5">${cell("B5", "Lamps of the roof")}</row>`;
+  const bytes = xlsx(rows).slice().buffer as ArrayBuffer;
+  const found = { pattern: "lamp", flags: "i", near: "lamps of the roof" };
+  expect(foundCells({ bytes }, "Budget", [2, 9], found)).toEqual(["B5", "AB3"]);
+  expect(foundCells({ bytes }, "Budget", [1, 1], found)).toEqual(["A1"]);
+  expect(foundCells({ bytes }, "Gone", [1, 9], found)).toEqual([]);
+  expect(foundCells({ bytes: new ArrayBuffer(4) }, "Budget", [1, 9], found)).toEqual([]);
+});
 
 test("a workbook: cells as they are shown, in parts of a hundred rows under the first", () => {
   const styles =

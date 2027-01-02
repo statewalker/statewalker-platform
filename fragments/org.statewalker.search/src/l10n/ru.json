@@ -78,6 +78,7 @@
   "view.rows": "{sheet}, строки {start}–{end}",
   "view.scanned": "на страницах нет текста: это скан?",
   "view.search": "Найти",
+  "view.back": "Вернуться к «{query}»",
   "view.searching": "Поиск…",
   "view.size": "слишком большой",
   "view.slide": "слайд {slide}",
@@ -105,5 +106,8 @@
   "index.remove.message": "Поиск там больше ничего не найдёт. Файлы останутся.",
   "index.remove.kinds": "Исчезнет только его часть. Файлы останутся.",
   "index.remove.yes": "Удалить индекс",
-  "error.nobody-to-ask": "Некого спросить: откройте страницу приложения или передайте confirm: false, когда человек согласился"
+  "error.nobody-to-ask": "Некого спросить: откройте страницу приложения или передайте confirm: false, когда человек согласился",
+  "commands.search.title": "Поиск",
+  "commands.find-similar.title": "Найти похожее",
+  "commands.search-pattern.title": "Поиск по образцу"
 }

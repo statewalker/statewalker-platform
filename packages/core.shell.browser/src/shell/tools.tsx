@@ -50,9 +50,10 @@ export class Tools extends FollowedViews<readonly EditorTool[]> {
   }
 
   override inFront(panelId: string, worked: boolean): void {
-    const before = this.current();
+    const before = [this.current(), this.#file];
+    if (worked || fileOf(pageTabs.surfaceOf(panelId))) this.#file = panelId;
     super.inFront(panelId, worked);
-    if (this.current() !== before) this.emit();
+    if (this.current() !== before[0] || this.#file !== before[1]) this.emit();
   }
 
   /** `by` is no longer drawn: its tools would act on nothing. */
@@ -62,6 +63,17 @@ export class Tools extends FollowedViews<readonly EditorTool[]> {
     for (const p of [...this.published.values()])
       if (p.by === by) this.publish(p.panelId, by, undefined);
   }
+
+  /** The view whose file is worked in, also while a panel with tools of its own is. */
+  #file: string | undefined;
+  override keep(panelIds: readonly string[]): void {
+    const closed = this.#file !== undefined && !panelIds.includes(this.#file);
+    if (closed) this.#file = undefined;
+    super.keep(panelIds);
+    if (closed) this.emit();
+  }
+  file = (): string | undefined =>
+    this.#file === undefined ? undefined : fileOf(pageTabs.surfaceOf(this.#file));
 
   slot = (panelId: string): HTMLElement | null => this.#slots.get(panelId) ?? null;
   setSlot = (panelId: string, slot: HTMLElement | null): void => {
@@ -104,10 +116,7 @@ export function useToolsOf(panelId: string, tools = pageTools): readonly EditorT
 /** The file whose editor or viewer is the one worked in (`resource://…`), for a panel that tells of
  * it; undefined without one. */
 export function useWorkedFile(tools = pageTools): string | undefined {
-  return useSyncExternalStore(tools.subscribe, () => {
-    const shown = tools.followed();
-    return shown === undefined ? undefined : fileOf(pageTabs.surfaceOf(shown));
-  });
+  return useSyncExternalStore(tools.subscribe, tools.file);
 }
 
 /** The view in front. */

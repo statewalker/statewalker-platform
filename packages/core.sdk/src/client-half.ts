@@ -5,10 +5,23 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (core.shell.browser/src/components.tsx).
 
+import type { FoundText } from "./found.js";
 import type { ContentRange, Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
 export { clock } from "./clock.js";
+export {
+  FOUND_HIGHLIGHT,
+  FOUND_NEAREST_HIGHLIGHT,
+  FoundMarks,
+  type FoundMatch,
+  type FoundText,
+  foundIn,
+  foundInParts,
+  nearestFound,
+  rangeBetween,
+  untilMovedOn,
+} from "./found.js";
 export { mergeTexts, type TextEdit, textEdits } from "./text-merge.js";
 
 export interface ClientContext extends RuntimeLink {
@@ -136,9 +149,9 @@ export interface DocumentPlace {
   /** A section, by its key (system.files' `DocumentSection`); "" for what is before the first
    * heading. */
   section?: string;
-  /** The words searched for: a viewer that can goes to the first of them from that place
-   * on. */
-  words?: readonly string[];
+  /** What a search found there: marked until the reader moves on, and the match they were shown
+   * brought in sight. A document that holds it no more shows the place and marks nothing. */
+  found?: FoundText;
 }
 
 /** Shows a place of a document. */
@@ -239,7 +252,30 @@ export interface DocumentOutline {
   more?: boolean;
   /** Goes to an entry: moves the cursor there, shows it, takes the focus. */
   go(id: string): void;
+  /** The document's pages or slides, when it has some: listed by their thumbnails. */
+  pages?: DocumentPages;
 }
+
+/** The pages of a document, as the Outline view lists them: by thumbnails that the document's own
+ * viewer draws, only those in sight. */
+export interface DocumentPages {
+  /** What they are, translated: "Pages", "Slides". */
+  title: string;
+  /** What one is, translated: "Page", "Slide". */
+  item: string;
+  /** The size of each one's thumbnail in CSS pixels, within `PAGE_THUMBNAIL`, in their order. */
+  sizes: readonly { width: number; height: number }[];
+  /** The one being read, from 1. */
+  active?: number;
+  /** Draws the thumbnail of a page (from 1) in an element of its size, which came in sight, until
+   * the returned function is called. One seen before is best kept: it comes in sight again. */
+  draw(page: number, into: HTMLElement): () => void;
+  /** Shows a page (from 1), as `GoToPlace` does. */
+  go(page: number): void;
+}
+
+/** The most a page's thumbnail takes, in CSS pixels. */
+export const PAGE_THUMBNAIL = { width: 112, height: 150 };
 
 /** A component's instance: its element, and, when it can, an update in place (an editor keeps its
  * cursor and history while its text echoes back). Without `update`, a change of a property builds

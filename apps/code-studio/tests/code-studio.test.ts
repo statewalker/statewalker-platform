@@ -95,6 +95,8 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
       "org.statewalker.reports",
       "org.statewalker.peershare",
       "org.statewalker.file-sync",
+      "org.statewalker.portable-text",
+      "system.peers",
     ].includes(id);
     expect(catalog.fragments.has(sidecar), sidecar).toBe(exists);
   }

@@ -98,6 +98,7 @@
   "session.about": "О файле {name}",
   "session.note": "Сохранить как заметку",
   "session.noted": "Сохранено как заметка",
+  "session.sources": "Источники",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Спросить об этом файле",
   "error.not-a-file": "Укажите файл",
   "session.greeting": "Чем могу помочь?",

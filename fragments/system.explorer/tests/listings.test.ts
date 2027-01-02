@@ -210,3 +210,41 @@ test("storages that fail late are not asked again by each other's failure", asyn
     vi.useRealTimers();
   }
 });
+
+test("names are shown first, the sizes when they are there", async () => {
+  vi.useFakeTimers();
+  try {
+    const file = (size?: number) => ({
+      ...{ kind: "file", name: "a", path: "/a" },
+      ...(size === undefined ? {} : { size, lastModified: 1 }),
+    });
+    let size = 5;
+    const files = {
+      async *list() {
+        const now = size;
+        await after(10_000);
+        yield file(now);
+      },
+    };
+    const entries = async function* () {
+      yield file();
+    };
+    let arrived = 0;
+    const mount = {};
+    const listings = new Listings({} as never, () => arrived++);
+    const at = { uri: "r", path: "/", files, entries, resource: { mount } } as never;
+    expect(await listings.of(at)).toEqual({ entries: [file()] });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(arrived).toBe(1);
+    expect(await listings.of(at)).toEqual({ entries: [file(5)] });
+    // listed again, it keeps the size it knows until the new one is there
+    listings.clear();
+    size = 6;
+    expect(await listings.of(at)).toEqual({ entries: [file(5)] });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(arrived).toBe(2);
+    expect(await listings.of(at)).toEqual({ entries: [file(6)] });
+  } finally {
+    vi.useRealTimers();
+  }
+});

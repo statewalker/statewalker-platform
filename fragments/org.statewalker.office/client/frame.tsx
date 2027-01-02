@@ -2,7 +2,12 @@
 // theme, and the frame around an engine (a bar with the page number and the zoom, a strip of
 // thumbnails, a message instead of the file).
 
-import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
+import {
+  type ClientContext,
+  type DocumentPages,
+  type EditorTool,
+  PAGE_THUMBNAIL,
+} from "@statewalker/core.sdk/client";
 import { ToolControls, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -18,7 +23,16 @@ import { type FileAction, FileActionsFor } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { EllipsisIcon } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
 /** The page's context (its content route, as its member), once the page shows its runtime. */
@@ -312,7 +326,78 @@ export function useViewTools(
 }
 
 /** The width a thumbnail may take. */
-export const THUMBNAIL = { width: 112, height: 150 };
+export const THUMBNAIL = PAGE_THUMBNAIL;
+
+/** The size of a thumbnail in that room, of a page or a slide of this shape. */
+export function fitted({ width, height }: { width: number; height: number }) {
+  const scale = Math.min(THUMBNAIL.width / width, THUMBNAIL.height / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+const NONE: readonly number[] = [];
+
+/** The sizes a text like "112x63,112x63" says: an engine gives new objects each time it draws. */
+export const sizesIn = (shape: string): DocumentPages["sizes"] =>
+  (shape ? shape.split(",") : []).map((size) => {
+    const [width = 0, height = 0] = size.split("x").map(Number);
+    return { width, height };
+  });
+
+/** The document's pages for the page's Outline, where the engine draws a thumbnail in any element. */
+export function usePages(p: {
+  t: Translate;
+  of: "page" | "slide";
+  sizes: DocumentPages["sizes"];
+  active: number;
+  onGo(page: number): void;
+  draw: DocumentPages["draw"];
+}): DocumentPages {
+  const { t, of, sizes, active, draw } = p;
+  const onGo = useRef(p.onGo);
+  onGo.current = p.onGo;
+  return useMemo<DocumentPages>(
+    () => ({
+      title: t(of === "slide" ? "viewer.slides" : "viewer.pages"),
+      item: t(of === "slide" ? "viewer.slide" : "viewer.page"),
+      sizes,
+      active,
+      draw,
+      go: (page) => onGo.current(page),
+    }),
+    [t, of, sizes, active, draw],
+  );
+}
+
+/** The document's pages for the page's Outline, by thumbnails that `render` (an index, from 0)
+ * draws in the viewer's own tree. `drawn` goes in what the viewer draws; `inSight`: the indexes of
+ * those the Outline shows now. */
+export function useOutlinePages(p: {
+  t: Translate;
+  of: "page" | "slide";
+  sizes: DocumentPages["sizes"];
+  active: number;
+  onGo(page: number): void;
+  render(index: number): ReactNode;
+}): { pages: DocumentPages; drawn: ReactNode; inSight: readonly number[] } {
+  const { t, of, sizes, active } = p;
+  const [hosts, setHosts] = useState<ReadonlyMap<number, HTMLElement>>(new Map());
+  const draw = useCallback((page: number, into: HTMLElement) => {
+    const index = page - 1;
+    setHosts((all) => new Map(all).set(index, into));
+    return () =>
+      setHosts((all) => {
+        // drawn in another element by now
+        if (all.get(index) !== into) return all;
+        const rest = new Map(all);
+        rest.delete(index);
+        return rest;
+      });
+  }, []);
+  const pages = usePages({ t, of, sizes, active, draw, onGo: p.onGo });
+  const inSight = useMemo(() => (hosts.size ? [...hosts.keys()] : NONE), [hosts]);
+  const drawn = [...hosts].map(([index, host]) => createPortal(p.render(index), host, index));
+  return { pages, drawn, inSight };
+}
 
 /** The strip of thumbnails: only those in sight are drawn (`onWindow` names them). */
 export function Thumbnails(p: {

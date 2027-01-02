@@ -174,3 +174,9 @@ export function placeButtons(
     ...open.filter(({ by }) => !by || !appPlaces.names(by)).map((o) => o.button),
   ];
 }
+
+/** Whether a place's first view comes to the front as somebody enters the place. `again`: it was in
+ * front already, so its icon asks for what it stands for, whatever was opened over it. Else it is as
+ * it was `left`, if it `has` a view open. */
+export const bringsFirst = (place: { again: boolean; has: boolean; left: boolean }): boolean =>
+  place.again || !place.has || !place.left;
