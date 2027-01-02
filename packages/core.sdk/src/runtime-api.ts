@@ -4,6 +4,7 @@
 import type { UploadedArchive } from "./archive.js";
 import type { CommandScope } from "./fragment.js";
 import type { FragmentManifest } from "./manifest.js";
+import type { Command } from "./registry.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken, changeToken } from "./tokens.js";
 import type { SlotTarget, View, ViewRef, ViewState, ViewTarget } from "./views.js";
@@ -520,8 +521,19 @@ export interface AgentGateApi {
   ): Promise<void | (() => void)>;
   /** What an agent is told of the runtime before its first call, as the scope's caller may read it:
    * an MCP client gets it with the server's name (`server/discover`). */
-  instructions?(scope: CommandScope): Promise<string>;
+  instructions?(scope: CommandScope, choice?: ToolsChoice): Promise<string>;
+  /** Which of `commands`, those exposed to "mcp", an MCP client is given as tools of their own
+   * (`given`, by id): the others it runs through the tool `run_command`, whose description is `run`.
+   * Undefined: it is given them all. `choice` is the client's own, if it made one. */
+  tools?(
+    scope: CommandScope,
+    commands: readonly Command[],
+    choice?: ToolsChoice,
+  ): Promise<{ given: readonly string[]; run: string } | undefined>;
 }
+/** What an MCP client's tool list holds: a few tools and those that find and run the others, or every
+ * command. A client chooses it in the address (`/mcp?tools=all`). */
+export type ToolsChoice = "find" | "all";
 
 export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");
 

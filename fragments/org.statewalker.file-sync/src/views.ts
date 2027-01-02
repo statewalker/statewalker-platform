@@ -79,7 +79,7 @@ export const views = (mesh: () => MeshLink | undefined) => {
   return [
     viewType({
       type: SYNC_TYPE,
-      title: "File sync",
+      title: "Sync with Another Server",
       icon: "refresh-cw",
       on: [SyncChanged],
       fields: ["project", "peer", "mode", "link", "folder"],

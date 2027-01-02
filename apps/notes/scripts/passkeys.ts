@@ -162,7 +162,7 @@ export async function passkeyCheck(browser: Browser) {
     // it is open (statewalker/statewalker-root#1359): whoever comes starts, and is trusted later
     const visitor = await person();
     await visitor.page.goto(there);
-    const begin = visitor.page.getByRole("button", { name: "Start", exact: true });
+    const begin = visitor.page.getByRole("button", { name: "Start on This Server" });
     await begin.waitFor();
     await shot(visitor.page, "start");
     await begin.click();
@@ -176,7 +176,7 @@ export async function passkeyCheck(browser: Browser) {
     await first.page.getByText("came without an invite").waitFor();
     await first.page.getByRole("button", { name: /^Trust / }).click();
     await shot(first.page, "trust");
-    await first.page.getByRole("button", { name: /^Trust [a-z]+-[a-z]+-\d{4}$/ }).click();
+    await first.page.getByRole("button", { name: /^Trust [a-z]+-[a-z]+-[a-z0-9]{6}$/ }).click();
     await first.page.getByText("came without an invite").waitFor({ state: "detached" });
     console.log("   somebody without an invite starts there, and its keeper trusts them");
   } finally {

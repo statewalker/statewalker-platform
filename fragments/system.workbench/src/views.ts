@@ -78,6 +78,7 @@ export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const PLACE_TYPE = declare(WORKBENCH).key("place");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
 export const PEOPLE_TYPE = declare(WORKBENCH).key("people");
+export const USE_TYPE = declare(WORKBENCH).key("use");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
  * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */
@@ -483,6 +484,12 @@ export const views = () => [
     title: "You",
     data: [],
     components: () => [{ id: "root", component: "You" }],
+  }),
+  viewType({
+    type: USE_TYPE,
+    title: "Storage and use",
+    data: [],
+    components: () => [{ id: "root", component: "Use" }],
   }),
   viewType({
     type: PEOPLE_TYPE,

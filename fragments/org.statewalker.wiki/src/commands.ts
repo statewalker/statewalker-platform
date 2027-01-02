@@ -33,10 +33,12 @@ export const commands = () => [
   command(ListWikis, async (ctx) => ({ wikis: await statsOf(ctx, await wikisFor(ctx)) })),
   command(SearchWiki, async (ctx, { query, wiki, limit, size }) => {
     const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-    const found = (await find(ctx, String(query ?? ""), wiki, n, size)).map((s) => ({
-      ...s,
-      cite: linkOf(s),
-    }));
+    const found = (await find(ctx, String(query ?? ""), wiki, n, size)).map(
+      ({ by: _by, ...s }) => ({
+        ...s,
+        cite: linkOf(s),
+      }),
+    );
     if (size !== undefined) return { results: found };
     return { results: found.map(({ text: _text, ...result }) => result) };
   }),

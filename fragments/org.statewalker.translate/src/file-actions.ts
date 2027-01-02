@@ -5,7 +5,7 @@ import { type FileAction, FileActions } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, MOST, Translate, UpdateTranslation } from "./api.js";
 import { DOCUMENTS } from "./documents.js";
-import { translates } from "./steps.js";
+import { canTranslate } from "./steps.js";
 import { Kept } from "./tokens.js";
 
 export const fileActions = () =>
@@ -17,8 +17,8 @@ export const fileActions = () =>
         if (!file || uris.length > MOST || !uris.every((uri) => DOCUMENTS.test(uri))) return [];
         const rights = workspace.require(Access).of(caller ? { caller } : {});
         if (!["write", "admin"].includes(rights(`${parentUri(file)}/a.md`))) return [];
-        // nothing is offered where no model is set up
-        if (!(await translates(workspace))) return [];
+        // offered without a model too: the command then says what is missing, and where to set it
+        if (!canTranslate(workspace)) return [];
         const known =
           uris.length === 1 &&
           (await workspace.requireFor(Kept, undefined).about(file)).some(({ uri }) =>

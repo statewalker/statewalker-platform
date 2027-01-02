@@ -14,14 +14,18 @@ import {
   commandToken,
   isUnderTag,
   jsonSchemaOf,
+  toolName as mcpName,
   Settings as SettingsApi,
+  type ToolsChoice,
   Views,
   validate,
 } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
+import { FindCommands } from "@statewalker/fragment.search/api";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { DRAFT_MODE } from "@statewalker/system.agents/api";
+import { EditFile, ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   CallPreview,
@@ -60,7 +64,15 @@ import { readsOf, watched } from "./reads.js";
 import { inSeries } from "./series.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { pluginsOf, skillsInstructions } from "./skills.js";
-import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
+import {
+  OUTSIDE_TOOLS,
+  RUN,
+  RUN_INPUT,
+  runDescription,
+  TOOLS,
+  toolsInstructions,
+  turnTools,
+} from "./tools.js";
 
 /** An adapter acting as `scope`'s caller, as a command's `ctx.get` reaches it: the runtime's
  * `AgentGate` and a turn's host get a plain scope, not a `Ctx`. */
@@ -74,6 +86,8 @@ export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
 export type Settings = Record<`policy-${"read" | "write" | "admin"}`, Decision> & {
   /** Which tools a turn starts with (tools.ts). */
   [TOOLS]: ToolsChoice;
+  /** … and which an outside agent's list holds. */
+  [OUTSIDE_TOOLS]: ToolsChoice;
 };
 
 /** The settings' defaults, as the fragment declares them (`settings` in src/index.ts). */
@@ -82,6 +96,7 @@ const DEFAULTS: Settings = {
   "policy-write": "ask",
   "policy-admin": "block",
   [TOOLS]: "find",
+  [OUTSIDE_TOOLS]: "find",
 };
 
 /** A workspace, and whose turn it is when it is a member's. */
@@ -156,7 +171,7 @@ export async function decide(scope: CommandScope, level: string, id?: string): P
 /** The same, whether the turn plans or not. */
 async function chosenPolicy(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
-  const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
+  const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS | typeof OUTSIDE_TOOLS>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
   const chosen = asDecision(byCommand?.user);
@@ -529,14 +544,58 @@ Files are at resource://<storage>/<path>. List a folder to learn the storages an
 A command that changes something may ask the person first: you get their question to pass on. An answer with the code nobody-to-ask means that nobody was asked and nothing ran; denied means that the person said no: don't call it again for the same thing.
 A command that opens a view, or an error "unavailable: no page", needs a page of the application open in the person's browser.`;
 
+/** The everyday work with files: the assistant has file tools of its own, an outside agent these. */
+const FILES = [ListFiles.id, ReadFile.id, WriteFile.id, EditFile.id];
+
+/** The tools of an outside agent's list (an MCP client), and the commands it finds. */
+async function outsideTools(
+  scope: CommandScope,
+  commands: readonly Command[],
+  choice?: ToolsChoice,
+) {
+  const set = await use(scope, SettingsApi).get(`${ID}/${OUTSIDE_TOOLS}`);
+  const chosen = choice ?? (set === "all" ? "all" : "find");
+  return turnTools(scope, commands, chosen, [
+    ReadSkill.id,
+    ...FILES,
+    ...pluginsOf(scope).flatMap((p) => p.tools ?? []),
+  ]);
+}
+
+/** The same as the runtime asks for it (`AgentGate`). */
+export async function toolList(
+  scope: CommandScope,
+  commands: readonly Command[],
+  choice?: ToolsChoice,
+) {
+  const { given, others } = await outsideTools(scope, commands, choice);
+  if (!others.length) return undefined;
+  return {
+    given: given.map(({ id }) => id),
+    run: runDescription(others.length, mcpName(FindCommands.id)),
+  };
+}
+
 /** What an outside agent (an MCP client) is told before its first call: how addresses, projects and
  * approvals work here, then the agent plugins' instructions. */
-export async function instructions(scope: CommandScope): Promise<string> {
+export async function instructions(scope: CommandScope, choice?: ToolsChoice): Promise<string> {
+  const { registry } = scope.workspace;
+  const all = registry.commands(turnsUser(scope)).flatMap(({ id }) => {
+    const c = registry.command(id);
+    return c?.expose.includes("mcp") ? [c] : [];
+  });
+  const { others } = await outsideTools(scope, all, choice);
+  const finding = toolsInstructions(others, mcpName, false);
   const [skills, plugins] = await Promise.all([
     skillsInstructions(scope),
     pluginInstructions(scope),
   ]);
-  return [OUTSIDE_AGENT, ...(skills ? [skills] : []), ...plugins].join("\n\n");
+  return [
+    OUTSIDE_AGENT,
+    ...(finding ? [finding] : []),
+    ...(skills ? [skills] : []),
+    ...plugins,
+  ].join("\n\n");
 }
 
 /** What an agent is told of its files under Review. */

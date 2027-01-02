@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { PersonDevice } from "../../src/connection/index.js";
+import { addedVisitor, type PersonDevice } from "../../src/connection/index.js";
 import { PasskeyError } from "../../src/connection/passkey.js";
 import { YouSettings, type YouSettingsProps } from "../../src/shell/you-settings.js";
 
@@ -21,6 +21,7 @@ const someone = (more: Partial<NonNullable<YouSettingsProps["who"]>> = {}) => ({
   hasPasskeys: () => false,
   addPasskey: vi.fn(async () => ({ devices: [here], passkeys: [passkey] })),
   removePasskey: vi.fn(async () => only(here)),
+  openWithPasskey: vi.fn(async () => ({ name: "ann", token: "t", added: "bob" })),
   startLink: vi.fn(),
   linkState: vi.fn(),
   answerLink: vi.fn(),
@@ -125,4 +126,19 @@ it("says so when no passkey was made", async () => {
   render(<YouSettings open={login} who={someone({ hasPasskeys: () => true, addPasskey })} />);
   fireEvent.click(await screen.findByRole("button", { name: "Add a Passkey…" }));
   expect(await screen.findByText(/already has a passkey/)).toBeTruthy();
+});
+
+it("a visitor signs in as somebody they are here already, and the page tells what that added", async () => {
+  sessionStorage.clear();
+  const who = someone({ hasPasskeys: () => true });
+  const restart = vi.fn();
+  render(<YouSettings open={login} who={who} restart={restart} visiting={() => true} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Sign In with a Passkey" }));
+  await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
+  expect(addedVisitor()).toBe("bob");
+  cleanup();
+  // anybody else would leave their own name by it
+  render(<YouSettings open={login} who={who} visiting={() => false} />);
+  await screen.findByText("bob");
+  expect(screen.queryByRole("button", { name: "Sign In with a Passkey" })).toBeNull();
 });

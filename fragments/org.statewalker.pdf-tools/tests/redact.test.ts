@@ -445,6 +445,10 @@ test("a person writes the words, and may leave some places as they are", async (
   await tab.until(() => dialog()?.title === "Places to Black Out");
   const [places] = dialog().inputs;
   expect(places.value).toBe(`1 (1): ${SECRET} on 1\n2 (2): ${SECRET} on 2`);
+  expect(places.help).toBe("A place whose line you delete stays readable.");
+  await answer({ places: "" });
+  await tab.until(() => dialog()?.problem);
+  expect(dialog().problem).toBe("No place is left in the list, so nothing would be blacked out");
   await answer({ places: places.value.split("\n")[1] });
   // the name of the file said it too
   expect(await made).toMatchObject({ uri: `${AT}/…, blacked out.pdf` });

@@ -2,9 +2,12 @@
 
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { LABELS } from "../src/views.js";
 
 const KEYS = [
   ...["kinds.door", "kinds.wall", "action.show", "model.empty", "model.failed"],
+  ...["action.new", "error.no-place", "new.name", "menus.file.org.statewalker.floor-plan/new"],
+  ...["left", "doors", "shapes", ...Object.keys(LABELS)].map((key) => `model.${key}`),
   ...["keywords", "text", "title"].map((key) => `help.plan.${key}`),
 ].sort();
 

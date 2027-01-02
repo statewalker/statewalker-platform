@@ -62,6 +62,23 @@ test(
 );
 
 test(
+  "a new drawing whose steps can't be done leaves no file behind",
+  async () => {
+    const { run } = await application();
+    const made = () =>
+      run.newDrawing({
+        name: "Bad",
+        steps: [{ do: "create", kind: "no-kind", props: {} }] as unknown as Step[],
+      });
+    await expect(made()).rejects.toMatchObject({ code: "bad-step" });
+    await expect(run.readDrawing({ file: "resource://notes/Bad.drawing" })).rejects.toThrow();
+    const { file } = await run.newDrawing({ name: "Bad", steps: [box("a", 0, 0)] });
+    expect(file).toMatch(/\/Bad\.drawing$/);
+  },
+  LONG,
+);
+
+test(
   "what somebody writes into the file is taken over beside the changes made here",
   async () => {
     const { run, write, read } = await application();

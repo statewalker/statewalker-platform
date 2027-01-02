@@ -42,7 +42,7 @@ export const ledgerState = {
     }),
   ),
 };
-type Ctx = Pick<ServerContext<typeof ledgerState>, "state" | "emit">;
+type Ctx = Pick<ServerContext<typeof ledgerState>, "state" | "emit" | "used">;
 
 const NONE: ModelUse = { input: 0, output: 0, cached: 0, requests: 0 };
 const KEYS = Object.keys(NONE) as (keyof ModelUse)[];
@@ -56,8 +56,13 @@ export const tokensOf = (u: ModelUse) => u.input + u.output;
 export const monthNow = () => new Date().toISOString().slice(0, 7);
 
 /** Adds `more` to today's line; whether there was anything to add. */
-export function add({ state }: Pick<Ctx, "state">, asked: Asked, more: ModelUse): boolean {
+export function add(
+  { state, used }: Pick<Ctx, "state" | "used">,
+  asked: Asked,
+  more: ModelUse,
+): boolean {
   if (!KEYS.some((k) => more[k] > 0)) return false;
+  used?.({ modelTokens: tokensOf(more) });
   const day = new Date().toISOString().slice(0, 10);
   const line = [day, asked.user, asked.for, asked.model].map(encodeURIComponent).join("/");
   const spent = state.map("spent");

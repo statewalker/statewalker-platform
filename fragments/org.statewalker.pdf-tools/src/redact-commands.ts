@@ -172,10 +172,18 @@ const redact = command(
             label: await ctx.t("redact.places.list", "Each place, its page in brackets"),
             type: "multiline",
             value: places.map(line).join("\n"),
-            help: await ctx.t(
-              "redact.places.help",
-              "Take out the lines of the places that stay. Those not listed here are blacked out.",
-            ),
+            help: [
+              await ctx.t("redact.places.stay", "A place whose line you delete stays readable."),
+              report.found > places.length
+                ? await ctx.t(
+                    "redact.places.more",
+                    "The list has an end: {count} more places are blacked out too.",
+                    { count: report.found - places.length },
+                  )
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
           },
         ],
       },
@@ -184,7 +192,7 @@ const redact = command(
         const numbers = Array.from({ length: report.found }, (_, i) => i + 1).filter(
           (n) => n > places.length || kept.has(n),
         );
-        if (!numbers.length && !areas.length) throw new Refusing("nothing-said");
+        if (!numbers.length && !areas.length) throw new Refusing("none-left");
         return make({ words: chosen, whole: entire, areas, matches: numbers }, called);
       },
     );

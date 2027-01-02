@@ -12,6 +12,7 @@ import {
 } from "@statewalker/core.host/moving";
 
 import { failureOf } from "@statewalker/core.sdk";
+import { addressAt, leftHere } from "./here.js";
 import { deviceLabel, personAt } from "./person.js";
 import { HOST, ownsRuntime, RUNTIME, sendToHost, tokenFor, withTab } from "./platform.js";
 
@@ -23,6 +24,10 @@ export interface Elsewhere {
   host: string;
   /** Who this browser signs in as there; undefined: nobody yet. */
   name?: string;
+  /** Whether the application is theirs there. */
+  mine?: boolean;
+  /** It lets in whoever comes: moving there is enough. */
+  open?: true;
   /** It does not answer: there is no network, or it is down. */
   away?: true;
   /** The application is that server's: since when it is here, and whether the server took its own
@@ -42,7 +47,7 @@ const post = (path: string, body: object) =>
 const there = personAt(post);
 const owner = () => RUNTIME.split("/")[0] ?? "";
 
-type Auth = { devLogin?: string; signIn?: string };
+type Auth = { devLogin?: string; signIn?: string; enter?: string };
 /** How the server signs people in; undefined when there is none (the page is files alone). */
 async function serverAuth(): Promise<Auth | "away" | undefined> {
   const res = await fetch("/.well-known/host.json").catch(() => undefined);
@@ -51,11 +56,17 @@ async function serverAuth(): Promise<Auth | "away" | undefined> {
   return (await res.json().catch(() => undefined))?.auth;
 }
 
-/** The person's token at the server, from a page whose application runs in this tab. */
-async function theirToken(): Promise<string> {
+/** The person's token at the server, from a page whose application runs in this tab. `brings`: what
+ * this browser made on its own comes there with them. */
+async function theirToken(brings = true): Promise<string> {
   const auth = await serverAuth();
   if (auth === "away") throw new Error(`${location.host} does not answer`);
-  if (!auth?.devLogin) return (await there.signIn()).token;
+  if (!auth?.devLogin) {
+    const name = await there.name();
+    // somebody who came by themselves comes to the server now, with what they made
+    if (!name && auth?.enter && brings) return (await there.start()).token;
+    return (await there.signIn({ own: brings && name !== owner() })).token;
+  }
   const res = await post("/auth/dev-login", { user: owner() });
   const reply = await res.json().catch(() => undefined);
   if (!reply?.token) throw failureOf(reply, res.status);
@@ -126,6 +137,19 @@ const link = (host?: "browser"): string => {
 };
 
 export const moving = {
+  /** Whether the page's server signs people in by name, for development. */
+  isForDevelopment: async (): Promise<boolean> => {
+    const auth = await serverAuth();
+    return auth !== "away" && !!auth?.devLogin;
+  },
+  /** The server of this page's address, for a page that runs in this tab: `token`: of whoever this
+   * browser signs in as there. Undefined when there is none, or it does not answer. */
+  async server(): Promise<{ host: string; token?: string } | undefined> {
+    const auth = await serverAuth();
+    if (!auth || auth === "away") return undefined;
+    const known = auth.devLogin || (await there.name());
+    return { host: location.host, ...(known ? { token: await theirToken(false) } : {}) };
+  },
   /** Whether this page's application runs in this tab. */
   here: HOST === "browser",
   /** The name its address is under: only that person can bring it to the server. */
@@ -139,17 +163,27 @@ export const moving = {
     const lent = ours && note.from ? { since: note.from.at } : undefined;
     if (auth === "away") return { host, away: true, ...(lent ? { lent } : {}) };
     const name = auth.devLogin ? owner() : await there.name();
-    if (!lent || !name) return { host, ...(name ? { name } : {}), ...(lent ? { lent } : {}) };
+    const mine = name === owner() || (await there.isOwn(owner()));
+    const as = {
+      host,
+      mine,
+      ...(name ? { name } : {}),
+      ...(!name && auth.enter ? { open: true as const } : {}),
+    };
+    if (!lent || !name) return { ...as, ...(lent ? { lent } : {}) };
     const said = await serverSays(await theirToken());
     const waits = !said || (said.state === "gone" && said.moveId === note?.moveId);
-    return { host, name, lent: { ...lent, ...(waits ? {} : { tookBack: said.at }) } };
+    return { ...as, lent: { ...lent, ...(waits ? {} : { tookBack: said.at }) } };
   },
   /** What the server says of it, before anything stops. */
   ask: async () => tab<TakeAnswer>("ask", await request()),
   /** Moves it; `without`: what the server does not have stays behind. */
   move: async (without: boolean) => {
     const answer = await tab<MoveAnswer>("move", { ...(await request()), without });
-    if (answer.ok) mark(undefined);
+    if (answer.ok) {
+      mark(undefined);
+      leftHere(RUNTIME);
+    }
     return answer;
   },
   /** Whether this page's person can take it from its server: it is theirs, and the server moves
@@ -211,6 +245,8 @@ export const moving = {
   takeBack: async (): Promise<void> => {
     await serverSays(await tokenFor(RUNTIME), "take-back");
   },
+  /** The server's page, which asks who comes. */
+  signInLink: () => addressAt("server"),
   /** Its page on the server. */
   link: () => link(),
   /** Its page in this browser. */

@@ -16,7 +16,7 @@ import {
 } from "@statewalker/fragment.drawing/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, PLAN_MODEL } from "./api.js";
-import { type Solid, solidsOf } from "./plan.js";
+import { modelOf, type Solid } from "./plan.js";
 
 const Model = declare(ID).adapter<View<ViewRef>>("model");
 export const MODEL = Model.id;
@@ -27,9 +27,23 @@ export interface PlanModel {
   solids: readonly Solid[];
   /** Why there is nothing to see. */
   problem: string;
+  /** What of the drawing is not in the model. */
+  left: string;
   /** What is said where the browser can't draw it. */
   failed: string;
+  labels: Record<keyof typeof LABELS, string>;
 }
+
+/** The model's buttons, and how its keys are told to who doesn't see it. */
+export const LABELS = {
+  keys: "{name}. The arrow keys turn it, + and - bring it closer and farther, Home shows all of it.",
+  turnLeft: "Turn Left",
+  turnRight: "Turn Right",
+  above: "From Above",
+  closer: "Closer",
+  farther: "Farther",
+  whole: "The Whole Plan",
+} as const;
 
 export const views = () => [
   provide(Model, {
@@ -43,7 +57,7 @@ export const views = () => [
   viewType({
     type: MODEL,
     icon: "box",
-    data: ["title", "solids", "problem", "failed"],
+    data: ["title", "solids", "problem", "left", "failed", "labels"],
     on: [changeWhen(DrawingChanged, ({ file }, { uri }) => file === uri)],
     watches: watchesOwn,
     async load(object, ctx) {
@@ -64,16 +78,38 @@ export const views = () => [
         objects.push(...some.map(({ object }) => object));
         if (from + MAX_ROWS >= total) break;
       }
-      const solids = solidsOf(objects);
+      const { solids, doors, shapes } = modelOf(objects);
       if (!problem && !solids.length)
         problem = await ctx.t(
           "model.empty",
           "This drawing has no walls. Draw some with the tool Wall.",
         );
+      const count = (n: number, key: string, english: string) =>
+        n ? [ctx.t(key, english, { count: n })] : [];
+      const what = await Promise.all([
+        ...count(doors, "model.doors", "doors that stand in no wall ({count})"),
+        ...count(shapes, "model.shapes", "other shapes ({count})"),
+      ]);
+      // the plan itself is the tab beside it
+      const title = `${ctx.workspace.resource(uri).path} (3D)`;
+      const labels = await Promise.all(
+        Object.entries(LABELS).map(async ([key, english]) => [
+          key,
+          await ctx.t(`model.${key}`, english, { name: title }),
+        ]),
+      );
       const model: PlanModel = {
-        title: ctx.workspace.resource(uri).path,
+        title,
         solids,
         problem,
+        left: what.length
+          ? await ctx.t(
+              "model.left",
+              "Not shown here: {what}. The model has walls, the doors in them, and filled rectangles as floors.",
+              { what: what.join(", ") },
+            )
+          : "",
+        labels: Object.fromEntries(labels),
         failed: await ctx.t("model.failed", "This browser can't show the plan in 3D."),
       };
       Object.assign(object.data, model);

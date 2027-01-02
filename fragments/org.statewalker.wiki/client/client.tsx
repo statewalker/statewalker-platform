@@ -497,9 +497,11 @@ export function WikiAnswer({ client, surfaceId }: ComponentProps) {
     <Reader.Provider value={model.reader === true}>
       <Showing.Provider value={showing}>
         <div className="flex flex-col gap-3">
-          {answer.mode === "extractive" && answer.citations.length > 0 && (
+          {answer.mode === "extractive" && (
             <>
-              <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+              {answer.citations.length > 0 && (
+                <p className="text-sm text-muted-foreground">{labels.quoted}</p>
+              )}
               <MissingNote
                 missing={model.missing as Missing | null}
                 onAct={() => runOn(client, surfaceId, "choose", {})}

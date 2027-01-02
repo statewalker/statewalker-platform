@@ -42,7 +42,11 @@ const scan = () =>
 const LINES: TextOfPage[] = [
   [
     1,
-    [line("The keeper’s lamp", 30, 300, 120, 20), line("Привет, Ελλάδα naïve", 30, 250, 200, 12)],
+    [
+      line("The keeper’s lamp", 30, 300, 120, 20),
+      line("Привет, Ελλάδα naïve", 30, 250, 200, 12),
+      line("most are so high", 30, 200, 120, 15),
+    ],
   ],
   [2, [{ at: [0, 100, -10, 0, 60, 50], words: [["sideways", 0, 1]] }]],
 ];
@@ -93,6 +97,20 @@ test("recognized text is where it stands in the picture, in every script, and ty
   // neither drawn nor filled
   expect(await inside(made)).toContain("3 Tr");
   expect((await PDFDocument.load(made)).getPage(1).getRotation().angle).toBe(90);
+});
+
+test("other readers find the text too, each line as high as in the picture", async () => {
+  const lines = ["The keeper reported that", "the lamp had been", "repaired and that"];
+  const high = [12.5, 15.4, 12];
+  const its = lines.map((text, i) => line(text, 30, 300 - i * 20, 200, high[i] as number));
+  const { made } = await laid(await scan(), [[1, its]]);
+  // Poppler takes a font for broken when these are names
+  const all = await inside(made);
+  expect(all).toMatch(/\/Registry \(Adobe\)\s*\/Ordering \(Identity\)/);
+  const heights = (await pieces(made, 1)).map(({ height }) => Math.round(height * 10) / 10);
+  expect(new Set(heights)).toEqual(new Set(high));
+  // for org.statewalker.pdf, which reads lines of about one height as one text
+  expect(all).toContain("/Recognized BMC");
 });
 
 test("the text of a full page takes less than 50 KB, and a page without any none", async () => {
@@ -168,6 +186,8 @@ test("the command starts a job that makes the copy, beside a file of that name",
     page?.data[((400 - y) * page.width + x) * page.channels] as number;
   // the picture under it, from its first letter to its last, and nothing else
   for (const x of [112, 126, 138]) expect(gray(x, 310)).toBeLessThan(10);
+  // up to the top of its letters, which are higher than most of the page's
+  expect(gray(126, 319)).toBeLessThan(10);
   for (const [x, y] of [
     [80, 310],
     [160, 310],
