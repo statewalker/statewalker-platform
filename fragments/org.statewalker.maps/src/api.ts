@@ -1,12 +1,11 @@
 // The contract of the maps: what a `.map.json` file holds, and the commands that make, read and change
 // one. What they are drawn on are the base maps of org.statewalker.map-archives.
 
-import type { Failed, View } from "@statewalker/core.sdk";
+import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
-import type { ViewRef } from "@statewalker/core.sdk/views";
 
 export const ID = "org.statewalker.maps";
-const { command, adapter, key } = declare(ID);
+const { command, key } = declare(ID);
 
 /** What the names of its files end with. */
 export const EXTENSION = ".map.json";
@@ -191,8 +190,6 @@ export type NotChanged =
   | Failed<"no-at", { file: string }>
   | Failed<"too-many", { max: number }>;
 
-/** What opens a map's file, and what shows one in a note. */
-export const Editing = adapter<View<ViewRef>>("editor");
-export const InNote = adapter<View<ViewRef>>("note");
+/** The editor of a map's file, and a map in a note. */
 export const EDITOR = key("editor");
 export const NOTE = key("note");

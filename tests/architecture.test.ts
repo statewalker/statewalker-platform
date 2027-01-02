@@ -455,6 +455,14 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
+  "fragments/org.statewalker.maps/client/board.ts": {
+    why: "MapLibre moves a marker from the map's left upper corner; its name is centred with left-1/2 and -translate-x-1/2",
+    expect: ["left-0", "left-1/2"],
+  },
+  "fragments/org.statewalker.maps/client/note.tsx": {
+    why: "places on a picture of a map, whose x runs from the left in every language",
+    expect: ["style={{ left:"],
+  },
   "packages/core.shell.browser/src/shell/chart-plot.ts": {
     why: "Observable Plot's options for a drawing that runs from the left in every language",
     expect: ["marginLeft:", "marginRight:"],

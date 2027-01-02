@@ -2,7 +2,7 @@
 // holds and where the base maps are; the page asks for those, and changes the file with the command,
 // as its member.
 
-import { type Ctx, isFailed, provide, viewType } from "@statewalker/core.sdk";
+import { type Ctx, declare, isFailed, provide, type View, viewType } from "@statewalker/core.sdk";
 import {
   bind,
   column,
@@ -13,13 +13,13 @@ import {
   Inline,
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { BaseMaps, BaseMapsChanged, type Drawn } from "@statewalker/fragment.map-archives/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import {
   EDITOR,
-  Editing,
   EXTENSION,
-  InNote,
+  ID,
   MAP_EDITOR,
   MAP_NOTE,
   type MapContent,
@@ -29,6 +29,11 @@ import {
 import { LABELS, type Label } from "./labels.js";
 import type { MapFile } from "./map-file.js";
 import { readMap } from "./maps.js";
+
+const { adapter } = declare(ID);
+/** What opens a map's file, and what shows one in a note. */
+const Editing = adapter<View<ViewRef>>("editor");
+const InNote = adapter<View<ViewRef>>("note");
 
 /** What a page is given. */
 export interface MapModel {

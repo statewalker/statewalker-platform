@@ -110,7 +110,7 @@ export default defineFragment({
     }),
 
     command(ShowBaseMaps, async (ctx) => ({ surfaceId: await ctx.get(Views).open(BaseMapsView) }), {
-      menu: { menu: "view", icon: "globe" },
+      menu: { menu: "view", icon: "map" },
     }),
     command(ListRegions, async (ctx) => {
       const maps = ctx.get(BaseMaps);
@@ -153,7 +153,7 @@ export default defineFragment({
     viewType({
       type: BaseMapsView.type,
       title: "Base maps",
-      icon: "globe",
+      icon: "map",
       on: [BaseMapsChanged, JobsChanged],
       data: ["labels", "drawn", "turn"],
       async load({ data }, ctx) {
@@ -173,7 +173,7 @@ export default defineFragment({
 
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => help }) }),
 
-    settingsGroup({ id: SETTINGS, title: "Base maps", icon: "globe", order: 60 }),
+    settingsGroup({ id: SETTINGS, title: "Base maps", icon: "map", order: 60 }),
     setting({
       key: SOURCE,
       group: SETTINGS,

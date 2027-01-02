@@ -231,8 +231,8 @@ export async function readSource(
   return out;
 }
 
-const wordsOf = (url: string, { refused, status = "" }: Refusal, texts?: DownloadTexts) =>
-  fillParams({ ...TEXTS, ...texts }[refused], { host: new URL(url).host, status });
+const wordsOf = (url: string, { refused, status }: Refusal, texts?: DownloadTexts) =>
+  fillParams({ ...TEXTS, ...texts }[refused], { host: new URL(url).host, status: status ?? "" });
 
 /** How much more than its bytes a part may download so as to ask less often. */
 const EXTRA = 0.05;

@@ -427,10 +427,10 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3, D4 |
 | [`org.statewalker.image-tools`](../fragments/org.statewalker.image-tools) | D4 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
-| [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
-| [`org.statewalker.matrix`](../fragments/org.statewalker.matrix) | K4 |
 | [`org.statewalker.map-archives`](../fragments/org.statewalker.map-archives) | D7 |
 | [`org.statewalker.maps`](../fragments/org.statewalker.maps) | D7 |
+| [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
+| [`org.statewalker.matrix`](../fragments/org.statewalker.matrix) | K4 |
 | [`org.statewalker.mcp-servers`](../fragments/org.statewalker.mcp-servers) | F4 |
 | [`org.statewalker.notes`](../fragments/org.statewalker.notes) | D3, D5, F2 |
 | [`org.statewalker.notes-export`](../fragments/org.statewalker.notes-export) | D5 |

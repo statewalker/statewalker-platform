@@ -1,5 +1,6 @@
 // The fragment's contract as a package: its id, its commands and who reaches them, its halves.
 
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { type CommandToken, contractProblems, declaredContributions } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -31,4 +32,10 @@ test("the runtime half stands alone: no version, no server part, its contributio
   expect(runtimeHalf.version).toBeUndefined();
   expect(runtimeHalf.server).toBeUndefined();
   expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
+});
+
+test('a download is a job: the Workflow "region"', async () => {
+  // a Workflow's name is its identity: running jobs and instances store it, so a rename fails here
+  const fragment = await fragmentPackage(new URL("..", import.meta.url));
+  expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["region"]);
 });

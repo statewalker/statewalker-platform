@@ -149,7 +149,7 @@ export const PlanRegion = command("plan", {
   description:
     "Says how large the base map of an area would be, without downloading it: its tiles and its bytes.",
   categories: ["Files"],
-  tags: ["maps.read"],
+  tags: ["maps.write"],
   keywords: ["map", "size", "region", "download"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -192,7 +192,7 @@ export const RemoveRegion = command("remove", {
   description:
     "Deletes a base map for every user of this server. Only a keeper of the server may. It can be downloaded again.",
   categories: ["Files"],
-  tags: ["maps.delete"],
+  tags: ["maps.write"],
   keywords: ["map", "region", "free", "space"],
   expose: ["agent", "mcp"],
   input: s.strict({
