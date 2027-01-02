@@ -22,9 +22,9 @@ const WAITS = 200;
 /** How many places the keys were at are remembered. */
 const REMEMBERED = 20;
 
-const visible = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) ?? true;
-const takes = (e: Element) => e.isConnected && !e.matches(":disabled") && visible(e);
-const tabbed = (root: Element) =>
+export const visible = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) ?? true;
+export const takes = (e: Element) => e.isConnected && !e.matches(":disabled") && visible(e);
+export const tabbed = (root: Element) =>
   [...root.querySelectorAll<HTMLElement>(TABBED)].filter((e) => e.tabIndex >= 0 && visible(e));
 const lost = () => {
   const now = document.activeElement;

@@ -33,7 +33,7 @@ test("every command is under the fragment's id; agents get only reads", () => {
 
 test("the agent plugin names the search and the citation form", () => {
   expect(INSTRUCTIONS).toContain(api.SearchWiki.id);
-  expect(INSTRUCTIONS).toContain("[[/<path>#<section>]]");
+  expect(INSTRUCTIONS).toContain("([<title>](<address>))");
 });
 
 test("the wiki requires the search fragment, which keeps its index (statewalker-root#862)", () => {

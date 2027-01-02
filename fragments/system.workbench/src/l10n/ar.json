@@ -69,6 +69,8 @@
   "page.tab.closeNamed": "إغلاق {title}",
   "page.menu.all": "القائمة",
   "page.commands": "الأوامر",
+  "page.areas.next": "المنطقة التالية",
+  "page.areas.previous": "المنطقة السابقة",
   "page.tab.back": "رجوع",
   "page.tab.forward": "تقدم",
   "page.tab.close": "إغلاق علامة التبويب",

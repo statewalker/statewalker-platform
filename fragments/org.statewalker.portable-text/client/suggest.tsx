@@ -11,6 +11,7 @@ import {
 import { effect, raise } from "@portabletext/editor/behaviors";
 import {
   getActiveAnnotations,
+  getFocusSpan,
   getFocusTextBlock,
   isActiveDecorator,
 } from "@portabletext/editor/selectors";
@@ -168,6 +169,16 @@ const blocks: readonly Block[] = [
   { key: "picture", label: "Picture or note", detail: "![", icon: "image", text: "![" },
 ];
 
+/** What stands among words, for `/` after one. */
+const inWords = blocks.filter((b) => b.text);
+
+/** Whether words stand before the `/` at the cursor, and a space between. */
+function afterWord(snapshot: Snapshot): boolean {
+  const span = getFocusSpan(snapshot)?.node;
+  const before = span?.text.slice(0, snapshot.context.selection?.focus.offset) ?? "";
+  return /\S\s+(\/[^/\n]*)?$/.test(before);
+}
+
 /** The blocks `keyword` names: by their names first, then by other words for them ("info"). */
 function found(keyword: string): readonly Block[] {
   const named = best(keyword, blocks);
@@ -268,6 +279,16 @@ export function Suggestions({
           },
         ],
       }),
+      // after a word, where no block begins: what is a part of the text
+      words: defineTypeaheadPicker<Block>({
+        trigger: /\//,
+        keyword: /[^/\s]*/,
+        guard: ({ snapshot }) => plain(snapshot) && afterWord(snapshot),
+        getMatches: ({ keyword }) => (keyword ? best(keyword, inWords) : inWords),
+        onSelect: [
+          (on) => [typed(on), raise({ type: "insert.text", text: on.event.match.text ?? "" })],
+        ],
+      }),
     };
   }, [links, root]);
   return (
@@ -275,6 +296,7 @@ export function Suggestions({
       <Suggest picker={pickers.link} label={t("suggest.links", {}, "Notes and files")} />
       <Suggest picker={pickers.picture} label={t("suggest.pictures", {}, "Pictures and notes")} />
       <Suggest picker={pickers.block} label={t("suggest.blocks", {}, "Blocks")} />
+      <Suggest picker={pickers.words} label={t("suggest.words", {}, "Links and pictures")} />
     </>
   );
 }

@@ -47,6 +47,22 @@ Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says C
       related: ["settings"],
     },
     {
+      id: "keys",
+      group: "start",
+      title: "Work with the keyboard",
+      text: `Every command is in the list of \`Ctrl+P\`, with its key beside it. These keys work wherever you are:
+
+- \`F6\` goes to the next area of the page (the menus, the bar of icons, each window, the line at the foot), \`Shift+F6\` to the one before.
+- \`Alt+E\` goes to the files, \`F1\` opens the help on the view in front.
+- \`Alt+W\` closes the tab, \`Ctrl+Alt+Left\` and \`Ctrl+Alt+Right\` go back and forward in it.
+- \`Shift+F10\` opens the menu that a right click opens.
+- \`Ctrl+Enter\` in a note being written adds it; in a page it opens the link that the cursor is in.
+
+\`Tab\` goes to the next button or field. Where you write Markdown, code or the cells of a spreadsheet, it belongs to the text: press \`Escape\` first, then \`Tab\`.`,
+      keywords: ["keyboard", "shortcut", "shortcuts", "tab", "focus", "accessibility"],
+      related: ["commands"],
+    },
+    {
       id: "settings",
       group: "start",
       title: "Change the settings",

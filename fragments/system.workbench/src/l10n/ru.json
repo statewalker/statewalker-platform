@@ -68,6 +68,8 @@
   "page.tab.closeNamed": "Закрыть {title}",
   "page.menu.all": "Меню",
   "page.commands": "Команды",
+  "page.areas.next": "Следующая область",
+  "page.areas.previous": "Предыдущая область",
   "page.tab.back": "Назад",
   "page.tab.forward": "Вперёд",
   "page.tab.close": "Закрыть вкладку",

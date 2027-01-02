@@ -68,6 +68,8 @@
   "page.tab.closeNamed": "{title} schließen",
   "page.menu.all": "Menü",
   "page.commands": "Befehle",
+  "page.areas.next": "Nächster Bereich",
+  "page.areas.previous": "Vorheriger Bereich",
   "page.tab.back": "Zurück",
   "page.tab.forward": "Vorwärts",
   "page.tab.close": "Tab schließen",

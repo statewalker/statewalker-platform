@@ -215,6 +215,30 @@ test("the page's keys work on a view in the text; Tab leaves a block that is no 
   expect(await press(text, { key: "Tab", code: "Tab", shiftKey: true })).toBe(true);
 });
 
+test("Ctrl+Enter opens the link the cursor is in; the menu Insert and / after a word offer one", async () => {
+  const open = vi.fn(async () => undefined);
+  const note = await opened("See [the plan](../plan.md) now\n", { open });
+  const text = screen.getByTestId("pt-editable");
+  const [block] = note.value() as { _key: string; children: { _key: string }[] }[];
+  const at = (child: number, offset: number) => {
+    const path = [{ _key: block?._key }, "children", { _key: block?.children[child]?._key }];
+    const point = { path, offset };
+    return note.send({ type: "select", at: { anchor: point, focus: point } } as never);
+  };
+  await at(1, 3);
+  const keys = { key: "Enter", code: "Enter", ctrlKey: true };
+  expect(await act(async () => fireEvent.keyDown(text, keys))).toBe(false);
+  await waitFor(() => expect(open).toHaveBeenCalledWith("resource://p/plan.md", expect.anything()));
+  await at(2, 4);
+  expect(note.tools()).not.toContain("open-link");
+  expect(note.tools()).toContain("link-to");
+  await note.type(" /");
+  const names = () => screen.getAllByRole("option").map((o) => o.textContent);
+  await waitFor(() => expect(names()).toEqual(["Link to a note[[", "Picture or note!["]));
+  await note.type("lin");
+  await waitFor(() => expect(names()).toEqual(["Link to a note[["]));
+});
+
 test("a key typed in a code block's field formats nothing of the note", async () => {
   const { written } = await opened("# Para\n\n```js\none()\n```\n\nlast\n");
   const content = screen.getByRole("textbox", { name: "Code" });

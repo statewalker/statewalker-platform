@@ -178,7 +178,7 @@
   "trash.erase.titleMany": "{count} Elemente endgültig löschen?",
   "trash.erase.ok": "Endgültig löschen",
   "trash.intro": "Elemente: {count}, {size}. Jedes wird {days} nach dem Löschen endgültig entfernt.",
-  "trash.none": "Der Papierkorb ist leer. Was Sie löschen, bleibt {days} hier.",
+  "trash.none": "Der Papierkorb ist leer. Dateien, Ordner und Notizen, die Sie löschen, bleiben {days} hier.",
   "trash.empty": "Papierkorb leeren…",
   "trash.restore": "Wiederherstellen",
   "trash.erase": "Endgültig löschen…",

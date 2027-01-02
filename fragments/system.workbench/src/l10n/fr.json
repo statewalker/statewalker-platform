@@ -68,6 +68,8 @@
   "page.tab.closeNamed": "Fermer {title}",
   "page.menu.all": "Menu",
   "page.commands": "Commandes",
+  "page.areas.next": "Zone suivante",
+  "page.areas.previous": "Zone précédente",
   "page.tab.back": "Précédent",
   "page.tab.forward": "Suivant",
   "page.tab.close": "Fermer l’onglet",

@@ -178,7 +178,7 @@
   "trash.erase.titleMany": "Supprimer définitivement {count} éléments ?",
   "trash.erase.ok": "Supprimer définitivement",
   "trash.intro": "Éléments : {count}, {size}. Chacun est supprimé définitivement {days} après son arrivée ici.",
-  "trash.none": "La corbeille est vide. Ce que vous supprimez y reste {days}.",
+  "trash.none": "La corbeille est vide. Les fichiers, dossiers et notes que vous supprimez y restent {days}.",
   "trash.empty": "Vider la corbeille…",
   "trash.restore": "Restaurer",
   "trash.erase": "Supprimer définitivement…",

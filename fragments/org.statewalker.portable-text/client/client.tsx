@@ -421,6 +421,13 @@ function RichText({
                   setReading={setReading}
                   addProperty={() => setAdding(true)}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  openLink={() => {
+                    const href = editor.current && editedLink(editor.current)?.link?.href;
+                    const { anchorNode: at } = document.getSelection() ?? {};
+                    const beside = at instanceof Element ? at : at?.parentElement;
+                    const link = beside?.closest<HTMLElement>("a") ?? beside ?? root.current;
+                    if (href && link) void card.follow(href, link as HTMLElement);
+                  }}
                   onSave={save}
                   openSource={openSource}
                   first={opensFirst}

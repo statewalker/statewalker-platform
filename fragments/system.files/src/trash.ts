@@ -505,9 +505,13 @@ const trashType = viewType({
           "Items: {count}, {size}. Each is deleted for good {days} after it came here.",
           { count: kept.length, size: sizeOf(locale, size), days: days.format(KEEP_DAYS) },
         )
-      : await ctx.t("trash.none", "The trash is empty. What you delete stays here for {days}.", {
-          days: days.format(KEEP_DAYS),
-        });
+      : await ctx.t(
+          "trash.none",
+          "The trash is empty. Files, folders and notes that you delete stay here for {days}.",
+          {
+            days: days.format(KEEP_DAYS),
+          },
+        );
     data.all = kept.some(({ uri }) => writes(may?.(uri) ?? ""))
       ? [{ label: await ctx.t("trash.empty", "Empty Trash…") }]
       : [];

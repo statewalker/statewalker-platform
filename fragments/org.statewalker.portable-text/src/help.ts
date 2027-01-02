@@ -14,7 +14,7 @@ export const richTextHelp: HelpContribution = {
       text: `The editor **Rich Text** shows a Markdown file as it reads, and you write in it. Markdown files open in it. To have them open in another editor, open one there with **Open With…** in the explorer, or **Markdown Text** in the View menu, and choose **Default Markdown Editor** in the View menu of that editor; the setting **Markdown editor** does the same. A file is saved as Markdown when you stop typing; what you don't change stays as it was in the file.
 
 - The tools above the page make lists, quotes, tables, pictures and code blocks. **Heading 1** to **Heading 6** are in the Format menu. Each one shows its key.
-- Type **/** at the start of a line to choose what to insert there: a heading, a list, a table, a picture, code, a live cell, a special block.
+- Type **/** at the start of a line to choose what to insert there: a heading, a list, a table, a picture, code, a live cell, a special block. After a word and a space, **/** lists links and pictures.
 - Markdown typed at the start of a line works too: **#** and a space for a heading, **-** for a list, **[ ]** for a task, **>** for a quote, **\`\`\`js** and Enter for code.
 - **Special blocks** (Note, Tip, Important, Warning, Caution) stand out from the text. Click the name of one to change its kind. Enter on an empty last line leaves it.
 - Beside each block, **+** adds one below, and the grip moves it when you drag it. Click the grip to turn the block into another kind, duplicate or delete it. **Alt+Shift+Up** and **Alt+Shift+Down** move a block with the keys.
@@ -26,7 +26,7 @@ export const richTextHelp: HelpContribution = {
 - Type **[[** and a part of a name to link to a note or a file. After the name, **#** lists the headings of that note; **[[#** lists this note's own. **![** lists the pictures, and the notes to show inside this one.
 - A name that no note has can still be chosen, as **New note**. The note is made when you follow the link and choose **Create note**.
 - **Ctrl+K** makes the selected words a link, or changes the link you are in. Type a name to look for, or a web address.
-- A **click** follows a link in the same tab, where Back (Ctrl+Alt+Left) returns; **Ctrl+click** opens it in a new tab. Rest the pointer on a link to see the note it leads to.
+- A **click** follows a link in the same tab, where Back (Ctrl+Alt+Left) returns; **Ctrl+click** opens it in a new tab. With the keyboard, **Ctrl+Enter** opens the link that the cursor is in. Rest the pointer on a link to see the note it leads to.
 - Links are written relative to the note. The setting **Links from the top of the project** writes them from the project's own folder instead.
 
 **Ctrl+E** shows the note as it reads, and Ctrl+E again goes back to writing. While you read, a click follows a link and ticks a task.

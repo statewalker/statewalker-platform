@@ -74,7 +74,8 @@ it("adds what is written with its button, then empties itself; refused, it keeps
   expect(run).toHaveBeenCalledWith("notes", { name: "add", context: { text: "buy bread" } });
   await act(async () => {});
   expect(view?.state.doc.toString()).toBe("buy bread");
-  await act(async () => fireEvent.click(add));
+  // the keys of it, which a line beside the button names (statewalker-platform#1164)
+  await act(async () => fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true }));
   expect(view?.state.doc.toString()).toBe("");
 });
 

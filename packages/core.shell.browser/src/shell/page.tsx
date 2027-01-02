@@ -131,6 +131,7 @@ import {
 import { pageVault } from "../vault/index.js";
 import { appPlaces, type DescribedPlaces, inLocale } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
+import { goToArea } from "./areas.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { keepCentre } from "./centre.js";
@@ -2387,6 +2388,24 @@ function usePageItems(): Record<string, Placed[]> {
       ...arrangement,
       ...names,
       ...sides,
+      ...(narrow
+        ? []
+        : [
+            {
+              label: t("areas.next", "Next Area"),
+              hint: "F6",
+              group: "history",
+              order: 3,
+              onSelect: () => goToArea(1),
+            },
+            {
+              label: t("areas.previous", "Previous Area"),
+              hint: "Shift+F6",
+              group: "history",
+              order: 4,
+              onSelect: () => goToArea(-1),
+            },
+          ]),
       ...way("back", t("tab.back", "Back"), BACK_KEY, 1),
       ...way("forward", t("tab.forward", "Forward"), FORWARD_KEY, 2),
     ],
