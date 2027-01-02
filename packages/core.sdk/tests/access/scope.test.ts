@@ -12,6 +12,7 @@ import {
   type PathRule,
   pathAccess,
   sameAgent,
+  sameAgentAs,
   WITHOUT_COLLECTIONS,
 } from "../../src/access/index.js";
 import {
@@ -242,6 +243,8 @@ describe("an agent with connections to outside services", () => {
     expect(reach(withConnections(token, ["shop"]))("notes/a.md")).toBe("write");
     expect(reach(withConnections(asAgent(alice, "assistant"), []))("work/a.md")).toBe("write");
     expect(sameAgent(some, none)).toBe(true);
+    expect(sameAgentAs(some)).toBe(named(token));
+    expect(sameAgentAs("assistant")).toBe("assistant");
     expect(sameAgent(some, named(asAgent(alice, "assistant")))).toBe(false);
     expect(sameAgent(undefined, some)).toBe(false);
   });

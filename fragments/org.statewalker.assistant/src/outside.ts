@@ -3,13 +3,7 @@
 // why. The turn's token names those it has, so that no command, script or job of its agent uses
 // another, whatever it is told.
 
-import {
-  type Command,
-  type CommandScope,
-  isUnderTag,
-  type Workspace,
-  withCaller,
-} from "@statewalker/core.sdk";
+import { type Command, type CommandScope, type Workspace, withCaller } from "@statewalker/core.sdk";
 import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -19,15 +13,12 @@ import {
   type AgentCommandsApi,
   AskConnection,
   type ConnectionsApi,
+  connectionOf,
   type GivenConnection,
   Grants,
   ID,
   OUTSIDE,
 } from "./api.js";
-
-/** The connection a command belongs to; undefined for one that reaches no outside service. */
-export const connectionOf = ({ tags }: Pick<Command, "tags">): string | undefined =>
-  tags?.find((tag) => tag !== OUTSIDE && isUnderTag(OUTSIDE, tag))?.slice(OUTSIDE.length + 1);
 
 const userOf = ({ caller, runtime }: CommandScope) =>
   (caller && runtime.principal({ caller }).user) ?? "";

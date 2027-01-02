@@ -14,5 +14,6 @@ export {
   MAX_WITHIN_LETTERS,
   mayConnect,
   sameAgent,
+  sameAgentAs,
   WITHOUT_COLLECTIONS,
 } from "./scope.js";
