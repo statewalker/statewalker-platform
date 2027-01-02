@@ -6,9 +6,12 @@ import {
   LOOKS,
   MAX_LAYERS,
   MAX_PLACES,
+  MAX_TILT,
   MAX_ZOOM,
   type MapContent,
   type Place,
+  RELIEFS,
+  TILT,
 } from "./api.js";
 
 type Json = Record<string, unknown>;
@@ -25,6 +28,7 @@ export const EMPTY: MapContent = {
   center: [10, 30],
   zoom: 1,
   look: "auto",
+  relief: "off",
   places: [],
   layers: [],
 };
@@ -45,7 +49,7 @@ export function parsed(text: string): MapFile | { reason: string } {
   }
   if (!isObject(json)) return { reason: "it holds no JSON object" };
   if (json.map !== undefined && json.map !== 1) return { reason: '"map" is not 1' };
-  const { title, center, zoom, look, places = [], layers = [] } = json;
+  const { title, center, zoom, look, relief, pitch, bearing, places = [], layers = [] } = json;
   if (!Array.isArray(places)) return { reason: '"places" is no list' };
   if (places.length > MAX_PLACES) return { reason: `it has more than ${MAX_PLACES} places` };
   if (!Array.isArray(layers)) return { reason: '"layers" is no list' };
@@ -66,6 +70,9 @@ export function parsed(text: string): MapFile | { reason: string } {
     center: isAt(center) ? center : EMPTY.center,
     zoom: typeof zoom === "number" && zoom >= 0 ? Math.min(MAX_ZOOM, zoom) : EMPTY.zoom,
     look: LOOKS.find((l) => l === look) ?? "auto",
+    relief: RELIEFS.find((r) => r === relief) ?? "off",
+    ...(typeof pitch === "number" && { pitch: Math.min(MAX_TILT, Math.max(0, pitch)) }),
+    ...(typeof bearing === "number" && Math.abs(bearing) <= 360 && { bearing }),
     places: [],
     layers: [],
   };
@@ -86,11 +93,23 @@ export function parsed(text: string): MapFile | { reason: string } {
       ...texts(layer, ["name", "color", "by"]),
       ...(typeof opacity === "number" && opacity >= 0 && opacity <= 1 && { opacity }),
       ...(layer.hidden === true && { hidden: true }),
+      ...paramsOf(layer.params),
     });
   }
   return { json, map };
 }
 
+function paramsOf(params: unknown): Pick<Layer, "params"> {
+  if (!isObject(params)) return {};
+  const plain = Object.entries(params).filter(([, v]) =>
+    ["string", "number", "boolean"].includes(typeof v),
+  );
+  return plain.length ? { params: Object.fromEntries(plain) as Layer["params"] } : {};
+}
+
+const KEYS = ["title", "center", "zoom", "look", "relief", "pitch", "bearing"] as const;
+/** What is so when a file says nothing of it. */
+const USUAL = { relief: "off", pitch: TILT, bearing: 0 };
 const FIELDS = ["name", "text", "color"] as const;
 
 export const newId = () => crypto.randomUUID().slice(0, 8);
@@ -103,11 +122,11 @@ export function changed(
 ): { file: MapFile; ids: string[]; layers: string[]; undo: Change } | Impossible {
   const next: Json = { map: 1, ...json };
   const undo: Change = {};
-  for (const key of ["title", "center", "zoom", "look"] as const) {
+  for (const key of KEYS) {
     const value = change[key];
     if (value === undefined) continue;
-    Object.assign(undo, { [key]: map[key] ?? "" });
-    if (value === "") delete next[key];
+    Object.assign(undo, { [key]: map[key] ?? USUAL[key as keyof typeof USUAL] ?? "" });
+    if (value === "" || value === USUAL[key as keyof typeof USUAL]) delete next[key];
     else next[key] = value;
   }
   const ids: string[] = [];
@@ -165,15 +184,19 @@ function layered(
         ...Object.fromEntries(
           Object.keys(put).map((key) => [
             key,
-            before[key as keyof Layer] ?? { hidden: false, opacity: 1 }[key] ?? "",
+            before[key as keyof Layer] ??
+              ({ hidden: false, opacity: 1, params: {} } as Json)[key] ??
+              "",
           ]),
         ),
         ...(index !== undefined && { index: map.layers.indexOf(before) }),
       });
     else if (!was) made.push(id);
     const layer = was ?? { id };
+    const none = (value: unknown) =>
+      value === "" || value === false || (isObject(value) && !Object.keys(value).length);
     for (const [key, value] of Object.entries(put))
-      if (value === "" || value === false) delete layer[key];
+      if (none(value)) delete layer[key];
       else if (value !== undefined) layer[key] = value;
     if (index !== undefined && was) all.splice(all.indexOf(was), 1);
     if (!was || index !== undefined) all.splice(index ?? all.length, 0, layer);

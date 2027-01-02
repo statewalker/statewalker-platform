@@ -19,7 +19,7 @@ each ships inside its fragment's package.
 | Contract | `core.sdk`: `./schema`, `./views`, `./a2ui`, `./client`, `./access`, `./files` | what a fragment is written with, rights, and the storages a host opens |
 
 Beside them, `devkit.app.node` builds, serves and runs applications. It is tooling, never loaded at
-run time. `geo.shape-tiles` is code that the fragments for drawings and for map layers share.
+run time. `geo.shape-tiles` is code that the fragments for drawings and for map layers share, `geo.tile-archives` code that those for base maps and for map layers do.
 
 An application is a list of fragments (`Application`) in a catalog, with its brand, setting
 defaults and initial layout (the views its page opens, `LayoutView`). A host (`core.host.node` in a
@@ -203,6 +203,15 @@ until something in them changes.
 **Requires.** `webrun-files`; `@mapbox/vector-tile`, `@maplibre/vt-pbf`, `pbf`, `lineclip`.
 **Used by.** `org.statewalker.drawing`, `org.statewalker.geo-layers`.
 
+### geo.tile-archives
+
+**Meaning.** Files of map tiles, PMTiles and MBTiles, read by ranges in plain JavaScript: what they hold,
+one tile, and an MBTiles file written as PMTiles. A SQLite file is read without SQLite.
+
+**Provides.** `openTiles`, `turned`, `NotTiles`, and the tables of a PMTiles file (`tableOf`, `frontOf`).
+**Requires.** `pmtiles`.
+**Used by.** `org.statewalker.map-archives`, `org.statewalker.geo-layers`.
+
 ### devkit.app.node
 
 **Meaning.** Tooling, never loaded at run time: builds an application (its Worker for workerd and
@@ -264,9 +273,9 @@ server part exports `./server` too, and a catalog pairs the two with `withServer
 | `org.statewalker.summaries` | What each file, folder and collection is about, in a few sentences of the owner's fast model, made once for each content as a job; off until an owner turns a project on. The search finds a file by its summary, and `overview` tells an agent what there is, as its caller may read it. | — | `system.files`, `system.l10n`, `system.workbench`, `system.jobs`, `system.agents`, `org.statewalker.build`, `org.statewalker.collections`, `org.statewalker.assistant` | `apps/chat`, `apps/research` |
 | `org.statewalker.extractions` | Typed tables filled from files by the owner's fast model, as a definition (`*.extraction.json`) of files, tables and fields asks: a job that reads only what changed and writes Parquet files that SQL uses by name; every value checked by code and kept with the words that prove it. | `extractRows`, `readDefinition`, `tablesOf` (`./extract`) | `system.files`, `system.l10n`, `system.workbench`, `system.jobs`, `system.agents`, `org.statewalker.build`, `org.statewalker.collections`, `org.statewalker.sites` (`./checked`), `org.statewalker.sql-tables` | `apps/kitchen-sink` |
 | `org.statewalker.drawing` | Drawings of shapes, texts and arrows, in files of one object a line (`*.drawing`): changed in steps by people and agents, each with an undo of their own; what is drawn is cut into vector tiles in a Durable Object of the drawing's own, and its editor draws them with MapLibre. It opens GeoJSON files too (`*.geojson`), with a million shapes. Other fragments add kinds of objects (`ObjectKinds`) and files of their own (`DrawingFormats`). | — | `system.files`, `system.l10n`, `system.workbench` | `apps/kitchen-sink` |
-| `org.statewalker.map-archives` | Base maps that the server keeps for itself: regions of the map of the world, planned by name or by area, copied once as one file with the fonts and icons, shared by all users of the server, and given to pages as tiles and styles, so that no page asks another server. | `BaseMaps` (`./api`), `mapIn`, `baseStyle` (`./map`) | `system.l10n`, `system.jobs`, `system.workbench`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/kitchen-sink` |
-| `org.statewalker.geo-layers` | GeoJSON files as layers of maps, each in an instance of its own: cut into vector tiles, described (its properties and their values) and searched by place and by property, changed with an undo. No view of its own: maps draw them. | `GeoLayers` (`./api`) | `system.files`, `system.l10n`, `geo.shape-tiles` | `apps/kitchen-sink` |
-| `org.statewalker.maps` | Maps with places and layers on them, as files (`*.map.json`) that people and agents change, each change with its undo: an editor on MapLibre over the server's base maps, with GeoJSON files as layers colored by a property, and a map inside a note. No server part. | — | `org.statewalker.map-archives`, `org.statewalker.geo-layers`, `system.files`, `system.l10n`, `system.workbench` (`HelpSource`) | `apps/kitchen-sink` |
+| `org.statewalker.map-archives` | Base maps that the server keeps for itself: regions of the map of the world, planned by name or by area, copied once as one file with the fonts and icons, shared by all users of the server, and given to pages as tiles and styles, so that no page asks another server. | `BaseMaps` (`./api`), `mapIn`, `baseStyle` (`./map`), `simpleMapIn`, `simpleBase` (`./simple`, without WebGL), `drawsSimply` (`./look`) | `system.l10n`, `system.jobs`, `system.workbench`, `core.shell.browser`, `core.ui.view-shadcn` | `apps/kitchen-sink` |
+| `org.statewalker.geo-layers` | GeoJSON files as layers of maps, and tables or SQL queries with places where `org.statewalker.sql-tables` is there, each in an instance of its own: cut into vector tiles, described (its properties and their values) and searched by place and by property, changed with an undo; files of map tiles (PMTiles, MBTiles) shown as they are. No view of its own: maps draw them. | `GeoLayers` (`./api`) | `system.files`, `system.l10n`, `geo.shape-tiles`, `geo.tile-archives` | `apps/kitchen-sink` |
+| `org.statewalker.maps` | Maps with places and layers on them, as files (`*.map.json`) that people and agents change, each change with its undo: an editor on MapLibre, or on Leaflet without WebGL, over the server's base maps, with GeoJSON files, tables, queries and files of map tiles as layers colored by a property, and a map inside a note. No server part. | — | `org.statewalker.map-archives`, `org.statewalker.geo-layers`, `system.files`, `system.l10n`, `system.workbench` (`HelpSource`) | `apps/kitchen-sink` |
 | `org.statewalker.pdf` | PDF resources in a viewer on EmbedPDF, its client half. | — | `system.files`, `system.l10n`, `org.statewalker.office` (its viewers' frame), `org.statewalker.ocr` (the text of scanned pages), `core.shell.browser`, `core.ui.view-shadcn` | `apps/chat`, `apps/files`, `apps/notes`, `apps/research` |
 | `org.statewalker.image-tools` | Pictures made of others: smaller, converted to JPEG, PNG or WebP, cut, turned, mirrored, parts of them hidden, marked with a text or a logo, copied without what the camera wrote. Always new files, by MozJPEG, libwebp and `fast-png` in a Worker of its own. | — | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.image` (boxes drawn in its viewer), `org.statewalker.pdf-tools` (its `./tools`, for commands that make files), `org.statewalker.ocr` (files lent to a Worker) | — |
 | `org.statewalker.document-tools` | PDFs made from Markdown, for `new-document` of `system.files`; documents saved in another format (PDF, Word, PowerPoint, Markdown), and several joined into one as chapters. By pdfmake, in a Worker of its own, with Roboto. | `DocumentEditor` for `.pdf` | `system.files`, `system.l10n`, `system.workbench`, `org.statewalker.pdf-tools` (its `./tools`, for commands that make files), `org.statewalker.ocr` (files lent to a Worker) | — |

@@ -7,16 +7,20 @@ import de from "../src/l10n/de.json" with { type: "json" };
 import fr from "../src/l10n/fr.json" with { type: "json" };
 import ru from "../src/l10n/ru.json" with { type: "json" };
 
-const ENGLISH = Object.fromEntries(
-  Object.values(api).flatMap((token) =>
-    typeof token === "object" && "errors" in token
-      ? Object.entries(token.errors ?? {}).map(([code, { description }]) => [
-          `error.${code}`,
-          description ?? "",
-        ])
-      : [],
+const ENGLISH: Record<string, string> = {
+  "action.turn": "Make a PMTiles File",
+  turning: "{name} as PMTiles",
+  ...Object.fromEntries(
+    Object.values(api).flatMap((token) =>
+      typeof token === "object" && "errors" in token
+        ? Object.entries(token.errors ?? {}).map(([code, { description }]) => [
+            `error.${code}`,
+            description ?? "",
+          ])
+        : [],
+    ),
   ),
-);
+};
 const filled = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 
 test.each(Object.entries({ de, fr, ru }))("%s has every key, and only those", (_, texts) => {

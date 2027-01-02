@@ -1,6 +1,7 @@
 // The base maps in an application: a region planned, downloaded with its fonts and icons, drawn from
 // this server alone, shared with every application of the host, and deleted by its keeper.
 
+import { Subscriber } from "@statewalker/core.host/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
 import jobs from "@statewalker/system.jobs";
@@ -20,13 +21,16 @@ const WORLD = "http://world.example";
 const settings = {
   [`${api.ID}/${api.SOURCE}`]: `${WORLD}/world.pmtiles`,
   [`${api.ID}/${api.ASSETS}`]: `${WORLD}/assets`,
+  [`${api.ID}/${api.HEIGHTS}`]: `${WORLD}/heights.pmtiles`,
 };
 let world: Uint8Array;
+let heights: Uint8Array;
 /** What was asked of the world's server; and that it is out of reach. */
 let asked: string[] = [];
 let away = false;
 beforeAll(async () => {
   world = await worldFile();
+  heights = await worldFile(7, "", true);
 });
 beforeEach(() => {
   asked = [];
@@ -37,7 +41,7 @@ beforeEach(() => {
     if (!url.startsWith(WORLD)) return real(input, init);
     asked.push(url);
     if (away) throw new TypeError("fetch failed");
-    return served(() => world, new Request(input, init));
+    return served(() => world, new Request(input, init), heights);
   });
 });
 afterEach(() => {
@@ -140,6 +144,76 @@ test("a region is planned, downloaded, and drawn with the world out of reach", a
   await expect(run.removeRegion({ id: region.id, confirm: false })).rejects.toMatchObject({
     code: "not-found",
   });
+}, 60_000);
+
+test("the heights of a region are downloaded beside its streets, with who measured them", async () => {
+  const { app, run, get, ended } = await application();
+  const streets = await run.downloadRegion({ area: "Germany", detail: 7 });
+  await ended(streets.job);
+  const wanted = { area: "Germany", heights: true };
+  const plan = await run.planRegion(wanted);
+  // as near as they are measured
+  expect(plan).toMatchObject({ ...{ heights: true, detail: 7, made: "2026-09-11" } });
+  expect(plan).not.toHaveProperty("here");
+  asked = [];
+  const { job, region } = await run.downloadRegion(wanted);
+  expect(region).toMatchObject({ heights: true, bytes: plan.bytes });
+  await ended(job);
+  expect(asked.filter((url) => url.includes("/assets/"))).toEqual([]);
+  const { regions } = await run.listRegions();
+  expect(regions.map((r) => [r.name, r.heights ?? false, r.state])).toEqual([
+    ["Germany", false, "ready"],
+    ["Germany", true, "ready"],
+  ]);
+  await expect(run.downloadRegion(wanted)).rejects.toMatchObject({ code: "exists" });
+
+  away = true;
+  app.sleep();
+  const { surfaceId } = await run.showBaseMaps({});
+  const page = new Subscriber("page", await app.connect());
+  await page.until(() => page.model(surfaceId)?.drawn);
+  const { relief, deepest } = page.model(surfaceId).drawn as api.Drawn;
+  expect(relief).toMatchObject({
+    deepest: 7,
+    credits: "© Heights",
+    link: "https://heights.example/who",
+  });
+  expect(deepest).toBe(7);
+  const picture = await get(`heights/${relief?.rev}/7/67/42`);
+  expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/webp"]);
+  expect(await picture.text()).toMatch(/^7\/67\/42 land/);
+  expect((await get(`heights/${relief?.rev}/7/0/0`)).status).toBe(404);
+  expect(await (await get(api.HEIGHTS_SOURCES)).json()).toEqual([{ source: "a", license: "CC0" }]);
+
+  // another file has its own list, and both are named
+  away = false;
+  const own = { key: `${api.ID}/${api.HEIGHTS}`, value: `${WORLD}/more/heights.pmtiles` };
+  await app.run(SetSetting, { ...own, scope: "user" });
+  await ended((await run.downloadRegion({ area: "Kenya", heights: true, detail: 5 })).job);
+  const both = await get(api.HEIGHTS_SOURCES);
+  expect(both.headers.get("cache-control")).toBe("no-cache");
+  expect(((await both.json()) as { source: string }[]).map((s) => s.source).sort()).toEqual([
+    ...["a", "b"],
+  ]);
+  for (const { id, name } of (await run.listRegions()).regions)
+    if (name === "Kenya") await run.removeRegion({ id, confirm: false });
+
+  // each goes without the other
+  await run.removeRegion({ id: region.id, confirm: false });
+  expect((await run.listRegions()).regions).toMatchObject([{ id: streets.region.id }]);
+  expect((await get(`heights/${relief?.rev}/0/0/0`)).status).toBe(404);
+}, 60_000);
+
+test("a file of something else is no source of heights, nor of streets", async () => {
+  const { app, run } = await application();
+  const from = (key: string, file: string) =>
+    app.run(SetSetting, { key: `${api.ID}/${key}`, value: `${WORLD}/${file}`, scope: "user" });
+  await from(api.HEIGHTS, "world.pmtiles");
+  await from(api.SOURCE, "heights.pmtiles");
+  for (const heights of [true, false])
+    await expect(run.planRegion({ area: "Kenya", detail: 5, heights })).rejects.toMatchObject({
+      code: "no-source",
+    });
 }, 60_000);
 
 test("what can't be downloaded says why", async () => {

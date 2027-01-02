@@ -1,5 +1,5 @@
 // The job that brings a base map: it writes the region's plan, copies the fonts and icons when they are
-// not here, then the region itself, part by part (core.sdk `download`). Each is a step, so a host that
+// not here (or who measured the heights), then the region itself, part by part (core.sdk `download`). Each is a step, so a host that
 // stops goes on where it was. Ended before its time, it leaves nothing behind but the fonts.
 
 import {
@@ -24,7 +24,7 @@ import {
   noteLoading,
   PLANS,
 } from "./archives.js";
-import { copyAssets } from "./assets.js";
+import { copyAssets, copyHeightsSources } from "./assets.js";
 import { openSource, planRegion } from "./plan.js";
 import { readerOf, type World } from "./source.js";
 
@@ -73,14 +73,20 @@ export class RegionFlow extends WorkflowEntrypoint<RegionParams> {
       });
       await step.do("plan", again, async () => {
         const read = readerOf(world, job?.signal, texts);
-        const plan = await planRegion(read, await openSource(read), note.box, note.detail);
+        const plan = await planRegion(
+          read,
+          await openSource(read, note.heights),
+          note.box,
+          note.detail,
+        );
         await writePlan(files, planOf(run), plan.ranges, await plan.front());
       });
-      await copyAssets(files, step, assets, job?.signal);
+      if (note.heights) await copyHeightsSources(files, step, world, job?.signal);
+      else await copyAssets(files, step, assets, job?.signal);
       const { size } = await download(this.env, step, run, {
         url: world.url,
         version: world.version,
-        to: fileOf(id),
+        to: fileOf(id, note.heights),
         plan: planOf(run),
         metadata: noted(note),
         ...(texts ? { texts } : {}),

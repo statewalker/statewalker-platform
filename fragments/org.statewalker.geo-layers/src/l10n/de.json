@@ -1,10 +1,24 @@
 {
+  "action.turn": "PMTiles-Datei erstellen",
+  "error.an-answer": "„{file}“ wird mit SQL gefragt: Ändern Sie die Dateien, die sie liest",
   "error.bad-shape": "Form {number} lässt sich nicht ablegen: {reason}",
+  "error.exists": "„{file}“ gibt es schon",
+  "error.no-answer": "„{file}“ ergibt keine Formen: {reason}",
+  "error.no-engine": "„{file}“ wird mit SQL gefragt, und dieser Server hat keine SQL-Maschine (DuckDB)",
+  "error.no-jobs": "Diese Anwendung führt keine Aufträge aus",
+  "error.no-places": "„{file}“ enthält keine Orte: Es braucht Spalten namens longitude und latitude (oder lon und lat), oder eine namens geojson",
   "error.no-shape": "In dieser Datei gibt es keine Form „{id}“",
-  "error.not-a-layer": "„{file}“ ist keine Kartenebene: Der Name muss auf .geojson enden",
+  "error.no-tiles": "„{file}“ kann nicht gezeigt werden: {reason}",
+  "error.not-a-layer": "„{file}“ ist keine Kartenebene: .geojson-, .sql-, .csv-, .xlsx-, .parquet-, .jsonl-, .pmtiles- und .mbtiles-Dateien sind welche",
   "error.not-found": "Die Datei „{file}“ gibt es nicht",
+  "error.not-mbtiles": "„{file}“ ist keine .mbtiles-Datei",
+  "error.not-pmtiles": "Der Name einer solchen Datei endet auf .pmtiles: „{file}“ tut es nicht",
+  "error.not-yours": "„{file}“ liest Dateien, die Sie nicht lesen dürfen",
+  "error.only-tiles": "„{file}“ enthält Kartenkacheln und keine Formen, die man finden oder ändern kann",
   "error.reading": "„{file}“ ist groß und wird gelesen: {done} % sind geschafft. Versuchen Sie es gleich noch einmal",
   "error.too-large": "„{file}“ hat {size} MB. Eine Kartenebene darf {max} MB haben",
   "error.too-many": "Dort liegen mehr als {max} Formen: Wählen Sie ein kleineres Gebiet",
-  "error.unreadable": "„{file}“ ist nicht lesbar, Zeile {line}: {reason}"
+  "error.too-many-rows": "„{file}“ ergibt mehr als {max} Formen, oder zu viel über sie: Fragen Sie nach weniger",
+  "error.unreadable": "„{file}“ ist nicht lesbar, Zeile {line}: {reason}",
+  "turning": "{name} als PMTiles"
 }

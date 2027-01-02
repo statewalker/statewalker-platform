@@ -1,5 +1,6 @@
 // The public contract of the SQL fragment: data files as tables, asked in SQL.
 
+import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 
@@ -493,6 +494,40 @@ export interface SqlSitesApi {
   file(name: string): Promise<Uint8Array | undefined>;
 }
 export const SqlSites = adapter<SqlSitesApi>("sites");
+
+/** What a file asks: a data file its tables, a `.sql` file its query. */
+export interface SqlQuestion {
+  /** The query of a `.sql` file. */
+  sql?: string;
+  /** The names it leaves open, `$room`. */
+  names: string[];
+  /** The files it reads, itself first: who may not read each of them may not have its answer. */
+  reads: string[];
+  /** Another one when any of them changed. */
+  stamp: string;
+}
+type Refusal = Failed<string, object>;
+/** What a fragment asks of data files to show it in its own way, as a map its layers. Refusals have
+ * the codes of `QuerySql`, and `not-yours` where a file it reads is hidden from who asks. */
+export interface SqlAnswersApi {
+  question(file: string): Promise<SqlQuestion | Refusal>;
+  /** The tables of what it reads. Here and below, `stamp` is that of the question: refused as
+   * `changed` when it is another one by now. */
+  tables(file: string, stamp?: string): Promise<TableInfo[] | Refusal>;
+  answer(
+    file: string,
+    sql: string,
+    limits: {
+      params?: Readonly<Record<string, string | number | boolean | null>>;
+      seconds?: number;
+      rows: number;
+      /** Characters, as JSON. */
+      size: number;
+      stamp?: string;
+    },
+  ): Promise<SqlAnswer | Refusal>;
+}
+export const SqlAnswers = adapter<SqlAnswersApi>("answers");
 
 /** What a page of a site imports: `database`, `saved` and `DuckDBClient` (src/site/sql.ts). */
 export const SITE_CODE = "sql.js";

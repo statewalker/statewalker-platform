@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.geo-layers`: GeoJSON files of very many shapes as the layers of maps, each in a Durable Object of its own that gives them to the page as vector tiles, finds what lies in an area, and changes them with an undo.",
+  "description": "The fragment `org.statewalker.geo-layers`: GeoJSON files of very many shapes, and tables or SQL queries with places, as the layers of maps, each in a Durable Object of its own that gives them to the page as vector tiles, finds what lies in an area, and changes them with an undo.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -61,7 +61,9 @@
   },
   "dependencies": {
     "@statewalker/core.sdk": "workspace:^",
+    "@statewalker/fragment.sql-tables": "workspace:^",
     "@statewalker/geo.shape-tiles": "workspace:^",
+    "@statewalker/geo.tile-archives": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^"
   },
@@ -70,6 +72,7 @@
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
     "pbf": "catalog:",

@@ -78,27 +78,158 @@ function paintOf({ layer, values }: ToDraw, base: string): Expression {
       OTHER,
     ] as unknown as Expression;
   }
-  const named = rows.flatMap(({ value, color }) =>
-    // a tile says yes and no as 1 and 0
-    value === undefined ? [] : [String(typeof value === "boolean" ? Number(value) : value), color],
-  );
+  const named = rows.flatMap((row) => (row.value === undefined ? [] : nameIn(row)));
   return named.length
     ? (["match", ["to-string", v], ...named, OTHER] as unknown as Expression)
     : (["literal", OTHER] as unknown as Expression);
 }
 
-export const sourceOf = (id: string) => `layer:${id}`;
-/** The layer and the shape that a feature of the map is. */
-export function shapeOf(feature: { source: string; properties: Record<string, unknown> }) {
-  const [, layer] = /^layer:(.*)$/.exec(feature.source) ?? [];
-  return layer === undefined ? undefined : { layer, id: String(feature.properties.id) };
+/** The same as a function of what a tile says of a shape, for who draws without MapLibre. */
+export function colorsOf(
+  { layer, values }: Pick<ToDraw, "layer" | "values">,
+  base: string,
+): (properties: Record<string, unknown>) => string {
+  if (!layer.by || !values) {
+    // a canvas keeps the last color when it is given one that is none
+    const known = new Map<unknown, string>([[undefined, base]]);
+    return ({ c }) => {
+      let color = known.get(c);
+      if (!color) {
+        color = typeof c === "string" && isColor(c) ? c : base;
+        known.set(c, color);
+      }
+      return color;
+    };
+  }
+  const { numbers, rows } = legendOf(values);
+  if (numbers)
+    return ({ v }) =>
+      typeof v === "number"
+        ? ((rows.findLast(({ from = 0 }) => from <= v) ?? rows[0])?.color ?? OTHER)
+        : OTHER;
+  const named = new Map(rows.flatMap((row) => (row.value === undefined ? [] : [nameIn(row)])));
+  return ({ v }) => named.get(String(v ?? "")) ?? OTHER;
 }
+/** What a tile says for a value: yes and no are 1 and 0. */
+const nameIn = ({ value, color }: Row): [string, string] => [
+  String(typeof value === "boolean" ? Number(value) : value),
+  color,
+];
+
+export const sourceOf = (id: string) => `layer:${id}`;
+/** The layer and the shape that a feature of the map is. One of a file of tiles has no id that holds:
+ * what its tile says of it is all there is. */
+export function shapeOf(feature: {
+  source: string;
+  sourceLayer?: string;
+  layer?: { id: string };
+  properties: Record<string, unknown>;
+}): Shape | undefined {
+  const [, layer] = /^layer:(.*)$/.exec(feature.source) ?? [];
+  if (layer === undefined) return undefined;
+  const { properties, sourceLayer = "" } = feature;
+  if (!feature.layer?.id.startsWith(`${feature.source}:${MADE}`))
+    return { layer, id: String(properties.id) };
+  return saidOf(layer, sourceLayer, properties);
+}
+/** A shape of a file of tiles. */
+export const saidOf = (
+  layer: string,
+  sourceLayer: string,
+  properties: Record<string, unknown>,
+): Shape => ({
+  layer,
+  id: JSON.stringify([sourceLayer, properties]),
+  says: { sourceLayer, properties },
+});
 export interface Shape {
   layer: string;
   id: string;
+  /** Of a file of tiles: what it is, and what is said of it there. */
+  says?: { sourceLayer: string; properties: Record<string, unknown> };
+}
+/** What the style's layers for a file of tiles are named with. */
+const MADE = "made:";
+
+/** Whom to name beside the map for the layers that are seen. */
+export const creditsOf = (all: readonly ToDraw[]): string[] => [
+  ...new Set(
+    all.flatMap(({ layer, model }) =>
+      !layer.hidden && model?.tiles && model.made?.credits ? [model.made.credits] : [],
+    ),
+  ),
+];
+
+/** The colors of the layers in a file of tiles: each its own, or the one that the map's layer has. */
+export const madeColors = (layer: Layer, names: readonly string[], color: string) =>
+  names.map((name, i) => ({
+    name,
+    color: layer.color ? color : (COLORS[i % COLORS.length] as string),
+  }));
+
+/** The style's layers for a file of tiles, whose maker chose what is in them: pictures as they are, and
+ * of vector tiles the areas, lines and points of each layer in a color of its own, or in the one that
+ * the map's layer has. */
+function madeLayers({ layer, model }: ToDraw, color: string): LayerSpecification[] {
+  const source = sourceOf(layer.id);
+  const opacity = layer.opacity ?? 1;
+  const made = model?.made;
+  if (!made) return [];
+  if (made.pictures)
+    return [
+      {
+        id: `${source}:${MADE}pictures`,
+        type: "raster",
+        source,
+        paint: { "raster-opacity": opacity, "raster-fade-duration": 0 },
+      },
+    ];
+  const parts = madeColors(layer, made.layers, color);
+  const of = (kind: string, name: string) => ({
+    id: `${source}:${MADE}${kind}:${name}`,
+    source,
+    "source-layer": name,
+  });
+  const only = (type: string) => ["==", ["geometry-type"], type] as unknown as Expression;
+  // all areas first: none hides a line
+  return [
+    ...parts.map(
+      ({ name, color }): LayerSpecification => ({
+        ...of("areas", name),
+        type: "fill",
+        filter: only("Polygon"),
+        paint: { "fill-color": color, "fill-opacity": 0.35 * opacity, "fill-antialias": false },
+      }),
+    ),
+    ...parts.map(
+      ({ name, color }): LayerSpecification => ({
+        ...of("lines", name),
+        type: "line",
+        filter: only("LineString"),
+        paint: {
+          "line-color": color,
+          "line-opacity": opacity,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1, 14, 2.5],
+        },
+      }),
+    ),
+    ...parts.map(
+      ({ name, color }): LayerSpecification => ({
+        ...of("points", name),
+        type: "circle",
+        filter: only("Point"),
+        paint: {
+          "circle-color": color,
+          "circle-opacity": opacity,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 1.5, 14, 4],
+        },
+      }),
+    ),
+  ];
 }
 
-const MARK = "#111827";
+/** Around what is chosen, and the names. */
+export const MARK = "#111827";
 
 /** `base` with the map's layers: over the land and the streets, and under the names. */
 export function withLayers(
@@ -114,6 +245,15 @@ export function withLayers(
     const { layer, model } = its;
     if (layer.hidden || !model?.tiles) continue;
     const source = sourceOf(layer.id);
+    if (model.made) {
+      const { pictures, from } = model.made;
+      sources[source] = {
+        ...{ tiles: [`${model.tiles}/{z}/{x}/{y}`], minzoom: from, maxzoom: model.deepest ?? 14 },
+        ...(pictures ? { type: "raster", tileSize: 256 } : { type: "vector" }),
+      };
+      shapes.push(...madeLayers(its, colorOf(layers, layer.id)));
+      continue;
+    }
     sources[source] = {
       type: "vector",
       tiles: [`${model.tiles}/{z}/{x}/{y}${layer.by ? `/${encodeURIComponent(layer.by)}` : ""}`],

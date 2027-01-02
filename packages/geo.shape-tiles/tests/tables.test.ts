@@ -158,3 +158,38 @@ test("what two fragments did not write yet is all in the file before their insta
     ]);
   }
 });
+
+test("tiles made while a file is read again are made anew once all of it is here", async () => {
+  const file = encoded(
+    collection(
+      ...Array.from({ length: 20_000 }, (_, i) =>
+        point((i % 200) * 0.8 - 80, (Math.floor(i / 200) % 100) * 0.8 - 40, { n: i }),
+      ),
+    ),
+  );
+  const world = { z: 0, x: 0, y: 0 };
+  const drained = async ({ shapes, its }: ReturnType<typeof tables>) => {
+    for (let n = 0; its.alarm && n < 500; n++) {
+      its.alarm = false;
+      await shapes.woken(Date.now() + 500);
+    }
+    return (await shapes.tile(world))?.length;
+  };
+  const once = tables();
+  once.give(file);
+  const whole = await drained(once);
+  for (const how of ["the alarm", "a page"]) {
+    const again = tables();
+    again.give(file);
+    await again.shapes.woken(Date.now() - 1);
+    const half = file.length >> 1;
+    again.shapes.begin();
+    again.shapes.more(file.slice(0, half), 0);
+    if (how === "the alarm")
+      for (let n = 0; n < 20; n++) await again.shapes.woken(Date.now() + 500);
+    else await again.shapes.tile(world);
+    again.shapes.more(file.slice(half), half);
+    again.shapes.end("2-2");
+    expect(await drained(again), how).toBe(whole);
+  }
+}, 30_000);

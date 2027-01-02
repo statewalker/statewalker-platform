@@ -73,9 +73,12 @@ const AT_ONCE = 2;
 const LARGEST = 1e9;
 /** A text that is longer is not kept: a row has 2 MB. */
 export const LONG = 1_500_000;
-/** The file is written so long after the last change, and after the first at the latest. */
+/** The file is written so long after the last change, and after the first at the latest; so much later
+ * for each so many characters of it, as all of it is written. */
 const QUIET = 2000;
 const LATEST = 20_000;
+const LATER = 1000;
+const EACH = 20_000_000;
 /** When nobody could write it, it is tried again so much later at the most. */
 const SELDOM = 600_000;
 /** What is sent at once of the file's text. */
@@ -92,6 +95,8 @@ export interface Meta {
   /** How many features, and how many of them are shown. */
   count: number;
   shown: number;
+  /** How many of each of `FORMS`; an older layer is counted once. */
+  forms?: number[];
   /** Characters of text. */
   size: number;
   /** The id of the next one. */
@@ -213,6 +218,21 @@ export class ShapeTables {
   get recent(): readonly Wronged[] {
     return this.#kept.recent;
   }
+  /** How many there are of each of `FORMS`. */
+  get forms(): readonly number[] {
+    const { forms } = this.#meta;
+    if (forms) return forms;
+    const counted = FORMS.map(() => 0);
+    for (const { form, n } of this.sql("SELECT form, count(*) AS n FROM shapes GROUP BY form"))
+      counted[form as number] = n as number;
+    this.#meta.forms = counted;
+    this.#save();
+    return counted;
+  }
+  /** The highest id that a feature has. */
+  get last(): number {
+    return this.#meta.next - 1;
+  }
   get box(): Box | undefined {
     return this.#meta.box;
   }
@@ -250,7 +270,14 @@ export class ShapeTables {
         this.sql(`DELETE FROM ${table}`);
       for (const kept of this.#allKept()) kept.forget();
       const { edits, wakes } = this.#meta;
-      this.#meta = { ...EMPTY, step, reading: true, edits: edits + 1, ...(wakes && { wakes }) };
+      this.#meta = {
+        ...EMPTY,
+        forms: FORMS.map(() => 0),
+        step,
+        reading: true,
+        edits: edits + 1,
+        ...(wakes && { wakes }),
+      };
       this.#state.put("stamp", null);
     });
     const carried = this.sql("SELECT filed, text FROM carried WHERE filed IS NOT NULL");
@@ -294,6 +321,9 @@ export class ShapeTables {
   #over(stamp: string): void {
     this.#reading = undefined;
     delete this.#meta.reading;
+    // tiles that were made, or are being made, of the part that was here
+    for (const kept of this.#allKept()) kept.forget();
+    this.#meta.edits++;
     this.#state.put("stamp", stamp);
     this.#state.put("rev", this.rev + 1);
   }
@@ -352,20 +382,26 @@ export class ShapeTables {
     meta.count++;
     meta.size += text.length;
     if (!shape) return undefined;
+    const form = FORMS.indexOf(shape.form);
     const edges = edgesOf(shape.rings);
     const { x, y, r, b } = edges;
     this.sql(
       "INSERT OR REPLACE INTO shapes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      ...[id, FORMS.indexOf(shape.form), x, y, r, b],
+      ...[id, form, x, y, r, b],
       Object.keys(looks).length ? JSON.stringify(looks) : null,
       pack(shape.rings),
     );
     for (const cell of this.#cells.of(edges)) this.sql("INSERT INTO cells VALUES (?, ?)", cell, id);
     meta.shown++;
+    this.#counted(form, 1);
     const box = boxOfEdges(edges);
     meta.box = meta.box ? joined([meta.box, box]) : box;
     if (shape.form === "point") meta.dots = true;
     return box;
+  }
+  #counted(form: number, by: number): void {
+    const { forms } = this.#meta;
+    if (forms) this.#meta.forms = forms.map((n, i) => (i === form ? n + by : n));
   }
   #drop(id: number): Box | undefined {
     const meta = this.#meta;
@@ -373,9 +409,10 @@ export class ShapeTables {
     if (!was) return undefined;
     meta.count--;
     meta.size -= was.size as number;
-    const [edges] = this.sql("DELETE FROM shapes WHERE id = ? RETURNING x, y, r, b", id);
+    const [edges] = this.sql("DELETE FROM shapes WHERE id = ? RETURNING x, y, r, b, form", id);
     if (!edges) return undefined;
     meta.shown--;
+    this.#counted(edges.form as number, -1);
     for (const cell of this.#cells.of(edges as never))
       this.sql("DELETE FROM cells WHERE cell = ? AND id = ?", cell, id);
     return boxOfEdges(edges as never);
@@ -433,7 +470,8 @@ export class ShapeTables {
   #unsaved(): void {
     const now = Date.now();
     const first = this.#meta.due?.first ?? now;
-    const at = Math.max(now, Math.min(now + QUIET, first + LATEST));
+    const later = Math.floor(this.#meta.size / EACH) * LATER;
+    const at = Math.max(now, Math.min(now + QUIET + later, first + LATEST + 2 * later));
     this.#meta.due = { first, at, tries: 0 };
     this.#wake(at);
   }

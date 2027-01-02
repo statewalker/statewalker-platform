@@ -220,9 +220,16 @@ describe("a change of a layer", () => {
     await its.write(file(...many));
     await vi.waitFor(() => open(), { timeout: 20_000, interval: 200 });
     await run.changeShapes({ file: LAYER, put: [{ id: "1", properties: { use: "new" } }] });
-    const other = "resource://notes/town.json";
-    await its.move(LAYER, other);
-    expect((await its.read(other)).features[0].properties.use).toBe("new");
+    // the second could be one that is asked in SQL
+    for (const [i, name] of ["town.json", "town.jsonl"].entries()) {
+      const other = `resource://notes/${name}`;
+      await its.move(LAYER, other);
+      expect((await its.read(other)).features[0].properties.use).toBe(i ? "newer" : "new");
+      if (i) break;
+      await its.move(other, LAYER);
+      await vi.waitFor(() => open(), { timeout: 20_000, interval: 200 });
+      await run.changeShapes({ file: LAYER, put: [{ id: "1", properties: { use: "newer" } }] });
+    }
   });
 
   it("is made by who may write alone, and a stranger sees neither shapes nor tiles", async () => {
