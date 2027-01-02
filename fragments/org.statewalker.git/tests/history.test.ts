@@ -233,6 +233,10 @@ describe("access", () => {
     // one held to chosen files is told nothing of the others
     const held = withinFiles(agent, ["p/**/*.txt"]);
     for (const [c, args] of reads) expect((await run(held, c, args)).status, c.id).toBe(404);
+    // one that reaches all files but those of a closed folder elsewhere is told as any agent is
+    const closed = withinFiles(agent, ["**", "!hr/pay"]);
+    for (const [c, args] of reads) expect((await run(closed, c, args)).status, c.id).toBe(200);
+    for (const [c, args] of others) expect((await run(closed, c, args)).status, c.id).toBe(404);
     // its files stay hidden from them
     const config = { uri: "resource://p/.git/config" };
     expect((await run(agent, { id: "system.files/read" }, config)).status).toBe(404);

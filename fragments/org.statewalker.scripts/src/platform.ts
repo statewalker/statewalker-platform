@@ -14,7 +14,7 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { mayConnect } from "@statewalker/core.sdk/access";
+import { agentOf, mayConnect, notHeldToPart } from "@statewalker/core.sdk/access";
 import { connectionOf } from "@statewalker/fragment.assistant/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
@@ -43,6 +43,25 @@ function shownTo({ workspace }: Ctx, project: string, names: string[]) {
   return workspace.resource(uri);
 }
 
+/** Throws where the agent that runs a script is held to files, and not to all that is at `uri`: the
+ * runtime reads and writes for a script, so the agent's own token does not see to it. */
+function withinReach(agent: string | undefined, uri: string) {
+  const scope = { caller: agent, runtime: { principal: () => ({ agent }) } };
+  if (agent !== undefined && !notHeldToPart(scope, [{ uri }]).length)
+    throw new Error(
+      `The agent that runs this may not reach ${uri} by a script. If it may read there itself, it does so first, and runs the script again`,
+    );
+}
+
+/** Throws where some files are closed to the agent that runs a script: `what` works as the runtime,
+ * and may read there by way of another file, which neither its input nor its answer names. */
+export function withAllOpen(agent: string | undefined, what: string) {
+  if (agent !== undefined && agentOf(agent).within.length)
+    throw new Error(
+      `${what} is refused to this run: some files are closed to the agent that started it, and it reaches them all. The agent opens them first, if it may, or a person runs the script`,
+    );
+}
+
 type Entry = { name: string; path: string; folder: boolean; size?: number };
 
 /** What a source's name stands for, and its key. */
@@ -58,11 +77,14 @@ async function inFolder(
   name: string,
   { uri, writes }: Extract<Connection, { kind: "folder" }>,
   ask: SourceAsk,
+  agent: string | undefined,
 ) {
   const [what, path] = ask;
   if (what === "fetch" || what === "sql") throw notOf(name, "folder", what);
   const names = namesOf(path);
-  const target = workspace.resource(names.length ? childUri(uri, names.join("/")) : uri);
+  const at = names.length ? childUri(uri, names.join("/")) : uri;
+  withinReach(agent, at);
+  const target = workspace.resource(at);
   if (what === "list") return entriesOf(target, names, () => true);
   if (!names.length) throw new Error("This is the source's folder, not a file");
   if (what !== "read" && !writes)
@@ -112,7 +134,9 @@ async function perform(
   if (ask[0] === "source") {
     const [, name, its] = ask;
     if (!to) throw notConnected(name);
-    return to.kind === "folder" ? inFolder(ctx, name, to, its) : askSource(name, to, key, its);
+    return to.kind === "folder"
+      ? inFolder(ctx, name, to, its, agent)
+      : askSource(name, to, key, its);
   }
   const [what, target] = ask;
   if (what === "run") {
@@ -128,6 +152,7 @@ async function perform(
       throw new Error(
         `The conversation of the agent that runs this was not given the connection ${outside}`,
       );
+    if (outside === undefined) withAllOpen(agent, `"${target}"`);
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
@@ -169,7 +194,8 @@ async function onFile(
 }
 
 /** Does what a run of a script of the project at `uri` asks, under `grant`. `agent`: who started it,
- * when an agent did: it reaches no outside service through a script that its conversation has not. */
+ * when an agent did: it reaches no outside service through a script that its conversation has not,
+ * and no file that it is held from. */
 export async function act(
   ctx: Ctx,
   uri: string,

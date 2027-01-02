@@ -3924,8 +3924,10 @@ export class RuntimeCell {
   /** What the caller may do at a URI (their level wherever no rule applies). */
   #callerAccess(caller: string | undefined, defaults = true): (uri: string) => ResourceAccess {
     const subject = this.#callerSubject(caller);
-    // an agent held to chosen files is told of nothing else: the defaults hold for it always
-    const all = defaults || agentOf(subject.agent ?? "").within.length > 0;
+    // an agent held to chosen files is told of nothing else: the defaults hold for it always (not for one
+    // that reaches all files but some)
+    const all =
+      defaults || agentOf(subject.agent ?? "").within.some((files) => !files.includes("**"));
     return this.#accessOf(subject, all ? undefined : []) ?? this.#levelOnly(subject);
   }
 

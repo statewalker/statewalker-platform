@@ -608,7 +608,7 @@ async function inTime(its: Promise<Answered>): Promise<Answered> {
 /** What a run asks of the owner's model: the runtime makes it, while the grant allows more. One
  * request at a time for each run, or for each who asks a page, and so many for the project. What it
  * used is counted, and noted in the run's log. `refusedAlone` is told of a refusal that is of this
- * `asker` and of nobody else. */
+ * `asker` and of nobody else. `agent`: who started the run, when an agent did. */
 function thinking(
   ctx: Ctx,
   log: Log,
@@ -616,6 +616,7 @@ function thinking(
   asker: Asker | undefined,
   over: () => boolean,
   refusedAlone: (why: string) => void,
+  agent: string | undefined,
 ) {
   const one = async (ask: AiAsk): Promise<Answered> => {
     if (over()) return { refused: "This run is over" };
@@ -631,7 +632,8 @@ function thinking(
           to.kind === "folder" ? [[name, to.uri]] : [],
         );
         const left = aiLeft(ctx, state.get("grant").ai, asker);
-        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders), left];
+        const its = Object.fromEntries(folders);
+        const asked = [appRuntime, state.get("project"), ask, its, left, agent];
         answer = (await ctx.ask(THINKING, asked)) as Answered & { used: number };
       } catch (e) {
         answer = { refused: String((e as Error)?.message ?? e) };
@@ -753,6 +755,7 @@ function begin(
     (why) => {
       alone = why;
     },
+    agent,
   );
   const acts = !request && isAction(file);
   const its = runScript({

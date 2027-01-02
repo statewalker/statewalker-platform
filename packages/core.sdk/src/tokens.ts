@@ -155,6 +155,19 @@ export const isCapability = (tag: string): boolean => {
   );
 };
 
+/** The mark of a command whose arguments, or what it starts, may leave the application, though it is
+ * no `share`: a page read from the web (its address says something), a script that may call out. An
+ * agent that read restricted data asks its person before each (statewalker/statewalker-root#1355). */
+export const SENDS_OUT = "agents.sends-out";
+
+/** Whether a command with these tags may send what it is given out of the application: it has the
+ * mark, it shares, or it is a tool of an outside server. */
+export const sendsOut = (tags: readonly string[] = []): boolean =>
+  tags.some((tag) => {
+    const [subject, action] = tag.split(".");
+    return tag === SENDS_OUT || subject === "outside" || (isCapability(tag) && action === "share");
+  });
+
 /** Whether `tag` is `group`, or under it. */
 export const isUnderTag = (group: string, tag: string): boolean =>
   tag === group || tag.startsWith(`${group}.`);

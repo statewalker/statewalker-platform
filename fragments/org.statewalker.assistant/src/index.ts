@@ -32,6 +32,8 @@ import {
   Drafts,
   Grants,
   ID,
+  Reads,
+  Restricted,
   Suggested,
   suggested,
   Transcripts,
@@ -43,6 +45,7 @@ import { commands } from "./commands.js";
 import { assistantHelp } from "./help.js";
 import { connectionsOf } from "./outside.js";
 import { choicesOf, commandPolicies, GROUP, LEVELS } from "./policy.js";
+import { RESTRICTED } from "./restricted.js";
 import { draftVersions, reviewCommands } from "./review.js";
 import { allowedCalls, gate, instructions, type Settings, toolList } from "./session.js";
 import { OUTSIDE_TOOLS, TOOLS } from "./tools.js";
@@ -66,6 +69,7 @@ export default defineFragment({
     "policy-write": "ask",
     "policy-admin": "block",
     [TOOLS]: "find",
+    [RESTRICTED]: "",
     [OUTSIDE_TOOLS]: "find",
   },
   requires: [L10n, Views, Workbench, Agents],
@@ -81,6 +85,10 @@ export default defineFragment({
     ),
     // … and the connections to outside services that each conversation was given
     adapter(Grants, forward("given", "give")),
+    // … and what its agent read there
+    adapter(Reads, forward("noteReads", "settleReads", "reads", "dropReads", "keepReads")),
+    // … and whether it was restricted
+    adapter(Restricted, forward("restrictedBy", "restrict")),
     provide(Connections, { level: "workspace", create: connectionsOf }),
     // a draft's side of a comparison
     draftVersions,
@@ -139,6 +147,15 @@ export default defineFragment({
         { value: "all", label: "All of them" },
       ],
       order: 2,
+    }),
+    setting<Settings>({
+      key: RESTRICTED,
+      group: GROUP,
+      title: "Restricted folders",
+      description:
+        "Folders whose files must not get out, with commas between them: notes/salaries, notes/contracts. Once the assistant has read from one, everything it would send outside in that conversation asks you first, whatever the choices here say.",
+      type: "string",
+      order: 3,
     }),
     // … and one per command, once the runtime knows them
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),

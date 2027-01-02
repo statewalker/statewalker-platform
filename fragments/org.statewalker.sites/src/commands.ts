@@ -13,7 +13,7 @@ import {
   shownPath,
   Views,
 } from "@statewalker/core.sdk";
-import { agentOf } from "@statewalker/core.sdk/access";
+import { AuthError, agentOf, notHeldToPart } from "@statewalker/core.sdk/access";
 import { Build, Products } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { noModel } from "@statewalker/system.agents/no-model";
@@ -84,6 +84,16 @@ const rights = ({ workspace, caller }: Pick<CommandScope, "workspace" | "caller"
 export const mayWrite = (scope: Pick<CommandScope, "workspace" | "caller">, uri: string) =>
   ["write", "admin"].includes(rights(scope, uri));
 
+/** Throws for an agent held to a part of `project` (named as its files are): what writes a site reads
+ * the project's files as the runtime, and the site's sources may change while it does. */
+function assertWhole(ctx: Ctx, project: string) {
+  if (!notHeldToPart(ctx, [{ uri: addressOf(project) }]).length)
+    throw new AuthError(
+      403,
+      `Some files of ${addressOf(project)} are closed to you, and what writes a site reads them all. Open them first, if you may, or ask a person to do this`,
+    );
+}
+
 /** The site at `uri` the caller sees. */
 export async function siteFor(
   scope: Pick<CommandScope, "workspace" | "caller">,
@@ -125,6 +135,7 @@ async function write(
   const file = site && pageOf(ctx, site, uri);
   if (!site) return fail(token, "no-site", { uri });
   if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
+  assertWhole(ctx, site.project);
   const sites = sitesOf(workspace);
   const contents = await sites.contents(site);
   const only = page ? contents.pages.find((p) => p.file === file) : undefined;
@@ -155,6 +166,7 @@ async function ready(
   const site = await siteFor(ctx, uri);
   if (!site) return fail(token, "no-site", { uri });
   if (!mayWrite(ctx, site.uri)) return fail(token, "read-only", { uri });
+  assertWhole(ctx, site.project);
   const sites = sitesOf(ctx.workspace);
   if (!(await sites.model())) return fail(token, "no-model", await noModel(ctx));
   return { site, sites, say: await sayIn(ctx.workspace) };
@@ -287,6 +299,7 @@ async function newSite(
   const at = [from.mount.root.replace(/\/+$/, ""), from.path].filter(Boolean).join("/");
   const project = await projectOf(workspace, at);
   if (!project || rights(ctx, at) === "hidden") return fail(NewSite, "no-folder", {});
+  assertWhole(ctx, project);
   const stats = from.path
     ? await from.mount.require(ProjectFiles).files.stats(`/${from.path}`)
     : undefined;
@@ -709,6 +722,7 @@ async function decide(
   const contentsUri = addressOf(`${site.uri}/${CONTENTS}`);
   if (!mayWrite(ctx, site.uri) || !mayWrite(ctx, `${site.uri}/${CONTENTS}`))
     return fail(DecideProposals, "read-only", { uri });
+  assertWhole(ctx, site.project);
   const sites = sitesOf(workspace);
   let { accept, refuse = [] } = input;
   if (!accept && !input.refuse) {

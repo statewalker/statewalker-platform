@@ -2,6 +2,7 @@
 // and errors, and the point where the bytes of a page come from.
 
 import type { ResultOf } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type SchemaLike, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.web-pages";
@@ -80,7 +81,7 @@ export const AddPage = command("add-page", {
   description:
     "Reads the web page at a public address and keeps its main text as a Markdown file of a project, with its address and the date.",
   categories: ["Files"],
-  tags: ["files.write.web"],
+  tags: ["files.write.web", SENDS_OUT],
   keywords: ["url", "link", "site", "article", "download", "save", "import", "source"],
   expose: ["agent", "mcp"],
   input: {
@@ -135,7 +136,7 @@ export const ReadAgain = command("read-again", {
   description:
     "Reads the web page a Markdown file was made from again, writes what changed into the file, and tells it.",
   categories: ["Files"],
-  tags: ["files.write.web"],
+  tags: ["files.write.web", SENDS_OUT],
   keywords: ["refresh", "update", "reload", "sync", "changes"],
   expose: ["agent", "mcp"],
   input: {

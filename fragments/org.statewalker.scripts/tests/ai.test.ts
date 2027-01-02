@@ -4,6 +4,7 @@
 
 import { testHost } from "@statewalker/core.host.node/testing";
 import { defineFragment, provide } from "@statewalker/core.sdk";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import collections from "@statewalker/fragment.collections";
 import { Answers, ID as WIKI } from "@statewalker/fragment.wiki/api";
 import {
@@ -429,6 +430,45 @@ inWorkerd("one who may ask no more does not keep data from the others", async ()
   expect(refused?.status).toBe(500);
   expect(others.map((o) => o.status)).toEqual([200, 200, 200, 200, 200]);
   expect(owner.asked.length).toBe(asked + 2);
+});
+
+inWorkerd("a script of an agent that files are closed to asks about no documents", async () => {
+  const { app, on } = await thinking();
+  await app.run(WriteFile, { uri: "resource://w/hr/pay/a.md", text: "SALARY" });
+  await on.setSource({ name: "pay", kind: "folder", address: "resource://w/hr" });
+  await on.setGrant({ ai: { tokens: 100_000 } });
+  there = ["resource://w/hr/pay/a.md"];
+  rowsOf.documents = there;
+  const from = { source: "pay", path: "pay/*.md" };
+  const input = [
+    ["ask", { source: "pay" }, "?"],
+    ["extract", from, [{ name: "total", type: "decimal" }]],
+    ["text", "Hi"],
+  ];
+  const agent = asAgent((await app.host.login("alice")) as string, "assistant");
+  const ran = async (token: string) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: app.runtime,
+          args: [`${ID}/run`, { file: "think.ts", input }],
+        }),
+      }),
+    );
+    return JSON.parse(((await res.json()) as { value: { answer: string } }).value.answer);
+  };
+  expect(await ran(agent)).toEqual([
+    expect.objectContaining({ text: "It is so [1]." }),
+    expect.objectContaining({ rows: [expect.objectContaining({ total: "1.00" })] }),
+    "Fine",
+  ]);
+  expect(await ran(withinFiles(agent, ["**", "!w/hr/pay"]))).toEqual([
+    expect.stringMatching(/^no: .*is refused to this run/),
+    expect.stringMatching(/^no: .*is refused to this run/),
+    "Fine",
+  ]);
 });
 
 test("where a visitor comes from: the nearest server says", () => {

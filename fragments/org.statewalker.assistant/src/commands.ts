@@ -34,9 +34,12 @@ import {
   History,
   ID,
   ListConnections,
+  ListReads,
+  MAX_READS_TOLD,
   Questions,
   type QuestionsApi,
   ReadSkill,
+  Reads,
   RunTurn,
   Send,
   ShowRunChange,
@@ -137,12 +140,17 @@ export const commands = () => [
   command(Approvals, async (ctx) => {
     const { agents } = await agentsOf(ctx);
     if (!agents || !ctx.caller) return { approvals: [] };
-    return { approvals: await agents.approvals(memberOf(ctx)) };
+    const approvals = await agents.approvals(memberOf(ctx));
+    return { approvals: approvals.map(({ thread: _, ...approval }) => approval) };
   }),
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", undefined, { answering: true });
+    const asked = (await agents.approvals(memberOf(ctx))).find((a) => a.id === id);
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", asked?.thread, {
+      answering: true,
+      approved: allow ? asked?.reason : undefined,
+    });
     const events = await ended(
       (await withCommands(ctx))(
         await agents
@@ -203,6 +211,11 @@ export const commands = () => [
   command(GiveConnections, async (ctx, { thread = "", ids, give }) => {
     await ctx.get(Grants).give(whose(ctx), thread, ids, give);
     return { connections: await connectionsIn(ctx, thread) };
+  }),
+  command(ListReads, async (ctx, { thread = "", turn }) => {
+    const reads = await ctx.get(Reads).reads(whose(ctx), thread, turn);
+    const more = reads.length > MAX_READS_TOLD;
+    return { reads: more ? reads.slice(1) : reads, ...(more ? { more: true as const } : {}) };
   }),
   // a turn answers it itself
   command(AskConnection, () => fail(AskConnection, "no-conversation", {})),
@@ -359,6 +372,7 @@ export const commands = () => [
     await (await agentsOf(ctx)).agents?.clear(user);
     await ctx.get(WaitingCalls).dropCalls(user, "");
     await ctx.get(Drafts).dropDraft(user, "");
+    await ctx.get(Reads).dropReads(user, "", true);
     return { events: await ctx.get(Transcripts).clear(user) };
   }),
 ];

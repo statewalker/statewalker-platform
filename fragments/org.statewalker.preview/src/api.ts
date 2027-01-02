@@ -5,6 +5,7 @@
 // not show. The view reloads when the change stream touches the output.
 
 import type { ProjectData } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.preview";
@@ -160,7 +161,8 @@ export const ReadPage = command("read-page", {
   description:
     "Tells what a built page shows: its text, its console and its errors, each with its place in the sources. To check a web page or a notebook after a build.",
   categories: ["Development"],
-  tags: ["preview.read"],
+  // it loads the page, whose own code may send what it holds
+  tags: ["preview.read", SENDS_OUT],
   keywords: ["console", "log", "error", "notebook", "cell", "browser", "check", "see", "output"],
   access: "read",
   expose: ["agent", "mcp"],
@@ -241,7 +243,7 @@ export const UsePage = command("use-page", {
   title: "Preview: Use a Page",
   description: `Clicks, types and chooses on the page of a project, in the user's own preview, and tells what changed on it and what its console said. To try what you built as a person would. ${ID}/read-page with \`controls\` tells what there is to use. It is the user's own app: what a click sends or deletes there is real.`,
   categories: ["Development"],
-  tags: ["preview.run"],
+  tags: ["preview.run", SENDS_OUT],
   keywords: ["try", "test", "click", "press", "fill", "form", "type", "button", "phone", "browser"],
   access: "write",
   expose: ["agent", "mcp"],

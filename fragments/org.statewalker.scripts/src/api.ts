@@ -5,6 +5,7 @@
 // the source.
 
 import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import type { ModelApi } from "@statewalker/system.agents/api";
@@ -480,7 +481,7 @@ export const RunScript = command("run", {
   description:
     "Runs a script of a project with the input given, built first when its files changed, and answers its result, its log and its error.",
   categories: ["Development"],
-  tags: ["scripts.run"],
+  tags: ["scripts.run", SENDS_OUT],
   access: "write",
   ...tools,
   input: {
@@ -610,7 +611,7 @@ export const UseVersion = command("use-version", {
   description:
     "Puts a version of a project's scripts in use, the newest by default. A run in progress finishes on its own version.",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: {
@@ -635,7 +636,7 @@ export const SetDeploy = command("set-deploy", {
   description:
     "Sets whether each save of a project's scripts is in use at once (save) or waits for a command (hand).",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: { project, deploy: DeploySchema },
@@ -657,7 +658,7 @@ export const SetSchedule = command("set-schedule", {
   description:
     'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
   categories: ["Development"],
-  tags: ["scripts.manage.schedules", ASK_FIRST],
+  tags: ["scripts.manage.schedules", ASK_FIRST, SENDS_OUT],
   access: "write",
   ...tools,
   input: {
@@ -730,7 +731,7 @@ export const SetPage = command("set-page", {
   description:
     "Makes a script the page of its project: a function from Request to Response that members open in the preview. Or takes that away.",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: {

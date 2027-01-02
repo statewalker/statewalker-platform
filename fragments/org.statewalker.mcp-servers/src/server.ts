@@ -48,6 +48,7 @@ const Kept = s.object({
         hidden: s.array(s.string()),
         reads: s.optional(s.enum(CHOICES)),
         writes: s.optional(s.enum(CHOICES)),
+        restricted: s.optional(s.boolean()),
         removed: s.optional(s.number()),
       }),
     ),

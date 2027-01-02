@@ -9,6 +9,7 @@
 // component names and actions keep the engine explorer's names.
 
 import type { CommandAccess } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 import type {
   Actor,
@@ -583,7 +584,7 @@ export const StartRun = command("start", {
   title: "Start Run",
   description: "Starts a process (a workflow) with its parameters.",
   categories: ["Activity"],
-  tags: ["processes.run"],
+  tags: ["processes.run", SENDS_OUT],
   keywords: ["workflow", "run", "launch", "automation"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -603,7 +604,7 @@ export const AnswerRequest = command("answer", {
   description:
     "Answers a request that a running process waits for. Ask the person what to answer, unless they told you: a process asks what it needs them to decide.",
   categories: ["Activity"],
-  tags: ["processes.write"],
+  tags: ["processes.write", SENDS_OUT],
   keywords: ["workflow", "approve", "reply", "form"],
   access: "write",
   expose: ["agent", "mcp"],

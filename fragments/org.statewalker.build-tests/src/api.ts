@@ -2,6 +2,7 @@
 // org.statewalker.build whose tasks are a project's test files. What each file said last is kept in
 // its own instance and read by these commands, as their caller: only of the files they see.
 
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -89,7 +90,7 @@ export const RunTests = command("run", {
   description:
     "Runs all tests of a project now and answers which passed and which failed, and why.",
   categories: ["Development"],
-  tags: ["tests.run"],
+  tags: ["tests.run", SENDS_OUT],
   keywords: ["test", "vitest", "check", "spec"],
   ...tools,
   input: { project: s.optional(project) },

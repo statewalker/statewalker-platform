@@ -319,7 +319,8 @@ export interface AccessApi {
    * Throws a 401 without a caller, a 403 for one who is not a member. With `defaults: false`, by
    * the owner's rules alone, without the fragments' default ones: for the fragment whose default
    * hides something, to tell by its own commands a part of what the owner has not hidden. The
-   * defaults hold all the same for an agent held to chosen files. */
+   * defaults hold all the same for an agent held to chosen files, not for one that reaches all but
+   * some. */
   of(options: CallerOptions & { defaults?: false }): (uri: string) => ResourceAccess;
   /** A member's rules as `of` compiles a caller's, for the member `RuntimeApi.member` gives
    * (their level and teams now): what code acting for a member without their call (a view of
