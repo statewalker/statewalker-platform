@@ -77,3 +77,37 @@ test("one cancelled while its host was down can undo what it began; one that nev
     expect(ends.at(-1)).toEqual({ status: "cancelled" });
   }
 });
+
+test("a step that fails at once and is tried again hears of a cancel before its next try", async () => {
+  // an engine that waits between the tries of a step without ending the run
+  const tries = {
+    do: async (_name: string, a: unknown, b?: unknown) => {
+      for (let n = 0; n < 5; n++)
+        try {
+          return await ((b ?? a) as () => unknown)();
+        } catch {
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      throw new Error("tried in vain");
+    },
+  } as unknown as WorkflowStep;
+  let cancelled = false;
+  let tried = 0;
+  const kept: JobReport[] = [];
+  const report = async (r: JobReport) => {
+    kept.push(r);
+    return { cancelled };
+  };
+  const ask = async (_job: unknown, steps: WorkflowStep) =>
+    steps.do("ask", async () => {
+      tried++;
+      throw new Error("the source is away");
+    });
+  const done = expect(jobRun("j", report, tries, ask)).rejects.toThrow("was cancelled");
+  await vi.advanceTimersByTimeAsync(300);
+  cancelled = true;
+  await vi.runAllTimersAsync();
+  await done;
+  expect(tried).toBe(1);
+  expect(kept.at(-1)).toEqual({ status: "cancelled" });
+});

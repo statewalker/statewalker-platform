@@ -132,7 +132,11 @@ export async function jobRun(
     async do<T>(name: string, a: unknown, b?: unknown): Promise<T> {
       await guard();
       const fn = (b ?? a) as () => Promise<T>;
+      let again = false;
       const body = async () => {
+        // a try that fails at once never polls, and nothing does between two tries
+        if (again) await send({}, report).catch(() => {});
+        again = true;
         if (signal.aborted) return CANCELLED as T;
         const timer = setInterval(() => void send({}, report).catch(() => {}), JOB_POLL);
         try {
