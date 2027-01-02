@@ -14,6 +14,8 @@ import {
   type DraftEntry,
   type DraftsApi,
   EventSchema,
+  type GrantsApi,
+  GrantsChanged,
   isFolderEntry,
   type KeptCall,
   linesOf,
@@ -55,6 +57,8 @@ const state = {
   // each member's calls that wait for their review (`calls/<user>/<id>`), and the last id's number
   calls: s.map(Call),
   next: s.integer({ default: 0 }),
+  // the connections each conversation was given (`grants/<user>/<thread>`)
+  grants: s.map(s.array(s.string(), { default: [] })),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -65,6 +69,9 @@ const write = ({ state }: Ctx, user: string, events: SessionEvent[]) =>
 
 /** A member's calls are under their name, whatever is in it. */
 const callsOf = (user: string) => `${encodeURIComponent(user)}/`;
+/** The most connections of a conversation. */
+const MAX_GRANTS = 100;
+const grantsOf = (user: string, thread: string) => callsOf(user) + encodeURIComponent(thread);
 const mine = ({ state }: Ctx, user: string) =>
   state
     .map("calls")
@@ -314,9 +321,21 @@ const methods = {
   forget: (ctx, user: string, ids: string[]): void => {
     forget(ctx, user, (c) => isDecided(c) && ids.includes(c.id));
   },
+  given: ({ state }, user: string, thread: string): string[] =>
+    state.map("grants").get(grantsOf(user, thread)),
+  give: (ctx, user: string, thread: string, ids: string[], on: boolean): string[] => {
+    const grants = ctx.state.map("grants");
+    const others = grants.get(grantsOf(user, thread)).filter((id) => !ids.includes(id));
+    const now = on ? [...others, ...new Set(ids)].slice(-MAX_GRANTS) : others;
+    if (now.length) grants.put(grantsOf(user, thread), now);
+    else grants.delete(grantsOf(user, thread));
+    ctx.emit(changed(GrantsChanged, { user }));
+    return now;
+  },
   dropCalls: (ctx, user: string, thread: string): void => {
+    ctx.state.map("grants").delete(grantsOf(user, thread));
     if (forget(ctx, user, (c) => c.thread === thread)) ctx.emit(changed(WaitingChanged, { user }));
   },
-} satisfies ServerOf<TranscriptsApi & WaitingCallsApi & DraftsApi, typeof state>; // the gateway's methods, each with its context
+} satisfies ServerOf<TranscriptsApi & WaitingCallsApi & DraftsApi & GrantsApi, typeof state>; // the gateway's methods, each with its context
 
 export const server = defineServer(methods, { state });

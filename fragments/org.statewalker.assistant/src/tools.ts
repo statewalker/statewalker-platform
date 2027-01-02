@@ -8,7 +8,7 @@
 import { type Command, type CommandScope, isCapability } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
 import { FindCommands } from "@statewalker/fragment.search/api";
-import { AskUser, ChooseCommands, GetContext } from "./api.js";
+import { AskConnection, AskUser, ChooseCommands, GetContext } from "./api.js";
 
 /** With at most this many commands, the agent is given them all. */
 export const FEW = 20;
@@ -33,7 +33,7 @@ export const RUN_INPUT = s.strict({
 /** What finds commands: of no use to an agent that has them all. */
 const FINDING: readonly string[] = [FindCommands.id, ChooseCommands.id];
 /** What an agent is always given: what finds the others, and what asks the user or sees their views. */
-export const GIVEN: readonly string[] = [...FINDING, AskUser.id, GetContext.id];
+export const GIVEN: readonly string[] = [...FINDING, AskUser.id, AskConnection.id, GetContext.id];
 
 export interface TurnTools {
   /** Given as tools of their own. */

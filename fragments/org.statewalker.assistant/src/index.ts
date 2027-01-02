@@ -28,7 +28,9 @@ import { HelpSource, MoreSettings, Workbench } from "@statewalker/system.workben
 import {
   AgentPlugin,
   AllowedCalls,
+  Connections,
   Drafts,
+  Grants,
   ID,
   Suggested,
   suggested,
@@ -39,6 +41,7 @@ import {
 } from "./api.js";
 import { commands } from "./commands.js";
 import { assistantHelp } from "./help.js";
+import { connectionsOf } from "./outside.js";
 import { choicesOf, commandPolicies, GROUP, LEVELS } from "./policy.js";
 import { draftVersions, reviewCommands } from "./review.js";
 import { allowedCalls, gate, instructions, type Settings } from "./session.js";
@@ -75,6 +78,9 @@ export default defineFragment({
       Drafts,
       forward("lately", "entries", "content", "put", "undraft", "decide", "told", "dropDraft"),
     ),
+    // … and the connections to outside services that each conversation was given
+    adapter(Grants, forward("given", "give")),
+    provide(Connections, { level: "workspace", create: connectionsOf }),
     // a draft's side of a comparison
     draftVersions,
     // a running turn's progress, to the view action that streams it (#908)

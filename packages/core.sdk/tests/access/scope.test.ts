@@ -7,9 +7,12 @@ import {
   type Access,
   agentOf,
   heldToPart,
+  mayConnect,
   notHeldToPart,
   type PathRule,
   pathAccess,
+  sameAgent,
+  sameAgentAs,
   WITHOUT_COLLECTIONS,
 } from "../../src/access/index.js";
 import {
@@ -21,6 +24,7 @@ import {
   issueToken,
   onlyReading,
   verifyToken,
+  withConnections,
   withinFiles,
 } from "../../src/access/tokens.js";
 
@@ -200,5 +204,48 @@ describe("an agent that only reads", () => {
     );
     expect(agentOf(agent)).toEqual({ name: "x", within: [["a"]], reads: true });
     expect(agentOf("x")).toEqual({ name: "x", within: [] });
+  });
+});
+
+describe("an agent with connections to outside services", () => {
+  const named = (token: string) => verifyToken(token, PUBLIC).agent ?? "";
+
+  test("uses those of its conversation alone; where nothing says which, any", () => {
+    const agent = named(withConnections(asAgent(alice, "assistant"), ["shop", 'a "b"\n[c]']));
+    expect(mayConnect(agent, "shop")).toBe(true);
+    expect(mayConnect(agent, 'a "b"\n[c]')).toBe(true);
+    expect(mayConnect(agent, "wiki")).toBe(false);
+    expect(mayConnect(named(withConnections(alice, [])), "shop")).toBe(false);
+    expect(mayConnect(named(asAgent(alice, "assistant")), "shop")).toBe(true);
+  });
+
+  test("a second set only narrows; so does one that says nothing readable", () => {
+    const token = withConnections(asAgent(alice, "assistant"), ["shop", "wiki"]);
+    const less = named(withConnections(token, ["wiki", "mail"]));
+    expect(["shop", "wiki", "mail"].filter((id) => mayConnect(less, id))).toEqual(["wiki"]);
+    for (const ids of ["nonsense", '{"a":1}', "[1]"])
+      expect(mayConnect(named(attenuate(token, "outside({ids});", { ids })), "shop"), ids).toBe(
+        false,
+      );
+  });
+
+  test("they say nothing of files, and it stays the same agent when they change", () => {
+    const token = withinFiles(asAgent(alice, "assistant"), ["notes"]);
+    const [some, none] = [
+      named(withConnections(token, ["shop"])),
+      named(withConnections(token, [])),
+    ];
+    expect(agentOf(some)).toEqual({
+      name: "assistant",
+      within: [["notes"]],
+      outside: [["shop"]],
+    });
+    expect(reach(withConnections(token, ["shop"]))("notes/a.md")).toBe("write");
+    expect(reach(withConnections(asAgent(alice, "assistant"), []))("work/a.md")).toBe("write");
+    expect(sameAgent(some, none)).toBe(true);
+    expect(sameAgentAs(some)).toBe(named(token));
+    expect(sameAgentAs("assistant")).toBe("assistant");
+    expect(sameAgent(some, named(asAgent(alice, "assistant")))).toBe(false);
+    expect(sameAgent(undefined, some)).toBe(false);
   });
 });

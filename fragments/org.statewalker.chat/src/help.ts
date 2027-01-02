@@ -16,6 +16,7 @@ export const chatHelp: HelpContribution = {
 - Type **@** and a part of its name to name a file or a folder in your question.
 - A right click on a file offers **Ask About This File**.
 - Over the field where you type, choose the documents the chat rests on: all of them, or those of a collection.
+- Where the application has outside services, a chat begins with none. The line over the field shows which it may use, and you check them there; or the assistant asks you for one and says why.
 - What it looked up or ran stands in the answer as one line. Click the line to see the result.
 - When an answer changed files, the line under it says how many. Click it to see which, or **Undo** to put them back. A file that someone changed since stays as it is until you agree.
 - To see first what it would do, choose **Plan** beside the field: it reads, changes nothing and answers with a plan. You can edit the plan; **Build this** has it carried out.

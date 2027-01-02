@@ -45,6 +45,7 @@ import {
   answerOf,
   argsOf,
   denied,
+  type GivenConnection,
   type RunChanges,
   type SessionStep,
   ShowRunChange,
@@ -97,6 +98,7 @@ import {
 } from "../src/api.js";
 import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
+import { Connections } from "./connections.js";
 import { noteOf } from "./note.js";
 import { Rests } from "./rests.js";
 import { Review, Reviews } from "./review.js";
@@ -976,6 +978,16 @@ export function ChatSession(view: ComponentProps) {
       run={page.run}
     />
   );
+  // one on chosen documents answers from them alone
+  const ways = (model.connections ?? []) as GivenConnection[];
+  const connections = ways.length > 0 && !model.rests && page && (
+    <Connections
+      thread={String(model.thread ?? "")}
+      connections={ways}
+      labels={labels}
+      run={page.run}
+    />
+  );
   return (
     <div
       className={cn(
@@ -1133,6 +1145,7 @@ export function ChatSession(view: ComponentProps) {
         />
       )}
       {starts ? null : rests}
+      {starts ? null : connections}
       {pointed.length > 0 && (
         <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
       )}
@@ -1196,6 +1209,7 @@ export function ChatSession(view: ComponentProps) {
       {starts ? (
         <>
           {rests}
+          {connections}
           {notice}
           {questions.length ? (
             <div className="flex flex-wrap justify-center gap-2 pt-2">{suggestions}</div>

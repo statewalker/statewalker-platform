@@ -11,7 +11,9 @@
 import { type Ctx, shownPath, viewType } from "@statewalker/core.sdk";
 import type { ViewSlot } from "@statewalker/core.sdk/views";
 import {
+  Connections,
   Drafts,
+  GrantsChanged,
   Suggested,
   TranscriptChanged,
   type WaitingCall,
@@ -263,7 +265,7 @@ export const views = () => [
     type: SESSION_TYPE,
     title: "Chat",
     icon: "messages-square",
-    on: [ChatsChanged, WaitingChanged, ...modelMoves()],
+    on: [ChatsChanged, WaitingChanged, GrantsChanged, ...modelMoves()],
     // one for each tool's call: what it answered is shown there (`ShowAnswer`); and one for each
     // `view` block of the agent's messages, whose call runs as the page draws it. A chat goes on
     // growing: each message and each call has its own limit of views
@@ -286,6 +288,10 @@ export const views = () => [
       // the documents it rests on (`Rests`; null: every one), and whether it may be chosen here
       "rests",
       "choosing",
+      // the outside services there are, each with whether it has it (`GivenConnection`), and the
+      // conversation to give one to
+      "connections",
+      "thread",
       // what its next message is for (`Mode`)
       "mode",
       // whether an answer can be kept as a note
@@ -330,6 +336,12 @@ export const views = () => [
       object.data.session = session?.id ?? "";
       object.data.about = about ?? "";
       object.data.rests = session?.rests ?? null;
+      object.data.thread = (session && inThread(session).thread) ?? "";
+      object.data.connections = session
+        ? ((await ctx.workspace
+            .get(Connections)
+            ?.of(user, String(object.data.thread), ctx.caller)) ?? [])
+        : [];
       object.data.mode = session?.mode ?? "build";
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
@@ -421,6 +433,8 @@ export const views = () => [
         noted: await ctx.t("session.noted", "Saved as a note"),
         sources: await ctx.t("session.sources", "Sources"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
+        connections: await ctx.t("session.connections", "Outside services this chat may use"),
+        noConnections: await ctx.t("session.noConnections", "No outside services"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),
         noCollections: await ctx.t(

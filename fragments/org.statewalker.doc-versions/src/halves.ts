@@ -4,6 +4,7 @@
 // reaches the server part through `VersionStorage` (src/repository.ts), as the runtime.
 
 import type { Writer } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 
 /** A part as a version holds it: its git blob id and its size. */
 export interface Stored {
@@ -39,7 +40,7 @@ export interface Author {
 export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
 /** A user as the author of a version (an address of no mailbox), with the agent that wrote for them. */
 export const authorNamed = ({ user, agent }: Writer): Author => ({
-  name: agent === undefined ? user : `${user} (${agent})`,
+  name: agent === undefined ? user : `${user} (${agentOf(agent).name})`,
   email: `${user}@users.noreply.statewalker`,
 });
 /** The message of the versions the change stream takes. */
