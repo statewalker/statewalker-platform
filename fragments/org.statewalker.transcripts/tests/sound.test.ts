@@ -139,12 +139,14 @@ test("a recording that begins late keeps its times, and is not heard twice", asy
   const all: Piece[] = [];
   for await (const its of pieces(late)) all.push(its);
   expect(all[0]?.start).toBeCloseTo(300);
+  expect(all.map(({ next }) => next.first)).toEqual(all.map(() => 300));
   expect(all.at(-1)?.end).toBeCloseTo(380);
   const rest: Piece[] = [];
   for await (const its of pieces(late, all[0]?.next)) rest.push(its);
   expect(rest.map(({ start, end }) => [start, end])).toEqual(
     all.slice(1).map(({ start, end }) => [start, end]),
   );
+  expect(rest.at(-1)?.next.first).toBe(300);
   expect(rest[0]?.samples[100]).toBeCloseTo(all[1]?.samples[100] as number);
 });
 

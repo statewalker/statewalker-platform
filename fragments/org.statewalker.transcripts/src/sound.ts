@@ -192,6 +192,8 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
   let held: Float32Array[] = [];
   let length = 0;
   let start = from?.time ?? 0;
+  /** When the recording begins, by its own times. */
+  let first = from?.first ?? 0;
   /** The places read from lately, the last one before `start` first. */
   const marks: Cursor[] = [];
   /** The time of the next packet. */
@@ -212,7 +214,7 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
     while (marks[1] && marks[1].time <= end - BEFORE) marks.shift();
     const { from, samples } = trimmed(all.subarray(0, cut));
     const mark = marks[0] ?? { at: 0, time: 0 };
-    const next: Resume = { at: mark.at, read: mark.time, time: end };
+    const next: Resume = { at: mark.at, read: mark.time, time: end, ...(first ? { first } : {}) };
     return { start: start + from / RATE, end, samples, next };
   };
   const joined = () => {
@@ -259,7 +261,7 @@ export async function* pieces({ track, packets }: Container, from?: Cursor): Asy
       const gap = packet.time - time;
       if (Math.abs(gap) > GAP) {
         // one may begin later than at 0: a part of a longer one, or the sound of a film
-        if (!decoded && !from) start = Math.max(0, packet.time);
+        if (!decoded && !from) first = start = Math.max(0, packet.time);
         else if (gap > 0 && packet.time > start) {
           // silence of a few hours at most
           const silence = Math.min(gap, 6 * 3600);
