@@ -145,7 +145,11 @@ test("only an argument that is a file is made a URI: no text, and no project's n
     properties: { files: { type: "array", items: { type: "string" } }, sql: text("A query") },
     required: ["files"],
   });
-  const { ran, run } = shell({ commands: [create, build, compare, query] });
+  const tables = command("org.statewalker.extractions/status", {
+    properties: { definition: text("The definition's file") },
+    required: ["definition"],
+  });
+  const { ran, run } = shell({ commands: [create, build, compare, query, tables] });
   const markdown = "# Title\n\n![a](../a%20b.png) 50% // done";
   await run("files-new-document", ["r.docx", markdown]);
   await run("build-status", ["--project", "notes"]);
@@ -159,12 +163,14 @@ test("only an argument that is a file is made a URI: no text, and no project's n
     "--sql",
     "from a",
   ]);
+  await run("extractions-status", ["bills.extraction.json"]);
   expect(ran.map(([, args]) => args)).toEqual([
     { uri: "resource://my/notes/docs/r.docx", markdown },
     { project: "notes" },
     { project: "resource://my/notes" },
     { left: "resource://my/notes/docs/a", right: "resource://my/notes/b" },
     { files: ["resource://my/notes/docs/a.csv", "resource://my/notes/b.csv"], sql: "from a" },
+    { definition: "resource://my/notes/docs/bills.extraction.json" },
   ]);
 });
 

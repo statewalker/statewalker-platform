@@ -12,6 +12,7 @@ import {
   uriPath,
 } from "@statewalker/core.sdk";
 import { agentOf, heldToPart } from "@statewalker/core.sdk/access";
+import { pathOf as collectionPath } from "@statewalker/fragment.collections/collection";
 import { pathOf } from "@statewalker/fragment.sql-tables/sources";
 import { Unanswered } from "@statewalker/system.agents/data";
 import { noModel } from "@statewalker/system.agents/no-model";
@@ -215,7 +216,9 @@ export const commands = () => [
     return { files: read_, tokens };
   }),
 
-  command(Suggest, async (ctx, { files, wish }) => {
+  command(Suggest, async (ctx, { files: given, wish }) => {
+    // as a definition has them: the agent's shell makes addresses of paths
+    const files = given.flatMap((file) => collectionPath(file) ?? []);
     // told to the caller alone: what they may read is enough
     const asked = { files, tables: {} };
     const plan = await planOf(ctx, `resource://-/-${SUFFIX}`, asked, () => true);

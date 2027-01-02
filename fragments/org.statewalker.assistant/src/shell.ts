@@ -61,7 +61,7 @@ export function shellNames(commands: readonly Command[]): Map<string, Command> {
 class Usage extends Error {}
 
 /** The arguments that are always files or folders, by their names: any word is a path. */
-const FILES = /^(uris?|under|folders?|left|right|a|b)$/;
+const FILES = /^(uris?|under|folders?|left|right|a|b|definition)$/;
 /** Those that take a file or something else (a project's name, a version): a
  * word is a path where it looks like one (`/notes`, `./a.md`). No other argument is changed. */
 const FILE_OR_NAME = /^(from|to|files?|database|base|build|project)$/;

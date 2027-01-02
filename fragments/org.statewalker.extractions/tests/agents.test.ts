@@ -94,6 +94,16 @@ test("a definition is proposed from samples, checked, and asked for once more wh
   await expect(c.suggest({ files })).rejects.toThrow();
 });
 
+test("what an agent's shell makes of paths: addresses of files, and a path in place of one", async () => {
+  const { c } = await start();
+  model.proposes = [{ title: "Bills", tables: BILLS.tables }];
+  const got = await c.suggest({ files: ["resource://notes/in/*.md", "!/notes/in/b.md"] });
+  expect(got.definition.files).toEqual(["notes/in/*.md", "!notes/in/b.md"]);
+  expect(got.read).toEqual([`${N}/in/a.md`]);
+  for (const definition of ["./bills.extraction.json", "/notes/bills.extraction.json"])
+    await expect(c.status({ definition })).rejects.toMatchObject({ code: "not-found" });
+});
+
 const TESTS = `${api.ID}.tests`;
 const Ask = declare(TESTS).command("rows", {
   title: "Rows",
