@@ -7,6 +7,10 @@ import { StorageError, type WorkerLoader } from "@statewalker/core.sdk";
 export const UNTRUSTED =
   "This is only for people whom a keeper of this server trusts. Ask one to trust you, in Settings > People";
 
+/** Why such a visitor is no owner of somebody else's application. */
+export const VISITOR_ROLE =
+  "Only people whom a keeper of this server trusts can be owners: a keeper does so in Settings > People";
+
 /** How many app runtimes such a visitor has. */
 export const VISITOR_RUNTIMES = 3;
 

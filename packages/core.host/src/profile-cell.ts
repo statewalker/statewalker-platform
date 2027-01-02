@@ -122,9 +122,11 @@ export class ProfileCell {
     this.kv.put(`runtime/${id}`, true);
   }
 
-  /** Lists runtime `id`, which is not made yet, unless `most` are listed: false then. */
+  /** Lists runtime `id`, which is not made yet, unless `most` are there, those on loan too: false
+   * then. */
   reserveRuntime(id: string, most: number): boolean {
-    if (!this.runtimes().includes(id) && this.runtimes().length >= most) return false;
+    const all = new Set([...this.runtimes(), ...this.kv.list("lent/").map(([k]) => k.slice(5))]);
+    if (!all.has(id) && all.size >= most) return false;
     this.listRuntime(id);
     return true;
   }

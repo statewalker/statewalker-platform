@@ -2,6 +2,7 @@
 // visitor's key gets a name that the host makes, and nothing of theirs runs code on the host or
 // reads its disk until a keeper trusts them.
 
+import { createHash } from "node:crypto";
 import {
   adapter,
   adapterToken,
@@ -214,6 +215,70 @@ it("runs no code for a visitor in somebody else's application either", async () 
   expect((await post("/runtimes/ann/one/api/share", shared, token)).status).toBe(200);
   expect((await ask(guest.token, "ann/one", theirs.id, "load")).error.code).toBe("internal");
   expect((await ask(guest.token, "ann/one", theirs.id, "disk")).error.message).toMatch(KEEPERS);
+});
+
+it("makes a visitor no owner of somebody else's application, by name or by key", async () => {
+  host.close();
+  open({ AUTH_SETUP: "1" });
+  const ann = await key();
+  const { token } = (await setUp("ann", ann)).body;
+  await create(token, "ann/one");
+  const mine = await key();
+  const { name } = (await enter(mine)).body;
+  const share = (who: string, role: string) =>
+    post("/runtimes/ann/one/api/share", { args: [who, role] }, token);
+  for (const who of [name, `key:${mine.id}`]) {
+    const refused = await share(who, "owner");
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.message).toMatch(/can be an editor or a viewer/);
+  }
+  expect((await share(name, "editor")).status).toBe(200);
+  await asks("ann", ann, "trust", name);
+  expect((await share(name, "owner")).status).toBe(200);
+});
+
+it("keeps applications on loan in a visitor's count, and lends none", async () => {
+  const { name, token } = (await enter(await key())).body;
+  await create(token, `${name}/a`);
+  const asked = [token, `${name}/a`, name];
+  expect(await host.api("runtime", `${name}/~arrivals`, "mover", ...asked)).toMatchObject({
+    status: 403,
+  });
+  await host.api("profile", name, "lendRuntime", `${name}/a`);
+  await create(token, `${name}/b`);
+  await create(token, `${name}/c`);
+  expect((await create(token, `${name}/d`)).status).toBe(403);
+});
+
+it("runs no uploaded code in the place of a fragment of the host's own", async () => {
+  host.close();
+  open({ AUTH_SETUP: "1" });
+  const ann = await key();
+  await setUp("ann", ann);
+  const mine = await key();
+  const { name, token } = (await enter(mine)).body;
+  const id = `${name}/one`;
+  await create(token, id);
+  const api = (method: string, ...args: unknown[]) =>
+    post(`/runtimes/${id}/api/${method}`, { args }, token);
+  const code = `export default { id: "${own.id}" };`;
+  const hash = createHash("sha256").update(code).digest("hex").slice(0, 16);
+  const half = { file: `runtime.${hash}.js`, hash, imports: [] };
+  const halves = { runtime: half, server: half };
+  const archive = {
+    manifest: { id: own.id, version: "9.0.0", package: "@example/own", halves },
+    files: { [half.file]: code },
+  };
+  expect((await api("uploadArchive", archive)).status).toBe(403);
+  // one that is in the store all the same (the store is the owner's, not the application's)
+  await host.api("store", "host", "put", name, archive);
+  expect((await api("remove", own.id)).status).toBe(200);
+  const refused = await api("install", own.id);
+  expect(refused.status).toBe(403);
+  expect(refused.body.error.message).toMatch(/keeper of this server trusts/);
+  expect((await api("install", [own.id])).status).toBe(403);
+  await asks("ann", ann, "trust", name);
+  expect((await api("install", own.id)).status).toBe(200);
 });
 
 it("runs no code of a project where the operator turned it off, whoever asks", async () => {
