@@ -1092,8 +1092,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         });
     this.expect(snapshot);
     for (const entry of snapshot)
-      if (this.#unsaved.has(entry.id)) await this.#comeBack(entry.id);
-      else await super.restore([entry]);
+      if (!this.#expected.has(entry)) await super.restore([entry]);
+      // (else it was opened, moved or deleted meanwhile)
+      else if (this.#unsaved.has(entry.id)) await this.#comeBack(entry.id);
     // a view that no longer loads takes with it what it held
     for (const { id, filling } of snapshot)
       if (!this.hub.get(id)) this.#forgetPlace(id);
@@ -1112,9 +1113,13 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
    * has it already. */
   expect(snapshot: RuntimeSnapshot): void {
     for (const entry of snapshot)
-      if (entry.unsaved && !entry.filling && !this.hub.get(entry.id))
+      if (entry.unsaved && !entry.filling && !this.#expected.has(entry)) {
+        this.#expected.add(entry);
         this.#unsaved.set(entry.id, entry);
+      }
   }
+  /** The entries `expect` took, each once. */
+  readonly #expected = new WeakSet<RuntimeSnapshot[number]>();
 
   /** Opens the view `id` with its unsaved typing; it stays kept when it does not load. */
   #comeBack(id: string): Promise<void> {
@@ -1142,16 +1147,30 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** `ViewsApi.moveUnsaved`. */
   moveUnsaved(from: string, to?: string): void {
+    let changed = false;
     for (const [id, entry] of [...this.#unsaved]) {
       const uri = entry.params?.uri;
       if (typeof uri !== "string" || !within(uri, from)) continue;
       this.#unsaved.delete(id);
+      changed = true;
       if (to === undefined) continue;
       const at = to + uri.slice(from.length);
       const moved = { ...entry, id: id.replace(uri, at), params: { ...entry.params, uri: at } };
       this.#unsaved.set(moved.id, moved);
     }
+    if (changed) for (const listener of [...this.#snapshotListeners]) listener();
   }
+
+  /** Told of `moveUnsaved` too, which changes no open view. */
+  override subscribeSnapshot(listener: () => void): () => void {
+    this.#snapshotListeners.add(listener);
+    const end = super.subscribeSnapshot(listener);
+    return () => {
+      this.#snapshotListeners.delete(listener);
+      end();
+    };
+  }
+  readonly #snapshotListeners = new Set<() => void>();
 
   /** The typing kept as `id` goes to the view `ref` opens now, as the one it was made in is no more
    * (its fragment was removed); false when that one has other fields. */

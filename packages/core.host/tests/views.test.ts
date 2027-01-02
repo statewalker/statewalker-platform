@@ -473,3 +473,44 @@ test("unsaved typing whose editor was removed goes to the one that opens the fil
   await another.open({ id: "editor:a", type: "cells", params: { uri: "a" } });
   expect(another.get("editor:a")).toMatchObject({ type: "cells", fields: { rows: "" } });
 });
+
+test("kept typing that is moved or dropped is stored so, and a restore under way leaves it there", async () => {
+  const entry = (uri: string, unsaved: boolean) => ({
+    ...{ id: `editor:${uri}`, type: "text", params: { uri }, unsaved },
+    ...{ fields: { text: "typed" }, base: { text: "" } },
+  });
+  let answer = () => {};
+  const slow = new Promise<void>((done) => {
+    answer = done;
+  });
+  let away = false;
+  const type = editor("text", ["text"], () => "");
+  const { load } = type;
+  type.load = async (view, ctx) => {
+    if (view.params.uri === "x/slow") await slow;
+    if (away) throw new Error("away");
+    await load?.(view, ctx);
+  };
+  const hub = () => new RuntimeViews((t) => (t === "text" ? type : undefined), {} as never);
+  const kept = [entry("x/slow", false), entry("x/a", true), entry("x/b", true)];
+
+  const waiting = hub();
+  waiting.expect(kept);
+  waiting.moveUnsaved("x/b", "x/c"); // before the restore
+  const restored = waiting.restore(kept);
+  waiting.moveUnsaved("x/a"); // during it
+  answer();
+  await restored;
+  expect(waiting.list()).toEqual(["editor:x/slow"]);
+  expect(waiting.snapshot().map(({ id }) => id)).toEqual(["editor:x/slow", "editor:x/c"]);
+
+  away = true;
+  const asleep = hub();
+  await asleep.restore(kept);
+  const stored: string[][] = [];
+  asleep.subscribeSnapshot(() => stored.push(asleep.snapshot().map(({ id }) => id)));
+  asleep.moveUnsaved("x/a", "y/a");
+  asleep.moveUnsaved("x");
+  asleep.moveUnsaved("x");
+  expect(stored).toEqual([["editor:x/b", "editor:y/a"], ["editor:y/a"]]);
+});
