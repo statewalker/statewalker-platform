@@ -140,12 +140,17 @@ export const commands = () => [
   command(Approvals, async (ctx) => {
     const { agents } = await agentsOf(ctx);
     if (!agents || !ctx.caller) return { approvals: [] };
-    return { approvals: await agents.approvals(memberOf(ctx)) };
+    const approvals = await agents.approvals(memberOf(ctx));
+    return { approvals: approvals.map(({ thread: _, ...approval }) => approval) };
   }),
   command(AnswerApproval, async (ctx, { id, allow, stream }) => {
     const agents = await ready(ctx, AnswerApproval);
     const user = whose(ctx);
-    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", undefined, { answering: true });
+    const asked = (await agents.approvals(memberOf(ctx))).find((a) => a.id === id);
+    const { ended, failed, modeNow, ...host } = turnHost(ctx, "", asked?.thread, {
+      answering: true,
+      approved: allow ? asked?.reason : undefined,
+    });
     const events = await ended(
       (await withCommands(ctx))(
         await agents

@@ -611,7 +611,7 @@ export const UseVersion = command("use-version", {
   description:
     "Puts a version of a project's scripts in use, the newest by default. A run in progress finishes on its own version.",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: {
@@ -636,7 +636,7 @@ export const SetDeploy = command("set-deploy", {
   description:
     "Sets whether each save of a project's scripts is in use at once (save) or waits for a command (hand).",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: { project, deploy: DeploySchema },
@@ -731,7 +731,7 @@ export const SetPage = command("set-page", {
   description:
     "Makes a script the page of its project: a function from Request to Response that members open in the preview. Or takes that away.",
   categories: ["Development"],
-  tags: ["scripts.manage.versions"],
+  tags: ["scripts.manage.versions", SENDS_OUT],
   access: "write",
   ...tools,
   input: {

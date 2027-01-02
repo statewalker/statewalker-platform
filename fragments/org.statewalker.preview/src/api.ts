@@ -161,7 +161,8 @@ export const ReadPage = command("read-page", {
   description:
     "Tells what a built page shows: its text, its console and its errors, each with its place in the sources. To check a web page or a notebook after a build.",
   categories: ["Development"],
-  tags: ["preview.read"],
+  // it loads the page, whose own code may send what it holds
+  tags: ["preview.read", SENDS_OUT],
   keywords: ["console", "log", "error", "notebook", "cell", "browser", "check", "see", "output"],
   access: "read",
   expose: ["agent", "mcp"],

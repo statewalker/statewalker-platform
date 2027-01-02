@@ -29,11 +29,11 @@ const under = (folder: string, path: string) => path === folder || path.startsWi
 const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
 /** The restricted folder a call reads from, by what it is given and by what it answered. A command
- * of the files or of the search names each file that it tells of; for another, a project that holds
- * the folder is enough. */
+ * that reads files or searches names each file that it tells of; for another, what holds the folder
+ * is enough: one that moves or copies it takes the folder's files along and names none. */
 export function folderOf(
   folders: readonly string[],
-  { tags = [] }: Pick<Command, "tags">,
+  { tags = [], access }: Pick<Command, "tags" | "access">,
   args: Record<string, unknown>,
   result?: unknown,
 ): string | undefined {
@@ -48,7 +48,7 @@ export function folderOf(
         .filter((part) => part)
         .join("/"),
     );
-  const tellsFiles = tags.some((tag) => /^(files|search|indexes)\./.test(tag));
+  const tellsFiles = access === "read" && tags.some((tag) => /^(files|search|indexes)\./.test(tag));
   const said = result === undefined ? "" : JSON.stringify(result);
   return folders.find(
     (folder) =>
@@ -59,7 +59,11 @@ export function folderOf(
   );
 }
 
-/** What a turn knows of its conversation's mark. `thread` undefined: no conversation. */
+/** What stands for what a conversation read, where the turn does not know which one it is in. */
+const UNKNOWN: RestrictedSource = { id: "", title: "not known here" };
+
+/** What a turn knows of its conversation's mark. `thread` undefined: the conversation is not known,
+ * so what it read isn't either: what goes outside asks, and nothing restricted is read. */
 export function restrictions(scope: CommandScope, user: string, thread: string | undefined) {
   const api = () => scope.workspace.requireFor(Restricted, scope.caller);
   let named: Promise<string[]> | undefined;
@@ -74,9 +78,13 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
   };
   // read each time: another turn of the conversation may have added one
   const sources = async (): Promise<RestrictedSource[]> =>
-    thread === undefined ? [] : api().restrictedBy(user, thread);
+    thread === undefined ? [UNKNOWN] : api().restrictedBy(user, thread);
   const mark = async (by: RestrictedSource) => {
-    if (thread !== undefined) await api().restrict(user, thread, by);
+    if (thread === undefined)
+      throw new Error(
+        `${by.title} holds restricted data, which is read only in a conversation that is known. Say so, and have the person ask again in the chat.`,
+      );
+    await api().restrict(user, thread, by);
   };
   const titles = (of: RestrictedSource[]) => of.map(({ title }) => title).join(", ") || undefined;
   const folder = async (path: string | undefined) => {
