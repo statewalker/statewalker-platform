@@ -40,9 +40,11 @@ import {
   Suggested,
   Transcripts,
   UndoRun,
+  UndoSeries,
   WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
+import { undoSeries } from "./series.js";
 import { hookOf, progressOf, stopTurn, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
@@ -300,6 +302,7 @@ export const commands = () => [
     if (!done) return fail(UndoRun, "nothing-to-undo", {});
     return "since" in done ? done : { undone: { by, ...done.undone } };
   }),
+  command(UndoSeries, undoSeries),
   command(ShowRunChange, async (ctx, { by, mark, uri, page }) => {
     const show = await hookOf(ctx, by)?.show?.({
       ...(ctx.caller ? { caller: ctx.caller } : {}),
