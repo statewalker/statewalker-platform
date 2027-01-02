@@ -1,6 +1,7 @@
 // The tiles: what each holds and in which order, which are cut again after a change, who gets them,
 // and how long a large drawing takes.
 
+import { testHost } from "@statewalker/core.host.node/testing";
 import { expect, test } from "vitest";
 import type { Step } from "../src/api.js";
 import { boxOfTile, type Tile, tilesOver, ZOOM } from "../src/model/tiles.js";
@@ -167,8 +168,10 @@ test(
     await timed("change", () =>
       run.editDrawing({ file: PLAN, steps: [{ do: "transform", ids: ["o50"], move: [5, 5] }] }),
     );
-    // a quarter of it on a machine of its own; CI's runs many tests at once
-    expect(times.open).toBeLessThan(process.env.CI ? 5000 : 1000);
+    // a quarter of it on a machine of its own; CI's runs many tests at once, and inside workerd a
+    // test can't see that it runs there
+    const alone = testHost === "node" && !process.env.CI;
+    expect(times.open).toBeLessThan(alone ? 1000 : 5000);
   },
   LONG,
 );
