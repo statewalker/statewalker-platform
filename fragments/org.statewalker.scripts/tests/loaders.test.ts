@@ -48,6 +48,9 @@ test("one file made twice, and one that is there", async () => {
 async function site(sources: Record<string, string>) {
   const its = await start(sources);
   const problems = await its.make();
+  // changes of files are told to the scripts a moment later, those of the files just written too: data
+  // made before that would be made again
+  await new Promise((done) => setTimeout(done, 500));
   const { app, on } = its;
   const asking = async (user = "alice", extension = "ts") => {
     const token = await app.host.login(user);
