@@ -209,6 +209,11 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "./addresses.js";
 import {
+  type ApplicationFacts,
+  type ApplicationName,
+  MAX_APPLICATION_NAME,
+} from "./applications.js";
+import {
   type ArchivedClient,
   type ArchiveEntry,
   repositoryVersion,
@@ -610,6 +615,7 @@ const MODES = ["hidden", "read", "write"];
 const NEEDS: Record<string, Level> = {
   attach: "read",
   card: "read",
+  rename: "admin",
   openapi: "read",
   describe: "read",
   commands: "read",
@@ -951,7 +957,46 @@ export class RuntimeCell {
     await this.#index(owner, true);
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
+    await this.register();
     return config;
+  }
+
+  /** Tells the host's list of applications (applications.ts) what this one is now; it answers with
+   * its ID and its name, which are kept here too. A host that can't be asked now is told at the next
+   * change, or when a page opens. */
+  async register(): Promise<ApplicationName | undefined> {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config) return undefined;
+    const known = this.kv.get<ApplicationName>("listed");
+    const facts: ApplicationFacts = {
+      kind: config.application.id,
+      owner: config.owner,
+      members: config.access ?? {},
+      ...(known ? { known } : {}),
+      ...(config.removed ? { removed: true } : {}),
+    };
+    try {
+      const its = await this.#host().call("hostApplication", [config.id, facts]);
+      if (its.id !== known?.id || its.name !== known.name) this.kv.put("listed", its);
+      return its;
+    } catch (e) {
+      console.warn(`${config.id}: the host's list of applications was not told`, e);
+      return known;
+    }
+  }
+
+  #host = () => this.#env.PROFILE.getByName(PEOPLE);
+
+  /** Gives this application another name. */
+  async rename(name: unknown): Promise<ApplicationName> {
+    const given = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+    if (!given || given.length > MAX_APPLICATION_NAME)
+      throw new BadRequest(`rename: a name of 1 to ${MAX_APPLICATION_NAME} characters`);
+    await this.register();
+    const its = await this.#host().call("hostRenameApplication", [this.config.id, given]);
+    if (!its) throw new Error("The host's list of applications does not answer");
+    this.kv.put("listed", its);
+    return its;
   }
 
   /** Lists this runtime in `who`'s profile (a user or a team), or takes it off: the index
@@ -2711,7 +2756,7 @@ export class RuntimeCell {
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
    * the alarm that deletes it when the window closes. */
-  removeRuntime() {
+  async removeRuntime() {
     const config = this.config;
     if (config.removed) return config.removed;
     const policy = Number(this.#env.RUNTIME_REMOVAL_DAYS);
@@ -2722,11 +2767,12 @@ export class RuntimeCell {
     config.removed = { at: new Date(at).toISOString(), purgeAt: new Date(purgeAt).toISOString() };
     this.kv.put("config", config);
     this.#alarms?.set(purgeAt);
+    await this.register();
     return config.removed;
   }
 
   /** Brings a removed runtime back while its window is open. */
-  restoreRuntime() {
+  async restoreRuntime() {
     const config = this.config;
     if (!config.removed) return config;
     if (Date.now() >= Date.parse(config.removed.purgeAt))
@@ -2734,6 +2780,7 @@ export class RuntimeCell {
     delete config.removed;
     this.kv.put("config", config);
     this.#alarms?.delete();
+    await this.register();
     return config;
   }
 
@@ -2757,6 +2804,7 @@ export class RuntimeCell {
       ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
     ]);
     await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
+    await this.#host().call("hostForgetApplication", [config.id]);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     // a runtime made anew here records its instances again
@@ -2861,6 +2909,7 @@ export class RuntimeCell {
     await this.#index(owner, true);
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
+    await this.register();
     return config;
   }
 
@@ -2945,6 +2994,7 @@ export class RuntimeCell {
     await this.#backfillIndex();
     const { id, owner, resolved = {} } = this.config;
     await this.#env.PROFILE.getByName(owner).call("returnRuntime", [id]);
+    await this.register();
     for (const [fragment, r] of Object.entries(resolved))
       for (const { archive } of archivesOf(fragment, r))
         await this.#store()
@@ -3839,6 +3889,7 @@ export class RuntimeCell {
     if (level && who !== config.owner) await this.#index(principal ?? who, true);
     // a link still waiting would bring back whoever is removed
     if (!level) this.#endInvitesOf(people[who] ?? who);
+    await this.register();
     this.#membersChanged();
     return access;
   }
@@ -4783,6 +4834,7 @@ export class RuntimeCell {
 
   async describe() {
     await this.#ready();
+    const listed = await this.register();
     const config = this.config;
     const resolved = this.#resolve(config);
     const upgrade = this.#upgrade(config);
@@ -4790,6 +4842,8 @@ export class RuntimeCell {
     const perspectives = this.#perspectives();
     return {
       ...config,
+      // its ID and name among the applications of its host (statewalker/statewalker-root#1360)
+      ...(listed ? { listed } : {}),
       resolved: config.resolved ?? {},
       // the set of archives installed from the store ("": the compiled-in catalog alone)
       repository: await repositoryVersion(config.resolved ?? {}),

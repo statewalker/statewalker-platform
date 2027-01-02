@@ -4,6 +4,7 @@ export * from "./env.js";
 
 import "./files-backends.js";
 
+export * from "./applications.js";
 export * from "./fragment-cell.js";
 export * from "./installs-switch.js";
 export * from "./kv.js";

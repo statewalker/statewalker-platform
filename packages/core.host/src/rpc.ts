@@ -19,7 +19,7 @@
 
 export const METHODS = {
   runtime: {
-    edge: ["entry", "admit", "visit", "recordInvite", "inviteOf", "answerInvite"],
+    edge: ["entry", "admit", "visit", "recordInvite", "inviteOf", "answerInvite", "register"],
     public: [
       "run",
       "attach",
@@ -33,6 +33,7 @@ export const METHODS = {
       "forward",
       "openapi",
       "card",
+      "rename",
       "clientModules",
       "clientHalf",
       "create",
@@ -137,6 +138,8 @@ export const METHODS = {
       "linkState",
       "answerLink",
       "hostIsEmpty",
+      "hostApplications",
+      "hostUnknownApplications",
       "hostMayClaim",
       "hostClaim",
       "hostMayEnter",
@@ -152,6 +155,9 @@ export const METHODS = {
     internal: [
       "principal",
       "hostTrusts",
+      "hostApplication",
+      "hostRenameApplication",
+      "hostForgetApplication",
       "reserveRuntime",
       "runtimes",
       "listRuntime",

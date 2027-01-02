@@ -1,0 +1,47 @@
+// A person's applications (../applications.ts):
+//
+//   GET /applications       -> { applications }   those the token's person may open, the last used first
+//   GET /applications/<id>  -> the one of this ID; a 404 when it is none of theirs, or nobody's
+//
+// A runtime that the list has not heard of yet, made before there was one, is asked to tell it first.
+
+import { AuthError } from "@statewalker/core.sdk/access";
+import { authorized, verifyToken } from "@statewalker/core.sdk/access/tokens";
+import type { Env, ListedApplication } from "../index.js";
+import { PEOPLE } from "../index.js";
+
+export const APPLICATIONS_ROUTE = "/applications";
+
+/** The applications that the holder of `token` may open with it: one that a runtime's code narrowed
+ * to that runtime tells of no other. */
+export async function applicationsOf(env: Env, token: string): Promise<ListedApplication[]> {
+  const { user, teams } = verifyToken(token, env.AUTH_PUBLIC_KEY);
+  const who = [...new Set([user, ...teams])];
+  const host = env.PROFILE.getByName(PEOPLE);
+  const reached = await Promise.all(
+    who.map((name) => env.PROFILE.getByName(name).call("runtimes", [])),
+  );
+  const untold = await host.call("hostUnknownApplications", [[...new Set(reached.flat())]]);
+  await Promise.all(
+    untold.map((runtime: string) =>
+      // one that fails to start is left out, not the whole list with it
+      Promise.resolve(env.RUNTIME.getByName(runtime).call("register", [])).catch(() => undefined),
+    ),
+  );
+  const all = (await host.call("hostApplications", [who])) as ListedApplication[];
+  return all.filter(({ runtime, owner, role }) => {
+    try {
+      authorized(token, env.AUTH_PUBLIC_KEY, {
+        runtime,
+        owner,
+        operation: "describe",
+        needs: "read",
+        rights: { [user]: role },
+      });
+      return true;
+    } catch (e) {
+      if (e instanceof AuthError) return false;
+      throw e;
+    }
+  });
+}

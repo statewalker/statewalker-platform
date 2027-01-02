@@ -14,6 +14,7 @@ import type { Kv } from "@statewalker/core.sdk";
 import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { type ApplicationFacts, Applications } from "./applications.js";
 import { sqlKv } from "./kv.js";
 import { type Joining, type KeeperAct, People } from "./people.js";
 
@@ -81,10 +82,12 @@ const labelOf = (label: unknown) =>
 export class ProfileCell {
   readonly kv: Kv;
   readonly #host: People;
+  readonly #applications: Applications;
 
   constructor(storage: DoSqlStorage) {
     this.kv = sqlKv(storage.sql);
     this.#host = new People(this.kv);
+    this.#applications = new Applications(storage.sql);
   }
 
   getSetting(key: string) {
@@ -381,6 +384,14 @@ export class ProfileCell {
   hostSeen = (name: string) => this.#host.seen(name);
   hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);
   hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
+  // and its applications (applications.ts)
+  hostApplication = (runtime: string, facts: ApplicationFacts) =>
+    this.#applications.tell(runtime, facts);
+  hostRenameApplication = (runtime: string, name: string) =>
+    this.#applications.rename(runtime, name);
+  hostForgetApplication = (runtime: string) => this.#applications.forget(runtime);
+  hostApplications = (who: string[]) => this.#applications.of(who);
+  hostUnknownApplications = (runtimes: string[]) => this.#applications.unknown(runtimes);
   hostInviteOf = (id: string) => this.#host.inviteOf(id);
   hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);
 
