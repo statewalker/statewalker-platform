@@ -213,6 +213,33 @@ async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
   await tab(page, "stove-manual, blacked out.pdf").waitFor();
 }
 
+/** A chat moved to the side stays in the place it was opened in, one in the centre is in every place:
+ * also when the page is loaded again. */
+async function chatAtTheSide(page: Page, run: ReturnType<typeof runIn>) {
+  const errors: string[] = [];
+  const add = (e: Error) => errors.push(e.message);
+  page.on("pageerror", add);
+  await goTo(page, "Ask");
+  const open = async () => {
+    const { surfaceId } = await run("org.statewalker.chat/new");
+    const tab = page.locator(`[data-tab][data-panel-id="${surfaceId}"]`);
+    await tab.waitFor();
+    return tab;
+  };
+  const centre = await open();
+  const chat = await open();
+  await chat.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to the right" }).click();
+  await goTo(page, "Files");
+  await chat.waitFor({ state: "detached" });
+  await page.reload();
+  await centre.waitFor();
+  await goTo(page, "Ask");
+  await chat.waitFor();
+  page.off("pageerror", add);
+  if (errors.length) throw new Error(`The page failed: ${errors[0]}`);
+}
+
 export async function pageChecks({ page, open }: HostPage) {
   const runtime = "alice/welcome";
   const run = runIn(page, runtime);
@@ -261,6 +288,8 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a page made of queries, its numbers after what is chosen");
   await pageWithForms(page, run);
   console.log("   a page with a search and a form, which shows the row that it added");
+  await chatAtTheSide(page, run);
+  console.log("   a chat at the side, which stays in its place, and the page loaded again");
 }
 
 /** The plan of the cabin: its walls, its rooms and its stove. */
