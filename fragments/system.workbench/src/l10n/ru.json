@@ -64,6 +64,7 @@
   "page.side.right": "Правая сторона",
   "page.side.below": "Внизу",
   "page.side.more": "Ещё",
+  "page.side.hide": "Скрыть эти панели",
   "page.tab.closeView": "Закрыть",
   "page.tab.closeNamed": "Закрыть {title}",
   "page.menu.all": "Меню",

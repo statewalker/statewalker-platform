@@ -349,9 +349,8 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
-type GroupPlace = Side | "main" | "floating";
-function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace {
+/** What `read` says of a group, read again as the page's layout changes. */
+function useGroup<T>(api: DockviewApi, read: () => T): T {
   const subscribe = useCallback(
     (cb: () => void) => {
       const offs = [api.onDidLayoutChange(cb), api.onDidActivePanelChange(cb)];
@@ -361,16 +360,21 @@ function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): Group
     },
     [api],
   );
-  return useSyncExternalStore(subscribe, () => {
+  return useSyncExternalStore(subscribe, read);
+}
+
+/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
+type GroupPlace = Side | "main" | "floating";
+const useGroupPlace = (api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace =>
+  useGroup(api, () => {
     const at = group();
     return at.api.location.type === "grid" ? placeOfGroup(at, pageSides) : "floating";
   });
-}
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
  * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
  * key or Shift+F10. */
-function SurfaceTab({
+export function SurfaceTab({
   api,
   containerApi,
   params: made,
@@ -409,36 +413,39 @@ function SurfaceTab({
         {title}
       </span>
       {compact ? null : (
-        <>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-haspopup="menu"
-            aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              const { left, bottom } = e.currentTarget.getBoundingClientRect();
-              openMenu(api.id, { x: left, y: bottom });
-            }}
-          >
-            <Icon name="chevron-down" plain className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-label="Close"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              api.close();
-            }}
-          >
-            <Icon name="x" plain className="size-3.5" />
-          </button>
-        </>
+        <button
+          type="button"
+          className="dv-default-tab-action"
+          tabIndex={-1}
+          aria-haspopup="menu"
+          aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            openMenu(api.id, { x: left, y: bottom });
+          }}
+        >
+          <Icon name="chevron-down" plain className="size-3.5" />
+        </button>
+      )}
+      {/* the one view at the start is its icon's to hide, a window's row has its own */}
+      {place === "start" || place === "floating" ? null : (
+        <button
+          type="button"
+          // at the end and below it shows on the tab in front, and under the pointer (styles.css)
+          className={cn("dv-default-tab-action", compact && "sw-tab-close")}
+          tabIndex={-1}
+          aria-label={t("tab.closeView", "Close")}
+          title={t("tab.closeView", "Close")}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            api.close();
+          }}
+        >
+          <Icon name="x" plain className="size-3.5" />
+        </button>
       )}
     </div>
   );
@@ -679,11 +686,13 @@ function GroupStart({ activePanel, group, containerApi }: IDockviewHeaderActions
 /** Puts a view back in the page, where it would open by itself. */
 const DockBack = createContext<(panelId: string) => void>(() => {});
 
-/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), in a
- * window those that dock it again and close it. */
-function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
+/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), at its end
+ * and below the one that folds the side away, in a window those that dock it again and close it. */
+export function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
   const t = useT();
   const place = useGroupPlace(containerApi, () => group);
+  // one between the documents, or below some of them, is of no side that folds
+  const side = useGroup(containerApi, () => pageSides.at(group.id));
   const dockBack = useContext(DockBack);
   const row = useRef<HTMLDivElement>(null);
   const id = activePanel?.id;
@@ -693,7 +702,7 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
   );
   if (place === "start")
     return <div ref={row} data-title-tools className="flex h-full items-center pe-1" />;
-  if (place !== "floating" || !activePanel) return null;
+  if (place === "main" || !activePanel) return null;
   const button = (icon: string, label: string, onClick: () => void) => (
     <Button
       variant="ghost"
@@ -707,6 +716,16 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
       <Icon name={icon} plain />
     </Button>
   );
+  if (place !== "floating")
+    return side !== place ? null : (
+      <div className="flex h-full items-center pe-1">
+        {button(
+          side === "below" ? "chevron-down" : "panel-right-close",
+          t("side.hide", "Hide These Panels"),
+          () => toggleSide(side),
+        )}
+      </div>
+    );
   return (
     <div className="flex h-full items-center gap-0.5 pe-1">
       {button("panel-right-close", t("tab.dock", "Put back in the page"), () =>

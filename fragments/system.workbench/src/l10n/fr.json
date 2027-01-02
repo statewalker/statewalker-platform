@@ -64,6 +64,7 @@
   "page.side.right": "Côté droit",
   "page.side.below": "En bas",
   "page.side.more": "Plus",
+  "page.side.hide": "Masquer ces panneaux",
   "page.tab.closeView": "Fermer",
   "page.tab.closeNamed": "Fermer {title}",
   "page.menu.all": "Menu",
