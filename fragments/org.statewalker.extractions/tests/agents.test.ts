@@ -100,6 +100,9 @@ test("what an agent's shell makes of paths: addresses of files, and a path in pl
   const got = await c.suggest({ files: ["resource://notes/in/*.md", "!/notes/in/b.md"] });
   expect(got.definition.files).toEqual(["notes/in/*.md", "!notes/in/b.md"]);
   expect(got.read).toEqual([`${N}/in/a.md`]);
+  // what can't be understood is told, never dropped: here it leaves files out
+  model.proposes = [{ tables: BILLS.tables }, { tables: BILLS.tables }];
+  await expect(c.suggest({ files: ["notes/in", "!**/b.md"] })).rejects.toThrow("no path");
   for (const definition of ["./bills.extraction.json", "/notes/bills.extraction.json"])
     await expect(c.status({ definition })).rejects.toMatchObject({ code: "not-found" });
 });

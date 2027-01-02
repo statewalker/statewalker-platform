@@ -217,8 +217,9 @@ export const commands = () => [
   }),
 
   command(Suggest, async (ctx, { files: given, wish }) => {
-    // as a definition has them: the agent's shell makes addresses of paths
-    const files = given.flatMap((file) => collectionPath(file) ?? []);
+    // as a definition has them: the agent's shell makes addresses of paths. One that is no path stays,
+    // and is refused below: dropped, a file that it leaves out would be read
+    const files = given.map((file) => collectionPath(file) ?? file);
     // told to the caller alone: what they may read is enough
     const asked = { files, tables: {} };
     const plan = await planOf(ctx, `resource://-/-${SUFFIX}`, asked, () => true);
