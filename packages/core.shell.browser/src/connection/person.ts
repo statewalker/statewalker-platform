@@ -113,6 +113,10 @@ export interface SignedIn {
   keeper?: boolean;
   /** They came by themselves, and no keeper trusts them yet. */
   visitor?: boolean;
+  /** The visitors who signed in as them: what these made is theirs. */
+  also?: string[];
+  /** The one of this browser, when that was just now. */
+  added?: string;
 }
 
 /** The people of the host and the invites that wait, as a keeper sees them. */

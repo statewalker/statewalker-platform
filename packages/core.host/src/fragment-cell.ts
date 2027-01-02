@@ -57,6 +57,7 @@ import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
 import { CODE_OFF, codeIsOff, folderRefused, isOfHost, noLoader, UNTRUSTED } from "./trust.js";
+import { type Counts, Meter, metered, type Room } from "./use.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -93,6 +94,17 @@ const REGISTERED = "_registered";
 const KEYS = "_instances/";
 /** Each facet the fragment started here (`ctx.facets`): the purge erases it. */
 const FACETS = "_facets/";
+/** The application's owner has no room left. */
+const IS_FULL = "_full";
+
+/** What an instance answers about its use (`instanceUse`). */
+export interface InstanceUse {
+  keys: string[];
+  /** Those of them it called since it was last asked. */
+  called: string[];
+  bytes: number;
+  counts: Counts;
+}
 
 type Self = { appRuntime: string; fragmentId: string; key?: string };
 
@@ -100,6 +112,11 @@ export class FragmentCell {
   kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
+  #meter = new Meter();
+  /** What its application's owner has left, as the last call said. */
+  #room: Room | undefined;
+  /** The keyed instances it called since it was last asked what it used. */
+  #called = new Set<string>();
   #catalog: Catalog;
   #files = new Map<string, Promise<FilesApi>>();
   #runtimes: Env["RUNTIME"] | undefined;
@@ -129,13 +146,15 @@ export class FragmentCell {
   ) {
     this.#fragments = fragments;
     this.#loaded = loaded;
-    this.#storage = storage;
+    this.#storage = metered(storage, this.#meter);
     this.#catalog = catalog;
     this.#runtimes = runtimes;
     this.#alarms = alarms;
     this.#bindings = bindings;
-    this.kv = sqlKv(storage.sql);
-    this.#jobs = new JobStore(storage.sql);
+    this.kv = sqlKv(this.#storage.sql);
+    this.#jobs = new JobStore(this.#storage.sql);
+    // what works by itself before the runtime calls with the room there is now
+    if (this.kv.get(IS_FULL)) this.#meter.ceiling = 0;
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
     this.kv.put("_wakes", this.wakes);
   }
@@ -149,7 +168,9 @@ export class FragmentCell {
     args: unknown[],
     envelope: Envelope = { appRuntime },
     key?: string,
+    room?: Room,
   ) {
+    this.#hold(room);
     // the server half the runtime installed from the archive store, if any; the catalog's otherwise
     const loaded = await this.#loaded?.of(appRuntime, fragmentId);
     const fragment = this.#catalog.fragments.get(fragmentId);
@@ -286,6 +307,7 @@ export class FragmentCell {
       ...platform,
       // its declared state, over the same kv; checked by core.sdk's validator here, in the host
       state: this.#stateOf(fragmentId, fragment?.server),
+      used: (counts) => this.#meter.add({ modelTokens: Number(counts.modelTokens) || 0 }),
       storage: this.#storage,
       files: open,
       reopen: (spec) => {
@@ -341,17 +363,20 @@ export class FragmentCell {
       new Proxy({} as Remote<ServerMethods>, {
         get:
           (_, method) =>
-          (...args: unknown[]) =>
-            key === self
-              ? this.invoke(appRuntime, fragmentId, String(method), args, envelope, key)
-              : this.#instance(appRuntime, fragmentId, key).call("invoke", [
-                  appRuntime,
-                  fragmentId,
-                  String(method),
-                  args,
-                  envelope,
-                  ...(key !== undefined ? [key] : []),
-                ] as never),
+          (...args: unknown[]) => {
+            if (key === self)
+              return this.invoke(appRuntime, fragmentId, String(method), args, envelope, key);
+            const called = () => void (key !== undefined && this.#called.add(key));
+            called();
+            const answer = this.#instance(appRuntime, fragmentId, key).call("invoke", [
+              ...[appRuntime, fragmentId, String(method), args, envelope],
+              ...(key !== undefined || this.#room ? [key] : []),
+              ...(this.#room ? [this.#room] : []),
+            ] as never);
+            // once more at its end: a report made meanwhile saw it before what the call wrote
+            void Promise.resolve(answer).then(called, called);
+            return answer;
+          },
       });
     const main = remote();
     return {
@@ -400,6 +425,30 @@ export class FragmentCell {
       workflows: this.#jobs.instances(),
       bytes: databaseSize(this.#storage),
     };
+  }
+
+  /** What this instance used since it was last asked, the size of its database, and the instances
+   * it registered. */
+  instanceUse(): InstanceUse {
+    const called = [...this.#called];
+    this.#called.clear();
+    return {
+      called,
+      keys: this.instanceKeys(),
+      bytes: databaseSize(this.#storage),
+      counts: this.#meter.take(),
+    };
+  }
+
+  /** Holds the instance to the room that is left, which a call of the runtime says. */
+  #hold(room: Room | undefined) {
+    if (!room) return;
+    this.#room = room;
+    this.#meter.hold(room, () => databaseSize(this.#storage));
+    const full = room.left <= 0;
+    if (full !== !!this.kv.get(IS_FULL))
+      if (full) this.kv.put(IS_FULL, true);
+      else this.kv.delete(IS_FULL);
   }
 
   /** Purges the instance keyed `key` and drops it from the registry. */

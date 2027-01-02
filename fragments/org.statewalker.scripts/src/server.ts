@@ -24,6 +24,7 @@ import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Asker,
+  aiLeft,
   aiRefusal,
   aiRefusesOnly,
   aiState,
@@ -628,7 +629,8 @@ function thinking(
         const folders = Object.entries(state.get("sources")).flatMap(([name, to]) =>
           to.kind === "folder" ? [[name, to.uri]] : [],
         );
-        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders)];
+        const left = aiLeft(ctx, state.get("grant").ai, asker);
+        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders), left];
         answer = (await ctx.ask(THINKING, asked)) as Answered & { used: number };
       } catch (e) {
         answer = { refused: String((e as Error)?.message ?? e) };

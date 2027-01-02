@@ -23,7 +23,17 @@ import {
 } from "@statewalker/system.agents/api";
 import { askData } from "@statewalker/system.agents/data";
 import { StatFile } from "@statewalker/system.files/api";
-import { type AiAnswer, type AiOptions, ID, MAX_PROMPT, MAX_SCHEMA } from "./api.js";
+import {
+  type AiAnswer,
+  type AiExtractOptions,
+  type AiField,
+  type AiOptions,
+  type AiRows,
+  ID,
+  MAX_PROMPT,
+  MAX_SCHEMA,
+  RowsFromFiles,
+} from "./api.js";
 import { namesOf } from "./grant.js";
 import type { AiAsk, Answered } from "./harness.js";
 
@@ -199,6 +209,56 @@ async function answerFrom(
   };
 }
 
+/** The typed rows of the documents that `files` names, or how many are left to read. */
+async function rowsFrom(
+  ctx: Ctx,
+  project: string,
+  [files, fields, options, going]: readonly unknown[],
+  sources: Folders,
+  model: ModelApi["step"],
+  left: number,
+): Promise<AiRows<Record<string, unknown>> | { more: number }> {
+  const { registry } = ctx.workspace;
+  if (!registry.has(RowsFromFiles.id))
+    throw new Error("This application can't extract rows from documents");
+  const { source, path = "**" } = (
+    typeof files === "object" && files && !Array.isArray(files) ? files : { path: files }
+  ) as { source?: unknown; path?: unknown };
+  const connected = typeof source === "string" && Object.hasOwn(sources, source);
+  if (source !== undefined && !connected)
+    throw new Error(`"${source}" is no data source of this project that is a folder`);
+  const root = connected ? (sources[source] as string) : project;
+  const masks = (Array.isArray(path) ? path : [path]).map((mask) => {
+    const without = typeof mask === "string" && mask.startsWith("!");
+    // no name that begins with a dot, and none that leads out
+    const names = namesOf(without ? (mask as string).slice(1) : mask);
+    return `${without ? "!" : ""}${[plainOf(root).slice(1), ...names].join("/")}`;
+  });
+  if (!masks.some((mask) => !mask.startsWith("!"))) throw new Error("Name the files to read");
+  const access = ctx.workspace.require(Access);
+  const got = await ctx.workspace.requireFor(RowsFromFiles, undefined).from(
+    {
+      project,
+      files: masks,
+      fields: fields as AiField[],
+      options: (options ?? {}) as AiExtractOptions,
+      going: going === true,
+    },
+    {
+      taken: (uri) => isIn(uri, root) && (connected || !access.hides?.(uri, project)),
+      model,
+      left,
+    },
+  );
+  if ("more" in got) return got;
+  const fileOf = (uri: string) => decodeURIComponent(uri.slice(root.length + 1));
+  return {
+    rows: got.rows.map(({ uri, row }) => ({ ...row, _file: fileOf(uri) })),
+    problems: got.problems.map(({ uri, ...its }) => ({ file: fileOf(uri), ...its })),
+    leftOut: got.leftOut,
+  };
+}
+
 /** Does what a script of the project at `uri` asks of the model, and tells the tokens it took, also
  * where there is no answer. */
 export async function think(
@@ -206,6 +266,7 @@ export async function think(
   uri: string,
   ask: AiAsk,
   sources: Folders,
+  left: number,
 ): Promise<Answered & { used: number }> {
   let used = 0;
   try {
@@ -232,6 +293,8 @@ export async function think(
         value: await answerFrom(ctx, uri, rest as [unknown, unknown], sources, step),
         used,
       };
+    if (what === "extract")
+      return { value: await rowsFrom(ctx, uri, rest, sources, step, left), used };
     if (what === "data") {
       const [prompt, schema, given] = rest;
       const { system, ...options } = optionsOf(given);

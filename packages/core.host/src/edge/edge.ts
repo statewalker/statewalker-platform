@@ -28,6 +28,7 @@
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.sdk/access)
 //   POST /auth/challenge, /auth/sign-in, /auth/enroll   how a person signs in with their key
 //        (sign-in.ts)
+//   GET /applications[/<id>]   the applications the token's person may open (applications.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
 // On a public address (`PUBLIC_ORIGIN`, visits.ts), a host name of its own, none of these: every path
@@ -70,8 +71,10 @@ import {
   type Kind,
   PEOPLE,
   publicNameAt,
+  removalDays,
   runtimeRoute,
 } from "../index.js";
+import { applicationsOf, useOf } from "./applications.js";
 import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
 import { isOpen, signIn } from "./sign-in.js";
@@ -424,6 +427,7 @@ type Route =
   | { to: "http"; name: string; fragment: string; path: string }
   | { to: "fragment"; name: string; fragment: string; path: string }
   | { to: "openapi"; name: string }
+  | { to: "applications"; id?: string }
   | { to: "none"; name?: string };
 
 /** The route of a request for a runtime, under its prefix or an old alias; undefined for a path
@@ -462,8 +466,10 @@ function routeOf(request: Request, url: URL): Route | undefined {
       };
     return { to: "none", name };
   }
-  // the old routes, aliases for one release
   const [, root, kind = "", method = ""] = url.pathname.split("/");
+  if (root === "applications" && request.method === "GET" && !method)
+    return { to: "applications", ...(kind ? { id: kind } : {}) };
+  // the old routes, aliases for one release
   if (root === "api" && kind === "runtime" && method === "content") return { to: "content" };
   if (root === "api" && kind === "runtime" && request.method === "POST")
     return { to: "api", method };
@@ -505,14 +511,6 @@ async function reachable(env: Env, caller: Caller, names: string[]) {
   }
   return cards;
 }
-
-/** The days a removed runtime stays restorable here (core.host's policy). */
-const removalDays = (env: Env) => {
-  const policy = Number(env.RUNTIME_REMOVAL_DAYS);
-  return Number.isFinite(policy) && policy >= 0 && env.RUNTIME_REMOVAL_DAYS
-    ? Math.min(30, policy)
-    : 30;
-};
 
 /** `/.well-known/host.json`: the host (its bindings and limits), the runtimes' routes and how to
  * sign in, filtered to the caller: with a valid token, who they are and the runtimes they may
@@ -634,6 +632,23 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
         if (e instanceof AuthError) return failed(e);
         throw e;
       }
+    case "applications": {
+      if (peer) return failed("No list of applications across peers", 404);
+      if (route.id === "use")
+        return Response.json(await useOf(env, caller.token, url.searchParams.get("month")));
+      const applications = await applicationsOf(env, caller.token);
+      const here = applications.filter(({ removed }) => !removed);
+      if (route.id === undefined)
+        return Response.json({
+          applications: here,
+          deleted: applications.filter(({ removed }) => removed),
+          restorableDays: removalDays(env),
+        });
+      const its = here.find(({ id }) => id === route.id);
+      return its
+        ? Response.json(its)
+        : failed("There is no such application, or you have no access to it", 404);
+    }
     case "mcp":
       return mcp(request, (m, args) => enter(env, caller, route.name, m, args));
     case "content":

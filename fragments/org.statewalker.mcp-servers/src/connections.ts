@@ -21,6 +21,8 @@ export interface KeptConnection {
   hidden: string[];
   reads?: Choice;
   writes?: Choice;
+  /** What it answers must not get out. */
+  restricted?: boolean;
   /** When it was removed: it can come back for a day. */
   removed?: number;
 }

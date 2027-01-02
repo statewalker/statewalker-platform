@@ -34,9 +34,12 @@ import {
   History,
   ID,
   ListConnections,
+  ListReads,
+  MAX_READS_TOLD,
   Questions,
   type QuestionsApi,
   ReadSkill,
+  Reads,
   RunTurn,
   Send,
   ShowRunChange,
@@ -44,10 +47,12 @@ import {
   Suggested,
   Transcripts,
   UndoRun,
+  UndoSeries,
   WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
 import { connectionsIn } from "./outside.js";
+import { undoSeries } from "./series.js";
 import { hookOf, progressOf, stopTurn, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
 import { GIVEN } from "./tools.js";
@@ -202,6 +207,11 @@ export const commands = () => [
     await ctx.get(Grants).give(whose(ctx), thread, ids, give);
     return { connections: await connectionsIn(ctx, thread) };
   }),
+  command(ListReads, async (ctx, { thread = "", turn }) => {
+    const reads = await ctx.get(Reads).reads(whose(ctx), thread, turn);
+    const more = reads.length > MAX_READS_TOLD;
+    return { reads: more ? reads.slice(1) : reads, ...(more ? { more: true as const } : {}) };
+  }),
   // a turn answers it itself
   command(AskConnection, () => fail(AskConnection, "no-conversation", {})),
   command(ChooseCommands, async (ctx, { task }) => {
@@ -314,6 +324,7 @@ export const commands = () => [
     if (!done) return fail(UndoRun, "nothing-to-undo", {});
     return "since" in done ? done : { undone: { by, ...done.undone } };
   }),
+  command(UndoSeries, undoSeries),
   command(ShowRunChange, async (ctx, { by, mark, uri, page }) => {
     const show = await hookOf(ctx, by)?.show?.({
       ...(ctx.caller ? { caller: ctx.caller } : {}),
@@ -356,6 +367,7 @@ export const commands = () => [
     await (await agentsOf(ctx)).agents?.clear(user);
     await ctx.get(WaitingCalls).dropCalls(user, "");
     await ctx.get(Drafts).dropDraft(user, "");
+    await ctx.get(Reads).dropReads(user, "", true);
     return { events: await ctx.get(Transcripts).clear(user) };
   }),
 ];

@@ -3,16 +3,24 @@
 //   POST /auth/people  { name, ask, about?, <proof> } -> { people, invites, invite? }
 //
 // `ask` is one of `KEEPER_ASKS` (@statewalker/core.sdk/access/sign-in), `about` the name or the
-// invite it is about, and `name` the keeper's own. The proof is a device's (./devices), on
+// invite it is about, or the limits it sets (JSON), and `name` the keeper's own. The proof is a device's (./devices), on
 // `deviceSubject(ask, name, about)`: a session token, which more code sees, opens nothing here.
 // Inviting answers with the `invite` once (`inviteLink` makes a link of it); the host keeps none.
 
 import { isUserName, KEEPER_ASKS, type KeeperAsk } from "@statewalker/core.sdk/access/sign-in";
 import { issueInvite, readInvite } from "@statewalker/core.sdk/access/tokens";
-import { type Env, type KeeperAct, PEOPLE } from "../index.js";
+import { checkedLimits, type Env, type KeeperAct, PEOPLE } from "../index.js";
 import { askedBy } from "./devices.js";
 
 export const PEOPLE_ROUTE = "/auth/people";
+
+const read = (json: string): unknown => {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+};
 
 type Reply = { value: unknown } | { error: string; status: number };
 
@@ -43,6 +51,12 @@ export async function people(
   const list = { do: "list" } as const;
   if (ask === "people") return act(list);
   if (ask === "end-invite") return act({ do: "cancel", id: about });
+  if (ask === "limits") {
+    const limits = checkedLimits(read(about));
+    return limits
+      ? act({ do: "limits", limits })
+      : { error: "limits: whole numbers for visitor and person", status: 400 };
+  }
   if (!isUserName(about))
     return { error: "A name has 1 to 64 lowercase letters, digits and hyphens", status: 400 };
   const inviting: Partial<Record<KeeperAsk, { keeper?: boolean; recover?: boolean }>> = {

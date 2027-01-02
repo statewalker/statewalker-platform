@@ -3,7 +3,7 @@
 // text, never by where the file lies: a copy of a file, or its new name, asks nothing.
 
 import { defineServer, type ServerOf, type SqlStorage } from "@statewalker/core.sdk";
-import type { Kept, RunParams, StoreApi } from "./api.js";
+import type { Followed, Kept, RunParams, StoreApi } from "./api.js";
 import { FillFlow } from "./workflow.js";
 
 const ready = new WeakSet<SqlStorage>();
@@ -17,7 +17,13 @@ function tables(storage: SqlStorage) {
     for (const name of ["text", "unit"])
       sql(`CREATE TABLE IF NOT EXISTS used_${name} (definition TEXT NOT NULL, ${name} TEXT NOT NULL,
         PRIMARY KEY (definition, ${name}))`);
+    sql(`CREATE TABLE IF NOT EXISTS tested (text TEXT NOT NULL, search TEXT NOT NULL,
+      score REAL NOT NULL, PRIMARY KEY (text, search))`);
     sql("CREATE TABLE IF NOT EXISTS words (stored TEXT PRIMARY KEY, text TEXT NOT NULL)");
+    sql("CREATE TABLE IF NOT EXISTS followed (definition TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    sql(`CREATE TABLE IF NOT EXISTS stood (definition TEXT NOT NULL, file TEXT NOT NULL,
+      text TEXT NOT NULL, PRIMARY KEY (definition, file))`);
+    sql("CREATE TABLE IF NOT EXISTS home (name TEXT NOT NULL)");
     sql("CREATE INDEX IF NOT EXISTS used_by_text ON used_text (text)");
     ready.add(storage);
   }
@@ -27,6 +33,18 @@ function tables(storage: SqlStorage) {
 /** The values of a list, for a statement that takes them as one JSON text. */
 const list = (values: readonly string[]) => JSON.stringify(values);
 const IN = "IN (SELECT value FROM json_each(?))";
+
+type Sql = ReturnType<typeof tables>;
+const followedOf = (sql: Sql, definition: string): Followed =>
+  JSON.parse(
+    String(sql("SELECT value FROM followed WHERE definition = ?", definition)[0]?.value ?? "{}"),
+  );
+const follow = (sql: Sql, definition: string, value: object) =>
+  sql(
+    "INSERT OR REPLACE INTO followed (definition, value) VALUES (?, ?)",
+    definition,
+    JSON.stringify(value),
+  );
 
 const methods = {
   missing: ({ storage }, texts: string[], units: string[]): number[][] => {
@@ -79,6 +97,24 @@ const methods = {
       sql("INSERT OR REPLACE INTO words (stored, text) VALUES (?, ?)", stored, text);
     return null;
   },
+  scores: ({ storage }, texts: string[], searches: string[]): (number | null)[][] => {
+    const found = new Map(
+      tables(storage)(
+        `SELECT text, search, score FROM tested WHERE text ${IN} AND search ${IN}`,
+        list(texts),
+        list(searches),
+      ).map((r) => [`${r.text} ${r.search}`, Number(r.score)]),
+    );
+    return texts.map((text) => searches.map((search) => found.get(`${text} ${search}`) ?? null));
+  },
+  score: ({ storage }, tested: { text: string; search: string; score: number }[]): null => {
+    tables(storage)(
+      `INSERT OR REPLACE INTO tested (text, search, score)
+        SELECT value ->> 'text', value ->> 'search', value ->> 'score' FROM json_each(?)`,
+      JSON.stringify(tested),
+    );
+    return null;
+  },
   use: ({ storage }, definition: string, texts: string[], units: string[]): null => {
     const sql = tables(storage);
     for (const [name, values] of [
@@ -94,15 +130,43 @@ const methods = {
     }
     return null;
   },
+  stood: ({ storage }, definition: string): Record<string, string> =>
+    Object.fromEntries(
+      tables(storage)("SELECT file, text FROM stood WHERE definition = ?", definition).map((r) => [
+        String(r.file),
+        String(r.text),
+      ]),
+    ),
+  stand: ({ storage }, definition: string, texts: Record<string, string>): null => {
+    const sql = tables(storage);
+    sql("DELETE FROM stood WHERE definition = ?", definition);
+    sql(
+      "INSERT INTO stood (definition, file, text) SELECT ?, value ->> 0, value ->> 1 FROM json_each(?)",
+      definition,
+      JSON.stringify(Object.entries(texts)),
+    );
+    return null;
+  },
+  home: ({ storage }): string => {
+    const sql = tables(storage);
+    const known = sql("SELECT name FROM home")[0]?.name;
+    if (known) return String(known);
+    const name = crypto.randomUUID();
+    sql("INSERT INTO home (name) VALUES (?)", name);
+    return name;
+  },
   used: ({ storage }): string[] =>
     tables(storage)("SELECT DISTINCT definition FROM used_unit").map((r) => String(r.definition)),
   drop: ({ storage }, definitions: string[]): null => {
     const sql = tables(storage);
     for (const name of ["text", "unit"])
       sql(`DELETE FROM used_${name} WHERE definition ${IN}`, list(definitions));
+    for (const name of ["followed", "stood"])
+      sql(`DELETE FROM ${name} WHERE definition ${IN}`, list(definitions));
     sql(`DELETE FROM kept WHERE NOT EXISTS (SELECT 1 FROM used_text t JOIN used_unit u
       ON t.definition = u.definition WHERE t.text = kept.text AND u.unit = kept.unit)`);
-    sql("DELETE FROM words WHERE text NOT IN (SELECT text FROM used_text)");
+    for (const name of ["words", "tested"])
+      sql(`DELETE FROM ${name} WHERE text NOT IN (SELECT text FROM used_text)`);
     return null;
   },
   forgetFailed: ({ storage }, texts: string[], units: string[]): null => {
@@ -111,6 +175,26 @@ const methods = {
       list(texts),
       list(units),
     );
+    return null;
+  },
+  followed: ({ storage }): Record<string, Followed> =>
+    Object.fromEntries(
+      tables(storage)("SELECT definition, value FROM followed").map((r) => [
+        String(r.definition),
+        JSON.parse(String(r.value)) as Followed,
+      ]),
+    ),
+  note: ({ storage }, definition: string, more: object): null => {
+    const sql = tables(storage);
+    const all = Object.entries({ ...followedOf(sql, definition), ...more });
+    follow(sql, definition, Object.fromEntries(all.filter(([, value]) => value !== null)));
+    return null;
+  },
+  spend: ({ storage }, definition: string, month: string, tokens: number): null => {
+    const sql = tables(storage);
+    const now = followedOf(sql, definition);
+    const before = now.month === month ? (now.used ?? 0) : 0;
+    follow(sql, definition, { ...now, month, used: before + tokens });
     return null;
   },
   start: async ({ jobs }, title: string, params: RunParams): Promise<string> => {

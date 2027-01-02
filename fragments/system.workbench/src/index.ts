@@ -42,6 +42,7 @@ import {
   ShowWorkbench,
   THEME_SETTING,
   ToggleTheme,
+  USE_VIEW,
   ID as WORKBENCH,
   WORKBENCH_VIEW,
   Workbench,
@@ -63,6 +64,7 @@ import {
   PEOPLE_TYPE,
   PLACE_TYPE,
   SETTINGS_TYPE,
+  USE_TYPE,
   views,
   YOU_TYPE,
 } from "./views.js";
@@ -186,6 +188,14 @@ export default defineFragment({
       description: "Who you are on this server, for everyone you work with",
       order: 80,
       view: { id: YOU_VIEW, type: YOU_TYPE },
+    }),
+    settingsGroup({
+      id: "use",
+      title: "Storage and use",
+      icon: "gauge",
+      description: "What your applications hold on this server, and what they used",
+      order: 81,
+      view: { id: USE_VIEW, type: USE_TYPE },
     }),
     settingsGroup({
       id: "people",

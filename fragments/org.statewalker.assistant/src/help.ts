@@ -28,7 +28,9 @@ Which rule to choose for writing:
 
 The rules are in **File › Settings… › Agent policy**: Allow, Ask or Block for reading, for writing and for administration, Review too for the last two, and below them for each command alone. The choice for one command wins.
 
-To take back what it did: where the application has git, **Undo** under an answer puts back the files it changed, and the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.`,
+To take back what it did: where the application has git, **Undo** under an answer puts back the files it changed, and the **Checkpoints** of the project in the Git view hold its files as they were before each run, and **Restore** brings them back.
+
+An agent outside the application (Claude Code, say) that changes files is told of once it has rested for a minute: the notification says how many files it changed, and **Undo** there puts them back in one step.`,
       keywords: [
         "approval",
         "approve",

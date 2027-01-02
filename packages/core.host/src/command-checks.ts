@@ -55,6 +55,8 @@ export const RUNTIME_MESSAGES = {
     'Something went wrong in "{title}": {reason} (in the server\'s log: {ref})',
   "storage.protected":
     "The browser does not let a page write in a .git folder of your computer, so nothing was written there. Change what is in it with a program on your computer.",
+  "storage.full":
+    "Your storage here is full: delete files or applications you no longer need, or ask a keeper of this server for more",
   "storage.missing": "This browser does not hold this folder: mount it here again",
   "storage.access":
     "The browser asks for access to this folder again: Reconnect it in the explorer",

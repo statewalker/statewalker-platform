@@ -57,7 +57,7 @@ export default async (input, { files, sql, blobs, vars }: ScriptContext) => {
 - **blobs**: files kept for the scripts alone: \`get\`, \`put\`, \`delete\` and \`list\`, by a key.
 - **vars**: \`vars.NAME\` is a variable of the project, or a secret.
 - **sources**: \`sources.NAME\` is a data source. A web service has \`fetch(path)\`, a database \`sql\`, a folder \`read\`, \`list\`, \`write\` and \`delete\`.
-- **ai**: the owner's language model. \`ai.text(prompt)\` answers a text, \`ai.data(prompt, schema)\` data of a JSON Schema, and \`ai.ask("docs", question)\` answers from the documents of a folder or a collection, with its sources. It needs the grant, and \`"ai": true\` under \`"scripts"\` in the project's manifest.
+- **ai**: the owner's language model. \`ai.text(prompt)\` answers a text, \`ai.data(prompt, schema)\` data of a JSON Schema, and \`ai.ask("docs", question)\` answers from the documents of a folder or a collection, with its sources. \`ai.extract("invoices/*.pdf", fields)\` answers typed rows from files. It needs the grant, and \`"ai": true\` under \`"scripts"\` in the project's manifest.
 - **call**: \`call(command, input)\` runs a command of the application that the grant names.
 - **fetch** reaches public addresses, **console.log** writes in the run's log, and packages of npm are imported by their names.
 

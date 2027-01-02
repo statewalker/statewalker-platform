@@ -68,6 +68,15 @@ export const EventSchema = s.object({
         "On a turn's last event: the files its agent opened with its own tools and the shell",
     }),
   ),
+  used: s.optional(
+    s.object(
+      { turn: s.number(), count: s.integer() },
+      {
+        description:
+          "On a turn's last event: how much its agent read, and the turn that `reads` tells it by",
+      },
+    ),
+  ),
   anew: s.optional(
     s.literal(true, { description: "The agent knew nothing then of what was said before" }),
   ),
@@ -399,6 +408,13 @@ export const RunTurn = command("turn", {
 });
 
 const unknownRun = s.object({}, { description: "What that turn changed is not known any more" });
+const nothingToUndo = s.object(
+  {},
+  {
+    description:
+      "Nothing was put back: these files are as they were before, or something else stands in their place",
+  },
+);
 /** Puts back the files a turn changed (`changes` of its last event), and no others. A file changed
  * since is not touched before the person says so: with one in neither `over` nor `leave` nothing is
  * done, and `since` names them. `undone` undoes the undo. Not exposed: no agent undoes. */
@@ -424,13 +440,23 @@ export const UndoRun = command("undo-run", {
   }),
   errors: {
     "unknown-run": unknownRun,
-    "nothing-to-undo": s.object(
-      {},
-      {
-        description:
-          "Nothing was put back: these files are as they were before, or something else stands in their place",
-      },
-    ),
+    "nothing-to-undo": nothingToUndo,
+  },
+});
+/** The same for what an outside agent changed in a series of its calls (src/series.ts), from the
+ * notice that tells of it: a file that is not as the agent left it, or that its person may have
+ * changed too, is asked about. The notice after it undoes the undo. Not exposed: no agent undoes. */
+export const UndoSeries = command("undo-series", {
+  title: "Undo What an Agent Changed",
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
+  input: { by: By, mark: Mark },
+  output: s.object({
+    count: s.integer({ minimum: 0, description: "How many files were put back" }),
+  }),
+  errors: {
+    "unknown-run": unknownRun,
+    "nothing-to-undo": nothingToUndo,
   },
 });
 /** Opens what a turn changed in one of its files: before it and after it, side by side. */
@@ -766,6 +792,71 @@ export const GiveConnections = command("give-connections", {
   },
   output: ConnectionsSchema,
 });
+const ReadSchema = s.object({
+  at: s.number({ description: "When (ms)" }),
+  turn: s.number({ description: "The turn, as its last event's `used` says; 0: one not ended" }),
+  title: s.string({ description: "A file's path, or what was asked of a service" }),
+  uri: s.optional(Uri("The file")),
+  by: s.optional(s.string({ description: "The connection that gave it" })),
+  about: s.optional(s.string({ description: "What was asked for, in short" })),
+  items: s.optional(
+    s.array(
+      s.object({ title: s.string(), link: s.optional(s.string({ description: "Its web page" })) }),
+      { description: "What the answer held: issues, pages, messages" },
+    ),
+  ),
+  wrote: s.optional(s.literal(true, { description: "The call may have changed something" })),
+});
+/** One thing that an agent read: a file, or an answer of an outside service. */
+export type KeptRead = Infer<typeof ReadSchema>;
+/** The most of them told at once, the newest. */
+export const MAX_READS_TOLD = 500;
+/** What the agent read in a conversation, or for one answer of it. */
+export const ListReads = command("reads", {
+  title: "What the Agent Read",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
+  access: "read",
+  input: {
+    thread: Conversation,
+    turn: s.optional(s.number({ description: "One turn's alone" })),
+  },
+  output: s.object({
+    reads: s.array(ReadSchema, { description: "Oldest first" }),
+    more: s.optional(s.literal(true, { description: "There were older ones" })),
+  }),
+});
+/** What was read in each member's conversations. In the fragment's instance, so it lasts as long as
+ * the conversation does. */
+export interface ReadsApi {
+  /** Writes down what a turn that runs read; `key` tells the same thing read twice. */
+  noteReads(
+    user: string,
+    thread: string,
+    reads: (Omit<KeptRead, "turn"> & { key: string })[],
+  ): Promise<void>;
+  /** Gives what was read since the last turn ended to `turn`; how much it is. */
+  settleReads(user: string, thread: string, turn: number): Promise<number>;
+  /** The newest, oldest first: one more than `MAX_READS_TOLD` at most. */
+  reads(user: string, thread: string, turn?: number): Promise<KeptRead[]>;
+  /** Forgets them: a day later, unless they come back (`keepReads`), or at once, `forGood`. */
+  dropReads(user: string, thread: string, forGood: boolean): Promise<void>;
+  keepReads(user: string, thread: string): Promise<void>;
+}
+export const Reads = adapter<ReadsApi>("kept-reads");
+/** A restricted source a conversation read from: a connection by its id, or a folder by its path. */
+export interface RestrictedSource {
+  id: string;
+  title: string;
+}
+/** Which conversations have read restricted data. Nothing takes the mark off one: it goes with the
+ * conversation (`ReadsApi.dropReads`). */
+export interface RestrictedApi {
+  /** The restricted sources it read from. */
+  restrictedBy(user: string, thread: string): Promise<RestrictedSource[]>;
+  restrict(user: string, thread: string, by: RestrictedSource): Promise<void>;
+}
+export const Restricted = adapter<RestrictedApi>("restricted");
 /** An agent's question for a connection it was not given. Answered in its turn, which knows its
  * conversation (src/outside.ts): an outside client's agent has none. */
 export const AskConnection = command("ask-connection", {
@@ -980,7 +1071,8 @@ export interface AgentPluginApi {
 }
 export const AgentPlugin = adapter<AgentPluginApi>("plugin");
 
-/** An agent's run (statewalker/statewalker-root#858): a turn that calls tools. Every hook provided
+/** An agent's run (statewalker/statewalker-root#858): a turn that calls tools, or a series of calls of
+ * an outside agent (`outside`: statewalker-platform#909). Every hook provided
  * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
  * turn's first tool call, with the turn's text and user (none for the runtime's own turn): the git
  * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
@@ -995,6 +1087,9 @@ export interface AgentRunHook {
     text: string;
     user?: string;
     caller?: string;
+    /** An outside agent's: what it is called, and the name its token was narrowed to (`asAgent`), none
+     * when it holds the person's own. Its writes are known by that name alone. */
+    outside?: { title: string; agent?: string };
   }): Promise<undefined | (() => Promise<Omit<RunChanges, "by"> | undefined>)>;
   /** Puts back the files of `mark` as `caller`. A file changed since is only named (`since`,
    * and nothing is done), unless it is among `over` (put back all the same) or `leave`. Answers what
@@ -1038,6 +1133,8 @@ export interface OutsideConnection {
   title: string;
   /** What it reaches, in a line. */
   about: string;
+  /** What it answers is restricted: a conversation that read it asks before it sends anything out. */
+  restricted?: boolean;
 }
 /** The connections each of a member's conversations was given (`thread`, "": their own session). Only
  * a person gives one: by a command of theirs, or by their answer to the agent that asks. */
@@ -1047,7 +1144,7 @@ export interface GrantsApi {
   give(user: string, thread: string, ids: string[], on: boolean): Promise<string[]>;
 }
 export const Grants = adapter<GrantsApi>("grants");
-/** A member's conversation was given a connection, or lost one. */
+/** A member's conversation was given a connection, or lost one; or it read restricted data. */
 export const GrantsChanged = change<{ user: string }>("grants-changed");
 
 /** The connections there are for a member, each with whether their conversation `thread` has it: for

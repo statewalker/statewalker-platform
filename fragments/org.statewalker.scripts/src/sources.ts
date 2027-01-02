@@ -5,7 +5,7 @@
 // so the key never reaches the script.
 
 import type { ProjectManifest } from "@statewalker/core.sdk";
-import type { Connection, NamedSource, SourceKind } from "./api.js";
+import type { Connection, NamedSource, SourceKind, Statement } from "./api.js";
 import type { ScriptRequest, ScriptResponse } from "./harness.js";
 import { MAX_BODY, SOURCE_KINDS, SOURCE_NAME } from "./limits.js";
 
@@ -240,6 +240,15 @@ function neonOf(connection: string): string {
   return `https://${host.replace(/^[^.]+\./, "api.")}/sql`;
 }
 
+type Protocol = Extract<Connection, { kind: "database" }>["protocol"];
+
+/** The parts of a template as one statement: Postgres marks a value by its number. */
+const joined = (protocol: Protocol, parts: readonly string[]) =>
+  parts.reduce((all, part, i) => `${all}${protocol === "postgres" ? `$${i}` : "?"}${part}`);
+
+const bearing = (key: string | undefined): Record<string, string> =>
+  key === undefined ? {} : { authorization: `Bearer ${key}` };
+
 async function askDatabase(
   { protocol, url = "" }: Extract<Connection, { kind: "database" }>,
   key: string | undefined,
@@ -247,13 +256,8 @@ async function askDatabase(
   values: unknown[],
   fetching: typeof fetch,
 ): Promise<Row[]> {
-  // the parts of a template: Postgres marks a value by its number
-  const statement =
-    typeof given === "string"
-      ? given
-      : given.reduce((all, part, i) => `${all}${protocol === "postgres" ? `$${i}` : "?"}${part}`);
-  const bearer: Record<string, string> =
-    key === undefined ? {} : { authorization: `Bearer ${key}` };
+  const statement = typeof given === "string" ? given : joined(protocol, given);
+  const bearer = bearing(key);
   if (protocol === "libsql") {
     const execute = { type: "execute", stmt: { sql: statement, args: values.map(argOf) } };
     const body = { requests: [execute, { type: "close" }] };
@@ -263,13 +267,11 @@ async function askDatabase(
     const [first] = (results ?? []) as {
       type: string;
       error?: { message?: string };
-      response?: { result?: { cols: { name: string }[]; rows: Parameters<typeof cellOf>[0][][] } };
+      response?: { result?: Result };
     }[];
     const result = first?.response?.result;
     if (!result) throw new Error(first?.error?.message ?? "The database answered no result");
-    return result.rows.map((row) =>
-      Object.fromEntries(row.map((cell, i) => [result.cols[i]?.name ?? String(i), cellOf(cell)])),
-    );
+    return rowsIn(result);
   }
   if (values.some((v) => bytesOf(v))) throw new Error("This database takes no bytes as a value");
   const params = values.map(plain);
@@ -288,6 +290,101 @@ async function askDatabase(
   return answer.rows ?? [];
 }
 
+/** libSQL's result of a statement. */
+interface Result {
+  cols: { name: string }[];
+  rows: Parameters<typeof cellOf>[0][][];
+}
+const rowsIn = ({ cols, rows }: Result): Row[] =>
+  rows.map((row) =>
+    Object.fromEntries(row.map((cell, i) => [cols[i]?.name ?? String(i), cellOf(cell)])),
+  );
+
+/** Runs all statements or none. */
+async function transact(
+  { protocol, url = "" }: Extract<Connection, { kind: "database" }>,
+  key: string | undefined,
+  statements: readonly Statement[],
+  fetching: typeof fetch,
+): Promise<Row[][]> {
+  const all = statements.map(({ sql, values }) => ({ sql: joined(protocol, sql), values }));
+  if (protocol === "libsql") {
+    // each goes on when the one before went well; what was not committed is taken back
+    const ok = (step: number) => ({ type: "ok", step });
+    const last = all.length + 1;
+    const steps = [
+      { stmt: { sql: "begin immediate" } },
+      ...all.map(({ sql, values }, i) => ({
+        condition: ok(i),
+        stmt: { sql, args: values.map(argOf) },
+      })),
+      { condition: ok(last - 1), stmt: { sql: "commit" } },
+      {
+        condition: { type: "and", conds: [ok(0), { type: "not", cond: ok(last) }] },
+        stmt: { sql: "rollback" },
+      },
+    ];
+    const body = { requests: [{ type: "batch", batch: { steps } }, { type: "close" }] };
+    const { results } = (await said(
+      await fetching(under(url, "v2/pipeline"), json(body, bearing(key))),
+    )) as { results?: Row[] };
+    const [first] = (results ?? []) as {
+      error?: { message?: string };
+      response?: {
+        result?: {
+          step_results: (Result | null)[];
+          step_errors: ({ message?: string } | null)[];
+        };
+      };
+    }[];
+    const result = first?.response?.result;
+    const wrong = first?.error ?? result?.step_errors.find((e) => e);
+    if (wrong || !result?.step_results[last])
+      throw new Error(wrong?.message ?? "The database answered no result");
+    return result.step_results.slice(1, last).map((r) => (r ? rowsIn(r) : []));
+  }
+  const queries = all.map(({ sql, values }) => {
+    if (values.some((v) => bytesOf(v))) throw new Error("This database takes no bytes as a value");
+    return { sql, params: values.map(plain) };
+  });
+  if (protocol === "d1") {
+    const answer = (await said(
+      await fetching(under(url, "query"), json({ batch: queries }, bearing(key))),
+    )) as { success?: boolean; errors?: { message?: string }[]; result?: { results?: Row[] }[] };
+    if (!answer.success || answer.result?.length !== all.length)
+      throw new Error(answer.errors?.[0]?.message ?? "The statements failed");
+    return answer.result.map((r) => r.results ?? []);
+  }
+  if (key === undefined) throw new Error("The database needs its connection string, as the key");
+  const body = { queries: queries.map(({ sql, params }) => ({ query: sql, params })) };
+  const answer = (await said(
+    await fetching(neonOf(key), json(body, { "neon-connection-string": key })),
+  )) as { results?: { rows?: Row[] }[] };
+  if (answer.results?.length !== all.length) throw new Error("The database answered no result");
+  return answer.results.map((r) => r.rows ?? []);
+}
+
+/** Why a source gave nothing, by its name, and without its key. */
+const unanswered = (name: string, key: string | undefined, e: unknown) => {
+  const text = String((e as Error)?.message ?? e);
+  return new Error(`The source "${name}": ${key ? text.replaceAll(key, "•••") : text}`);
+};
+
+/** What a database answers to statements that are run all or not at all, asked with its key. */
+export async function askTransaction(
+  name: string,
+  to: Extract<Connection, { kind: "database" }>,
+  key: string | undefined,
+  statements: readonly Statement[],
+  fetching: typeof fetch = (...args) => fetch(...args),
+): Promise<Row[][]> {
+  try {
+    return await transact(to, key, statements, fetching);
+  } catch (e) {
+    throw unanswered(name, key, e);
+  }
+}
+
 /** What a service or a database answers a script, asked with its key; the key is in no message. */
 export async function askSource(
   name: string,
@@ -303,8 +400,7 @@ export async function askSource(
     if (to.kind === "database" && what === "sql")
       return await askDatabase(to, key, ask[1], ask[2], fetching);
   } catch (e) {
-    const text = String((e as Error)?.message ?? e);
-    throw new Error(`The source "${name}": ${key ? text.replaceAll(key, "•••") : text}`);
+    throw unanswered(name, key, e);
   }
   throw notOf(name, to.kind, what);
 }
@@ -314,5 +410,9 @@ const HAS: Record<SourceKind, string> = {
   database: "a database: use its sql",
   folder: "a folder: use its read, list, write and delete",
 };
+export const notConnected = (name: string) =>
+  new Error(
+    `The source "${name}" is not connected: an administrator connects it, in the view of the variables and the grant`,
+  );
 export const notOf = (name: string, kind: SourceKind, what: string) =>
   new Error(`The source "${name}" has no "${what}", it is ${HAS[kind]}`);

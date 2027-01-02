@@ -12,6 +12,16 @@ export const TEXTS = {
   "told.unread": "{count} files could not be read: the table _files says why.",
   "told.open": "Open the Tables",
   "job.left-out": "Files left out, as some who may read the tables may not read them ({count}):",
+  "problem.files": "Files whose tables miss something, or that could not be read: {count}",
+  "problem.permission":
+    "The tables do not follow their files: an administrator has to allow automatic updates",
+  "problem.run":
+    "The tables do not follow their files: the definition was changed, so fill them once by hand",
+  "problem.limit":
+    "The tables do not follow their files: the tokens allowed for this month are used up",
+  "problem.model": "The tables do not follow their files: no model is ready",
+  "problem.unsent": "Rows wait to be written to the database “{name}”: {why}",
+  "problem.stopped": "The last automatic update stopped: {why}",
 } as const;
 
 export type Say = (key: keyof typeof TEXTS, vars?: Record<string, string | number>) => string;
