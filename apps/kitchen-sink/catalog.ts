@@ -122,6 +122,8 @@ import mapArchivesPackage from "@statewalker/fragment.map-archives/package.json"
   type: "json",
 };
 import { server as mapArchivesServer } from "@statewalker/fragment.map-archives/server";
+import maps from "@statewalker/fragment.maps";
+import mapsTexts from "@statewalker/fragment.maps/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
@@ -412,6 +414,7 @@ export const catalog = newCatalog(
     extractions,
     drawing,
     mapArchives,
+    maps,
     floorPlan,
     notes,
     notesExport,
@@ -478,6 +481,7 @@ export const catalog = newCatalog(
     extractionsTexts,
     drawingTexts,
     mapArchivesTexts,
+    mapsTexts,
     floorPlanTexts,
     notesTexts,
     notesExportTexts,

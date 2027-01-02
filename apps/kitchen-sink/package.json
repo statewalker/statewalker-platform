@@ -62,6 +62,7 @@
     "@statewalker/fragment.image-tools": "workspace:^",
     "@statewalker/fragment.javascript": "workspace:^",
     "@statewalker/fragment.map-archives": "workspace:^",
+    "@statewalker/fragment.maps": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.matrix": "workspace:^",
     "@statewalker/fragment.mcp-servers": "workspace:^",

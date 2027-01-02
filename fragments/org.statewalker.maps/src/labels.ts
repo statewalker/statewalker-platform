@@ -1,0 +1,32 @@
+// What the editor says, in English: its translations are the texts `map.<name>`.
+
+export const LABELS = {
+  map: "Map {name}",
+  work: "Work in the map {name}",
+  move: "Move the map",
+  place: "Put a place",
+  zoomIn: "Closer",
+  zoomOut: "Farther",
+  all: "Show all places",
+  start: "Start Here",
+  look: "Look",
+  "look.auto": "As the page",
+  "look.light": "Light",
+  "look.dark": "Dark",
+  "look.white": "White",
+  "look.grayscale": "Gray",
+  "look.black": "Black",
+  color: "Color",
+  name: "Name",
+  text: "Description",
+  unnamed: "Place",
+  remove: "Delete Place",
+  close: "Close",
+  done: "Done",
+  undo: "Undo",
+  redo: "Redo",
+  none: "No base map is on this server yet: only the outline of the land is seen.",
+  baseMaps: "Base Maps",
+  failed: "This browser can't draw the map: it has no WebGL.",
+} as const;
+export type Label = keyof typeof LABELS;

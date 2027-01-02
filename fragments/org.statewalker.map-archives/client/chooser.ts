@@ -4,7 +4,6 @@
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { GeoJSONSource, Map as MapLibre, StyleSpecification } from "maplibre-gl";
 import type { Box, Drawn, Flavor, Region } from "../src/api.js";
-import outline from "./generated/land.js";
 import { baseStyle, mapIn } from "./map.js";
 
 const ringOf = ([w, s, e, n]: Box) => [
@@ -25,14 +24,13 @@ const areasOf = (boxes: readonly Box[]): Features => ({
 });
 
 const COLOURS = {
-  light: { land: "#e2dfda", here: "#3b6fd4", chosen: "#d4543b" },
-  dark: { land: "#42454d", here: "#7da2f0", chosen: "#f0907d" },
+  light: { here: "#3b6fd4", chosen: "#d4543b" },
+  dark: { here: "#7da2f0", chosen: "#f0907d" },
 };
 
-/** The base maps' style with the land under it, and the boxes above all. */
+/** The base maps' style with the boxes above all. */
 function withBoxes(style: StyleSpecification, flavor: Flavor): StyleSpecification {
-  const { land, here, chosen } = COLOURS[flavor === "dark" ? "dark" : "light"];
-  const [background, ...layers] = style.layers;
+  const { here, chosen } = COLOURS[flavor === "dark" ? "dark" : "light"];
   const box = (source: string, colour: string, fill: number, width: number) =>
     [
       {
@@ -52,20 +50,10 @@ function withBoxes(style: StyleSpecification, flavor: Flavor): StyleSpecificatio
     ...style,
     sources: {
       ...style.sources,
-      land: {
-        type: "geojson",
-        data: { type: "MultiPolygon", coordinates: JSON.parse(outline) },
-      },
       here: { type: "geojson", data: areasOf([]) },
       chosen: { type: "geojson", data: areasOf([]) },
     },
-    layers: [
-      ...(background ? [background] : []),
-      { id: "land", type: "fill", source: "land", paint: { "fill-color": land } },
-      ...layers,
-      ...box("here", here, 0.06, 1.5),
-      ...box("chosen", chosen, 0.12, 2),
-    ],
+    layers: [...style.layers, ...box("here", here, 0.06, 1.5), ...box("chosen", chosen, 0.12, 2)],
   };
 }
 

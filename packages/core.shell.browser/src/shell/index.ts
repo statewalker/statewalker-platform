@@ -2,13 +2,13 @@
 // explorer's FilesTree, FilePanel, MountsTable): the workbench's texts, view models, actions, menus,
 // drag and drop, the page's breakpoints, a value to copy.
 
-export { FRAGMENT, fragmentAddresses } from "./fragment-address.js";
 export { makeInvite, mayInvite } from "../connection/index.js";
 export { Chart } from "./chart.js";
 export { useInColumn } from "./column.js";
 export { pageRegistry } from "./components.js";
 export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type Dropped, droppedFiles } from "./dropped.js";
+export { FRAGMENT, fragmentAddresses } from "./fragment-address.js";
 export { pageFrame, pageGreeting, useListedInFront } from "./frame.js";
 export { useAllowed } from "./member.js";
 export { type MenuPath, menuPaths } from "./menus.js";
@@ -20,6 +20,7 @@ export { openPicker, type Picker, type PickerItem, type PickerList } from "./pic
 export { PlacedDocument } from "./placed-document.js";
 export { QrCode } from "./qr-code.js";
 export { recentFiles } from "./recent.js";
+export { useSeen } from "./seen.js";
 export { showView } from "./show-view.js";
 export { TitleTools } from "./slots.js";
 export { pageThumbnails } from "./surfaces.js";

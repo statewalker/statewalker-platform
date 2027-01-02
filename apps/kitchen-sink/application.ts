@@ -32,6 +32,7 @@ import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as IMAGE_TOOLS } from "@statewalker/fragment.image-tools/api";
 import { ID as JAVASCRIPT } from "@statewalker/fragment.javascript/api";
 import { ID as MAP_ARCHIVES } from "@statewalker/fragment.map-archives/api";
+import { ID as MAPS } from "@statewalker/fragment.maps/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MATRIX, ShowMatrix } from "@statewalker/fragment.matrix/api";
 import { ID as MCP_SERVERS } from "@statewalker/fragment.mcp-servers/api";
@@ -142,6 +143,7 @@ export const kitchenSinkApp: Application = {
     EXTRACTIONS,
     DRAWING,
     MAP_ARCHIVES,
+    MAPS,
     FLOOR_PLAN,
     // notes, todos, processes, Matrix rooms
     NOTES,

@@ -24,7 +24,7 @@ import {
 } from "../src/api.js";
 import { LABELS, type Label } from "../src/labels.js";
 import { Chooser } from "./chooser.js";
-import { flavorOf, languageOf } from "./map.js";
+import { flavorOf, languageOf, onLook } from "./map.js";
 
 const DETAILS = [6, 10, 12, 14, 15] as const;
 /** How long one types before what is typed is looked for, in ms. */
@@ -128,12 +128,7 @@ export default function BaseMaps({
     const again = () => void chooser.restyle(drawn, flavorOf(), languageOf()).catch(console.warn);
     if (styled.current !== drawn.rev) again();
     styled.current = drawn.rev;
-    const look = new MutationObserver(again);
-    look.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "lang"],
-    });
-    return () => look.disconnect();
+    return onLook(again);
   }, [chooser, drawn]);
   useEffect(() => {
     if (chooser && listed) chooser.here(listed.regions);
