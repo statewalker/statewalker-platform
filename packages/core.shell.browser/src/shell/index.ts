@@ -2,6 +2,7 @@
 // explorer's FilesTree, FilePanel, MountsTable): the workbench's texts, view models, actions, menus,
 // drag and drop, the page's breakpoints, a value to copy.
 
+export { FRAGMENT, fragmentAddresses } from "./fragment-address.js";
 export { makeInvite, mayInvite } from "../connection/index.js";
 export { Chart } from "./chart.js";
 export { useInColumn } from "./column.js";

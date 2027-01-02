@@ -116,6 +116,12 @@ import imageToolsPackage from "@statewalker/fragment.image-tools/package.json" w
 };
 import { server as imageToolsServer } from "@statewalker/fragment.image-tools/server";
 import javascript from "@statewalker/fragment.javascript";
+import mapArchivesRuntime from "@statewalker/fragment.map-archives";
+import mapArchivesTexts from "@statewalker/fragment.map-archives/l10n";
+import mapArchivesPackage from "@statewalker/fragment.map-archives/package.json" with {
+  type: "json",
+};
+import { server as mapArchivesServer } from "@statewalker/fragment.map-archives/server";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
@@ -330,6 +336,9 @@ const extractions = withServer(extractionsRuntime, extractionsServer, {
   version: extractionsPackage.version,
 });
 const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
+const mapArchives = withServer(mapArchivesRuntime, mapArchivesServer, {
+  version: mapArchivesPackage.version,
+});
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -402,6 +411,7 @@ export const catalog = newCatalog(
     summaries,
     extractions,
     drawing,
+    mapArchives,
     floorPlan,
     notes,
     notesExport,
@@ -467,6 +477,7 @@ export const catalog = newCatalog(
     summariesTexts,
     extractionsTexts,
     drawingTexts,
+    mapArchivesTexts,
     floorPlanTexts,
     notesTexts,
     notesExportTexts,

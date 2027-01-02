@@ -210,6 +210,30 @@ async function fetchPieces(
   if (at < to) throw new Error("The answer of the source was cut short");
 }
 
+/** Bytes `offset` to `offset + length` of the file at `url`, once it is still of `version`
+ * (`sourceOf`): what a plan is made of, such as the table of contents of a map of the world. */
+export async function readSource(
+  url: string,
+  { offset, length }: PlanRange,
+  version: string,
+  options: { signal?: AbortSignal; texts?: DownloadTexts } = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  const out = new Uint8Array(length);
+  try {
+    await fetchPieces(url, [{ at: 0, from: offset, length }], out, {
+      version,
+      ranges: true,
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+  } catch (e) {
+    throw e instanceof Refused ? new Error(wordsOf(url, e.why, options.texts)) : e;
+  }
+  return out;
+}
+
+const wordsOf = (url: string, { refused, status = "" }: Refusal, texts?: DownloadTexts) =>
+  fillParams({ ...TEXTS, ...texts }[refused], { host: new URL(url).host, status });
+
 /** How much more than its bytes a part may download so as to ask less often. */
 const EXTRA = 0.05;
 /** The requests of one part that run at once. */
@@ -425,11 +449,7 @@ export async function download(
         },
       ),
     );
-    if (out.refused) {
-      const { refused, status = "" } = out.refused;
-      const texts = { ...TEXTS, ...params.texts };
-      throw new Error(fillParams(texts[refused], { host: new URL(url).host, status }));
-    }
+    if (out.refused) throw new Error(wordsOf(url, out.refused, params.texts));
     return out.value as T;
   };
 
