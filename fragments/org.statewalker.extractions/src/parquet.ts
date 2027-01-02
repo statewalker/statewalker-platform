@@ -11,7 +11,7 @@ const MARK = "made-by";
 const markOf = (table: string) => `${ID} ${table};`;
 
 type Type = "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "json";
-interface Column {
+export interface Column {
   name: string;
   type: Type;
   digits?: number;
@@ -98,9 +98,11 @@ export interface ReadFile {
   problem?: string;
   /** By table, its units: one for a table with `each`, else one a field; none not answered. */
   kept: Map<string, Kept[]>;
+  /** The text that gave the rows: an earlier one while the new one waits to be read. */
+  text?: string;
 }
 
-const typeOf = (field: Field): Type =>
+export const typeOf = (field: Field): Type =>
   field.list ? "json" : field.type === "choice" ? "text" : field.type;
 
 /** The rows of a file in a table. One with no answer on any field has none. */
@@ -111,11 +113,11 @@ export function rowsOf({ each }: Table, kept: readonly Kept[]): Row[] {
 }
 
 /** A table of the definition: its fields, then the file and the row's number in it. */
-export function tableOf(name: string, table: Table, files: readonly ReadFile[]): Uint8Array {
+export function tableOf(name: string, table: Table, files: readonly ReadFile[]): Column[] {
   const rows = files.flatMap((file) =>
     rowsOf(table, file.kept.get(name) ?? []).map((row, n) => ({ row, n, path: file.path })),
   );
-  return parquetOf(name, [
+  return [
     ...table.fields.map(
       (field): Column => ({
         name: field.name,
@@ -126,12 +128,12 @@ export function tableOf(name: string, table: Table, files: readonly ReadFile[]):
     ),
     { name: "_file", type: "text", full: true, data: rows.map((r) => r.path) },
     { name: "_row", type: "integer", full: true, data: rows.map((r) => r.n) },
-  ]);
+  ];
 }
 
 /** The words behind each value. `checked`: `quote`, the file holds them; `larger`, the larger model
  * gave the value or confirmed it too. */
-export function evidenceOf(files: readonly ReadFile[]): Uint8Array {
+export function evidenceOf(files: readonly ReadFile[]): Column[] {
   const all = files.flatMap((file) =>
     [...file.kept.values()]
       .flat()
@@ -143,7 +145,7 @@ export function evidenceOf(files: readonly ReadFile[]): Uint8Array {
     full,
     data: all.map(of),
   });
-  return parquetOf("_evidence", [
+  return [
     text("table", (e) => e.table),
     text("_file", (e) => e.path),
     { name: "_row", type: "integer", full: true, data: all.map((e) => e.row) },
@@ -152,11 +154,11 @@ export function evidenceOf(files: readonly ReadFile[]): Uint8Array {
     text("section", (e) => e.section, false),
     { name: "page", type: "integer", data: all.map((e) => e.page) },
     text("checked", (e) => (e.confirmed || e.by === "larger" ? "larger" : "quote")),
-  ]);
+  ];
 }
 
 /** Every file that the definition chooses, and how it stands. */
-export function filesOf(files: readonly ReadFile[]): Uint8Array {
+export function filesOf(files: readonly ReadFile[]): Column[] {
   const all = files.map((file) => {
     const kept = [...file.kept.values()].flat();
     return {
@@ -166,7 +168,7 @@ export function filesOf(files: readonly ReadFile[]): Uint8Array {
       tokens: kept.length ? Math.round(kept.reduce((n, k) => n + k.tokens, 0)) : undefined,
     };
   });
-  return parquetOf("_files", [
+  return [
     { name: "_file", type: "text", full: true, data: all.map((f) => f.path) },
     { name: "state", type: "text", full: true, data: all.map((f) => f.state) },
     { name: "problem", type: "text", data: all.map((f) => f.problem) },
@@ -177,5 +179,5 @@ export function filesOf(files: readonly ReadFile[]): Uint8Array {
       data: all.map((f) => f.at && new Date(f.at).toISOString().slice(0, -1)),
     },
     { name: "tokens", type: "integer", data: all.map((f) => f.tokens) },
-  ]);
+  ];
 }

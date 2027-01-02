@@ -18,6 +18,8 @@ import {
   type IndexStatus,
   type LineFound,
   MEANING,
+  Meaning,
+  type MeaningApi,
   PARTS,
 } from "./api.js";
 import { SUMMARY, sectionText, textsOf, untabled } from "./blocks.js";
@@ -154,6 +156,16 @@ export const indexStore = () =>
     server: f.asRuntime().server,
     ways: () => waysOf(f),
   }));
+
+/** Of texts that their asker holds already: nothing of a file is told. */
+export const meaning = () =>
+  adapter<MeaningApi, typeof server>(Meaning, (f) => {
+    const { server } = f.asRuntime();
+    return {
+      model: async () => (await server.meaningModel()) ?? undefined,
+      closest: (phrases, text) => server.closest(phrases, text),
+    };
+  });
 
 export const searchIndex = () =>
   adapter<SearchIndexApi, typeof server, Record<Way, boolean>>(SearchIndex, (f) => {

@@ -7,6 +7,7 @@
 import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
+import type { ModelApi } from "@statewalker/system.agents/api";
 import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 import type { ScriptGrant } from "./grant.js";
 import type { MadeDataApi } from "./made-data.js";
@@ -68,6 +69,60 @@ export const MAX_VALUE = 20_000;
 /** The most data sources of a project. */
 export const MAX_SOURCES = 50;
 
+// ---- what gives a script its typed rows ------------------------------------------------------------
+
+/** Typed rows from documents, for `ai.extract`: a fragment above provides it. It works as the
+ * runtime: who asks says which files may be read. */
+export interface RowsFromFilesApi {
+  /** Reads a few documents that were not read yet, and answers the rows once none is left. */
+  from(
+    asked: {
+      /** The project whose scripts ask. */
+      project: string;
+      /** As a collection names them: `<project>/<path>`, with masks. */
+      files: string[];
+      fields: AiField[];
+      options: AiExtractOptions;
+      /** It goes on: what failed before is not asked again. */
+      going: boolean;
+    },
+    by: {
+      taken(uri: string): boolean;
+      model: ModelApi["step"];
+      /** The tokens that may still be used. */
+      left: number;
+    },
+  ): Promise<
+    | { more: number }
+    | {
+        rows: { uri: string; row: Record<string, unknown> }[];
+        problems: { uri: string; field?: string; message: string }[];
+        leftOut: number;
+      }
+  >;
+}
+export const RowsFromFiles = adapter<RowsFromFilesApi>("rows-from-files");
+
+// ---- the databases of a project, for other fragments -------------------------------------------------
+
+/** A statement in its parts: a value stands between each two. */
+export interface Statement {
+  sql: readonly string[];
+  values: readonly unknown[];
+}
+export interface ProjectDatabase {
+  dialect: "sqlite" | "postgres";
+  /** Runs all of them or none, and answers the rows of each. */
+  transaction(statements: readonly Statement[]): Promise<Record<string, unknown>[][]>;
+}
+/** The databases that an administrator connected to a project, for its fragments' own work. It works
+ * as the runtime: who asks says first what its caller may do. */
+export interface ProjectDatabasesApi {
+  /** The one that the project at `uri` names so; `refused`: why there is none. */
+  of(uri: string, name: string): Promise<ProjectDatabase | { refused: string }>;
+}
+export const ProjectDatabases = adapter<ProjectDatabasesApi>("databases");
+
 // ---- what a script is given ----------------------------------------------------------------------
 
 /** A script's second argument: `export default async (input, { sql, blobs, files, vars }: ScriptContext) => …`. */
@@ -101,6 +156,51 @@ export interface ScriptAi {
   /** An answer from documents alone: those of a folder of the project ("docs"), of a file, of a
    * collection ("papers.collection.json"), or of a data source that is a folder. */
   ask(about: string | { source: string; path?: string }, question: string): Promise<AiAnswer>;
+  /** Typed rows from documents, one of each or, with `each`, one of each thing in them. `files` are
+   * paths and masks in the project ("invoices/**\/*.pdf", "!invoices/drafts") or in a data source that
+   * is a folder. What was read is kept: a document is read again only when its words or the fields
+   * changed, and a run that was stopped goes on where it was. */
+  extract<T = Record<string, string | number | boolean | unknown[] | null>>(
+    files: string | string[] | { source: string; path?: string | string[] },
+    fields: AiField[],
+    options?: AiExtractOptions,
+  ): Promise<AiRows<T>>;
+}
+/** One thing to find in a document: a column of the rows. */
+export interface AiField {
+  /** Letters without accents, digits and "_", a letter first. */
+  name: string;
+  /** A decimal is given as its digits ("1234.50"), a date as "2026-03-31", a datetime with its time. */
+  type: "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "choice";
+  /** What is expected: the model reads it. */
+  description?: string;
+  /** What a choice chooses from. */
+  options?: string[];
+  example?: string;
+  required?: boolean;
+  unit?: string;
+  minimum?: number;
+  maximum?: number;
+  /** Of a decimal: how many digits stand after the point (2 when absent). */
+  digits?: number;
+  /** Any number of values instead of one. Not of a boolean. */
+  list?: boolean;
+}
+export interface AiExtractOptions {
+  /** What one row is, "one line of the invoice"; without it, a document gives one row. */
+  each?: string;
+  /** Told to the model for all fields. */
+  about?: string;
+  /** The owner's strong model confirms each yes and helps where the checks fail: dearer. */
+  larger?: boolean;
+}
+export interface AiRows<T> {
+  /** A value that the document does not say is null. `_file` is the document's path. */
+  rows: (T & { _file: string })[];
+  /** What could not be read or did not pass the checks. */
+  problems: { file: string; field?: string; message: string }[];
+  /** How many documents are left out, as some members of the project may not read them. */
+  leftOut: number;
 }
 export interface AiOptions {
   /** Instructions, which come before the prompt. */
