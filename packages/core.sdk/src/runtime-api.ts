@@ -518,6 +518,31 @@ export const REOPEN_STORAGE = "reopen";
 
 export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");
 
+/** A command that failed for a reason its declaration does not foresee. */
+export interface FailedCommand {
+  id: string;
+  /** The command, and its title. */
+  command: string;
+  title: string;
+  /** What its caller was answered. */
+  message: string;
+  /** When (ms since the epoch). */
+  at: number;
+}
+
+/** The commands that members ran and that failed lately (`internal`, `storage-refused`), kept in
+ * memory until they are cleared or the runtime restarts. An agent's are not among them: it is told. */
+export interface FailedCommandsApi {
+  /** The caller's own, the newest first. */
+  list(options: { caller?: string }): FailedCommand[];
+  /** Forgets the caller's own: the one of `id`, or all. */
+  clear(options: { caller?: string; id?: string }): void;
+  /** Hears that somebody's list changed. */
+  subscribe(listener: () => void): () => void;
+}
+
+export const FailedCommands = adapterToken<FailedCommandsApi>("runtime/failed-commands");
+
 /** Which peers of an HTTPeers mesh may reach this runtime (statewalker/statewalker-root#834): a
  * runtime answers a request a peer sends (the edge passes the peer HTTPeers proved) only when a
  * fragment provides this at the workspace level and it admits that peer; otherwise the runtime
