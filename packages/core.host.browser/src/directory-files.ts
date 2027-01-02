@@ -83,26 +83,47 @@ export class DirectoryFiles extends BrowserFilesApi {
     return this.#moved(source, target, super.copy(source, target));
   }
 
-  /** The copy whose source is deleted next: all of it, or an error and nothing of it. BrowserFilesApi
-   * passes over what it can't make, and a repository of the computer would lose its `.git`. */
+  /** The copy whose source is deleted next: all of it, or an error. BrowserFilesApi passes over what
+   * it can't make, and a repository of the computer would lose its `.git`: that is asked first. What
+   * was copied before an error stays: others may have written there. */
   async #copyWhole(source: string, target: string): Promise<boolean> {
     if ((await this.stats(source))?.kind !== "directory") return super.copy(source, target);
+    const names = listInPathOrder(source, (dir) => this.#names(dir, new WeakMap()), {
+      recursive: true,
+    });
+    for await (const { path } of names)
+      if (isGit(path.split("/").pop() ?? "")) {
+        await this.#mayHold(target + path.slice(source.length));
+        break;
+      }
+    if (!(await super.copy(source, target))) return false;
+    const sizes = async (at: string) => {
+      const all = new Map<string, number>();
+      for await (const entry of this.list(at, { recursive: true }))
+        if (entry.kind === "file") all.set(entry.path.slice(at.length), entry.size);
+      return all;
+    };
+    const [before, after] = [await sizes(source), await sizes(target)];
+    for (const [path, size] of before)
+      if (after.get(path) !== size)
+        throw inGit(path) ? forbidden() : new Error(`Not copied whole: ${source}${path}`);
+    return true;
+  }
+
+  /** Makes the folder `git`, a `.git`; where the browser forbids it, throws so, and the folders made
+   * on the way go again, unless something is in them by now. */
+  async #mayHold(git: string): Promise<void> {
+    const made: [FileSystemDirectoryHandle, string][] = [];
+    let folder = this.#root;
     try {
-      if (!(await super.copy(source, target))) return false;
-      const sizes = async (at: string) => {
-        const all = new Map<string, number>();
-        for await (const entry of this.list(at, { recursive: true }))
-          if (entry.kind === "file") all.set(entry.path.slice(at.length), entry.size);
-        return all;
-      };
-      const [before, after] = [await sizes(source), await sizes(target)];
-      for (const [path, size] of before)
-        if (after.get(path) !== size)
-          throw inGit(path) ? forbidden() : new Error(`Not copied whole: ${source}${path}`);
-      return true;
+      for (const name of git.split("/").filter(Boolean)) {
+        const there = await folder.getDirectoryHandle(name).catch(() => undefined);
+        if (!there) made.unshift([folder, name]);
+        folder = there ?? (await folder.getDirectoryHandle(name, { create: true }));
+      }
     } catch (e) {
-      // a folder moves only where there is nothing
-      await this.remove(target).catch(() => false);
+      // (not recursive: the browser removes an empty folder only)
+      for (const [parent, name] of made) await parent.removeEntry(name).catch(() => {});
       throw isForbidden(e) ? forbidden() : e;
     }
   }

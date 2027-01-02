@@ -63,14 +63,14 @@ test("many files are asked at once; one that went away is left out", async () =>
 });
 
 /** A folder a person picked, as Chrome 159 serves it: nothing is written in a `.git`. */
-function picked(tree: Tree = {}) {
+function picked(tree: Tree = {}, forbids = true) {
   const refuse = () => new DOMException("security policy", "SecurityError");
   const folder = (node: Tree, git = false): FileSystemDirectoryHandle =>
     ({
       kind: "directory",
       async getDirectoryHandle(key: string, { create = false } = {}) {
         const inGit = git || key.toLowerCase() === ".git";
-        if (create && inGit) throw refuse();
+        if (forbids && create && inGit) throw refuse();
         if (create) node[key] ??= {};
         if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
         if (typeof node[key] === "number") throw new DOMException("file", "TypeMismatchError");
@@ -90,7 +90,7 @@ function picked(tree: Tree = {}) {
             : [key, folder(child, git || key.toLowerCase() === ".git")];
       },
       async getFileHandle(key: string, { create = false } = {}) {
-        if (create && (git || key.toLowerCase() === ".git")) throw refuse();
+        if (forbids && create && (git || key.toLowerCase() === ".git")) throw refuse();
         if (create) node[key] ??= 0;
         if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
         if (typeof node[key] !== "number") throw new DOMException("dir", "TypeMismatchError");
@@ -113,7 +113,11 @@ function picked(tree: Tree = {}) {
           }),
         };
       },
-      async removeEntry(key: string) {
+      async removeEntry(key: string, { recursive = false } = {}) {
+        const child = node[key];
+        if (child === undefined) throw new DOMException("none", "NotFoundError");
+        if (!recursive && typeof child !== "number" && Object.keys(child).length)
+          throw new DOMException("not empty", "InvalidModificationError");
         delete node[key];
       },
     }) as unknown as FileSystemDirectoryHandle;
@@ -150,6 +154,15 @@ test("a folder that can't be moved whole stays where it is, with its .git", asyn
   expect(await files.move("/f", "/g")).toBe(true);
   expect(tree).toMatchObject({ moved: { c: 5 }, g: 6 });
   expect(tree.plain ?? tree.f).toBeUndefined();
+  // what was copied is not taken away: a second move of the same folder may have brought it
+  const twice: Tree = { a: { x: 1, y: 2 } };
+  const two = picked(twice);
+  await Promise.allSettled([two.move("/a", "/b"), two.move("/a", "/b")]);
+  expect({ ...(twice.a as Tree), ...(twice.b as Tree) }).toEqual({ x: 1, y: 2 });
+  // where a .git may be written, it goes along
+  const own: Tree = { old: { ".git": { HEAD: 3 }, "a.txt": 1 } };
+  expect(await picked(own, false).move("/old", "/new")).toBe(true);
+  expect(own).toEqual({ new: { ".git": { HEAD: 3 }, "a.txt": 1 } });
 });
 
 /** Has `handle`'s files answer one after the other, `ms` each, as a slow disk does. */
