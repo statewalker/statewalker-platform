@@ -9,8 +9,9 @@ import type { Problem } from "@statewalker/fragment.build/api";
 import { SUFFIX as COLLECTION } from "@statewalker/fragment.collections/api";
 import { pathOf } from "@statewalker/fragment.sql-tables/sources";
 import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
-import { ExtractionsChanged, type Followed, ID, Store, SUFFIX } from "./api.js";
+import { type Definition, ExtractionsChanged, type Followed, ID, Store, SUFFIX } from "./api.js";
 import {
+  agreedOf,
   allowanceOf,
   definitionAt,
   fitsIn,
@@ -53,6 +54,8 @@ async function look(scope: Scope, uri: string): Promise<void> {
   const read = await definitionAt(scope, uri);
   if (!read || read.problems || read.definition.update !== "auto") return;
   const { definition } = read;
+  // whoever writes the definition may be held to fewer files than the updates read, or add a database
+  if (own.agreed !== agreedOf(definition)) return tell(scope, uri, "problems");
   const plan = await planOf(scope, uri, definition);
   // it is looked at again within the hour
   if (plan.unreachable.length) return;
@@ -63,7 +66,13 @@ async function look(scope: Scope, uri: string): Promise<void> {
     return tell(scope, uri, "problems");
   const say = await sayIn(ws);
   const name = definition.title ?? plainUri(folderOf(uri)).split("/").pop() ?? "";
-  const job = await store(ws).start(say("job.fill", { name }), { definition: uri, auto: true });
+  // somebody may have started one while the files were looked at
+  if (await jobOf(ws, uri)) return void (await store(ws).note(uri, { changed: true }));
+  const job = await store(ws).start(say("job.fill", { name }), {
+    definition: uri,
+    auto: true,
+    agreed: own.agreed,
+  });
   await store(ws).note(uri, { job });
   tell(scope, uri);
 }
@@ -173,22 +182,25 @@ export function follow(scope: Scope): () => void {
 export async function autoOf(
   scope: Scope,
   uri: string,
-  asked: boolean,
+  definition: Definition,
   missing: Parameters<typeof fitsIn>[0],
 ) {
   const own: Followed | undefined = (await store(scope.workspace).followed())[uri];
   const { tokens, used } = allowanceOf(own);
+  const asked = definition.update === "auto";
   if (!asked && tokens === undefined) return undefined;
   const waits =
     tokens === undefined
       ? ("permission" as const)
-      : !missing.length
-        ? undefined
-        : !fitsIn(missing, { tokens, used })
-          ? ("limit" as const)
-          : (await modelOf(scope.workspace))
-            ? undefined
-            : ("model" as const);
+      : own?.agreed !== agreedOf(definition)
+        ? ("run" as const)
+        : !missing.length
+          ? undefined
+          : !fitsIn(missing, { tokens, used })
+            ? ("limit" as const)
+            : (await modelOf(scope.workspace))
+              ? undefined
+              : ("model" as const);
   return {
     asked,
     ...(tokens === undefined ? {} : { tokens }),
@@ -225,18 +237,13 @@ export async function problemsOf(scope: Scope, project: string): Promise<Problem
         continue;
       }
       const plan = await planOf(scope, uri, read.definition);
-      const files = await readFiles(scope, plan);
+      const files = await readFiles(scope, plan, uri);
       const count = files.filter((f) => f.state === "failed" || f.state === "partly").length;
       if (count) add("warning", say("problem.files", { count }));
       const unsent = (await store(ws).followed())[uri]?.unsent;
       if (read.definition.to !== undefined && unsent)
         add("error", say("problem.unsent", { name: read.definition.to, why: unsent }));
-      const auto = await autoOf(
-        scope,
-        uri,
-        read.definition.update === "auto",
-        await missingOf(scope, plan),
-      );
+      const auto = await autoOf(scope, uri, read.definition, await missingOf(scope, plan));
       if (auto?.waits && auto.asked) add("warning", say(`problem.${auto.waits}`));
       else if (auto?.stopped && auto.stopped !== unsent)
         add("error", say("problem.stopped", { why: auto.stopped }));

@@ -15,6 +15,8 @@ export const TEXTS = {
   "problem.files": "Files whose tables miss something, or that could not be read: {count}",
   "problem.permission":
     "The tables do not follow their files: an administrator has to allow automatic updates",
+  "problem.run":
+    "The tables do not follow their files: the definition was changed, so fill them once by hand",
   "problem.limit":
     "The tables do not follow their files: the tokens allowed for this month are used up",
   "problem.model": "The tables do not follow their files: no model is ready",

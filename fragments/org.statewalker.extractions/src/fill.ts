@@ -84,6 +84,8 @@ export const LIMITS = {
 };
 /** About how many tokens a piece of a text is: its most letters, four a token. */
 const PIECE_TOKENS = 500;
+/** The pieces that hold a first page (`FIRST_PAGE`). */
+const FIRST_PIECES = 2;
 /** Texts whose answers are read at once. */
 const BATCH = 200;
 /** Texts whose words are read at once. */
@@ -525,25 +527,34 @@ export async function missingOf(
   const kinds = await kindsOf(scope, plan, texts);
   return texts.flatMap((text, i) => {
     if (kinds.get(text) === false) return [];
-    const units = (left[i] ?? [])
+    const open = left[i] ?? [];
+    const units = open
       .map((n) => plan.units[n] as Unit)
       .filter((unit) => isAsked(plan, text, unit));
-    return units.length ? [{ document: byText.get(text) as Document, units }] : [];
+    // what was read before it had to be of a kind: that alone is asked
+    const unsorted = plan.kind && !kinds.has(text) && open.length < plan.units.length;
+    return units.length || unsorted ? [{ document: byText.get(text) as Document, units }] : [];
   });
 }
 
-export const tokensIn = (document: Document) => (document.text?.pieces ?? 0) * PIECE_TOKENS;
+/** What reading it asks of the model; without `units`, only its first page is read, to tell its kind. */
+export const tokensIn = ({ document, units }: { document: Document; units: readonly Unit[] }) =>
+  Math.min(document.text?.pieces ?? 0, units.length ? Number.POSITIVE_INFINITY : FIRST_PIECES) *
+  PIECE_TOKENS;
 
 /** What reading the missing ones asks of the model: at most, as the last piece of a text is short. */
-export const costOf = (missing: readonly { document: Document }[]) => ({
+export const costOf = (missing: readonly { document: Document; units: readonly Unit[] }[]) => ({
   files: missing.length,
-  tokens: missing.reduce((n, { document }) => n + tokensIn(document), 0),
+  tokens: missing.reduce((n, one) => n + tokensIn(one), 0),
 });
 
-/** Each file with what is kept on it. */
-export async function readFiles(scope: Scope, plan: Plan): Promise<ReadFile[]> {
+/** Each file with what is kept on it, for the tables of `uri`. One that changed, and was not read since,
+ * keeps the rows that the tables have of it. */
+export async function readFiles(scope: Scope, plan: Plan, uri?: string): Promise<ReadFile[]> {
   const keys = keysOf(plan.units);
-  const texts = textsIn(plan);
+  const stood = uri === undefined ? {} : await store(scope).stood(uri);
+  const now = textsIn(plan);
+  const texts = [...new Set([...now, ...plan.documents.flatMap((d) => stood[d.path] ?? [])])];
   const kept = new Map<string, (Kept | null)[]>();
   for (let i = 0; i < texts.length; i += BATCH) {
     const some = texts.slice(i, i + BATCH);
@@ -552,7 +563,7 @@ export async function readFiles(scope: Scope, plan: Plan): Promise<ReadFile[]> {
       kept.set(text, got[n] ?? []);
     });
   }
-  const kinds = await kindsOf(scope, plan, texts);
+  const kinds = await kindsOf(scope, plan, now);
   return plan.documents.map(({ path, text, why }): ReadFile => {
     const tables = new Map<string, Kept[]>();
     if (!text) return { path, state: "no text", ...(why ? { problem: why } : {}), kept: tables };
@@ -561,11 +572,14 @@ export async function readFiles(scope: Scope, plan: Plan): Promise<ReadFile[]> {
     // what is known is told, also of a file that no search matches any more
     const unsought = plan.units.filter((u, i) => !all[i] && !isAsked(plan, text.key, u));
     const own = all.filter((k, i) => k || !unsought.includes(plan.units[i] as Unit));
+    const unsorted = plan.kind && !kinds.has(text.key) && all.some(Boolean);
+    const its = unsorted ? { state: "waiting" } : standing(own, unsought, plan);
+    const from = its.state === "waiting" ? (stood[path] ?? text.key) : text.key;
     plan.units.forEach(({ table }, i) => {
-      const one = all[i];
+      const one = kept.get(from)?.[i];
       if (one) tables.set(table, [...(tables.get(table) ?? []), one]);
     });
-    return { path, ...standing(own, unsought, plan), kept: tables };
+    return { path, ...its, kept: tables, text: from };
   });
 }
 
@@ -809,6 +823,7 @@ export async function keepOne(
   const as = document.text?.key as string;
   const { only } = definition;
   if (only !== undefined && !(await isKind(scope, model, only, document, user, spent))) return;
+  if (!units.length) return;
   const its = await readOne(scope, model, definition, document, units, user, { as, spent });
   const { got, model: names, sections, cut } = its;
   if (cut)
@@ -820,29 +835,33 @@ export async function keepOne(
 }
 
 /** Keeps that the model gave nothing on a file, so that it holds up no other. */
-export const keepFailed = (
+export async function keepFailed(
   scope: Scope,
+  { kind }: Plan,
   document: Document,
   units: readonly Unit[],
   why: unknown,
-) =>
-  store(scope).put(
-    document.text?.key as string,
+): Promise<void> {
+  const text = document.text?.key as string;
+  const empty = { evidence: [], problems: [], at: Date.now(), model: "", tokens: 0 };
+  // it was not told apart either: it counts as what is wanted until it is asked again
+  if (kind && !(await store(scope).get([text], [kind]))[0]?.[0])
+    await store(scope).put(text, [[kind, { ...empty, rows: [{ kind: true }], failed: true }]]);
+  await store(scope).put(
+    text,
     units.map(({ key, table }) => [
       key,
       {
+        ...empty,
         rows: [],
-        evidence: [],
         problems: [
           { kind: "unread", table, message: String((why as Error | undefined)?.message ?? why) },
         ],
-        at: Date.now(),
-        model: "",
-        tokens: 0,
         failed: true,
       },
     ]),
   );
+}
 
 // ---- the steps of the job ------------------------------------------------------------------------------
 
@@ -860,8 +879,26 @@ const jobsIn = (ws: Workspace) => {
   return own;
 };
 
-/** The plan of a job, looked up again after a while: the files and the definition may change. */
-async function planFor(scope: StepScope, uri: string, anew = false): Promise<Going> {
+/** The definition asks for something else than what was agreed to. */
+class Changed extends Error {}
+/** A step that ends its job when the definition was changed: trying it again would not help. */
+const ending =
+  (step: (scope: StepScope, params: RunParams) => Promise<Worked>) =>
+  async (scope: StepScope, params: RunParams): Promise<Worked> => {
+    try {
+      return await step(scope, params);
+    } catch (e) {
+      if (!(e instanceof Changed)) throw e;
+      return { done: true, made: 0, total: 0, stop: e.message };
+    }
+  };
+
+/** The plan of a job, looked up again after a while: the files may change. */
+async function planFor(
+  scope: StepScope,
+  { definition: uri, agreed }: RunParams,
+  anew = false,
+): Promise<Going> {
   const jobs = jobsIn(scope.workspace);
   const known = jobs.get(scope.job.id);
   // the searches go on where they were
@@ -873,6 +910,8 @@ async function planFor(scope: StepScope, uri: string, anew = false): Promise<Goi
     throw new Error(
       `${nameOf(uri)} can't be used: ${read.problems.map((p) => `${p.at} ${p.message}`).join("; ")}`,
     );
+  if (agreed !== undefined && agreedOf(read.definition) !== agreed)
+    throw new Changed(`${nameOf(uri)} was changed meanwhile: fill the tables again`);
   rightsOf(scope).assert(folderOf(uri), "write");
   const plan = await planOf(scope, uri, read.definition);
   // its files are not gone: their rows and answers stay as they are
@@ -882,7 +921,10 @@ async function planFor(scope: StepScope, uri: string, anew = false): Promise<Goi
     );
   if (plan.found?.noMeaning)
     throw new Error("This application can't compare by meaning (find.like): use patterns");
-  await store(scope).use(uri, textsIn(plan), keysIn(plan));
+  // the rows of a changed file are those of its earlier text until the new one is read
+  const stood = await store(scope).stood(uri);
+  const before = plan.documents.flatMap((d) => stood[d.path] ?? []);
+  await store(scope).use(uri, [...new Set([...textsIn(plan), ...before])], keysIn(plan));
   const now = { plan, at: Date.now(), failures: known?.failures ?? new Map() };
   jobs.set(scope.job.id, now);
   return now;
@@ -896,8 +938,9 @@ const progressOf = (plan: Plan, missing: number): Worked => {
 
 export const steps = {
   /** What there is to read. What failed the last time is asked again. */
-  async begin(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
-    const { plan } = await planFor(scope, uri, true);
+  begin: ending(async (scope, params) => {
+    const { definition: uri, auto } = params;
+    const { plan } = await planFor(scope, params, true);
     // with nobody asking, only what changed is read
     if (!auto) await store(scope).forgetFailed(textsIn(plan), keysIn(plan));
     tell(scope, uri);
@@ -915,11 +958,12 @@ export const steps = {
           }
         : {}),
     };
-  },
+  }),
 
   /** A few of the files, each asked once for all that is missing of it. */
-  async read(scope: StepScope, { definition: uri, auto }: RunParams): Promise<Worked> {
-    const known = await planFor(scope, uri);
+  read: ending(async (scope, params) => {
+    const { definition: uri, auto } = params;
+    const known = await planFor(scope, params);
     const { plan, failures } = known;
     const all = await missingOf(scope, plan);
     if (!all.length) return progressOf(plan, 0);
@@ -934,7 +978,7 @@ export const steps = {
         return ends("These tables may not follow their files any more");
       budget = tokens - used;
       // one that is too long for what is left is not begun
-      const fit = all.filter(({ document }) => tokensIn(document) <= budget);
+      const fit = all.filter((one) => tokensIn(one) <= budget);
       if (!fit.length) return ends("The tokens allowed for this month are used up");
       const { ready, wait } = await restedOf(scope, uri, fit);
       if (!ready.length) return { ...progressOf(plan, all.length), wait };
@@ -946,8 +990,8 @@ export const steps = {
     const some: typeof now = [];
     for (const one of now) {
       if (some.length === LIMITS.atOnce) break;
-      if (tokensIn(one.document) > budget) continue;
-      budget -= tokensIn(one.document);
+      if (tokensIn(one) > budget) continue;
+      budget -= tokensIn(one);
       some.push(one);
     }
     let used = 0;
@@ -979,28 +1023,35 @@ export const steps = {
       for (const { document, units, why } of refused) {
         if (failed(document) < LIMITS.tries) continue;
         left--;
-        await keepFailed(scope, document, units, why);
+        await keepFailed(scope, plan, document, units, why);
       }
     else if (refused[0]) throw refused[0].why;
     tell(scope, uri);
     return progressOf(plan, left);
-  },
+  }),
 
   /** The tables of what is known now, and what nobody uses any more dropped. */
-  async write(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
-    const { plan } = await planFor(scope, uri, true);
-    await writeTables(scope, uri, plan, await readFiles(scope, plan));
+  write: ending(async (scope, params) => {
+    const { definition: uri } = params;
+    const { plan } = await planFor(scope, params, true);
+    const files = await readFiles(scope, plan, uri);
+    await writeTables(scope, uri, plan, files);
+    await store(scope).stand(
+      uri,
+      Object.fromEntries(files.flatMap(({ path, text }) => (text ? [[path, text]] : []))),
+    );
     // with a database, they are written once that has them too
     if (plan.definition.to === undefined)
       await store(scope).note(uri, { written: printOf(plan), unsent: null });
     await tidy(scope);
     tell(scope, uri);
     return progressOf(plan, 0);
-  },
+  }),
 
   /** What the database named by `to` lacks, for a while: it is called until nothing is left. */
-  async send(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
-    const { plan } = await planFor(scope, uri);
+  send: ending(async (scope, params) => {
+    const { definition: uri } = params;
+    const { plan } = await planFor(scope, params);
     const { to, tables } = plan.definition;
     const nothing = { done: true, made: 0, total: 0 };
     if (to === undefined) return nothing;
@@ -1010,9 +1061,14 @@ export const steps = {
       if (heldToPart(agent, project)) throw new Unfit("You may use only a part of this project");
       const database = await databaseOf(scope.workspace, project, to);
       if ("refused" in database) throw new Unfit(database.refused);
-      const files = await readFiles(scope, plan);
+      const files = await readFiles(scope, plan, uri);
       const until = Date.now() + LIMITS.sendMs;
-      const left = await sendRows(database, pathOf(uri), tables, files, () => Date.now() > until);
+      const definition = pathOf(uri);
+      const home = await store(scope).home();
+      const left = await sendRows(database, { definition, home }, tables, files, {
+        over: () => Date.now() > until,
+        gone: (other) => isGone(scope, uriOf(other)),
+      });
       if (left) return { done: false, made: files.length - left, total: files.length };
       await store(scope).note(uri, { written: printOf(plan), unsent: null });
     } catch (e) {
@@ -1024,14 +1080,11 @@ export const steps = {
       tell(scope, uri, "problems");
     }
     return nothing;
-  },
+  }),
 
   /** It ended; `why`: before its end. */
-  async finish(
-    scope: StepScope,
-    { definition: uri, auto }: RunParams,
-    why: string | null,
-  ): Promise<Worked> {
+  async finish(scope: StepScope, params: RunParams, why: string | null): Promise<Worked> {
+    const { definition: uri, auto } = params;
     jobsIn(scope.workspace).delete(scope.job.id);
     const known = (await store(scope).followed())[uri];
     await store(scope).note(uri, {
@@ -1042,8 +1095,8 @@ export const steps = {
     // one that was stopped is told as a job that failed, and an update that nobody asked for is not told
     if (why === null && !auto)
       try {
-        const { plan } = await planFor(scope, uri);
-        await tellDone(scope, uri, plan, await readFiles(scope, plan));
+        const { plan } = await planFor(scope, params);
+        await tellDone(scope, uri, plan, await readFiles(scope, plan, uri));
       } catch (e) {
         // the tables are written: that nobody could be told does not make the job a failed one
         console.error(`${ID}: the end was not told:`, e);
@@ -1107,6 +1160,10 @@ export function tell({ workspace }: Scope, uri: string, problems?: "problems"): 
 
 // ---- with nobody asking --------------------------------------------------------------------------------
 
+/** The fingerprint of what a definition takes from the files, and where its rows go. */
+export const agreedOf = ({ files, tables, about, find, only, to }: Definition) =>
+  hashOf(JSON.stringify([files, tables, about, find, only, to]));
+
 /** What the tables are made from: with the same, and no answer missing, they would be the same. */
 export const printOf = ({ definition: { tables, about, save, to, find, only }, documents }: Plan) =>
   hashOf(
@@ -1130,9 +1187,9 @@ export function allowanceOf({ tokens, month, used = 0 }: Followed = {}) {
 
 /** Whether the next of these files fits into what is left of the month. */
 export const fitsIn = (
-  missing: readonly { document: Document }[],
+  missing: readonly { document: Document; units: readonly Unit[] }[],
   { tokens = 0, used = 0 }: { tokens?: number; used?: number },
-) => missing.some(({ document }) => tokensIn(document) <= tokens - used);
+) => missing.some((one) => tokensIn(one) <= tokens - used);
 
 /** The documents that nobody writes in just now, or the seconds until the first of them rests. A
  * definition that was just changed holds up all: each word in it may ask for every file. */
@@ -1175,19 +1232,22 @@ export async function answers(model: ModelApi): Promise<boolean> {
   }
 }
 
+/** Whether there is no such file; one whose storage is not there now may be. */
+async function isGone(scope: Scope, uri: string): Promise<boolean> {
+  try {
+    return !(await scope.workspace.resource(uri).require(FileContent).exists());
+  } catch {
+    return false;
+  }
+}
+
 /** Drops the answers that only definitions used that are gone. One in a storage that is out of reach
  * just now stays. */
 async function tidy(scope: Scope): Promise<void> {
   const gone: string[] = [];
+  // what a script asked for stands under its project (rows.ts)
   for (const uri of await store(scope).used())
-    try {
-      // what a script asked for stands under its project (rows.ts)
-      const [at = uri] = uri.split("#");
-      const content = scope.workspace.resource(at).require(FileContent);
-      if (!(await content.exists())) gone.push(uri);
-    } catch {
-      // its storage is not there now
-    }
+    if (await isGone(scope, uri.split("#")[0] ?? uri)) gone.push(uri);
   await store(scope).drop(gone);
 }
 
