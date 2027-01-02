@@ -321,6 +321,9 @@ export class ShapeTables {
   #over(stamp: string): void {
     this.#reading = undefined;
     delete this.#meta.reading;
+    // tiles that were made, or are being made, of the part that was here
+    for (const kept of this.#allKept()) kept.forget();
+    this.#meta.edits++;
     this.#state.put("stamp", stamp);
     this.#state.put("rev", this.rev + 1);
   }
