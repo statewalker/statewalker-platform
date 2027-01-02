@@ -16,6 +16,7 @@ What you write a fragment with. A fragment is a feature of an application (an ed
 | `./access/passkey` | Passkeys that let a new browser open a person's name: what one signs, and the host's check (`passkeyChallenge`, `passkeyProved`) |
 | `./access/peer` | A host's signed word for a peer it has identified (`attestPeer`, `attestedPeer`) |
 | `./archive` | What an installable fragment's archive holds, and the recipe every tool that builds one follows (`definitionFacts`, `archiveFiles`, `clientStyles`, `fragmentManifest`, `checkRelease`), and what a host reads of one (`readManifest`, `archiveOf`) |
+| `./big-files` | The Workflow that downloads a big file into the host's store for them (`Download`, `writePlan`): [Big files](../../docs/reference/core.sdk.md#big-files) |
 | `./fragment.schema.json` | The JSON Schema of an archive's `fragment.json` |
 | `./files` | The kinds of storage a host can open (`registerFilesBackend`, `openFiles`, `registerFilesWatcher`), listings in long pages (`pagedList`), and small files read in one call (`readsAhead`, `quickReads`) |
 

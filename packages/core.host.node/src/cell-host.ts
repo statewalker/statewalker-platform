@@ -50,6 +50,7 @@ import {
 import { forRuntime, hex, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 
 export type { Kind };
@@ -142,6 +143,9 @@ export interface CellHostOptions {
   bindings?: HostBindings;
   /** The application's shipped files (core.sdk shipped.ts). */
   shipped?: ShippedFetcher;
+  /** Where CellB keeps what is no object's: the big files (core.sdk big-files.ts). In memory by
+   * default. */
+  files?: FilesApi;
   /** What the host around the Worker answers itself: undefined for a request that is the Worker's. */
   before?: (request: Request) => Promise<Response | undefined>;
 }
@@ -151,7 +155,15 @@ export type CellHost = ReturnType<typeof cellHost>;
 
 export function cellHost(
   catalog: Catalog,
-  { debug = false, openSql, env: extra = {}, bindings = {}, shipped, before }: CellHostOptions,
+  {
+    debug = false,
+    openSql,
+    env: extra = {},
+    bindings = {},
+    shipped,
+    files = new MemFilesApi(),
+    before,
+  }: CellHostOptions,
 ) {
   const sql = tracked(openSql);
   const hostDb = sql.opener(HOST_DB);
@@ -227,6 +239,7 @@ export function cellHost(
       alarmsOf("fragment", this.ctx as unknown as Ctx),
       {
         ...(shipped ? { shipped } : {}),
+        ...(this.env.BIG_FILES ? { bigFiles: this.env.BIG_FILES } : {}),
         ...bindings,
         // the catalog's Workflows, by binding (each fragment gets its own: core.sdk bindingsOf)
         workflows: workflowBindings(catalog, this.env),
@@ -284,6 +297,8 @@ export function cellHost(
         class_name: className,
       })),
     },
+    // the big files (core.sdk big-files.ts): CellB's R2, over `files`
+    r2_buckets: [{ binding: "BIG_FILES", bucket_name: "big-files" }],
     workflows: workflows.map((w) => ({
       binding: w.binding,
       name: w.workflow,
@@ -308,7 +323,7 @@ export function cellHost(
       },
       {
         openSql: sql.opener,
-        files: new MemFilesApi(),
+        files,
         bindings: loaded,
         // the objects stay in memory until `sleep()`: a connection's hub lives in its object;
         // and their databases stay open (in memory, a database closed is gone)

@@ -26,6 +26,7 @@ export interface TestEnv {
     get(id: string): Promise<object>;
   };
   LOADER: object;
+  BIG_FILES: object;
 }
 const KINDS = ["RUNTIME", "FRAGMENT", "PROFILE", "STORE", "ADDRESSES"] as const;
 
@@ -94,6 +95,7 @@ export function addApplication(
   });
   const envOf = (base: TestEnv) => ({
     LOADER: base.LOADER,
+    BIG_FILES: base.BIG_FILES,
     ...vars,
     ...Object.fromEntries(
       KINDS.map((binding) => [

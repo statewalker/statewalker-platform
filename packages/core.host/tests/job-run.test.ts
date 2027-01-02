@@ -55,3 +55,25 @@ test("the engine's own end of a run is not reported again", async () => {
   await expect(jobRun("j", report, step, waitsThenGreets)).rejects.toThrow("superseded");
   expect(report).toHaveBeenCalledTimes(1);
 });
+
+test("one cancelled while its host was down can undo what it began; one that never ran does not", async () => {
+  const undone: string[] = [];
+  const run = async (_job: unknown, steps: WorkflowStep) => {
+    try {
+      return await steps.do("greet", async () => undone.push("it ran"));
+    } catch (e) {
+      undone.push("undone");
+      throw e;
+    }
+  };
+  for (const began of [false, true]) {
+    const ends: JobReport[] = [];
+    const report = async (r: JobReport) => {
+      ends.push(r);
+      return { cancelled: true, ...(began ? { began } : {}) };
+    };
+    await expect(jobRun("j", report, step, run)).rejects.toThrow("was cancelled");
+    expect(undone).toEqual(began ? ["undone"] : []);
+    expect(ends.at(-1)).toEqual({ status: "cancelled" });
+  }
+});

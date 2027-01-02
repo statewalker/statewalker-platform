@@ -14,6 +14,7 @@ export default defineConfig({
     "src/access/sign-in.ts",
     "src/access/passkey.ts",
     "src/files/index.ts",
+    "src/big-files-download.ts",
   ],
   unbundle: true,
   format: ["esm"],

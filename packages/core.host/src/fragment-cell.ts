@@ -21,6 +21,7 @@ import {
   checkInstanceKey,
   type Envelope,
   type FilesSpec,
+  fragmentBigFiles,
   type HostBindings,
   type InstanceFacets,
   instanceName,
@@ -49,7 +50,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
 // registers the `sqlite` backend, which every host has
 import { forgetMemory } from "./files-backends.js";
-import type { JobReport } from "./job-run.js";
+import type { JobReport, JobReportAnswer } from "./job-run.js";
 import { type JobRecord, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { databaseSize, type InstanceParts } from "./parts.js";
@@ -489,13 +490,15 @@ export class FragmentCell {
   }
 
   /** A job's run reports (jobs.ts `jobRun`): kept here, its status line told to the app
-   * runtime's index. Whether a cancel was recorded. */
+   * runtime's index. Whether a cancel was recorded, and whether a run that says it runs did before. */
   async jobReport(
     appRuntime: string,
     _fragmentId: string,
     id: string,
     report: JobReport,
-  ): Promise<{ cancelled: boolean }> {
+  ): Promise<JobReportAnswer> {
+    const before = report.status === "running" ? this.#jobs.read(id).status : undefined;
+    const began = before === "running" || before === "waiting";
     const cancelled = this.#jobs.report(id, report);
     // the index reads the job back from this instance (jobRead): the report names it only
     if (
@@ -508,7 +511,7 @@ export class FragmentCell {
         ?.getByName(appRuntime)
         .call("jobUpdate", [id])
         .catch((e) => console.error(`Job ${id}: its index was not told:`, e));
-    return { cancelled };
+    return { cancelled, ...(began ? { began } : {}) };
   }
 
   /** A job's run calls its fragment's runtime step `method` (`Fragment.steps`,
@@ -570,6 +573,11 @@ export class FragmentCell {
     if (["complete", "errored", "terminated"].includes(status)) return "ended";
     if (status === "running" && !waiting) return "cancelling";
     await instance.terminate();
+    const fragment = this.#catalog.fragments.get(fragmentId);
+    const bigFiles = fragmentBigFiles(fragment, this.#bindings.bigFiles);
+    await fragment?.bindings?.workflows
+      ?.find((w) => w.name === workflow)
+      ?.class.cancelled?.(bigFiles ? { bigFiles } : {}, id);
     this.#jobs.report(id, { status: "cancelled" });
     return "cancelled";
   }
