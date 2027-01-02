@@ -41,6 +41,7 @@ import steps, {
   ran,
   reader,
   State,
+  stopping,
   stored,
   WORDS,
 } from "./chain-steps.js";
@@ -72,7 +73,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   Object.assign(LIMITS, limits);
-  await app?.h.close();
+  await stopping(() => app?.h.close());
   app = undefined;
 });
 
@@ -290,7 +291,7 @@ test("a file that ends the host is found, tried alone, and set aside; a change t
     void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
     await until(async () => many.started.includes("f12.par"), 30_000);
     hostEnded();
-    await a.restart();
+    await stopping(a.restart);
   };
   await end();
   await end();
@@ -308,7 +309,7 @@ test("a file that ends the host is found, tried alone, and set aside; a change t
     }),
   ]);
   // it stays aside in the next wakes
-  await a.restart();
+  await stopping(a.restart);
   await ready(a);
   expect(many.started).not.toContain("f12.par");
   many.hangs.clear();
@@ -325,7 +326,7 @@ test("the file suspected is deleted while it is read alone: the others are read"
   void a.run(a.alice, Ready, { project: PLACE }).catch(() => {});
   await until(async () => many.started.length === 4);
   hostEnded();
-  await a.restart();
+  await stopping(a.restart);
   many.started.length = 0;
   many.hangs.clear();
   many.takes = 400;
@@ -346,7 +347,7 @@ test("one that stays busy fails, and is read in the next wake", async () => {
   const { failures } = await a.ok<{ failures: unknown[] }>(a.alice, Failures, { project: PLACE });
   expect(failures).toEqual([expect.objectContaining({ path: "f.one" })]);
   reader.stuck = false;
-  await a.restart();
+  await stopping(a.restart);
   await ready(a);
   expect(await rows(a, CONTENT)).toEqual({ "f.one": { hash: expect.any(String), sections: 1 } });
 });
@@ -590,7 +591,7 @@ test("a project renamed or deleted: its files follow, and nothing of the old one
   await until(async () => !(await kept()).includes(SITE));
   expect(await kept()).toEqual(["resource://w", "resource://w/blog"]);
   // one that went while nobody used the chain: at its next use
-  await a.restart();
+  await stopping(a.restart);
   await a.ok(a.alice, Delete, { uri: "resource://w/blog", confirm: false });
   await ready(a, undefined, "w");
   expect(await kept()).toEqual(["resource://w"]);
@@ -656,14 +657,14 @@ test("after a restart only what changed runs; a step's new version runs that ste
   );
   await ready(a);
   ran.length = 0;
-  await a.restart();
+  await stopping(a.restart);
   await a.write(a.alice, `${SITE}/b.md`, "# B\n\nmore\n");
   await ready(a);
   expect(ran).toEqual(["words b.md", "letters b.md"]);
   ran.length = 0;
   stored.clear();
   gate.version = "2";
-  await a.restart();
+  await stopping(a.restart);
   await ready(a);
   expect(ran).toEqual(["words a.md", "words b.md"]);
   // what the old version kept is gone
@@ -778,7 +779,7 @@ test("long work goes on as the runtime's job, and ends after a restart of the ho
     (await a.ok<{ jobs: JobInfo[] }>(a.alice, ListJobs, {})).jobs.filter((j) => j.fragment === ID);
   await until(async () => ran.some((r) => r.startsWith("words")) && (await jobs()).length === 1);
   expect((await jobs())[0]).toMatchObject({ starter: "", title: "Read the files of site" });
-  await a.restart();
+  await stopping(a.restart);
   await until(async () => (await jobs())[0]?.status === "complete", 30_000);
   expect(Object.keys(await rows(a, "letters"))).toHaveLength(60);
 }, 60_000);
