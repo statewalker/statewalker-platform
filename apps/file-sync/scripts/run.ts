@@ -28,7 +28,7 @@ async function layoutOnBrowser() {
     console.log("\nThe file-sync page opens on the views of its layout (#340)");
     await host.open("runtime=alice/file-sync");
     // the tabs' titles exactly: a surface's id ("file-sync-alice") is no title
-    for (const title of [/^Explorer$/, /^File sync$/])
+    for (const title of [/^Explorer$/, /^Sync with Another Server$/])
       await host.page.locator(".dv-tab").filter({ hasText: title }).first().waitFor();
     console.log("   the explorer and the Sync view, its tab named by the fragment's client half");
     await host.page.getByText("This server is not linked to other devices").first().waitFor();

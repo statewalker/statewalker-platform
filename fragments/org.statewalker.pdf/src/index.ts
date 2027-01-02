@@ -63,21 +63,27 @@ export default defineFragment({
       mime: ["application/pdf"],
       extensions: [".pdf"],
       // raised when a PDF is read otherwise: what was kept of each is then read again
-      facts: { version: 4 },
+      facts: { version: 5 },
       create: (resource) => ({
         async document() {
           const text = await textOf(resource);
           if (!text) return undefined;
           if ("reason" in text) throw new Unreadable(text.reason);
           // scanned pages are pictures: their text is recognized where the application can
-          const pages = text.pages.flatMap((page, i) => (page.length ? [] : [i + 1]));
+          // a scanned form has answers, and no text of its own
+          const pages = text.pages.flatMap((page, i) =>
+            page.every(({ recognized }) => recognized) ? [i + 1] : [],
+          );
           const found = pages.length
             ? await resource.mount.workspace
                 .getFor(TextRecognition, undefined)
                 ?.read({ uri: resource.uri, kind: "pdf", pages })
             : undefined;
           for (const [page, paragraphs] of found?.pages ?? [])
-            text.pages[page - 1] = paragraphs.map((text) => ({ text, size: 0, recognized: true }));
+            text.pages[page - 1] = [
+              ...paragraphs.map((text) => ({ text, size: 0, recognized: true as const })),
+              ...(text.pages[page - 1] ?? []),
+            ];
           // none yet, or none at all: said, or the PDF would pass for one that was read
           if (!text.pages.some((page) => page.length))
             throw new Unreadable(found?.pending ? "recognizing" : "no-text");

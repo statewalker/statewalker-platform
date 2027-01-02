@@ -2,8 +2,10 @@
 // turns it; nothing is changed here.
 
 import { useModel } from "@statewalker/core.shell.browser";
+import { Button } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, Maximize, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
   AmbientLight,
   Box3,
@@ -15,6 +17,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  Spherical,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -32,6 +35,7 @@ class Stage {
   readonly #sun = new DirectionalLight("#ffffff", 2.4);
   #house = new Group();
   #placed = false;
+  #box = new Box3();
   #frame = 0;
 
   constructor(readonly host: HTMLElement) {
@@ -73,15 +77,34 @@ class Stage {
       paint.color.set(COLORS[kind]);
       if (color && /^#[\da-f]{6}$/i.test(color)) paint.color.set(color);
       const body = new Mesh(new BoxGeometry(w, h, d), paint);
-      body.position.set(x, kind === "floor" ? -h / 2 : y, z);
+      body.position.set(x, kind === "floor" ? y - h / 2 : y, z);
       body.rotation.y = angle;
       body.castShadow = kind !== "floor";
       body.receiveShadow = true;
       body.name = id;
       this.#house.add(body);
     }
-    const box = new Box3().setFromObject(this.#house);
-    if (!box.isEmpty()) this.#look(box);
+    this.#box = new Box3().setFromObject(this.#house);
+    if (!this.#box.isEmpty()) this.#look(this.#box);
+    this.draw();
+  }
+
+  /** Goes around the house, and over it; `near`: how much of the way to it is left. */
+  go({ around = 0, over = 0, near = 1 }: { around?: number; over?: number; near?: number }): void {
+    const { target, maxPolarAngle } = this.#controls;
+    const from = new Spherical().setFromVector3(this.#camera.position.clone().sub(target));
+    from.theta += around;
+    from.phi = Math.max(0.01, Math.min(maxPolarAngle, from.phi - over));
+    from.radius = Math.max(50, Math.min(50_000, from.radius * near));
+    this.#camera.position.setFromSpherical(from).add(target);
+    this.#controls.update();
+    this.draw();
+  }
+
+  /** All of it, as it was seen first. */
+  whole(): void {
+    this.#placed = false;
+    if (!this.#box.isEmpty()) this.#look(this.#box);
     this.draw();
   }
 
@@ -120,11 +143,34 @@ class Stage {
   }
 }
 
+const STEP = Math.PI / 12;
+const CLOSER = 0.8;
+const KEYS: Record<string, (stage: Stage) => void> = {
+  ArrowLeft: (stage) => stage.go({ around: -STEP }),
+  ArrowRight: (stage) => stage.go({ around: STEP }),
+  ArrowUp: (stage) => stage.go({ over: STEP }),
+  ArrowDown: (stage) => stage.go({ over: -STEP }),
+  "+": (stage) => stage.go({ near: CLOSER }),
+  "=": (stage) => stage.go({ near: CLOSER }),
+  "-": (stage) => stage.go({ near: 1 / CLOSER }),
+  Home: (stage) => stage.whole(),
+};
+const BUTTONS = [
+  { label: "turnLeft", Icon: RotateCcw, does: KEYS.ArrowLeft },
+  { label: "turnRight", Icon: RotateCw, does: KEYS.ArrowRight },
+  { label: "above", Icon: ArrowDownToLine, does: (stage: Stage) => stage.go({ over: Math.PI }) },
+  { label: "closer", Icon: ZoomIn, does: KEYS["+"] },
+  { label: "farther", Icon: ZoomOut, does: KEYS["-"] },
+  { label: "whole", Icon: Maximize, does: KEYS.Home },
+] as const;
+
 export default function Model({ client, surfaceId }: ComponentProps) {
   const {
     title,
     solids,
     problem,
+    left,
+    labels,
     failed: cant,
   } = useModel(client, surfaceId) as unknown as PlanModel;
   const host = useRef<HTMLDivElement>(null);
@@ -154,9 +200,48 @@ export default function Model({ client, surfaceId }: ComponentProps) {
 
   useEffect(() => stage?.show(solids ?? []), [stage, solids]);
 
+  const pressed = (e: KeyboardEvent) => {
+    const does = !e.ctrlKey && !e.metaKey && !e.altKey && KEYS[e.key];
+    if (!does || !stage) return;
+    e.preventDefault();
+    does(stage);
+  };
+
   return (
     <div className="sw-fill relative min-h-0 flex-1 overflow-hidden">
-      <div ref={host} role="img" aria-label={title} className="absolute inset-0" />
+      <div
+        ref={host}
+        role="application"
+        aria-label={labels?.keys ?? title}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: its keys turn the model
+        tabIndex={0}
+        onKeyDown={pressed}
+        className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      />
+      {stage && !problem && (
+        <div className="absolute end-2 top-2 flex gap-1 rounded-md border bg-background p-1">
+          {BUTTONS.map(({ label, Icon, does }) => (
+            <Button
+              key={label}
+              size="icon-sm"
+              variant="ghost"
+              title={labels?.[label]}
+              aria-label={labels?.[label]}
+              onClick={() => does?.(stage)}
+            >
+              <Icon />
+            </Button>
+          ))}
+        </div>
+      )}
+      {left && !problem && !failed && (
+        <p
+          role="status"
+          className="absolute inset-x-0 bottom-0 border-t bg-background p-2 text-sm text-muted-foreground"
+        >
+          {left}
+        </p>
+      )}
       {(problem || failed) && (
         <p role="status" className="relative p-3 text-sm text-muted-foreground">
           {problem || cant}

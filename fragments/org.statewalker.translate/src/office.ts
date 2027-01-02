@@ -336,26 +336,54 @@ export function officePieces(
       : `<a:rPr lang="${language}"/>`;
   };
 
+  const put = (its: readonly (string | undefined)[]) => {
+    texts = its;
+    for (const { name, xml, all } of parts) {
+      const made = copy(xml, 0, xml.length, all);
+      if (made !== xml) file.write(name, made);
+    }
+    const styles = kind === WORD && language ? file.text("word/styles.xml") : "";
+    const spelled = styles.replace(
+      /(<w:lang\b[^<>]*\bw:val=")[^"]*"/g,
+      (_, tag: string) => `${tag}${language}"`,
+    );
+    if (spelled !== styles) file.write("word/styles.xml", spelled);
+  };
   return {
     pieces,
     signed: file.signed,
     tracked,
     write(its) {
-      texts = its;
-      for (const { name, xml, all } of parts) {
-        const made = copy(xml, 0, xml.length, all);
-        if (made !== xml) file.write(name, made);
-      }
-      const styles = kind === WORD && language ? file.text("word/styles.xml") : "";
-      const spelled = styles.replace(
-        /(<w:lang\b[^<>]*\bw:val=")[^"]*"/g,
-        (_, tag: string) => `${tag}${language}"`,
-      );
-      if (spelled !== styles) file.write("word/styles.xml", spelled);
+      put(its);
       return file.bytes();
+    },
+    steady(its) {
+      put(its);
+      const { archive } = file;
+      return archive.names
+        .filter((part) => !part.startsWith("docProps/"))
+        .map((part) => {
+          const text = new TextDecoder("latin1").decode(archive.read(part));
+          return `${part}\n${/\.(?:xml|rels)$/.test(part) ? plainly(text) : text}`;
+        })
+        .join("\n");
     },
   };
 }
+
+/** XML as one of its ways to be written: the editors here write the same elements with other quotes,
+ * spaces and empty tags than Word. */
+const plainly = (xml: string) =>
+  xml
+    .replace(/^(?:\u00ef\u00bb\u00bf)?\s*<\?xml[^<>]*\?>\s*/, "")
+    .replace(/<[^<>]*>/g, (tag) =>
+      tag
+        .replace(/\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (_, one?: string, two?: string) => {
+          return `="${(one ?? two ?? "").replaceAll('"', "&quot;").replaceAll("&apos;", "'")}"`;
+        })
+        .replace(/\s+(\/?>)$/, "$1"),
+    )
+    .replace(/<([^\s<>/]+)([^<>]*)><\/\1>/g, "<$1$2/>");
 
 /** `de` as Office writes it: `de-DE`. */
 function localeOf(to: string): string {

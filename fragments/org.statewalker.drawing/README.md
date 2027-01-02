@@ -9,7 +9,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
-| `new` | New Drawing | write | agent, mcp | `exists`, `not-a-drawing`, `no-object`, `bad-step`, `too-many` |
+| `new` | New Drawing | write | agent, mcp | `no-place`, `exists`, `not-a-drawing`, `no-object`, `bad-step`, `too-many` |
 | `read` | Read a Drawing | read | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `reading`, `too-many` |
 | `edit` | Change a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `reading`, `no-object`, `bad-step`, `too-many` |
 | `undo` | Undo in a Drawing | write | agent, mcp | `not-found`, `not-a-drawing`, `unreadable`, `too-large`, `reading` |
@@ -19,6 +19,10 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 **View types**
 
 `org.statewalker.drawing/editor`, `org.statewalker.drawing/note`, `org.statewalker.drawing/editor-hand`
+
+**Menu items and keys**
+
+- File: New Drawing (`new`)
 
 **Adapters and resource views**
 
@@ -31,6 +35,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 | `org.statewalker.drawing/picture` | resource | ..drawing, ..geojson | `picture` |
 | `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
+| `system.files/file-actions` | workspace | any |  |
 
 **Halves**
 

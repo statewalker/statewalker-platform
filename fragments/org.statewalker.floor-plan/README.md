@@ -10,10 +10,15 @@ Draws floor plans: walls and doors in a drawing, and the same plan as a model in
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `show` | Show a Plan in 3D | read | agent | `not-a-drawing`, `not-found` |
+| `new` | New Floor Plan | write |  | `no-place` |
 
 **View types**
 
 `org.statewalker.floor-plan/model`
+
+**Menu items and keys**
+
+- File: New Floor Plan (`new`)
 
 **Adapters and resource views**
 
@@ -72,6 +77,6 @@ await app.run(ShowPlan, { file }); // { surfaceId } of the model
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`org.statewalker.drawing`](../org.statewalker.drawing), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.drawing`](../org.statewalker.drawing), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

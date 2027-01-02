@@ -28,7 +28,7 @@ import { commands } from "./commands.js";
 import { documents } from "./documents.js";
 import { editorChoices } from "./editors.js";
 import { fileInfo } from "./file-info.js";
-import { findable } from "./find.js";
+import { actionsFindable, findable } from "./find.js";
 import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
@@ -122,6 +122,7 @@ export default defineFragment({
     ...storageTypes(),
     ...fileInfo(),
     findable(),
+    actionsFindable(),
     ...settings(),
     // English plural forms (the inline text is "other"); the other languages are its sidecars
     messages("en", { "items.one": "{count} item" }),

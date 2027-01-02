@@ -918,6 +918,8 @@ export const ListFiles = command("list", {
 /** What finds files by their names for the workbench's `FindThings` (`Findable.id`): who searches
  * the files by what they say leaves it out. */
 export const FILES_FOUND = key("files");
+/** And what finds the entries of the chosen files' menu: they are nothing that one keeps. */
+export const FILE_ACTIONS_FOUND = key("file-actions");
 /** Every file, to find one by its name: dot files, dot folders and `node_modules` left out, at most
  * 10,000 of each project, those of the outer folders first. A project whose storage is out of
  * reach has none. */

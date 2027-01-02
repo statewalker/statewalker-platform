@@ -1,9 +1,19 @@
 // The files by their names, for what finds a person's things (the workbench's `Findable`): the
-// words of the query in a file's path, those whose name starts with it first.
+// words of the query in a file's path, those whose name starts with it first. And what the menu of the
+// files chosen has, by its name: one looks for "Translate…" in the list of commands too.
 
-import { childUri, provide } from "@statewalker/core.sdk";
+import { childUri, nameOf, provide } from "@statewalker/core.sdk";
 import { Findable, type FoundThing } from "@statewalker/system.workbench/api";
-import { FILES_FOUND, FindFiles, ID, OpenResource } from "./api.js";
+import {
+  FILE_ACTIONS_FOUND,
+  FILES_FOUND,
+  FileActionsFor,
+  FileSelection,
+  FindFiles,
+  ID,
+  MAX_INFO,
+  OpenResource,
+} from "./api.js";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -38,6 +48,34 @@ export const findable = () =>
           .sort((a, b) => a.rank - b.rank)
           .slice(0, limit)
           .map(({ thing }) => thing);
+      },
+    }),
+  });
+
+export const actionsFindable = () =>
+  provide(Findable, {
+    level: "workspace",
+    create: (workspace) => ({
+      id: FILE_ACTIONS_FOUND,
+      find: async ({ run, texts, caller }, query, limit) => {
+        const chosen = (await workspace.getFor(FileSelection, caller)?.selection()) ?? [];
+        const uris = chosen.slice(0, MAX_INFO);
+        const [first] = uris;
+        if (!first) return [];
+        const words = plain(query).split(/\s+/);
+        const { actions } = await run(FileActionsFor, { uris });
+        const kind =
+          uris.length === 1 ? nameOf(first) : (await texts(ID))("found.chosen", "The chosen files");
+        return actions
+          .map(({ submenu, title, icon, command, args }): FoundThing & { command: string } => ({
+            title: submenu ? `${submenu.title}: ${title}` : title,
+            kind,
+            ...(icon && { icon }),
+            command,
+            ...(args && { args }),
+          }))
+          .filter(({ title }) => words.every((word) => plain(title).includes(word)))
+          .slice(0, limit);
       },
     }),
   });

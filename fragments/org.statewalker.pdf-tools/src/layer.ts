@@ -1,7 +1,7 @@
 // Recognized text laid over the pictures of its pages, where nobody sees it and every reader finds,
 // marks and copies it.
 
-import { type PDFRef, toHexStringOfMinLength } from "@cantoo/pdf-lib";
+import { type PDFRef, PDFString, toHexStringOfMinLength } from "@cantoo/pdf-lib";
 import type { PlacedLine } from "@statewalker/fragment.ocr/api";
 import { over } from "./forms.js";
 import type { Source } from "./source.js";
@@ -24,15 +24,17 @@ export function layText(source: Source, pages: readonly TextOfPage[]): number {
   const font = fontOf(source, used);
   for (const [at, text] of drawn) {
     const key = source.document.getPage(at).node.newFontDictionary("Recognized", font);
-    // 3: neither filled nor drawn
-    over(source, at, `q BT 3 Tr ${key.asString()} 1 Tf\n${text}ET Q`);
+    // 3: neither filled nor drawn. Marked as what it is: org.statewalker.pdf (src/read.ts) then takes
+    // no line that is a little higher for a heading
+    over(source, at, `/Recognized BMC q BT 3 Tr ${key.asString()} 1 Tf\n${text}ET Q EMC`);
   }
   return drawn.length;
 }
 
 const short = (n: number) => String(Number(n.toFixed(3)));
 
-/** A line: each word at its place, as wide as it is in the picture. */
+/** A line: each word at its place, as wide and as high as it is in the picture, since what is blacked
+ * out is as large as this. */
 function written({ at, words }: PlacedLine, used: Set<number>): string {
   const [a, b, c, d, e, f] = at;
   const wide = Math.hypot(a, b);
@@ -81,8 +83,9 @@ function fontOf(source: Source, used: ReadonlySet<number>): PDFRef {
     Subtype: "CIDFontType2",
     BaseFont: name,
     CIDSystemInfo: {
-      Registry: context.obj("Adobe"),
-      Ordering: context.obj("Identity"),
+      // strings, as the format wants them: of names, some readers make no text at all
+      Registry: PDFString.of("Adobe"),
+      Ordering: PDFString.of("Identity"),
       Supplement: 0,
     },
     FontDescriptor: context.register(descriptor),

@@ -28,7 +28,7 @@ async function pageOf(browser: Browser, port: number, user: string, scale: numbe
   await page.evaluate(() => (window as any).pm.booted);
   await page
     .locator(".dv-tab")
-    .filter({ hasText: /^File sync$/ })
+    .filter({ hasText: /^Sync with Another Server$/ })
     .first()
     .waitFor();
   return page;

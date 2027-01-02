@@ -63,7 +63,7 @@ export const ConvertDocuments = command("convert", {
   ...SHARED,
   title: "Save in Another Format…",
   description:
-    "Writes documents (Markdown, Word, PowerPoint, Excel, OpenDocument, PDF, web pages, e-books) as new PDF, Word, PowerPoint or Markdown files. Their words, headings, lists, tables and links are kept; their layout is not, and pictures only those that Markdown names. Several documents go to a new folder.",
+    "Writes documents (Markdown, Word, PowerPoint, Excel, OpenDocument, PDF, web pages, e-books) as new PDF, Word, PowerPoint or Markdown files. Their words, headings, lists, tables and web links are kept, charts as their tables; their layout is not, and pictures only those that Markdown names. Several documents go to a new folder.",
   tags: ["files.write.content"],
   keywords: ["convert", "export", "save as", "print", ...WORDS],
   input: s.strict({

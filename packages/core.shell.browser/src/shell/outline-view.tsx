@@ -184,12 +184,14 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
   if (!shown || !(entries?.length || pages))
     return (
       <p className="text-sm text-muted-foreground">
-        {shown
-          ? t("outline.empty", "This document has no headings or other parts to list yet.")
-          : t(
-              "outline.none",
-              "No outline to show. Open a document with headings, code or other parts.",
-            )}
+        {shown?.value.layers
+          ? t("outline.noLayers", "Nothing is drawn yet. Every shape you draw is listed here.")
+          : shown
+            ? t("outline.empty", "This document has no headings or other parts to list yet.")
+            : t(
+                "outline.none",
+                "No outline to show. Open a document with headings, code or other parts.",
+              )}
       </p>
     );
   const list = entries?.length ? (

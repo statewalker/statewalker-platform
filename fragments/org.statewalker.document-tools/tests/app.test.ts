@@ -2,6 +2,8 @@
 // made and where, what is asked of the person, who may do it, and what is refused.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { command, declare, defineFragment } from "@statewalker/core.sdk";
+import { s } from "@statewalker/core.sdk/schema";
 import { FileActionsFor, NewDocument } from "@statewalker/system.files/api";
 import { dialogsView } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
@@ -59,6 +61,56 @@ test("a document gets a new file beside it in each format, and stays as it is", 
   expect(back?.uri).toBe(`${AT}/plan 2.md`);
   expect(await textOf(back?.uri as string)).toMatch(/^# The plan\n\nWe build a [*_]stove[*_]\./);
   expect(await textOf(`${AT}/plan.md`)).toBe(PLAN);
+}, 60_000);
+
+test("a chart in a text is written as its table, and never as its call", async () => {
+  const { run, read, write, textOf } = await application();
+  await write("data/heat.csv", "month,day\nMay,14\nJune,19\n");
+  const view = (args: string) =>
+    `\`\`\`view\ncommand: org.statewalker.charts/chart\nargs: ${args}\n\`\`\`\n`;
+  const text = `# Heat\n\n${view('{ file: data/heat.csv, title: "At the cabin" }')}\n${view('{ file: gone.csv, title: "No file" }')}\nAfter.\n`;
+  await write("heat.md", text);
+  const files = [`${AT}/heat.md`];
+  await run.convertDocuments({ files });
+  const [page] = (await seenIn(await read(`${AT}/heat.pdf`))).pages;
+  expect(page).toContain("At the cabin month day May 14 June 19 [No file] After.");
+  expect(page).not.toContain("command");
+  await run.convertDocuments({ files, format: "docx" });
+  expect(await textOf(`${AT}/heat.docx`)).toMatch(/\| *June *\| *19 *\|/);
+  // Markdown shows the chart itself
+  await run.joinDocuments({ files: [...files, `${AT}/plan.md`], format: "md", name: "all" });
+  expect(await textOf(`${AT}/all.md`)).toContain("command: org.statewalker.charts/chart");
+}, 60_000);
+
+test("rows that are lists are written under the names of their columns", async () => {
+  const { command: token } = declare("org.statewalker.document-tools.tests");
+  const answering = (id: string, columns?: unknown[]) =>
+    command(
+      token(id, {
+        title: "Costs",
+        access: "read",
+        embed: "at-once",
+        input: {},
+        output: s.object({
+          columns: s.optional(s.array(s.unknown())),
+          rows: s.array(s.array(s.unknown())),
+        }),
+      }),
+      async () => ({ ...(columns ? { columns } : {}), rows: [["May", 14]] }),
+    );
+  const rows = defineFragment({
+    id: "org.statewalker.document-tools.tests",
+    contributes: [answering("named", [{ name: "month" }, { name: "cost" }]), answering("unnamed")],
+  });
+  const { run, write, textOf } = await application({ more: [rows] });
+  const block = (id: string) =>
+    `\`\`\`view\ncommand: org.statewalker.document-tools.tests/${id}\n\`\`\`\n`;
+  await write("costs.md", `# Costs\n\n${block("named")}\n${block("unnamed")}`);
+  await run.convertDocuments({ files: [`${AT}/costs.md`], format: "docx" });
+  const text = await textOf(`${AT}/costs.docx`);
+  expect(text).toMatch(/month\** *\| *\**cost[\s\S]*May *\| *14/);
+  expect(text).toContain("[Costs]");
+  expect(text).not.toMatch(/\| *0 *\|/);
 }, 60_000);
 
 test("several go to a new folder; those that can't be read are left out and named", async () => {

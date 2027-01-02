@@ -144,7 +144,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `deploy.share` | `org.statewalker.deploy/deploy`<br>`org.statewalker.deploy/use-release` | `org.statewalker.deploy/visitors` (admin) |
 | `deploy.write` |  | `org.statewalker.deploy/export` (admin) |
 | `drawings.read` | `org.statewalker.drawing/read`<br>`org.statewalker.floor-plan/show` |  |
-| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` |  |
+| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` | `org.statewalker.floor-plan/new` |
 | `extractions.manage` |  | `org.statewalker.extractions/allow` (admin)<br>`org.statewalker.extractions/ask-allow` (admin)<br>`org.statewalker.extractions/forbid` (admin) |
 | `extractions.read` | `org.statewalker.extractions/status` |  |
 | `extractions.run` | `org.statewalker.extractions/run`<br>`org.statewalker.extractions/suggest`<br>`org.statewalker.extractions/try` | `org.statewalker.extractions/ask` |

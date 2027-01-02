@@ -78,7 +78,7 @@ async function tab(browser: Browser, user: string, mesh: string) {
   await page.evaluate(() => (window as any).pm.booted);
   await page
     .locator(".dv-tab")
-    .filter({ hasText: /^File sync$/ })
+    .filter({ hasText: /^Sync with Another Server$/ })
     .first()
     .waitFor();
   return page;
