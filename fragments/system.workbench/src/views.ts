@@ -387,8 +387,12 @@ export const views = () => [
           const key = `settings.${spec.key.slice(spec.source.length + 1)}`;
           const choices =
             typeof spec.choices === "function" ? await spec.choices(workspace) : spec.choices;
+          const { lacks, ...shown } = spec as SettingSpec & typeof spec;
+          // the other settings are shown though one can't tell
+          const lacking = lacks && (await lacks.when(workspace).catch(() => false));
           return {
-            ...spec,
+            ...shown,
+            ...(lacking ? { lacks: t(`${key}.lacks`, lacks.text) } : {}),
             title: t(`${key}.title`, spec.title),
             ...(spec.description ? { description: t(`${key}.description`, spec.description) } : {}),
             ...(choices

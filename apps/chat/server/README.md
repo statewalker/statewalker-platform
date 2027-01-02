@@ -39,6 +39,7 @@ corepack pnpm --filter "@statewalker/chat.app^..." run build
 cd apps/chat
 corepack pnpm model     # optional: search by meaning, 67 MB
 corepack pnpm build
+node scripts/server.ts prepare
 ln -sfn "/opt/statewalker/$release" /opt/statewalker/current
 exit
 ```

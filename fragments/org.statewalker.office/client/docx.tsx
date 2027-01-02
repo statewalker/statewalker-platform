@@ -11,11 +11,12 @@ import {
   DocxEditor,
   LocaleProvider,
   useDocumentOutline,
+  useDocumentSearch,
   useEditorEvent,
   useEditorState,
   useFonts,
 } from "@docx-editor.dev/react";
-import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, headingEntries, untilMovedOn } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import { headingAt } from "@statewalker/system.files/addresses";
@@ -30,8 +31,12 @@ import {
 } from "react";
 import { ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
-import { FindBar, PageSetupDialog } from "./docx-panels.js";
+import { markFound } from "./docx-found.js";
+import { useDocxPages } from "./docx-pages.js";
+import { PageSetupDialog } from "./docx-panels.js";
 import { act, afterSelection, DocxMenu, useDocxTools } from "./docx-tools.js";
+import { loadStyles } from "./engine-styles.js";
+import { FindBar } from "./find-bar.js";
 import {
   currentPage,
   Failed,
@@ -45,6 +50,7 @@ import {
   useAsked,
   useDark,
   useFile,
+  usePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -53,18 +59,7 @@ import { type Drawn, useParagraphPlace } from "./paragraph.js";
 import { reviewed } from "./reviewed.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
-/** The engine's stylesheet, which the page's build puts beside its chunks; put in once. */
-let styles: Promise<unknown> | undefined;
-const loadStyles = () => {
-  styles ??= new Promise((done) => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = new URL("@docx-editor.dev/core/styles/editor.css", import.meta.url).href;
-    link.onload = link.onerror = done;
-    document.head.append(link);
-  });
-  return styles;
-};
+const STYLES = new URL("@docx-editor.dev/core/styles/editor.css", import.meta.url).href;
 
 type Texts = PropsOf<typeof LocaleProvider>["i18n"];
 /** The texts of the few dialogs that are the engine's own. */
@@ -99,7 +94,7 @@ export default function DocxDocument(props: ComponentProps) {
   const [ready, setReady] = useState<{ texts?: Texts }>();
   useEffect(() => {
     let live = true;
-    void Promise.all([TEXTS[locale]?.().catch(() => undefined), loadStyles()]).then(
+    void Promise.all([TEXTS[locale]?.().catch(() => undefined), loadStyles(STYLES)]).then(
       ([texts]) => live && setReady({ texts: texts?.default as Texts }),
     );
     return () => {
@@ -296,6 +291,13 @@ function Document(p: {
     );
     return { named, entries, ids };
   }, [headings]);
+  const pages = usePages({
+    t,
+    of: "page",
+    active: page,
+    onGo: go,
+    ...useDocxPages(editor, count, p.edits),
+  });
   const given = useMemo(
     () => ({
       entries: outline.entries,
@@ -306,19 +308,34 @@ function Document(p: {
         ask(id);
         show(heading.blockId);
       },
+      pages,
     }),
-    [outline, asked, ask, show],
+    [outline, asked, ask, show, pages],
   );
+  /** Takes what is marked away, and stops waiting for the reader to move on. */
+  const marked = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => marked.current?.(), []);
   const goTo = useCallback(
-    ({ section }: DocumentPlace) => {
+    ({ section, found }: DocumentPlace) => {
       if (section === undefined || !editor) return;
-      if (!section) return void editor.scrollToPage(1);
+      marked.current?.();
+      marked.current = undefined;
       const at = headingAt(
         section,
         outline.named.map((h) => h.text.trim()),
       );
-      const heading = outline.named[at];
-      if (heading) show(heading.blockId);
+      const heading = section ? outline.named[at] : undefined;
+      if (!section) editor.scrollToPage(1);
+      else if (heading) show(heading.blockId);
+      else return;
+      if (!found || !box.current) return;
+      const end = outline.named[section ? at + 1 : 0]?.blockId;
+      const clear = markFound(editor, found, heading?.blockId, end);
+      const stop = untilMovedOn(box.current, clear);
+      marked.current = () => {
+        stop();
+        clear();
+      };
     },
     [editor, outline, show],
   );
@@ -337,7 +354,7 @@ function Document(p: {
           {p.hidden ? <Hidden t={t} uri={file.uri} /> : null}
           <Asked editing={editing} t={t} />
           {finding ? (
-            <FindBar
+            <Find
               t={t}
               replaces={editable}
               onClose={() => {
@@ -400,12 +417,17 @@ function Document(p: {
   );
 }
 
+/** The search is the engine's, and is there while it is asked for. */
+function Find(props: Omit<Parameters<typeof FindBar>[0], "search">) {
+  return <FindBar {...props} search={useDocumentSearch()} />;
+}
+
 /** What this editor does not show of the document, and the one that does. */
 function Hidden({ t, uri }: { t: Translate; uri: string }) {
   return (
     <Alert className="rounded-none border-x-0 border-t-0">
       <AlertDescription className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1">{t("edit.hidden")}</span>
+        <span className="min-w-48 flex-1">{t("edit.hidden")}</span>
         <Button
           variant="outline"
           size="sm"

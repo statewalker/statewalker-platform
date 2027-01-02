@@ -19,7 +19,11 @@ export const workbenchHelp: HelpContribution = {
 
 Each window has its own tabs of files. A link in a file opens in the same tab: the arrows before the tabs go back (\`Ctrl+Alt+Left\`) and forward (\`Ctrl+Alt+Right\`). Ctrl+click opens the link in a new tab, and \`Alt+W\` closes the tab.
 
-The page remembers where you put your views. The button at each end of the header folds the views at that side away, and brings them back. On a phone the files you opened are in the row at the top, and the bar at the bottom opens the explorer and the other views over them.`,
+The page remembers where you put your views. The button at each end of the header folds the views at that side away, and brings them back.
+
+When you open a file, the Outline comes forward beside it with the document's structure. Close it or fold its side away, and it stays away until you open it again from the View menu.
+
+On a phone the files you opened are in the row at the top, and the bar at the bottom opens the explorer and the other views over them.`,
       keywords: [
         "tab",
         "panel",
@@ -45,6 +49,22 @@ The Edit menu and the tools under the menu bar follow the document you work in. 
 Press \`F1\` for help on the view in front. On a Mac, use Cmd where a key says Ctrl.`,
       keywords: ["shortcut", "shortcuts", "keyboard", "key", "keys", "menu", "palette"],
       related: ["settings"],
+    },
+    {
+      id: "keys",
+      group: "start",
+      title: "Work with the keyboard",
+      text: `Every command is in the list of \`Ctrl+P\`, with its key beside it. These keys work wherever you are:
+
+- \`F6\` goes to the next area of the page (the menus, the bar of icons, each window, the line at the foot), \`Shift+F6\` to the one before.
+- \`Alt+E\` goes to the files, \`F1\` opens the help on the view in front.
+- \`Alt+W\` closes the tab, \`Ctrl+Alt+Left\` and \`Ctrl+Alt+Right\` go back and forward in it.
+- \`Shift+F10\` opens the menu that a right click opens.
+- \`Ctrl+Enter\` in a note being written adds it; in a page it opens the link that the cursor is in.
+
+\`Tab\` goes to the next button or field. Where you write Markdown, code or the cells of a spreadsheet, it belongs to the text: press \`Escape\` first, then \`Tab\`.`,
+      keywords: ["keyboard", "shortcut", "shortcuts", "tab", "focus", "accessibility"],
+      related: ["commands"],
     },
     {
       id: "settings",

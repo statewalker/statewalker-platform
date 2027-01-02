@@ -1,0 +1,22 @@
+{
+  "ask.first": "Что из моих задач сделать первым?",
+  "clear.message": "Исчезнет задач: {count}",
+  "clear.title": "Убрать все задачи?",
+  "clear.title.finished": "Убрать сделанные задачи?",
+  "clear.yes": "Убрать",
+  "cleared": "Задачи убраны",
+  "cleared.finished": "Сделанные задачи убраны",
+  "commands.add.title": "Добавить задачу",
+  "commands.finish.title": "Завершить задачу",
+  "commands.list.title": "Список задач",
+  "found.kind": "Задача",
+  "menus.view.org.statewalker.todos/show": "Задачи",
+  "view.add": "Добавить",
+  "view.clear-all": "Убрать все",
+  "view.clear-finished": "Убрать сделанные",
+  "view.done": "Сделано",
+  "view.empty": "Делать нечего",
+  "view.notDone": "Не сделано",
+  "view.text": "Новая задача",
+  "views.todos": "Задачи"
+}

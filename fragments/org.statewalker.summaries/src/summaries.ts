@@ -338,6 +338,12 @@ export class Summaries {
     return false;
   }
 
+  /** Whether what is missing is being made, or will be soon: something changed since the last job
+   * began, and there is a model. */
+  async coming(): Promise<boolean> {
+    return (await this.working()) || (this.#touched > this.#started && !!(await this.model()));
+  }
+
   /** Starts the job, unless one works. */
   async start(params: MakeParams = {}): Promise<boolean> {
     if (await this.working()) return false;

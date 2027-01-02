@@ -16,10 +16,12 @@ import {
   command,
   commandToken,
   defineFragment,
+  FailedCommands,
   fail,
   type JsonSchema,
   newCatalog,
   provide,
+  StorageError,
   Texts,
   toolName,
   Views,
@@ -99,6 +101,23 @@ const Plain = commandToken(`${ID}/plain`, {
 
 const SECRET = "the secret at /etc/runtime-key";
 
+/** Runs Note and answers the message it failed with, as a view that keeps it would. */
+const Keep = commandToken(`${ID}/keep`, {
+  title: "Keep",
+  input: { type: "object", properties: { text: { type: "string" } } },
+  output: { type: "string" },
+});
+
+/** Answers what its caller failed to run lately. */
+const Failures = commandToken(`${ID}/failures`, {
+  title: "Failures",
+  input: { type: "object", properties: { clear: { type: "boolean" } } },
+  output: { type: "array" },
+});
+
+/** The runtime's text of a folder the browser asks for again. */
+const ACCESS = "The browser asks for access to this folder again: Reconnect it in the explorer";
+
 const NOTES_VIEW = `${ID}/notes`;
 const ShowNotes = commandToken(`${ID}/show`, {
   title: "Notes",
@@ -113,6 +132,7 @@ const checks = defineFragment({
       if (text === "full") fail(Note, "too-many", { max: 3 });
       if (text === "wrong") fail(Note, "too-many", { max: "three" } as never);
       if (text === "boom") throw new Error(SECRET);
+      if (text === "away") throw new StorageError("access", "The folder asks for access");
       if (text === "odd") return { ok: "yes" } as never;
       return { ok: true };
     }),
@@ -122,6 +142,17 @@ const checks = defineFragment({
     command(ShowNotes, async (ctx) => ({
       surfaceId: await ctx.get(Views).open({ id: NOTES_VIEW, type: NOTES_VIEW }),
     })),
+    command(Keep, async (ctx, args) =>
+      ctx.runtime.run(Note, args as { text: string }).then(
+        () => "",
+        (e: Error) => e.message,
+      ),
+    ),
+    command(Failures, async ({ workspace, caller }, { clear }: { clear?: boolean }) => {
+      const failed = workspace.require(FailedCommands);
+      if (clear) failed.clear({ caller });
+      return failed.list({ caller });
+    }),
     command(Plain, async (_ctx, { text }) => {
       throw new Error(`Plain says ${text}`);
     }),
@@ -149,7 +180,7 @@ const FRENCH: Record<string, Record<string, string>> = {
   [ID]: { "error.too-many": "Pas plus de {max} notes" },
   runtime: {
     "error.invalid-input": "Arguments refusés : {problems}",
-    "error.internal": "Une erreur est survenue",
+    "error.internal.told": "{title} : une erreur est survenue : {reason}",
   },
 };
 const french = defineFragment({
@@ -273,34 +304,93 @@ test("in the interface language: a declared error's text, and the runtime's own"
     "Arguments refusés : text: The note (at most 10 characters)",
   );
   expect((await entry("run", Note.id, { text: "boom" })).failure?.message).toBe(
-    "Une erreur est survenue",
+    "Note : une erreur est survenue : the secret at …/runtime-key",
   );
 }, 60_000);
 
-test("an undeclared throw is internal: nothing of it leaks, the log has it", async () => {
+/** A token of `user`, whom the runtime is shared with at `level`. */
+async function member(h: ReturnType<typeof localHost>, RT: string, user: string, level: string) {
+  const token = await h.login(user);
+  await h.api("runtime", RT, "share", user, level);
+  return (method: string, ...args: unknown[]) =>
+    h.api("runtime", RT, "entry", token, RT, method, args) as ReturnType<
+      Awaited<ReturnType<typeof setUp>>["entry"]
+    >;
+}
+
+test("an undeclared throw is internal: the command and a reference, the log has the rest", async () => {
   quiet();
-  const { api, entry } = await setUp();
-  const internal = {
-    status: 500,
-    error: "Something went wrong",
-    failure: { code: "internal", message: "Something went wrong" },
-  };
-  expect(await entry("run", Note.id, { text: "boom" })).toEqual(internal);
+  const { h, RT, api, entry } = await setUp();
+  const bob = await member(h, RT, "bob", "editor");
+  const { status, failure } = await bob("run", Note.id, { text: "boom" });
+  expect(status).toBe(500);
+  const ref = (failure?.data as { ref?: string } | undefined)?.ref;
+  expect(failure).toEqual({
+    code: "internal",
+    message: `Something went wrong in "Note". The server's log has the details under ${ref}`,
+    data: { ref },
+  });
+  const log = () => logged.mock.calls.flat().map(String).join("\n");
+  expect(log()).toContain(SECRET);
+  expect(log()).toContain(`(${ref})`);
+  // who administers the runtime is told why, without the host's path
   const edge = await api("run", Note.id, { text: "boom" });
   expect(edge.status).toBe(500);
-  expect(JSON.stringify(edge.body)).not.toContain("secret");
-  expect(JSON.stringify(edge.body)).not.toContain("at ");
-  expect(logged.mock.calls.flat().map(String).join("\n")).toContain(SECRET);
+  expect(JSON.stringify(edge.body)).toContain(": the secret at …/runtime-key");
+  expect(JSON.stringify(edge.body)).not.toContain("/etc");
+  // but not over MCP, nor an agent of theirs: a model reads that
+  const tool = await entry("tool", toolName(Note.id), { text: "boom" });
+  expect(tool.failure?.message).toContain("The server's log has the details");
+  // nor a view that everybody sees
+  expect((await entry("run", Keep.id, { text: "boom" })).value).toMatch(/^Something.*server's log/);
+  // a nested command's failure is the outer's, with the reason and the reference it had
+  const nested = await entry("run", Bare.id, { text: "boom" });
+  expect(nested.failure?.message).toContain(
+    'Something went wrong in "Bare": the secret at …/runtime-key',
+  );
   // a declared code with data its schema refuses is not the declared error
-  expect(await entry("run", Note.id, { text: "wrong" })).toEqual(internal);
+  expect((await entry("run", Note.id, { text: "wrong" })).failure?.code).toBe("internal");
+}, 60_000);
+
+test("a storage's refusal is told in its words, through a nested command too", async () => {
+  quiet();
+  const { h, RT } = await setUp();
+  const bob = await member(h, RT, "bob", "editor");
+  for (const id of [Note.id, Bare.id]) {
+    const { status, failure } = await bob("run", id, { text: "away" });
+    expect(status).toBe(422);
+    expect(failure).toEqual({
+      code: "storage-refused",
+      message: ACCESS,
+      data: { reason: "access" },
+    });
+  }
+}, 60_000);
+
+test("what a member's commands failed of is kept for that member, until they clear it", async () => {
+  quiet();
+  const { h, RT, entry } = await setUp();
+  const bob = await member(h, RT, "bob", "editor");
+  await bob("run", Note.id, { text: "full" }); // a declared error is no fault
+  await bob("run", Note.id, { text: "boom" });
+  await bob("run", Bare.id, { text: "away" });
+  await bob("run", Note.id, { text: "boom" }); // again: listed once
+  expect((await bob("run", Failures.id, {})).value).toMatchObject([
+    { command: Note.id, title: "Note", message: expect.stringContaining("Something went wrong") },
+    { command: Bare.id, title: "Bare", message: ACCESS },
+  ]);
+  // one that another command handles reached nobody
+  await entry("run", Keep.id, { text: "boom" });
+  expect((await entry("run", Failures.id, {})).value).toEqual([]);
+  expect((await bob("run", Failures.id, { clear: true })).value).toEqual([]);
 }, 60_000);
 
 test("a result that does not fit its output is internal, and logged", async () => {
   quiet();
   const { entry } = await setUp();
-  expect((await entry("run", Note.id, { text: "odd" })).failure).toEqual({
+  expect((await entry("run", Note.id, { text: "odd" })).failure).toMatchObject({
     code: "internal",
-    message: "Something went wrong",
+    message: expect.stringMatching(/^Something went wrong in "Note"/),
   });
   expect(logged.mock.calls.flat().map(String).join("\n")).toContain(Note.id);
   expect((await entry("run", Note.id, { text: "fine" })).value).toEqual({ ok: true });
@@ -328,7 +418,10 @@ test("a command with no declared contract is checked the same: its throw is inte
   const { entry } = await setUp();
   expect(await entry("run", Plain.id, { text: "hi" })).toMatchObject({
     status: 500,
-    failure: { code: "internal", message: "Something went wrong" },
+    failure: {
+      code: "internal",
+      message: expect.stringContaining('Something went wrong in "Plain": Plain says hi'),
+    },
   });
   expect(logged.mock.calls.flat().map(String).join("\n")).toContain("Plain says hi");
 }, 60_000);

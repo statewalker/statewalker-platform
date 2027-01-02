@@ -765,10 +765,10 @@ export function RunView(props: ComponentProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{labels.keep}</AlertDialogCancel>
             <AlertDialogAction onClick={() => asked && run(asked, { run: info.run })}>
               {asked && labels[asked]}
             </AlertDialogAction>
+            <AlertDialogCancel>{labels.keep}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

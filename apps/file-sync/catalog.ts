@@ -31,6 +31,7 @@ import { server as helpServer } from "@statewalker/system.help/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
+import peersTexts from "@statewalker/system.peers/l10n";
 import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
 import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
@@ -61,6 +62,7 @@ export const catalogWith = (sync: AnyFragment) =>
       compare,
       peershare,
       peers,
+      peersTexts,
       explorer,
       files,
       l10n,

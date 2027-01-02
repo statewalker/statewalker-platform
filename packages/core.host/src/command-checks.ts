@@ -9,7 +9,12 @@
 //   2. a declared error (`fail(Token, code, data)`, data fitting the code's schema) is answered
 //      `{ code, message, data }`, its message the fragment's `error.<code>` text, by default the
 //      error schema's `description`, `data`'s fields as its parameters;
-//   3. anything else is `internal`: the runtime's `error.internal` text, the details in the log;
+//   3. a storage's refusal (`StorageError`) is `storage-refused`, in its own words;
+//   3b. anything else is `internal`: the runtime's `error.internal` text names the command and a
+//      reference (`data.ref`) that finds the details in the log. This is all the failure itself
+//      says, whoever it goes on to (a view of everybody, a notification, an agent). Why it failed
+//      goes to the list of the person who ran it alone (`Listener`), and only for one who
+//      administers the runtime, without paths, addresses' secrets or keys (`shownError`);
 //   4. its result is checked against `output`: a mismatch is `internal`, logged;
 //   5. a nested command's failure keeps its code only if this command declares it with a schema
 //      its data fits; otherwise it is `internal`.
@@ -23,10 +28,13 @@
 import {
   type Command,
   CommandFailure,
+  type FailedCommand,
   fillParams,
+  isStorageError,
   type JsonSchema,
   type Problem,
   Registry,
+  type StorageError,
   shownPath,
   Texts,
   validateAsync,
@@ -41,7 +49,15 @@ export const RUNTIME_TEXTS = "runtime";
  * namespace `runtime`). */
 export const RUNTIME_MESSAGES = {
   "error.invalid-input": "Invalid arguments: {problems}",
-  "error.internal": "Something went wrong",
+  "error.internal":
+    'Something went wrong in "{title}". The server\'s log has the details under {ref}',
+  "error.internal.told":
+    'Something went wrong in "{title}": {reason} (in the server\'s log: {ref})',
+  "storage.protected":
+    "The browser does not let a page write in a .git folder of your computer, so nothing was written there. Change what is in it with a program on your computer.",
+  "storage.missing": "This browser does not hold this folder: mount it here again",
+  "storage.access":
+    "The browser asks for access to this folder again: Reconnect it in the explorer",
   "slot.repeated": "Already shown above",
   "slot.deep": "Not shown here: too many views inside one another",
   "slot.full": "Not shown here: too many views in this one",
@@ -90,11 +106,46 @@ export function checked(command: Command, workspace: () => Workspace | undefined
     const translate = await texts.translator(namespace);
     return translate(key, english, params as Record<string, unknown> | undefined);
   };
+  const title = async () =>
+    t(command.source, `commands.${command.id}`, command.title ?? command.id);
+  /** `failure` with its cause, for the person it reaches (`toldOf`); nobody is told of one that a
+   * command or a view handles itself. */
+  const caused = (failure: CommandFailure, { ref, error }: Pick<Cause, "ref" | "error">) => {
+    const told = async (administers: boolean): Promise<FailedCommand> => {
+      const reason = failure.code === "internal" && administers ? shownError(error) : undefined;
+      const params = { title: await title(), reason, ref };
+      const key = "error.internal.told";
+      return {
+        id: ref,
+        command: command.id,
+        title: params.title,
+        message: reason
+          ? await t(RUNTIME_TEXTS, key, RUNTIME_MESSAGES[key], params)
+          : failure.message,
+        at: Date.now(),
+      };
+    };
+    causes.set(failure, { ref, error, told });
+    return failure;
+  };
   const internal = async (why: string, error?: unknown) => {
-    console.error(`[${command.id}] ${why}`, ...(error !== undefined ? [error] : []));
+    // one that a nested command ended with is in the log already, under its own reference
+    const its = causes.get(error as object) ?? { ref: newRef(), error };
+    console.error(`[${command.id}] (${its.ref}) ${why}`, ...(error !== undefined ? [error] : []));
+    const message = await t(RUNTIME_TEXTS, "error.internal", RUNTIME_MESSAGES["error.internal"], {
+      title: await title(),
+      ref: its.ref,
+    });
+    const data = { ref: its.ref };
+    return caused(new CommandFailure(command.id, { code: "internal", message, data }), its);
+  };
+  const refusedStorage = async (error: StorageError) => {
+    const key = `storage.${error.reason}`;
+    const english = (RUNTIME_MESSAGES as Record<string, string>)[key] ?? error.message;
     return new CommandFailure(command.id, {
-      code: "internal",
-      message: await t(RUNTIME_TEXTS, "error.internal", RUNTIME_MESSAGES["error.internal"]),
+      code: STORAGE_REFUSED,
+      message: await t(RUNTIME_TEXTS, key, english),
+      data: { reason: error.reason },
     });
   };
   return {
@@ -123,6 +174,13 @@ export function checked(command: Command, workspace: () => Workspace | undefined
             data: e.data,
           });
         }
+        if (isStorageError(e)) throw caused(await refusedStorage(e), { ref: newRef(), error: e });
+        // (a nested command's: told already)
+        if (e instanceof CommandFailure && e.code === STORAGE_REFUSED)
+          throw caused(
+            new CommandFailure(command.id, e.toJSON()),
+            causes.get(e) ?? { ref: newRef(), error: e },
+          );
         throw await internal(
           e instanceof CommandFailure && e.command !== command.id
             ? `failed: ${e.command} failed with "${e.code}", which it does not declare so:`
@@ -138,6 +196,45 @@ export function checked(command: Command, workspace: () => Workspace | undefined
       return result;
     },
   };
+}
+
+/** The code of a command that a storage refused (`StorageError`). */
+const STORAGE_REFUSED = "storage-refused";
+
+/** What an `internal` failure stands for: its reference in the log, and the error itself. */
+interface Cause {
+  ref: string;
+  error: unknown;
+  told(administers: boolean): Promise<FailedCommand>;
+}
+const causes = new WeakMap<object, Cause>();
+const newRef = () => crypto.randomUUID().slice(0, 8);
+
+/** What the person a command's failure reaches is told of it, if it is one their declaration does not
+ * foresee; with its reason, for who administers the runtime. */
+export const toldOf = async (failure: unknown, administers: boolean) =>
+  causes.get(failure as object)?.told(administers);
+
+/** An error as the person who administers the runtime is shown it: its first line, without the
+ * host's paths, the addresses' queries and credentials, and what looks like a key. */
+export function shownError(error: unknown): string {
+  if (!(error instanceof Error)) return "";
+  const text = (error.message.slice(0, 1000).split(/[\r\n]/)[0] ?? "")
+    .replace(/\b(?!resource:)([a-z][a-z0-9+.-]{0,20}):\/\/([^\s"')]*)/gi, (_, scheme, rest) => {
+      const host = String(rest).replace(/^.*@/, "").split(/[/?#]/)[0];
+      return `${scheme}://${host}`;
+    })
+    .replace(
+      /((?:bearer|basic|token|password|passwd|secret|key)["']?(?:\s*[=:]\s*|\s+)["']?)[^\s,;"']{6,}/gi,
+      "$1…",
+    )
+    .replace(
+      /(^|[\s"'(=:,[])(?!\/\/)(?:[a-z]:)?[\\/](?:[^\s\\/"':)]+[\\/])*([^\s\\/"':)]*)/gi,
+      (_, before, name) => `${before}…/${name}`,
+    )
+    .replace(/[A-Za-z0-9+_-]{24,}={0,2}/g, "…")
+    .trim();
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
 /** The `invalid-input` failure of `args` against `command`'s input, if they do not fit it. */

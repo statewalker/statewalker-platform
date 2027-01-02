@@ -1321,7 +1321,6 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             <AlertDialogDescription>{asking?.text}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("checkpoints.cancel", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 asking?.run();
@@ -1330,6 +1329,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
             >
               {asking?.ok}
             </AlertDialogAction>
+            <AlertDialogCancel>{t("checkpoints.cancel", "Cancel")}</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

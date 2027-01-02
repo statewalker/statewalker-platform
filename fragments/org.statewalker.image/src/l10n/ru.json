@@ -5,5 +5,6 @@
   "viewer.loading": "Изображение загружается…",
   "viewer.failed": "Не удалось прочитать изображение.",
   "files.format": "Формат",
-  "files.dimensions": "Размеры"
+  "files.dimensions": "Размеры",
+  "providers.org.statewalker.image/viewer": "Просмотр изображений"
 }

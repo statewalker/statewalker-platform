@@ -10,7 +10,7 @@ Turns each top-level folder of a Project into a wiki that people and agents can 
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `wikis` | Wikis | read | agent, mcp |  |
-| `search` | Search the Wikis | read | agent, mcp | `no-wiki`, `no-query` |
+| `search` | Search the Documents | read | agent, mcp | `no-wiki`, `no-query` |
 | `reindex` | Index the Wikis | read |  | `no-wiki` |
 | `ask` | Ask the Wikis | read | agent, mcp | `no-wiki`, `no-collection`, `no-question`, `unavailable` |
 | `save-answer` | Save the Answer | write |  | `not-an-answer` |

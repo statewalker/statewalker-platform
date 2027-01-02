@@ -2,6 +2,10 @@
   "action.add": "Добавить в подборку…",
   "add.collection": "Подборка",
   "add.do": "Добавить",
+  "add.files": "Выбрано файлов и папок: {count}",
+  "add.done": "Добавлено в подборку «{name}»: {what}",
+  "add.count": "файлов и папок: {count}",
+  "add.open": "Открыть",
   "add.name": "Название новой",
   "add.new": "Новая",
   "add.title": "Добавить в подборку",
@@ -51,7 +55,10 @@
   "view.ask": "Спросить об этих документах",
   "view.delete": "Удалить",
   "removed": "Коллекция удалена: {title}",
+  "providers.org.statewalker.collections/editor": "Подборка",
   "remove.title": "Удалить подборку «{title}»?",
   "remove.message": "Её документы остаются на своих местах.",
-  "remove.yes": "Удалить подборку"
+  "remove.yes": "Удалить подборку",
+  "commands.list.title": "Подборки",
+  "commands.documents.title": "Документы подборки"
 }

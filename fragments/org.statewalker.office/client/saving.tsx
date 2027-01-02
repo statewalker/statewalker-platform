@@ -79,12 +79,20 @@ const forEngine =
     };
   };
 
+/** What works on a file with such edits (its versions) knows that there are some. */
+const leftUnsaved = new Map<string, () => void>();
+function dropDraft(uri: string): void {
+  drafts.delete(uri);
+  hold(uri, false);
+  leftUnsaved.get(uri)?.();
+  leftUnsaved.delete(uri);
+}
+
 /** The edits are no draft any more: a copy has them, or nobody will. */
 function forgetDraft(uri: string, draft: Promise<Draft>): void {
   const other = drafts.get(uri);
   if (other && other !== draft) return;
-  drafts.delete(uri);
-  hold(uri, false);
+  dropDraft(uri);
 }
 
 /** How long a document closed with edits may take to be drawn again before its person is told. */
@@ -102,8 +110,8 @@ function hold(by: unknown, unsaved: boolean): void {
   else removeEventListener("beforeunload", leaving);
 }
 
-/** The engine of the Document Viewer, and the one of DOCX Editor. */
-export type EngineId = "extend" | "docx-editor";
+/** The engine of the Document Viewer, the one of DOCX Editor, and the one of PPTX Editor. */
+export type EngineId = "extend" | "docx-editor" | "pptx-editor";
 
 /** The document as an engine holds it, and the file it makes of it. */
 export interface Engine {
@@ -245,8 +253,7 @@ export function useSaving(
   const open = useCallback(
     (bytes: Uint8Array) => {
       if (!readOnly) {
-        drafts.delete(uri);
-        hold(uri, false);
+        dropDraft(uri);
         void draftStore.forget(uri);
       }
       openOnly(bytes);
@@ -314,6 +321,7 @@ export function useSaving(
       .edited(bytesNow.current)
       .then((edited): Draft => ({ baseline: kept, edited, by }));
     drafts.set(uri, left);
+    if (!leftUnsaved.has(uri)) leftUnsaved.set(uri, unsavedEdits.leave(uri));
     left.catch((e) => {
       forgetDraft(uri, left);
       notify(e as Error);

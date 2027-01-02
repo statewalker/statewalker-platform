@@ -95,7 +95,7 @@ Files whose name starts with a dot are hidden. Settings › Files › Explorer s
 - \`Tab\` goes to the opposite pane.
 - \`F5\` copies and \`F6\` moves what is picked to the opposite folder. The buttons under the list do the same.
 
-The names come first: sizes, dates and other details show as there is room beside them. **File Info**, in the right-click menu, tells everything about a file or a folder.
+The names come first: sizes, dates and other details show as there is room beside them. **File Properties**, in the right-click menu, tells everything about a file or a folder.
 
 **File Properties**, in the **View** menu, follows the file you choose: its size and dates, a preview, and what other parts of the application know about it, such as its versions.`,
       keywords: [

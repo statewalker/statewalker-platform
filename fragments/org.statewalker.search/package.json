@@ -37,6 +37,12 @@
       "import": "./dist/guide.js",
       "default": "./dist/guide.js"
     },
+    "./nearest": {
+      "source": "./src/nearest.ts",
+      "types": "./dist/nearest.d.ts",
+      "import": "./dist/nearest.js",
+      "default": "./dist/nearest.js"
+    },
     "./server": {
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",

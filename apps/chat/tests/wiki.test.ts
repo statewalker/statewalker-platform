@@ -69,7 +69,7 @@ test("a search indexes the wiki first: sections of its Markdown and text files, 
     path: "setup.md",
     section: "vector-index",
     title: "Vector index",
-    cite: "[[/setup.md#vector-index]]",
+    cite: "[Vector index](resource://notes/guide/setup.md#vector-index)",
     startLine: 4,
   });
   expect(results[0].snippet).toContain("persists embeddings");
@@ -116,7 +116,7 @@ test("search is an agent's and MCP's read", async () => {
   expect(tools).not.toContain("org_statewalker_wiki__reindex");
   // a chat session's agent calls it, told by the wiki's instructions: tests/agents.test.ts
   expect((await run(SearchWiki, { query: "rayleigh" })).results[0].cite).toContain(
-    "[[/faq/sky.txt#p",
+    "/faq/sky.txt#p",
   );
 });
 

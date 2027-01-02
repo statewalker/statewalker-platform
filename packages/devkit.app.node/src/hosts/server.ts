@@ -9,13 +9,16 @@
 //   server.lock    held while a server, a backup or a restore uses the folder
 //
 // `serverCommand(app, args)` is an application's `scripts/server.ts`: init, start, invite, backup
-// and restore, each on that folder.
+// and restore, each on that folder. `prepare` is a step of the build instead: it bundles the Worker
+// as CellB loads it, into the build's workerd/prepared/, which takes longer than the rest of a start
+// (statewalker/statewalker-platform#1126). A start that does not find it there makes it.
 
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -23,6 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, parseEnv } from "node:util";
@@ -30,9 +34,10 @@ import { inviteLink, isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueInvite, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { forNames } from "./names.js";
-import { cellbHost, type HostApp, servePage } from "./run.js";
+import { cellbHost, cellbProject, type HostApp, servePage } from "./run.js";
 
 const USAGE = `usage:
+  prepare                            after a build: makes what \`start\` loads, so it starts sooner
   init <folder> <address>            a new installation, for the address people open
   start <folder> [--listen <address>]   serves it, on 127.0.0.1 or that address, until SIGTERM
   invite <folder> <name> [--recover | --reassign] [--keeper] [--days <n>]
@@ -137,6 +142,28 @@ AUTH_SECRET_KEY=${hex(keys.secretKey)}
 Start it, then open ${url.origin} at once: whoever opens it first becomes its keeper.`);
 }
 
+/** Where CellB keeps the Worker's bundle: in the build, which every installation of it shares. */
+const preparedIn = (app: HostApp) => `${app.root}workerd/prepared`;
+
+const builtIn = (app: HostApp): void => {
+  for (const built of ["workerd/worker-node.js", "web/build/app.js"])
+    if (!existsSync(`${app.root}${built}`)) throw new Error(`No ${built}: build it first`);
+};
+
+async function prepare(app: HostApp): Promise<void> {
+  builtIn(app);
+  const { prepareProject } = await import("@statewalker/cellb/node");
+  const folder = mkdtempSync(join(tmpdir(), "statewalker-prepare-"));
+  try {
+    await prepareProject(cellbProject(app.root, folder, {}, app.catalog), {
+      prepared: preparedIn(app),
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  console.log(`${app.name} is ready to start`);
+}
+
 /** Serves the installation in `folder` until `close`, to this machine alone or on `listen`. */
 export async function startServer(
   app: HostApp,
@@ -144,8 +171,7 @@ export async function startServer(
   listen = "127.0.0.1",
 ): Promise<{ port: number; close(): Promise<void> }> {
   const settings = settingsOf(folder, app);
-  for (const built of ["workerd/worker-node.js", "web/build/app.js"])
-    if (!existsSync(`${app.root}${built}`)) throw new Error(`No ${built}: build it first`);
+  builtIn(app);
   const release = hold(folder);
   // somebody came by an invite before the host kept its people: it has no first visitor any more
   if (readFileSync(join(folder, "names.txt"), "utf8").trim()) delete settings.AUTH_SETUP;
@@ -158,6 +184,7 @@ export async function startServer(
       join(folder, "data"),
       { ...Object.fromEntries(passed), AUTH_DEV: "0" },
       settings.PRIVATE_NETWORK === "1",
+      preparedIn(app),
     );
     const known = (authorization: string | undefined) => {
       try {
@@ -259,6 +286,7 @@ export async function serverCommand(app: HostApp, args: string[]): Promise<void>
       },
     });
     const [command, first, second] = positionals;
+    if (command === "prepare" && !first) return await prepare(app);
     if (!first || (command !== "start" && !second)) throw new Error(USAGE);
     const at = resolve(first);
     if (command === "init") init(app, at, second as string);

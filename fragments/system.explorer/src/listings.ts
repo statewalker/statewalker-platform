@@ -1,10 +1,11 @@
 // What the folders hold, as their storages listed it last. The explorers' trees, their breadcrumbs
 // and the panels read the same folders after every change and every click, and a storage may be far
 // away (a browser's folder, a bucket): a folder is listed again once something in it changed, not
-// when anything in the workspace did.
+// when anything in the workspace did. A disk may take long to tell the files' sizes: their names are
+// shown before.
 
 import type { Mount, Workspace } from "@statewalker/core.sdk";
-import { type FilesSpec, ProjectFiles } from "@statewalker/system.files/api";
+import { type FilesSpec, type NamedFile, ProjectFiles } from "@statewalker/system.files/api";
 import type { FileInfo } from "@statewalker/webrun-files";
 import { type Located, within } from "./paths.js";
 
@@ -23,12 +24,12 @@ const FAILURE_KEPT = 5000;
 interface Kept {
   mount: Mount;
   /** What it held when it was last listed; `current` until something in it changes. */
-  entries?: FileInfo[];
+  entries?: NamedFile[];
   current: boolean;
   /** When somebody asked for it last. */
   used: number;
   /** The listing on its way, and its number. */
-  asked?: Promise<FileInfo[]>;
+  asked?: Promise<NamedFile[]>;
   n: number;
   /** The number of the listing `entries` are of. */
   of: number;
@@ -37,10 +38,22 @@ interface Kept {
   failed?: { error: unknown; at: number };
 }
 
-/** A folder's entries; `loading` when its storage has not answered and it was not listed before. */
+/** A folder's entries, a file's size and date left out while they are not known; `loading` when its
+ * storage has not answered and it was not listed before. */
 export interface Stored {
-  entries: FileInfo[];
+  entries: NamedFile[];
   loading?: boolean;
+}
+
+const unsized = (e: NamedFile) => e.kind === "file" && e.size === undefined;
+
+/** `entries`, with the sizes that `known` tells of those without one. */
+function withSizes(entries: NamedFile[], known: readonly NamedFile[] = []): NamedFile[] {
+  if (!known.length || !entries.some(unsized)) return entries;
+  const before = new Map(known.map((e) => [e.path, e]));
+  return entries.map((e) =>
+    unsized(e) && before.get(e.path)?.kind === "file" ? { ...before.get(e.path), ...e } : e,
+  );
 }
 
 const specOf = (mount: Mount): FilesSpec => mount.require(ProjectFiles).spec;
@@ -81,37 +94,44 @@ export class Listings {
     const { failed } = kept;
     if (failed && Date.now() - failed.at < FAILURE_KEPT) throw failed.error;
     const asked = kept.asked ?? this.#ask(at, kept);
-    if (whole) return { entries: await asked };
+    if (whole) {
+      const entries = await asked;
+      return { entries: kept.entries ?? entries };
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<undefined>((done) => {
       timer = setTimeout(() => done(undefined), PATIENCE);
     });
     const entries = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
-    if (entries) return { entries };
+    // (with the sizes known before)
+    if (entries) return { entries: kept.entries ?? entries };
     kept.awaited = true;
     return kept.entries ? { entries: kept.entries } : { entries: [], loading: true };
   }
 
-  #ask({ files, path }: Located, kept: Kept): Promise<FileInfo[]> {
+  #ask(at: Located, kept: Kept): Promise<NamedFile[]> {
     const n = ++kept.n;
     const asked = (async () => {
-      const entries: FileInfo[] = [];
-      for await (const entry of files.list(path)) entries.push(entry);
+      const entries: NamedFile[] = [];
+      for await (const entry of at.entries?.(at.path) ?? at.files.list(at.path))
+        entries.push(entry);
       return entries;
     })();
     kept.asked = asked;
     kept.failed = undefined;
-    const settle = (answer: { entries: FileInfo[] } | { error: unknown }) => {
+    const settle = (answer: { entries: NamedFile[] } | { error: unknown }) => {
       // the last one asked; an older one (something changed meanwhile) is better than none
       const last = kept.asked === asked;
       if (last) kept.asked = undefined;
       const { awaited } = kept;
       if ("entries" in answer) {
         if (n < kept.of) return;
-        kept.entries = answer.entries;
+        // (a file changed meanwhile shows its old size until the new one is there)
+        kept.entries = withSizes(answer.entries, kept.entries);
         kept.of = n;
         kept.current = last;
         this.#trim();
+        if (last && answer.entries.some(unsized)) void this.#sizes(at, kept, n);
       } else if (last) {
         kept.entries = undefined;
         if (awaited) kept.failed = { error: answer.error, at: Date.now() };
@@ -127,6 +147,23 @@ export class Listings {
       (error) => settle({ error }),
     );
     return asked;
+  }
+
+  /** The sizes the listing `n` of `kept` left out: whoever shows the folder is told when they are
+   * there. Given up when the folder is listed again. */
+  async #sizes({ files, path }: Located, kept: Kept, n: number) {
+    const entries: FileInfo[] = [];
+    try {
+      for await (const entry of files.list(path)) {
+        if (kept.n !== n || !kept.current) return;
+        entries.push(entry);
+      }
+    } catch {
+      return; // the names stay
+    }
+    if (kept.n !== n || !kept.current) return;
+    kept.entries = entries;
+    this.#arrived();
   }
 
   #trim() {

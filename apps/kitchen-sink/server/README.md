@@ -6,13 +6,13 @@ It runs in a container of its own: people's scripts run in it, and such code can
 container holds, its keys too. So let in only people you trust, and keep nothing else in it. The host
 is CellB on Node: one process, which keeps everything in the volume `data`.
 
-You need Docker with Compose, 4 GB of memory, 10 GB of disk, and a domain name that points to the
+You need Docker with Compose, 4 GB of memory (6 GB while it is built), 10 GB of disk, and a domain name that points to the
 server (here `kitchen.example.org`). For the pages of projects (the Preview, deployed sites, "Read as a website"), every
 name below `s.kitchen.example.org` points there too: a DNS record `*.s.kitchen.example.org`.
 
 ## Install
 
-**1. Build it.** This takes a few minutes. The address is part of the build.
+**1. Build it.** This takes a few minutes, and longer on a slow processor. The address is part of the build.
 
 ```sh
 git clone --depth 1 https://github.com/statewalker/statewalker-platform.git
@@ -43,7 +43,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | `AUTH_ARRIVALS` | Who may move an application that runs in their browser to this server: `1`, everybody who has a name here; or names, by commas. Empty: nobody |
 | `PRIVATE_NETWORK` | `1`: it may call the machine's own network, for a model that runs there |
 
-**3. Start it.** It answers on port 8090 of this machine after about half a minute.
+**3. Start it.** It answers on port 8090 of this machine after 10 to 30 seconds.
 
 ```sh
 docker compose up -d
@@ -110,6 +110,6 @@ docker compose build && docker compose up -d
 
 ## Limits
 
-- One process on one machine: while it restarts, for about half a minute, nobody can work.
+- One process on one machine: while it restarts, for 10 to 30 seconds, nobody can work.
 - The container can reach the internet. `PRIVATE_NETWORK=0` keeps requests of the workspaces off
   your own network, but not the code of a script that means harm.

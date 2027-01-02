@@ -65,6 +65,7 @@ export class PageTabs {
   #opening = 0;
   #asked = 0;
   #listeners = new Set<() => void>();
+  #openings = new Set<(id: string, changes: boolean) => void>();
   readonly #store: (tabs: readonly Tab[]) => void;
 
   /** `store` keeps the tabs after each change. */
@@ -142,6 +143,18 @@ export class PageTabs {
     return () => void this.#listeners.delete(listener);
   };
 
+  /** Hears each file opened here, by its tab; not those shown again as the page starts, nor Back.
+   * `changes`: the tab shows another file still. */
+  onOpened(listener: (id: string, changes: boolean) => void): () => void {
+    this.#openings.add(listener);
+    return () => void this.#openings.delete(listener);
+  }
+
+  /** A file is opened in the tab `id`. */
+  opened(id: string, changes = false): void {
+    for (const l of this.#openings) l(id, changes);
+  }
+
   /** Starts from `tabs` (those kept). */
   restore(tabs: readonly Tab[]): void {
     this.#set(tabs);
@@ -195,17 +208,25 @@ export class PageTabs {
 
   /** Opens a file where it is asked for: in the tab `from`, whose Back returns to what it showed,
    * or in a new tab (`newTab`, or without such a tab). `found`: in the tab that shows it already, if
-   * one does: what is opened from a view beside the files is no step of the one in front. Returns the tab, none for a folder. Fails as
-   * the command does. */
+   * one does, and in the editor chosen there: what is opened from a view beside the files is no step
+   * of the one in front. Returns the tab, none for a folder. Fails as the command does. */
   async open(
     uri: string,
     { from, newTab, found }: { from?: string; newTab?: boolean; found?: boolean } = {},
   ): Promise<string | undefined> {
-    const surfaceId = await this.#opened({ uri });
+    const having = found && !newTab ? this.#tabs.filter((t) => fileOf(t.surfaceId) === uri) : [];
+    const its = having.find((t) => t.id === this.#last) ?? having[0];
+    const editor = its && editorOf(its.surfaceId);
+    const surfaceId = await this.#opened({ uri, ...(editor ? { editor } : {}) });
     if (!surfaceId) return undefined; // a folder: the explorer shows it
     const has = found && this.#tabs.some((t) => t.surfaceId === surfaceId);
     const tab = newTab || has ? undefined : this.get(from);
-    if (!tab) return this.show(surfaceId, { another: !!newTab });
+    if (!tab) {
+      const id = this.show(surfaceId, { another: !!newTab });
+      this.opened(id);
+      return id;
+    }
+    this.opened(tab.id, tab.surfaceId !== surfaceId);
     if (tab.surfaceId !== surfaceId)
       this.#change(tab.id, {
         surfaceId,
@@ -243,6 +264,7 @@ export class PageTabs {
     const id = tab?.id ?? newId();
     this.#wanted = id;
     this.#keys = { opener, toFile: !!focus };
+    this.opened(id, !!tab && tab.surfaceId !== surfaceId);
     if (!tab) this.#set([...this.#tabs, { id, surfaceId, back: [], forward: [], opener }]);
     // looking through files leaves no history: Back is for what is followed in one
     else if (tab.surfaceId !== surfaceId) this.#change(id, { surfaceId, back: [], forward: [] });

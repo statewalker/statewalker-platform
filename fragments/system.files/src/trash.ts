@@ -14,6 +14,7 @@ import {
   type Ctx,
   childUri,
   command,
+  isStorageError,
   type Mount,
   nameOf,
   parentUri,
@@ -143,6 +144,11 @@ export async function toTrash(ctx: Ctx, from: Located): Promise<string | undefin
     const left = await files.exists(from.path).catch(() => true);
     // a move done whose answer got lost (a storage elsewhere, a time limit) is a move done
     if (left || !there) {
+      // it says why, and that nothing was done: a folder whose `.git` the browser keeps in its place
+      if (left && !there && isStorageError(e)) {
+        await files.remove(`${ROOT}/${id}`).catch(() => false);
+        throw e;
+      }
       // a folder closed to us, which a disk does not move, is removed by it when it is empty alone
       if (
         left &&
@@ -505,9 +511,13 @@ const trashType = viewType({
           "Items: {count}, {size}. Each is deleted for good {days} after it came here.",
           { count: kept.length, size: sizeOf(locale, size), days: days.format(KEEP_DAYS) },
         )
-      : await ctx.t("trash.none", "The trash is empty. What you delete stays here for {days}.", {
-          days: days.format(KEEP_DAYS),
-        });
+      : await ctx.t(
+          "trash.none",
+          "The trash is empty. Files, folders and notes that you delete stay here for {days}.",
+          {
+            days: days.format(KEEP_DAYS),
+          },
+        );
     data.all = kept.some(({ uri }) => writes(may?.(uri) ?? ""))
       ? [{ label: await ctx.t("trash.empty", "Empty Trash…") }]
       : [];

@@ -199,7 +199,14 @@ export default defineFragment({
       level: "workspace",
       create: () => ({
         suggest: async (ctx) =>
-          (await ctx.get(Todos).list()).length ? ["What should I do first from my todos?"] : [],
+          (await ctx.get(Todos).list()).length
+            ? [
+                (await ctx.get(L10n).translator(ID))(
+                  "ask.first",
+                  "What should I do first from my todos?",
+                ),
+              ]
+            : [],
       }),
     }),
   ],

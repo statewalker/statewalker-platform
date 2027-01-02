@@ -10,6 +10,7 @@ export { CopyValue, type CopyValueProps } from "./copy-value.js";
 export { type Dropped, droppedFiles } from "./dropped.js";
 export { pageFrame, pageGreeting, useListedInFront } from "./frame.js";
 export { useAllowed } from "./member.js";
+export { type MenuPath, menuPaths } from "./menus.js";
 export { type Missing, MissingNote } from "./missing-note.js";
 export { type PageOptions, type PageStart, startPage } from "./page.js";
 export { openFile } from "./page-tabs.js";
@@ -21,13 +22,14 @@ export { showView } from "./show-view.js";
 export { TitleTools } from "./slots.js";
 export { pageThumbnails } from "./surfaces.js";
 export { ToolControls, useDocument, usePanelTools, useWorkedFile } from "./tools.js";
-export { unsavedEdits, useUnsaved } from "./unsaved.js";
+export { unsavedEdits, useUnsaved, useUnsavedLeft } from "./unsaved.js";
 export { Embed, Slot, useInSlot } from "./view-slot.js";
 export { useInstanceState, useViewState } from "./view-states.js";
 export {
   askOn,
   DRAG_TYPE,
   dragProps,
+  keysFollow,
   type MenuItem,
   menuEntries,
   PAGE,

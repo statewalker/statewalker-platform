@@ -130,11 +130,23 @@ export function NoteEditor({ client, surfaceId }: ComponentProps) {
         ref={parent}
         className="min-h-20 overflow-hidden rounded-md border"
         role="group"
+        // before the editor, which would make a new line
+        onKeyDownCapture={(e) => {
+          if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          add();
+        }}
         aria-label={label}
       />
-      <Button size="sm" className="self-start" disabled={!written} onClick={add}>
-        {addLabel}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={!written} onClick={add}>
+          {addLabel}
+        </Button>
+        {labels.keys && written ? (
+          <span className="text-xs text-muted-foreground">{labels.keys}</span>
+        ) : null}
+      </div>
     </div>
   );
 }

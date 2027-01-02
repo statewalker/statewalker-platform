@@ -1,6 +1,16 @@
-// The rich-text editor's texts, as apps/files' `textIn(fragment)` takes them: (key, values,
-// English). This prototype's client halves have no translator of their own (their components'
-// fixed labels come from the runtime as props), so the toolbar speaks English.
+// The rich-text editor's texts: those of the interface language come from the runtime with the
+// editor (src/texts.ts), the English is inline at each use. One table for the page: every editor
+// on it speaks the same language.
 
-export const t = (_key: string, values: Record<string, unknown>, english: string) =>
-  english.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
+let texts: Readonly<Record<string, string>> = {};
+
+/** Takes the texts as the editor's component gives them; whether they are others than before. */
+export function setTexts(json: string | undefined): boolean {
+  const next = JSON.parse(json || "{}") as Record<string, string>;
+  if (JSON.stringify(next) === JSON.stringify(texts)) return false;
+  texts = next;
+  return true;
+}
+
+export const t = (key: string, values: Record<string, unknown>, english: string) =>
+  (texts[key] ?? english).replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));

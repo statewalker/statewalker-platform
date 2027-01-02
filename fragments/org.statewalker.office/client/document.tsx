@@ -11,7 +11,14 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import {
+  type DocumentPlace,
+  type EditorTool,
+  FoundMarks,
+  foundInParts,
+  headingEntries,
+  rangeBetween,
+} from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import {
@@ -38,6 +45,7 @@ import {
   isZoom,
   Loading,
   type OfficeFile,
+  sizesIn,
   THUMBNAIL,
   Thumbnails,
   type Translate,
@@ -45,10 +53,11 @@ import {
   useAsked,
   useDark,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
-import { headingsOf, sectionStart } from "./headings.js";
+import { headingsOf, type Nodes, sectionEnd, sectionStart, textOf } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
 import { type Drawn, useParagraphPlace } from "./paragraph.js";
 import { Asked, NotSaved, useSavedTool, useShown } from "./saving.js";
@@ -71,13 +80,21 @@ const DRAWN: Drawn = {
 };
 /** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
  * be, a view's height at a time towards it until its page is there. */
-function showParagraph(scroller: HTMLElement, node: number, count: number) {
+function showParagraph(
+  scroller: HTMLElement,
+  node: number,
+  count: number,
+  /** Called once it is shown. */
+  then?: () => void,
+) {
   const step = (left: number) => {
     const element = scroller.querySelector(`[${NODE}="${node}"]`);
-    if (element)
-      return scroller.scrollBy({
+    if (element) {
+      scroller.scrollBy({
         top: element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16,
       });
+      return then?.();
+    }
     if (!left) return;
     const mounted = [...scroller.querySelectorAll(`[${NODE}]`)].map((e) =>
       Number(e.getAttribute(NODE)),
@@ -91,6 +108,12 @@ function showParagraph(scroller: HTMLElement, node: number, count: number) {
   if (!scroller.querySelector(`[${NODE}="${node}"]`))
     scroller.scrollTo({ top: (scroller.scrollHeight * node) / Math.max(1, count) });
   requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
+}
+
+/** The paragraph to go to for the part `at`: itself, or the last one before a table. */
+function paragraphBy(nodes: Nodes, at: number): number {
+  for (let i = at; i >= 0; i--) if (nodes[i]?.type === "paragraph") return i;
+  return at;
 }
 
 /** Typing after a click in a paragraph the engine does not let change does nothing: it is told. */
@@ -110,6 +133,17 @@ function useFixedParagraph(t: Translate) {
     },
   };
 }
+
+type Thumb = ReturnType<typeof useDocxPageThumbnails>["thumbnails"][number];
+const PageThumbnail = ({ of }: { of: Thumb | undefined }) =>
+  of ? (
+    <canvas
+      ref={of.canvasRef}
+      width={of.pixelWidthPx}
+      height={of.pixelHeightPx}
+      style={{ width: of.widthPx, height: of.heightPx }}
+    />
+  ) : null;
 
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
@@ -135,6 +169,16 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     maxHeightPx: THUMBNAIL.height,
     pixelRatio: 2,
     renderWindow: { visiblePageIndexes: inSight },
+  });
+
+  // each canvas has a thumbnail of its own: the engine paints one of a page
+  const [listedInSight, setListedInSight] = useState<readonly number[]>([]);
+  const { thumbnails: listed } = useDocxPageThumbnails(editor, {
+    maxWidthPx: THUMBNAIL.width,
+    maxHeightPx: THUMBNAIL.height,
+    pixelRatio: 2,
+    renderWindow: { visiblePageIndexes: listedInSight },
+    disabled: !listedInSight.length,
   });
 
   const editing = useEditing(editor, file, t, useShown(scroller));
@@ -220,6 +264,22 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     [scroller, count, ask],
   );
 
+  const shape = state === "shown" ? listed.map((p) => `${p.widthPx}x${p.heightPx}`).join() : "";
+  const sizes = useMemo(() => sizesIn(shape), [shape]);
+  const {
+    pages,
+    drawn: shown,
+    inSight: wanted,
+  } = useOutlinePages({
+    t,
+    of: "page",
+    sizes,
+    active: page,
+    onGo: go,
+    render: (i) => <PageThumbnail of={listed[i]} />,
+  });
+  useEffect(() => setListedInSight(wanted), [wanted]);
+
   const { nodes } = editor.model;
   const headings = useMemo(() => {
     const found = headingsOf(nodes);
@@ -236,19 +296,43 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         ask(heading.node);
         showParagraph(scroller, heading.node, nodes.length);
       },
+      pages,
     }),
-    [headings, active, state, scroller, nodes, ask],
+    [headings, active, state, scroller, nodes, ask, pages],
   );
+  const marks = useMemo(() => scroller && new FoundMarks(scroller), [scroller]);
+  useEffect(() => () => marks?.clear(), [marks]);
   const goTo = useCallback(
-    ({ section }: DocumentPlace) => {
+    ({ section, found }: DocumentPlace) => {
       if (section === undefined || !scroller) return;
       ask(undefined);
+      marks?.clear();
       const start = sectionStart(nodes, section);
+      if (found && start !== undefined && start !== "end") {
+        const first = start === "start" ? 0 : start;
+        const end = sectionEnd(nodes, start);
+        const { matches, nearest } = foundInParts(nodes.slice(first, end).map(textOf), found);
+        const match = matches[nearest];
+        if (match) {
+          // only the pages in sight are drawn: first to the match's own, where the marks then are
+          const drawn = (from: number) =>
+            [...scroller.querySelectorAll(`[${NODE}]`)].find(
+              (e) => Number(e.getAttribute(NODE)) >= from,
+            );
+          return showParagraph(scroller, paragraphBy(nodes, first + match.part), nodes.length, () =>
+            marks?.show(found, () => {
+              const start = drawn(first);
+              // scrolled to pages above it: nothing of theirs
+              return start ? rangeBetween(scroller, start, drawn(end)) : document.createRange();
+            }),
+          );
+        }
+      }
       if (start === "start") scroller.scrollTo({ top: 0 });
       else if (start === "end") scroller.scrollTo({ top: scroller.scrollHeight });
       else if (start !== undefined) showParagraph(scroller, start, nodes.length);
     },
-    [nodes, scroller, ask],
+    [nodes, scroller, ask, marks],
   );
   const viewing = useViewTools(t, {
     strip: { on: strip, onChange: setStrip },
@@ -300,19 +384,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
           onWindow={setInSight}
           onGo={go}
         >
-          {(i) => {
-            const p = thumbnails[i];
-            return p ? (
-              <canvas
-                ref={p.canvasRef}
-                width={p.pixelWidthPx}
-                height={p.pixelHeightPx}
-                style={{ width: p.widthPx, height: p.heightPx }}
-              />
-            ) : null;
-          }}
+          {(i) => <PageThumbnail of={thumbnails[i]} />}
         </Thumbnails>
       ) : null}
+      {shown}
       {editable ? <PictureField field={picture} editor={editor} /> : null}
       {linking ? <LinkDialog t={t} editor={editor} onClose={() => setLinking(false)} /> : null}
       <div

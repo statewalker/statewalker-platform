@@ -1,10 +1,19 @@
 // The Outline view: the parts of the document worked in, as the kit's tree. It follows the editor
 // in front and its cursor; choosing an entry goes there. The workbench's `outline` view has no
-// data: what an editor shows, unsaved typing included, only its page knows (outlines.ts).
+// data: what an editor shows, unsaved typing included, only its page knows (outlines.ts). A document
+// with pages has them in a section of their own, by their thumbnails.
 
 import type { OutlineEntry } from "@statewalker/core.sdk/client";
-import { Tree, TreeGroup, TreeItem, TreeItemContent } from "@statewalker/core.ui.view-shadcn";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  cn,
+  Icon,
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemContent,
+} from "@statewalker/core.ui.view-shadcn";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { OutlinePages } from "./outline-pages.js";
 import { type Outlines, pageOutlines } from "./outlines.js";
 import { useT } from "./workbench.js";
 
@@ -45,6 +54,59 @@ function Entry({ entry }: { entry: OutlineEntry }) {
   );
 }
 
+/** The sections the person folded, in every document; kept in this browser. */
+const FOLDED = "statewalker.outline-folded";
+function useFolded() {
+  const [folded, setFolded] = useState<readonly string[]>(() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? "[]");
+      return Array.isArray(kept) ? kept.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (id: string) => {
+    const next = folded.includes(id) ? folded.filter((f) => f !== id) : [...folded, id];
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLDED, JSON.stringify(next));
+    } catch {
+      // storage refused: kept while the view is drawn
+    }
+  };
+  return { folded, toggle };
+}
+
+/** A section under its title, which folds it. */
+function Section(p: {
+  title: string;
+  count?: number;
+  open: boolean;
+  toggle(): void;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn("flex min-h-0 flex-col", p.open ? p.className : "shrink-0")}>
+      <button
+        type="button"
+        aria-expanded={p.open}
+        onClick={p.toggle}
+        className="flex shrink-0 items-center gap-1 rounded-row py-1 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Icon
+          name={p.open ? "chevron-down" : "chevron-right"}
+          plain
+          className={cn("size-3.5", !p.open && "rtl:rotate-180")}
+        />
+        {p.title}
+        {p.count === undefined ? null : <span className="ms-auto font-normal">{p.count}</span>}
+      </button>
+      {p.open ? p.children : null}
+    </section>
+  );
+}
+
 /** The registry's component: this page's outlines. */
 export const Outline = () => <OutlineView />;
 
@@ -55,6 +117,8 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
   const [collapsed, setCollapsed] = useState<Record<string, readonly string[]>>({});
   const root = useRef<HTMLDivElement>(null);
   const entries = shown?.value.entries;
+  const pages = shown?.value.pages?.sizes.length ? shown.value.pages : undefined;
+  const { folded, toggle } = useFolded();
   const parents = useMemo(() => parentsOf(entries ?? []), [entries]);
   const closed = (shown && collapsed[shown.panelId]) || [];
   const active = shown?.value.active;
@@ -66,7 +130,7 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
     root.current?.querySelector("[aria-selected=true] > *")?.scrollIntoView?.({ block: "nearest" });
   }, [at, surfaceId]);
 
-  if (!shown || !entries?.length)
+  if (!shown || !(entries?.length || pages))
     return (
       <p className="text-sm text-muted-foreground">
         {shown
@@ -77,8 +141,8 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
             )}
       </p>
     );
-  return (
-    <div ref={root} className="flex flex-col gap-2">
+  const list = entries?.length ? (
+    <div ref={root} className={cn("flex flex-col gap-2", pages && "min-h-0 overflow-y-auto")}>
       <Tree
         key={shown.panelId}
         aria-label={t("outline.label", "Outline")}
@@ -101,6 +165,38 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
           {t("outline.more", "Only the first {count} entries are listed.", { count: parents.size })}
         </p>
       ) : null}
+    </div>
+  ) : null;
+  if (!pages) return list;
+  const thumbnails = (
+    <OutlinePages key={shown.panelId} pages={pages} onGo={(page) => outlines.goToPage(page)} />
+  );
+  return (
+    <div className="sw-fill flex flex-col gap-2 overflow-hidden">
+      {list ? (
+        <>
+          <Section
+            title={t("outline.contents", "Contents")}
+            open={!folded.includes("contents")}
+            toggle={() => toggle("contents")}
+            // half of the view at most, while the pages are there too
+            className={folded.includes("pages") ? "flex-1" : "max-h-1/2 shrink-0"}
+          >
+            {list}
+          </Section>
+          <Section
+            title={pages.title}
+            count={pages.sizes.length}
+            open={!folded.includes("pages")}
+            toggle={() => toggle("pages")}
+            className="flex-1"
+          >
+            {thumbnails}
+          </Section>
+        </>
+      ) : (
+        thumbnails
+      )}
     </div>
   );
 }

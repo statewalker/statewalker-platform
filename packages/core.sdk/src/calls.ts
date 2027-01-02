@@ -36,6 +36,7 @@ export type CommandErrorOf<K> =
       message: string;
       data: { problems: { at: string; message: string }[] };
     }
+  | { code: "storage-refused"; message: string; data: { reason: string } }
   | { code: "internal"; message: string };
 
 /** What `settle` answers: the JSON API's `{ value }`, or the declared error's envelope. */

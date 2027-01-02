@@ -119,6 +119,7 @@ export const notesView = viewType({
       add: await ctx.t("view.add", "Add"),
       addNote: await ctx.t("view.addNote", "Add Note"),
       placeholder: await ctx.t("view.placeholder", "Write a note"),
+      keys: await ctx.t("view.keys", "Ctrl+Enter adds it."),
     };
   },
   components: () => [
