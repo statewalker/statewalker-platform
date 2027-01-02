@@ -17,6 +17,12 @@ export const MAP_NOTE = "MapNote";
 /** How a map looks; `auto`: light or dark, as the page. */
 export const LOOKS = ["auto", "light", "dark", "white", "grayscale", "black"] as const;
 export type MapLook = (typeof LOOKS)[number];
+/** How a map shows the heights of the ground. */
+export const RELIEFS = ["off", "shaded", "ground"] as const;
+export type Relief = (typeof RELIEFS)[number];
+/** How far a map in 3D is tilted when nothing is said: from above its hills are not seen. */
+export const TILT = 55;
+export const MAX_TILT = 70;
 /** The most places of a map: more of them are a layer's. */
 export const MAX_PLACES = 2_000;
 export const MAX_LAYERS = 30;
@@ -40,8 +46,12 @@ const Color = s.string({ maxLength: 50, description: 'As CSS writes it: "#2f6fd0
 const LayerFile = s.string({
   maxLength: 2000,
   description:
-    "A GeoJSON file (.geojson): its path from the map's folder, or as resource://<project>/<path>",
+    "A GeoJSON file (.geojson), a data file with columns of longitude and latitude (.csv, .xlsx, .parquet, .jsonl), or a .sql file whose answer has them: its path from the map's folder, or as resource://<project>/<path>",
 });
+const Params = s.describe(
+  s.record(s.union([s.string(), s.number(), s.boolean()])),
+  'Values for the names that the query of a .sql file leaves open, { "kind": "cafe" } for: where kind = $kind. All of them: one that is not named is null',
+);
 const By = s.string({
   maxLength: 200,
   description: "A property of its shapes: each value, or each fifth of numbers, has a color",
@@ -55,6 +65,7 @@ export const Layer = s.object({
   by: s.optional(By),
   opacity: s.optional(Opacity),
   hidden: s.optional(s.boolean()),
+  params: s.optional(Params),
 });
 export type Layer = Infer<typeof Layer>;
 
@@ -66,11 +77,28 @@ const Zoom = s.number({
   maximum: MAX_ZOOM,
   description: "0 the world, 5 a country, 10 a city, 15 a street",
 });
+const Relief = s.enum(RELIEFS, {
+  description:
+    "How it shows the heights of the ground, where base maps have them: shaded, light and shadow on the hills; ground, a map in 3D, which can be tilted and turned",
+});
+const Pitch = s.number({
+  minimum: 0,
+  maximum: MAX_TILT,
+  description: `Of a map in 3D: how far it is tilted, in degrees; 0 from above, ${TILT} when absent`,
+});
+const Bearing = s.number({
+  minimum: -360,
+  maximum: 360,
+  description: "Of a map in 3D: what is ahead, in degrees from north; 90 east",
+});
 export const MapContent = s.object({
   title: s.optional(s.string()),
   center: At,
   zoom: Zoom,
   look: Look,
+  relief: Relief,
+  pitch: s.optional(Pitch),
+  bearing: s.optional(Bearing),
   places: s.array(Place),
   layers: s.array(Layer, { description: "From the lowest to the one above all" }),
 });
@@ -117,6 +145,7 @@ const PutLayer = s.strict({
   by: s.optional(By),
   opacity: s.optional(Opacity),
   hidden: s.optional(s.boolean()),
+  params: s.optional(Params),
   index: s.optional(
     s.integer({ minimum: 0, description: "Where it is among the layers: 0 is the lowest" }),
   ),
@@ -124,7 +153,7 @@ const PutLayer = s.strict({
 export type PutLayer = Infer<typeof PutLayer>;
 const Layers = s.array(PutLayer, {
   maxItems: MAX_LAYERS,
-  description: "GeoJSON files to draw on it, or layers to change: a new one needs `file`",
+  description: "Files to draw on it, or layers to change: a new one needs `file`",
 });
 
 const named = (description: string) => s.object({ file: s.string() }, { description });
@@ -179,6 +208,9 @@ export const NewMap = command("new", {
     center: s.optional(At),
     zoom: s.optional(Zoom),
     look: s.optional(Look),
+    relief: s.optional(Relief),
+    pitch: s.optional(Pitch),
+    bearing: s.optional(Bearing),
     places: s.optional(Puts),
     layers: s.optional(Layers),
   }),
@@ -195,7 +227,8 @@ export const NewMap = command("new", {
 
 export const ReadMap = command("read", {
   title: "Read a Map",
-  description: "Says what a map shows: its center, its zoom, its look, its places and its layers.",
+  description:
+    "Says what a map shows: its center, its zoom, its look, how it shows the heights of the ground, its places and its layers.",
   categories: ["Files"],
   tags: ["maps.read"],
   keywords: ["map", "places", "pins", "coordinates"],
@@ -212,6 +245,9 @@ const change = {
   center: s.optional(At),
   zoom: s.optional(Zoom),
   look: s.optional(Look),
+  relief: s.optional(Relief),
+  pitch: s.optional(Pitch),
+  bearing: s.optional(Bearing),
   put: s.optional(Puts),
   remove: s.optional(
     s.array(s.string(), { maxItems: MAX_PLACES, description: "The ids of places to take away" }),

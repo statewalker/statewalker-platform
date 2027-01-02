@@ -107,6 +107,15 @@ async function readInto(
   }
 }
 
+/** Gives a text to an instance that no file holds: an answer, for example. */
+export const giveBytes = (instance: Instance, name: string, bytes: Uint8Array, stamp: string) => {
+  async function* read(_: string, { start = 0, length = bytes.length } = {}) {
+    yield bytes.subarray(start, start + length);
+  }
+  const content = { files: { read } as unknown as FilesApi, path: name };
+  return readInto(instance, content, name, { stamp, size: bytes.length });
+};
+
 /** Writes what an instance has into its file, beside it first: nobody finds half a file. False when
  * somebody else wrote the file since `stamp`: that stays. `who` writes: each has a name of its own
  * for what is not whole yet. */

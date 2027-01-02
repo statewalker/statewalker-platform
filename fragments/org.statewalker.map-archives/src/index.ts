@@ -30,6 +30,7 @@ import {
   BaseMapsView,
   DownloadRegion,
   FindArea,
+  HEIGHTS,
   ID,
   ListRegions,
   type NotPlanned,
@@ -82,7 +83,7 @@ const refuse = (token: { id: string }, answer: Failed<string, unknown>): never =
 export default defineFragment({
   id: ID,
   title: "Base maps",
-  settings: { [SOURCE]: "", [ASSETS]: "" },
+  settings: { [SOURCE]: "", [ASSETS]: "", [HEIGHTS]: "" },
   requires: [L10n, Views],
   bindings: { bigFiles: true },
   client: { source: "../client/client.tsx", components: [BASE_MAPS] },
@@ -90,12 +91,18 @@ export default defineFragment({
     adapter<BaseMapsApi, typeof server>(BaseMaps, (f) => {
       const { server, workspace, caller } = f;
       const given = async (): Promise<Given> => {
-        const [source, assets, said] = await Promise.all([
+        const [source, assets, heights, said] = await Promise.all([
           addressIn(workspace, SOURCE),
           addressIn(workspace, ASSETS),
+          addressIn(workspace, HEIGHTS),
           textsOf(workspace, caller),
         ]);
-        return { ...said, ...(source && { source }), ...(assets && { assets }) };
+        return {
+          ...said,
+          ...(source && { source }),
+          ...(assets && { assets }),
+          ...(heights && { heights }),
+        };
       };
       return {
         drawn: () => server.drawn(),
@@ -201,6 +208,15 @@ export default defineFragment({
       title: "Fonts and icons",
       description:
         "The address of a copy of Protomaps' basemaps-assets, which fonts and icons are taken from. Empty: theirs",
+      type: "string",
+    }),
+    setting({
+      key: HEIGHTS,
+      scope: "user",
+      group: SETTINGS,
+      title: "Heights of the ground",
+      description:
+        "The address of a PMTiles file with pictures of heights (Terrarium). Empty: Mapterhorn's",
       type: "string",
     }),
   ],

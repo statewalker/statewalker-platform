@@ -176,7 +176,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `jobs.run` | `system.jobs/cancel` |  |
 | `links.read` | `org.statewalker.notes/links`<br>`org.statewalker.notes/map`<br>`org.statewalker.notes/mentions`<br>`org.statewalker.notes/tagged`<br>`org.statewalker.notes/tags` |  |
 | `maps.read` | `org.statewalker.geo-layers/describe`<br>`org.statewalker.geo-layers/find`<br>`org.statewalker.map-archives/find-area`<br>`org.statewalker.map-archives/list`<br>`org.statewalker.maps/read` |  |
-| `maps.write` | `org.statewalker.geo-layers/change`<br>`org.statewalker.geo-layers/redo`<br>`org.statewalker.geo-layers/undo`<br>`org.statewalker.map-archives/download`<br>`org.statewalker.map-archives/plan`<br>`org.statewalker.map-archives/remove`<br>`org.statewalker.maps/change`<br>`org.statewalker.maps/new` |  |
+| `maps.write` | `org.statewalker.geo-layers/change`<br>`org.statewalker.geo-layers/redo`<br>`org.statewalker.geo-layers/turn-tiles`<br>`org.statewalker.geo-layers/undo`<br>`org.statewalker.map-archives/download`<br>`org.statewalker.map-archives/plan`<br>`org.statewalker.map-archives/remove`<br>`org.statewalker.maps/change`<br>`org.statewalker.maps/new` |  |
 | `members.manage` |  | `system.members/cancel-invitation` (admin)<br>`system.members/leave`<br>`system.members/remove` (admin)<br>`system.members/set-role` (admin) |
 | `members.read` |  | `system.members/invitations` (admin)<br>`system.members/list` |
 | `models.manage` |  | `org.statewalker.transcripts/forget-service-key` (admin)<br>`org.statewalker.transcripts/set-service-key` (admin)<br>`system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |

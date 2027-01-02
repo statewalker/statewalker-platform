@@ -16,6 +16,8 @@ import {
   type Description,
   FindShapes,
   type Found,
+  isLayer,
+  isShapes,
   type Listed,
   SHAPES,
 } from "@statewalker/fragment.geo-layers/api";
@@ -28,8 +30,11 @@ import { COLORS, colorOf, legendOf, type Row, type Shape, type ToDraw } from "./
 
 type Texts = (key: Label, params?: Record<string, string>) => string;
 const nameOf = (uri: string) => decodeURIComponent(uri.split("/").at(-1) ?? uri);
-const calledOf = (layer: Layer) =>
-  layer.name || nameOf(layer.file).slice(0, -SHAPES.length) || layer.file;
+const calledOf = (layer: Layer) => {
+  const name = nameOf(layer.file);
+  const own = isShapes(name) ? name.slice(0, -SHAPES.length) : name.replace(/\.\w+$/, "");
+  return layer.name || own || layer.file;
+};
 const said = (e: unknown) => String((e as Error)?.message ?? e);
 
 export interface Described extends ToDraw {
@@ -54,15 +59,19 @@ export function useLayers(
   }, [key]);
   useEffect(() => {
     for (const { layer, model } of all) {
-      if (!model?.tiles) continue;
-      const what = JSON.stringify([model.uri, model.rev, layer.by]);
+      if (!model?.tiles && !model?.asks) continue;
+      const what = JSON.stringify([model.uri, model.rev, layer.by, layer.params, model.tiles]);
       if (asked.current.get(layer.id) === what) continue;
       asked.current.set(layer.id, what);
       const tell = (its: { about?: Description; problem?: string }) => {
         // what is answered late is of another property or an older change
         if (asked.current.get(layer.id) === what) setKnown((was) => ({ ...was, [layer.id]: its }));
       };
-      const args = { file: model.uri, ...(layer.by && { property: layer.by }) };
+      const args = {
+        file: model.uri,
+        ...(layer.by && { property: layer.by }),
+        ...(layer.params && { params: layer.params }),
+      };
       page.run(DescribeLayer.id, args).then(
         (about) => tell({ about: about as Description }),
         (e) => tell({ problem: said(e) }),
@@ -76,8 +85,9 @@ export function useLayers(
         const values = about?.values?.property === layer.by ? about?.values : undefined;
         return {
           ...{ layer, model, values },
-          problem: model?.problem || problem,
-          ...(about && { about }),
+          // a reason of its own is told to who may know it
+          problem: (model?.asks && problem) || model?.problem || problem,
+          ...(about && model?.tiles && { about }),
         };
       }),
     [all, known],
@@ -153,9 +163,7 @@ export function LayersPanel({
         projects.sort((a, b) => Number(b.uri === project) - Number(a.uri === project));
         setFiles(
           projects.flatMap(({ uri, paths }) =>
-            paths
-              .filter((path) => path.toLowerCase().endsWith(SHAPES))
-              .map((path) => `${uri}/${path.replace(/^\//, "")}`),
+            paths.filter(isLayer).map((path) => `${uri}/${path.replace(/^\//, "")}`),
           ),
         );
       },
@@ -193,6 +201,7 @@ export function LayersPanel({
             const { layer, about, values, problem } = its;
             const name = calledOf(layer);
             const isOpen = open === layer.id;
+            const made = its.model?.made;
             const fields = about?.fields.filter(({ type }) => type !== "other") ?? [];
             return (
               <li key={layer.id} className="flex flex-col gap-1">
@@ -215,7 +224,7 @@ export function LayersPanel({
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-sm px-1 py-1 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                     onClick={() => setOpen(isOpen ? undefined : layer.id)}
                   >
-                    {!layer.by && (
+                    {!layer.by && (!made || (layer.color && !made.pictures)) && (
                       <span
                         aria-hidden
                         className="size-3 shrink-0 rounded-sm border border-black/10"
@@ -228,7 +237,7 @@ export function LayersPanel({
                     >
                       {name}
                     </span>
-                    <Icon name={isOpen ? "chevron-up" : "chevron-down"} />
+                    <Icon name={isOpen ? "chevron-down" : "chevron-right"} />
                   </button>
                 </div>
                 {problem && <p className="ps-9 text-muted-foreground text-xs">{problem}</p>}
@@ -240,7 +249,15 @@ export function LayersPanel({
                 )}
                 {isOpen && (
                   <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-2">
-                    {about && (
+                    {about?.tiles && (
+                      <p className="text-muted-foreground text-xs">
+                        {t(about.tiles.kind === "pictures" ? "pictures" : "tiles", {
+                          from: String(about.tiles.from),
+                          to: String(about.tiles.to),
+                        })}
+                      </p>
+                    )}
+                    {about && !about.tiles && (
                       <p className="text-muted-foreground text-xs">
                         {t("counted", { count: number(about.count) })}
                       </p>
@@ -261,29 +278,59 @@ export function LayersPanel({
                             if (e.key === "Enter") e.currentTarget.blur();
                           }}
                         />
-                        <NativeSelect
-                          aria-label={t("by")}
-                          value={layer.by ?? ""}
-                          onChange={(e) => put({ id: layer.id, by: e.target.value })}
-                        >
-                          <NativeSelectOption value="">{t("oneColor")}</NativeSelectOption>
-                          {layer.by && !fields.some((field) => field.name === layer.by) && (
-                            <NativeSelectOption value={layer.by}>{layer.by}</NativeSelectOption>
-                          )}
-                          {fields.map((field) => (
-                            <NativeSelectOption key={field.name} value={field.name}>
-                              {t("byProperty", { name: field.name })}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                        {!layer.by && (
+                        {its.model?.names.map((param) => (
+                          <div key={param} className="flex items-center gap-2 text-xs">
+                            <span className="max-w-24 truncate" title={param}>
+                              {param}
+                            </span>
+                            <Input
+                              aria-label={param}
+                              key={String(layer.params?.[param] ?? "")}
+                              defaultValue={String(layer.params?.[param] ?? "")}
+                              maxLength={1000}
+                              className="h-8 min-w-0 flex-1"
+                              onBlur={(e) => {
+                                const { [param]: was = "", ...others } = layer.params ?? {};
+                                const value = e.target.value.trim();
+                                if (value === String(was)) return;
+                                put({
+                                  id: layer.id,
+                                  params: { ...others, ...(value && { [param]: value }) },
+                                });
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") e.currentTarget.blur();
+                              }}
+                            />
+                          </div>
+                        ))}
+                        {!made && (
+                          <NativeSelect
+                            aria-label={t("by")}
+                            value={layer.by ?? ""}
+                            onChange={(e) => put({ id: layer.id, by: e.target.value })}
+                          >
+                            <NativeSelectOption value="">{t("oneColor")}</NativeSelectOption>
+                            {layer.by && !fields.some((field) => field.name === layer.by) && (
+                              <NativeSelectOption value={layer.by}>{layer.by}</NativeSelectOption>
+                            )}
+                            {fields.map((field) => (
+                              <NativeSelectOption key={field.name} value={field.name}>
+                                {t("byProperty", { name: field.name })}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        )}
+                        {!layer.by && !made?.pictures && (
                           <div className="flex flex-wrap gap-1">
                             {COLORS.map((color) => (
                               <button
                                 key={color}
                                 type="button"
                                 aria-label={`${t("color")} ${color}`}
-                                aria-pressed={colorOf(layers, layer.id) === color}
+                                aria-pressed={
+                                  (made ? layer.color : colorOf(layers, layer.id)) === color
+                                }
                                 className="size-5 rounded-full border-2 border-transparent outline-none ring-offset-1 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground"
                                 style={{ background: color }}
                                 onClick={() => put({ id: layer.id, color })}
@@ -408,10 +455,12 @@ export function ShapeCard({
   const [found, setFound] = useState<Found | null>();
   const [wrong, setWrong] = useState("");
   const [file, rev] = [of?.model?.uri, of?.model?.rev];
+  const given = JSON.stringify(of?.layer.params ?? {});
+  const { says } = shape;
   useEffect(() => {
-    if (!file) return;
+    if (!file || says) return;
     let over = false;
-    page.run(FindShapes.id, { file, ids: [shape.id] }).then(
+    page.run(FindShapes.id, { file, ids: [shape.id], params: JSON.parse(given) }).then(
       (its) => !over && setFound((its as Listed).shapes[0] ?? null),
       (e) => !over && setWrong(said(e)),
     );
@@ -419,19 +468,21 @@ export function ShapeCard({
       over = true;
     };
     // `rev`: it may say something else since
-  }, [page, file, rev, shape.id]);
+  }, [page, file, rev, given, shape.id, says]);
   if (!of) return null;
-  const entries = Object.entries(found?.properties ?? {}).filter(([, v]) => v !== null);
+  const properties = says?.properties ?? found?.properties ?? {};
+  const entries = Object.entries(properties).filter(([, v]) => v !== null);
   const layer = calledOf(of.layer);
+  const name = says ? String(says.properties.name ?? says.sourceLayer) : found?.name;
   return (
     <section
-      aria-label={found?.name ?? layer}
+      aria-label={name ?? layer}
       className="absolute end-2 bottom-6 z-20 flex max-h-[50%] w-72 max-w-[calc(100%-1rem)] flex-col gap-2 overflow-auto rounded-md border bg-popover p-3 text-popover-foreground text-sm shadow-md"
     >
       <div className="flex items-start gap-1">
         <div className="min-w-0 flex-1">
-          <p className="break-words font-medium">{found?.name ?? layer}</p>
-          {found?.name && <p className="truncate text-muted-foreground text-xs">{layer}</p>}
+          <p className="break-words font-medium">{name ?? layer}</p>
+          {name && <p className="truncate text-muted-foreground text-xs">{layer}</p>}
         </div>
         <Button
           size="icon"
@@ -444,7 +495,7 @@ export function ShapeCard({
         </Button>
       </div>
       {wrong && <p role="status">{wrong}</p>}
-      {(found === null || (found && !entries.length)) && (
+      {(found === null || ((found || says) && !entries.length)) && (
         <p className="text-muted-foreground">{t("nothing")}</p>
       )}
       {!!entries.length && (

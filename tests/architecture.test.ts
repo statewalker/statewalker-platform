@@ -455,7 +455,7 @@ function logicalCssSources(): string[] {
 /** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
  * their lines), and why. */
 const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
-  "fragments/org.statewalker.maps/client/board.ts": {
+  "fragments/org.statewalker.maps/client/places.ts": {
     why: "MapLibre moves a marker from the map's left upper corner; its name is centred with left-1/2 and -translate-x-1/2",
     expect: ["left-0", "left-1/2"],
   },

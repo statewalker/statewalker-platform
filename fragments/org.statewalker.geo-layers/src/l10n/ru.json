@@ -1,10 +1,24 @@
 {
+  "action.turn": "Создать файл PMTiles",
+  "error.an-answer": "«{file}» читается запросом SQL: измените файлы, которые он читает",
   "error.bad-shape": "Фигуру {number} нельзя поставить: {reason}",
+  "error.exists": "«{file}» уже есть",
+  "error.no-answer": "«{file}» не даёт фигур: {reason}",
+  "error.no-engine": "«{file}» читается запросом SQL, а на этом сервере нет движка SQL (DuckDB)",
+  "error.no-jobs": "Это приложение не выполняет задания",
+  "error.no-places": "В «{file}» нет мест: нужны столбцы longitude и latitude (или lon и lat) либо столбец geojson",
   "error.no-shape": "В этом файле нет фигуры «{id}»",
-  "error.not-a-layer": "«{file}» не слой карты: имя должно оканчиваться на .geojson",
+  "error.no-tiles": "«{file}» нельзя показать: {reason}",
+  "error.not-a-layer": "«{file}» не слой карты: слоями бывают файлы .geojson, .sql, .csv, .xlsx, .parquet, .jsonl, .pmtiles и .mbtiles",
   "error.not-found": "Нет файла «{file}»",
+  "error.not-mbtiles": "«{file}» — не файл .mbtiles",
+  "error.not-pmtiles": "Имя такого файла оканчивается на .pmtiles, а «{file}» — нет",
+  "error.not-yours": "«{file}» читает файлы, которые вам читать нельзя",
+  "error.only-tiles": "В «{file}» тайлы карты, а не фигуры, которые можно найти или изменить",
   "error.reading": "Файл «{file}» большой, он читается: готово {done} %. Попробуйте ещё раз чуть позже",
   "error.too-large": "Размер «{file}» {size} МБ. Слой может занимать до {max} МБ",
   "error.too-many": "Там больше {max} фигур: выберите область поменьше",
-  "error.unreadable": "«{file}» не читается, строка {line}: {reason}"
+  "error.too-many-rows": "«{file}» даёт больше {max} фигур или слишком много сведений о них: запросите меньше",
+  "error.unreadable": "«{file}» не читается, строка {line}: {reason}",
+  "turning": "{name} в формате PMTiles"
 }

@@ -96,7 +96,7 @@ async function layersOf(ctx: Ctx, file: string, layers: NonNullable<Change["laye
         failed("bad-layer", { file: nameOf(layer.file as string), reason });
       const uri = uriOf(file, layer.file);
       if (!uri) return bad("it is no path in a project");
-      const opened = await ctx.get(GeoLayers).open(uri);
+      const opened = await ctx.get(GeoLayers).open(uri, layer.params);
       if (isFailed(opened) && opened["~failed"].code !== "reading")
         return bad(await problemOf(ctx, opened));
     }

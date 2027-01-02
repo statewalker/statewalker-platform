@@ -3,117 +3,14 @@
 // kilobytes of a file of 140 GB. The tiles are copied as they are, each once, in the order of the source,
 // so that most of them come in few requests.
 
-import { bytesToHeader, Compression, type Header, readVarint } from "pmtiles";
+import { FRONT, frontOf, type Read, Tiles, tableOf, unpack } from "@statewalker/geo.tile-archives";
+import { bytesToHeader, Compression, type Header, TileType } from "pmtiles";
 import type { Box } from "./api.js";
 import { stretchesOf } from "./world.js";
 
-/** Bytes of the large file. */
-export type Read = (offset: number, length: number) => Promise<Uint8Array>;
-
-/** What a PMTiles file begins with. */
-const HEADER = 127;
-/** Its header and first table are in so many bytes, by the format. */
-const FRONT = 16_384;
 /** Tables of contents that lie together come in one request of at most so many bytes. */
 const TOGETHER = 4 * 2 ** 20;
 const AT_ONCE = 6;
-/** A table has so many tiles at first. */
-const TABLE = 4096;
-
-const through = async (bytes: Uint8Array, stream: CompressionStream | DecompressionStream) =>
-  new Uint8Array(
-    await new Response(
-      new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream),
-    ).arrayBuffer(),
-  );
-const unpack = (bytes: Uint8Array) => through(bytes, new DecompressionStream("gzip"));
-const pack = (bytes: Uint8Array) => through(bytes, new CompressionStream("gzip"));
-
-/** Tiles by their numbers, in few bytes each: a country has a million. */
-class Tiles {
-  ids = new Float64Array(1024);
-  runs = new Uint32Array(1024);
-  offsets = new Float64Array(1024);
-  lengths = new Uint32Array(1024);
-  count = 0;
-
-  add(id: number, run: number, offset: number, length: number) {
-    if (this.count === this.ids.length) {
-      const room = Math.ceil(this.count * 1.5);
-      const larger = <T extends Float64Array | Uint32Array>(old: T, own: T): T => {
-        own.set(old);
-        return own;
-      };
-      this.ids = larger(this.ids, new Float64Array(room));
-      this.runs = larger(this.runs, new Uint32Array(room));
-      this.offsets = larger(this.offsets, new Float64Array(room));
-      this.lengths = larger(this.lengths, new Uint32Array(room));
-    }
-    this.ids[this.count] = id;
-    this.runs[this.count] = run;
-    this.offsets[this.count] = offset;
-    this.lengths[this.count++] = length;
-  }
-}
-
-/** A table of contents, unpacked. One whose run is 0 is another table. */
-function tableOf(raw: Uint8Array): Tiles {
-  const at = { buf: raw, pos: 0 };
-  const count = readVarint(at);
-  const out = new Tiles();
-  let id = 0;
-  for (let i = 0; i < count; i++) {
-    id += readVarint(at);
-    out.add(id, 0, 0, 0);
-  }
-  for (let i = 0; i < count; i++) out.runs[i] = readVarint(at);
-  for (let i = 0; i < count; i++) out.lengths[i] = readVarint(at);
-  for (let i = 0; i < count; i++) {
-    const offset = readVarint(at);
-    out.offsets[i] =
-      offset === 0 && i > 0
-        ? (out.offsets[i - 1] as number) + (out.lengths[i - 1] as number)
-        : offset - 1;
-  }
-  return out;
-}
-
-/** The rows of `table` from `from` to before `to` as a table of contents, each at `places`. They are
- * read where they are: a country has too many for an object each. */
-function rawTable(
-  { ids, runs, lengths }: Tiles,
-  places: Float64Array,
-  from: number,
-  to: number,
-): Uint8Array {
-  let bytes = new Uint8Array(1024 + (to - from) * 12);
-  let at = 0;
-  const write = (value: number) => {
-    if (at + 10 > bytes.length) {
-      const larger = new Uint8Array(bytes.length * 2);
-      larger.set(bytes);
-      bytes = larger;
-    }
-    let n = value;
-    while (n > 127) {
-      bytes[at++] = (n % 128) | 128;
-      n = Math.floor(n / 128);
-    }
-    bytes[at++] = n;
-  };
-  write(to - from);
-  for (let i = from; i < to; i++)
-    write((ids[i] as number) - (i > from ? (ids[i - 1] as number) : 0));
-  for (let i = from; i < to; i++) write(runs[i] as number);
-  for (let i = from; i < to; i++) write(lengths[i] as number);
-  for (let i = from; i < to; i++) {
-    const place = places[i] as number;
-    const follows = i > from && (places[i - 1] as number) + (lengths[i - 1] as number) === place;
-    write(follows ? 0 : place + 1);
-  }
-  return bytes.subarray(0, at);
-}
-
 /** What the source says of itself. */
 export interface Source {
   header: Header;
@@ -123,12 +20,16 @@ export interface Source {
   first: Uint8Array;
 }
 
-/** Reads what the file begins with; throws when it is no PMTiles file of vector tiles. */
-export async function openSource(read: Read): Promise<Source> {
+/** Reads what the file begins with; throws when it is no PMTiles file, or one of something else than
+ * vector tiles, or pictures of heights. */
+export async function openSource(read: Read, heights = false): Promise<Source> {
   const first = await read(0, FRONT);
   const header = bytesToHeader(first.slice().buffer);
   if (header.specVersion !== 3 || header.internalCompression !== Compression.Gzip)
     throw new Error("It is no PMTiles file of version 3");
+  const { Mvt, Png, Webp } = TileType;
+  if (!(heights ? [Png, Webp] : [Mvt]).includes(header.tileType))
+    throw new Error(heights ? "It has no pictures of heights" : "It has no vector tiles");
   const { rootDirectoryOffset: at, rootDirectoryLength: length } = header;
   const { jsonMetadataOffset, jsonMetadataLength } = header;
   return {
@@ -267,68 +168,11 @@ export async function planRegion(
     ranges,
     size,
     detail,
-    async front() {
-      const { count } = found;
-      let leaves: Uint8Array[] = [];
-      // one of very many would never go into the first bytes
-      let root = count <= 4 * TABLE ? await pack(rawTable(found, places, 0, count)) : undefined;
-      for (let each = TABLE; !root || root.length > FRONT - HEADER; each *= 2) {
-        leaves = [];
-        const tables = new Tiles();
-        let at = 0;
-        for (let i = 0; i < count; i += each) {
-          const leaf = await pack(rawTable(found, places, i, Math.min(count, i + each)));
-          tables.add(found.ids[i] as number, 0, at, leaf.length);
-          leaves.push(leaf);
-          at += leaf.length;
-        }
-        root = await pack(rawTable(tables, tables.offsets, 0, tables.count));
-      }
-      const leavesSize = leaves.reduce((n, leaf) => n + leaf.length, 0);
-      const metadataAt = HEADER + root.length;
-      const leavesAt = metadataAt + source.metadata.length;
-      const dataAt = leavesAt + leavesSize;
-      const out = new Uint8Array(dataAt);
-      out.set(source.first.subarray(0, HEADER));
-      const view = new DataView(out.buffer);
-      [
-        HEADER,
-        root.length,
-        metadataAt,
-        source.metadata.length,
-        leavesAt,
-        leavesSize,
-        dataAt,
-        size,
-        tiles,
-        count,
-        pieces,
-      ].forEach((n, i) => {
-        view.setBigUint64(8 + i * 8, BigInt(n), true);
-      });
-      // whether the tiles lie in the order of their numbers, but for those that are there already
-      let clustered = 1;
-      let next = 0;
-      places.forEach((place, i) => {
-        if (place === next) next += found.lengths[i] as number;
-        else if (place > next) clustered = 0;
-      });
-      view.setUint8(96, clustered);
-      view.setUint8(100, 0);
-      view.setUint8(101, detail);
-      const degrees = (at: number, n: number) => view.setInt32(at, Math.round(n * 1e7), true);
-      box.forEach((n, i) => {
-        degrees(102 + i * 4, n);
-      });
-      view.setUint8(118, Math.min(detail, 10));
-      degrees(119, (box[0] + box[2]) / 2);
-      degrees(123, (box[1] + box[3]) / 2);
-      let at = HEADER;
-      for (const part of [root, source.metadata, ...leaves]) {
-        out.set(part, at);
-        at += part.length;
-      }
-      return out;
-    },
+    front: () =>
+      frontOf({
+        ...{ found, places, size, tiles, pieces, box, metadata: source.metadata },
+        header: source.first,
+        zooms: [0, detail],
+      }),
   };
 }

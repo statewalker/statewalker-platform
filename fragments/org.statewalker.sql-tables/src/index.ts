@@ -15,6 +15,7 @@ import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import { agentMay } from "@statewalker/system.workbench/undo";
+import { answers } from "./answers.js";
 import {
   COMMAND_ROWS,
   ID,
@@ -53,6 +54,7 @@ export default defineFragment({
       forward("open", "put", "forget", "tables", "query", "save", "stop", "shipped"),
     ),
     sites,
+    answers,
     command(QuerySql, (ctx, { files, sql, params, ranges, rows = 100, seconds = SECONDS }) =>
       refusing(QuerySql, async () => {
         const asked = await questionOf(ctx, files, sql);

@@ -15,6 +15,9 @@ export const DETAIL = 14;
 /** Of the whole world: countries and large cities. */
 export const WORLD_DETAIL = 6;
 export const WORLD = "world";
+/** The same of the heights: a point each 20 m at the nearest, and of the whole world each 5 km. */
+export const HEIGHTS_DETAIL = 12;
+export const WORLD_HEIGHTS_DETAIL = 4;
 
 /** The looks a map has. */
 export const FLAVORS = ["light", "dark", "white", "grayscale", "black"] as const;
@@ -23,6 +26,8 @@ export type Flavor = (typeof FLAVORS)[number];
 /** The settings: another world file than the public ones, and another place of fonts and icons. */
 export const SOURCE = "source";
 export const ASSETS = "assets";
+/** And another file of heights. */
+export const HEIGHTS = "heights";
 export const SETTINGS = key("base-maps");
 
 /** The component that draws the view. */
@@ -45,6 +50,7 @@ const Region = s.object({
   detail: s.integer({ description: "The zoom of its last tiles" }),
   tiles: s.integer(),
   bytes: s.integer(),
+  heights: s.optional(s.boolean({ description: "It is the heights of the ground there" })),
   made: s.string({ description: "Of which day its data is, as 2026-12-30" }),
   state: s.enum(["ready", "loading"]),
   job: s.optional(s.string({ description: "The job that downloads it, when it is yours" })),
@@ -72,6 +78,12 @@ const Detail = s.optional(
     minimum: 0,
     maximum: DEEPEST,
     description: `How near one can look: 6 countries, 10 towns, 13 streets, 14 streets with all names, 15 each building. ${DETAIL} when absent, ${WORLD_DETAIL} for the world`,
+  }),
+);
+
+const Heights = s.optional(
+  s.boolean({
+    description: `true: the heights of the ground instead of the streets, for shading and for a map in 3D. Their detail is 4 for mountain ranges, 8 large valleys, 10 hills and valleys, 12 each slope: ${HEIGHTS_DETAIL} when absent and at the most, ${WORLD_HEIGHTS_DETAIL} for the world`,
   }),
 );
 
@@ -108,6 +120,7 @@ const Planned = s.object({
   bytes: s.integer({ description: "How large it is" }),
   made: s.string({ description: "Of which day its data is, as 2026-12-30" }),
   from: s.string({ description: "The server that it comes from" }),
+  heights: s.optional(s.boolean()),
   here: s.optional(s.string({ description: "A base map that has all of it already" })),
 });
 export type Planned = Infer<typeof Planned>;
@@ -115,7 +128,7 @@ export type Planned = Infer<typeof Planned>;
 export const ListRegions = command("list", {
   title: "List Base Maps",
   description:
-    "Lists the base maps on this server: regions of the map of the world, with their streets, places, water and land, that maps are drawn on without any other server.",
+    "Lists the base maps on this server: regions of the map of the world, with their streets, places, water and land, or the heights of the ground there, that maps are drawn on without any other server.",
   categories: ["Files"],
   tags: ["maps.read"],
   keywords: ["map", "region", "area", "streets", "offline", "openstreetmap"],
@@ -153,7 +166,7 @@ export const PlanRegion = command("plan", {
   keywords: ["map", "size", "region", "download"],
   access: "write",
   expose: ["agent", "mcp"],
-  input: s.strict({ area: AreaName, box: s.optional(Box), detail: Detail }),
+  input: s.strict({ area: AreaName, box: s.optional(Box), detail: Detail, heights: Heights }),
   output: Planned,
   errors,
 });
@@ -161,7 +174,7 @@ export const PlanRegion = command("plan", {
 export const DownloadRegion = command("download", {
   title: "Download a Base Map",
   description:
-    "Copies an area of the map of the world (OpenStreetMap, as Protomaps publishes it) to this server, with the fonts and icons that it needs: maps of that area are then drawn without any other server. Plan it first and tell the person its size. It is a job: it answers at once.",
+    "Copies an area of the map of the world (OpenStreetMap, as Protomaps publishes it) to this server, with the fonts and icons that it needs: maps of that area are then drawn without any other server. With `heights` it copies how high the ground is there (Mapterhorn, from open data of many countries). Plan it first and tell the person its size. It is a job: it answers at once.",
   categories: ["Files"],
   tags: ["maps.write"],
   keywords: ["map", "region", "offline", "openstreetmap", "protomaps", "add"],
@@ -170,6 +183,7 @@ export const DownloadRegion = command("download", {
     area: AreaName,
     box: s.optional(Box),
     detail: Detail,
+    heights: Heights,
     name: s.optional(
       s.string({ maxLength: 200, description: "What it is called; the area's name when absent" }),
     ),
@@ -236,6 +250,17 @@ export interface Drawn {
   deepest: number;
   /** Who made the data: always shown with the map. */
   credits: string;
+  /** The heights that are here. */
+  relief?: Relief;
+}
+export interface Relief {
+  /** As `rev` above. The address of a tile, a picture 512 pixels wide, is `heightsOf(rev)`. */
+  rev: string;
+  box: Box;
+  deepest: number;
+  /** Who measured them: always shown with them, as a link where there is one. */
+  credits: string;
+  link?: string;
 }
 
 /** The base maps, as their caller may use them. */
@@ -256,6 +281,7 @@ export interface Wanted {
   area?: string;
   box?: Box;
   detail?: number;
+  heights?: boolean;
 }
 export type NotPlanned =
   | Failed<"no-area", { area: string }>
@@ -273,6 +299,12 @@ export const BaseMaps = adapter<BaseMapsApi>("base-maps");
  * on it, such as `fr`. */
 export const styleOf = (rev: string, flavor: Flavor, language: string) =>
   `styles/${rev}/${flavor}/${language}.json`;
+
+/** The tiles of heights, among the routes: red, green and blue say them in meters, as
+ * `red * 256 + green + blue / 256 - 32768`. Where nothing was measured, as at sea, there is none. */
+export const heightsOf = (rev: string) => `heights/${rev}/{z}/{x}/{y}`;
+/** Who measured them, in which country, and the license of each: a list as JSON. */
+export const HEIGHTS_SOURCES = "licenses/heights.json";
 
 /** The base maps of this server are others now. */
 export const BaseMapsChanged = change<Record<string, never>>("changed");

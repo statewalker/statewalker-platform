@@ -4,15 +4,16 @@
 
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import { PlacedDocument, useModel, useSeen } from "@statewalker/core.shell.browser";
-import { onLook } from "@statewalker/fragment.map-archives/map";
+import { onDrawing, onLook } from "@statewalker/fragment.map-archives/look";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import type { MapContent } from "../src/api.js";
 import { LABELS, type Label } from "../src/labels.js";
 import type { MapModel } from "../src/views.js";
-import { Board, pin } from "./board.js";
-import type { ToDraw } from "./layers.js";
+import { type Board, boardIn } from "./boards.js";
+import { creditsOf, type ToDraw } from "./layers.js";
 import { useLayers } from "./panel.js";
+import { pin } from "./places.js";
 
 const Editor = lazy(() => import("./editor.js"));
 
@@ -47,7 +48,7 @@ function taken(
     document.body.append(container);
     let board: Board | undefined;
     try {
-      board = await Board.in({
+      board = await boardIn({
         context,
         container,
         drawn,
@@ -56,13 +57,9 @@ function taken(
         still: true,
         unnamed: "",
       });
-      const its = board.map;
-      await Promise.race([
-        new Promise((done) => its.once("idle", done)),
-        new Promise((done) => setTimeout(done, PATIENCE)),
-      ]);
+      const url = await board.picture(PATIENCE);
       const places = map.places.map(({ id, at }) => ({ id, ...pointOf(board as Board, at) }));
-      return { url: its.getCanvas().toDataURL("image/webp", 0.9), width, places };
+      return { url, width, places };
     } finally {
       board?.dispose();
       container.remove();
@@ -92,6 +89,7 @@ export default function MapNote(props: ComponentProps & { page: ClientContext })
     (shared.labels?.[key] ?? LABELS[key]).replace(/\{(\w+)\}/g, (all, name) => params[name] ?? all);
 
   useEffect(() => onLook(relook), []);
+  useEffect(() => onDrawing(relook), []);
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -109,13 +107,19 @@ export default function MapNote(props: ComponentProps & { page: ClientContext })
   }, []);
 
   const all = useLayers(page, map, shared.layers);
+  const heights = map && map.relief !== "off" ? drawn?.relief : undefined;
+  const credits = [
+    ...(drawn?.regions ? [drawn.credits] : []),
+    ...(heights?.credits ? [heights.credits] : []),
+    ...creditsOf(all),
+  ];
   // what a layer's colors are is known a while after it
   const layers = all.map(({ layer, model, values }): ToDraw => ({ layer, model, values }));
   const waits = all.some(
     ({ layer, model, values, problem }) =>
       !!layer.by && !layer.hidden && !!model?.tiles && !values && !problem,
   );
-  const key = JSON.stringify([map, drawn?.rev, width, look, layers]);
+  const key = JSON.stringify([map, drawn?.rev, width, look, layers, heights?.rev]);
   useEffect(() => {
     if (!seen || working || !width || waits) return;
     const its = JSON.parse(key) as [MapContent | null, ...unknown[]];
@@ -210,9 +214,9 @@ export default function MapNote(props: ComponentProps & { page: ClientContext })
           {failed && !picture && (
             <span className="grid size-full place-items-center p-3 text-sm">{t("failed")}</span>
           )}
-          {!!drawn?.regions && (
+          {!!credits.length && (
             <span className="absolute end-0 bottom-0 bg-white/80 px-1.5 py-0.5 text-[11px] text-black">
-              {drawn.credits}
+              {credits.join(" · ")}
             </span>
           )}
         </button>

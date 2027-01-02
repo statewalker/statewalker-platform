@@ -1,50 +1,15 @@
 // Maps in an application: made, read and changed as whoever asks, opened in their editor and shown in a
 // note, each page told of every change.
 
-import "@statewalker/core.host.node/backends";
 import { Subscriber } from "@statewalker/core.host/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
-import geoLayers from "@statewalker/fragment.geo-layers";
 import { ChangeShapes } from "@statewalker/fragment.geo-layers/api";
-import { server as geoLayersServer } from "@statewalker/fragment.geo-layers/server";
-import baseMaps from "@statewalker/fragment.map-archives";
-import { server as baseMapsServer } from "@statewalker/fragment.map-archives/server";
-import filesRuntime from "@statewalker/system.files";
 import { EditorsFor, OpenResource, ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { server as filesServer } from "@statewalker/system.files/server";
-import jobs from "@statewalker/system.jobs";
-import l10n from "@statewalker/system.l10n";
-import workbench from "@statewalker/system.workbench";
 import { expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
-import maps from "../src/index.js";
-import texts from "../src/l10n/index.js";
 import type { MapModel } from "../src/views.js";
+import { application } from "./application.js";
 
 const TRIP = "resource://notes/trip.map.json";
-
-async function application() {
-  const app = await testApplication(
-    [
-      l10n,
-      workbench,
-      jobs,
-      withServer(filesRuntime, filesServer),
-      withServer(baseMaps, baseMapsServer),
-      withServer(geoLayers, geoLayersServer),
-      maps,
-      texts,
-    ],
-    { owner: "alice" },
-  );
-  return {
-    app,
-    run: commandsOf(app, api),
-    as: (user: string) =>
-      commandsOf({ run: (token, args) => app.runAs(user, token, args) } as typeof app, api),
-  };
-}
 
 test("an agent makes a map of a town, puts places on it, and takes a change back", async () => {
   const { app, run } = await application();

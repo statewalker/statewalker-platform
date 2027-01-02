@@ -25,18 +25,21 @@ import {
   type Drawn,
   FLAVORS,
   type Flavor,
+  HEIGHTS_DETAIL,
+  HEIGHTS_SOURCES,
   type NotPlanned,
   type Planned,
   type Region,
   type Wanted,
   WORLD_DETAIL,
+  WORLD_HEIGHTS_DETAIL,
 } from "./api.js";
 import { Archives, fileOf, forgetLoading, idOf, noteLoading } from "./archives.js";
 import { areaNamed, areasNamed, nameOf } from "./areas.js";
-import { glyphsOf, licenseOf, PUBLIC_ASSETS, spriteOf } from "./assets.js";
+import { glyphsOf, heightsSources, licenseOf, PUBLIC_ASSETS, spriteOf } from "./assets.js";
 import { RegionFlow } from "./flow.js";
 import { metadataOf, openSource, planRegion, type Source } from "./plan.js";
-import { findWorld, readerOf, type World } from "./source.js";
+import { dayOfFile, findHeights, findWorld, readerOf, type World } from "./source.js";
 import { styleJson } from "./style.js";
 import { countOf, soundBox } from "./world.js";
 
@@ -44,6 +47,7 @@ import { countOf, soundBox } from "./world.js";
 export interface Given {
   source?: string;
   assets?: string;
+  heights?: string;
   /** The job's title, and what it says when the download can't go on. */
   title?: string;
   texts?: DownloadTexts;
@@ -54,16 +58,21 @@ type Want = Wanted & { name?: string };
 const MILLIONS = 1;
 const CREDITS = "© OpenStreetMap contributors · Protomaps";
 
-const archives = new WeakMap<BigFiles, Archives>();
+const archives = new WeakMap<BigFiles, { its: Archives; heights: Archives }>();
 /** The store's files, one object as long as the instance is awake. */
 const stores = new WeakMap<object, BigFiles>();
-function storeOf(ctx: ServerContext): { files: BigFiles; its: Archives } | undefined {
+function storeOf(
+  ctx: ServerContext,
+): { files: BigFiles; its: Archives; heights: Archives } | undefined {
   const files = stores.get(ctx.storage) ?? ctx.bigFiles;
   if (!files) return undefined;
   stores.set(ctx.storage, files);
-  const its = archives.get(files) ?? new Archives(files);
-  archives.set(files, its);
-  return { files, its };
+  const both = archives.get(files) ?? {
+    its: new Archives(files),
+    heights: new Archives(files, true),
+  };
+  archives.set(files, both);
+  return { files, ...both };
 }
 
 const standing = async (ctx: ServerContext) => (await ctx.standing?.()) ?? "person";
@@ -71,6 +80,8 @@ const standing = async (ctx: ServerContext) => (await ctx.standing?.()) ?? "pers
 interface Made extends Planned {
   id: string;
   world: World;
+  credits?: string;
+  link?: string;
 }
 
 /** What `wanted` is, and the world's tiles of it. */
@@ -79,7 +90,9 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
   if (!store) return failed("no-store", {});
   const who = await standing(ctx);
   if (who === "visitor") return failed("not-allowed", {});
-  if ((given.source || given.assets) && who !== "keeper") return failed("keepers-source", {});
+  const { heights } = wanted;
+  const own = heights ? given.heights : given.source;
+  if ((own || (given.assets && !heights)) && who !== "keeper") return failed("keepers-source", {});
   let area: Area | undefined;
   if (wanted.area !== undefined && !wanted.box) {
     area = areaNamed(wanted.area);
@@ -88,23 +101,26 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
   const box = area?.box ?? soundBox(wanted.box ?? []);
   if (!box) return failed("no-box", {});
   const whole = box[2] - box[0] > 359 && box[3] - box[1] > 160;
-  const detail = Math.min(wanted.detail ?? (whole ? WORLD_DETAIL : DETAIL), DEEPEST);
+  const [most, usual] = heights
+    ? [HEIGHTS_DETAIL, whole ? WORLD_HEIGHTS_DETAIL : HEIGHTS_DETAIL]
+    : [DEEPEST, whole ? WORLD_DETAIL : DETAIL];
+  const detail = Math.min(wanted.detail ?? usual, most);
   // what the box touches, before anything is asked of anyone
-  const most = countOf(box, detail);
-  if (most > MILLIONS * 1e6)
-    return failed("too-large", { tiles: Math.ceil(most / 1e5) / 10, max: MILLIONS });
+  const count = countOf(box, detail);
+  if (count > MILLIONS * 1e6)
+    return failed("too-large", { tiles: Math.ceil(count / 1e5) / 10, max: MILLIONS });
   const name = wanted.name?.trim() || area?.name || nameOf(box) || box.join(", ");
   let world: World | undefined;
   try {
-    world = await findWorld(given.source);
+    world = await (heights ? findHeights(own) : findWorld(own));
     const read = readerOf(world, undefined, given.texts);
-    const source = await openSource(read);
+    const source = await openSource(read, heights);
     const plan = await planRegion(read, source, box, detail);
     if (!plan.tiles) return failed("empty", {});
-    const made = await dayOf(source);
-    const here = await store.its.having(box, plan.detail, made);
+    const made = await (heights ? dayOfFile(world.url) : dayOf(source));
+    const here = await (heights ? store.heights : store.its).having(box, plan.detail, made);
     return {
-      id: await idOf(box, plan.detail, world.version),
+      id: await idOf(box, plan.detail, `${heights ? "heights/" : ""}${world.version}`),
       world,
       name,
       box,
@@ -113,15 +129,31 @@ async function planned(ctx: ServerContext, wanted: Want, given: Given): Promise<
       bytes: plan.size + (await sizeOfFront(plan)),
       made,
       from: new URL(world.url).host,
+      ...(heights && { heights, ...creditsOf(await metadataOf(source)) }),
       ...(here ? { here: here.name } : {}),
     };
   } catch (e) {
-    const url = world?.url ?? given.source;
-    const host = url && URL.canParse(url) ? new URL(url).host : (url ?? "build.protomaps.com");
+    const url = world?.url ?? own;
+    const host =
+      url && URL.canParse(url)
+        ? new URL(url).host
+        : (url ?? (heights ? "download.mapterhorn.com" : "build.protomaps.com"));
     return failed("no-source", { host, reason: (e as Error).message });
   }
 }
 const sizeOfFront = async (plan: { front(): Promise<Uint8Array> }) => (await plan.front()).length;
+
+/** Who is named with the heights: what their file says, which may be a link. */
+function creditsOf({ attribution }: Record<string, unknown>): { credits: string; link?: string } {
+  const said = typeof attribution === "string" ? attribution : "";
+  const credits = said
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  const link = /<a [^>]*href=["']?(https:\/\/[^"'\s>]{1,300})/i.exec(said)?.[1];
+  return { credits, ...(credits && link && { link }) };
+}
 
 /** Of which day its data is. */
 async function dayOf(source: Source): Promise<string> {
@@ -147,34 +179,55 @@ const answer = (
         body,
       };
 
+/** What holds them all. */
+const around = (regions: readonly Region[]) =>
+  regions.reduce<Box | undefined>(
+    (all, { box: b }) =>
+      all
+        ? [
+            Math.min(all[0], b[0]),
+            Math.min(all[1], b[1]),
+            Math.max(all[2], b[2]),
+            Math.max(all[3], b[3]),
+          ]
+        : b,
+    undefined,
+  );
+const deepestOf = (regions: readonly Region[]) => Math.max(0, ...regions.map((r) => r.detail));
+
 const methods = {
   async drawn(ctx): Promise<Drawn> {
-    const { regions, rev } = (await storeOf(ctx)?.its.ready()) ?? { regions: [], rev: "none" };
-    const box = regions.reduce<Box | undefined>(
-      (all, { box: b }) =>
-        all
-          ? [
-              Math.min(all[0], b[0]),
-              Math.min(all[1], b[1]),
-              Math.max(all[2], b[2]),
-              Math.max(all[3], b[3]),
-            ]
-          : b,
-      undefined,
-    );
+    const store = storeOf(ctx);
+    const { regions, rev } = (await store?.its.ready()) ?? { regions: [], rev: "none" };
+    const heights = await store?.heights.ready();
+    const box = around(regions);
+    const high = around(heights?.regions ?? []);
     return {
       rev,
       regions: regions.length,
       ...(box ? { box } : {}),
-      deepest: Math.max(0, ...regions.map((r) => r.detail)),
+      deepest: deepestOf(regions),
       credits: CREDITS,
+      ...(heights &&
+        high && {
+          relief: {
+            ...{ rev: heights.rev, box: high, deepest: deepestOf(heights.regions) },
+            credits: heights.credits,
+            ...(heights.link && { link: heights.link }),
+          },
+        }),
     };
   },
 
   async list(ctx): Promise<Region[]> {
     const store = storeOf(ctx);
     if (!store) return [];
-    const [{ regions }, loading] = await Promise.all([store.its.ready(true), store.its.loading()]);
+    const [its, heights, loading] = await Promise.all([
+      store.its.ready(true),
+      store.heights.ready(true),
+      store.its.loading(),
+    ]);
+    const regions = [...its.regions, ...heights.regions];
     // one that was noted last before its host stopped is here all the same
     return [...loading.filter((l) => !regions.some((r) => r.id === l.id)), ...regions];
   },
@@ -189,7 +242,7 @@ const methods = {
   async plan(ctx, wanted: Wanted, given: Given = {}): Promise<Planned | NotPlanned> {
     const made = await planned(ctx, wanted, given);
     if (isFailed(made)) return made as NotPlanned;
-    const { id: _id, world: _world, ...plan } = made as Made;
+    const { id: _id, world: _world, credits: _credits, link: _link, ...plan } = made as Made;
     return plan;
   },
 
@@ -205,9 +258,10 @@ const methods = {
     if (!store || !ctx.jobs) throw new Error("This host runs no jobs");
     // what is on its way first: it may be here a moment later
     const loading = (await store.its.loading()).find((l) => l.id === id);
-    const there = loading ?? (await store.its.having(note.box, note.detail, note.made));
+    const its = note.heights ? store.heights : store.its;
+    const there = loading ?? (await its.having(note.box, note.detail, note.made));
     if (there) return failed("exists", { name: there.name });
-    const { bytes, ...rest } = note;
+    const { bytes, credits: _credits, link: _link, ...rest } = note;
     await noteLoading(store.files, id, note, bytes);
     const job = await ctx.jobs
       .start(RegionFlow, {
@@ -229,22 +283,23 @@ const methods = {
 
   async remove(ctx, id: string) {
     const store = storeOf(ctx);
-    const region = (await store?.its.ready(true))?.regions.find((r) => r.id === id);
+    const region = (await methods.list(ctx)).find((r) => r.id === id && r.state === "ready");
     if (!store || !region) return failed("not-found", { id });
     if ((await standing(ctx)) !== "keeper") return failed("not-a-keeper", undefined);
-    await store.files.delete(fileOf(id));
-    await store.its.ready(true);
+    await store.files.delete(fileOf(id, region.heights));
+    await (region.heights ? store.heights : store.its).ready(true);
     ctx.emit(changed(BaseMapsChanged, {}));
     return true as const;
   },
 
   /** A job says that something is on its way, or here. */
   async told(ctx): Promise<void> {
-    await storeOf(ctx)?.its.ready(true);
+    const store = storeOf(ctx);
+    await Promise.all([store?.its.ready(true), store?.heights.ready(true)]);
     ctx.emit(changed(BaseMapsChanged, {}));
   },
 
-  /** `tiles/<rev>/<z>/<x>/<y>`, `styles/<rev>/<flavor>/<language>.json`, `fonts/<font>/<range>.pbf`,
+  /** `tiles/<rev>/<z>/<x>/<y>`, `heights/<rev>/<z>/<x>/<y>`, `styles/<rev>/<flavor>/<language>.json`, `fonts/<font>/<range>.pbf`,
    * `sprites/<name>`, `licenses/<name>`. They hold nothing of anybody's own, so whoever may open the
    * application may ask for them. */
   async fetch(ctx, { method, path }: ForwardedRequest): Promise<ForwardedResponse> {
@@ -259,7 +314,7 @@ const methods = {
       }
     });
     const [a = "", b = "", c = "", d = ""] = rest;
-    if (what === "tiles" && rest.length === 4) {
+    if ((what === "tiles" || what === "heights") && rest.length === 4) {
       const [z, x, y] = [b, c, d].map((n) => (/^\d{1,5}$/.test(n) ? Number(n) : Number.NaN)) as [
         number,
         number,
@@ -267,6 +322,11 @@ const methods = {
       ];
       const side = 2 ** z;
       if (!(z <= DEEPEST && x < side && y < side)) return { status: 404 };
+      if (what === "heights") {
+        // none at sea: what is asked for is then seen from farther out
+        const picture = (await store.heights.tile(z, x, y)) ?? undefined;
+        return answer(picture?.[0] === 0x89 ? "image/png" : "image/webp", picture);
+      }
       const tile = await store.its.tile(z, x, y);
       if (tile === null) return { status: 204, headers: { "cache-control": KEEP } };
       return answer("application/vnd.mapbox-vector-tile", tile);
@@ -284,6 +344,9 @@ const methods = {
         a.endsWith(".png") ? "image/png" : "application/json",
         await spriteOf(store.files, a),
       );
+    // it grows with the next download, at the same address
+    if (path === HEIGHTS_SOURCES)
+      return answer("application/json", await heightsSources(store.files), "no-cache");
     if (what === "licenses" && rest.length === 1)
       return answer("text/plain; charset=utf-8", await licenseOf(store.files, a));
     return { status: 404 };
