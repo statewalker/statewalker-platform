@@ -143,11 +143,14 @@ every call. From `packages/core.host/src/runtime-cell.ts`:
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
-      return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
-        ...[runtimeId, fragmentId, method, args, envelope],
-        ...(key !== undefined || this.#room ? [key] : []),
-        ...(this.#room ? [this.#room] : []),
-      ] as Parameters<FragmentCell["invoke"]>);
+      const answer = this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call(
+        "invoke",
+        [
+          ...[runtimeId, fragmentId, method, args, envelope],
+          ...(key !== undefined || this.#room ? [key] : []),
+          ...(this.#room ? [this.#room] : []),
+        ] as Parameters<FragmentCell["invoke"]>,
+      );
 ```
 
 The last argument, `#room`, is what the application's owner may still store, where there is a limit:
