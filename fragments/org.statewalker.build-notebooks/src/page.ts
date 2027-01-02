@@ -19,8 +19,10 @@ import {
   isCarried,
   isLocal,
   isMarkdown,
+  isPictured,
   localPath,
   pagePath,
+  picturePath,
   placed,
   scriptPath,
   scriptsOf,
@@ -116,7 +118,12 @@ const lineIn = ({ text, line, expressions }: Prose) =>
 
 /** The Markdown of the page `path` as the site shows it: a heading has an id, a link to a notebook
  * goes to its page, and none leads out of the site's project. */
-function renderer(path: string, outline: Heading[], shown: (html: string) => string) {
+function renderer(
+  path: string,
+  outline: Heading[],
+  shown: (html: string) => string,
+  pictured: readonly string[] = [],
+) {
   const markdown = new MarkdownIt({ html: true });
   const used = new Set<string>();
   markdown.core.ruler.push("site", ({ tokens, env }) => {
@@ -124,6 +131,9 @@ function renderer(path: string, outline: Heading[], shown: (html: string) => str
     for (const [i, token] of tokens.entries()) {
       keepIn(path, token.children ?? []);
       for (const child of token.children ?? []) {
+        const src = String((child.type === "image" && child.attrGet("src")) || "");
+        const [file = ""] = /^[^?#]*/.exec(src) ?? [];
+        if (!isAddress(src) && isPictured(file, pictured)) child.attrSet("src", picturePath(file));
         const href = String((child.type === "link_open" && child.attrGet("href")) || "");
         if (href && !isAddress(href))
           child.attrSet(
@@ -289,7 +299,7 @@ export function pageOf(
     let sources: string[] = [];
     const shown = (html: string) =>
       html.replace(PLACEHOLDER, (_, n) => escapeHtml(`\${${sources[Number(n)] ?? ""}}`));
-    const markdown = renderer(path, outline, shown);
+    const markdown = renderer(path, outline, shown, urls.pictured);
     const main = parts.map((part, i) => {
       const ids = numbered[i] ?? [];
       if (part.kind === "cell") {

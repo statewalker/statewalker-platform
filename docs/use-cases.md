@@ -116,9 +116,10 @@ She does not know Markdown.
 2. Write it once as text beside its preview and once as rich text, and notice which is which.
 3. Move to a heading through the page's outline.
 4. Link it to the diary, follow the link, and come back.
+5. Draw the plan of the rooms in "rooms.svg": two rectangles with a name in each. Give one another color, and move it.
 
-**Done when** the file holds the heading, the list, the table, the picture and the link, and both editors show the same text.
-Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.notes`.
+**Done when** the file holds the heading, the list, the table, the picture and the link, both editors show the same text, and "rooms.svg" holds the two rectangles and their names.
+Fragments: `org.statewalker.markdown`, `org.statewalker.portable-text`, `org.statewalker.image`, `org.statewalker.svg`, `org.statewalker.notes`.
 
 #### D4. Read what I was given (Dan)
 
@@ -149,6 +150,18 @@ Fragments: `org.statewalker.pdf`, `org.statewalker.pdf-tools`, `org.statewalker.
 
 **Done when** `org.statewalker.notes/list` and `org.statewalker.todos/list` hold them after a reload, and the export exists.
 Fragments: `org.statewalker.notes`, `org.statewalker.notes-export`, `org.statewalker.todos`.
+
+#### D6. Draw a plan (Alice)
+
+She wants to show Bob where the stove goes.
+
+1. Draw the room: the walls, the door, the stove and an arrow to it with a word, by hand or by asking the assistant.
+2. Have the stove moved and turned, then take that back.
+3. Bob colours the door meanwhile. Take back your own last change once more.
+4. Make a second plan of walls and doors as objects, a door in one of the walls. Look at it in 3D, and move the wall with the door in it.
+
+**Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour. In the second plan the door went with its wall, in the drawing and in 3D.
+Fragments: `org.statewalker.drawing`, `org.statewalker.floor-plan`.
 
 ### Find and ask
 
@@ -377,8 +390,10 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.development`](../fragments/org.statewalker.development) | S4 |
 | [`org.statewalker.doc-versions`](../fragments/org.statewalker.doc-versions) | D1 |
 | [`org.statewalker.document-tools`](../fragments/org.statewalker.document-tools) | D4 |
+| [`org.statewalker.drawing`](../fragments/org.statewalker.drawing) | D6 |
 | [`org.statewalker.extractions`](../fragments/org.statewalker.extractions) | F2 |
 | [`org.statewalker.file-sync`](../fragments/org.statewalker.file-sync) | K4 |
+| [`org.statewalker.floor-plan`](../fragments/org.statewalker.floor-plan) | D6 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | F4, M2 |
@@ -406,6 +421,7 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.sql-pages`](../fragments/org.statewalker.sql-pages) | D2 |
 | [`org.statewalker.sql-tables`](../fragments/org.statewalker.sql-tables) | D2 |
 | [`org.statewalker.summaries`](../fragments/org.statewalker.summaries) | F2 |
+| [`org.statewalker.svg`](../fragments/org.statewalker.svg) | D3 |
 | [`org.statewalker.todos`](../fragments/org.statewalker.todos) | D5 |
 | [`org.statewalker.transcripts`](../fragments/org.statewalker.transcripts) | D4 |
 | [`org.statewalker.typescript`](../fragments/org.statewalker.typescript) | M1 |
