@@ -14,11 +14,12 @@ What each file, folder and collection of documents is about, in a few sentences 
 | `turn-on` | Summaries: Turn On | admin |  | `no-project`, `no-model` |
 | `turn-off` | Summaries: Turn Off | admin |  | `no-project` |
 | `update` | Summaries: Go On | admin |  | `no-model` |
+| `show-about` | What the Files Are About | read |  | `nothing-there` |
 | `show` | Summaries | admin |  |  |
 
 **View types**
 
-`org.statewalker.summaries/summaries`
+`org.statewalker.summaries/summaries`, `org.statewalker.summaries/about`
 
 **Menu items and keys**
 
@@ -31,6 +32,7 @@ What each file, folder and collection of documents is about, in a few sentences 
 | `org.statewalker.summaries/store` | workspace | any |  |
 | `org.statewalker.summaries/visible` | workspace | any |  |
 | `org.statewalker.build/step` | workspace | any |  |
+| `system.files/file-fields` | workspace | any |  |
 | `org.statewalker.assistant/plugin` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 

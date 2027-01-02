@@ -173,12 +173,38 @@ export const ShowSummaries = command("show", {
   output: s.object({ surfaceId: s.string() }),
 });
 
+/** Shows a person what a folder, a file or a collection is about, and each thing in it. */
+export const ShowAbout = command("show-about", {
+  title: "What the Files Are About",
+  description:
+    "Shows a list of the folders and files of a project, each with its summary. Without an address: the projects.",
+  categories: ["Files"],
+  tags: ["summaries"],
+  keywords: ["summary", "summaries", "about", "overview", "contents"],
+  access: "read",
+  input: {
+    uri: s.optional(
+      s.string({
+        description: "A folder, a file or a collection's file; the projects when absent",
+      }),
+    ),
+  },
+  output: s.object({ surfaceId: s.string() }),
+  errors: {
+    "nothing-there": s.object({}, { description: "Nothing there to tell about" }),
+  },
+});
+
 /** Summaries were made, or a project was turned on or off. */
 export const SummariesChanged = change("summaries-changed");
 
 /** The view, one per owner. */
 export const SUMMARIES_TYPE = key("summaries");
 export const summariesView = (user: string) => `summaries-${encodeURIComponent(user)}`;
+
+/** The list of what the files are about, one per member. */
+export const ABOUT_TYPE = key("about");
+export const aboutView = (user: string) => `about-${encodeURIComponent(user)}`;
 
 /** Which files of a project are summed up; all that have text when it says nothing. */
 export interface Choice {

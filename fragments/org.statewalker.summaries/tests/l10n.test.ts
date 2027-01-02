@@ -24,6 +24,8 @@ const KEYS = [
     ...errors,
     ...Object.keys(TEXTS),
     "views.summaries",
+    "views.about",
+    "commands.show-about.title",
     "menus.settings.org.statewalker.summaries/show",
     "help.summaries.title",
     "help.summaries.text",
