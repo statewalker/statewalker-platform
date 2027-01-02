@@ -8,7 +8,7 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 import { PIECES, Products, Step } from "@statewalker/fragment.build/api";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { markdownDocument, Unreadable } from "@statewalker/system.files/content";
-import { Chain, ChainStorage, chainOf } from "../src/chain.js";
+import { Chain, ChainStorage, chainOf, startedChain } from "../src/chain.js";
 
 export const WORDS = "org.statewalker.build.words";
 export const LETTERS = `${WORDS}/letters`;
@@ -43,6 +43,16 @@ export const many = {
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
 export const heard: string[] = [];
+/** The workspaces of the hosts that run. A host here is no process of its own: what it still does
+ * when it stops goes on beside the next one, and opens that one's places again. */
+const workspaces = new Set<Workspace>();
+/** Stops the chains of the hosts started until now, once `stop` has stopped these. */
+export async function stopping(stop: () => Promise<unknown> | undefined): Promise<void> {
+  const before = [...workspaces];
+  workspaces.clear();
+  await stop();
+  for (const ws of before) startedChain(ws)?.release();
+}
 /** The chain's storage, as the runtime. */
 const storageOf = (ws: Workspace) => ws.requireFor(ChainStorage, undefined);
 
@@ -114,6 +124,7 @@ export const JobStep = own.command("job-step", {
 
 export default defineFragment({
   id: WORDS,
+  start: ({ workspace }) => void workspaces.add(workspace),
   title: "Words",
   requires: [Products],
   contributes: [
