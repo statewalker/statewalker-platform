@@ -515,12 +515,17 @@ export async function filesPageChecks(
     const width = page.viewportSize()?.width ?? 0;
     return box ? (box.x + box.width / 2 > width / 2 ? "right" : "left") : "none";
   };
+  const explorerReads = (direction: string) =>
+    page.waitForFunction((wanted) => {
+      const panel = document.querySelector('[data-panel="explorer"]');
+      return !!panel && getComputedStyle(panel).direction === wanted;
+    }, direction);
   const strips = await page.evaluate(() =>
     [...document.querySelectorAll(".dv-tabs-container")].map((e) => getComputedStyle(e).direction),
   );
   if (!strips.length || strips.some((d) => d !== "ltr"))
     throw new Error(`DockView's tab strips are not left-to-right: ${strips}`);
-  await page.locator('[dir="rtl"] > [data-panel="explorer"]').waitFor();
+  await explorerReads("rtl");
   if ((await explorerAt()) !== "right") throw new Error("the explorer is not at the start (right)");
   await call("system.workbench/set-setting", {
     key: "system.l10n/locale",
@@ -529,7 +534,7 @@ export async function filesPageChecks(
   });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
-  await page.locator('[dir="ltr"] > [data-panel="explorer"]').waitFor();
+  await explorerReads("ltr");
   if ((await explorerAt()) !== "left") throw new Error("the explorer is not back on the left");
   await shot("6-english-ltr");
   console.log(
