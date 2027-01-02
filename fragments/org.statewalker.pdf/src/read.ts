@@ -37,6 +37,21 @@ interface Line {
   ended?: boolean;
 }
 
+/** The mark of text that was recognized in a picture and laid over it (org.statewalker.pdf-tools,
+ * src/layer.ts). */
+const RECOGNIZED = "Recognized";
+/** A recognized line is as high as its letters reach, so lines of one text differ: by less than this
+ * they are of one size, and none is a heading. */
+const NEAR = 1.5;
+
+/** Recognized pieces of about one size get the size that most of them have. */
+function evened(pieces: readonly Piece[]) {
+  const sizes = pieces.filter(({ str }) => str.trim()).map(({ height }) => height);
+  const usual = sizes.sort((a, b) => a - b).at((sizes.length - 1) >> 1) ?? 0;
+  for (const piece of pieces)
+    if (piece.height < usual * NEAR && usual < piece.height * NEAR) piece.height = usual;
+}
+
 /** The lines of a page, in the order the PDF draws them. */
 function linesOf(pieces: readonly Piece[], toPage: readonly number[]): Line[] {
   const lines: Line[] = [];
@@ -226,18 +241,30 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
     let paragraphs = 0;
     /** The pieces of text of a page. */
     const piecesOf = async (page: Page): Promise<Piece[]> => {
-      const reader = page.streamTextContent().getReader();
+      const reader = page.streamTextContent({ includeMarkedContent: true }).getReader();
       const pieces: Piece[] = [];
+      const recognized: Piece[] = [];
+      /** The marks it is in. */
+      const marks: (string | undefined)[] = [];
       try {
         for (;;) {
           onTime();
           const { value, done } = await file.guarded(reader.read());
-          if (done) return pieces;
+          if (done) {
+            evened(recognized);
+            return pieces;
+          }
           for (const item of value.items) {
-            if (!("str" in item)) continue;
+            if (++items > limits.items) throw new Refused("too-large");
+            if (!("str" in item)) {
+              if (item.type === "endMarkedContent") marks.pop();
+              else marks.push((item as { tag?: string }).tag);
+              continue;
+            }
             size += item.str.length;
-            if (++items > limits.items || size > MAX_TEXT) throw new Refused("too-large");
+            if (size > MAX_TEXT) throw new Refused("too-large");
             pieces.push(item as Piece);
+            if (marks.includes(RECOGNIZED)) recognized.push(item as Piece);
           }
         }
       } catch (e) {

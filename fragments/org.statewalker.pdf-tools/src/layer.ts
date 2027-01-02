@@ -17,45 +17,31 @@ export function layText(source: Source, pages: readonly TextOfPage[]): number {
   const used = new Set<number>();
   const drawn: [page: number, text: string][] = [];
   for (const [page, lines] of pages) {
-    const size = usual(lines);
-    const text = lines.map((line) => written(line, used, size)).join("");
+    const text = lines.map((line) => written(line, used)).join("");
     if (text && page >= 1 && page <= source.pages.length) drawn.push([page - 1, text]);
   }
   if (!drawn.length) return 0;
   const font = fontOf(source, used);
   for (const [at, text] of drawn) {
     const key = source.document.getPage(at).node.newFontDictionary("Recognized", font);
-    // 3: neither filled nor drawn
-    over(source, at, `q BT 3 Tr ${key.asString()} 1 Tf\n${text}ET Q`);
+    // 3: neither filled nor drawn. Marked as what it is: org.statewalker.pdf (src/read.ts) then takes
+    // no line that is a little higher for a heading
+    over(source, at, `/Recognized BMC q BT 3 Tr ${key.asString()} 1 Tf\n${text}ET Q EMC`);
   }
   return drawn.length;
 }
 
 const short = (n: number) => String(Number(n.toFixed(3)));
 
-const highOf = ({ at: [, , c, d] }: PlacedLine) => Math.hypot(c, d);
-/** How high most lines of a page are. */
-const usual = (lines: readonly PlacedLine[]) =>
-  lines
-    .map(highOf)
-    .sort((a, b) => a - b)
-    .at((lines.length - 1) >> 1) ?? 0;
-/** A recognized line is as high as its letters reach, so lines of one text differ: by less than this
- * they are of one size, and who reads the text takes none of them for a heading. */
-const NEAR = 1.5;
-
-/** A line: each word at its place, as wide as it is in the picture. */
-function written(line: PlacedLine, used: Set<number>, most: number): string {
-  const { at, words } = line;
+/** A line: each word at its place, as wide and as high as it is in the picture, since what is blacked
+ * out is as large as this. */
+function written({ at, words }: PlacedLine, used: Set<number>): string {
   const [a, b, c, d, e, f] = at;
   const wide = Math.hypot(a, b);
-  const high = highOf(line);
-  const tall = high < most * NEAR && most < high * NEAR ? most : high;
-  if (!(wide > 0 && high > 0) || !at.every(Number.isFinite)) return "";
+  const tall = Math.hypot(c, d);
+  if (!(wide > 0 && tall > 0) || !at.every(Number.isFinite)) return "";
   // one is as high as the line, and as much along it
-  const turn = [(a * tall) / wide, (b * tall) / wide, (c * tall) / high, (d * tall) / high]
-    .map(short)
-    .join(" ");
+  const turn = [(a * tall) / wide, (b * tall) / wide, c, d].map(short).join(" ");
   return words
     .map(([word, from, to], i) => {
       // the space between two words belongs to the first

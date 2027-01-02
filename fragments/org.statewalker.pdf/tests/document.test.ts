@@ -166,6 +166,24 @@ test("words set one by one are one line, and cells far from each other are not",
   expect(pages[0]?.map((p) => p.text)).toEqual(["had been repaired", "far"]);
 });
 
+test("recognized lines of about one height are one text, a much higher one is a heading", async () => {
+  const lines = [
+    ["Letter of the keeper", 30, 700],
+    ["The keeper reported that", 12.5, 640],
+    ["the lamp had been", 15.4, 620],
+    ["repaired and that", 12, 600],
+  ] as const;
+  const drawn = lines
+    .map(([text, size, y]) => `BT /F ${size} Tf 50 ${y} Td (${text}) Tj ET`)
+    .join("\n");
+  const read = async (content: string) => (await documentIn(pdfOf([content]))).markdown();
+  expect(await read(`/Recognized BMC q 3 Tr ${drawn} Q EMC`)).toBe(
+    "# Letter of the keeper\n\nThe keeper reported that the lamp had been repaired and that",
+  );
+  // what was typed so is meant so
+  expect(await read(drawn)).toContain("# the lamp had been");
+});
+
 test("what is written in the fields of a form is read, after the field's name", async () => {
   const document = await PDFDocument.create();
   const page = document.addPage([300, 400]);

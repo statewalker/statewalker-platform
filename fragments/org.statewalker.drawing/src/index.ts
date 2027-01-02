@@ -10,7 +10,7 @@ import {
   provide,
   via,
 } from "@statewalker/core.sdk";
-import { NewFile } from "@statewalker/system.files/api";
+import { FileContent, NewFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import {
@@ -73,7 +73,12 @@ export default defineFragment({
           }
           const { uri } = made.value as { uri: string };
           if (!steps.length) return { file: uri, changed: 0, ids: [] };
-          return ctx.command(EditDrawing)({ file: uri, steps });
+          const drawn = await ctx.command(EditDrawing).settle({ file: uri, steps });
+          if ("value" in drawn) return drawn.value;
+          // nothing was asked for that could be drawn: no empty file stays
+          await ctx.workspace.resource(uri).require(FileContent).remove();
+          const { code, data } = drawn.error as { code: string; data?: unknown };
+          return fail(NewDrawing, code as "exists", data as { file: string });
         }
       },
       { menu: { menu: "file", group: "new", order: 5, icon: "shapes" } },

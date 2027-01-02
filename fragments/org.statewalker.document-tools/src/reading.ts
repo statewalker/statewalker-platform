@@ -93,14 +93,21 @@ async function shownBy(ctx: Ctx, block: ContentBlock, page: string): Promise<str
   const args = { ...(embedIn ? { [embedIn]: page } : {}), ...call.args };
   const answer = (await ctx.runtime
     .run({ kind: "command", id: its.id }, args)
-    .catch(() => undefined)) as { rows?: unknown } | undefined;
+    .catch(() => undefined)) as { rows?: unknown; columns?: unknown } | undefined;
   const rows = (Array.isArray(answer?.rows) ? answer.rows : []) as Record<string, unknown>[];
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   if (!columns.length || rows.length > MAX_ROWS) return name;
+  // rows that are lists have the names of their columns beside them
+  const lists = rows.some(Array.isArray);
+  const names = (Array.isArray(answer?.columns) ? answer.columns : []).map((its) =>
+    typeof its === "string" ? its : (its as { name?: unknown } | null)?.name,
+  );
+  const heads = lists ? columns.map((_, i) => names[i]) : columns;
+  if (heads.some((head) => typeof head !== "string")) return name;
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   return [
     ...(named ? [`**${cell(named)}**`, ""] : []),
-    line(columns.map(cell)),
+    line(heads.map(cell)),
     line(columns.map(() => "---")),
     ...rows.map((row) => line(columns.map((column) => cell(row[column])))),
   ].join("\n");

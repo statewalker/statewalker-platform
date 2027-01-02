@@ -39,6 +39,11 @@ export const printsOf = (pieces: readonly Piece[]) =>
 /** All of a document but the words of its pieces. */
 export const frameOf = (taken: Taken) =>
   fingerprint((taken.steady ?? taken.write)(taken.pieces.map(() => "x")));
+/** Whether all but its words is as `frame` tells. One kept before a document could be written in a
+ * steady way is that of its bytes. */
+const framed = async (taken: Taken, frame: string) =>
+  (await frameOf(taken)) === frame ||
+  (!!taken.steady && (await fingerprint(taken.write(taken.pieces.map(() => "x")))) === frame);
 
 /** Which place of `b` each place of `a` has become: the same, or changed between two that are the
  * same. Absent: nobody can tell. */
@@ -148,8 +153,7 @@ export async function planOf(document: Taken, translation: Taken, made: Made): P
     made.pieces.map(([, its], i) => its || `a person's ${i}`),
     written,
   );
-  plan.more =
-    theirs.size !== translation.pieces.length || (await frameOf(translation)) !== made.frame;
+  plan.more = theirs.size !== translation.pieces.length || !(await framed(translation, made.frame));
   for (const [i, j] of theirs) {
     const [original, its, asked] = made.pieces[i] as Made["pieces"][number];
     const theirPiece = translation.pieces[j] as Piece;

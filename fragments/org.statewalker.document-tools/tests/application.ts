@@ -2,7 +2,7 @@
 
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { commandsOf, withServer } from "@statewalker/core.sdk";
+import { type AnyFragment, commandsOf, withServer } from "@statewalker/core.sdk";
 import charts from "@statewalker/fragment.charts";
 import markdown from "@statewalker/fragment.markdown";
 import office from "@statewalker/fragment.office";
@@ -31,7 +31,12 @@ We build a *stove*. See ![the plan](plan.png) and [the steps](#steps).
 2. Lay
 `;
 
-export async function application({ loads = true, locale = "", withOffice = true } = {}) {
+export async function application({
+  loads = true,
+  locale = "",
+  withOffice = true,
+  more = [] as AnyFragment[],
+} = {}) {
   // inside workerd the host has a Worker Loader of its own
   const { loader, running } = IN_WORKERD
     ? { loader: undefined, running: new Set() }
@@ -45,6 +50,7 @@ export async function application({ loads = true, locale = "", withOffice = true
       charts,
       ...(withOffice ? [office] : []),
       withServer(tools, server),
+      ...more,
       texts,
     ],
     {
