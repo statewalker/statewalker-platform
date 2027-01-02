@@ -47,8 +47,11 @@ hand](tests/screenshots/9-sign.png), [with the plan of the cabin as a
 drawing](tests/screenshots/10-drawing.png), [with that plan worked in inside a
 note](tests/screenshots/11-drawing-in-a-note.png), [with a map of a village as a GeoJSON
 file](tests/screenshots/12-map-of-a-village.png), [with a house plan as a model in three
-dimensions](tests/screenshots/13-house-in-3d.png) and [with an SVG picture in the editor of
-drawings](tests/screenshots/14-svg.png).
+dimensions](tests/screenshots/13-house-in-3d.png), [with an SVG picture in the editor of
+drawings](tests/screenshots/14-svg.png), [with a region of the map of the world about to be
+downloaded](tests/screenshots/15-base-maps.png), [with a map and its
+places](tests/screenshots/16-map.png) and [with that map in a
+note](tests/screenshots/17-map-in-a-note.png).
 
 **Left out:** the examples [`org.statewalker.hello`](../../fragments/org.statewalker.hello),
 [`org.statewalker.tally`](../../fragments/org.statewalker.tally) and
