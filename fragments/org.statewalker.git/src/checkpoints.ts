@@ -103,22 +103,25 @@ const ORDER = ["hidden", "read", "write", "admin"];
 const reaches = (may: string, need: string) => ORDER.indexOf(may) >= ORDER.indexOf(need);
 
 /** The project of a mark, when it is still there and its checkpoints are the caller's to `need`.
- * `theirs`: an agent's caller stands for its person, from whom no default rule hides them. */
+ * With `member`, they are decided for that member as they may now, without a token: what an outside
+ * agent did is told its person once it rested, when its token may be over, and by what they may. */
 function markedProject(
   scope: Pick<CommandScope, "workspace" | "caller">,
   name: string,
   need: "read" | "write",
-  theirs = false,
+  member?: string,
 ) {
   if (!scope.workspace.storages().some((m) => m.name === name)) return undefined;
   const project = projectOf(scope, name);
-  const access = accessOf(scope, project);
-  const { caller } = scope;
-  if (theirs && caller) {
-    const all = scope.workspace.require(Access).of({ caller, defaults: false });
-    const may = all?.(childUri(project.root, CHECKPOINTS));
-    return !may || reaches(may, need) ? { project, access } : undefined;
+  if (member !== undefined) {
+    const may = scope.workspace.require(Access).ofMember?.(member);
+    const mayAt = (path: string, level: string) =>
+      !may || reaches(may(childUri(project.root, path)), level);
+    if (!mayAt(CHECKPOINTS, need)) return undefined;
+    const all = accessOf({ workspace: scope.workspace }, project);
+    return { project, access: { ...all, writable: (path: string) => mayAt(path, "write") } };
   }
+  const access = accessOf(scope, project);
   try {
     access.assert(CHECKPOINTS, need);
   } catch (e) {
@@ -128,16 +131,16 @@ function markedProject(
   return { project, access };
 }
 
-/** What `marked` changed, of the files the caller may write; `theirs`: told to an agent's person. */
+/** What `marked` changed, of the files the caller, or `member`, may write. */
 async function changesOf(
   scope: Pick<CommandScope, "workspace" | "caller">,
   { projects, undone }: Marked,
-  theirs = false,
+  member?: string,
 ) {
   const files: string[] = [];
   const told: Marked["projects"] = [];
   for (const one of projects) {
-    const at = markedProject(scope, one.name, "write", theirs);
+    const at = markedProject(scope, one.name, "write", member);
     if (!at) continue;
     const { to, from } = one;
     const changed = await checkpointed(at.project, "changedCheckpoints", { from: to, to: from });
@@ -321,7 +324,7 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
         return changesOf(
           { workspace, ...(caller ? { caller } : {}) },
           { projects, undone: false },
-          !!outside,
+          outside ? user : undefined,
         );
       };
     },

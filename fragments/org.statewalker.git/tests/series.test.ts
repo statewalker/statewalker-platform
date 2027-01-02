@@ -215,3 +215,20 @@ test("a series without changes, or without checkpoints, tells nothing", async ()
   expect((await told(1)).message).toContain("p/own.txt");
   expect(notices()).toHaveLength(1);
 });
+
+test("its person is told by what they may, when the agent's token is over and its rules are narrower", async () => {
+  const { h, alice, claude, write, told, undo, read } = await setUp();
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://p", mode: "read", agent: true },
+    { path: "resource://p/src", mode: "write", agent: true },
+  ]);
+  await write(claude, "src/a.ts");
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now + 2 * 60 * 60 * 1000);
+  expect(rest()).toBe(1);
+  const notice = await told(1);
+  clock.mockRestore();
+  expect(notice.message).toContain("1 (p/src/a.ts)");
+  expect(await undo(notice, alice)).toEqual({ count: 1 });
+  expect(() => read("src/a.ts")).toThrow();
+});
