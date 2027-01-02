@@ -36,7 +36,6 @@ import {
   currentPage,
   Failed,
   Frame,
-  fitted,
   isZoom,
   Loading,
   notify,
@@ -50,6 +49,7 @@ import {
   type Zoom,
 } from "./frame.js";
 import { withNotesMaster } from "./notes-master.js";
+import { usePptxPages } from "./pptx-pages.js";
 import { act, PptxMenu, titlesOf, usePptxTools } from "./pptx-tools.js";
 import { Asked, type Editing, NotSaved, useSavedTool, useSaving, useShown } from "./saving.js";
 
@@ -319,20 +319,13 @@ function Presentation(p: {
     [go, count],
   );
   const selection = useSelected(editable ? p.view : null, editor);
-  const [width, height] = useEditorState(
-    (s) => [s.slideWidth, s.slideHeight] as const,
-    (a, b) => a.every((value, i) => value === b[i]),
-  );
-  const sizes = useMemo(
-    () => (width && height ? Array.from({ length: count }, () => fitted({ width, height })) : []),
-    [width, height, count],
-  );
-  // the engine draws a slide again as it changes
-  const draw = useCallback(
-    (to: number, into: HTMLElement) => editor?.renderThumbnail(to - 1, into) ?? (() => {}),
-    [editor],
-  );
-  const pages = usePages({ t, of: "slide", sizes, active: slide, onGo: go, draw });
+  const pages = usePages({
+    t,
+    of: "slide",
+    active: slide,
+    onGo: go,
+    ...usePptxPages(editor, p.edits),
+  });
   const outline = useMemo(
     () => ({
       // read again after each edit
