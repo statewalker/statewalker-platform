@@ -475,7 +475,7 @@
   "page.signIn.passkey": "Se connecter avec une clé d’accès",
   "page.setUp.badName": "Un nom a de 1 à 64 lettres minuscules, chiffres et traits d’union, sans espace.",
   "page.setUp.title": "Configurer ce serveur",
-  "page.setUp.about": "Vous êtes la première personne ici et en devenez donc le gardien : vous invitez les autres, dans Réglages > Personnes. Il n’y a pas de mot de passe : ce navigateur garde une clé qui vous connecte. Utilisez donc un navigateur dont vous seul vous servez.",
+  "page.setUp.about": "Vous êtes la première personne ici et en devenez donc le gardien : vous invitez les autres, dans Paramètres > Personnes. Il n’y a pas de mot de passe : ce navigateur garde une clé qui vous connecte. Utilisez donc un navigateur dont vous seul vous servez.",
   "page.setUp.name": "Votre nom",
   "page.setUp.nameHelp": "Les autres le voient, et il ne peut pas être changé. Lettres minuscules, chiffres et traits d’union.",
   "page.setUp.passkey": "Une clé d’accès vous ouvre vos autres appareils, et celui-ci de nouveau si ce navigateur perd sa clé.",
