@@ -98,6 +98,7 @@
   "session.about": "Über {name}",
   "session.note": "Als Notiz speichern",
   "session.noted": "Als Notiz gespeichert",
+  "session.sources": "Quellen",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Zu dieser Datei fragen",
   "error.not-a-file": "Geben Sie eine Datei an",
   "session.greeting": "Womit kann ich helfen?",

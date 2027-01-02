@@ -10,7 +10,7 @@
 import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
-import type { FilesApi } from "@statewalker/webrun-files";
+import type { FileInfo, FilesApi } from "@statewalker/webrun-files";
 import type { FileMovesApi } from "./moves.js";
 
 export type { FilesSpec };
@@ -46,13 +46,25 @@ export interface CodeEditorProps {
   base?: string;
 }
 
+/** An entry of a folder whose storage may take long to tell a file's size and date. */
+export type NamedFile = Pick<FileInfo, "kind" | "name" | "path"> & {
+  size?: number;
+  lastModified?: number;
+};
+
 /** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
 export interface ProjectFiles {
   readonly files: FilesApi;
   readonly spec: FilesSpec;
+  /** What is in the folder `path`, as `files.list`, but soon: where the storage takes long to tell
+   * the files' sizes and dates, they are left out. */
+  entries?(path: string): AsyncIterable<NamedFile>;
   /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
    * the page then lets nobody type, and tells why. */
   readonly readOnly: boolean;
+  /** A folder of the person's computer, where the browser lets nobody write in a `.git`: those made
+   * here are kept in the workspace, and found in their folders all the same. */
+  readonly keepsGit?: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
@@ -162,6 +174,16 @@ export type Pictures = (src: string) => Promise<Uint8Array | undefined>;
 /** Runs a command as whoever asked for what it is needed for. */
 export type RunsCommand = <I extends object, O>(command: CommandToken<I, O>, args: I) => Promise<O>;
 
+/** How a document that is made is to look, where its type can. */
+export interface DocumentLook {
+  /** The paper of its pages: A4 when absent. */
+  paper?: "a4" | "letter";
+  /** Begins with a table of contents. */
+  contents?: boolean;
+  /** Each heading of the first level begins a new page. */
+  chapters?: boolean;
+}
+
 /** Changes and makes files that are no text, beside the `MarkdownAdapter` that reads them. A
  * fragment provides it at the resource level for the extensions it knows. It works on bytes and
  * writes nothing: `EditDocument` and `NewDocument` do. */
@@ -174,7 +196,11 @@ export interface DocumentEditor {
     picture: Pictures,
   ) => Promise<EditedDocument>;
   /** A new file that says what `markdown` does; absent for a type that is not made. */
-  make?: (markdown: string, picture: Pictures) => Promise<{ bytes: Uint8Array; left: string[] }>;
+  make?: (
+    markdown: string,
+    picture: Pictures,
+    look?: DocumentLook,
+  ) => Promise<{ bytes: Uint8Array; left: string[] }>;
   /** Keeps the file as it is now, before it is changed; `run` runs a command as whoever asks.
    * `none`: nothing here keeps versions of it. Throws when it should be kept and cannot. */
   keep?(run: RunsCommand): Promise<"kept" | "none">;
@@ -744,10 +770,11 @@ export const EditDocument = command("edit-document", {
 export const NewDocument = command("new-document", {
   title: "Make a document",
   description:
-    "Makes a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
+    "Makes a PDF (.pdf), a Word document (.docx), an Excel workbook (.xlsx) or a PowerPoint presentation (.pptx) from Markdown, by the name it is given. A workbook has a sheet for each table, named by the heading over it; a presentation begins a slide with each heading of the first two levels. It overwrites no file.",
   categories: ["Files"],
   tags: ["files.write.content"],
   keywords: [
+    "pdf",
     "word",
     "docx",
     "excel",
@@ -767,8 +794,14 @@ export const NewDocument = command("new-document", {
     markdown: s.string({
       minLength: 1,
       description:
-        "What it says. A picture (PNG, JPEG or GIF) is named by its path from the document's folder, or by its resource URI",
+        "What it says. A picture (PNG, JPEG or GIF; no GIF in a PDF) is named by its path from the document's folder, or by its resource URI",
     }),
+    paper: optional(s.enum(["a4", "letter"]), "The paper of a PDF's pages: a4 when absent"),
+    contents: optional(s.boolean(), "Begins a PDF with a table of contents"),
+    chapters: optional(
+      s.boolean(),
+      "Begins a new page with each heading of the first level (PDF, Word)",
+    ),
   }),
   output: s.object({ uri: s.string(), size: Count, left: Left }),
   errors: {

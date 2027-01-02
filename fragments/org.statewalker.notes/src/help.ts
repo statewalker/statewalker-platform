@@ -25,7 +25,7 @@ export const notesHelp: HelpContribution = {
       title: "Quick notes",
       text: `The Notes view lists the Markdown files of one folder, **Quick notes** in the first project. Each quick note is one of them, so it is also in the explorer and in the search. Everyone in the workspace who may read the folder sees them.
 
-- Write in the field of the view and add the note with its button.
+- Write in the field of the view and add the note with its button or \`Ctrl+Enter\`.
 - **New Note…** in the File menu adds one from anywhere. The message that follows has an **Undo** button.
 - **Open** shows a note in its editor. Each can also be copied or removed.
 - A Markdown file you put in the folder is in the list too, and so is the note of each day (**Today's Note** in the File menu).

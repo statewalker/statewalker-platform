@@ -555,3 +555,37 @@ test("a cursor moved by the keys stays when the file clicked before comes to the
   await front(plan);
   await tab.until(() => selection().join() === plan);
 }, 60_000);
+
+test("a file's properties say the same in the tab and over the files; a .zip opens in nothing (statewalker-platform#1171)", async () => {
+  const { run, tab } = await explorerRuntime();
+  const told = async (uri: string) => {
+    const { surfaceId } = await run(Properties, { uri });
+    await tab.until(() =>
+      tab.model(surfaceId)?.lines?.some(({ text }: Json) => text === `Location: ${uri}`),
+    );
+    const { lines } = tab.model(surfaceId) as Json;
+    const over = ((await run(FileInfo, { uri })) as Json).lines.map(
+      ({ title, value }: Json) => `${title}: ${value}`,
+    );
+    return { tab: lines.map((line: Json) => line.text) as string[], over };
+  };
+  const words = (lines: string[]) => lines.map((line) => line.split(":")[0]).sort();
+
+  const text = await told("resource://notes/docs/todo.txt");
+  expect(words(text.tab)).toEqual(words(text.over));
+  for (const at of [text.tab, text.over])
+    expect(at).toEqual(
+      expect.arrayContaining([
+        "Location: resource://notes/docs/todo.txt",
+        "Type: text/plain",
+        "Opens in: Text Editor",
+      ]),
+    );
+
+  await run(WriteFile, { uri: "resource://notes/docs/photos.zip", base64: "UEsDBAoAAAAAAA==" });
+  const zip = await told("resource://notes/docs/photos.zip");
+  // (a model arrives key by key)
+  await tab.until(() => !tab.model("properties")?.editors.length);
+  for (const at of [zip.tab, zip.over])
+    expect(at).toEqual(expect.arrayContaining(["Type: ZIP archive", "Opens in: nothing here"]));
+}, 60_000);

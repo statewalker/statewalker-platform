@@ -21,6 +21,8 @@ const KEYS = [
   ...new Set([
     ...asked,
     ...errors,
+    "commands.list.title",
+    "commands.documents.title",
     "views.collections",
     "providers.org.statewalker.collections/editor",
     "views.collection",

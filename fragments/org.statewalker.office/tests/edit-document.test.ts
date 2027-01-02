@@ -148,6 +148,19 @@ test("changes asked for at once are made one after another", async () => {
   expect((await read()).split("\n\n").slice(2).sort()).toEqual(["one", "three", "two"]);
 }, 60_000);
 
+test("with `chapters` each heading of the first level but the first begins a page", async () => {
+  const { app } = await start(false);
+  const uri = "resource://notes/book.docx";
+  await app.run(NewDocument, { uri, markdown: "# A\n\n## a\n\n# B\n\n# C", chapters: true });
+  const { base64 = "" } = await app.run(ReadFile, { uri, encoding: "base64" });
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const xml = strFromU8(
+    unzipSync(Buffer.from(base64, "base64"))["word/document.xml"] as Uint8Array,
+  );
+  expect(xml.match(/<w:pageBreakBefore\/>/g)).toHaveLength(2);
+  expect(xml.indexOf("pageBreakBefore")).toBeGreaterThan(xml.indexOf(">a<"));
+}, 60_000);
+
 test("a picture is found beside the document, and one that is not there is told", async () => {
   const { app } = await start(false);
   await app.run(WriteFile, { uri: "resource://notes/pictures/my dot.png", base64: PNG });

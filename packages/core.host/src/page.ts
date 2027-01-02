@@ -3,7 +3,12 @@
 // runtime's vault requests, and the paths and frames the page reaches the runtime with
 // (statewalker-root#836: what a page imports, without the runtime's cells).
 
-import { type FilesSpec, REOPEN_STORAGE, type VaultRequest } from "@statewalker/core.sdk";
+import {
+  type FilesSpec,
+  isStorageError,
+  REOPEN_STORAGE,
+  type VaultRequest,
+} from "@statewalker/core.sdk";
 import { pagedList, readsAhead } from "@statewalker/core.sdk/files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
@@ -74,7 +79,13 @@ export function servePageFiles(
       const value = await (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
       port.postMessage(encode({ id, value: value ?? null }));
     } catch (e) {
-      port.postMessage(encode({ id, error: String((e as Error)?.message ?? e) }));
+      port.postMessage(
+        encode({
+          id,
+          error: String((e as Error)?.message ?? e),
+          ...(isStorageError(e) ? { refused: e.reason } : {}),
+        }),
+      );
     }
   });
   port.start?.();

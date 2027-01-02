@@ -318,7 +318,7 @@ scenario checks this across workerd's RPC. From `apps/template/scripts/scenario.
 ```
 
 Anything else a server method throws reaches the command as a plain error, and the command's
-caller gets `internal`: a generic message, the details in the log ([commands](04-commands.md)).
+caller gets `internal`: a generic message with a reference, the details in the log ([commands](04-commands.md)).
 
 ## Examples
 

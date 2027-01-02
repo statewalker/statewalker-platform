@@ -16,7 +16,7 @@ import {
   useEditorState,
   useFonts,
 } from "@docx-editor.dev/react";
-import { type DocumentPlace, headingEntries } from "@statewalker/core.sdk/client";
+import { type DocumentPlace, headingEntries, untilMovedOn } from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button } from "@statewalker/core.ui.view-shadcn";
 import { headingAt } from "@statewalker/system.files/addresses";
@@ -31,6 +31,8 @@ import {
 } from "react";
 import { ID } from "../src/api.js";
 import { AddressDialog, PictureChoice } from "./dialogs.js";
+import { markFound } from "./docx-found.js";
+import { useDocxPages } from "./docx-pages.js";
 import { PageSetupDialog } from "./docx-panels.js";
 import { act, afterSelection, DocxMenu, useDocxTools } from "./docx-tools.js";
 import { loadStyles } from "./engine-styles.js";
@@ -48,6 +50,7 @@ import {
   useAsked,
   useDark,
   useFile,
+  usePages,
   useViewTools,
   type Zoom,
 } from "./frame.js";
@@ -288,6 +291,13 @@ function Document(p: {
     );
     return { named, entries, ids };
   }, [headings]);
+  const pages = usePages({
+    t,
+    of: "page",
+    active: page,
+    onGo: go,
+    ...useDocxPages(editor, count, p.edits),
+  });
   const given = useMemo(
     () => ({
       entries: outline.entries,
@@ -298,19 +308,34 @@ function Document(p: {
         ask(id);
         show(heading.blockId);
       },
+      pages,
     }),
-    [outline, asked, ask, show],
+    [outline, asked, ask, show, pages],
   );
+  /** Takes what is marked away, and stops waiting for the reader to move on. */
+  const marked = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => marked.current?.(), []);
   const goTo = useCallback(
-    ({ section }: DocumentPlace) => {
+    ({ section, found }: DocumentPlace) => {
       if (section === undefined || !editor) return;
-      if (!section) return void editor.scrollToPage(1);
+      marked.current?.();
+      marked.current = undefined;
       const at = headingAt(
         section,
         outline.named.map((h) => h.text.trim()),
       );
-      const heading = outline.named[at];
-      if (heading) show(heading.blockId);
+      const heading = section ? outline.named[at] : undefined;
+      if (!section) editor.scrollToPage(1);
+      else if (heading) show(heading.blockId);
+      else return;
+      if (!found || !box.current) return;
+      const end = outline.named[section ? at + 1 : 0]?.blockId;
+      const clear = markFound(editor, found, heading?.blockId, end);
+      const stop = untilMovedOn(box.current, clear);
+      marked.current = () => {
+        stop();
+        clear();
+      };
     },
     [editor, outline, show],
   );

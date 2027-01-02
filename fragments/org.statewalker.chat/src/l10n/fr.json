@@ -98,6 +98,7 @@
   "session.about": "À propos de {name}",
   "session.note": "Enregistrer comme note",
   "session.noted": "Enregistré comme note",
+  "session.sources": "Sources",
   "menus.system.explorer/context.org.statewalker.chat/ask-about": "Poser une question sur ce fichier",
   "error.not-a-file": "Indiquez un fichier",
   "session.greeting": "Comment puis-je vous aider ?",

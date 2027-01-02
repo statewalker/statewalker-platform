@@ -208,7 +208,15 @@ it("a panel follows the file worked in, whether or not its editor has tools", ()
   screen.getByText("resource://w/a b.md");
   act(() => tools.inFront("links", false)); // the panel itself, at the side
   screen.getByText("resource://w/a b.md");
+  // one that has tools of its own, as the notes (statewalker-platform#1165)
+  tools.publish("notes", {}, [tool("save")]);
+  act(() => tools.inFront("notes", false));
+  expect(tools.current()?.panelId).toBe("notes");
+  screen.getByText("resource://w/a b.md");
   act(() => tools.inFront("settings", true));
+  screen.getByText("none");
+  act(() => tools.inFront("editor:resource://w/a b.md#notes/rich-text", true));
+  act(() => tools.keep(["notes"]));
   screen.getByText("none");
 });
 

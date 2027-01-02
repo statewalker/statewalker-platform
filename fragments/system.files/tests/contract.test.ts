@@ -88,6 +88,8 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "poll",
     "unwatch",
     "reopen",
+    "histories",
+    "adopt",
     "wakeForTrash",
     "alarm",
     "export",

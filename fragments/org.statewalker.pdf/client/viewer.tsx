@@ -60,19 +60,22 @@ import {
   type Translate,
   useAsked,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "@statewalker/fragment.office/frame";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { Undo2Icon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Area, AreaToolApi } from "../src/api.js";
+import type { PageTool } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
+import { FoundLayer, useFound } from "./found.js";
 import { Links } from "./links.js";
-import { Marks, useMarks } from "./marks.js";
+import { Marks, type MarksState, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
-import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
+import { PageThumbnail, PageThumbnails, thumbnailSize } from "./thumbnail.js";
 
 /** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
 const MAX_SIZE = 500 * 1024 * 1024;
@@ -81,6 +84,8 @@ const MAX_PAGES = 20_000;
 /** How long PDFium may take to open a file (ms): a crafted one can keep it busy without end. */
 const OPENING = 30_000;
 const GAP = 16;
+/** What is shown of a page above the words gone to, in its points. */
+const ABOVE = 96;
 const DOCUMENT = "pdf";
 const AUTOMATIC = "automatic" as ZoomLevel;
 
@@ -120,9 +125,9 @@ const plugins = () => [
 
 export default function PdfViewer(props: ComponentProps) {
   const { reading } = useFile(props);
-  const { labels, areas } = useModel(props.client, props.surfaceId) as {
+  const { labels, tools } = useModel(props.client, props.surfaceId) as {
     labels?: Partial<Record<LabelKey, string>>;
-    areas?: AreaLabels;
+    tools?: PageTool[];
   };
   const t = useCallback((key: LabelKey) => labels?.[key] ?? LABELS[key] ?? key, [labels]) as T;
   const state = useInstanceState(props.surfaceId);
@@ -146,21 +151,20 @@ export default function PdfViewer(props: ComponentProps) {
       file={file}
       t={t}
       at={at}
-      areas={areas}
-      onAreas={(areas) => props.client.run(props.surfaceId, { name: "areas", context: { areas } })}
+      drawing={tools}
+      onDrawn={(context) => props.client.run(props.surfaceId, { name: "drawn", context })}
     />
   );
 }
 
-/** What another fragment does with areas marked on the pages, when there is one. */
-type AreaLabels = Awaited<ReturnType<AreaToolApi["labels"]>>;
 interface FileProps {
   surfaceId: string;
   file: OfficeFile;
   t: T;
   at: RefObject<Reading>;
-  areas?: AreaLabels;
-  onAreas(areas: Area[]): Promise<unknown>;
+  /** What can be drawn on the pages, for other fragments. */
+  drawing?: PageTool[];
+  onDrawn(what: Record<string, unknown>): Promise<unknown>;
 }
 
 function Opened(p: FileProps) {
@@ -344,15 +348,22 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       }),
     [scrolling, zoom, rotate, go, pdf],
   );
+  const found = useFound(engine, pdf);
+  const { show: markFound } = found;
   const goTo = useCallback(
-    ({ page: to }: DocumentPlace) => {
+    ({ page: to, found }: DocumentPlace) => {
       if (!to) return;
       const there = Math.min(to, pdf.pageCount);
-      // the pages are not laid out yet
-      if (from.current) from.current = { ...from.current, page: there, y: 0 };
-      else go({ page: there, y: 0 });
+      const at = (y: number) => {
+        // the pages are not laid out yet
+        if (from.current) from.current = { ...from.current, page: there, y };
+        else go({ page: there, y });
+      };
+      at(0);
+      // what was found further down the page, with some lines above it
+      markFound(there, to === there ? found : undefined, (y) => at(Math.max(0, y - ABOVE)));
     },
-    [go, pdf],
+    [go, pdf, markFound],
   );
   const { zoomLevel } = zoomed;
   const state = useInstanceState(surfaceId);
@@ -405,12 +416,33 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [selection],
   );
 
+  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
+  const [thumbnails, setThumbnails] = useState<PageThumbnails>();
+  useEffect(() => {
+    const made = new PageThumbnails(engine, pdf);
+    setThumbnails(made);
+    return () => made.dispose();
+  }, [engine, pdf]);
+  const thumbnail = (i: number) =>
+    thumbnails ? (
+      <PageThumbnail thumbnails={thumbnails} page={pdf.pages[i]} rotation={rotation} />
+    ) : null;
+  const listed = useOutlinePages({
+    t: frameText(t),
+    of: "page",
+    sizes,
+    active: page,
+    onGo: (n) => go({ page: n, y: 0 }),
+    render: thumbnail,
+  });
+  const { pages } = listed;
   const headings = useMemo(() => headingEntries(bookmarks), [bookmarks]);
   const active = headings.ids[asked ?? reading];
   const outline = useMemo(
     () => ({
       entries: headings.entries,
       active,
+      pages,
       go(id: string) {
         const n = headings.ids.indexOf(id);
         const place = bookmarks[n]?.place;
@@ -419,7 +451,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         ask(n);
       },
     }),
-    [headings, active, bookmarks, ask, go],
+    [headings, active, bookmarks, ask, go, pages],
   );
   const own = useMemo<EditorTool[]>(
     () => [
@@ -466,23 +498,19 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   };
   const marking = useRef(marks);
   marking.current = marks;
-  const mark = p.areas?.mark;
+  const { drawing } = p;
   const tools = useMemo<EditorTool[]>(
     () => [
       ...own,
-      ...(mark
-        ? [
-            {
-              id: "mark-areas",
-              label: mark,
-              icon: "square-dashed",
-              group: "areas",
-              menu: "edit",
-              pressed: marks.on,
-              run: () => marking.current.toggle(),
-            },
-          ]
-        : []),
+      ...(drawing ?? []).map(({ draws, label }) => ({
+        id: `mark-${draws}`,
+        label,
+        icon: draws === "lines" ? "signature" : "square-dashed",
+        group: "areas",
+        menu: "edit" as const,
+        pressed: marks.on === draws,
+        run: () => marking.current.toggle(draws),
+      })),
       ...viewing,
       {
         id: "rotate",
@@ -493,11 +521,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         run: () => turn.current(),
       },
     ],
-    [own, viewing, t, mark, marks.on],
+    [own, viewing, t, drawing, marks.on],
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
-  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
   const renderPage = useCallback(
     ({ pageIndex }: PageLayout) => (
       <Rotate documentId={DOCUMENT} pageIndex={pageIndex}>
@@ -526,13 +553,14 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
             pageIndex={pageIndex}
             className="pointer-events-none"
           />
+          <FoundLayer found={found} documentId={DOCUMENT} page={pageIndex + 1} />
           <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
           <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
           <Marks marks={marks} documentId={DOCUMENT} page={pageIndex + 1} />
         </PagePointerProvider>
       </Rotate>
     ),
-    [engine, pdf, go, marks],
+    [engine, pdf, go, marks, found],
   );
 
   return (
@@ -542,20 +570,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       uri={file.uri}
       bar={
         <>
-          {p.areas && marks.on ? (
-            marks.areas.length ? (
-              <>
-                <Button size="sm" onClick={() => void p.onAreas(marks.areas)}>
-                  {p.areas.run} ({marks.areas.length})
-                </Button>
-                <Button variant="ghost" size="sm" onClick={marks.clear}>
-                  {t("viewer.clearAreas")}
-                </Button>
-              </>
-            ) : (
-              <span className="text-muted-foreground text-xs">{t("viewer.areasHint")}</span>
-            )
-          ) : null}
+          <Drawn tools={p.drawing} marks={marks} t={t} onDrawn={p.onDrawn} />
           {finding ? (
             <FindBar t={t} documentId={DOCUMENT} onGo={go} onClose={() => setFinding(false)} />
           ) : null}
@@ -571,9 +586,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
           onWindow={nothing}
           onGo={(n) => go({ page: n, y: 0 })}
         >
-          {(i) => <PageThumbnail engine={engine} pdf={pdf} index={i} rotation={rotation} />}
+          {thumbnail}
         </Thumbnails>
       ) : null}
+      {listed.drawn}
       <GlobalPointerProvider documentId={DOCUMENT} className="min-w-0 flex-1">
         {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
         <Viewport
@@ -588,6 +604,51 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         </Viewport>
       </GlobalPointerProvider>
     </Frame>
+  );
+}
+
+/** What to do with what was drawn, or how to draw it. */
+function Drawn(p: { tools?: PageTool[]; marks: MarksState; t: T; onDrawn: FileProps["onDrawn"] }) {
+  const { marks, t } = p;
+  const tool = p.tools?.find(({ draws }) => draws === marks.on);
+  if (!tool) return null;
+  const lines = tool.draws === "lines";
+  const { length } = lines ? marks.strokes : marks.areas;
+  if (!length) {
+    const hint = t(lines ? "viewer.linesHint" : "viewer.areasHint");
+    return <span className="text-muted-foreground text-xs">{hint}</span>;
+  }
+  const given = lines ? { strokes: marks.strokes } : { areas: marks.areas };
+  return (
+    <>
+      {tool.runs
+        .filter(({ one }) => !one || length === 1)
+        .map(({ command, label }, i) => (
+          <Button
+            key={command}
+            size="sm"
+            variant={i ? "outline" : "default"}
+            onClick={() => void p.onDrawn({ command, ...given })}
+          >
+            {label}
+            {lines ? null : ` (${length})`}
+          </Button>
+        ))}
+      {lines ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("viewer.undoLine")}
+          title={t("viewer.undoLine")}
+          onClick={marks.removeLastLine}
+        >
+          <Undo2Icon />
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" onClick={marks.clear}>
+        {t("viewer.clearAreas")}
+      </Button>
+    </>
   );
 }
 

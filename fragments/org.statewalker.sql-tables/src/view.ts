@@ -2,11 +2,19 @@
 // command behind it, and the view, one per member and file. The view names the files and says when
 // they changed; their bytes go to the page, whose worker answers the queries (client/).
 
-import { type Ctx, command, provide, type Resource, Views, viewType } from "@statewalker/core.sdk";
+import {
+  type Ctx,
+  childUri,
+  command,
+  provide,
+  type Resource,
+  Views,
+  viewType,
+} from "@statewalker/core.sdk";
 import { Editor } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { DataMade } from "@statewalker/fragment.scripts/api";
-import { FileActions } from "@statewalker/system.files/api";
+import { FileActions, StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, MakeDatabase, OpenSql, SQL_PANEL, SQL_TYPE } from "./api.js";
 import { SqlEditor } from "./editor.js";
@@ -25,8 +33,18 @@ export const refOf = (uri: string, user: string): ViewRef => ({
 export const showSql = (ctx: Ctx, uri: string) =>
   ctx.get(Views).open(refOf(uri, isDatabase(nameIn(uri)) ? "" : whose(ctx)));
 
-export const openSql = command(OpenSql, (ctx, { file }) =>
+/** A definition of an extraction stands for the tables filled from it, once they are there: the
+ * database in the folder beside it (org.statewalker.extractions, statewalker-platform#1168). */
+async function filledOf(ctx: Ctx, file: string): Promise<string> {
+  const folder = /^(.*)\.extraction\.json$/.exec(file)?.[1];
+  if (!folder) return file;
+  const database = childUri(folder, `${nameIn(folder)}.database.json`);
+  return (await ctx.runtime.run(StatFile, { uri: database })).exists ? database : file;
+}
+
+export const openSql = command(OpenSql, (ctx, { file: asked }) =>
   refusing(OpenSql, async () => {
+    const file = await filledOf(ctx, asked);
     const may = mayRead(ctx);
     const { sources, database, query } = await sourcesOf(ctx, [file], may);
     if (!database && !query) for (const source of sources) await fileThere(ctx, source, may);

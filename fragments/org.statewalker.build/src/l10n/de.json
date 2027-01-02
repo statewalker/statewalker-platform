@@ -20,6 +20,7 @@
   "notify.none": "{project} ({builder}): keine Probleme",
   "notify.ok": "{project} ({builder}): Der Build war erfolgreich",
   "notify.problems": "Probleme",
+  "problems.dismiss": "Aus der Liste nehmen",
   "problems.editor": "Editor",
   "problems.title": "Probleme",
   "severity.error": "Fehler",

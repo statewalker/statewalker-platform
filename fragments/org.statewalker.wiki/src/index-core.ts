@@ -30,6 +30,19 @@ export const indexable = (path: string) =>
 export const citation = (path: string, key: string) =>
   `[[/${path.replace(/[%#[\]]/g, encodeURIComponent)}${key ? `#${key}` : ""}]]`;
 
+/** A section as a Markdown link, which opens the document at it wherever the text is: for who writes
+ * outside a wiki (an agent in a chat, whose answer may be kept as a note). */
+export const linkOf = ({
+  uri,
+  section,
+  title,
+  path,
+}: Record<"uri" | "section" | "title" | "path", string>) => {
+  const name = (title || path.slice(path.lastIndexOf("/") + 1)).replace(/\s+/g, " ");
+  const address = `${uri}${section ? `#${section}` : ""}`;
+  return `[${name.replace(/[[\]\\]/g, "\\$&")}](${address.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)})`;
+};
+
 /** The citations a text holds, in order, their paths as written. */
 export const parseCitations = (text: string): { path: string; key: string }[] =>
   [...text.matchAll(/\[\[\/([^\]#]+)(?:#([^\]]*))?\]\]/g)].map((m) => ({

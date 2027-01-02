@@ -1,6 +1,8 @@
 // Tesseract's words, put together to paragraphs. It gives them in reading order, column after
 // column, and says which of them start and end a line.
 
+import { lineOf, type PlacedLine } from "./places.js";
+
 export interface Word {
   text: string;
   /** From 0 to 1. */
@@ -56,7 +58,11 @@ export function sureness(words: readonly Word[]): number {
   return letters ? sum / letters : 0;
 }
 
-export function paragraphsOf(all: readonly Word[]): string[] {
+/** The paragraphs of a picture of so many pixels, and their lines where they stand. */
+export function paragraphsOf(
+  all: readonly Word[],
+  { width, height: high }: { width: number; height: number },
+): { paragraphs: string[]; lines: PlacedLine[] } {
   // a line's first or last word may be left out: its line stays one
   const lines = linesOf(all)
     .map((line) => ({ ...line, words: line.words.filter((w) => w.confidence >= SURE.word) }))
@@ -78,10 +84,11 @@ export function paragraphsOf(all: readonly Word[]): string[] {
     else found.push([line]);
     before = line;
   }
-  return found
+  const its = found
     .filter((lines) => mean(lines.flatMap((l) => l.words)) >= SURE.paragraph)
-    .map((lines) =>
-      lines
+    .map((lines) => ({
+      lines,
+      text: lines
         .map((l) => l.words.map((w) => w.text).join(" "))
         .reduce((text, line) =>
           // a word cut at the end of its line
@@ -89,6 +96,10 @@ export function paragraphsOf(all: readonly Word[]): string[] {
             ? text.slice(0, -1) + line
             : `${text} ${line}`,
         ),
-    )
-    .filter((text) => /[\p{L}\p{N}]/u.test(text));
+    }))
+    .filter(({ text }) => /[\p{L}\p{N}]/u.test(text));
+  return {
+    paragraphs: its.map(({ text }) => text),
+    lines: its.flatMap(({ lines }) => lines.map((l) => lineOf(l.words, width, high))),
+  };
 }

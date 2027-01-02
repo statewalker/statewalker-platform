@@ -208,11 +208,8 @@ uses the same `emit`; fsm-process's alarm emits the typed change `RunsChanged`.
   instance too. From `fragments/system.files/src/server.ts`:
 
   ```ts
-  export: async ({ files }, o: { mounts: (string | MountDeclaration)[] }) => {
+  export: async ({ files, state }, o: { mounts: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};
-    for (const project of o.mounts) {
-      const spec = ownStorage(project);
-      if (!spec) continue;
   ```
 
 **Migrations: planned.** There is no migration hook yet: a fragment that changes the shape of its

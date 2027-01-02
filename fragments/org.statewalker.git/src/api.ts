@@ -208,7 +208,7 @@ export const Init = command("init", {
   ...tools,
   input: { project, branch: s.optional(branch) },
   output: s.object({ created: s.boolean() }),
-  errors: { "unknown-project": unknownProject },
+  errors: { "unknown-project": unknownProject, refused },
 });
 export const GetStatus = command("status", {
   title: "Git: Status",

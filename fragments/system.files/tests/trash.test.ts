@@ -288,7 +288,7 @@ test("the view lists what can come back, and restores it", async () => {
   const { surfaceId } = await run(ShowTrash, {});
   await tab.until(() => tab.model(surfaceId)?.intro);
   expect(tab.model(surfaceId)).toMatchObject({
-    intro: "The trash is empty. What you delete stays here for 30 days.",
+    intro: "The trash is empty. Files, folders and notes that you delete stay here for 30 days.",
     rows: [],
     all: [],
   });

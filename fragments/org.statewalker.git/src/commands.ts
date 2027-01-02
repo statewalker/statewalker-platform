@@ -15,7 +15,8 @@ import {
   shownPath,
 } from "@statewalker/core.sdk";
 import { AllowedCalls } from "@statewalker/fragment.assistant/api";
-import { CallPreview } from "@statewalker/system.workbench/api";
+import { ProjectFiles } from "@statewalker/system.files/api";
+import { CallPreview, Workbench } from "@statewalker/system.workbench/api";
 import { confirmed as asked } from "@statewalker/system.workbench/undo";
 import { readText } from "@statewalker/webrun-files";
 import {
@@ -49,8 +50,8 @@ import {
   serial,
   tellWritten,
 } from "./project.js";
-import { perform, withRepo } from "./repositories.js";
-import { CONFIRM } from "./texts.js";
+import { perform, refusedIn, withRepo } from "./repositories.js";
+import { CONFIRM, KEPT_HERE } from "./texts.js";
 import { compareInCommit, compareWithHead } from "./versions.js";
 import { showHistory } from "./views.js";
 import type { Change } from "./work.js";
@@ -204,6 +205,14 @@ async function confirmed(
   });
 }
 
+/** Says where the history of a folder of the person's computer is. */
+async function tellKept(scope: Ctx, { root }: GitProject) {
+  if (!scope.workspace.registry.has(Workbench.id)) return;
+  const user = whose(scope);
+  const text = await scope.t("init.kept", KEPT_HERE, { folder: shownPath(root) });
+  scope.get(Workbench).notify("success", text, user ? { user } : {});
+}
+
 export const commands = () => [
   command(
     ShowHistory,
@@ -222,13 +231,14 @@ export const commands = () => [
     const at = projectOf(scope, await projectNamed(scope, project));
     accessOf(scope, at).assertGit("write");
     return serial(scope.workspace, at.root, async () => {
-      const made = await perform(at, "init", { branch });
+      const made = await perform(at, "init", { branch }).catch(refusedIn(at));
       if (made.created) {
         // what the builds write is no source: left out from the start, unless the project says itself
         // what is left out
         const output = await builtInto(at);
         if (output && !(await at.files.exists(`/${IGNORE_FILE}`))) await ignore(at, [output], true);
         tellWritten(at);
+        if (at.mount.require(ProjectFiles).keepsGit) await tellKept(scope, at);
       }
       return made;
     });

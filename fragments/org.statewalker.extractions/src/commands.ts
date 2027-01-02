@@ -30,6 +30,7 @@ import {
   readFiles,
   readOne,
   rightsOf,
+  tell,
 } from "./fill.js";
 import { sayIn } from "./texts.js";
 
@@ -79,6 +80,9 @@ export const commands = () => [
     const say = await sayIn(ctx.workspace);
     const name = definition.title ?? plainUri(folder.slice(folder.lastIndexOf("/") + 1));
     const job = await ctx.get(Store).start(say("job.fill", { name }), { definition: uri });
+    // whoever asked sees that something goes on, while the model reads
+    if (cost.files)
+      await tell(ctx, { user: whose(ctx), job }, say("told.begun", { name, files: cost.files }));
     return { job, folder, ...cost, leftOut };
   }),
 

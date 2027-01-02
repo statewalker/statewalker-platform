@@ -126,6 +126,8 @@ test("only who may read the files and write in the folder", async () => {
     "Split…",
     "Compress…",
     "Pages to Pictures…",
+    "Fill Form…",
+    "Place a Signature…",
     "Black Out…",
     "Protect…",
     "Copy without Password…",

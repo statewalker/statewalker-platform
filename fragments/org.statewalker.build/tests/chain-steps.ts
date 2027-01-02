@@ -8,7 +8,7 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 import { PIECES, Products, Step } from "@statewalker/fragment.build/api";
 import { FileContent, MarkdownAdapter } from "@statewalker/system.files/api";
 import { markdownDocument, Unreadable } from "@statewalker/system.files/content";
-import { Chain, ChainStorage } from "../src/chain.js";
+import { Chain, ChainStorage, chainOf } from "../src/chain.js";
 
 export const WORDS = "org.statewalker.build.words";
 export const LETTERS = `${WORDS}/letters`;
@@ -31,6 +31,15 @@ export const gate = {
 };
 /** What reads the `.one` files takes one at a time, and refuses the others as busy. */
 export const reader = { reads: 0, refused: 0, stuck: false, takes: 20 };
+/** What reads the `.par` files: how many at once, which never end, which fail. */
+export const many = {
+  reads: 0,
+  most: 0,
+  takes: 20,
+  started: [] as string[],
+  hangs: new Set<string>(),
+  fails: new Set<string>(),
+};
 /** What "words" finds in its storage, and the projects `Listen`'s caller heard of. */
 export const stored = new Set<string>();
 export const heard: string[] = [];
@@ -95,6 +104,14 @@ export const Replaced = own.command("replaced", {
   output: s.object({ error: s.string(), done: s.boolean() }),
 });
 
+/** One step of the chain's job. */
+export const JobStep = own.command("job-step", {
+  title: "JobStep",
+  access: "read",
+  input: { project },
+  output: any,
+});
+
 export default defineFragment({
   id: WORDS,
   title: "Words",
@@ -123,6 +140,25 @@ export default defineFragment({
           await new Promise((r) => setTimeout(r, reader.takes));
           reader.reads--;
           return markdownDocument(resource.path, "one at a time");
+        },
+      }),
+    }),
+    provide(MarkdownAdapter, {
+      level: "resource",
+      extensions: [".par"],
+      create: (resource) => ({
+        document: async () => {
+          const name = resource.path.split("/").pop() ?? "";
+          many.started.push(name);
+          many.most = Math.max(many.most, ++many.reads);
+          try {
+            if (many.hangs.has(name)) await new Promise(() => {});
+            await new Promise((r) => setTimeout(r, many.takes));
+            if (many.fails.has(name)) throw new Error("It is broken");
+            return markdownDocument(resource.path, "one of many");
+          } finally {
+            many.reads--;
+          }
         },
       }),
     }),
@@ -226,6 +262,7 @@ export default defineFragment({
       );
       return { error, done: (await chain.task("j1", uriOf(project))).done };
     }),
+    command(JobStep, (ctx, { project }) => chainOf(ctx.workspace).task("j1", uriOf(project))),
     command(Failures, async (ctx, { project }) => ({
       failures: await ctx.get(Products).failures(uriOf(project)),
     })),

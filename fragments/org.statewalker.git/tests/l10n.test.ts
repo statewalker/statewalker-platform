@@ -22,6 +22,7 @@ const KEYS = [
     `settings.files-${what}.title`,
     `settings.files-${what}.description`,
   ]),
+  "init.kept",
   "views.history",
   ...new Set(
     Object.values(api).flatMap((t) =>

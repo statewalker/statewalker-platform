@@ -252,3 +252,7 @@ export const CONFIRM = {
     "The files go back to what they were before the merge. What you did to resolve the conflicts is lost.",
   "abort.ok": "Abort merge",
 };
+
+/** Said once a folder of the person's computer became a repository. */
+export const KEPT_HERE =
+  "{folder} is a git repository. The browser allows no .git folder on your computer, so this workspace keeps its history; “Export as Bundle…” takes it out.";

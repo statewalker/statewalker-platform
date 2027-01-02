@@ -1,10 +1,13 @@
 {
-  "viewer.infoSized": "{format}-Bild, {width} × {height}",
-  "viewer.info": "{format}-Bild",
-  "viewer.thumbnail": "Vorschaubild: {thumb}",
-  "viewer.loading": "Das Bild wird geladen…",
-  "viewer.failed": "Das Bild konnte nicht gelesen werden.",
-  "files.format": "Format",
   "files.dimensions": "Abmessungen",
-  "providers.org.statewalker.image/viewer": "Bildbetrachter"
+  "files.format": "Format",
+  "providers.org.statewalker.image/viewer": "Bildbetrachter",
+  "viewer.clear": "Leeren",
+  "viewer.failed": "Das Bild konnte nicht gelesen werden.",
+  "viewer.info": "{format}-Bild",
+  "viewer.infoSized": "{format}-Bild, {width} × {height}",
+  "viewer.loading": "Das Bild wird geladen…",
+  "viewer.mark": "Bereiche markieren",
+  "viewer.markHint": "Ziehen Sie Kästen auf dem Bild auf. Ein Klick entfernt einen.",
+  "viewer.thumbnail": "Vorschaubild: {thumb}"
 }

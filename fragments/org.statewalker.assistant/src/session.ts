@@ -173,9 +173,17 @@ export const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
 /** This fragment's texts in the interface language: a gate's scope and a turn's have no `t`. */
 const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
 
-/** What a command is called, to a person. */
-const titleOf = ({ workspace: { registry } }: CommandScope, id: string) =>
-  registry.command(id)?.title ?? id;
+/** What a command is called, to a person: in the texts of the fragment that has it, the title of its
+ * entry in a menu where it has no other. */
+async function titleOf(scope: Pick<CommandScope, "workspace">, id: string): Promise<string> {
+  const { registry } = scope.workspace;
+  const c = registry.command(id);
+  if (!c?.title) return id;
+  if (!registry.has(L10n.id)) return c.title;
+  const t = await scope.workspace.require(L10n).translator(c.source);
+  const local = id.startsWith(`${c.source}/`) ? id.slice(c.source.length + 1) : id;
+  return t(`commands.${local}.title`, c.title);
+}
 
 /** The question of whether a call may run: the command by its title and its id, and the changes it
  * would make where it has a `CallPreview`, else its arguments. Throws when the preview says that the
@@ -186,7 +194,7 @@ async function question(scope: CommandScope, id: string, args: unknown): Promise
   });
   const t = await textsOf(scope);
   const asks = t("approve.message", 'An agent asks to run "{command}" ({id}).', {
-    command: titleOf(scope, id),
+    command: await titleOf(scope, id),
     id,
   });
   if (changes) return `${asks}${CHANGES}${changes}`;
@@ -244,7 +252,9 @@ const shown = (question: string) => {
  * request), else in a dialog; Deny, a dismissal or no page to ask all deny. */
 async function approve(scope: CommandScope, id: string, args: unknown): Promise<boolean> {
   const t = await textsOf(scope);
-  const title = t("approve.title", 'Allow "{command}"?', { command: titleOf(scope, id) });
+  const title = t("approve.title", 'Allow "{command}"?', {
+    command: await titleOf(scope, id),
+  });
   const message = await question(scope, id, args);
   // outside the try: a question not answered yet stops the call, and the stop must reach the runtime
   if (scope.ask) return (await scope.ask({ title, message })).accepted;
@@ -357,13 +367,13 @@ export async function overOf(told: readonly Told[]): Promise<void> {
 
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
  * nothing without one (another member's key included). */
-export function progressOf(scope: CommandScope, stream?: string) {
+export async function progressOf(scope: CommandScope, stream?: string) {
   const ws = scope.workspace;
   if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
   const streams = use(scope, TurnStreams);
   const user = turnsUser(scope) ?? "";
   if (!streams.has(stream, user)) return undefined;
-  const named = withCommands(scope);
+  const named = await withCommands(scope);
   return (events: AgentEvent[]) => streams.publish(stream, user, named(events));
 }
 
@@ -391,8 +401,13 @@ const noCommand = (id: string) =>
 
 /** A turn's events, each tool's call with the command it runs: a call of `RUN` as a call of that
  * command. */
-export function withCommands(scope: Turn) {
+export async function withCommands(scope: Turn) {
   const commands = new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
+  const titles = new Map(
+    await Promise.all(
+      [...commands.values()].map(async (c) => [c.id, await titleOf(scope, c.id)] as const),
+    ),
+  );
   return (events: readonly AgentEvent[]): SessionEvent[] =>
     events.map((given) => {
       const run = given.tool?.name === RUN ? asked(commands, argsOf(given)) : undefined;
@@ -407,7 +422,7 @@ export function withCommands(scope: Turn) {
       if (!c) return event;
       return {
         ...event,
-        tool: { ...event.tool, command: c.id, ...(c.title ? { title: c.title } : {}) },
+        tool: { ...event.tool, command: c.id, ...(c.title ? { title: titles.get(c.id) } : {}) },
       };
     });
 }

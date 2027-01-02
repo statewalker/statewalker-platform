@@ -32,6 +32,7 @@ import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import portableText from "@statewalker/fragment.portable-text";
+import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
 import svg from "@statewalker/fragment.svg";
 import svgTexts from "@statewalker/fragment.svg/l10n";
 import explorer from "@statewalker/system.explorer";
@@ -47,6 +48,7 @@ import { server as helpServer } from "@statewalker/system.help/server";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n/l10n";
 import peersRuntime from "@statewalker/system.peers";
+import peersTexts from "@statewalker/system.peers/l10n";
 import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
 import { server as peersServer } from "@statewalker/system.peers/server";
 import s3 from "@statewalker/system.s3";
@@ -90,6 +92,7 @@ export const catalog = newCatalog(
     office,
     pdf,
     portableText,
+    portableTextTexts,
     explorer,
     files,
     l10n,
@@ -97,6 +100,7 @@ export const catalog = newCatalog(
     workbench,
     help,
     peers,
+    peersTexts,
     compareTexts,
     versionsTexts,
     folderSyncTexts,

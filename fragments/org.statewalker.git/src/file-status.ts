@@ -170,7 +170,11 @@ export function repositories(workspace: Workspace) {
     if (!found) {
       const { mount, path } = workspace.resource(uri);
       const at = path ? `/${path}` : "";
-      found = mount.require(ProjectFiles).files.exists(`${at}/${GIT_DIR}/HEAD`);
+      // a storage out of reach (another browser's folder) spoils no answer about the others
+      found = mount
+        .require(ProjectFiles)
+        .files.exists(`${at}/${GIT_DIR}/HEAD`)
+        .catch(() => false);
       asked.set(uri, found);
     }
     return found;

@@ -63,6 +63,7 @@ import { tags as t } from "@lezer/highlight";
 import { nameOf } from "@statewalker/core.sdk";
 import {
   type DocumentOutline,
+  type DocumentPlace,
   type EditorTool,
   type GoToPlace,
   type InstanceState,
@@ -71,6 +72,7 @@ import {
 } from "@statewalker/core.sdk/client";
 import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
+import { foundMarks, showPlace } from "./found-text.js";
 import { outlineExtension } from "./outline.js";
 import { tabWalk } from "./tab-walk.js";
 
@@ -428,8 +430,8 @@ export interface CodeEditorOptions {
   /** What the fragment says of the text in the page's status bar, beside the cursor's line and the
    * language: read again as the editor changes. */
   status?(view: EditorView): readonly EditorTool[];
-  /** Hears how to go to a line of the text: what an editor passes to its page's
-   * `context.places`. */
+  /** Hears how to go to a line of the text, and mark what was found there: what an editor passes to
+   * its page's `context.places`. */
   places?(go: GoToPlace): void;
   /** Where the editor keeps its cursor, its folds and what can be undone, and starts from: its
    * page's `context.state`. */
@@ -637,6 +639,7 @@ export function createCodeEditor(
       theme,
       options.selection && !options.readOnly ? roomForHandle : [],
       EditorView.contentAttributes.of({ "aria-label": options.label ?? "Text" }),
+      foundMarks,
       listener,
       ...(options.extensions ?? []),
       options.outline ? outlineExtension(language.id, options.outline) : [],
@@ -649,19 +652,14 @@ export function createCodeEditor(
   const unkeep = options.state && keepState(view, options.state);
   tellTools();
   tellPlace(view);
-  // the line asked for before its text came
-  let wanted: number | undefined;
-  const goTo = (startLine: number) => {
-    const { doc } = view.state;
-    wanted = doc.length ? undefined : startLine;
-    const at = doc.line(Math.min(startLine, doc.lines)).from;
-    view.dispatch({
-      selection: { anchor: at },
-      effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }),
-    });
+  // the place asked for before its text came
+  let wanted: DocumentPlace | undefined;
+  const goTo = (place: DocumentPlace) => {
+    wanted = view.state.doc.length ? undefined : place;
+    view.dispatch(showPlace(view.state, place));
     view.focus();
   };
-  options.places?.(({ startLine }) => startLine && goTo(startLine));
+  options.places?.((place) => (place.startLine || place.found) && goTo(place));
   let gone = false;
   void languageSupport(language.id).then(
     (support) => {

@@ -63,6 +63,7 @@ import {
 } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { oppositePane } from "../src/api.js";
 import { takeFiles } from "./drop-files.js";
 import {
@@ -86,7 +87,9 @@ const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 /** A row's height: on a phone or a touch screen a 44 px tap target (the list is positioned by it). */
 const ROW = { desktop: 28, phone: 44 };
 /** Rows drawn beyond the visible ones, and asked for beyond them. */
-const OVERSCAN = { draw: 10, ask: 60 };
+const OVERSCAN = { draw: 10, ask: 120 };
+/** The longest one ask for rows holds up the next (ms): its answer may never come. */
+const ASK_WAIT = 3000;
 
 /** The nearest ancestor that scrolls: the panel, or on phones the page's stack. */
 function scrollParent(el: HTMLElement): HTMLElement {
@@ -244,6 +247,8 @@ export function FilesTree(p: ComponentProps) {
   const [shown, setShown] = useState({ first: 0, last: 40 });
   const [editing, setEditing] = useState<string>();
   const asked = useRef("");
+  /** The view asked for rows that has not answered yet. */
+  const [asking, setAsking] = useState<string>();
   const about = useFileInfoPanel(p, str(model.info));
   const menu = useContextMenu(p, model.info ? offeredFor(model.selection) : undefined, about.own);
   const statuses = useStatusMenu(p);
@@ -262,7 +267,7 @@ export function FilesTree(p: ComponentProps) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const parent = scrollParent(el);
+    let parent = scrollParent(el);
     const update = () => {
       const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / height));
@@ -270,17 +275,39 @@ export function FilesTree(p: ComponentProps) {
       setShown((s) => (s.first === first && s.last === last ? s : { first, last }));
     };
     update();
-    parent.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(update);
-    resize.observe(parent);
+    // before the browser paints: a list that scrolls fast would else always show a frame without rows
+    const onScroll = () => flushSync(update);
+    const resize = new ResizeObserver(() => {
+      // drawn in a tab behind another, the list is in no page yet and has no panel around it
+      if (parent !== scrollParent(el)) {
+        unfollow();
+        follow();
+      }
+      update();
+    });
+    const follow = () => {
+      parent = scrollParent(el);
+      parent.addEventListener("scroll", onScroll, { passive: true });
+      resize.observe(parent);
+    };
+    const unfollow = () => {
+      parent.removeEventListener("scroll", onScroll);
+      resize.unobserve(parent);
+    };
+    follow();
+    // told too when its tab comes to the front
+    resize.observe(el);
     return () => {
-      parent.removeEventListener("scroll", update);
+      unfollow();
       resize.disconnect();
     };
   }, [height]);
 
   // Another window when the visible rows (and a margin) are not all in the one held.
+  // One ask at a time: what was scrolled past meanwhile is not asked for, only where it stops.
   useEffect(() => {
+    const of = own ?? surfaceId;
+    if (asking === of) return;
     const need = {
       from: Math.max(0, shown.first - OVERSCAN.draw),
       to: Math.min(total, shown.last + OVERSCAN.draw),
@@ -289,12 +316,16 @@ export function FilesTree(p: ComponentProps) {
     const start = Math.max(0, shown.first - OVERSCAN.ask);
     const count = shown.last - shown.first + 2 * OVERSCAN.ask;
     // where it asks is part of the key: when its own window goes (a reconnect), the explorer
-    // is asked again for the same rows
-    const key = `${own ?? surfaceId}:${start}:${count}`;
+    // is asked again for the same rows; so are the rows held, as another change may take them away
+    const key = `${of}:${start}:${count}:${offset}:${rows.length}`;
     if (asked.current === key) return;
     asked.current = key;
-    runOn(client, own ?? surfaceId, "scroll", { start, count });
-  }, [shown, offset, rows.length, total, client, surfaceId, own]);
+    setAsking(of);
+    const late = new Promise((r) => setTimeout(r, ASK_WAIT));
+    const taken = client.run(of, { name: "scroll", context: { start, count } });
+    const done = () => setAsking((now) => (now === of ? undefined : now));
+    void Promise.race([taken, late]).then(done, done);
+  }, [shown, offset, rows.length, total, client, surfaceId, own, asking]);
 
   // The cursor, moved by a key or from elsewhere (Reveal, a new file), scrolls into view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the cursor moves
@@ -364,6 +395,9 @@ export function FilesTree(p: ComponentProps) {
   const drawn = rows.filter(
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
+  const here = new Set(drawn.map((r) => Number(r.index)));
+  const waiting: number[] = [];
+  for (let i = shown.first; i < Math.min(total, shown.last); i++) if (!here.has(i)) waiting.push(i);
   const info = useFileInfo(
     drawn
       .filter((r) => !["up", "error", "loading", "virtual"].includes(r.kind))
@@ -440,6 +474,22 @@ export function FilesTree(p: ComponentProps) {
                 if (name !== undefined && name !== row.name)
                   act("run", { command: "system.files/rename", uri: row.uri, args: { name } });
               }}
+            />
+          </div>
+        ))}
+        {waiting.map((index) => (
+          <div
+            key={index}
+            data-waiting
+            aria-hidden
+            className="absolute inset-x-0 flex items-center gap-2 ps-12"
+            style={{ top: index * height, height }}
+          >
+            <span className="size-3.5 shrink-0 rounded-sm bg-muted-foreground/15" />
+            <span
+              className="h-2.5 rounded-sm bg-muted-foreground/15"
+              // names of several lengths, each the same while it waits
+              style={{ width: `${30 + ((index * 17) % 35)}%` }}
             />
           </div>
         ))}

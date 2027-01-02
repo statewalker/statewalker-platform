@@ -4,7 +4,7 @@
 // storage; a script runs; the search finds what is in all of it. Then all is still there after the
 // host restarted.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Subscriber } from "@statewalker/core.host/testing";
 import type { HostRun } from "@statewalker/devkit.app.node/hosts";
 import { dialogsView } from "@statewalker/system.workbench/api";
@@ -108,6 +108,21 @@ export async function kitchenSinkSteps({
     [black.found > 0, black.pages, /stove/i.test(rest.markdown)],
     [true, half.pages, false],
   );
+  const order = `${NOTES}/documents/sweep-order.pdf`;
+  const { fields } = await run("org.statewalker.pdf-tools/read-form", { file: order });
+  same("the fields of a form", fields.length, 7);
+  const filled = await run("org.statewalker.pdf-tools/fill-form", {
+    file: order,
+    answers: { name: "Ольга Hill", service: "Sweep the chimney", report: true },
+    fixed: true,
+  });
+  const sent = await run("org.statewalker.pdf-tools/sign", {
+    file: filled.uri,
+    picture: `${NOTES}/documents/cabin.png`,
+    areas: [{ page: 1, left: 330, top: 530, width: 200, height: 55 }],
+  });
+  const letter = await run("system.files/read-document", { uri: sent.uri });
+  same("a form filled in and signed is read", /Ольга Hill/.test(letter.markdown), true);
   // a dialog asks for a password, and no command takes one
   const tab = new Subscriber("tab", await connect(RT));
   const asked = async (command: string, file: string, values: object) => {
@@ -125,6 +140,60 @@ export async function kitchenSinkSteps({
   const again = await run("system.files/read-document", { uri: open });
   same("its copy without the password is", again.markdown, markdown);
   same("the manual is as it was", await size(), before);
+
+  console.log("\nPicture tools: converted, cut, a part hidden, marked, the picture as it was");
+  const cabin = `${NOTES}/documents/cabin.png`;
+  const bytes = async (uri: string) => (await run("system.files/stat", { uri })).size;
+  const was = await bytes(cabin);
+  const tool = (name: string, args: object) => run(`org.statewalker.image-tools/${name}`, args);
+  const web = await tool("convert", { files: [cabin], format: "webp", width: 64 });
+  const square = await tool("edit", { file: cabin, shape: "1:1", turn: 90 });
+  same("a square of it", square.width, square.height);
+  const areas = [{ left: 0, top: 0, width: 20, height: 20 }];
+  const hidden = await tool("hide", { file: square.uri, areas });
+  const all = await tool("watermark", { files: [web.files[0].uri, hidden.uri], text: "© Ольга" });
+  same("each marked, in a folder", [all.files.length, all.left], [2, undefined]);
+  const photos = await tool("convert", { files: [cabin, hidden.uri], format: "jpeg" });
+  const plain = await tool("clean", { files: photos.files.map((f: Json) => f.uri) });
+  same("photos of them, without the camera's words", plain.files.length, 2);
+  same("the picture is as it was", await bytes(cabin), was);
+
+  console.log("\nDocument tools: a text as PDF and Word, three documents joined into one");
+  const welcome = `${NOTES}/welcome.md`;
+  const wrote = (name: string, args: object) => run(`org.statewalker.document-tools/${name}`, args);
+  const text = (uri: string) => run("system.files/read-document", { uri });
+  const printed = await wrote("convert", { files: [welcome] });
+  const pdfText = (await text(printed.files[0].uri)).markdown;
+  same("the welcome as a PDF", /A budget in Excel/.test(pdfText), true);
+  const word = await wrote("convert", { files: [printed.files[0].uri], format: "docx" });
+  const sources = [welcome, `${NOTES}/documents/budget.xlsx`, `${NOTES}/documents/plan.pptx`];
+  const book = await wrote("join", { files: sources, name: "All of it", contents: true });
+  same("joined with a table of contents", /Contents/.test((await text(book.uri)).markdown), true);
+  const back = await wrote("convert", { files: [word.files[0].uri, book.uri], format: "md" });
+  same("and back to Markdown, in a folder", [back.files.length, back.left], [2, undefined]);
+
+  if (existsSync(`${root}shipped/org.statewalker.ocr/manifest.json`)) {
+    console.log("\nA scan made searchable: its text recognized, and laid over it");
+    const scan = `${NOTES}/documents/minutes.pdf`;
+    const fixture = "../../../fragments/org.statewalker.pdf/tests/hosts/fixtures/minutes.pdf";
+    const base64 = readFileSync(new URL(fixture, import.meta.url)).toString("base64");
+    await run("system.files/write", { uri: scan, base64 });
+    const { job, pages } = await run("org.statewalker.pdf-tools/make-searchable", { file: scan });
+    same("its scanned pages", pages, 1);
+    let its: Json;
+    do {
+      await new Promise((r) => setTimeout(r, 500));
+      its = await run("system.jobs/get", { job });
+    } while (its.ended === undefined);
+    same("the job ended well", [its.status, its.error], ["complete", undefined]);
+    // a word of the scan is found in the copy itself, and blacked out there
+    const clean = await run("org.statewalker.pdf-tools/redact", {
+      file: `${NOTES}/documents/minutes, searchable.pdf`,
+      words: ["keeper"],
+      look: true,
+    });
+    same("a word of the scan is found", clean.found > 0, true);
+  }
 
   console.log("\nA project: tested, built, committed");
   const project = `${NOTES}/web`;

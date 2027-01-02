@@ -2,7 +2,7 @@
 // listing that starts again each time.
 
 import type { FileInfo, FilesApi, ListOptions } from "@statewalker/webrun-files";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { LIST_PAGE, pagedList } from "../src/files/index.js";
 
 function folder(length: number, honoursAfter = true) {
@@ -71,4 +71,35 @@ test("a page holds no more than LIST_PAGE", async () => {
   const { files } = folder(LIST_PAGE + 1);
   const { entries, more } = await pagedList(files)("/", { limit: 1_000_000 });
   expect([entries.length, more]).toEqual([LIST_PAGE, true]);
+});
+
+test("a storage that takes long fills shorter pages, none lost, read once", async () => {
+  vi.useFakeTimers();
+  try {
+    let lists = 0;
+    const files = {
+      async *list() {
+        lists++;
+        for (let i = 0; i < 10; i++) {
+          await new Promise((done) => setTimeout(done, 2000));
+          yield { kind: "file", name: `f${i}`, path: `/f${i}`, size: i, lastModified: 1 };
+        }
+      },
+    } as unknown as FilesApi;
+    const list = pagedList(files);
+    const names: string[] = [];
+    let after: string | undefined;
+    for (let more = true; more; ) {
+      const asked = list("/", { ...(after ? { after } : {}) });
+      await vi.advanceTimersByTimeAsync(6000);
+      const page = await Promise.race([asked, Promise.reject(new Error("not answered in 6 s"))]);
+      names.push(...page.entries.map((e) => e.name));
+      after = page.entries.at(-1)?.path;
+      more = page.more;
+    }
+    expect(names).toEqual(Array.from({ length: 10 }, (_, i) => `f${i}`));
+    expect(lists).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

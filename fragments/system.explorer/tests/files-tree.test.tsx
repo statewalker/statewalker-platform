@@ -486,3 +486,104 @@ it("asks the shared explorer again when its own window goes (a reconnect; gate o
   });
   expect(scrolls().at(-1)).toBe("explorer");
 });
+
+// A long list scrolled faster than its rows come (statewalker-platform#1137).
+it("draws a stand-in for each row on its way, and asks for one window at a time, the newest", async () => {
+  const file = (index: number) => ({
+    ...{ index, uri: `resource://notes/${index}.md`, name: `${index}.md` },
+    ...{ kind: "file", depth: 0, icon: "file" },
+  });
+  const model = {
+    ...{ mode: "tree", total: 3000, offset: 0, selectedIndex: -1, selection: [], labels: TOOLS },
+    rows: Array.from({ length: 200 }, (_, i) => file(i)),
+  };
+  const answers: (() => void)[] = [];
+  const asks: { start: number; count: number }[] = [];
+  const client = {
+    model: () => model,
+    surfaceIds: () => ["explorer"],
+    run: (_: string, a: { name: string; context: { start: number; count: number } }) => {
+      if (a.name !== "scroll") return Promise.resolve();
+      asks.push(a.context);
+      return new Promise<void>((r) => answers.push(r));
+    },
+    onChange: () => () => {},
+  };
+  const page = document.scrollingElement as HTMLElement;
+  Object.defineProperty(page, "clientHeight", { value: 560, configurable: true });
+  let top = 0;
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    const y = this.getAttribute("role") === "tree" ? -top : 0;
+    return { top: y, left: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y } as DOMRect;
+  });
+  const props = { client, surfaceId: "explorer", props: {}, node: {} } as unknown as ComponentProps;
+  const { container } = render(<FilesTree {...props} />);
+  const waiting = () => container.querySelectorAll("[data-waiting]").length;
+  const scrollTo = (row: number) =>
+    act(async () => {
+      top = row * 28;
+      fireEvent.scroll(page);
+    });
+  await scrollTo(0);
+  expect(waiting()).toBe(0);
+  for (const row of [500, 1000, 1500, 2000]) await scrollTo(row);
+  // in view: 20 rows and the one cut at the end
+  expect(waiting()).toBe(21);
+  expect(asks.map((a) => a.start)).toEqual([500 - 120]);
+  await act(async () => answers[0]?.());
+  expect(asks.map((a) => a.start)).toEqual([500 - 120, 2000 - 120]);
+  rect.mockRestore();
+});
+
+// Loaded in a tab behind another, as the page's tabs are (the content of one behind is in no
+// document): its list followed the window, never its panel, and ended after the first rows.
+it("follows the panel it is in once its tab comes to the front", async () => {
+  const told: (() => void)[] = [];
+  const observer = vi.spyOn(globalThis, "ResizeObserver").mockImplementation(function (
+    this: unknown,
+    changed: ResizeObserverCallback,
+  ) {
+    told.push(() => changed([], {} as ResizeObserver));
+    return { observe() {}, unobserve() {}, disconnect() {} } as never;
+  } as never);
+  const rows = Array.from({ length: 100 }, (_, index) => ({
+    ...{ index, uri: `resource://notes/${index}.md`, name: `${index}.md` },
+    ...{ kind: "file", depth: 0, icon: "file" },
+  }));
+  const model = {
+    ...{ mode: "tree", total: 100, offset: 0, selectedIndex: -1, selection: [], labels: TOOLS },
+    rows,
+  };
+  const client = {
+    ...{ model: () => model, surfaceIds: () => ["explorer"] },
+    ...{ run: async () => undefined, onChange: () => () => {} },
+  };
+  const panel = document.createElement("div");
+  panel.style.overflowY = "auto";
+  Object.defineProperty(panel, "clientHeight", { value: 280 });
+  let top = 0;
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    const y = this.getAttribute("role") === "tree" ? -top : 0;
+    return { top: y, left: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y } as DOMRect;
+  });
+  const props = { client, surfaceId: "explorer", props: {}, node: {} } as unknown as ComponentProps;
+  render(<FilesTree {...props} />, { container: panel });
+  // its tab comes to the front
+  document.body.append(panel);
+  await act(async () => {
+    for (const tell of told) tell();
+  });
+  await act(async () => {
+    top = 90 * 28;
+    fireEvent.scroll(panel);
+  });
+  expect(panel.textContent).toContain("99.md");
+  expect(panel.textContent).not.toContain("50.md");
+  panel.remove();
+  rect.mockRestore();
+  observer.mockRestore();
+});

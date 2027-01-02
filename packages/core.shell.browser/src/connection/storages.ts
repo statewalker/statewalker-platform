@@ -13,7 +13,7 @@
 
 import { servePageFiles } from "@statewalker/core.host/page";
 import { DirectoryFiles, folderHandles } from "@statewalker/core.host.browser";
-import type { FilesSpec } from "@statewalker/core.sdk";
+import { type FilesSpec, StorageError } from "@statewalker/core.sdk";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { pageVault } from "../vault/index.js";
 import { pageLink } from "./link.js";
@@ -34,11 +34,16 @@ async function open(spec: FilesSpec): Promise<FilesApi> {
   if (spec.backend === "page-local") {
     const handle = spec.handle ?? "";
     const rootHandle = (await folderHandles.get(handle)) as Permissioned | undefined;
-    if (!rootHandle) throw new Error(`This browser has no folder "${handle}": mount it here again`);
+    if (!rootHandle)
+      throw new StorageError(
+        "missing",
+        "This browser does not hold this folder: mount it here again",
+      );
     const state = (await rootHandle.queryPermission?.({ mode: "readwrite" })) ?? "granted";
     if (state !== "granted")
-      throw new Error(
-        `The browser asks for access to the folder "${rootHandle.name}" again: Reconnect`,
+      throw new StorageError(
+        "access",
+        "The browser asks for access to this folder again: Reconnect it in the explorer",
       );
     return new DirectoryFiles({ rootHandle });
   }

@@ -146,13 +146,12 @@ export async function filesPageChecks(
   await panel(WELCOME).getByText("Saved welcome.md").waitFor();
   await agent.until(() => agent.model(WELCOME).status.startsWith("Saved"));
   console.log("   typed and saved in the page; the agent sees:", agent.model(WELCOME).status);
-  // the Outline panel lists the headings, and goes to one
-  await menu("View", "Outline");
+  // the Outline came forward with the file: it lists the headings, and goes to one
   const outline = page.getByRole("tree", { name: "Outline" });
   await outline.getByText("Saved from the page").click();
   await panel(WELCOME).locator(".cm-activeLine", { hasText: "## Saved from the page" }).waitFor();
   await closeAside("Outline");
-  console.log("   the Outline panel goes to a heading");
+  console.log("   the Outline came forward with the file, and goes to a heading");
   // while typing in the editor: Ctrl+O finds a file, Ctrl+P a command, by the keyboard alone
   await code(WELCOME).click();
   await page.keyboard.press("Control+o");
@@ -324,6 +323,8 @@ export async function filesPageChecks(
   await page.getByRole("textbox", { name: "Find" }).fill("hello");
   await page.getByText("1 / 1", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
+  if (await page.locator('[data-panel^="outline"]').isVisible())
+    throw new Error("The Outline came back after it was closed");
   console.log("   the page is drawn, and its text found");
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${root}data/browser-pdf.png` });
@@ -339,7 +340,7 @@ export async function filesPageChecks(
     .locator('[data-page="1"] img')
     .first()
     .waitFor({ timeout: 30000 });
-  await call("system.workbench/outline", {});
+  await menu("View", "Outline");
   const outlined = page.locator('[data-panel^="outline"]');
   const read = (name: string) =>
     outlined.locator('[role=treeitem][aria-selected="true"]', { hasText: name });
@@ -356,7 +357,25 @@ export async function filesPageChecks(
     document.querySelector<HTMLElement>('button[aria-label="Zoom in"]')?.click();
   });
   await read("Part 3").waitFor();
-  console.log("   its outline marks the page read, gone to by a bookmark or by its number");
+  // its pages are thumbnails under the bookmarks, and one goes there
+  const thumbnail = outlined.locator("[data-outline-pages] button");
+  await thumbnail.first().locator("canvas, img").waitFor();
+  await thumbnail.nth(3).click();
+  await read("Part 4").waitFor();
+  console.log(
+    "   its outline marks the page read, gone to by a bookmark, its number or a thumbnail",
+  );
+  // its side folded by the header's button, it stays away with the next file
+  const rightSide = page.getByRole("button", { name: "Right Side", exact: true });
+  await rightSide.click();
+  await row("paper.pdf").click();
+  await panel("editor:resource://notes/paper.pdf").locator('[data-page="1"]').waitFor();
+  await page.waitForTimeout(1500);
+  if (await outlined.isVisible()) throw new Error("The Outline unfolded the side put away");
+  await tab("paper.pdf").getByRole("button", { name: "Close", exact: true }).click();
+  await rightSide.click();
+  await outlined.waitFor();
+  console.log("   its side folded, it stays away");
   await closeAside("Outline");
   await tab("parts.pdf").getByRole("button", { name: "Close", exact: true }).click();
 
@@ -748,7 +767,7 @@ export async function filesPageChecks(
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await row("welcome.md").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "File Info", exact: true }).click();
+  await page.getByRole("menuitem", { name: "File Properties", exact: true }).click();
   const about = page.locator("[data-file-info]");
   await about.getByText("resource://notes/welcome.md").waitFor();
   await shot("18-file-info-phone");
@@ -761,11 +780,11 @@ export async function filesPageChecks(
   await page.getByRole("menuitem", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "File Properties" }).click();
-  await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
+  await panel("properties").getByText("Location: resource://notes/welcome.md").waitFor();
   await shot("18-properties-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
   console.log(
-    "   context menu > File Info over the files; View > File Properties: its panel, in front",
+    "   context menu > File Properties over the files; View > File Properties: its panel, in front",
   );
 
   console.log(
@@ -851,9 +870,9 @@ export async function filesPageChecks(
   console.log("   follows the open file");
   // File Properties follows the tab in front
   await tab("plan.md").click();
-  await panel("properties").getByText("URI: resource://notes/docs/plan.md").waitFor();
+  await panel("properties").getByText("Location: resource://notes/docs/plan.md").waitFor();
   await row("images").click(); // a folder: nothing opens, the explorer is in front
-  await panel("properties").getByText("URI: resource://notes/images").waitFor();
+  await panel("properties").getByText("Location: resource://notes/images").waitFor();
   console.log("   File Properties follows the editor in front, then the explorer's selection");
   await viewStateChecks(connect, page, RT);
   console.log("\n24. Files dragged between storages, and from the computer (#580)");

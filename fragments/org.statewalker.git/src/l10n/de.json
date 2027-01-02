@@ -236,5 +236,6 @@
   "delete.title": "Branch {name} löschen?",
   "delete.message": "Commits, die auch andere Branches haben, bleiben.",
   "delete.ok": "Branch löschen",
-  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat"
+  "error.nobody-to-ask": "Niemand ist da, den man fragen kann: Öffnen Sie die Seite der Anwendung, oder geben Sie confirm: false an, sobald die Person zugestimmt hat",
+  "init.kept": "{folder} ist ein Git-Repository. Der Browser erlaubt keinen .git-Ordner auf Ihrem Computer, darum bewahrt dieser Arbeitsbereich die Historie auf; „Als Bundle exportieren…“ gibt sie heraus."
 }

@@ -564,10 +564,11 @@ export const typing = (root: () => ParentNode | undefined) => [
   }),
 ];
 
-/** Starts a picture as one types it, `![`, where the project's pictures are listed. Escape before
- * one is chosen takes it out again: what was asked for is not wanted. */
-export function startPicture(editor: Editor): void {
-  editor.send({ type: "insert.text", text: "![" });
+/** Starts a picture (`![`) or a link (`[[`) as one types it, where the project's pictures or notes are
+ * listed. Escape before one is chosen takes it out again: what was asked for is not wanted. */
+export function startTyped(editor: Editor, text: "![" | "[["): void {
+  const begun = text === "![" ? /!\[[^\]\n]*$/ : /\[\[[^\]\n]*$/;
+  editor.send({ type: "insert.text", text });
   const pressed = (e: KeyboardEvent) => {
     const { selection, value } = editor.getSnapshot().context;
     const focus = selection?.focus;
@@ -576,7 +577,7 @@ export function startPicture(editor: Editor): void {
         | { children?: { _key: string; text?: string }[] }
         | undefined
     )?.children?.find((c) => c._key === (focus?.path[2] as { _key?: string })?._key);
-    const from = span?.text?.slice(0, focus?.offset).search(/!\[[^\]\n]*$/) ?? -1;
+    const from = span?.text?.slice(0, focus?.offset).search(begun) ?? -1;
     if (from >= 0 && e.key !== "Escape") return; // its name is being typed
     window.removeEventListener("keydown", pressed, true);
     if (from < 0 || !focus) return;
