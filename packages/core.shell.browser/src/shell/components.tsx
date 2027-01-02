@@ -40,6 +40,7 @@ import { Outline } from "./outline-view.js";
 import { pageOutlines } from "./outlines.js";
 import { openFile, pageTabs } from "./page-tabs.js";
 import { usePanelId, useTabId } from "./panel.js";
+import { PeopleSettings } from "./people-settings.js";
 import { PlaceSettings } from "./place-settings.js";
 import { pagePlaces } from "./places.js";
 import { ResultView } from "./result-view.js";
@@ -334,6 +335,7 @@ export function pageRegistry(
     Outline: { render: Outline, schema: schema("Outline", {}) },
     BrowserData: { render: BrowserDataSettings, schema: schema("BrowserData", {}) },
     Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
+    People: { render: () => <PeopleSettings />, schema: schema("People", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
     Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });

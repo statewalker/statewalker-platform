@@ -172,7 +172,9 @@ export async function needsNoLogin(): Promise<boolean> {
 }
 
 /** How people sign in to this page's host, as it says (asked once). */
-let asked: Promise<{ devLogin?: string; signIn?: string; invite?: string }> | undefined;
+let asked:
+  | Promise<{ devLogin?: string; signIn?: string; invite?: string; setup?: string }>
+  | undefined;
 function hostAuth() {
   asked ??= send("/.well-known/host.json", { method: "GET" }).then(
     async (res) => (await res.json()).auth ?? {},
@@ -182,6 +184,14 @@ function hostAuth() {
   });
   return asked;
 }
+
+/** Whether nobody has come to this page's host yet: whoever does first keeps it. */
+export const isNewHost = async (): Promise<boolean> =>
+  !(await needsNoLogin()) && !!(await hostAuth()).setup;
+
+/** The link of an invite to this page's host: this page, without the runtime it is on. */
+export const hostInviteLink = (name: string, invite: string): string =>
+  inviteLink(new URL(location.pathname, location.href), name, invite);
 
 /** Whether an owner may bring people in to this page's host. */
 export const mayInvite = async (): Promise<boolean> =>

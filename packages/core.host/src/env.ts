@@ -61,6 +61,9 @@ export interface Env {
   /** "1": whoever owns an app runtime may bring people in to this host, with an invite made on its
    * page. Without it, only the host's keeper makes invites (`statewalker-invite`). */
   AUTH_INVITES?: string;
+  /** "1", as `init` writes it: while nobody has come yet, the first visitor takes a name and keeps
+   * the host (people.ts). Never on a host that had people before it kept their list. */
+  AUTH_SETUP?: string;
   /** Who may bring applications here from another host (moving.ts): "1", whoever is signed in; or
    * names, by commas or spaces. Without it, nobody. */
   AUTH_ARRIVALS?: string;

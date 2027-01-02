@@ -1,6 +1,7 @@
 // The names of a server on the internet. Anybody may ask to sign in as any name, and asking for one
 // makes its profile, which takes room on the disk. So the server keeps a list of the names it was
-// asked to let in, by an invite that the host signed, and answers for every other name itself.
+// asked to let in, by an invite that the host signed or as its first visitor, and answers for every
+// other name itself.
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { publicNameAt } from "@statewalker/core.host";
@@ -11,7 +12,7 @@ type Fetch = (request: Request) => Promise<Response>;
 
 /** The sign-in routes that ask about the name in their body (core.host's edge). */
 const BY_NAME =
-  /^\/auth\/(sign-in|devices(\/remove)?|passkeys\/(add|remove|open)|link(\/(open|state|answer))?)$/;
+  /^\/auth\/(sign-in|devices(\/remove)?|people|passkeys\/(add|remove|open)|link(\/(open|state|answer))?)$/;
 /** Of those, the ones that answer "gone" for a ticket they do not know. */
 const BY_TICKET = /^\/auth\/link\/(state|answer)$/;
 
@@ -25,11 +26,16 @@ export function forNames(
   sites?: { origin: string; own?: string },
 ): Fetch {
   const names = new Set(readFileSync(file, "utf8").split("\n").filter(Boolean));
+  const add = (name: string) => {
+    if (!names.has(name)) appendFileSync(file, `${name}\n`);
+    names.add(name);
+  };
   return async (request) => {
     const { pathname, hostname } = new URL(request.url);
     if (publicNameAt(sites?.origin, hostname, sites?.own) !== undefined) return fetch(request);
     const enrolls = pathname === "/auth/enroll";
-    if (!enrolls && !BY_NAME.test(pathname)) return fetch(request);
+    const setsUp = pathname === "/auth/setup";
+    if (!enrolls && !setsUp && !BY_NAME.test(pathname)) return fetch(request);
     const text = await request.text();
     const on = () =>
       fetch(
@@ -48,15 +54,26 @@ export function forNames(
     if (enrolls) {
       try {
         const { name } = readInvite(String(body?.invite), publicKey);
-        if (!names.has(name)) appendFileSync(file, `${name}\n`);
-        names.add(name);
+        add(name);
       } catch {
         // no invite to this host: refused there, before any name
       }
       return on();
     }
     const name = body?.name;
+    if (setsUp) {
+      // the host says whether they are its first
+      const reply = await on();
+      if (reply.ok && isUserName(name)) add(name);
+      return reply;
+    }
     if (!isUserName(name) || names.has(name)) return on();
+    // nobody is listed yet: the first visitor may have come just before the server ended
+    if (!names.size && pathname === "/auth/sign-in") {
+      const reply = await on();
+      if (reply.ok) add(name);
+      return reply;
+    }
     return BY_TICKET.test(pathname)
       ? Response.json({ error: "This link no longer works. Make a new one." }, { status: 410 })
       : Response.json({ error: "This key does not open that name here" }, { status: 401 });

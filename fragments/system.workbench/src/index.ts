@@ -29,6 +29,7 @@ import {
   OUTLINE_TYPE,
   outlineView,
   PageTabs,
+  PEOPLE_VIEW,
   PLACE_VIEW,
   SETTINGS_VIEW,
   SetLanguage,
@@ -51,6 +52,7 @@ import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import {
   APPEARANCE_TYPE,
   BROWSER_DATA_TYPE,
+  PEOPLE_TYPE,
   PLACE_TYPE,
   SETTINGS_TYPE,
   views,
@@ -175,6 +177,14 @@ export default defineFragment({
       description: "Who you are on this server, for everyone you work with",
       order: 80,
       view: { id: YOU_VIEW, type: YOU_TYPE },
+    }),
+    settingsGroup({
+      id: "people",
+      title: "People",
+      icon: "users",
+      description: "Who has a name on this server, and inviting others",
+      order: 82,
+      view: { id: PEOPLE_VIEW, type: PEOPLE_TYPE },
     }),
     settingsGroup({
       id: "place",

@@ -10,6 +10,7 @@ export * from "./kv.js";
 export * from "./limits.js";
 export * from "./page-files.js";
 export * from "./parts.js";
+export * from "./people.js";
 export * from "./profile-cell.js";
 export * from "./purge.js";
 export * from "./rpc.js";
