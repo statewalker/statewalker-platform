@@ -51,7 +51,7 @@ export interface HostPeople {
   invites: HostInvite[];
   /** Visitors who were not here for so many days are removed every night. */
   cleanAfter?: number;
-  /** What a keeper set; of who is not in it, the host's own (`LIMITS`), where anybody may come. */
+  /** What visitors and everybody else but the keepers may have. */
   limits?: HostLimits;
 }
 
@@ -223,9 +223,16 @@ export class People {
   limits(name: string, open: boolean): Limits {
     const person = this.#person(this.#now(name));
     if (person?.keeper && !person.blocked) return {};
-    const kind = person?.visitor ? "visitor" : "person";
-    const set = this.kv.get<HostLimits>("people/limits")?.[kind];
-    return set ?? (open || kind === "visitor" ? LIMITS[kind] : {});
+    return this.limitsNow(open)[person?.visitor ? "visitor" : "person"];
+  }
+
+  /** What a keeper set; else the host's own, where anybody may come. */
+  limitsNow(open: boolean): Required<HostLimits> {
+    const set = this.kv.get<HostLimits>("people/limits");
+    return {
+      visitor: set?.visitor ?? LIMITS.visitor,
+      person: set?.person ?? (open ? LIMITS.person : {}),
+    };
   }
 
   /** The names whose applications are `name`'s: theirs, and the visitors' who signed in as them. */
@@ -385,13 +392,11 @@ export class People {
         if (act.yes) this.#end((i) => i.name === act.name, now);
       }
     }
-    const limits = this.kv.get<HostLimits>("people/limits");
     return {
       people: this.#all()
         .filter((p) => !p.joined)
         .sort((a, b) => a.name.localeCompare(b.name)),
       invites: this.#invites(now).sort((a, b) => a.expires - b.expires),
-      ...(limits ? { limits } : {}),
       ...(this.cleanAfter ? { cleanAfter: this.cleanAfter } : {}),
     };
   }

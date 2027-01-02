@@ -103,7 +103,10 @@ export class ProfileCell {
    * people cleans up with (keeping.ts). */
   constructor(
     storage: DoSqlStorage,
-    private readonly host: { alarms?: AlarmPort; env?: Pick<Env, "RUNTIME" | "PROFILE"> } = {},
+    private readonly host: {
+      alarms?: AlarmPort;
+      env?: Pick<Env, "RUNTIME" | "PROFILE" | "AUTH_OPEN">;
+    } = {},
   ) {
     this.kv = sqlKv(storage.sql);
     this.#keys = new HostKeys(storage.sql);
@@ -515,6 +518,7 @@ export class ProfileCell {
     const keys = this.#keys.byPerson();
     return {
       ...done,
+      limits: this.#host.limitsNow(this.host.env?.AUTH_OPEN === "1"),
       people: done.people.map((person) => {
         const its = this.#host.namesOf(person.name).flatMap((n) => owners.get(n) ?? []);
         return {

@@ -10,10 +10,14 @@ import {
   Input,
   Label,
 } from "@statewalker/core.ui.view-shadcn";
-import { useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { type HostPeople, hostInviteLink, needsNoLogin, person } from "../connection/index.js";
+import { ago } from "./bell.js";
+import { sizeText } from "./browser-data-settings.js";
 import { CopyValue } from "./copy-value.js";
-import { useT } from "./workbench.js";
+import { HostApplications } from "./host-applications.js";
+import { HostCleanUp, HostLimits } from "./host-limits.js";
+import { PageTexts, useT } from "./workbench.js";
 
 export interface PeopleSettingsProps {
   /** Whether nobody signs in on this page's host. */
@@ -22,6 +26,7 @@ export interface PeopleSettingsProps {
   linkOf?: typeof hostInviteLink;
 }
 
+const AT_ONCE = 50;
 type Ask = Parameters<(typeof person)["people"]>[0];
 type Person = HostPeople["people"][number];
 
@@ -45,8 +50,15 @@ export function PeopleSettings({
   const [name, setName] = useState("");
   const [keeper, setKeeper] = useState(false);
   const [made, setMade] = useState<{ name: string; link: string; again: boolean }>();
+  const [search, setSearch] = useState("");
+  /** How many of the people are listed, and whose keys. */
+  const [shown, setShown] = useState(AT_ONCE);
+  const [keysOf, setKeysOf] = useState<string>();
+  /** Counts what changes the list of applications. */
+  const [changes, setChanges] = useState(0);
+  const { locale } = useContext(PageTexts);
   /** What the keeper is asked to confirm, and about whom. */
-  const [asking, setAsking] = useState<{ ask: Ask; name: string }>();
+  const [asking, setAsking] = useState<{ ask: Ask; name: string; key?: string; label?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
@@ -80,6 +92,7 @@ export function PeopleSettings({
     try {
       const now = await who.people(ask, about);
       setHost(now);
+      if (ask === "delete-person") setChanges((n) => n + 1);
       if (now.invite)
         setMade({ name: about, link: linkOf(about, now.invite), again: ask === "renew-person" });
       return true;
@@ -117,12 +130,29 @@ export function PeopleSettings({
     );
   if (!host) return failure;
 
+  const has = (p: Person) =>
+    p.applications === undefined
+      ? ""
+      : ` · ${t("people.has", "Applications: {count}, {size}", {
+          count: p.applications,
+          size: sizeText(p.bytes ?? 0, locale),
+        })}`;
   const about = (p: Person) =>
-    p.blocked
+    (p.blocked
       ? t("people.blocked", "Blocked: {when}", { when: when(p.blocked) })
       : p.seen
         ? t("people.seen", "Last sign-in: {when}", { when: when(p.seen) })
-        : t("people.added", "Added: {when}", { when: when(p.added) });
+        : t("people.added", "Added: {when}", { when: when(p.added) })) + has(p);
+  const asked = search.trim().toLowerCase();
+  const found = host.people.filter(
+    (p) =>
+      p.name.includes(asked) ||
+      p.keys?.some(
+        (k) => k.key.toLowerCase().includes(asked) || k.label.toLowerCase().includes(asked),
+      ),
+  );
+  const removeKey = (person: string, key: string) =>
+    act("remove-key", JSON.stringify({ person, key }));
   const button = (ask: Ask, p: Person, text: string, label: string, confirm = true) => (
     <Button
       size="sm"
@@ -134,6 +164,15 @@ export function PeopleSettings({
       {text}
     </Button>
   );
+  const erase = (p: Person) =>
+    host.limits // a host of an earlier version can't
+      ? button(
+          "delete-person",
+          p,
+          t("people.delete", "Delete…"),
+          t("people.deleteNamed", "Delete {name}…", { name: p.name }),
+        )
+      : null;
   /** Whether somebody else keeps the server too. */
   const others = (p: Person) =>
     host.people.some((o) => o.keeper && !o.blocked && o.name !== p.name);
@@ -149,6 +188,15 @@ export function PeopleSettings({
         ),
         t("people.block.confirm", "Block {name}", named),
       ];
+    if (ask === "delete-person")
+      return [
+        t(
+          "people.delete.warning",
+          "{name} is deleted at once with all their applications, files and keys, and nobody can bring them back. What others shared with {name} stays with its owners. To only keep {name} out, block them.",
+          named,
+        ),
+        t("people.delete.confirm", "Delete for Good"),
+      ];
     if (ask === "renew-person")
       return [
         t(
@@ -157,6 +205,15 @@ export function PeopleSettings({
           named,
         ),
         t("people.renew.confirm", "Make the Link"),
+      ];
+    if (ask === "remove-key")
+      return [
+        t(
+          "people.key.warning",
+          "“{label}” no longer opens what {name} has here. Another of their keys still does.",
+          { ...named, label: asking?.label || t("people.key", "A browser") },
+        ),
+        t("people.key.confirm", "Remove the Key"),
       ];
     if (ask === "trust")
       return [
@@ -266,9 +323,28 @@ export function PeopleSettings({
           </ul>
         </>
       ) : null}
-      <h3 className="mt-2 font-medium">{t("people.title", "People")}</h3>
+      {host.limits ? (
+        <Input
+          type="search"
+          className="mt-2"
+          aria-label={t("people.search", "Search people and applications")}
+          placeholder={t("people.search", "Search people and applications")}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setShown(AT_ONCE);
+          }}
+        />
+      ) : null}
+      <h3 className="mt-2 font-medium">
+        {t("people.title", "People")}{" "}
+        <span className="font-normal text-muted-foreground">{found.length}</span>
+      </h3>
+      {found.length ? null : (
+        <p className="text-muted-foreground">{t("people.noneFound", "Nobody found.")}</p>
+      )}
       <ul className="grid w-full gap-2">
-        {host.people.map((p) => (
+        {found.slice(0, shown).map((p) => (
           <li key={p.name} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0 flex-1">
               <span className="block">
@@ -280,15 +356,31 @@ export function PeopleSettings({
                 </span>
               </span>
               <span className="block text-xs text-muted-foreground">{about(p)}</span>
+              {p.keys?.length ? (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline underline-offset-2"
+                  aria-expanded={keysOf === p.name}
+                  aria-label={t("people.keysNamed", "Keys of {name}", { name: p.name })}
+                  onClick={() => setKeysOf(keysOf === p.name ? undefined : p.name)}
+                >
+                  {t("people.keys", "Keys: {count}", {
+                    count: p.keys.length,
+                  })}
+                </button>
+              ) : null}
             </span>
             {p.blocked ? (
-              button(
-                "unblock",
-                p,
-                t("people.unblock", "Let In Again"),
-                t("people.unblockNamed", "Let {name} in again", { name: p.name }),
-                false,
-              )
+              <span className="flex flex-wrap gap-2">
+                {button(
+                  "unblock",
+                  p,
+                  t("people.unblock", "Let In Again"),
+                  t("people.unblockNamed", "Let {name} in again", { name: p.name }),
+                  false,
+                )}
+                {erase(p)}
+              </span>
             ) : (
               <span className="flex flex-wrap gap-2">
                 {p.visitor
@@ -328,10 +420,48 @@ export function PeopleSettings({
                       t("people.block", "Block…"),
                       t("people.blockNamed", "Block {name}…", { name: p.name }),
                     )}
+                    {erase(p)}
                   </>
                 )}
               </span>
             )}
+            {keysOf === p.name ? (
+              <ul className="grid basis-full gap-2 border-s ps-3">
+                {p.keys?.map((k) => (
+                  <li key={k.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Icon
+                      name={k.kind === "passkey" ? "shield-check" : "laptop"}
+                      plain
+                      className="size-4 text-muted-foreground"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        {k.label || t("people.key", "A browser")}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {k.kind === "passkey" ? `${t("people.passkey", "Passkey")} · ` : ""}
+                        {k.used
+                          ? `${t("people.key.used", "Used {ago}", { ago: ago(k.used, Date.now(), locale) })} · `
+                          : ""}
+                        <code>{k.key.slice(0, 16)}</code>
+                      </span>
+                    </span>
+                    {(p.keys?.length ?? 0) > 1 ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          setAsking({ ask: "remove-key", name: p.name, key: k.key, label: k.label })
+                        }
+                      >
+                        {t("people.key.remove", "Remove…")}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {asking?.name === p.name ? (
               <Alert
                 variant={asking.ask === "make-keeper" ? "default" : "destructive"}
@@ -345,7 +475,9 @@ export function PeopleSettings({
                       size="sm"
                       variant={asking.ask === "make-keeper" ? "default" : "destructive"}
                       disabled={busy}
-                      onClick={() => void act(asking.ask, p.name)}
+                      onClick={() =>
+                        void (asking.key ? removeKey(p.name, asking.key) : act(asking.ask, p.name))
+                      }
                     >
                       {question(asking.ask, p.name)[1]}
                     </Button>
@@ -359,6 +491,30 @@ export function PeopleSettings({
           </li>
         ))}
       </ul>
+      {found.length > shown ? (
+        <Button size="sm" variant="outline" onClick={() => setShown(shown + AT_ONCE)}>
+          {t("people.more", "Show More")}
+        </Button>
+      ) : null}
+      {host.limits ? (
+        <>
+          <HostApplications
+            people={who.people}
+            search={search}
+            changes={changes}
+            deleted={setHost}
+          />
+          <HostLimits people={who.people} limits={host.limits} saved={setHost} />
+          <HostCleanUp
+            people={who.people}
+            after={host.cleanAfter}
+            changed={(now) => {
+              setHost(now);
+              setChanges((n) => n + 1);
+            }}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

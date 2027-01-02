@@ -164,7 +164,9 @@ it("a full storage takes no contents; reading and deleting work, and make room",
     });
   };
   expect((await limit({ visitor: { storage: -1 } })).status).toBe(400);
-  expect((await limit({ visitor: { storage: 2 * MB, applications: 2 } })).body.limits).toEqual({
+  expect(
+    (await limit({ visitor: { storage: 2 * MB, applications: 2 } })).body.limits,
+  ).toMatchObject({
     visitor: { storage: 2 * MB, applications: 2 },
   });
 

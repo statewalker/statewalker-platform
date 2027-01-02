@@ -186,3 +186,14 @@ it("cleans up after visitors who did not come back, by hand and every night", as
   for (const days of [0, 1.5, "1", -3])
     expect((await keeper("clean-up", { days, now: true })).status).toBe(400);
 });
+
+it("tells a keeper the limits that hold", async () => {
+  const limits = async () => (await keeper("people", "")).body.limits;
+  expect(await limits()).toMatchObject({
+    visitor: { applications: 3 },
+    person: { applications: 20 },
+  });
+  const set = { visitor: { applications: 1 }, person: {} };
+  expect((await keeper("limits", set)).body.limits).toEqual(set);
+  expect(await limits()).toEqual(set);
+});

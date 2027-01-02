@@ -123,6 +123,36 @@ export interface SignedIn {
   added?: string;
 }
 
+/** A key that opens somebody's name: a browser's, or a passkey. */
+export interface HostKey {
+  key: string;
+  kind: "device" | "passkey";
+  label: string;
+  added?: number;
+  used?: number;
+}
+
+/** What somebody may have on the host, storage in bytes. What is absent has no limit. */
+export interface HostLimit {
+  applications?: number;
+  storage?: number;
+}
+
+/** An application of anybody, as a keeper finds it. */
+export interface FoundApplication {
+  id: string;
+  name: string;
+  owner: string;
+  members: string[];
+  used: number;
+  bytes: number;
+  /** In this month. */
+  requests: number;
+  modelTokens: number;
+  /** Deleted, and can be restored until then. */
+  removed?: number;
+}
+
 /** The people of the host and the invites that wait, as a keeper sees them. */
 export interface HostPeople {
   people: {
@@ -132,6 +162,12 @@ export interface HostPeople {
     added: number;
     seen?: number;
     blocked?: number;
+    /** What is theirs here (none of these from a host of an earlier version). */
+    applications?: number;
+    bytes?: number;
+    /** When they, or anybody in their applications, were here last. */
+    used?: number;
+    keys?: HostKey[];
   }[];
   invites: {
     id: string;
@@ -143,6 +179,13 @@ export interface HostPeople {
   }[];
   /** What was made, when asked to invite: the only time it is told. */
   invite?: string;
+  limits?: { visitor: HostLimit; person: HostLimit };
+  /** Visitors who did nothing for so many days are deleted every night. */
+  cleanAfter?: number;
+  /** When asked for `applications`: a part of them, and how many and how large all are. */
+  found?: { applications: FoundApplication[]; total: number; bytes: number };
+  /** When asked to `clean-up`: who is, or was, deleted. */
+  idle?: { name: string; used: number; applications: number; bytes: number }[];
 }
 
 /** What an invite gives, as the host says before anybody takes it. */

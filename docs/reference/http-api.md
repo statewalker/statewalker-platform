@@ -148,12 +148,12 @@ The host counts what each application uses, by day (UTC). Its owner sees it in S
 - **When.** An application tells the host within half a minute of being used, so the last numbers come a little late. What it did before the host was stopped by force may be missing.
 - **A day that is over is not changed any more.** An application that is deleted for good stays counted, without its name.
 - **Not counted**: folders and storages elsewhere (S3, a folder of the server, a folder of a person's computer), the files that installed fragments keep in databases of their own, and processor time.
-- **The limits** hold for all applications of a person together, with those that were deleted and can be restored. A keeper sets others with `POST /auth/people`, `ask` `limits` and `about` as JSON: `{"visitor":{"applications":3,"storage":209715200},"person":{}}`. What has no number has no limit. On a host where people come by invite only, there is no limit until a keeper sets one.
+- **The limits** hold for all applications of a person together, with those that were deleted and can be restored. A keeper sets others with `POST /auth/people`, `ask` `limits` and `about` as JSON: `{"visitor":{"applications":3,"storage":209715200},"person":{}}`. What has no number has no limit. On a host where people come by invite only, there is no limit until a keeper sets one. Every reply of `/auth/people` has the `limits` that hold.
 - **A full storage** takes no files or other contents: `storage-refused`, reason `full`. Reading and deleting still work, and make room at once.
 
 ### Finding and cleaning up
 
-A keeper asks these with `POST /auth/people` too. `about` is the JSON in the table, except for `delete-person`. Each entry of `people` has the person's `applications`, `bytes`, this month's `used` and `keys`.
+A keeper does this in Settings > People, which asks with `POST /auth/people`. `about` is the JSON in the table, except for `delete-person`. Each entry of `people` has the person's `applications`, `bytes`, `keys`, and `used`, when they or anybody in their applications were here last.
 
 | `ask` | `about` | What it does |
 | --- | --- | --- |
