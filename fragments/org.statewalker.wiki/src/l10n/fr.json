@@ -60,5 +60,8 @@
   "viewer.deleted": "Réponse enregistrée supprimée : {title}",
   "found.kind": "Réponse enregistrée",
   "viewer.delete.title": "Supprimer la réponse enregistrée « {title} » ?",
-  "viewer.delete.yes": "Supprimer la réponse"
+  "viewer.delete.yes": "Supprimer la réponse",
+  "commands.search.title": "Chercher dans les documents",
+  "commands.ask.title": "Interroger les wikis",
+  "commands.wikis.title": "Wikis"
 }

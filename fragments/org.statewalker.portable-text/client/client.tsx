@@ -15,6 +15,7 @@ import {
   EventListenerPlugin,
   NodePlugin,
 } from "@portabletext/editor/plugins";
+import { getSelectedTextBlocks } from "@portabletext/editor/selectors";
 import { MarkdownShortcutsPlugin } from "@portabletext/plugin-markdown-shortcuts";
 import {
   type ClientRenderer,
@@ -49,6 +50,7 @@ import {
   readDocument,
   writeDocument,
 } from "./document.js";
+import { setTexts } from "./i18n.js";
 import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
@@ -378,6 +380,12 @@ function RichText({
           e.stopPropagation();
           return setMenu(menuOf(editor.current, path, element));
         }
+        // with a block chosen that is no text (a picture, a chart), the library takes Tab for the
+        // level of a list and does nothing: it goes on to what is in the block, and out of it
+        if (e.key === "Tab" && editor.current && typedIn(e.target) === "text") {
+          if (!getSelectedTextBlocks(editor.current.getSnapshot()).length) e.stopPropagation();
+          return;
+        }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
         if (!where || !keys.press?.(e.nativeEvent, where)) return;
@@ -444,6 +452,13 @@ function RichText({
                   setReading={setReading}
                   addProperty={() => setAdding(true)}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  openLink={() => {
+                    const href = editor.current && editedLink(editor.current)?.link?.href;
+                    const { anchorNode: at } = document.getSelection() ?? {};
+                    const beside = at instanceof Element ? at : at?.parentElement;
+                    const link = beside?.closest<HTMLElement>("a") ?? beside ?? root.current;
+                    if (href && link) void card.follow(href, link as HTMLElement);
+                  }}
                   onSave={save}
                   openSource={openSource}
                   first={opensFirst}
@@ -607,6 +622,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.define(
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {
+      setTexts(props.texts);
       const element = document.createElement("div");
       const text = document.createElement("div");
       const root = createRoot(text);
@@ -749,6 +765,7 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
+          if (setTexts(next.texts)) render();
           if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
@@ -775,6 +792,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page", "texts"],
   );
 }

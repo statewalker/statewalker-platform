@@ -6,6 +6,11 @@ import { ID } from "./api.js";
 
 export const TEXTS = {
   "job.fill": "Tables from files: {name}",
+  "told.begun": "The tables of {name} are being filled: {files} files to read.",
+  "told.done": "The tables of {name} are filled: {rows} rows from {files} files.",
+  "told.empty": "Nothing was found for: {fields}.",
+  "told.unread": "{count} files could not be read: the table _files says why.",
+  "told.open": "Open the Tables",
   "job.left-out": "Files left out, as some who may read the tables may not read them ({count}):",
 } as const;
 

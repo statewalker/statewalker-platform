@@ -168,6 +168,37 @@ export const OWN_EVENTS = [
   "compositionend",
 ];
 
+/** The application's keys (Ctrl+P, Alt+E) work in a view inside the document too: one that the view
+ * left alone is given to the page again, from beside the text, so that its editor does not take it. */
+function passOn(event: Event): void {
+  if (!(event instanceof KeyboardEvent) || event.type !== "keydown" || event.defaultPrevented)
+    return;
+  const { target, ctrlKey, metaKey, altKey, key } = event;
+  if (!(target instanceof Element) || !(ctrlKey || metaKey || altKey || /^F\d+$/.test(key))) return;
+  const { code, shiftKey, repeat } = event;
+  const held = { ctrlKey, metaKey, altKey, shiftKey };
+  const again = new KeyboardEvent("keydown", {
+    ...held,
+    key,
+    code,
+    repeat,
+    bubbles: true,
+    cancelable: true,
+  });
+  const typed = target.closest("input, textarea, select, [contenteditable]");
+  let text = target.closest(".sw-pt");
+  // a note shown in another is in the text of that one
+  for (let up = text; up; up = up.parentElement?.closest(".sw-pt") ?? null) text = up;
+  if (text?.parentElement && (!typed || typed.getAttribute("contenteditable") === "false")) {
+    text.parentElement.dispatchEvent(again);
+  } else {
+    // typed in a field, which the page asks for: a field keeps the keys that change a text
+    Object.defineProperty(again, "target", { value: target });
+    window.dispatchEvent(again);
+  }
+  if (again.defaultPrevented) event.preventDefault();
+}
+
 /** The view that a call of the note shows (`ViewSlot.call`); `children` where the page can't. */
 export function ShownCall({ call, children }: { call: EmbeddedCall; children: ReactNode }) {
   const { embed } = useContext(Embeds);
@@ -177,7 +208,10 @@ export function ShownCall({ call, children }: { call: EmbeddedCall; children: Re
   // the document's editor listens above, and would take a view's clipboard and typing for its own
   useEffect(() => {
     const element = place.current;
-    const own = (event: Event) => event.stopPropagation();
+    const own = (event: Event) => {
+      event.stopPropagation();
+      passOn(event);
+    };
     for (const type of OWN_EVENTS) element?.addEventListener(type, own);
     return () => {
       for (const type of OWN_EVENTS) element?.removeEventListener(type, own);

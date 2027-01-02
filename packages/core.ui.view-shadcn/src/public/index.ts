@@ -75,6 +75,7 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  nameDialogClose,
 } from "../internal/components/dialog.js";
 export {
   DropdownMenu,

@@ -20,6 +20,8 @@ import {
   type Workspace,
   within,
 } from "@statewalker/core.sdk";
+import { Editor } from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
@@ -46,6 +48,7 @@ import {
   MoveTo,
   NewFile,
   NewFolder,
+  NO_VIEWER,
   OpenFile,
   OpenResource,
   OpenWith,
@@ -594,9 +597,20 @@ export const operations = () => [
     refusing(EditorsFor, async ({ workspace }, { uri }) => {
       const resource = resourceAt(workspace, uri);
       const def = await defaultEditor(workspace, resource);
+      // one that would only say that it can't show the file (a .zip in the text editor) is none
+      const shows = await Promise.all(
+        editorsOf(resource).map(async (e) => {
+          // (why an editor can't open the file is told when it is asked to)
+          const ref = await resource
+            .view<ViewRef>(Editor)
+            .openWith(e.id)
+            .catch(() => undefined);
+          return ref?.type === NO_VIEWER ? [] : [e];
+        }),
+      );
       return {
         editors: await Promise.all(
-          editorsOf(resource).map(async (e) => ({
+          shows.flat().map(async (e) => ({
             id: e.id,
             name: await editorName(workspace, e),
             source: e.source,

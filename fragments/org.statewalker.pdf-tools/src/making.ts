@@ -47,6 +47,10 @@ export async function selected(
   return its;
 }
 
+/** The calls a person answered a dialog of: they wait for what comes of it, whether the page named
+ * itself (a menu of the page's own) or not (a viewer's, which runs the command alone). */
+const answered = new WeakSet<Ctx>();
+
 const userOf = (ctx: Ctx) =>
   ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : undefined;
 
@@ -82,6 +86,7 @@ export async function asking<T>(
         throw e;
       });
     if (choice !== "ok") return undefined;
+    answered.add(ctx);
     const secret = new Set(inputs.flatMap((i) => (i.type === "password" ? [i.name] : [])));
     const given = Object.fromEntries(
       Object.entries(values).map(([k, v]) => [k, secret.has(k) ? String(v) : String(v).trim()]),
@@ -107,9 +112,9 @@ export async function asking<T>(
 async function telling<T>(
   ctx: Ctx,
   work: () => Promise<T>,
-  done: (made: T) => Promise<{ text: string; open: string }>,
+  done: (made: T) => Promise<{ text: string; open: string; level?: "warning" }>,
 ): Promise<T> {
-  if (!ctx.page) return work();
+  if (!ctx.page && !answered.has(ctx)) return work();
   const bench = ctx.get(Workbench);
   const user = userOf(ctx);
   const key = `${ID}/working/${crypto.randomUUID()}`;
@@ -121,8 +126,8 @@ async function telling<T>(
   } finally {
     bench.withdraw(key, user);
   }
-  const { text, open } = await done(made);
-  bench.notify("success", text, {
+  const { text, open, level = "success" } = await done(made);
+  bench.notify(level, text, {
     ...to,
     actions: [
       { label: await ctx.t("open", "Open"), command: OpenResource.id, args: { uri: open } },
@@ -151,7 +156,7 @@ export const makeFile = (
   task: Task,
   folder: string,
   stem: string,
-  said: (made: MadeFile) => Promise<string>,
+  said: (made: MadeFile) => Promise<string | { text: string; level?: "warning" }>,
 ) =>
   telling(
     ctx,
@@ -166,7 +171,10 @@ export const makeFile = (
       );
       return made;
     },
-    async (made) => ({ text: await said(made), open: made.uri }),
+    async (made) => {
+      const its = await said(made);
+      return { ...(typeof its === "string" ? { text: its } : its), open: made.uri };
+    },
   );
 
 /** As makeFile: the person is told its pages. */

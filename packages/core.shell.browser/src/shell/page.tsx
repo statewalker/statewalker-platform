@@ -42,6 +42,7 @@ import {
   cn,
   fileIconName,
   Icon,
+  nameDialogClose,
   PointMenu,
   setAssetBase,
   toast,
@@ -79,6 +80,7 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import {
+  type ComponentProps,
   createContext,
   useCallback,
   useContext,
@@ -132,8 +134,10 @@ import {
 import { pageVault } from "../vault/index.js";
 import { appPlaces, type DescribedPlaces, inLocale } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
+import { goToArea } from "./areas.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { InBrowserLanguage } from "./browser-language.js";
 import { keepCentre } from "./centre.js";
 import { type ColumnProps, ColumnRows, NamesColumn } from "./column.js";
 import { pageRegistry } from "./components.js";
@@ -171,6 +175,7 @@ import {
   setFrame,
   useOpen,
 } from "./frame.js";
+import { keepKeys } from "./keys-kept.js";
 import { openLayout, soon } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
@@ -613,18 +618,18 @@ function useFocus(
   show: (id: string, keys: boolean) => void,
   onFile: (tab: string, keys: boolean) => void,
 ) {
-  const latest = useRef<(asked: string, model: unknown) => void>(() => {});
-  latest.current = (asked, model) => {
+  const latest = useRef<(asked: string, model: unknown, own: boolean) => void>(() => {});
+  latest.current = (asked, model, own) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
     if (!isEditor(id)) {
       if (askedHere(model)) outlineComes.use(id);
-      return show(id, takesKeys(model));
+      return show(id, takesKeys(model, own));
     }
     const tab = pageTabs.show(id);
     // one an agent opens, or another page, was not asked for here
     if (askedHere(model)) pageTabs.opened(tab);
-    onFile(tab, takesKeys(model));
+    onFile(tab, takesKeys(model, own));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -632,7 +637,7 @@ function useFocus(
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
-      if (view) latest.current(view, client.model(id));
+      if (view) latest.current(view, client.model(id), own);
     });
   }, [client]);
 }
@@ -971,10 +976,23 @@ function Dock({
   dir: TextDirection;
 }) {
   const t = useT();
+  const texts = useContext(PageTexts);
   const [api, setApi] = useState<DockviewApi>();
   const surfaces = useSurfaceIds(mirror);
   const open = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
+  // what a screen reader is told as the panels move
+  const said = useMemo(
+    (): ComponentProps<typeof DockviewReact>["messages"] => ({
+      panelOpened: (title) => t("panels.opened", "{title} opened", { title }),
+      panelClosed: (title) => t("panels.closed", "{title} closed", { title }),
+      groupMaximized: (title) => t("panels.maximized", "{title} maximized", { title }),
+      groupRestored: (title) => t("panels.restored", "{title} restored", { title }),
+      groupFloated: (title) => t("panels.floated", "{title} in a window of its own", { title }),
+      groupDocked: (title) => t("panels.docked", "{title} docked", { title }),
+    }),
+    [texts],
+  );
   const places = useAppPlaces(client, open, withModel, mode);
   const ids = shownHere(open, client, (id) => {
     const panel = api?.getPanel(id);
@@ -1016,6 +1034,7 @@ function Dock({
   });
   useReveal(bring);
   useEffect(followWriting, []);
+  useEffect(keepKeys, []);
   useEffect(
     () =>
       api &&
@@ -1512,6 +1531,7 @@ function Dock({
               floatingGroupDragHandle="tabbar"
               theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
               components={{ surface: SurfacePanel, centre: EmptyCentre }}
+              messages={said}
               tabComponents={{ surface: SurfaceTab, centre: () => <span data-centre /> }}
               prefixHeaderActionsComponent={GroupStart}
               rightHeaderActionsComponent={GroupEnd}
@@ -2477,6 +2497,24 @@ function usePageItems(): Record<string, Placed[]> {
       ...arrangement,
       ...names,
       ...sides,
+      ...(narrow
+        ? []
+        : [
+            {
+              label: t("areas.next", "Next Area"),
+              hint: "F6",
+              group: "history",
+              order: 3,
+              onSelect: () => goToArea(1),
+            },
+            {
+              label: t("areas.previous", "Previous Area"),
+              hint: "Shift+F6",
+              group: "history",
+              order: 4,
+              onSelect: () => goToArea(-1),
+            },
+          ]),
       ...way("back", t("tab.back", "Back"), BACK_KEY, 1),
       ...way("forward", t("tab.forward", "Forward"), FORWARD_KEY, 2),
     ],
@@ -2514,6 +2552,7 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
   const { theme, style, accent } = useLook(client).look;
+  nameDialogClose(texts?.["page.tab.closeView"] ?? "Close");
   // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
     if (theme !== undefined) applyAppearance({ theme, style, accent });
@@ -2680,28 +2719,30 @@ async function signedIn(): Promise<void> {
     );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      linking ? (
-        <NewDevice
-          given={linking}
-          resumed={pending}
-          current={current}
-          who={person}
-          onSignedIn={onSignedIn}
-        />
-      ) : (
-        <SignIn
-          invited={ended ? undefined : invited}
-          invitation={invitation}
-          ended={ended}
-          current={current}
-          refused={refused}
-          enroll={(invite) => person.enroll(invite)}
-          decline={(invite) => person.decline(invite)}
-          passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
-          addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
-          onSignedIn={onSignedIn}
-        />
-      ),
+      <InBrowserLanguage>
+        {linking ? (
+          <NewDevice
+            given={linking}
+            resumed={pending}
+            current={current}
+            who={person}
+            onSignedIn={onSignedIn}
+          />
+        ) : (
+          <SignIn
+            invited={ended ? undefined : invited}
+            invitation={invitation}
+            ended={ended}
+            current={current}
+            refused={refused}
+            enroll={(invite) => person.enroll(invite)}
+            decline={(invite) => person.decline(invite)}
+            passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
+            addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
+            onSignedIn={onSignedIn}
+          />
+        )}
+      </InBrowserLanguage>,
     ),
   );
   root.unmount();
@@ -3071,15 +3112,17 @@ function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
   if (isOpening(root))
     createRoot(root).render(
-      error instanceof NoAccess ? (
-        <AccessEnded />
-      ) : error instanceof Moved ? (
-        <MovedAway note={error.note} />
-      ) : error instanceof Taken ? (
-        <TakenAway away={error.away} />
-      ) : (
-        <Failure error={error} />
-      ),
+      <InBrowserLanguage>
+        {error instanceof NoAccess ? (
+          <AccessEnded />
+        ) : error instanceof Moved ? (
+          <MovedAway note={error.note} />
+        ) : error instanceof Taken ? (
+          <TakenAway away={error.away} />
+        ) : (
+          <Failure error={error} />
+        )}
+      </InBrowserLanguage>,
     );
 }
 

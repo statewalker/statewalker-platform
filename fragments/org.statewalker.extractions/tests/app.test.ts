@@ -4,6 +4,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { plainUri } from "@statewalker/core.sdk";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
+import { OpenSql } from "@statewalker/fragment.sql-tables/api";
 import {
   Delete,
   Duplicate,
@@ -378,7 +379,18 @@ test("the menu of a definition offers to fill it, and tells the cost first", asy
   expect(answer).toEqual({ cancelled: true });
   expect(model.asked).toEqual([]);
   expect((await choose("ok")).answer.job).toBeTruthy();
-});
+  // told that it begins, then that it is done and what stayed empty (statewalker-platform#1168)
+  type Told = { message: string }[] | undefined;
+  const done = () =>
+    (tab.model(dialogs)?.notifications as Told)?.find((n) => n.message.includes("are filled"));
+  await tab.until(() => done());
+  expect(done()?.message).toBe(
+    "The tables of Bills are filled: 5 rows from 2 files. Nothing was found for: note.",
+  );
+  // the definition stands for its tables
+  const { surfaceId } = await app.run(OpenSql, { file: D });
+  expect(decodeURIComponent(surfaceId)).toContain("bills/bills.database.json");
+}, 60_000);
 
 test("a copy of a table, and one with another name, stay; a table that is named no more goes", async () => {
   const { app, c, fill, define } = await start();

@@ -14,10 +14,6 @@ const EXAMPLES = new Set([
   "org.statewalker.planner",
   "org.statewalker.sandbox",
   "org.statewalker.tally",
-  // Rich Text speaks English alone yet, its editor too (#964)
-  "org.statewalker.portable-text",
-  // its view is to be made anew (#903), with its texts then
-  "org.statewalker.todos",
 ]);
 
 /** The keys of a contribution's titles, as the workbench asks for them. */

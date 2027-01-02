@@ -9,6 +9,7 @@ import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   type ProjectSummaries,
+  ShowAbout,
   Status,
   SUMMARIES_TYPE,
   SummariesChanged,
@@ -62,6 +63,7 @@ export const summariesType = viewType({
       on: await ctx.t("view.turnOn", "Turn on"),
       off: await ctx.t("view.turnOff", "Turn off"),
       again: await ctx.t("view.goOn", "Go on"),
+      about: await ctx.t("view.about", "What They Are About"),
       refresh: await ctx.t("view.refresh", "Refresh"),
     };
     data.intro = may
@@ -109,7 +111,9 @@ export const summariesType = viewType({
     ...act("doAgain", bind("/labels/again"), "again"),
     ...(["on", "off"] as const).flatMap((id) => [
       list(id, `${id}Row`, `/${id}`),
-      row(`${id}Row`, [`${id}Text`, `${id}Do`], { justify: "spaceBetween" }),
+      row(`${id}Row`, id === "on" ? ["onText", "onAbout", "onDo"] : [`${id}Text`, `${id}Do`], {
+        justify: "spaceBetween",
+      }),
       column(`${id}Text`, [`${id}Name`, `${id}Detail`]),
       text(`${id}Name`, bind("name")),
       text(`${id}Detail`, bind("detail"), "caption"),
@@ -118,6 +122,7 @@ export const summariesType = viewType({
         on: id === "off",
       }),
     ]),
+    ...act("onAbout", bind("/labels/about"), "about", { project: bind("project") }),
     list("idle", "idleRow", "/idle"),
     column("idleRow", ["idleName", "idleDetail"]),
     text("idleName", bind("name")),
@@ -131,6 +136,11 @@ export const summariesType = viewType({
       const r = input.on
         ? await ctx.command(TurnOn).settle({ project })
         : await ctx.command(TurnOff).settle({ project });
+      object.data.status = "value" in r ? "" : r.error.message;
+    },
+    /** What its files are about, one by one. */
+    async about({ object, input, ctx }) {
+      const r = await ctx.command(ShowAbout).settle({ uri: String(input.project) });
       object.data.status = "value" in r ? "" : r.error.message;
     },
     /** The settings, where the owner chooses the model. */

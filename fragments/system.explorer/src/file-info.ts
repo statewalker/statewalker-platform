@@ -1,4 +1,4 @@
-// What a file or a folder is, line by line, for the panel the page shows over the files (File Info).
+// What a file or a folder is, line by line, for the panel the page shows over the files (the context menu's File Properties).
 // Asked from the files fragment's commands, as the caller: what they may not read is not told.
 
 import { type Ctx, Settings } from "@statewalker/core.sdk";
@@ -7,7 +7,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { ID } from "./api.js";
 import type { Located } from "./paths.js";
 import { storageOf } from "./tree.js";
-import { fileIcon, formatSize } from "./views.js";
+import { fileIcon, formatSize, typeOf } from "./views.js";
 
 /** A date and time in full, in the interface language's form. */
 const fullDate = (locale: string, time: number) =>
@@ -34,7 +34,7 @@ export async function aboutFile(ctx: Ctx, at: Located) {
       : ctx.t("kind.folder", "folder");
   await line(ctx.t("info.kind", "Kind"), kind);
   if (file) {
-    if (file.mimeType) await line(ctx.t("info.type", "Type"), file.mimeType);
+    if (file.mimeType) await line(ctx.t("info.type", "Type"), typeOf(ctx, at.name, file.mimeType));
     const size = file.size ?? 0;
     const short = await formatSize(ctx, size);
     const locale = await ctx.get(L10n).locale();
@@ -65,7 +65,7 @@ export async function aboutFile(ctx: Ctx, at: Located) {
     const first = editors.find((e) => e.default);
     await line(
       ctx.t("info.opensIn", "Opens in"),
-      first ? first.name : ctx.t("properties.nothing", "nothing"),
+      first ? first.name : ctx.t("properties.nothing", "nothing here"),
     );
   }
   return {

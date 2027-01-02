@@ -22,10 +22,12 @@ import {
 } from "@statewalker/fragment.build/api";
 import { SUFFIX as COLLECTION } from "@statewalker/fragment.collections/api";
 import { hashOf, holds } from "@statewalker/fragment.sites/checked";
+import { OpenSql } from "@statewalker/fragment.sql-tables/api";
 import { parsed, pathOf, written } from "@statewalker/fragment.sql-tables/sources";
 import { Model, type ModelApi } from "@statewalker/system.agents/api";
 import { FileContent, ReadFile as ReadText } from "@statewalker/system.files/api";
 import { projectPaths } from "@statewalker/system.files/project-paths";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   type Definition,
   type Evidence,
@@ -41,7 +43,7 @@ import {
   type Tables,
 } from "./api.js";
 import { type Asked, extractRows, readDefinition } from "./extract.js";
-import { evidenceOf, filesOf, isOurs, type ReadFile, tableOf } from "./parquet.js";
+import { evidenceOf, filesOf, isOurs, type ReadFile, rowsOf, tableOf } from "./parquet.js";
 import { sayIn } from "./texts.js";
 import type { Worked } from "./workflow.js";
 
@@ -81,6 +83,9 @@ export function rightsOf({ workspace: ws, caller }: Scope) {
 
 /** The folder of the tables: beside the definition, with its name. */
 export const folderOf = (uri: string) => uri.slice(0, -SUFFIX.length);
+/** The database that names the tables of the definition at `uri`. */
+const databaseOf = (uri: string) =>
+  childUri(folderOf(uri), `${nameOf(folderOf(uri))}.database.json`);
 const nameOf = (uri: string) => plainUri(uri.slice(uri.lastIndexOf("/") + 1));
 
 /** The definition at `uri`, as the one asking may read it. */
@@ -614,12 +619,60 @@ export const steps = {
   /** The tables of what is known now, and what nobody uses any more dropped. */
   async write(scope: StepScope, { definition: uri }: RunParams): Promise<Worked> {
     const { plan } = await planFor(scope, uri, true);
-    await writeTables(scope, uri, plan, await readFiles(scope, plan));
+    const files = await readFiles(scope, plan);
+    await writeTables(scope, uri, plan, files);
     await tidy(scope);
     jobsIn(scope.workspace).delete(scope.job.id);
+    // one that was stopped before its end is told as a job that failed
+    if (!(await missingOf(scope, plan)).length) await tellDone(scope, uri, plan, files);
     return progressOf(plan, 0);
   },
 };
+
+/** What one who started a job hears of it: that it is done takes the place of that it began. */
+export async function tell(
+  scope: Scope,
+  { user, job }: { user: string; job: string },
+  message: string,
+  open?: { uri: string; label: string },
+): Promise<void> {
+  if (!scope.workspace.registry.has(Workbench.id)) return;
+  scope.workspace.requireFor(Workbench, undefined).notify(open ? "success" : "info", message, {
+    ...(user && { user }),
+    key: `${ID}/${job}`,
+    ...(open && {
+      actions: [{ label: open.label, command: OpenSql.id, args: { file: open.uri } }],
+    }),
+  });
+}
+
+/** How many rows there are, and the fields that no file said anything of. */
+async function tellDone(
+  scope: StepScope,
+  uri: string,
+  { definition }: Plan,
+  files: readonly ReadFile[],
+): Promise<void> {
+  let rows = 0;
+  const empty: string[] = [];
+  for (const [name, table] of Object.entries(definition.tables)) {
+    const its = files.flatMap((file) => rowsOf(table, file.kept.get(name) ?? []));
+    rows += its.length;
+    for (const field of table.fields)
+      if (its.every((row) => (row[field.name] ?? null) === null)) empty.push(field.name);
+  }
+  const unread = files.filter((f) => f.state !== "done").length;
+  const say = await sayIn(scope.workspace);
+  const name = definition.title ?? nameOf(folderOf(uri));
+  const said = [
+    say("told.done", { name, rows, files: files.length }),
+    ...(empty.length ? [say("told.empty", { fields: empty.join(", ") })] : []),
+    ...(unread ? [say("told.unread", { count: unread })] : []),
+  ];
+  const { starter: user = "", id: job } = scope.job;
+  const open = { uri: databaseOf(uri), label: say("told.open") };
+  await tell(scope, { user, job }, said.join(" "), open);
+}
 
 /** Why a very long file is not read to its end. */
 const CUT = `only its first ${LIMITS.letters} letters were read`;
@@ -733,8 +786,7 @@ async function writeDatabase(
   all: ReadonlyMap<string, string>,
   gone: ReadonlySet<string>,
 ): Promise<void> {
-  const folder = folderOf(uri);
-  const file = childUri(folder, `${nameOf(folder)}.database.json`);
+  const file = databaseOf(uri);
   rightsOf(scope).assert(file, "write");
   const content = contentAt(scope, file);
   const before = (await content.exists()) ? await content.text() : undefined;

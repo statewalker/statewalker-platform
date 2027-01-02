@@ -185,11 +185,18 @@
   "trash.erase.titleMany": "{count} Elemente endgültig löschen?",
   "trash.erase.ok": "Endgültig löschen",
   "trash.intro": "Elemente: {count}, {size}. Jedes wird {days} nach dem Löschen endgültig entfernt.",
-  "trash.none": "Der Papierkorb ist leer. Was Sie löschen, bleibt {days} hier.",
+  "trash.none": "Der Papierkorb ist leer. Dateien, Ordner und Notizen, die Sie löschen, bleiben {days} hier.",
   "trash.empty": "Papierkorb leeren…",
   "trash.restore": "Wiederherstellen",
   "trash.erase": "Endgültig löschen…",
   "trash.from": "Aus {folder}",
   "trash.when": "Gelöscht: {date}, {size}, noch {days}",
-  "trash.more": "und {count} ältere"
+  "trash.more": "und {count} ältere",
+  "commands.read.title": "Datei lesen",
+  "commands.read-document.title": "Dokument lesen",
+  "commands.list.title": "Ordner auflisten",
+  "commands.write.title": "Datei schreiben",
+  "commands.edit.title": "Teil einer Datei ändern",
+  "commands.edit-document.title": "Dokument ändern",
+  "commands.new-document.title": "Dokument erstellen"
 }

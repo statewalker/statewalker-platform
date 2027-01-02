@@ -554,7 +554,7 @@
   "SearchWiki": {
     "kind": "command",
     "id": "org.statewalker.wiki/search",
-    "title": "Search the Wikis",
+    "title": "Search the Documents",
     "description": "Finds the sections of the wikis that match some words best, each with its citation.",
     "categories": ["Assistant"],
     "tags": ["wikis.read"],

@@ -22,6 +22,7 @@ import tallyRuntime from "@statewalker/fragment.tally";
 import tallyPackage from "@statewalker/fragment.tally/package.json" with { type: "json" };
 import { server as tallyServer } from "@statewalker/fragment.tally/server";
 import todosRuntime from "@statewalker/fragment.todos";
+import todosTexts from "@statewalker/fragment.todos/l10n";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
 import agentsRuntime from "@statewalker/system.agents";
@@ -66,6 +67,7 @@ export const catalog = newCatalog(
     planner,
     tally,
     todos,
+    todosTexts,
     l10n,
     workbench,
     help,
