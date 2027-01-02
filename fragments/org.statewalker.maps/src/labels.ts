@@ -7,7 +7,7 @@ export const LABELS = {
   place: "Put a place",
   zoomIn: "Closer",
   zoomOut: "Farther",
-  all: "Show all places",
+  all: "Show All Places",
   start: "Start Here",
   look: "Look",
   "look.auto": "As the page",

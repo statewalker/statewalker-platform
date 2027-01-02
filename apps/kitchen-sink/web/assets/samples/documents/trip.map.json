@@ -1,0 +1,11 @@
+{
+  "map": 1,
+  "title": "A day in Paris",
+  "center": [2.3315, 48.8625],
+  "zoom": 12.5,
+  "places": [
+    { "id": "hotel", "at": [2.3422, 48.8765], "name": "Hotel", "color": "#2f8f4e" },
+    { "id": "tower", "at": [2.2945, 48.8584], "name": "Eiffel Tower", "text": "Tickets for 10:30." },
+    { "id": "louvre", "at": [2.3376, 48.8606], "name": "Louvre", "color": "#2a6fdb" }
+  ]
+}

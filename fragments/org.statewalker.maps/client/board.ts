@@ -98,7 +98,7 @@ export class Board {
     });
     this.map.on("move", () => o.looked?.());
     this.map.on("click", (e) => {
-      if ((e.originalEvent.target as Element).closest("[data-place]")) return;
+      if ((e.originalEvent.target as Element).closest("[data-map-place]")) return;
       const at = e.lngLat.wrap();
       o.pressed?.([rounded(at.lng), rounded(at.lat)]);
     });
@@ -162,7 +162,7 @@ export class Board {
 
   #marker(id: string): Marker {
     const element = document.createElement(this.o.still ? "span" : "button");
-    element.dataset.place = id;
+    element.dataset.mapPlace = id;
     element.className =
       "group absolute top-0 left-0 rounded-sm outline-none hover:z-10 focus-visible:z-10";
     const marker = new Marker({ element, anchor: "bottom" });
@@ -175,6 +175,8 @@ export class Board {
       marker.on("dragend", () => {
         const { lng, lat } = marker.getLngLat().wrap();
         this.o.moved?.(id, [rounded(lng), rounded(lat)]);
+        // the keys are for it, such as those of Undo
+        element.focus({ preventScroll: true });
         // the click that ends a drag comes after it
         setTimeout(() => {
           dragged = false;

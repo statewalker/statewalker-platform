@@ -47,7 +47,7 @@ A fragment of ours takes its words from this list, kept in `scripts/command-word
 
 | Category | About | Subjects |
 | --- | --- | --- |
-| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`drawings`: drawings of shapes, texts and arrows<br>`extractions`: tables filled from files by a model<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
+| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`drawings`: drawings of shapes, texts and arrows<br>`maps`: maps, and the base maps they are drawn on<br>`extractions`: tables filled from files by a model<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
 | **Notes** | what a person writes down | `notes`: notes<br>`todos`: todos |
 | **Assistant** | the assistant, and what it makes from documents | `assistant`: the assistant's session and its approvals<br>`chats`: chats<br>`collections`: collections of documents that a chat rests on<br>`commands`: the commands themselves, and skills<br>`models`: the model, its key and its usage<br>`reports`: reports<br>`servers`: outside servers that bring tools<br>`sites`: sites written from files<br>`wikis`: wikis, and answers from them |
 | **Development** | making programs | `build`: builders, builds and their problems<br>`code`: source code as its language sees it<br>`deploy`: deployments and their releases<br>`git`: git repositories<br>`preview`: the page of a project, running<br>`scripts`: scripts, their runs, data and rights<br>`tests`: tests of a project<br>`workers`: the Worker of a project |
@@ -173,6 +173,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `jobs.read` | `system.jobs/get`<br>`system.jobs/list` |  |
 | `jobs.run` | `system.jobs/cancel` |  |
 | `links.read` | `org.statewalker.notes/links`<br>`org.statewalker.notes/map`<br>`org.statewalker.notes/mentions`<br>`org.statewalker.notes/tagged`<br>`org.statewalker.notes/tags` |  |
+| `maps.read` | `org.statewalker.map-archives/find-area`<br>`org.statewalker.map-archives/list`<br>`org.statewalker.map-archives/plan`<br>`org.statewalker.maps/read` |  |
+| `maps.write` | `org.statewalker.map-archives/download`<br>`org.statewalker.maps/change`<br>`org.statewalker.maps/new` |  |
 | `members.manage` |  | `system.members/cancel-invitation` (admin)<br>`system.members/leave`<br>`system.members/remove` (admin)<br>`system.members/set-role` (admin) |
 | `members.read` |  | `system.members/invitations` (admin)<br>`system.members/list` |
 | `models.manage` |  | `org.statewalker.transcripts/forget-service-key` (admin)<br>`org.statewalker.transcripts/set-service-key` (admin)<br>`system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |

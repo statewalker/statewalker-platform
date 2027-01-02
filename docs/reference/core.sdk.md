@@ -86,6 +86,7 @@ Rules worth knowing:
 | `storage` | The instance's SQLite database, for tables of your own. Do not touch the platform's tables (`kv`, and those that start with `_`), and give yours distinct names |
 | `envelope` | Who calls |
 | `access.check` | What the caller may do at a URI |
+| `standing()` | How the caller stands on the host, for what all its users share: `"keeper"`, `"person"` or `"visitor"` |
 | `files(spec)` | Opens a storage |
 | `reopen(spec)` | Opens it anew: what was kept of it is dropped |
 | `watch(spec, onChange)` | The host's watcher of a storage; `undefined` where it has none |

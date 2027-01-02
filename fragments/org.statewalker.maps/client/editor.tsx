@@ -268,7 +268,7 @@ export default function MapEditor({
             setPlacing(false);
             setSelected(undefined);
           }
-          const on = (e.target as HTMLElement).dataset.place;
+          const on = (e.target as HTMLElement).dataset.mapPlace;
           if ((e.key === "Delete" || e.key === "Backspace") && on && !locked) {
             e.preventDefault();
             void change({ remove: [on] });
