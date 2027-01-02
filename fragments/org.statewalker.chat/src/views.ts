@@ -14,6 +14,7 @@ import {
   Connections,
   Drafts,
   GrantsChanged,
+  Restricted,
   Suggested,
   TranscriptChanged,
   type WaitingCall,
@@ -291,6 +292,8 @@ export const views = () => [
       // the outside services there are, each with whether it has it (`GivenConnection`), and the
       // conversation to give one to
       "connections",
+      // what restricted data it has read; "": none
+      "restricted",
       "thread",
       // what its next message is for (`Mode`)
       "mode",
@@ -342,6 +345,15 @@ export const views = () => [
             .get(Connections)
             ?.of(user, String(object.data.thread), ctx.caller)) ?? [])
         : [];
+      object.data.restricted = (
+        session
+          ? await ctx.workspace
+              .requireFor(Restricted, ctx.caller)
+              .restrictedBy(user, String(object.data.thread))
+          : []
+      )
+        .map(({ title }) => title)
+        .join(", ");
       object.data.mode = session?.mode ?? "build";
       object.data.choosing = !!session && !!ctx.workspace.registry.command(ListCollections.id);
       // its tab says the session's title (the view type's, translated, until it has one)
@@ -433,6 +445,14 @@ export const views = () => [
         noted: await ctx.t("session.noted", "Saved as a note"),
         sources: await ctx.t("session.sources", "Sources"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
+        used: await ctx.t("session.used", "What it read: {count}"),
+        usedAll: await ctx.t("session.usedAll", "Show what it read in the whole chat"),
+        usedHere: await ctx.t("session.usedHere", "Show what it read for this answer"),
+        usedMore: await ctx.t("session.usedMore", "Only the newest are shown."),
+        restricted: await ctx.t(
+          "session.restricted",
+          "This chat has read restricted data ({by}). Whatever it would send outside asks you first.",
+        ),
         connections: await ctx.t("session.connections", "Outside services this chat may use"),
         noConnections: await ctx.t("session.noConnections", "No outside services"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),

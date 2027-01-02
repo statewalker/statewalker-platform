@@ -89,12 +89,13 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
 export const waysOf = (server: KeptServer): OutsideConnection[] =>
   server.connections === undefined
     ? [{ id: wayOf(server), title: server.name, about: new URL(server.address).host }]
-    : connectionsOf(server).map(({ slug, name, fixed }) => ({
+    : connectionsOf(server).map(({ slug, name, fixed, restricted }) => ({
         id: slug,
         title: name,
         about: [server.name, ...Object.entries(fixed).map(([k, v]) => `${k} ${shown(v)}`)].join(
           ", ",
         ),
+        ...(restricted ? { restricted } : {}),
       }));
 
 /** The outside commands of one workspace. */

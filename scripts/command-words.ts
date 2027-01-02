@@ -102,6 +102,8 @@ export const PLACING: Record<string, string> = {
 /** Tags that tell the code something, and group nothing: any command may have them beside its own. */
 export const MARKS: Record<string, string> = {
   "agents.ask-first": "an agent's call asks its person first, though writing is allowed",
+  "agents.sends-out":
+    "what it is given may leave the application: once its agent read restricted data, a call asks its person first",
   "code.fix": "offered beside a build with errors",
   "code.problems": "asked by the Problems view about each file open in an editor",
 };

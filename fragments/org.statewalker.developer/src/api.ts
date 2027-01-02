@@ -3,6 +3,7 @@
 // the person who asks it to. It keeps nothing: each fact is another fragment's.
 
 import type { ResultOf } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { FIXES } from "@statewalker/fragment.build/api";
 import { NoModel } from "@statewalker/system.agents/api";
@@ -43,7 +44,7 @@ export const Check = command("check", {
   description:
     "Builds a project, then answers all that is wrong with it: the builds' errors, the tests that fail, and the errors of its page, with what the page shows. To run after each change.",
   categories: ["Development"],
-  tags: ["code.run"],
+  tags: ["code.run", SENDS_OUT],
   keywords: ["verify", "build", "test", "errors", "problems", "works", "preview", "notebook"],
   expose: ["agent", "mcp"],
   input: {

@@ -18,11 +18,16 @@ import {
   GrantsChanged,
   isFolderEntry,
   type KeptCall,
+  type KeptRead,
   linesOf,
   MAX_DECIDED,
   MAX_DRAFT,
   MAX_DRAFT_ENTRIES,
+  MAX_READS_TOLD,
   MAX_WAITING,
+  type ReadsApi,
+  type RestrictedApi,
+  type RestrictedSource,
   type SessionEvent,
   TranscriptChanged,
   type TranscriptsApi,
@@ -59,6 +64,8 @@ const state = {
   next: s.integer({ default: 0 }),
   // the connections each conversation was given (`grants/<user>/<thread>`)
   grants: s.map(s.array(s.string(), { default: [] })),
+  // the restricted sources each conversation read from (`restricted/<user>/<thread>`)
+  restricted: s.map(s.array(s.object({ id: s.string(), title: s.string() }), { default: [] })),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -103,6 +110,21 @@ function drafts({ storage }: Ctx) {
       thread TEXT NOT NULL, command TEXT, about TEXT NOT NULL, accepted INTEGER NOT NULL,
       at INTEGER NOT NULL)`);
     ready.add(storage);
+  }
+  return sql;
+}
+/** What was read, in a table of its own: a long conversation reads much. */
+const MAX_READS = 5_000;
+/** A chat deleted comes back within a day; an hour more, for who is just doing it. */
+const COMES_BACK = 25 * 60 * 60_000;
+const readsReady = new WeakSet<object>();
+function readsIn({ storage }: Ctx) {
+  const sql = (query: string, ...values: unknown[]) => storage.sql.exec(query, ...values).toArray();
+  if (!readsReady.has(storage)) {
+    sql(`CREATE TABLE IF NOT EXISTS kept_read (n INTEGER PRIMARY KEY AUTOINCREMENT,
+      user TEXT NOT NULL, thread TEXT NOT NULL, turn INTEGER NOT NULL, key TEXT NOT NULL,
+      at INTEGER NOT NULL, body TEXT NOT NULL, gone INTEGER, UNIQUE (user, thread, turn, key))`);
+    readsReady.add(storage);
   }
   return sql;
 }
@@ -321,6 +343,74 @@ const methods = {
   forget: (ctx, user: string, ids: string[]): void => {
     forget(ctx, user, (c) => isDecided(c) && ids.includes(c.id));
   },
+  noteReads: (
+    ctx,
+    user: string,
+    thread: string,
+    reads: (Omit<KeptRead, "turn"> & { key: string })[],
+  ): void => {
+    const sql = readsIn(ctx);
+    for (const { key, at, ...body } of reads)
+      sql(
+        `INSERT INTO kept_read (user, thread, turn, key, at, body) VALUES (?, ?, 0, ?, ?, ?)
+          ON CONFLICT (user, thread, turn, key) DO UPDATE SET at = excluded.at, body = excluded.body`,
+        user,
+        thread,
+        key,
+        at,
+        JSON.stringify(body),
+      );
+    sql(
+      `DELETE FROM kept_read WHERE user = ? AND thread = ? AND n <= (SELECT n FROM kept_read
+        WHERE user = ? AND thread = ? ORDER BY n DESC LIMIT 1 OFFSET ${MAX_READS})`,
+      user,
+      thread,
+      user,
+      thread,
+    );
+    sql("DELETE FROM kept_read WHERE gone < ?", Date.now() - COMES_BACK);
+  },
+  settleReads: (ctx, user: string, thread: string, turn: number): number =>
+    readsIn(ctx)(
+      "UPDATE kept_read SET turn = ? WHERE user = ? AND thread = ? AND turn = 0 RETURNING n",
+      turn,
+      user,
+      thread,
+    ).length,
+  reads: (ctx, user: string, thread: string, turn?: number): KeptRead[] =>
+    readsIn(ctx)(
+      `SELECT at, turn, body FROM kept_read WHERE user = ? AND thread = ?
+        ${turn === undefined ? "" : "AND turn = ?"} ORDER BY n DESC LIMIT ${MAX_READS_TOLD + 1}`,
+      user,
+      thread,
+      ...(turn === undefined ? [] : [turn]),
+    )
+      .map(({ at, turn, body }) => ({
+        ...(JSON.parse(String(body)) as Omit<KeptRead, "at" | "turn">),
+        at: Number(at),
+        turn: Number(turn),
+      }))
+      .reverse(),
+  dropReads: (ctx, user: string, thread: string, forGood: boolean): void => {
+    const sql = readsIn(ctx);
+    if (forGood) {
+      sql("DELETE FROM kept_read WHERE user = ? AND thread = ?", user, thread);
+      ctx.state.map("restricted").delete(grantsOf(user, thread));
+    } else
+      sql("UPDATE kept_read SET gone = ? WHERE user = ? AND thread = ?", Date.now(), user, thread);
+  },
+  keepReads: (ctx, user: string, thread: string): void => {
+    readsIn(ctx)("UPDATE kept_read SET gone = NULL WHERE user = ? AND thread = ?", user, thread);
+  },
+  restrictedBy: ({ state }, user: string, thread: string): RestrictedSource[] =>
+    state.map("restricted").get(grantsOf(user, thread)),
+  restrict: (ctx, user: string, thread: string, by: RestrictedSource): void => {
+    const marks = ctx.state.map("restricted");
+    const known = marks.get(grantsOf(user, thread));
+    if (known.some(({ id }) => id === by.id)) return;
+    marks.put(grantsOf(user, thread), [...known, { id: by.id, title: by.title }]);
+    ctx.emit(changed(GrantsChanged, { user }));
+  },
   given: ({ state }, user: string, thread: string): string[] =>
     state.map("grants").get(grantsOf(user, thread)),
   give: (ctx, user: string, thread: string, ids: string[], on: boolean): string[] => {
@@ -336,6 +426,9 @@ const methods = {
     ctx.state.map("grants").delete(grantsOf(user, thread));
     if (forget(ctx, user, (c) => c.thread === thread)) ctx.emit(changed(WaitingChanged, { user }));
   },
-} satisfies ServerOf<TranscriptsApi & WaitingCallsApi & DraftsApi & GrantsApi, typeof state>; // the gateway's methods, each with its context
+} satisfies ServerOf<
+  TranscriptsApi & WaitingCallsApi & DraftsApi & GrantsApi & ReadsApi & RestrictedApi,
+  typeof state
+>; // the gateway's methods, each with its context
 
 export const server = defineServer(methods, { state });
