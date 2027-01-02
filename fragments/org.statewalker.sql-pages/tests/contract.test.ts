@@ -30,5 +30,6 @@ test("it has no server part: its commands, its view, a file's action and its hel
     "viewType",
     "adapter",
     "adapter",
+    "adapter",
   ]);
 });

@@ -82,7 +82,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Topics({ topics, open }: { topics: TopicItem[]; open(id: string): void }) {
+interface TopicsProps {
+  topics: TopicItem[];
+  paths: readonly MenuPath[];
+  open(id: string): void;
+}
+
+function Topics({ topics, paths, open }: TopicsProps) {
   return (
     <ul className="-mx-2 flex flex-col">
       {topics.map((topic) => (
@@ -93,7 +99,9 @@ function Topics({ topics, open }: { topics: TopicItem[]; open(id: string): void 
             onClick={() => open(topic.id)}
           >
             <span className="text-sm font-medium">{topic.title}</span>
-            <span className="line-clamp-2 text-xs text-muted-foreground">{topic.summary}</span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">
+              {withSubmenus(topic.summary ?? "", paths)}
+            </span>
           </button>
         </li>
       ))}
@@ -168,7 +176,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
     open(link.dataset.topic ?? "");
   };
   const searching = !!typed.trim() && !!found;
-  const paths = page ? menuPaths() : [];
+  const paths = menuPaths();
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -213,7 +221,9 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
                 {(labels.none ?? "").replace("{query}", () => found.query)}
               </p>
             )}
-            {found.topics.length ? <Topics topics={found.topics} open={open} /> : null}
+            {found.topics.length ? (
+              <Topics topics={found.topics} paths={paths} open={open} />
+            ) : null}
             {found.terms.length ? (
               <Section title={labels.vocabulary ?? ""}>
                 <Terms terms={found.terms} />
@@ -257,7 +267,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
             ) : null}
             {page.related.length ? (
               <Section title={labels.related ?? ""}>
-                <Topics topics={page.related} open={open} />
+                <Topics topics={page.related} paths={paths} open={open} />
               </Section>
             ) : null}
           </>
@@ -265,7 +275,7 @@ export function HelpPanel({ client, surfaceId }: ComponentProps) {
           <>
             {contents.map((group) => (
               <Section key={group.id} title={group.title}>
-                <Topics topics={group.topics} open={open} />
+                <Topics topics={group.topics} paths={paths} open={open} />
               </Section>
             ))}
             {vocabulary.length ? (

@@ -173,6 +173,13 @@ const Nothing = s.object(
       "Its `files` choose no file with text that the readers of its results may read ({leftOut} left out)",
   },
 );
+const NoFiles = s.object(
+  { files: s.string() },
+  {
+    description:
+      "No file matches {files}. A path begins with the project's name, as in notes/offers/*.pdf, and Copy Path in the menu of a file gives it",
+  },
+);
 const Busy = s.object({ job: s.string() }, { description: "Its tables are being filled already" });
 const InTheWay = s.object(
   { file: s.string() },
@@ -212,6 +219,20 @@ const Left = s.integer({
   description: "Files left out, as some who may read the results may not read them",
 });
 
+const RUN_ERRORS = {
+  "not-found": NotFound,
+  "not-a-definition": NotOne,
+  nothing: Nothing,
+  busy: Busy,
+  "in-the-way": InTheWay,
+  "out-of-reach": OutOfReach,
+  held: Held,
+  "no-meaning": NoMeaning,
+  ...AGENT_ASKED,
+  "no-database": NoDatabase,
+  "no-model": NoModel,
+};
+
 /** Fills the tables of a definition: a job that reads the files the model has not read yet. */
 export const Run = command("run", {
   title: "Fill Tables from Files",
@@ -228,19 +249,7 @@ export const Run = command("run", {
     ...Cost,
     leftOut: Left,
   }),
-  errors: {
-    "not-found": NotFound,
-    "not-a-definition": NotOne,
-    nothing: Nothing,
-    busy: Busy,
-    "in-the-way": InTheWay,
-    "out-of-reach": OutOfReach,
-    held: Held,
-    "no-meaning": NoMeaning,
-    ...AGENT_ASKED,
-    "no-database": NoDatabase,
-    "no-model": NoModel,
-  },
+  errors: RUN_ERRORS,
 });
 
 /** The same, once its person has seen what the model would read. */
@@ -252,7 +261,7 @@ export const Ask = command("ask", {
   tags: ["extractions.run"],
   input: { definition: Uri },
   output: s.object({ job: s.optional(s.string()), cancelled: s.optional(s.literal(true)) }),
-  errors: { "out-of-reach": OutOfReach },
+  errors: { ...RUN_ERRORS, "no-files": NoFiles },
 });
 
 const ValueSchema = s.json<Value | Value[] | null>({
@@ -268,6 +277,23 @@ const ProblemSchema = s.object({
 
 /** The most files that are tried at once. */
 export const MAX_TRIED = 5;
+
+/** Asks a person which files and what to find, and writes a definition of it. */
+export const New = command("new", {
+  title: "New Table from Files…",
+  description:
+    "Asks which files and what to find in each, and makes a definition that a table is filled by.",
+  categories: ["Files"],
+  tags: ["extractions.run"],
+  keywords: ["extract", "extraction", "table", "fill tables", "offers", "invoices", "compare"],
+  input: {
+    files: s.optional(s.array(s.string(), { description: "Files and folders (resource://…)" })),
+  },
+  output: s.object({
+    definition: s.optional(s.string()),
+    cancelled: s.optional(s.literal(true)),
+  }),
+});
 
 /** Proposes a definition from a few sample files; nothing is written. */
 export const Suggest = command("suggest", {
@@ -531,7 +557,11 @@ export const AskAllow = command("ask-allow", {
   access: "admin",
   input: { definition: Uri },
   output: s.object({ cancelled: s.optional(s.literal(true)) }),
-  errors: { "not-a-number": s.object({}, { description: "Give a whole number of tokens" }) },
+  errors: {
+    "not-found": NotFound,
+    "not-a-definition": NotOne,
+    "not-a-number": s.object({}, { description: "Give a whole number of tokens" }),
+  },
 });
 
 /** Takes that back: the tables stay as they are. */

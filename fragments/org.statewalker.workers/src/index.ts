@@ -34,14 +34,26 @@ import {
   type WorkersApi,
 } from "./api.js";
 import { ANSWERING, ASSET, CODE, RINGING, SECRETS } from "./asks.js";
-import { chosen, mayWrite } from "./chosen.js";
+import { chosen, mayWrite, whose } from "./chosen.js";
 import { workersHelp } from "./help.js";
 import { releases } from "./releases.js";
 import type { server } from "./server.js";
-import { assetAt, followFiles, pageOf, problemsOf, siteOf, unsetOf, whyNot } from "./site.js";
+import {
+  assetAt,
+  followFiles,
+  pageOf,
+  problemsOf,
+  siteOf,
+  startsAnew,
+  unsetOf,
+  whyNot,
+} from "./site.js";
 import { secretsOf, variableCommands } from "./variables.js";
-import { openView, workerType } from "./views.js";
+import { nameOfObject, openView, workerType } from "./views.js";
 import { webApp } from "./web-app.js";
+
+/** The Durable Objects that are named at once, when they are erased. */
+const NAMED = 10;
 
 /** The runtimes assembled here, by workspace id: an instance's question names only that. */
 const runtimes = new Map<string, Workspace>();
@@ -210,6 +222,8 @@ export default defineFragment({
       if (!its) return fail(EraseData, "not-found", { project: name ?? "" });
       const { project, worker } = its;
       mayWrite(ctx, project.uri);
+      const all = (await worker.objects()).map(nameOfObject);
+      const objects = [...all.slice(0, NAMED), ...(all.length > NAMED ? ["…"] : [])].join(", ");
       if (confirm) {
         const { choice } = await ctx.get(Workbench).ask({
           title: await ctx.t("erase.title", "Erase what the Worker of {name} keeps?", {
@@ -217,8 +231,8 @@ export default defineFragment({
           }),
           message: await ctx.t(
             "erase.message",
-            "The storage and the alarms of its {count} Durable Objects here are erased for good. Its deployments keep theirs.",
-            { count: String((await worker.objects()).length) },
+            "These Durable Objects are erased for good, with what they store and their alarms: {objects}. The variables and secrets stay, and so does the data of its deployments.",
+            { objects },
           ),
           choices: [
             { id: "erase", label: await ctx.t("erase.ok", "Erase it"), variant: "destructive" },
@@ -227,7 +241,19 @@ export default defineFragment({
         });
         if (choice !== "erase") return { erased: 0 };
       }
-      return { erased: await worker.erase() };
+      const erased = await worker.erase();
+      startsAnew(ctx.workspace, project.uri);
+      const user = whose(ctx);
+      if (erased)
+        ctx.get(Workbench).notify(
+          "info",
+          await ctx.t("erase.done", "Erased in {name}: {objects}", {
+            name: project.name,
+            objects,
+          }),
+          user ? { user } : {},
+        );
+      return { erased };
     }),
     ...variableCommands,
     command(ShowWorker, async (ctx, { project }) => ({ surfaceId: await openView(ctx, project) }), {

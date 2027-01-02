@@ -6,7 +6,7 @@
 import { Projects, Vault, type Workspace } from "@statewalker/core.sdk";
 import { parseWrangler } from "@statewalker/fragment.build-bundle/wrangler";
 import { MAX_BODY, type WorkerReleasesApi, Workers } from "./api.js";
-import { BUNDLE_FILE, SECRETS_FILE, siteOf } from "./site.js";
+import { BUNDLE_FILE, SECRETS_FILE, siteOf, unsetOf } from "./site.js";
 import { secretKey } from "./variables.js";
 
 /** The settings that hold for the machine or the project they are written in. */
@@ -25,13 +25,15 @@ export const releases = (workspace: Workspace): WorkerReleasesApi => {
       if (!its) return undefined;
       const { version, bundle, secrets = {} } = its;
       if (!version || !bundle) return null;
+      const set = await (await workers().of(uri)).variables();
+      const names = [...Object.keys(secrets), ...set.map(({ name }) => name)];
       return {
         leave: [bundle, `${bundle}.map`],
         files: {
           [BUNDLE_FILE]: version.code,
           [`${BUNDLE_FILE}.map`]: version.map,
           // their names alone
-          [SECRETS_FILE]: JSON.stringify(Object.keys(secrets)),
+          [SECRETS_FILE]: JSON.stringify([...new Set(names)]),
         },
       };
     },
@@ -48,6 +50,10 @@ export const releases = (workspace: Workspace): WorkerReleasesApi => {
       const worker = await workers().of(uri);
       const answered = await worker.visit(uri, its.version.version, request);
       return (answered.body?.length ?? 0) > MAX_BODY ? { status: 502, headers: [] } : answered;
+    },
+    async unset(uri) {
+      const its = await site(uri);
+      return its ? unsetOf(its, await (await workers().of(uri)).variables()) : [];
     },
     async kept(uri) {
       const worker = await workers().of(uri);

@@ -145,7 +145,7 @@ export async function definitionAt(
         ]
       : [],
   );
-  return problems.length ? { problems } : read;
+  return problems.length ? { problems, given: read.definition } : read;
 }
 
 // ---- what is asked -----------------------------------------------------------------------------------

@@ -27,6 +27,10 @@ export const TEXTS = {
   "page.choice.name": "It needs a name of letters, digits and _: 'room' as name",
   "page.choice.twice": "There is a choice or an input named {name} already.",
   "page.choice.none": "No choice or input above this query gives a value for {name}.",
+  "page.table":
+    "There is no table “{name}” in the folder of this page, which has: {tables}. A page asks the data files of its own folder: if the table is in another one, move the page there.",
+  "page.table.none":
+    "There is no table “{name}” in the folder of this page. A page asks the data files of its own folder: if the table is in another one, move the page there.",
   "page.column": "The chart's query answers no column {name}.",
   "page.numbers": "The chart's query answers no column of numbers.",
   "page.series": "These are more series than a chart shows apart, 8 at the most.",

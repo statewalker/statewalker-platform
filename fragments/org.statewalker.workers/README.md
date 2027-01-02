@@ -68,7 +68,8 @@ next request. The project is an ordinary one for `wrangler`: `npx wrangler dev` 
   what the console was told, and each error, with the file and the line.
 - **Problems** shows the errors of the version that answers at their lines, and each setting of
   `wrangler.json` that has no effect here: KV, R2, D1, queues, workflows, cron triggers and others.
-- **`erase-data`** erases what the Durable Objects of the project keep here, after a dialog.
+- **`erase-data`** erases what the Durable Objects of the project keep here, after a dialog that names
+  them; the Worker starts anew, and an open preview loads again.
 - **Variables** set here (`set-variable`, `remove-variable`, and the view) come before those of
   `wrangler.json` and `.dev.vars`. A secret's value is in the owner's vault: only the owner sets it, and a
   page of theirs has to be open with the vault unlocked when the Worker starts. An alarm that comes

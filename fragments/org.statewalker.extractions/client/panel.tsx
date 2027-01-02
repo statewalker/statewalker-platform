@@ -57,6 +57,8 @@ interface Model {
   auto?: string;
   used?: string;
   status?: string;
+  /** Why no model answers, and the words of the button that changes it. */
+  missing?: { why: string; choose: string } | null;
   may?: { allow?: boolean; change?: boolean };
   labels?: Partial<Record<Label, string>>;
 }
@@ -300,6 +302,20 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
                   {say("view.fill")}
                 </Button>
               </span>
+            ) : null}
+          </div>
+        ) : null}
+        {model.missing ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p>{model.missing.why}</p>
+            {model.missing.choose ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => runOn(client, surfaceId, "choose")}
+              >
+                {model.missing.choose}
+              </Button>
             ) : null}
           </div>
         ) : null}

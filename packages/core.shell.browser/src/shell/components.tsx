@@ -92,13 +92,16 @@ function Heading({ props }: ComponentProps) {
     const own = now && at.current?.closest("[data-panel]")?.contains(now);
     if (focus && (!now || now === document.body || own)) at.current?.focus();
   }, [focus]);
+  const text = str(props.text);
+  // nothing to head yet: a heading without a text is one that is read out as empty
+  if (!text) return null;
   return (
     <Tag
       ref={at}
       tabIndex={focus ? -1 : undefined}
       className={cn("font-semibold tracking-tight outline-none", size)}
     >
-      {str(props.text)}
+      {text}
     </Tag>
   );
 }

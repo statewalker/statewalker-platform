@@ -63,7 +63,14 @@ export default function SqlPage(props: ComponentProps) {
   const [tries, setTries] = useState(0);
   /** The page as it is asked now: its text, and the engine with the answers it gave. */
   const page = useRef<
-    { text: string; engine: PageEngine; ask: Ask; at: { uri: string; project: string } } | undefined
+    | {
+        text: string;
+        engine: PageEngine;
+        ask: Ask;
+        at: { uri: string; project: string };
+        tables: readonly string[];
+      }
+    | undefined
   >(undefined);
   const turns = useRef(0);
   const running = useRef(false);
@@ -83,6 +90,7 @@ export default function SqlPage(props: ComponentProps) {
       const shown = await runPage(at.text, {
         say: sayRef.current,
         at: at.at,
+        tables: at.tables,
         chosen: chosenRef.current,
         ask: (sql, values) => {
           // asked for a page that is not wanted any more, it would end the queries of the next one
@@ -150,6 +158,10 @@ export default function SqlPage(props: ComponentProps) {
         engine,
         ask: same ? same.ask : remembered(ask),
         at: { uri, project },
+        tables:
+          opened === "same"
+            ? (same?.tables ?? [])
+            : opened.tables.filter((t) => !t.problem).map((t) => t.name),
       };
       await run();
     })()

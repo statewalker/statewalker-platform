@@ -106,6 +106,29 @@ it("registers its components, and leaves the tabs to its view types", () => {
   ]);
 });
 
+it("a relay that is none is said in words, with what one looks like and the way to the settings", () => {
+  const id = sharerView("dora");
+  const { props, run } = clientWith(id, {
+    name: "Dora",
+    services: [{ ...service, kind: "direct", target: "https://x.example" }],
+    mesh: { relayAddrs: ["relay.cabin.example"], invitePage: "" },
+    labels,
+    status: "",
+  });
+  render(<PeerShareSharer {...props} />);
+  const said = screen.getByText(/^The relay in the settings is not an address of one/);
+  expect(said.textContent).toContain(
+    "relay.cabin.example. One looks like /dns4/relay.example.com/",
+  );
+  // over the name's field, not under it
+  const name = screen.getByLabelText(labels["sharer.name"] as string);
+  expect(said.compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(screen.getByText(labels["sharer.set-relay"] as string));
+  expect(run).toHaveBeenLastCalledWith(id, { name: "settings", context: {} });
+  // with a name and a service, what an invite still waits for
+  expect(screen.getByText(labels["guests.invite.needs-relay"] as string)).toBeTruthy();
+});
+
 it("the Sharer draws the Services; without a relay it cannot start; its forms run the actions", async () => {
   const id = sharerView("alice");
   const { props, run } = clientWith(id, {

@@ -3,6 +3,7 @@
 // so one that rests on a file hidden from them is not found.
 
 import {
+  Access,
   type Ctx,
   childUri,
   fail,
@@ -110,9 +111,21 @@ export async function summariesAt(
   );
 }
 
-export async function overview(ctx: Ctx, { uri, ...asked }: Asked & { uri?: string }) {
+/** `user` as one who asks, where the runtime does it for them (a view of theirs is loaded). */
+export function memberAsks(ctx: Ctx, user: string): Asker {
+  const at = user ? ctx.workspace.require(Access).ofMember?.(user) : undefined;
+  return {
+    workspace: ctx.workspace,
+    visible: async (uris) => (at ? uris.filter((uri) => at(uri) !== "hidden") : uris),
+  };
+}
+
+export async function overview(
+  ctx: Ctx,
+  { uri, ...asked }: Asked & { uri?: string },
+  asker: Asker = askerOf(ctx),
+) {
   const own = summariesOf(ctx.workspace);
-  const asker = askerOf(ctx);
   const on = await own.projects();
   const nothing = () => fail(Overview, "nothing-there", {});
 
@@ -192,6 +205,8 @@ export async function overview(ctx: Ctx, { uri, ...asked }: Asked & { uri?: stri
         return nothing();
       throw e;
     }
+    const mine = new Set(await asker.visible(found.documents.map((d) => d.uri)));
+    found = { documents: found.documents.filter((d) => mine.has(d.uri)) };
     const files = new Map<string, TextFile>();
     for (const { project, choice } of on)
       if (found.documents.some((d) => within(plainUri(d.uri), project)))

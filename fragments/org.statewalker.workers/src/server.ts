@@ -18,10 +18,11 @@ import {
 import { s } from "@statewalker/core.sdk/schema";
 import { readText, writeBytes } from "@statewalker/fragment.build/builder";
 import { pageAnswer, pageRequest } from "@statewalker/fragment.preview/pages";
+import { modulesAgain } from "@statewalker/fragment.scripts/again";
 import { scriptsHost } from "@statewalker/fragment.scripts/host";
 import { follow, keyAt, know, leave, places } from "@statewalker/fragment.scripts/keys";
 import { countSteps, stepsModule } from "@statewalker/fragment.scripts/steps";
-import { traced } from "@statewalker/fragment.scripts/trace";
+import { type Again, rebundledBy, traced } from "@statewalker/fragment.scripts/trace";
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   ID,
@@ -111,6 +112,8 @@ interface Awake {
   taking?: { version: string; done: Promise<void> };
   /** The values of the secrets, once the vault gave them: they are stored nowhere here. */
   secrets?: Record<string, string>;
+  /** The bundle that the host made of the code, of a version: it tells the places of its stacks. */
+  again?: { version: string; its: Promise<Again | undefined> };
   announced: number;
   announcing?: ReturnType<typeof setTimeout>;
 }
@@ -175,11 +178,27 @@ function note(ctx: Ctx, version: string, entries: Entry[]): void {
   announce(ctx);
 }
 
+/** The code of now as a host bundles it anew (CellB on a server's process), made once of a version. */
+function againOf(ctx: Ctx): Promise<Again | undefined> {
+  const its = awakeOf(ctx);
+  const version = ctx.state.get("version");
+  const config = ctx.state.get("config");
+  if (!config) return Promise.resolve(undefined);
+  if (its.again?.version !== version)
+    its.again = {
+      version,
+      its: modulesOf(ctx, config, MAIN, !loaded(ctx).worker.dispose)
+        .then((modules) => modulesAgain(modules, MAIN))
+        .catch(() => undefined),
+    };
+  return its.again.its;
+}
+
 /** `thrown` by its places in the source. */
 async function placed(ctx: Ctx, thrown: Thrown) {
   const map = (await readText(await ctx.files(FILES), `${APP}.map`)) || "{}";
   try {
-    return traced(thrown, APP, map);
+    return traced(thrown, APP, map, rebundledBy(thrown, APP) ? await againOf(ctx) : undefined);
   } catch {
     return { message: thrown.message };
   }
@@ -211,6 +230,17 @@ const lineOf = (row: Record<string, unknown>): LogLine => ({
 const letGo = (held: unknown) => (held as Partial<Disposable> | undefined)?.[Symbol.dispose]?.();
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 
+/** The modules of the Worker, from `main` on. `counted`: it counts its steps, as the host can't end it. */
+async function modulesOf(ctx: Ctx, config: WorkerConfig, main: string, counted: boolean) {
+  const text = (await readText(await ctx.files(FILES), APP)) ?? "";
+  return {
+    [main]: main === CHECK ? checkModule(counted) : shim(config, counted),
+    "console.js": consoleModule(MAX_LINE),
+    [APP]: located(counted ? countSteps(text) : text),
+    ...(counted && { [STEPS]: stepsModule(MAX_STEPS) }),
+  };
+}
+
 /** The Worker as it is kept here, loaded by the host unless it is already. `main`: its module that
  * says why the bundle does not start, else the one that answers. */
 function loaded(ctx: Ctx, main = MAIN) {
@@ -226,22 +256,13 @@ function loaded(ctx: Ctx, main = MAIN) {
   });
   const worker = loader.get(
     `${ID}/${appRuntime}:${key}@${version}.${revision}/${main}`,
-    async (): Promise<WorkerCode> => {
-      const text = (await readText(await ctx.files(FILES), APP)) ?? "";
-      const counted = !worker.dispose;
-      return {
-        compatibilityDate: config.compatibilityDate,
-        compatibilityFlags: config.compatibilityFlags,
-        mainModule: main,
-        modules: {
-          [main]: main === CHECK ? checkModule(counted) : shim(config, counted),
-          "console.js": consoleModule(MAX_LINE),
-          [APP]: located(counted ? countSteps(text) : text),
-          ...(counted && { [STEPS]: stepsModule(MAX_STEPS) }),
-        },
-        env: { ...config.vars, ...Object.fromEntries(set) },
-      };
-    },
+    async (): Promise<WorkerCode> => ({
+      compatibilityDate: config.compatibilityDate,
+      compatibilityFlags: config.compatibilityFlags,
+      mainModule: main,
+      modules: await modulesOf(ctx, config, main, !worker.dispose),
+      env: { ...config.vars, ...Object.fromEntries(set) },
+    }),
   );
   return { worker, version };
 }

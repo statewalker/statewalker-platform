@@ -17,6 +17,7 @@ import { follow, problemsOf } from "./follow.js";
 import { gridCommands } from "./grid.js";
 import { SKILL } from "./guide.js";
 import { extractionsHelp } from "./help.js";
+import { making } from "./new.js";
 import { rowsFromFiles } from "./rows.js";
 import type { server } from "./server.js";
 import { views } from "./views.js";
@@ -56,6 +57,7 @@ export default defineFragment({
     }),
     ...commands(),
     ...gridCommands(),
+    ...making(),
     ...views(),
     provide(RowsFromFiles, {
       level: "workspace",

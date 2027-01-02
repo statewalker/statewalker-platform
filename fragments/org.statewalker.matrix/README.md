@@ -99,7 +99,7 @@ In cellb.dev's `apps/matrix`, run `pnpm matrix node`. It starts the homeserver o
 (`http://127.0.0.1:8008`) and serves the client (`http://localhost:5173/__cellb/client.html`):
 the fragment's defaults. Open the workbench and the Matrix view; register and chat in the frame.
 For other addresses, change the settings `client` and `homeserver` (Settings, group Matrix), then
-press Retry.
+press Retry. An address without `https://` gets it, and one of this computer `http://`.
 
 ### Against CellB in a browser tab
 

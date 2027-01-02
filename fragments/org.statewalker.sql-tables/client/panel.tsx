@@ -6,6 +6,7 @@ import { Compartment, Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { childUri } from "@statewalker/core.sdk";
 import {
+  openFile,
   openPicker,
   unsavedEdits,
   useAllowed,
@@ -31,7 +32,7 @@ import {
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ChangeDatabase, MAX_ROWS, MakeDatabase, OpenSql } from "../src/api.js";
+import { ChangeDatabase, MAX_ROWS, MakeDatabase, OpenSql, type SqlAnswer } from "../src/api.js";
 import { isTable, kindOf, madeName, nameIn, PAGE_BYTES } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
 import { inText, type Statement, statementsOf } from "../src/statements.js";
@@ -46,6 +47,7 @@ import { readFile, run as runCommand, writeFile } from "./page.js";
 import { Rows } from "./rows.js";
 import { SaveAs, type Saved } from "./save.js";
 import type { Say } from "./say.js";
+import { EVIDENCE, evidenceQuery, fileColumn, fileOf, placeOf, wordsIn } from "./source.js";
 import { firstRows, Tables } from "./tables.js";
 
 /** Its token alone: its module has all that scripts are declared with. */
@@ -185,6 +187,20 @@ export default function SqlPanel(props: ComponentProps) {
       before?.of === text.current ? before.statements : view && aimOf(view.state, true).statements,
     );
   }, [run]);
+  /** Opens the file that a row names, at the words its value was read from where they are kept. */
+  const hasWords = !!opened?.tables.some((t) => t.name === EVIDENCE && !t.problem);
+  const showSource = async ({ columns }: SqlAnswer, row: readonly unknown[], i: number) => {
+    const file = fileOf(columns, row);
+    if (!file) return;
+    let words = wordsIn(columns, row);
+    if (!words && hasWords && i !== fileColumn(columns))
+      words = await files.engine
+        ?.query(evidenceQuery(columns, row, i, opened?.tables), 2)
+        .then((a) => (a.rows.length === 1 ? wordsIn(a.columns, a.rows[0] ?? []) : undefined))
+        // the query of the person runs, say: the file alone is opened
+        .catch(() => undefined);
+    await openFile(file, words ? { place: placeOf(words) } : {});
+  };
   const runRef = useRef({ run, again });
   runRef.current = { run, again };
 
@@ -662,7 +678,19 @@ export default function SqlPanel(props: ComponentProps) {
                 {shown === "chart" ? (
                   <AnswerChart {...props} answer={answer} kind={kind} />
                 ) : (
-                  <Rows key={at} answer={answer} label={say("answer.title")} />
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <Rows
+                      key={at}
+                      answer={answer}
+                      label={say("answer.title")}
+                      onSource={(row, i) => void showSource(answer, row, i)}
+                    />
+                    {hasWords && fileColumn(answer.columns) >= 0 ? (
+                      <p className="border-t px-2 py-1 text-xs text-muted-foreground">
+                        {say("answer.source")}
+                      </p>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ) : null}

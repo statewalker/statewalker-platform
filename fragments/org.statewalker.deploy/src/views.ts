@@ -1,11 +1,11 @@
 // The Deployments view, one per member (`params.user`): the deployments they see, the release in use
 // of each and those to go back to. A member who only reads has the pages, and no other button.
 
-import { Access, type Ctx, Views, viewType } from "@statewalker/core.sdk";
+import { Access, type Ctx, changeWhen, Views, viewType } from "@statewalker/core.sdk";
 import { act, bind, type Component, column, list, text } from "@statewalker/core.sdk/a2ui";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Scripts, ScriptsChanged, ShowScripts } from "@statewalker/fragment.scripts/api";
-import { ShowWorker } from "@statewalker/fragment.workers/api";
+import { SetVariable, ShowWorker, WorkerChanged } from "@statewalker/fragment.workers/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DEPLOYMENTS_TYPE,
@@ -20,7 +20,14 @@ import {
   SetVisitors,
   UseRelease,
 } from "./api.js";
-import { addressesOf, list as deployments, hasWorker, linkOf, whose } from "./deployments.js";
+import {
+  addressesOf,
+  list as deployments,
+  hasWorker,
+  linkOf,
+  whose,
+  workersOf,
+} from "./deployments.js";
 
 /** The earlier releases shown of each. */
 const SHOWN = 5;
@@ -89,13 +96,18 @@ export const deploymentsType = viewType({
   title: "Deployments",
   icon: "rocket",
   place: { zone: "side" },
-  on: [DeploymentsChanged, ScriptsChanged],
+  on: [
+    DeploymentsChanged,
+    ScriptsChanged,
+    // a variable was set there
+    changeWhen(WorkerChanged, ({ project }) => project.startsWith("resource://deployed/")),
+  ],
   data: ["deployments", "none", "who", "status"],
   async load({ data, params }, ctx) {
     const rights = rightsOf(ctx, String(params?.user ?? ""));
     const all = rights ? await deployments(ctx, (uri) => rights.may(uri) !== "hidden") : [];
     const { registry } = ctx.workspace;
-    const [open, worker, scripts, again, exporting, remove, use, stable, visitors] =
+    const [open, worker, scripts, again, exporting, remove, set, stable, visitors] =
       await Promise.all([
         ctx.t("view.open", "Open"),
         ctx.t("view.worker", "Worker"),
@@ -103,7 +115,7 @@ export const deploymentsType = viewType({
         ctx.t("view.again", "Deploy again"),
         ctx.t("view.export", "Export…"),
         ctx.t("view.remove", "Remove"),
-        ctx.t("view.use", "Use it"),
+        ctx.t("view.set", "Set a variable…"),
         ctx.t("view.stable", "stable"),
         ctx.t("view.visitors", "Visitors…"),
       ]);
@@ -128,6 +140,7 @@ export const deploymentsType = viewType({
         const writes = ["write", "admin"].includes(String(rights?.may(uri)));
         const button = (label: string, go: string, at = "") => ({ label, go, uri, at });
         const now = releases.find((r) => r.id === release);
+        const unset = writes ? ((await workersOf(ctx.workspace)?.unset(uri)) ?? []) : [];
         const others = releases.filter((r) => r !== now).slice(0, SHOWN);
         return {
           title: name,
@@ -137,6 +150,7 @@ export const deploymentsType = viewType({
             ...(registry.command(ShowPreview.id) ? [button(open, "open")] : []),
             ...((await hasWorker(ctx.workspace, uri)) ? [button(worker, "worker")] : []),
             ...(registry.command(ShowScripts.id) ? [button(scripts, "scripts")] : []),
+            ...(unset.length ? [button(set, "set")] : []),
             ...(writes ? [button(again, "again", project)] : []),
             ...(rights?.level === "admin"
               ? [
@@ -149,10 +163,19 @@ export const deploymentsType = viewType({
           address: "",
           ...(address && (await whoOf(ctx, uri, address, rights?.level === "admin"))),
           off: await scriptsOff(ctx, uri),
+          unset: unset.length
+            ? await ctx.t(
+                "view.unset",
+                "It has variables of its own. Of the project's, these are not set here: {names}",
+                { names: unset.join(", ") },
+              )
+            : "",
           releases: await Promise.all(
             others.map(async (r) => ({
               text: await line(r),
-              buttons: writes ? [button(use, "use", r.id)] : [],
+              buttons: writes
+                ? [button(await ctx.t("view.use", "Use release {id}", { id: r.id }), "use", r.id)]
+                : [],
             })),
           ),
         };
@@ -186,6 +209,7 @@ export const deploymentsType = viewType({
       "detail",
       "from",
       "off",
+      "unset",
       "address",
       "link",
       "buttons",
@@ -195,6 +219,7 @@ export const deploymentsType = viewType({
     text("detail", bind("detail"), "caption"),
     text("from", bind("from"), "caption"),
     text("off", bind("off"), "caption"),
+    text("unset", bind("unset"), "caption"),
     text("address", bind("address"), "caption"),
     { id: "link", component: "CopyText", text: bind("link"), label: bind("title"), opens: true },
     row("buttons"),
@@ -216,6 +241,8 @@ export const deploymentsType = viewType({
             return ctx.command(ShowScripts).settle({ project: deployment });
           case "worker":
             return ctx.command(ShowWorker).settle({ project: deployment });
+          case "set":
+            return ctx.command(SetVariable).settle({ project: deployment });
           case "use":
             return ctx.command(UseRelease).settle({ deployment, release: at });
           case "export":

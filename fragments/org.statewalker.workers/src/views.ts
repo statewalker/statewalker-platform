@@ -9,6 +9,7 @@ import { ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import {
   ClearLog,
   EraseData,
+  type ObjectInfo,
   RemoveVariable,
   SetVariable,
   WORKER_TYPE,
@@ -20,6 +21,10 @@ import { unsetOf, whyNot } from "./site.js";
 
 /** The lines shown of the log. */
 const SHOWN = 100;
+
+/** A Durable Object as it is called here. */
+export const nameOfObject = ({ class: its, id, name }: ObjectInfo) =>
+  `${its} ${name ?? id.slice(0, 8)}`;
 
 /** What `user` may do at a URI now; undefined once they are no member. */
 function rightsOf(ctx: Ctx, user: string): ((uri: string) => string) | undefined {
@@ -38,12 +43,11 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
   const rights = rightsOf(ctx, user);
   const all = await projectsOf(ctx, (uri) => !!rights && rights(uri) !== "hidden");
   const its = await chosenOf(ctx, all, named, ctx.get(Workbench).projectOf(user));
-  const [open, clear, erase, set, remove, secretText] = await Promise.all([
+  const [open, clear, erase, set, secretText] = await Promise.all([
     ctx.t("view.open", "Open the preview"),
     ctx.t("view.clear", "Clear the log"),
     ctx.t("view.erase", "Erase the data…"),
     ctx.t("view.set", "Set a variable…"),
-    ctx.t("view.remove", "Remove"),
     ctx.t("view.secret", "a secret"),
   ]);
   if (!its)
@@ -67,10 +71,17 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
   const unset = unsetOf(site, variables);
   if (unset.length)
     missing.push(
-      ctx.t("view.unset", "Secrets of the project that are not set here: {names}", {
+      ctx.t("view.unset", "Variables and secrets of the project that are not set here: {names}", {
         names: unset.join(", "),
       }),
     );
+  // named from elsewhere, as by the Deployments: a way back to the project they work in
+  const at = ctx.get(Workbench).projectOf(user);
+  const own = named && at !== project.uri ? all.find((p) => p.uri === at) : undefined;
+  const back =
+    own && (await chosenOf(ctx, all, own.uri))
+      ? await ctx.t("view.back", "Show {name}", { name: own.name })
+      : "";
   const button = (label: string, go: string) => ({ label, go });
   const writes = ["write", "admin"].includes(String(rights?.(project.uri)));
   const date = (at: number) => new Date(at).toISOString().slice(0, 19).replace("T", " ");
@@ -80,23 +91,30 @@ async function dataOf(ctx: Ctx, user: string, named?: string): Promise<Record<st
     heading: site.config ? `${project.name}: ${site.config.main}` : project.name,
     detail: [not?.problem, ...(await Promise.all(missing))].filter(Boolean).join("\n"),
     buttons: [
+      ...(back ? [button(back, "back")] : []),
       ...(ctx.workspace.registry.command(ShowPreview.id) ? [button(open, "open")] : []),
       ...(writes ? [button(set, "set")] : []),
       ...(writes && lines.length ? [button(clear, "clear")] : []),
       ...(writes && objects.length ? [button(erase, "erase")] : []),
     ],
     objects: await Promise.all(
-      objects.map(async ({ class: its, id, name, alarm }) => ({
+      objects.map(async (object) => ({
         text: [
-          `${its} ${name ?? id.slice(0, 8)}`,
-          ...(alarm ? [await ctx.t("view.alarm", "alarm at {at} UTC", { at: date(alarm) })] : []),
+          nameOfObject(object),
+          ...(object.alarm
+            ? [await ctx.t("view.alarm", "alarm at {at} UTC", { at: date(object.alarm) })]
+            : []),
         ].join(" · "),
       })),
     ),
-    variables: variables.map(({ name, secret, value }) => ({
-      text: `${name}: ${secret ? secretText : value}`,
-      buttons: writes ? [{ label: remove, name }] : [],
-    })),
+    variables: await Promise.all(
+      variables.map(async ({ name, secret, value }) => ({
+        text: `${name}: ${secret ? secretText : value}`,
+        buttons: writes
+          ? [{ label: await ctx.t("view.remove", "Remove {name}", { name }), name }]
+          : [],
+      })),
+    ),
     // the last first
     log: lines.reverse().map(({ at, level, object, text, path, line }) => ({
       text: [date(at).slice(11), level === "request" ? "" : level, object, text]
@@ -118,6 +136,7 @@ export async function openView(ctx: Ctx, project?: string): Promise<string> {
   await views.update(id, {
     ...(await dataOf(ctx, user, project)),
     named: project ?? "",
+    while: ctx.get(Workbench).projectOf(user) ?? "",
     status: "",
   });
   return surfaceId;
@@ -140,6 +159,8 @@ export const workerType = viewType({
     ...[
       "none",
       "named",
+      // the project its member worked in when one was named
+      "while",
       "project",
       "heading",
       "detail",
@@ -151,8 +172,11 @@ export const workerType = viewType({
     ],
   ],
   async load({ data, params }, ctx) {
+    const user = String(params?.user ?? "");
+    // it stays on the one named until they turn to another
+    if (data.named && (ctx.get(Workbench).projectOf(user) ?? "") !== data.while) data.named = "";
     const named = String(data.named ?? "") || undefined;
-    Object.assign(data, await dataOf(ctx, String(params?.user ?? ""), named));
+    Object.assign(data, await dataOf(ctx, user, named));
     data.status ??= "";
   },
   components: () => [
@@ -173,7 +197,13 @@ export const workerType = viewType({
     ...act("go", bind("label"), "go", { go: bind("go") }),
     text("status", bind("/status"), "caption"),
     list("variables", "variable", "/variables"),
-    column("variable", ["variable.text", "variable.buttons"]),
+    {
+      id: "variable",
+      component: "Row",
+      align: "center",
+      justify: "spaceBetween",
+      children: ["variable.text", "variable.buttons"],
+    },
     text("variable.text", bind("text"), "caption"),
     row("variable.buttons", "buttons", "unset"),
     ...act("unset", bind("label"), "remove", { name: bind("name") }, "borderless"),
@@ -188,6 +218,11 @@ export const workerType = viewType({
   actions: {
     async go({ object, input, ctx }) {
       const project = String(object.data.project ?? "");
+      if (input.go === "back") {
+        Object.assign(object.data, { named: "", status: "" });
+        Object.assign(object.data, await dataOf(ctx, String(object.params?.user ?? "")));
+        return;
+      }
       const run = () => {
         switch (input.go) {
           case "open":

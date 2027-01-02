@@ -3,12 +3,16 @@
 // runtime: it holds numbers, never the names of files, which not all of them may read. The rows are
 // read by each page as its member (client/).
 
-import { type Ctx, provide, type View, viewType } from "@statewalker/core.sdk";
+import { type Ctx, plainUri, provide, type View, viewType } from "@statewalker/core.sdk";
 import { Editor, editorRef, watchesOwn } from "@statewalker/core.sdk/a2ui";
+import { chosen } from "@statewalker/core.sdk/access";
 import { declare } from "@statewalker/core.sdk/schema";
 import type { ViewRef } from "@statewalker/core.sdk/views";
-import { modelMoves } from "@statewalker/system.agents/no-model";
+import { pathOf } from "@statewalker/fragment.sql-tables/sources";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
+import { missingModel, modelMoves } from "@statewalker/system.agents/no-model";
 import { ID as FILES, OpenResource } from "@statewalker/system.files/api";
+import { ShowSettings } from "@statewalker/system.workbench/api";
 import {
   Ask,
   AskAllow,
@@ -21,6 +25,7 @@ import {
   Status,
   SUFFIX,
 } from "./api.js";
+import { lineOf } from "./definition.js";
 import { definitionAt, folderOf } from "./fill.js";
 import { LABELS, TEXTS } from "./texts.js";
 
@@ -29,8 +34,6 @@ const DefinitionEditor = declare(ID).adapter<View<ViewRef>>("editor");
 
 /** The editor that shows any file as text. */
 const TEXT_EDITOR = `${FILES}/text-editor`;
-
-const number = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u202f");
 
 async function statesOf(ctx: Ctx, { states, files, tokens, job, leftOut, auto }: Standing) {
   const count = (state: string) => states[state] ?? 0;
@@ -69,7 +72,7 @@ async function statesOf(ctx: Ctx, { states, files, tokens, job, leftOut, auto }:
           )
       : files
         ? await ctx.t("view.cost", "To fill them, the model reads at most about {tokens} tokens.", {
-            tokens: number(tokens),
+            tokens,
           })
         : "",
   ];
@@ -113,7 +116,7 @@ async function autoLines(ctx: Ctx, auto: Standing["auto"]): Promise<[string, str
       ),
       "",
     ];
-  const used = { used: number(auto.used), tokens: number(auto.tokens ?? 0) };
+  const used = { used: auto.used, tokens: auto.tokens ?? 0 };
   const allowed =
     auto.tokens === undefined
       ? ""
@@ -195,7 +198,11 @@ export const views = () => [
       "used",
       "labels",
       "may",
+      "missing",
       "status",
+      // the files it reads, and what `status` was told of
+      "reads",
+      "seen",
     ],
     async load({ data, params }, ctx) {
       const uri = String(params.uri);
@@ -208,11 +215,17 @@ export const views = () => [
       );
       // the page reads the rows as its member
       data.rev = Number(data.rev ?? 0) + 1;
-      data.status ??= "";
       const found = await definitionAt(ctx, uri);
+      const missing = await missingModel(ctx).catch(() => undefined);
+      // what was told of another definition, or of a model that is there now, is over
+      const seen = JSON.stringify([found?.problems ?? found?.definition, missing?.why]);
+      data.status = data.seen === undefined || data.seen === seen ? (data.status ?? "") : "";
+      data.seen = seen;
+      data.missing = null;
+      data.reads = [];
       const broken = !found
         ? [await ctx.t("view.gone", "The file is not there any more.")]
-        : found.problems?.map((p) => `${p.at}: ${p.message}`);
+        : found.problems?.map((p) => lineOf(p, found.given));
       if (broken) {
         data.name = await ctx.t("view.broken", "This definition can't be used yet");
         data.files = broken.join("\n");
@@ -224,8 +237,15 @@ export const views = () => [
       const now = await ctx.command(Status)({ definition: uri });
       data.working = !!now.job;
       data.attention = !!(now.auto?.waits || now.auto?.stopped || now.unsent);
+      data.reads = found?.problems ? [] : found?.definition.files;
+      if (now.files && missing)
+        data.missing = { why: missing.why, choose: missing.actions?.[0]?.label ?? "" };
       data.name = (found && !found.problems && found.definition.title) || "";
       [data.files, data.cost] = await statesOf(ctx, now);
+      if (!Object.keys(now.states).length && !now.leftOut.length)
+        data.files = await ctx.t("view.none", TEXTS["view.none"], {
+          files: ((data.reads ?? []) as string[]).join(", "),
+        });
       [data.auto, data.used] = await autoLines(ctx, now.auto);
       data.find = await foundLine(ctx, now.find);
       const { to: name, unsent: why } = now;
@@ -239,13 +259,26 @@ export const views = () => [
         change: now.auto?.tokens !== undefined,
       };
     },
-    watches: watchesOwn,
+    // a file that it reads was changed: it is not read yet
+    watches: ({ params, data }, uri) => {
+      if (watchesOwn({ params: params as { uri?: string } }, uri)) return true;
+      const folder = plainUri(folderOf(String(params.uri)));
+      const path = pathOf(uri);
+      if (!path || plainUri(uri) === folder || plainUri(uri).startsWith(`${folder}/`)) return false;
+      return chosen((data.reads ?? []) as string[], path);
+    },
     components: () => [{ id: "root", component: GRID_PANEL }],
     readerActions: ["folder", "edit"],
     actions: {
+      /** The settings, where the owner chooses the model. */
+      async choose({ ctx }) {
+        await ctx.runtime.run(ShowSettings, { group: MODEL_SETTINGS });
+      },
       async fill({ object, ctx }) {
         const r = await ctx.command(Ask).settle({ definition: String(object.params.uri) });
-        object.data.status = "value" in r ? "" : r.error.message;
+        // that no model answers is told above, with the button that leads to one
+        const told = "error" in r && r.error.code === "no-model" && !!object.data.missing;
+        object.data.status = "value" in r || told ? "" : r.error.message;
       },
       async allow({ object, ctx }) {
         const r = await ctx.command(AskAllow).settle({ definition: String(object.params.uri) });

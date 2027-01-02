@@ -31,6 +31,8 @@ export interface Answer {
  * query's place; anything else ends the page. */
 export type Ask = (sql: string, values: Values) => Promise<Answer>;
 export class QueryFailed extends Error {}
+/** A query that rests on a choice that failed: the page tells why there, once. */
+class RestsOnFailed extends QueryFailed {}
 
 export interface Run {
   ask: Ask;
@@ -39,6 +41,8 @@ export interface Run {
   at?: { uri: string; project: string };
   /** What is chosen and entered, by name. What a choice does not offer is its first option. */
   chosen?: Readonly<Record<string, Value>>;
+  /** The tables that its queries may ask, told where one asks for another. */
+  tables?: readonly string[];
   /** The most rows of a table or a chart. */
   rows?: number;
   /** Told of the parts so far, each time there are more. */
@@ -380,8 +384,8 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
     const values: Values = {};
     for (const name of names) {
       const control = controls.get(name.toLowerCase());
-      if (!control || control.failed)
-        throw new QueryFailed(say("page.choice.none", { name: `$${name}` }));
+      if (control?.failed) throw new RestsOnFailed();
+      if (!control) throw new QueryFailed(say("page.choice.none", { name: `$${name}` }));
       values[name] = control.value();
     }
     return values;
@@ -405,8 +409,20 @@ export async function runPage(text: string, run: Run): Promise<Block[]> {
       take(await ask(typed(statement.sql), values));
     } catch (e) {
       if (!(e instanceof QueryFailed)) throw e;
-      const { message, line: at } = placed(e.message, line);
-      problem(message, at);
+      if (!(e instanceof RestsOnFailed)) {
+        const { message, line: at } = placed(e.message, line);
+        const [, missing] =
+          /^Catalog Error: Table with name (.+?) does not exist!/.exec(message) ?? [];
+        const tables = (run.tables ?? []).join(", ");
+        problem(
+          missing === undefined
+            ? message
+            : tables
+              ? say("page.table", { name: missing, tables })
+              : say("page.table.none", { name: missing }),
+          at,
+        );
+      }
       if (current?.choice) current.choice.failed = true;
       // a form without one of its fields would tell its action something else: it is not shown
       else if (current?.block?.type === "form" && mayBeFields(statement.sql)) {

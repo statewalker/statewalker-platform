@@ -18,6 +18,7 @@
   "answer.table": "Tableau",
   "answer.title": "Lignes",
   "answer.took": "{time} ms",
+  "answer.source": "Un double-clic sur une valeur montre les mots dont elle vient.",
   "commands.databases.title": "Bases et fichiers de données",
   "commands.query.title": "Interroger des fichiers en SQL",
   "commands.save.title": "Enregistrer une réponse SQL dans un fichier",

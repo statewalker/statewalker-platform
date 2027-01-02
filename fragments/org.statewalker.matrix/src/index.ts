@@ -26,6 +26,7 @@ import {
   MATRIX_VIEW,
   ShowMatrix,
   START_COMMAND,
+  webAddress,
 } from "./api.js";
 import { matrixHelp } from "./help.js";
 import { labels } from "./texts.js";
@@ -36,7 +37,7 @@ async function addresses(ctx: { setting<T = unknown>(key: string): Promise<T> })
   const homeserver = String((await ctx.setting<string>(HOMESERVER_SETTING)) ?? "");
   return {
     client,
-    homeserver: homeserver.trim().replace(/\/+$/, ""),
+    homeserver: webAddress(homeserver),
     frame: frameUrl(client, homeserver) ?? "",
     command: START_COMMAND,
   };

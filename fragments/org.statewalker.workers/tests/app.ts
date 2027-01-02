@@ -58,8 +58,8 @@ export async function start(sources: Record<string, string>) {
   );
   const { runtime: id, application } = app;
   await app.call("create", { id, owner: "alice", application: application.id, mounts: ["w"] });
-  const write = (path: string, text: string) =>
-    app.run(WriteFile, { uri: `${SITE}/${path}`, text });
+  const write = (path: string, text: string, project = SITE) =>
+    app.run(WriteFile, { uri: `${project}/${path}`, text });
   await write(".project/manifest.json", JSON.stringify({ name: "shop" }));
   for (const [path, text] of Object.entries(sources)) await write(path, text);
   const problems = async () => (await app.run(ListProblems, { project: "shop" })).problems;

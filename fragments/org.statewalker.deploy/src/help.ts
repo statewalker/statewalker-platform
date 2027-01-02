@@ -15,9 +15,9 @@ export const deployHelp: HelpContribution = {
       text: `**Deploy Project** in the Run menu makes a **release** of the project you work in: its pages and its scripts as they are now. The release runs apart from the project, so your next edits change nothing there.
 
 - A deployment has its own data, variables, secrets and schedules. Set them in its scripts, opened from the **Deployments** view. Its schedules start paused.
-- A web app's Worker comes along, with Durable Objects, variables and secrets of its own.
+- A web app's Worker comes along, with Durable Objects, variables and secrets of its own. The **Deployments** view names those of the project that are not set there, and **Set a variable…** sets them.
 - Deploy again for a new release: the data stays.
-- **Use it** goes back to an earlier release, on the same data.
+- **Use release** goes back to an earlier release, on the same data.
 - **Remove** stops it and erases what it kept, for good. The project stays.
 
 The members of this workspace open it, and at first nobody else. **Visitors…** gives it a public address of its own, where people with no account open it: everyone, or whoever has its secret link.`,

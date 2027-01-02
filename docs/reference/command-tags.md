@@ -147,7 +147,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` | `org.statewalker.floor-plan/new` |
 | `extractions.manage` |  | `org.statewalker.extractions/allow` (admin)<br>`org.statewalker.extractions/ask-allow` (admin)<br>`org.statewalker.extractions/forbid` (admin) |
 | `extractions.read` | `org.statewalker.extractions/status` | `org.statewalker.extractions/export`<br>`org.statewalker.extractions/grid`<br>`org.statewalker.extractions/locate` |
-| `extractions.run` | `org.statewalker.extractions/run`<br>`org.statewalker.extractions/suggest`<br>`org.statewalker.extractions/try` | `org.statewalker.extractions/ask` |
+| `extractions.run` | `org.statewalker.extractions/run`<br>`org.statewalker.extractions/suggest`<br>`org.statewalker.extractions/try` | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/new` |
 | `extractions.write` |  | `org.statewalker.extractions/change-column` |
 | `files.manage` |  | `system.files/configure-default-editor` |
 | `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `org.statewalker.transcripts/read-phrases`<br>`system.files/baseline`<br>`system.files/download` |

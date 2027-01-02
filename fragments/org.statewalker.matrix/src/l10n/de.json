@@ -5,7 +5,7 @@
   "settings.homeserver.description": "Der Server Ihres Kontos, etwa https://matrix.example.com; leer: der des Clients",
   "settings.homeserver.title": "Homeserver",
   "settingsGroups.org.statewalker.matrix/matrix.title": "Matrix",
-  "view.badclient": "Die Adresse des Clients in den Einstellungen ist keine Webadresse: {client}",
+  "view.badclient": "Die Adresse des Clients in den Einstellungen ist keine Webadresse: {client}. Eine sieht so aus: https://chat.example.com",
   "view.checking": "Suche nach dem Matrix-Homeserver…",
   "view.down": "Kein Matrix-Server antwortet unter {homeserver}.",
   "view.nohomeserver": "Kein Server festgelegt: Der Client verwendet seinen eigenen.",

@@ -59,6 +59,8 @@ test("nothing runs by itself before an administrator allows it, and the view say
   const tab = new Subscriber("alice", await app.connect("alice"));
   const { surfaceId } = await app.run(OpenResource, { uri: D });
   await tab.until(() => tab.model(surfaceId)?.auto?.includes("an administrator has to allow it"));
+  // its button comes with the sentence, in a tab that is open already
+  expect(tab.model(surfaceId).may).toMatchObject({ allow: true });
   // by hand, the tables are filled as ever; then the project's problems tell it
   await fill();
   expect(await problems()).toEqual([
@@ -78,6 +80,7 @@ test("nothing runs by itself before an administrator allows it, and the view say
   expect((await status()).auto).toEqual({ asked: true, tokens: 100_000, used: 110 });
   await tab.until(() => tab.model(surfaceId)?.auto?.includes("follow their files"));
   expect(tab.model(surfaceId).used).toContain("110");
+  expect(tab.model(surfaceId).may).toEqual({ allow: false, change: true });
   expect(await problems()).toEqual([]);
   // and taken back
   await c.forbid({ definition: D });

@@ -242,6 +242,7 @@ import {
   placeButtons,
   shownHere,
   sizeLeft,
+  sizeSides,
 } from "./place-views.js";
 import { placeOfGroup, Rail, type RailButton, type RailView, railViews } from "./rail.js";
 import { fileOf, opened } from "./recent.js";
@@ -1465,7 +1466,10 @@ function Dock({
     }
     closeOthers();
     keepCentre(api, dir);
-    if (entered) arrangeAs(api, left, recent);
+    if (entered) {
+      sizeSides(api, left, dir);
+      arrangeAs(api, left, recent);
+    }
     const asked = awaited.current;
     if (asked && open.includes(asked.id) && withModel.includes(pageTabs.surfaceOf(asked.id))) {
       awaited.current = undefined;

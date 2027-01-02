@@ -6,12 +6,14 @@ import { ID } from "./api.js";
 
 export const TEXTS = {
   "job.fill": "Tables from files: {name}",
-  "told.begun": "The tables of {name} are being filled: {files} files to read.",
+  "told.begun": "The tables of {name} are being filled. Files to read: {files}.",
   "told.done": "The tables of {name} are filled: {rows} rows from {files} files.",
   "told.empty": "Nothing was found for: {fields}.",
   "told.unread": "{count} files could not be read: the table _files says why.",
   "told.open": "Open the Tables",
   "job.left-out": "Files left out, as some who may read the tables may not read them ({count}):",
+  "view.none":
+    "No file matches {files}. A path begins with the project's name, as in notes/offers/*.pdf, and Copy Path in the menu of a file gives it.",
   "problem.files": "Files whose tables miss something, or that could not be read: {count}",
   "problem.permission":
     "The tables do not follow their files: an administrator has to allow automatic updates",

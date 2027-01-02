@@ -105,9 +105,17 @@ const guestOf = (id: string) => {
   return page;
 };
 
+const RELAY_EXAMPLE = "/dns4/relay.example.com/tcp/443/wss/p2p/12D3KooW…";
+/** Whether an address can be a relay's: where it is, then how it is reached. */
+const isRelay = (address: string) => /^\/(dns[46]?|dnsaddr|ip[46])\/[^/]+(\/|$)/.test(address);
+
+const relaysIn = (model: Record<string, unknown>) =>
+  ((model.mesh ?? {}) as Partial<MeshSettings>).relayAddrs ?? [];
+
+/** Without what is no relay: the mesh would say so in its own words. */
 const meshOf = (model: Record<string, unknown>): MeshSettings => {
   const mesh = (model.mesh ?? {}) as Partial<MeshSettings>;
-  return { relayAddrs: mesh.relayAddrs ?? [], invitePage: mesh.invitePage ?? "" };
+  return { relayAddrs: relaysIn(model).filter(isRelay), invitePage: mesh.invitePage ?? "" };
 };
 
 function Status({ text }: { text: string }) {
@@ -281,7 +289,12 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
     ? "guests.invite.needs-name"
     : !services.some((s) => s.enabled)
       ? "guests.invite.needs-service"
-      : undefined;
+      : !page.ready
+        ? "guests.invite.needs-relay"
+        : !sharing
+          ? "guests.invite.needs-sharing"
+          : undefined;
+  const wrong = relaysIn(model).find((address) => !isRelay(address));
   return (
     <div className="flex flex-col gap-4 p-2" data-testid="peershare-sharer">
       <Part
@@ -306,9 +319,16 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
               ? say(labels, "sharer.on")
               : say(labels, "sharer.off")}
         </Badge>
-        {!page.ready ? (
+        <Status text={state.error} />
+        {!page.ready || wrong || (state.error && !sharing) ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="text-sm text-muted-foreground">{say(labels, "sharer.no-relay")}</p>
+            {wrong ? (
+              <Status
+                text={say(labels, "sharer.bad-relay", { address: wrong, example: RELAY_EXAMPLE })}
+              />
+            ) : page.ready ? null : (
+              <p className="text-sm text-muted-foreground">{say(labels, "sharer.no-relay")}</p>
+            )}
             <Button size="sm" variant="outline" onClick={() => run("settings", {})}>
               {say(labels, "sharer.set-relay")}
             </Button>
@@ -334,7 +354,6 @@ export function PeerShareSharer({ client, surfaceId }: ComponentProps) {
           </Button>
         </form>
         <p className="text-xs text-muted-foreground">{say(labels, "sharer.name.hint")}</p>
-        <Status text={state.error} />
         <Status text={String(model.status ?? "")} />
       </Part>
 

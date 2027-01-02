@@ -18,6 +18,7 @@
   "answer.table": "Tabelle",
   "answer.title": "Zeilen",
   "answer.took": "{time} ms",
+  "answer.source": "Ein Doppelklick auf einen Wert zeigt die Worte, aus denen er stammt.",
   "commands.databases.title": "Datenbanken und Datendateien",
   "commands.query.title": "Dateien mit SQL abfragen",
   "commands.save.title": "SQL-Antwort als Datei speichern",

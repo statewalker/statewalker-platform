@@ -67,6 +67,12 @@
       "import": "./dist/trace.js",
       "default": "./dist/trace.js"
     },
+    "./again": {
+      "source": "./src/again.ts",
+      "types": "./dist/again.d.ts",
+      "import": "./dist/again.js",
+      "default": "./dist/again.js"
+    },
     "./host": {
       "source": "./src/host.ts",
       "types": "./dist/host.d.ts",

@@ -902,7 +902,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
       <div className={cn("flex items-center gap-1 border-b p-1", only && "hidden")}>
         <Select value={project} onValueChange={(project) => act("project", { project })}>
           <SelectTrigger
-            className="h-8 min-w-0 max-w-32 px-2"
+            className="h-8 min-w-20 max-w-32 shrink px-2"
             aria-label={t("view.project", "Project")}
           >
             <SelectValue placeholder={t("view.project", "Project")} />
@@ -928,7 +928,7 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
         ) : null}
         <IconButton icon="rotate-cw" label={t("view.reload", "Reload")} onClick={reload} />
         <form
-          className="min-w-24 flex-1"
+          className="min-w-10 flex-1"
           onSubmit={(e) => {
             e.preventDefault();
             go(typed ?? path);

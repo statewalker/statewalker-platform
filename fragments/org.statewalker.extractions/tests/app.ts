@@ -4,6 +4,7 @@
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   type AnyFragment,
+  command,
   commandsOf,
   defineFragment,
   provide,
@@ -19,6 +20,7 @@ import { nodeDuckDb } from "@statewalker/fragment.sql-tables/node";
 import { server as sqlServer } from "@statewalker/fragment.sql-tables/server";
 import {
   ID as AGENTS,
+  GetMissingModel,
   Model,
   type ModelStep,
   type ModelStepOptions,
@@ -89,9 +91,13 @@ function answer({ user, schema, name }: Request): unknown {
   );
 }
 
+const CHOOSE = { label: "Choose a model", command: "test/choose" };
 const agents = defineFragment({
   id: AGENTS,
   contributes: [
+    command(GetMissingModel, async () =>
+      model.ready ? {} : { missing: { why: "No model is chosen", actions: [CHOOSE] } },
+    ),
     provide(Model, {
       level: "workspace",
       create: () => ({

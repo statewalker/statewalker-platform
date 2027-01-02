@@ -14,7 +14,9 @@ import {
   Views,
   viewType,
 } from "@statewalker/core.sdk";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { DataMade } from "@statewalker/fragment.scripts/api";
+import { viewsFollow } from "@statewalker/fragment.sql-tables/moved";
 import {
   mayBeAsked,
   mayRead,
@@ -52,18 +54,20 @@ export const labelsIn = async (ctx: Ctx) =>
     ),
   ) as Record<TextKey, string>;
 
+const refOf = (uri: string, user: string): ViewRef => ({
+  id: `sqlpage-${encodeURIComponent(user)}-${encodeURIComponent(uri)}`,
+  type: PAGE_TYPE,
+  params: { uri, user },
+});
+/** A page follows its file when that is moved. */
+export const pagesFollow = viewsFollow("sqlpage", refOf);
+
 export const openPage = command(OpenPage, async (ctx, { file }) => {
   if (!isPage(file)) return fail(OpenPage, "not-a-page", { file: nameOf(file) });
   const found =
     mayRead(ctx)(file) && (await ctx.workspace.resource(file).require(FileContent).text());
   if (typeof found !== "string") return fail(OpenPage, "not-found", { file: nameOf(file) });
-  const user = whose(ctx);
-  const surfaceId = await ctx.get(Views).open({
-    id: `sql-page-${encodeURIComponent(user)}-${encodeURIComponent(file)}`,
-    type: PAGE_TYPE,
-    params: { uri: file, user },
-  });
-  return { surfaceId };
+  return { surfaceId: await ctx.get(Views).open(refOf(file, whose(ctx))) };
 });
 
 export const pageView = viewType({

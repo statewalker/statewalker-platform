@@ -28,6 +28,8 @@ const KEYS = [
     "help.extractions.text",
     "help.extractions.keywords",
     "views.definition",
+    "commands.new",
+    "menus.file.org.statewalker.extractions/new",
     "providers.org.statewalker.extractions/editor",
   ]),
 ].sort();
