@@ -171,7 +171,7 @@ export function SignIn({
     } else if (found) void enter(found);
     else setError(t("signIn.notInvite", "That is not an invite link. Copy the whole link."));
   };
-  if (first)
+  if (first && !joined)
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
         <form
