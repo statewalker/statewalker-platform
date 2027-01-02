@@ -1,7 +1,6 @@
 // The transcripts fragment's public contract: what is said in a recording or a video, as a new text
 // beside it.
 
-import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "org.statewalker.transcripts";
@@ -36,7 +35,7 @@ export const Transcribe = command("transcribe", {
   description:
     "Writes what is said in a recording or a video as a new file: a Markdown text with the times, or subtitles (SRT, WebVTT). It is heard on this application's own host, or by the speech service that the workspace's owner chose, and takes up to half the time the recording lasts. It is a job: it answers at once, and the new file is there when the job is done.",
   categories: ["Files"],
-  tags: ["files.write.content", SENDS_OUT],
+  tags: ["files.write.content"],
   keywords: [
     "transcript",
     "speech",

@@ -5,7 +5,7 @@
     "title": "Git: Add Remote",
     "description": "Adds a remote repository to a project.",
     "categories": ["Development"],
-    "tags": ["git.write.remotes", "agents.sends-out"],
+    "tags": ["git.write.remotes"],
     "keywords": ["github", "server", "origin"],
     "expose": ["agent", "mcp"],
     "input": {
@@ -969,7 +969,7 @@
     "title": "Git: Pull",
     "description": "Gets the commits of the remote repository and merges them.",
     "categories": ["Development"],
-    "tags": ["git.write.remotes", "agents.sends-out"],
+    "tags": ["git.write.remotes"],
     "keywords": ["fetch", "update", "download", "github"],
     "expose": ["agent", "mcp"],
     "input": {

@@ -5,13 +5,11 @@
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
-  adapter,
   command,
   commandToken,
   defineFragment,
   fail,
   provide,
-  SENDS_OUT,
   withServer,
 } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
@@ -20,7 +18,6 @@ import { s } from "@statewalker/core.sdk/schema";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
-import { FileSelection } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { CallPreview, CallStop, SetSetting } from "@statewalker/system.workbench/api";
@@ -55,19 +52,6 @@ const Always = token("always", { tags: [ASK_FIRST] });
 /** One that goes on until it is stopped. */
 const Slow = token("slow", { access: "read" });
 const Read = token("read", { access: "read" });
-const Share = token("share", { tags: [SENDS_OUT] });
-/** One that sends something out and shows what it would change. */
-const Publish = token("publish", { tags: [SENDS_OUT] });
-/** One that acts on what is selected when it is given nothing, and answers where the copy is. */
-const Duplicate = token("duplicate", {
-  tags: ["files.write.organize"],
-  input: s.strict({ uri: s.optional(s.string()) }),
-});
-/** One that finds a project when it is given none. */
-const Status = token("status", {
-  access: "read",
-  input: s.strict({ project: s.optional(s.string()) }),
-});
 /** A turn of the agent: what each call got, and what the turn was told. Not `ended`: it failed. */
 const Turn = commandToken(`${ID}/turn`, { title: "Turn", ...anything });
 
@@ -78,7 +62,6 @@ interface Line {
 async function setUp(policy: string | undefined = "review") {
   const lines: Line[] = [];
   let shown = "before";
-  let selected: string[] = [];
   const slow = new Map<string, () => void>();
   let workspace: unknown;
   const example = defineFragment({
@@ -102,57 +85,33 @@ async function setUp(policy: string | undefined = "review") {
         level: "workspace",
         create: () => ({ command: Slow.id, stop: ({ name }) => slow.get(String(name))?.() }),
       }),
-      command(Share, async (_, { text }: Json) => ({ shared: text })),
-      command(Publish, async () => ({ published: shown })),
-      provide(CallPreview, {
-        level: "workspace",
-        create: () => ({ command: Publish.id, changes: async () => shown }),
-      }),
-      command(Duplicate, async () => {
-        selected = ["resource://copy"];
-        return { uri: "resource://copy" };
-      }),
-      command(Status, async () => ({ problems: 0 })),
-      adapter(FileSelection, () => ({ selection: async () => selected }) as never),
       command(Read, async () => ({ lines: lines.length })),
       provide(CallPreview, {
         level: "workspace",
         create: () => ({ command: Edit.id, changes: async () => shown }),
       }),
-      command(
-        Turn,
-        async (
-          ctx,
-          { calls = [], thread, within, fails, answering, approved, goesOn: only, plan }: Json,
-        ) => {
-          workspace = ctx.workspace;
-          const held = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
-          const caller = plan && held ? onlyReading(held) : held;
-          const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
-            answering,
-            approved,
+      command(Turn, async (ctx, { calls = [], thread, within, fails, answering, plan }: Json) => {
+        workspace = ctx.workspace;
+        const held = within && ctx.caller ? withinFiles(ctx.caller, within) : ctx.caller;
+        const caller = plan && held ? onlyReading(held) : held;
+        const host = turnHost({ ...ctx, caller, runtime: ctx.runtime } as never, "", thread, {
+          answering,
+        });
+        const told = await host.instructions?.();
+        const got = [];
+        for (const [{ id }, args] of calls) {
+          const rule = await host.gate?.({ tool: toolName(id), kind: "host", args });
+          const tool = (await host.tools?.())?.find((t) => t.name === toolName(id));
+          got.push({
+            rule: rule?.decision,
+            ...(rule?.decision === "allow" ? await tool?.run(args, {} as never) : {}),
           });
-          const told = await host.instructions?.();
-          const got = [];
-          for (const [{ id }, args, asks] of calls) {
-            const rule = only
-              ? undefined
-              : await host.gate?.({ tool: toolName(id), kind: "host", args });
-            // the call that the turn goes on from was asked about before: the harness runs it at once
-            const goesOn: boolean = approved !== undefined && !got.length;
-            const tool = (await host.tools?.())?.find((t) => t.name === toolName(id));
-            got.push({
-              rule: rule?.decision,
-              ...(asks ? { asks: (rule as { reason?: string })?.reason } : {}),
-              ...(rule?.decision === "allow" || goesOn ? await tool?.run(args, {} as never) : {}),
-            });
-          }
-          if (!fails) await host.ended([]);
-          const base = {} as never;
-          const drafts = (await host.files?.(base)) !== base;
-          return { told: told ?? "", got, mode: await host.modeNow(), drafts };
-        },
-      ),
+        }
+        if (!fails) await host.ended([]);
+        const base = {} as never;
+        const drafts = (await host.files?.(base)) !== base;
+        return { told: told ?? "", got, mode: await host.modeNow(), drafts };
+      }),
     ],
   });
   const app = await testApplication([l10n, workbench, agents, assistant, example, texts], {
@@ -173,7 +132,6 @@ async function setUp(policy: string | undefined = "review") {
     slow,
     scope: () => ({ workspace }) as never,
     show: (text: string) => (shown = text),
-    select: (...uris: string[]) => (selected = uris),
   };
 }
 const add = (text: string) => [Add, { text }];
@@ -327,82 +285,6 @@ test("a turn that goes on from an approval alone asks: no conversation would sho
   expect(await waiting()).toEqual([]);
   // the conversation's own next turn is told
   expect((await run(Turn, {})).told).toContain("accepted, it ran");
-});
-
-test("a turn that goes on from an approval alone asks before anything goes outside", async () => {
-  const { run, rule } = await setUp("allow");
-  await rule("restricted-folders", "hr/pay");
-  const read = [Read, { uri: "resource://hr/pay/a.md" }];
-  const share = (text: string) => [Share, { text }, true];
-  const turn = async (calls: unknown[], more: object) => (await run(Turn, { calls, ...more })).got;
-  await turn([read], { thread: "a" });
-  const [{ rule: asked, asks }] = await turn([share("one")], { thread: "a" });
-  expect([asked, asks]).toEqual(["ask", expect.stringContaining("(hr/pay)")]);
-
-  // in the conversation that is known, its mark counts
-  const on = { thread: "a", answering: true };
-  expect(await turn([share("one")], on)).toMatchObject([{ rule: "ask" }]);
-  // the call that was allowed runs, as it was shown, and no other
-  const yes = { ...on, approved: asks };
-  const got = await turn([share("one"), share("two")], yes);
-  expect(got).toMatchObject([{ output: '{"shared":"one"}' }, { rule: "ask" }]);
-  const [other] = await turn([share("else")], { thread: "b", answering: true, approved: asks });
-  expect(other.rule).toBe("allow"); // that conversation read nothing
-  // what it reads now is marked for the turns that come
-  await turn([read], { thread: "c", answering: true });
-  expect(await turn([share("three")], { thread: "c" })).toMatchObject([{ rule: "ask" }]);
-  // the member's own conversation has no name
-  await turn([read], { thread: "", answering: true });
-  expect(await turn([share("four")], {})).toMatchObject([{ rule: "ask" }]);
-
-  // in one that is not known, everything that goes outside asks, and nothing restricted is read
-  const [sent, kept] = await turn([share("five"), read], { answering: true });
-  expect(sent.rule).toBe("ask");
-  expect(kept).toMatchObject({ isError: true, output: expect.stringContaining("hr/pay") });
-});
-
-test("what a command takes from the selection is known, and a project that is not named is asked for", async () => {
-  const { run, rule, select } = await setUp("allow");
-  const turn = async (thread: string, ...calls: unknown[]) =>
-    (await run(Turn, { calls, thread })).got;
-  const share = [Share, { text: "x" }];
-  // nothing is restricted: neither matters
-  expect(await turn("z", [Status, {}])).toMatchObject([{ output: '{"problems":0}' }]);
-
-  await rule("restricted-folders", "hr/pay");
-  const copies: [string, string, string[], object, string][] = [
-    ["the folder", "a", ["resource://hr/pay"], {}, "ask"],
-    ["what holds it", "b", ["resource://x", "resource://hr"], {}, "ask"],
-    ["another", "c", ["resource://hr/plans"], {}, "allow"],
-    ["one that is named", "d", ["resource://hr/pay"], { uri: "resource://hr/plans" }, "allow"],
-  ];
-  for (const [what, thread, uris, args, then] of copies) {
-    select(...uris);
-    const [copied, sent] = await turn(thread, [Duplicate, args], share);
-    expect(copied.output, what).toContain("resource://copy");
-    expect(sent.rule, what).toBe(then);
-  }
-  const [unnamed, named] = await turn("e", [Status, {}, true], [Status, { project: "shop" }]);
-  expect(unnamed).toMatchObject({ rule: "deny", asks: expect.stringContaining("`project`") });
-  expect(named.output).toBe('{"problems":0}');
-});
-
-test("a call that shows what it changes runs once allowed, also where restricted data was read", async () => {
-  const { run, rule, show } = await setUp("allow");
-  await rule("restricted-folders", "hr/pay");
-  const on = { thread: "a" };
-  const publish = [Publish, { uri: "resource://x" }, true];
-  const read = [Read, { uri: "resource://hr/pay/a.md" }];
-  const [, { asks }] = (await run(Turn, { calls: [read, publish], ...on })).got;
-  expect(asks).toContain("(hr/pay)");
-  const yes = { ...on, answering: true, approved: asks };
-  // the turn's gate is not asked again for the call it goes on with
-  const ran = async () => (await run(Turn, { calls: [publish], ...yes, goesOn: true })).got[0];
-  expect(await ran()).toMatchObject({ output: '{"published":"before"}' });
-  // it is shown again, and would do something else by the time it is allowed
-  await run(Turn, { calls: [publish], ...on });
-  show("after");
-  expect(await ran()).toMatchObject({ isError: true });
 });
 
 test("a call keeps to the files its turn was held to, and its answer is told to no freer reader", async () => {

@@ -26,7 +26,7 @@ import {
   linesOf,
   refusal,
 } from "./ledger.js";
-import { HELD, harnessEnv } from "./vars.js";
+import { harnessEnv } from "./vars.js";
 
 /** One harness request: a path under /v1, a member's token, a JSON body. */
 export interface HarnessCall {
@@ -64,8 +64,6 @@ export interface HarnessApi {
   /** The member's current session (or `thread`'s), if they have one. */
   session(user: string, thread?: string): Promise<string | undefined>;
   setSession(user: string, session: string | undefined, thread?: string): Promise<void>;
-  /** The member's thread whose session it is, "" for their own; undefined: none of theirs now. */
-  threadOf(user: string, session: string): Promise<string | undefined>;
   /** One request of the owner's model, their key given for it and not kept; refused once the month's
    * tokens reached `limit`. What it used is recorded as fragment `by`'s. */
   step(target: ModelTarget, step: ModelStep, by: string, limit?: number): Promise<ModelStepAnswer>;
@@ -120,18 +118,6 @@ const methods = {
     const { map, sub } = sessionOf(ctx, user, thread);
     if (session) map.put(sub, session);
     else map.delete(sub);
-  },
-  threadOf: ({ state }, user: string, session: string): string | undefined => {
-    if (state.map("session").get(user) === session) return "";
-    const prefix = `${encodeURIComponent(user)}/`;
-    for (const [sub, kept] of state.map("thread").list(prefix)) {
-      const thread = decodeURIComponent(sub.slice(sub.indexOf("/") + 1));
-      if (kept === session) return thread;
-      // a conversation held to chosen files has its session in a workspace of its own (agents.ts)
-      if (thread.startsWith(HELD) && (JSON.parse(kept) as { session?: string }).session === session)
-        return thread.slice(HELD.length);
-    }
-    return undefined;
   },
   async step(ctx, target: ModelTarget, step: ModelStep, by: string, limit?: number) {
     const why = refusal(ctx, limit);

@@ -68,7 +68,6 @@ export function infoOf(server: KeptServer): ServerInfo {
             hidden: c.hidden,
             ...(c.reads && c.reads !== "review" ? { reads: c.reads } : {}),
             ...(c.writes ? { writes: c.writes } : {}),
-            ...(c.restricted ? { restricted: true } : {}),
           })),
         }
       : {}),
@@ -322,8 +321,6 @@ export const commands = () => [
         tools: loose.map((t) => t.title).join(", "),
         names: names.join(", "),
       });
-    // left unsaid, it stays as it was
-    const restricted = given.restricted ?? known?.restricted;
     const connection = {
       id: known?.id ?? crypto.randomUUID().replaceAll("-", ""),
       name: given.name?.trim() || known?.name || server.name,
@@ -332,7 +329,6 @@ export const commands = () => [
       hidden: [...new Set(hidden.map((h) => h.trim()).filter((h) => h))],
       ...(reads && reads !== AS_POLICY ? { reads } : {}),
       ...(writes && writes !== AS_POLICY ? { writes } : {}),
-      ...(restricted ? { restricted } : {}),
     };
     const answer = await ctx.get(Servers).connect(id, connection, !!known);
     const saved = done(SaveConnection, answer);

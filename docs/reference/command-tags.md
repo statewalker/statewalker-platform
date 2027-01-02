@@ -33,7 +33,6 @@ These tags tell the code something. They are not capabilities:
 | Mark | What it does |
 | --- | --- |
 | `agents.ask-first` | an agent's call asks its person first, though writing is allowed |
-| `agents.sends-out` | what the command is given, or what it starts, may leave the application: once its agent's conversation read restricted data, a call asks its person first. A `*.share` and a tool of an outside server count without it (`sendsOut` of `@statewalker/core.sdk`) |
 | `outside.<server>` | the command is a tool of an outside server, which named it |
 | `code.fix` | the Problems view offers the command beside a build with errors |
 | `code.problems` | the Problems view asks the command about each file open in an editor |
@@ -124,7 +123,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | Capability | Exposed to agents or programs | For people and code only |
 | --- | --- | --- |
 | `assistant.manage` |  | `org.statewalker.assistant/give-connections` |
-| `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/reads`<br>`org.statewalker.assistant/waiting-calls` |
+| `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
 | `assistant.run` |  | `org.statewalker.assistant/send`<br>`org.statewalker.assistant/stop`<br>`org.statewalker.assistant/turn` |
 | `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run`<br>`org.statewalker.assistant/undo-series` |
 | `build.manage` | `org.statewalker.build/configure-builder` |  |

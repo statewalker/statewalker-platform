@@ -1,7 +1,7 @@
 // A probe fragment for the agents test application (statewalker/statewalker-root#941): commands
 // exposed to agents at each access level, a run hook, an agent plugin and a view's context. What it
 // saw is kept in the runtime and read through `ProbeLog` (not exposed to agents).
-import { command, commandToken, defineFragment, provide, SENDS_OUT } from "@statewalker/core.sdk";
+import { command, commandToken, defineFragment, provide } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
 import { AgentContext, AgentPlugin, AgentRunHooks } from "@statewalker/fragment.assistant/api";
@@ -54,21 +54,6 @@ export const Echo = commandToken(`${PROBE}/echo`, {
   }),
   output: s.json<{ uri: string }>({ type: "object" }),
 });
-/** What may leave the application, though it only reads: asked about once its conversation read
- * restricted data. */
-export const Share = commandToken(`${PROBE}/share`, {
-  title: "Share",
-  access: "read",
-  tags: [SENDS_OUT],
-  expose: ["agent"],
-  input: s.json<{ text: string }>({
-    type: "object",
-    properties: { text: { type: "string" } },
-    required: ["text"],
-    additionalProperties: false,
-  }),
-  output: s.json<{ shared: string }>({ type: "object" }),
-});
 /** Makes the run hook refuse (a checkpoint that fails) or not. Not exposed to agents. */
 export const RefuseRuns = commandToken(`${PROBE}/refuse-runs`, {
   title: "Refuse runs",
@@ -98,7 +83,6 @@ export default defineFragment({
       return { user, ...(agent ? { agent: agentOf(agent).name } : {}) };
     }),
     command(Charge, async () => ({ charges: ++seen.charges })),
-    command(Share, async (_, { text }) => ({ shared: text })),
     command(Wipe, async () => {
       seen.wipes += 1;
       return { wiped: true as const };

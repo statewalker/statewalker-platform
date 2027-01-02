@@ -60,8 +60,5 @@
   "connection.what": "Er kann sie nutzen, bis Sie sie über dem Nachrichtenfeld zurücknehmen. Andere Unterhaltungen bekommen sie nicht.",
   "connection.give": "Geben",
   "connection.no": "Nicht geben",
-  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte",
-  "restricted.asks": "Diese Unterhaltung hat eingeschränkte Daten gelesen ({by}), und dieser Aufruf kann etwas nach außen senden.",
-  "settings.restricted-folders.title": "Eingeschränkte Ordner",
-  "settings.restricted-folders.description": "Ordner, deren Dateien nicht nach außen gelangen dürfen, durch Kommas getrennt: notes/salaries, notes/contracts. Hat der Assistent aus einem gelesen, fragt alles, was er in dieser Unterhaltung nach außen senden würde, zuerst Sie, was auch immer hier gewählt ist."
+  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte"
 }

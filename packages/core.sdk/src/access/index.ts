@@ -13,7 +13,6 @@ export {
   MAX_WITHIN,
   MAX_WITHIN_LETTERS,
   mayConnect,
-  pathOf,
   sameAgent,
   sameAgentAs,
   WITHOUT_COLLECTIONS,

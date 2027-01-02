@@ -38,17 +38,13 @@ function levelNow(ctx: Ctx, user: string) {
 }
 
 /** What a connection is, in lines: its tools, what it is held to, what is left out. */
-async function linesOf(
-  ctx: Ctx,
-  { tools, fixed, hidden, restricted }: ConnectionInfo,
-): Promise<string> {
+async function linesOf(ctx: Ctx, { tools, fixed, hidden }: ConnectionInfo): Promise<string> {
   const held = Object.entries(fixed).map(([name, value]) => `${name} ${shown(value)}`);
   const lines = [
     held.length ? await ctx.t("view.fixed", "Only for: {what}", { what: held.join(", ") }) : "",
     tools.length
       ? await ctx.t("view.tools", "Tools: {tools}", { tools: tools.map((t) => t.title).join(", ") })
       : await ctx.t("view.no-tools", "The server no longer has its tools."),
-    restricted ? await ctx.t("view.restricted", "Restricted") : "",
     hidden.length
       ? await ctx.t("view.hidden", "Hidden: {fields}", { fields: hidden.join(", ") })
       : "",

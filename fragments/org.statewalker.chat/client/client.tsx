@@ -102,7 +102,6 @@ import { Connections } from "./connections.js";
 import { noteOf } from "./note.js";
 import { Rests } from "./rests.js";
 import { Review, Reviews } from "./review.js";
-import { Used } from "./used.js";
 
 /** The page's context, once the client half started: what Stop runs its command through. */
 let page: ClientContext | undefined;
@@ -1053,20 +1052,10 @@ export function ChatSession(view: ComponentProps) {
                     : {})}
                 />
               );
-            const { used } = step.event;
-            const sources = used && page && (
-              <Used
-                key={`used-${used.turn}`}
-                {...used}
-                thread={String(model.thread ?? "")}
-                labels={labels}
-                run={page.run}
-              />
-            );
-            if (!changes) return [drawn, sources];
+            if (!changes) return [drawn];
             return [
               // what was accepted for review says nothing itself
-              ...(accepted(step.event) ? [] : [drawn, sources]),
+              ...(accepted(step.event) ? [] : [drawn]),
               <Changed
                 // the row stays while its changes are undone and made again
                 key={`changed-${step.event.at}-${i}`}
@@ -1157,12 +1146,6 @@ export function ChatSession(view: ComponentProps) {
       )}
       {starts ? null : rests}
       {starts ? null : connections}
-      {model.restricted ? (
-        <p className="flex items-baseline gap-2 px-1 text-sm text-muted-foreground">
-          <Icon name="lock" plain />
-          {labels.restricted?.replace("{by}", String(model.restricted))}
-        </p>
-      ) : null}
       {pointed.length > 0 && (
         <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
       )}

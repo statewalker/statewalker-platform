@@ -33,7 +33,6 @@ import {
   PLUGIN_RULE,
   ProbeLog,
   RefuseRuns,
-  Share,
   Whoami,
   Wipe,
 } from "./app/probe/index.ts";
@@ -247,44 +246,6 @@ test.each(HOSTS)(
     });
   },
   600_000,
-);
-
-test.each(HOSTS)(
-  "%s: a turn that goes on from an approval knows its conversation, and that it read restricted data",
-  async (host) => {
-    await runOnHost(app, host, async (h) => {
-      const rt = `${RT}-restricted`;
-      await h.api("runtime", rt, "create", { id: rt, owner: "alice", application: toolsApp.id });
-      const alice = as(h, rt, "alice");
-      await ownerModel(h, rt, endpoint.base);
-      const key = `${ASSISTANT}/restricted-folders`;
-      await run(alice, SetSetting, { key, value: "notes/salaries", scope: "user" });
-      const uri = "resource://notes/salaries/2026.md";
-      await run(alice, WriteFile, { uri, text: "SALARY\n" });
-      const said = async (thread: string, text: string) =>
-        texts((await run(alice, RunTurn, { text, thread })).events).join("\n");
-      const share = (text: string) => call(Share.id, { text });
-
-      expect(await said("pay", share("before"))).toContain('"shared":"before"');
-      expect(await said("pay", call(Echo.id, { uri }))).toContain(uri);
-      // one waits for its person, also while the runtime sleeps; allowed, it runs as it was shown
-      expect(await said("pay", share("one"))).not.toContain('"shared"');
-      await h.restart();
-      await aliceVault(h, rt);
-      const [asked] = (await run(alice, Approvals)).approvals;
-      expect(Object.keys(asked)).not.toContain("thread");
-      expect(asked.reason).toContain("(notes/salaries)");
-      const on = await run(alice, AnswerApproval, { id: asked.id, allow: true });
-      expect(texts(on.events).join("\n")).toContain('"shared":"one"');
-      // the next one asks again
-      expect(await said("pay", share("two"))).not.toContain('"shared"');
-      const [next] = (await run(alice, Approvals)).approvals;
-      const off = await run(alice, AnswerApproval, { id: next.id, allow: false });
-      expect(texts(off.events).join("\n")).not.toContain('"shared"');
-      expect(await said("other", share("three"))).toContain('"shared":"three"');
-    });
-  },
-  300_000,
 );
 
 test.each(HOSTS)(

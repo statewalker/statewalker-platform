@@ -35,8 +35,5 @@ export const harnessEnv = (
   ...HARNESS_VARS,
 });
 
-/** What the name of a conversation begins with where its session held to chosen files is kept. */
-export const HELD = "held:";
-
 /** The harness's secret holding the owner's key. */
 export const SECRET = "SYSTEM_AGENTS_MODEL_KEY";
