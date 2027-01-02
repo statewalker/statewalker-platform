@@ -5,8 +5,8 @@ import { expect, test } from "vitest";
 import { folderOf, foldersIn } from "../src/restricted.js";
 
 const folders = ["notes/salaries", "hr/my files"];
-const read = { tags: ["files.read"] };
-const other = { tags: ["data.read"] };
+const read = { tags: ["files.read"], access: "read" } as const;
+const other = { tags: ["data.read"], access: "read" } as const;
 
 test("the folders as a person writes them: paths or addresses, one or more", () => {
   expect(foldersIn(" notes/salaries/, /hr/my files ,,\nresource://a/b%20c/ ")).toEqual([
@@ -35,6 +35,18 @@ test("what holds the folder is enough, unless the command names the files it tel
   expect(found("resource://notes/salaries/2026.md")).toBe("notes/salaries");
   expect(found("resource://hr/my%20files/2026.md")).toBe("hr/my files");
   expect(found("resource://notes/plan.md")).toBeUndefined();
+});
+
+test("a command that moves, copies or renames what holds the folder takes its files along", () => {
+  const organize = { tags: ["files.write.organize"], access: "write" } as const;
+  for (const args of [
+    { from: "resource://notes", to: "resource://x" },
+    { uris: ["resource://notes"], folder: "resource://x" },
+    { uri: "resource://notes", name: "x" },
+  ])
+    expect(folderOf(folders, organize, args, { uri: "resource://x" })).toBe("notes/salaries");
+  const beside = { from: "resource://notes/plans", to: "resource://x" };
+  expect(folderOf(folders, organize, beside)).toBeUndefined();
 });
 
 test("nothing is restricted where no folder is named", () => {

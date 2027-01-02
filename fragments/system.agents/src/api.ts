@@ -140,6 +140,8 @@ export interface AgentApproval {
   reason: string;
   /** What waits: the tool (or file method) and its target. */
   action?: { method: string; path?: string };
+  /** The conversation whose turn waits, "" the member's own; absent where it is not known. */
+  thread?: string;
 }
 
 /** The harness mode in which an agent changes and deletes files unasked, and is asked before anything
