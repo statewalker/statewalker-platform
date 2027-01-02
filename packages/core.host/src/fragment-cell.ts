@@ -366,12 +366,16 @@ export class FragmentCell {
           (...args: unknown[]) => {
             if (key === self)
               return this.invoke(appRuntime, fragmentId, String(method), args, envelope, key);
-            if (key !== undefined) this.#called.add(key);
-            return this.#instance(appRuntime, fragmentId, key).call("invoke", [
+            const called = () => void (key !== undefined && this.#called.add(key));
+            called();
+            const answer = this.#instance(appRuntime, fragmentId, key).call("invoke", [
               ...[appRuntime, fragmentId, String(method), args, envelope],
               ...(key !== undefined || this.#room ? [key] : []),
               ...(this.#room ? [this.#room] : []),
             ] as never);
+            // once more at its end: a report made meanwhile saw it before what the call wrote
+            void Promise.resolve(answer).then(called, called);
+            return answer;
           },
       });
     const main = remote();

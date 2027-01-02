@@ -52,9 +52,17 @@ function keeping(open: OpenCellSql, data: string): OpenCellSql {
   return ((cellKey: string) => {
     let driver = drivers.get(cellKey);
     if (!driver) {
-      driver = open(cellKey);
-      driver.close = () => {};
-      drivers.set(cellKey, driver);
+      const opened = open(cellKey);
+      // as a real close: what was not committed is gone, else the next host starts inside it
+      opened.close = () => {
+        try {
+          opened.exec("ROLLBACK", []);
+        } catch {
+          // nothing was open
+        }
+      };
+      drivers.set(cellKey, opened);
+      driver = opened;
     }
     return driver;
   }) as OpenCellSql;
