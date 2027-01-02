@@ -38,6 +38,7 @@ import {
   Try,
 } from "./api.js";
 import {
+  agreedOf,
   costOf,
   databaseOf,
   definitionAt,
@@ -139,9 +140,11 @@ export const commands = () => [
       }));
     const busy = await jobOf(ctx.workspace, uri);
     if (busy && !(await ends(ctx, uri, busy))) return fail(Run, "busy", { job: busy });
+    const agreed = agreedOf(definition);
     const say = await sayIn(ctx.workspace);
     const name = definition.title ?? plainUri(folder.slice(folder.lastIndexOf("/") + 1));
-    const job = await ctx.get(Store).start(say("job.fill", { name }), { definition: uri });
+    const job = await ctx.get(Store).start(say("job.fill", { name }), { definition: uri, agreed });
+    await ctx.get(Store).note(uri, { agreed });
     // whoever asked sees that something goes on, while the model reads
     if (cost.files)
       await inform(ctx, { user: whose(ctx), job }, say("told.begun", { name, files: cost.files }));
@@ -151,14 +154,14 @@ export const commands = () => [
   command(Status, async (ctx, { definition: uri }) => {
     const definition = await read(ctx, Status, uri);
     const plan = await planOf(ctx, uri, definition);
-    const files = await readFiles(ctx, plan);
+    const files = await readFiles(ctx, plan, uri);
     const states: Partial<Record<FileState, number>> = {};
     for (const { state } of files)
       states[state as FileState] = (states[state as FileState] ?? 0) + 1;
     const job = await jobOf(ctx.workspace, uri);
     const missing = await missingOf(ctx, plan);
     const unsent = (await ctx.get(Store).followed())[uri]?.unsent;
-    const auto = await autoOf(ctx, uri, definition.update === "auto", missing);
+    const auto = await autoOf(ctx, uri, definition, missing);
     return {
       folder: folderOf(uri),
       states: states as Record<string, number>,
@@ -297,9 +300,9 @@ export const commands = () => [
   }),
 
   command(Allow, async (ctx, { definition: uri, tokens }) => {
-    await read(ctx, Allow, uri);
+    const agreed = agreedOf(await read(ctx, Allow, uri));
     // looked at now: files may have changed before
-    await ctx.get(Store).note(uri, { tokens, changed: true });
+    await ctx.get(Store).note(uri, { tokens, agreed, changed: true });
     tell(ctx, uri, "problems");
     return { ok: true as const };
   }),

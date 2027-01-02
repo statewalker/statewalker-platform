@@ -142,6 +142,14 @@ async function autoLines(ctx: Ctx, auto: Standing["auto"]): Promise<[string, str
       ),
       "",
     ];
+  if (auto.waits === "run")
+    return [
+      await ctx.t(
+        "view.run",
+        "The updates wait: the definition was changed. Fill the tables once by hand, and they follow their files again.",
+      ),
+      allowed,
+    ];
   if (auto.waits === "limit")
     return [
       await ctx.t(

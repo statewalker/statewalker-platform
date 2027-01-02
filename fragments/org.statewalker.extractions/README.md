@@ -36,7 +36,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 
 **Halves**
 
-- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `scores`, `score`, `use`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
+- Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `scores`, `score`, `use`, `stood`, `stand`, `home`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
@@ -203,7 +203,7 @@ By default the model reads every file that `files` names. For what stands in few
 - **A file that matches nothing is `not opened`** in `_files`, and has no row, or one without these fields. So "the document does not say it" and "nobody looked" stay apart.
 - **A sample tells what is missed.** Of the files that match nothing, `sample` (60) are drawn by chance and read all the same. `status` and the view tell in how many of them something was found, and at most how many of the others have something, with 95% confidence: fewer than 5% when 60 had nothing. Corrected searches draw another sample.
 - **Each text is tested once for each search.** A changed file is tested alone. A new search is tried on every file, and only those that newly match are read. What was read before stays in the tables.
-- **`only`** says what a file has to be, such as `"a supply contract, not an offer"`. The fast model reads its first page, and nothing more is asked of a file that is something else: its state is `other kind`. When the first page does not tell, the file is read.
+- **`only`** says what a file has to be, such as `"a supply contract, not an offer"`. The fast model reads its first page, and nothing more is asked of a file that is something else: its state is `other kind`. When the first page does not tell, the file is read. Added to a definition whose files were read already, it is asked of these too, and the rows of the others go.
 
 Searches always miss something, so leave `find` out where the model can read everything. This is what they chose of 510 contracts ([CUAD](https://huggingface.co/datasets/theatticusproject/cuad)), on average over 14 clauses that lawyers marked:
 
@@ -223,15 +223,17 @@ A rare thing with a name of its own gains most: for an escrow of source code, 5%
   - The tables have the definition's names and columns, `_file` and `_row`. Postgres has the types of the fields. SQLite has amounts as numbers, of which it keeps about 15 digits, and lists as JSON.
   - **For each changed file, one transaction** removes its rows and writes the new ones. The database itself keeps which rows it has, in `_extraction_files`, so nothing is sent twice, and one that was restored or replaced gets what it lacks.
   - **A database that can't be reached** loses nothing: the files of the tables are written, the job ends with the reason, and the next one sends what is missing with no model asked. Tables with automatic updates try again within the hour.
-  - **Only its own tables** are changed (`_extraction_tables` names them). A table of yours with the same name, or one of another definition, is never touched: the job says so. When a field is added, removed or gets another type, the table is made again; a table that the definition names no more is dropped. So add nothing by hand to these tables. Without `to`, they stay as they are.
+  - **Only its own tables** are changed (`_extraction_tables` names them). A table of yours with the same name, or one of another definition, is never touched: the job says so. When a field is added, removed or gets another type, the table is made again; a table that the definition names no more is dropped. A definition that is moved or renamed takes its tables over, unless another server filled them. So add nothing by hand to these tables. Without `to`, they stay as they are.
   - The statements were run on a PostgreSQL 16 and a SQLite, and the requests against stand-ins for the three services, not against a live account.
   - All members of the project can read its database with a script, so a file that some of them may not read is left out. An agent that is held to a part of the project can't fill such tables. An agent that may still asks a person first, and is refused when nobody is there to ask.
 
 ## Tables that follow their files
 
 - **Nothing runs by itself without an administrator.** `"update": "auto"` only asks for it, as whoever writes the definition would spend the owner's tokens. `allow` is never offered to agents. The permission is of one file: a definition that is moved, or deleted and made again, needs a new one.
+- **A changed definition waits for a run by hand.** Updates do only what was asked for by somebody who may: the files, fields, searches and database of the definition as it was allowed, or filled by hand the last time. So an agent that is held to some files gets no others by writing them into the definition, and one that adds a database still has to ask a person. A new title, format or `larger` needs no run.
+- **A changed file keeps its rows** until its new text is read, also when the month's tokens are used up or no model is ready. `_files` says `waiting` meanwhile.
 - **The month's limit** counts what the updates read and write, by the calendar month (UTC). A file is begun only when its estimate fits into what is left. Runs by hand are not counted, and the owner's own limit holds for all.
-- **A file rests.** It is read when its last change is two minutes old, so what somebody is still writing is not read at each save. The same holds for the definition. The job waits meanwhile; `run` ends such a wait and reads at once.
+- **A file rests.** It is read when its last change is two minutes old, so what somebody is still writing is not read at each save. The job waits meanwhile; `run` ends such a wait and reads at once.
 - **Only what changed is asked.** What failed waits for a run by hand, or for other words. A file that is gone takes its rows along, and no model is asked.
 - An update works for nobody in particular, so it reads only the files that all who may read the tables may read.
 - A changed table is written as any file is: the queries and pages that are open on it load it again. One that says the same is not written.

@@ -98,6 +98,8 @@ export interface ReadFile {
   problem?: string;
   /** By table, its units: one for a table with `each`, else one a field; none not answered. */
   kept: Map<string, Kept[]>;
+  /** The text that gave the rows: an earlier one while the new one waits to be read. */
+  text?: string;
 }
 
 export const typeOf = (field: Field): Type =>

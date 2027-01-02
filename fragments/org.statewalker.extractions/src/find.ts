@@ -15,8 +15,9 @@ const AT_ONCE = 2000;
 const AGAIN = 300;
 /** The most letters of a text that are compared by meaning. */
 const MOST = 2_000_000;
-/** Paragraphs tried without letting others work. */
-const WITHOUT_PAUSE = 200;
+/** How much is tried without letting others work, about 0.1 s for the slowest pattern: the letters of a
+ * paragraph, squared, for each pattern. */
+const WITHOUT_PAUSE = 4000 ** 2;
 
 export interface Search {
   /** What it is kept by. */
@@ -72,11 +73,18 @@ export async function scoresOf(
 ): Promise<number[]> {
   const scores = searches.map(() => 0);
   const patterns = searches.flatMap(({ pattern }, i) => (pattern ? [{ pattern, i }] : []));
-  let n = 0;
+  let tried = 0;
   if (patterns.length)
     for (const line of paragraphsOf(sections)) {
-      if (++n % WITHOUT_PAUSE === 0) await new Promise((resolve) => setTimeout(resolve, 0));
-      for (const { pattern, i } of patterns) if (!scores[i] && pattern.test(line)) scores[i] = 1;
+      for (const { pattern, i } of patterns) {
+        if (scores[i]) continue;
+        tried += line.length ** 2;
+        if (tried >= WITHOUT_PAUSE) {
+          tried = 0;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        if (pattern.test(line)) scores[i] = 1;
+      }
       if (patterns.every(({ i }) => scores[i])) break;
     }
   const likes = searches.flatMap(({ like }, i) => (like === undefined ? [] : [{ like, i }]));
