@@ -53,6 +53,10 @@
   --border: oklch(0.9 0.006 262);
   --input: oklch(0.87 0.008 262);
   --ring: color-mix(in oklab, var(--sw-accent) 70%, var(--background));
+  /* what a search found, marked in a document (core.sdk/client's `found`), and the match that the
+     reader was shown */
+  --sw-found: rgb(250 220 50 / 55%);
+  --sw-found-nearest: rgb(255 165 55 / 75%);
   /* the header, the bars and the columns: a tint, so that the documents stand out in white */
   --sidebar: oklch(0.972 0.004 262);
   --sidebar-foreground: var(--foreground);
@@ -95,6 +99,8 @@
   /* light enough for the dark grounds, under dark text */
   --sw-accent: oklch(from var(--sw-brand-accent, oklch(0.68 0.15 262)) clamp(0.7, l, 0.82) min(c, 0.15) h);
   --selected: color-mix(in oklab, var(--sw-accent) 22%, var(--background));
+  --sw-found: rgb(214 184 30 / 35%);
+  --sw-found-nearest: rgb(240 145 30 / 60%);
   --background: oklch(0.17 0.006 262);
   --foreground: oklch(0.97 0.003 262);
   --card: oklch(0.215 0.008 262);
@@ -444,6 +450,15 @@ button.h-7.justify-start {
   --sw-code-heading: #569cd6;
   --sw-code-link: #3794ff;
   --sw-code-meta: #8b949e;
+}
+
+/* What a search found in a text drawn in the page (core.sdk/client's `FoundMarks`): the browser's own
+   marks, over the text and no part of it. */
+::highlight(sw-found) {
+  background-color: var(--sw-found);
+}
+::highlight(sw-found-nearest) {
+  background-color: var(--sw-found-nearest);
 }
 
 /* The Markdown preview (fragments/markdown/client.ts), COPIED from statewalker-platform apps/files

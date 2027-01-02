@@ -70,6 +70,7 @@ import type { Area, AreaToolApi } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
+import { FoundLayer, useFound } from "./found.js";
 import { Links } from "./links.js";
 import { Marks, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
@@ -82,6 +83,8 @@ const MAX_PAGES = 20_000;
 /** How long PDFium may take to open a file (ms): a crafted one can keep it busy without end. */
 const OPENING = 30_000;
 const GAP = 16;
+/** What is shown of a page above the words gone to, in its points. */
+const ABOVE = 96;
 const DOCUMENT = "pdf";
 const AUTOMATIC = "automatic" as ZoomLevel;
 
@@ -345,15 +348,22 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       }),
     [scrolling, zoom, rotate, go, pdf],
   );
+  const found = useFound(engine, pdf);
+  const { show: markFound } = found;
   const goTo = useCallback(
-    ({ page: to }: DocumentPlace) => {
+    ({ page: to, found }: DocumentPlace) => {
       if (!to) return;
       const there = Math.min(to, pdf.pageCount);
-      // the pages are not laid out yet
-      if (from.current) from.current = { ...from.current, page: there, y: 0 };
-      else go({ page: there, y: 0 });
+      const at = (y: number) => {
+        // the pages are not laid out yet
+        if (from.current) from.current = { ...from.current, page: there, y };
+        else go({ page: there, y });
+      };
+      at(0);
+      // what was found further down the page, with some lines above it
+      markFound(there, to === there ? found : undefined, (y) => at(Math.max(0, y - ABOVE)));
     },
-    [go, pdf],
+    [go, pdf, markFound],
   );
   const { zoomLevel } = zoomed;
   const state = useInstanceState(surfaceId);
@@ -547,13 +557,14 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
             pageIndex={pageIndex}
             className="pointer-events-none"
           />
+          <FoundLayer found={found} documentId={DOCUMENT} page={pageIndex + 1} />
           <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
           <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
           <Marks marks={marks} documentId={DOCUMENT} page={pageIndex + 1} />
         </PagePointerProvider>
       </Rotate>
     ),
-    [engine, pdf, go, marks],
+    [engine, pdf, go, marks, found],
   );
 
   return (
