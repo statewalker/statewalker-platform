@@ -4,6 +4,7 @@
 import { publicNameAt } from "../addresses.js";
 import type { Env } from "../env.js";
 import { arrivalsOf, type RuntimeParts } from "../parts.js";
+import { PEOPLE } from "../people.js";
 import { checkArrival } from "./check.js";
 import {
   type Ask,
@@ -25,6 +26,9 @@ import { encodeMove, readMove, readUpTo, type Sent } from "./wire.js";
 
 /** How long an application that was sent waits for its hand-over, before it goes on here. */
 const CLAIM_MS = 120_000;
+
+/** What is sent beside the application's own bytes, at most. */
+const OVERHEAD = 1024 * 1024;
 
 /** How many cancelled moves are remembered, for a step of theirs that comes late. */
 const MAX_CANCELLED = 1000;
@@ -85,11 +89,12 @@ export function arrivals(
           headers: { authorization: request.headers.get("authorization") ?? "" },
         }),
       );
-  /** Whether the caller may bring an application to this address: the Worker decides. */
+  /** Whether the caller may bring an application to this address: the Worker decides. Answers how
+   * many bytes they may bring, where there is a limit. */
   const mayBring = async (request: Request, runtime: string, parts?: RuntimeParts) => {
-    const { reasons } = await askTake(asCaller(request), parts ?? nothingAt(runtime));
+    const { reasons, left } = await askTake(asCaller(request), parts ?? nothingAt(runtime));
     const no = parts ? firm(reasons) : reasons.filter((r) => r.kind === "permission");
-    if (!no.length) return;
+    if (!no.length) return left;
     const status = no.some((r) => r.kind === "permission") ? 403 : 409;
     throw new MoveRefused(status, no.map((r) => r.message).join("; "), no);
   };
@@ -203,6 +208,11 @@ export function arrivals(
           throw new MoveRefused(409, "The application is on its way back already");
         await log.put({ ...note, coming: moveId });
       }
+      // what is received takes room here, opened or not
+      if (
+        !(await host.object("runtime", arrivalsOf(runtime)).call("expects", [runtime, parts.owner]))
+      )
+        throw new MoveRefused(403, "You can have no more applications here");
       await host.moves.receive({ ...moved, from: runtime });
     },
     async open(request, runtime, moveId) {
@@ -266,6 +276,8 @@ export function arrivals(
       // off the owner's list; on loan, it may come back whoever else may bring applications here
       await host.object("profile", note.owner ?? "").call("lendRuntime", [runtime]);
       await host.moves.handOver(note.moveId);
+      // it says its ID and name again when it comes back
+      await host.object("profile", PEOPLE).call("hostForgetApplication", [runtime]);
       await log.put(gone(note));
     },
     async state(request, runtime) {
@@ -300,8 +312,8 @@ export function arrivals(
         const { step, runtime, moveId } = at;
         let body: unknown;
         if (step === "receive") {
-          await mayBring(request, runtime); // before its body is read
-          body = await readMove(request);
+          const left = await mayBring(request, runtime); // before its body is read
+          body = await readMove(request, left === undefined ? left : left + OVERHEAD);
         } else if (step === "send") {
           await mover(request, runtime);
           body = await placeIn(request);

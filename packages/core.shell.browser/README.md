@@ -25,6 +25,8 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 
 The page writes the ID of the application it shows into its address (`#app=<id>`), and that address opens it again. Without one, it opens the application this browser had open last. The menu beside the brand lists the person's applications, makes another, renames one, and deletes or leaves it.
 
+Somebody who has no name on the server can press **Start in This Browser**: the application then runs in the page alone, also without a network, and File > Move This Application… takes it to the server later. The menu lists both, those of the server and those in this browser.
+
 The address can choose another runtime or application (`?runtime=`, `?app=`) and where it runs (`?host=server` or `?host=browser`).
 
 [The core.shell.browser reference](../../docs/reference/core.shell.browser.md) covers branding, layouts, the connection and the vault.

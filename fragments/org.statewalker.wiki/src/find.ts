@@ -3,6 +3,7 @@
 // only what the caller may read.
 
 import { type CommandScope, type Ctx, fail } from "@statewalker/core.sdk";
+import type { Hit } from "@statewalker/fragment.search/api";
 import { Search } from "@statewalker/fragment.search/api";
 import { type SearchResult, SearchWiki, WikiStore } from "./api.js";
 import { citation, placeOf, WIKI_EXTENSIONS } from "./index-core.js";
@@ -13,6 +14,9 @@ import { pick, type WikiRef } from "./indexer.js";
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
+/** A section found, with its text and what found it. */
+export type Found = SearchResult & { text: string; by: Hit["by"] };
+
 /** The sections that match `query` best, in the wikis the caller may read, with their text: the
  * texts cut to `size` characters together, when given, around what was found. */
 export async function find(
@@ -21,10 +25,10 @@ export async function find(
   wiki: string | undefined,
   limit: number,
   size?: number,
-): Promise<(SearchResult & { text: string })[]> {
+): Promise<Found[]> {
   const words = query.trim();
   if (!words) fail(SearchWiki, "no-query", {});
-  const found: (SearchResult & { text: string })[] = [];
+  const found: Found[] = [];
   const wikis = await wikisFor(ctx, wiki);
   if (!wikis.length) return found;
   // one search for all of them: the scores of two searches can't be compared
@@ -54,6 +58,7 @@ export async function find(
       title: h.title,
       ...placeOf(h),
       score: h.score,
+      by: h.by,
       snippet: h.snippet,
       cite: citation(path, h.key),
       text: h.text ?? "",

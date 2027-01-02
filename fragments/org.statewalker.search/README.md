@@ -19,7 +19,7 @@ Search by words, by parts of words and by meaning over the files of every Projec
 | `update-index` | Change Index | write | agent, mcp | `not-a-project`, `several-projects`, `bad-manifest`, `no-index` |
 | `remove-index` | Remove Index | write | agent, mcp | `not-a-project`, `several-projects`, `nobody-to-ask`, `bad-manifest` |
 | `block` | Block | read | agent, mcp |  |
-| `find-commands` | Find Commands | read | agent | `bad-pattern` |
+| `find-commands` | Find Commands | read | agent, mcp | `bad-pattern` |
 | `show` | Search | read |  |  |
 | `show-indexes` | Indexes | read | agent |  |
 

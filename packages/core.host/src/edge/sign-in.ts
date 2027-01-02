@@ -38,9 +38,17 @@ import {
   readChallenge,
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
-import { type Also, type EntryReply, type Env, networkOf, PEOPLE } from "../index.js";
+import {
+  type Also,
+  type EntryReply,
+  type Env,
+  MAX_INVITE_DAYS,
+  networkOf,
+  ownNameOf,
+  PEOPLE,
+} from "../index.js";
 import { jsonOf, TooLong } from "./body.js";
-import { BLOCKED, DEVICE_ROUTES, devices } from "./devices.js";
+import { BLOCKED, DEVICE_ROUTES, devices, tellKeys } from "./devices.js";
 import { PEOPLE_ROUTE, people } from "./people.js";
 import { isKeyOf, nameOfKey } from "./person-keys.js";
 
@@ -62,8 +70,8 @@ function addressOf(url: URL, env: Env): string | undefined {
     : undefined;
 }
 
-/** The longest an owner's invite works, in days, and how long it does unless they say. */
-const [MAX_DAYS, DAYS] = [30, 7];
+/** How long an owner's invite works unless they say, in days. */
+const DAYS = 7;
 const ENDED = "This invite no longer works. Ask for a new one.";
 
 /** Runs a method of an app runtime as the token's user (./edge `enter`). */
@@ -93,8 +101,8 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
     return { error: "A name has 1 to 64 lowercase letters, digits and hyphens", status: 400 };
   if (!["owner", "editor", "viewer"].includes(String(role)))
     return { error: "invite: role (owner, editor, viewer)", status: 400 };
-  if (typeof days !== "number" || !(days > 0 && days <= MAX_DAYS))
-    return { error: `invite: days (at most ${MAX_DAYS})`, status: 400 };
+  if (typeof days !== "number" || !(days > 0 && days <= MAX_INVITE_DAYS))
+    return { error: `invite: days (at most ${MAX_INVITE_DAYS})`, status: 400 };
   const invite = issueInvite(secret, name, { ttl: days * 86_400_000, runtime });
   const { id, expires } = readInvite(invite, env.AUTH_PUBLIC_KEY);
   // the runtime first: only its owner learns whether a name is taken
@@ -203,7 +211,7 @@ export async function signIn(
     if (route === "/auth/invited") {
       const invite = readInvite(text("invite"), publicKey);
       if (!invite.runtime) {
-        if (!(await hosts.call("hostMayJoin", [invite.name, invite.id])))
+        if (!(await hosts.call("hostMayJoin", [invite.name, invite.id, invite.made])))
           return { error: ENDED, status: 410 };
         const by = (await hosts.call("hostInviteOf", [invite.id]))?.by;
         return { value: { name: invite.name, ...(by ? { by } : {}), state: "waiting" } };
@@ -244,6 +252,14 @@ export async function signIn(
     if (!seen) return { error: BLOCKED, status: 403 };
     // a browser that signs in with another's key for the first time may have been a visitor's
     const added = person === who ? undefined : await joined(env, person, name);
+    // the browser brings what it made on its own, before it knew this host
+    if (body?.own === true) {
+      const own = await ownNameOf(person);
+      if (own !== name && (await profile.call("mayAdd", [own])))
+        if (await hosts.call("hostAddOwn", [own, name]))
+          await profile.call("addAlso", [{ name: own }]);
+    }
+    await tellKeys(env, name);
     const also: Also[] = await profile.call("also", []);
     const token = issueToken(secret, name, { person: who, also });
     return {
@@ -310,7 +326,7 @@ export async function signIn(
           status: 429,
         };
       const of = await nameOfKey(env, person);
-      const name = of ?? (await hosts.call("hostEnter", [person]));
+      const name = of ?? (await hosts.call("hostEnter", [person, await ownNameOf(person)]));
       const profile = env.PROFILE.getByName(name);
       // its visitor is somebody else now, and this browser is not theirs any more
       if (of !== undefined && (await hosts.call("hostStanding", [of])) === "unknown")
@@ -330,7 +346,7 @@ export async function signIn(
         const state = (await recordOf(env, invite))?.state;
         if (state !== "waiting" && state !== "accepted") return { error: ENDED, status: 410 };
       }
-      if (!(await hosts.call("hostMayJoin", [invite.name, invite.id])))
+      if (!(await hosts.call("hostMayJoin", [invite.name, invite.id, invite.made])))
         return { error: ENDED, status: 410 };
       const profile = env.PROFILE.getByName(invite.name);
       if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);

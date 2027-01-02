@@ -458,6 +458,8 @@ export interface Invite {
   name: string;
   /** When it ends (ms since the epoch). */
   expires: number;
+  /** When it was made, to the second; 0 for one made before invites said so. */
+  made: number;
   /** Whether it gives a taken name to a new key: for a person who lost theirs. What others shared
    * with them stays theirs. */
   recover: boolean;
@@ -497,6 +499,7 @@ export function issueInvite(
   if (reassign) code.add`invite_anew(${true});`;
   if (runtime !== undefined) code.add`invite_to(${runtime});`;
   if (keeper) code.add`invite_keeper(${true});`;
+  code.add`invite_made(${new Date(now)});`;
   return signed(secretKey, code);
 }
 
@@ -508,10 +511,12 @@ export function readInvite(text: string, publicKey: string, now = Date.now()): I
   const expires = Number(ends) * 1000; // a date term: seconds since the epoch
   if (expires <= now) throw new AuthError(401, "The invite has expired");
   const [runtime] = factIn(text, publicKey, "invite_to", 1) ?? [];
+  const [made] = factIn(text, publicKey, "invite_made", 1) ?? [];
   return {
     id,
     name,
     expires,
+    made: typeof made === "bigint" ? Number(made) * 1000 : 0,
     recover: recover === true,
     reassign: factIn(text, publicKey, "invite_anew", 1)?.[0] === true,
     keeper: factIn(text, publicKey, "invite_keeper", 1)?.[0] === true,

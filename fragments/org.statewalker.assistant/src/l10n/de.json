@@ -60,5 +60,9 @@
   "connection.what": "Er kann sie nutzen, bis Sie sie über dem Nachrichtenfeld zurücknehmen. Andere Unterhaltungen bekommen sie nicht.",
   "connection.give": "Geben",
   "connection.no": "Nicht geben",
-  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte"
+  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte",
+  "settings.outside-tools.title": "Befehle für Agenten von außen",
+  "settings.outside-tools.description": "Ein Agent eines anderen Programms (über MCP) bekommt wenige Befehle und sucht die übrigen, oder er bekommt alle in einer langen Liste. Einer, der ?tools=all oder ?tools=find an die Adresse hängt, wählt selbst.",
+  "settings.outside-tools.choices.find": "Die er findet",
+  "settings.outside-tools.choices.all": "Alle"
 }

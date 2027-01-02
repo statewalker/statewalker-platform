@@ -236,7 +236,7 @@ export const Reindex = command("reindex", {
 export const Ask = command("ask", {
   title: "Ask the Wikis",
   description:
-    "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), whether or not they answer it.",
+    "Answers a question from the documents of the wikis, or of a collection, with citations. Without a model it answers with the passages closest to the question (mode: extractive), which may not answer it, or says that none is close.",
   categories: ["Assistant"],
   tags: ["wikis.read"],
   keywords: ["question", "documents", "knowledge", "answer", "source"],

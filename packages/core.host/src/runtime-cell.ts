@@ -139,6 +139,7 @@ import {
   type ReleaseOrigin,
   type ReleaseToInstall,
   ResourceView,
+  RUN_TOOL,
   type RuntimeApi,
   type RuntimeEvent,
   runAt,
@@ -148,6 +149,7 @@ import {
   type SettingsApi,
   snapshotOf,
   Texts,
+  type ToolsChoice,
   toolName,
   uriPath,
   Vault,
@@ -266,7 +268,7 @@ import {
   type ToolReply,
 } from "./tool-input.js";
 import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE } from "./trust.js";
-import { isFull, Meter, metered, type Room, weigh } from "./use.js";
+import { FULL, isFull, Meter, metered, type Room, weigh } from "./use.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -870,6 +872,8 @@ const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
  * report (use.ts). */
 const SIZES = "use/size/";
 const ROOM = "use/room";
+const tooMany = (most: number) =>
+  `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`;
 
 export class RuntimeCell {
   kv: Kv;
@@ -3187,7 +3191,9 @@ export class RuntimeCell {
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
    * archives are in use here. Repeated, it does the same again. Answers its owner. */
   async arrived(): Promise<string> {
-    for (const flag of ["indexed", "addressed", ROOM]) this.kv.delete(flag);
+    // what it says of its own size is another host's word, or anybody's
+    const sizes = this.kv.list(SIZES).map(([k]) => k);
+    for (const flag of ["indexed", "addressed", ROOM, ...sizes]) this.kv.delete(flag);
     // nothing is known to limit it here: what was full there isn't, until this host says so
     this.#room = { left: null, at: Date.now() };
     this.#meter.hold(this.#room, () => databaseSize(this.#storage));
@@ -3202,13 +3208,13 @@ export class RuntimeCell {
         await this.#store()
           ?.call("use", [owner, id, fragment, archive])
           .catch(() => {}); // an earlier version, which only a downgrade needs
+    await this.reportUse().catch((e) => console.warn("The host was not told what was used", e));
     return owner;
   }
 
   /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
    * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
-   * be closed or not here; `revoked`: what it had revoked. Nor a visitor whom no keeper trusts:
-   * what left could not come back, since this host takes nothing from them. */
+   * be closed or not here; `revoked`: what it had revoked. */
   async mover(
     token: string,
     name: string,
@@ -3222,7 +3228,6 @@ export class RuntimeCell {
       )
         throw new AuthError(401, "The token was revoked");
       const { user } = this.#mover(token, name, "move", owner);
-      if (!(await this.#trusts(user))) throw new AuthError(403, UNTRUSTED, user);
       return { user };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
@@ -3258,7 +3263,22 @@ export class RuntimeCell {
       backends: new Set(filesBackends()),
       room: await hostRoom(),
     });
-    return { ok: !reasons.length, reasons };
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [parts.owner, open]);
+    if (most !== undefined && !(await profile.call("mayHave", [parts.id, most])))
+      reasons.push({ kind: "permission", message: tooMany(most) });
+    const left = await this.#host().call("hostRoom", [parts.owner, open]);
+    const limited = left !== undefined && left !== null;
+    if (limited && parts.bytes > left) reasons.push({ kind: "room", message: FULL });
+    return { ok: !reasons.length, reasons, ...(limited ? { left } : {}) };
+  }
+
+  /** The app runtime `id` of `owner` comes here (moving.ts): it counts among those they may have from
+   * now on, whether its move ends or not. False when it is one too many. Asked of `arrivalsOf` it. */
+  async expects(id: string, owner: string): Promise<boolean> {
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
+    return this.#env.PROFILE.getByName(owner).call("expectRuntime", [id, most]);
   }
 
   /** The runtime's fragments whose instance answers `method`. */
@@ -3522,11 +3542,7 @@ export class RuntimeCell {
     const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
     if (most === undefined) return;
     if (!(await this.#env.PROFILE.getByName(owner).call("reserveRuntime", [name, most])))
-      throw new AuthError(
-        403,
-        `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`,
-        user,
-      );
+      throw new AuthError(403, tooMany(most), user);
   }
 
   /** The same, of one who moves an application: an agent administers none. */
@@ -3559,7 +3575,6 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#mover(token, name, method, parts.owner, peer);
-          if (!(await this.#trusts(who.user))) throw new AuthError(403, UNTRUSTED, who.user);
           const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
           if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);
@@ -3591,6 +3606,22 @@ export class RuntimeCell {
           if (!found) return { status: 404, error: `No route ${verb} ${fragment}/${path}` };
           method = "httpCommand";
           args = [found.command.id, { ...given, ...found.params }];
+        }
+        // the command that `run_command` names is called as its own tool: what it may do, and what its
+        // person is asked, is that command's
+        if (method === "tool" && args[0] === RUN_TOOL) {
+          const { command: id, args: given = {} } = (args[1] ?? {}) as Record<string, unknown>;
+          if (typeof id !== "string" || typeof given !== "object" || !given || Array.isArray(given))
+            return {
+              status: 400,
+              error: `${RUN_TOOL} takes { command: "<its id>", args: { … } }`,
+            };
+          const name = toolName(id);
+          if (!this.#tool(name)) {
+            const message = `No command "${id}": use the id of one you were given`;
+            return { status: 404, error: message, failure: { code: "not-found", message } };
+          }
+          args = [name, given, ...args.slice(2)];
         }
         const command =
           method === "tool"
@@ -3666,11 +3697,15 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "instructions" || method === "leaveRuntime"
-                ? [token]
-                : method === "recordInvite" || method === "cancelInvite"
-                  ? [args[0], who.user]
-                  : args;
+              : method === "instructions"
+                ? [token, args[0]]
+                : method === "leaveRuntime"
+                  ? [token]
+                  : method === "tools"
+                    ? [args[0], token]
+                    : method === "recordInvite" || method === "cancelInvite"
+                      ? [args[0], who.user]
+                      : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -4637,9 +4672,45 @@ export class RuntimeCell {
     return this.#mcpCommands().find((c) => c.id === id);
   }
 
-  /** The MCP tools, each with its arguments' schema. */
-  tools() {
-    return this.#mcpCommands().map((c) => {
+  /** The MCP tools, each with its arguments' schema: every command, or with a `choice` what the
+   * workspace's `AgentGate` gives `caller` ("theirs": the client chose nothing). */
+  async tools(choice?: ToolsChoice | "theirs", caller?: string) {
+    await this.#ready();
+    const commands = this.#mcpCommands();
+    const gate =
+      choice && this.kv.get("config") && this.#ws.registry.has(AgentGate.id)
+        ? this.#ws.require(AgentGate)
+        : undefined;
+    const few = await gate?.tools?.(
+      withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller),
+      commands,
+      choice === "theirs" ? undefined : choice,
+    );
+    if (!few) return this.#toolsOf(commands);
+    return [
+      // (the list is short to cost little: the schemas of the results are its larger half)
+      ...this.#toolsOf(commands.filter((c) => few.given.includes(c.id))).map(
+        ({ outputSchema: _, ...tool }) => tool,
+      ),
+      {
+        name: RUN_TOOL,
+        title: "Run a Command",
+        description: few.run,
+        inputSchema: {
+          type: "object" as const,
+          properties: {
+            command: { type: "string", description: "The command's id (system.files/move)" },
+            args: { type: "object", description: "Its arguments, as its `input` says" },
+          },
+          required: ["command"],
+          additionalProperties: false,
+        },
+      },
+    ];
+  }
+
+  #toolsOf(commands: readonly Command[]) {
+    return commands.map((c) => {
       // MCP has no field for the errors: the declared codes go into the description
       const codes = Object.entries(c.errors ?? {}).map(([code, s]) => {
         const said = (s as { description?: unknown }).description;
@@ -4661,11 +4732,11 @@ export class RuntimeCell {
 
   /** What an agent is told of this runtime before its first call (`AgentGate`), as `caller`; "" when
    * nothing here says anything. */
-  async instructions(caller?: string): Promise<string> {
+  async instructions(caller?: string, choice?: ToolsChoice): Promise<string> {
     await this.#ready();
     if (!this.kv.get("config") || !this.#ws.registry.has(AgentGate.id)) return "";
     const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller);
-    return (await this.#ws.require(AgentGate).instructions?.(scope)) ?? "";
+    return (await this.#ws.require(AgentGate).instructions?.(scope, choice)) ?? "";
   }
 
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
@@ -4910,7 +4981,7 @@ export class RuntimeCell {
         for (const m of ["post", "put", "patch", "delete"])
           add(path, m, { operationId: `${id}@fetch-${m}`, ...at });
     }
-    const tools = this.tools().filter((t) => {
+    const tools = this.#toolsOf(this.#mcpCommands()).filter((t) => {
       const c = this.#tool(t.name);
       return c ? runs(c) : false;
     });

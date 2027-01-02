@@ -359,3 +359,27 @@ it("shows an invite first where anybody may start", () => {
   expect(screen.getByRole("heading").textContent).toBe("Welcome, alice");
   expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
 });
+
+it("starts in this browser first, where that can be, and on the server next", async () => {
+  const startHere = vi.fn();
+  const start = vi.fn(async () => signed);
+  const onSignedIn = vi.fn();
+  const open = { start, startHere, enroll: async () => signed, onSignedIn };
+  render(<SignIn {...open} />);
+  const names = screen.getAllByRole("button").map((b) => b.textContent);
+  expect(names).toEqual(["Start in This Browser", "Start on This Server", "I Have an Invite Link"]);
+  fireEvent.click(screen.getByRole("button", { name: "Start in This Browser" }));
+  expect(startHere).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Start on This Server" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  cleanup();
+  // a server that lets nobody in by themselves
+  render(<SignIn {...open} start={undefined} />);
+  expect(screen.queryByRole("button", { name: "Start on This Server" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Start in This Browser" })).toBeTruthy();
+  cleanup();
+  // and a new one, which waits for its keeper
+  render(<SignIn {...open} setUp={async () => signed} />);
+  expect(screen.getByRole("heading").textContent).toBe("Set up this server");
+  expect(screen.getByRole("button", { name: "Start in This Browser" })).toBeTruthy();
+});

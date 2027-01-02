@@ -4,16 +4,18 @@
 // system message, the question as the user's. Where they do not answer it, the model names other words,
 // in the files' language, and what those find is added; three searches at most
 // (statewalker/statewalker-root#1188, measured in apps/chat/tests/questions). With no model chosen or no
-// key set, the answer quotes the sections found. Either way only the citations that resolve to a section
+// key set, the answer quotes the sections found that are near the question (./near.ts), or says that
+// there are none. Either way only the citations that resolve to a section
 // found are kept, and an unresolved one leaves the text.
 
 import { type Ctx, fail, type Workspace } from "@statewalker/core.sdk";
 import { Model, type ModelApi, type ModelStepAnswer } from "@statewalker/system.agents/api";
-import { type Answer, type AnswersApi, Ask, type Citation, ID, type SearchResult } from "./api.js";
+import { type Answer, type AnswersApi, Ask, type Citation, ID } from "./api.js";
 import { type Collected, collected, findAmong, findIn, howMany } from "./collected.js";
-import { find, wikisFor } from "./find.js";
+import { type Found, find, wikisFor } from "./find.js";
 import { parseCitations } from "./index-core.js";
 import { statsOf } from "./indexer.js";
+import { isNear } from "./near.js";
 import type { AskStep } from "./steps.js";
 
 /** How many sections a search gives an answer, and how many characters of them all together. */
@@ -61,7 +63,7 @@ const SEARCH_TOOL = {
   },
 };
 
-type Source = SearchResult & { text: string };
+type Source = Found;
 const sourcesOf = (found: readonly Source[]) =>
   found.map((s) => `${s.cite} (${s.title})\n${s.text}`).join("\n\n") || "(nothing was found)";
 
@@ -102,7 +104,7 @@ async function more(
  * the others. */
 export function verify(
   text: string,
-  found: readonly SearchResult[],
+  found: readonly Found[],
 ): { text: string; citations: Citation[] } {
   const byCite = new Map(found.map((s) => [s.cite, s]));
   const kept = new Map<string, Citation>();
@@ -110,7 +112,7 @@ export function verify(
     const cite = `[[/${c.path}${c.key ? `#${c.key}` : ""}]]`;
     const hit = byCite.get(cite);
     if (hit && !kept.has(cite)) {
-      const { score: _score, text: _text, ...citation } = hit;
+      const { score: _score, text: _text, by: _by, ...citation } = hit;
       kept.set(cite, citation);
     }
   }
@@ -147,19 +149,37 @@ export async function ask(
     ...(unread ? { unread } : {}),
     at: Date.now(),
   };
-  const nothing = async (): Promise<Answer> => ({
+  /** `quoting`: no model could look further or write an answer. */
+  const nothing = async (quoting = false): Promise<Answer> => ({
     ...base,
-    text: held
-      ? await ctx.t("ask.nothingHere", "Nothing in the collection matches this question.")
-      : await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
+    text: [
+      held
+        ? await ctx.t("ask.nothingHere", "Nothing in the collection matches this question.")
+        : await ctx.t("ask.nothing", "Nothing in the wikis matches this question."),
+      ...(quoting
+        ? [
+            await ctx.t(
+              "ask.noModel",
+              "No model is set here, so only passages close to the question's own words are found. A model searches further and writes an answer: choose one in File › Settings… › Agents' model.",
+            ),
+          ]
+        : []),
+    ].join(" "),
     citations: [],
     mode: "extractive",
   });
   // no document at all: no other words would find one
   const model = documents ? await provider(ctx) : undefined;
   if (!model) {
-    if (!found.length) return nothing();
-    const quoted = found.slice(0, QUOTED);
+    // the search gives its best, also where nothing fits: what is far from the question is no answer
+    const quoted = found
+      .filter(
+        (s) =>
+          // the search leaves out what is far in meaning itself
+          s.by.includes("meaning") || isNear(asked, `${s.path} ${s.title} ${s.text} ${s.snippet}`),
+      )
+      .slice(0, QUOTED);
+    if (!quoted.length) return nothing(documents > 0);
     return {
       ...base,
       ...verify(quoted.map((s) => `${s.snippet} ${s.cite}`).join("\n\n"), quoted),

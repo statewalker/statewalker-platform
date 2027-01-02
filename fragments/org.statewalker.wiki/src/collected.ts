@@ -6,7 +6,8 @@ import { chosen } from "@statewalker/core.sdk/access";
 import { withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { ListDocuments } from "@statewalker/fragment.collections/api";
 import { type Hit, MAX_LIMIT, Search } from "@statewalker/fragment.search/api";
-import { Ask, type SearchResult } from "./api.js";
+import { Ask } from "./api.js";
+import type { Found } from "./find.js";
 import { citation, placeOf } from "./index-core.js";
 
 export interface Collected {
@@ -60,7 +61,7 @@ export async function findIn(
   query: string,
   limit: number,
   size: number,
-): Promise<(SearchResult & { text: string })[]> {
+): Promise<Found[]> {
   const { files, documents } = held;
   if (!documents.length) return [];
   const taken = ({ uri }: { uri: string }) => chosen(files, pathOf(uri));
@@ -78,7 +79,7 @@ export async function findAmong(
   query: string,
   limit: number,
   size: number,
-): Promise<(SearchResult & { text: string })[]> {
+): Promise<Found[]> {
   const its = ({ uri }: { uri: string }) => taken(uri);
   const args = { query, limit, size, summaries: false };
   try {
@@ -102,6 +103,7 @@ const sectionsOf = (ctx: Ctx, results: readonly Hit[]) =>
       title: hit.title,
       ...placeOf(hit),
       score: hit.score,
+      by: hit.by,
       snippet: hit.snippet,
       cite: citation(path, hit.key),
       text: hit.text ?? "",

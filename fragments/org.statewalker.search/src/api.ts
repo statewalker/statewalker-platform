@@ -657,7 +657,7 @@ export const FindCommands = command("find-commands", {
   tags: ["commands.read"],
   keywords: ["tools", "actions", "help"],
   access: "read",
-  expose: ["agent"],
+  expose: ["agent", "mcp"],
   input: {
     query: s.optional(
       s.string({ pattern: /\S/, maxLength: 1000, description: "What it should do, in some words" }),

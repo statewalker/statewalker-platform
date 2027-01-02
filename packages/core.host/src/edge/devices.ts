@@ -83,6 +83,12 @@ export async function askedBy(
     throw new AuthError(403, BLOCKED);
 }
 
+/** Tells the host's list what opens `name` now (../host-keys). */
+export async function tellKeys(env: Env, name: string): Promise<void> {
+  const keys = await env.PROFILE.getByName(name).call("hostKeysNow", []);
+  await env.PROFILE.getByName(PEOPLE).call("hostKeys", [name, keys]);
+}
+
 /** Answers a route of a person's devices; undefined for any other. `key`: the asking device's;
  * `proven` checks its proof, and gives the challenge to use up. `host`: the address a passkey must
  * have signed on; `fresh` reads a challenge of this host. */
@@ -125,6 +131,7 @@ export async function devices(
       await ask("remove", device);
       if ((await profile.call("removeDevice", [device])) === "last")
         return { error: "This is the only device that opens the name", status: 409 };
+      await tellKeys(env, name);
       return list();
     }
     case "/auth/passkeys/add": {
@@ -138,12 +145,14 @@ export async function devices(
       await ask("add-passkey", await passkeyName(passkey));
       if ((await profile.call("addPasskey", [passkey, text("label")])) === "full")
         return { error: "This name has too many passkeys: remove one first", status: 409 };
+      await tellKeys(env, name);
       return list();
     }
     case "/auth/passkeys/remove": {
       const passkey = text("passkey");
       await ask("remove-passkey", passkey);
       await profile.call("removePasskey", [passkey]);
+      await tellKeys(env, name);
       return list();
     }
     case "/auth/passkeys/open": {

@@ -58,6 +58,23 @@ export interface ListedApplication extends ApplicationName {
   removed?: number;
 }
 
+const FOUND_AT_ONCE = 50;
+
+/** An application as a keeper of the host sees it: names, sizes and dates, nothing of what is in it. */
+export interface FoundApplication extends Omit<ListedApplication, "role" | "mine" | "others"> {
+  members: string[];
+  bytes: number;
+  /** In this month. */
+  requests: number;
+  modelTokens: number;
+}
+export interface FoundApplications {
+  applications: FoundApplication[];
+  /** Of all that were found, those that are not listed too. */
+  total: number;
+  bytes: number;
+}
+
 /** What somebody's applications used in a month (`GET /applications/use`). */
 export interface MonthOfUse {
   month: string;
@@ -174,6 +191,7 @@ export class Applications {
     const [its] = this.#all("SELECT id, owner FROM applications WHERE runtime = ?", runtime);
     if (!its) return undefined;
     this.#all("UPDATE applications SET bytes = ? WHERE id = ?", bytes, its.id);
+    if (counts.requests) this.#all("UPDATE applications SET used = ? WHERE id = ?", now, its.id);
     const day = new Date(now).toISOString().slice(0, 10);
     this.#all(
       `INSERT INTO usage (application, day, owner, bytes, ${COUNTED.join(", ")})
@@ -184,6 +202,97 @@ export class Applications {
       ...[its.id, day, its.owner, bytes, ...COUNTED.map((what) => Math.round(counts[what] ?? 0))],
     );
     return String(its.owner);
+  }
+
+  /** The runtime of the application with this ID. */
+  runtimeOf(id: string): string | undefined {
+    const [row] = this.#all("SELECT runtime FROM applications WHERE id = ?", id);
+    return row && String(row.runtime);
+  }
+
+  /** The runtimes that `owners` own, the deleted ones too. */
+  ownedBy(owners: string[]): string[] {
+    const marks = owners.map(() => "?").join(", ");
+    return this.#all(
+      `SELECT runtime FROM applications WHERE owner IN (${marks}) ORDER BY runtime`,
+      ...owners,
+    ).map((row) => String(row.runtime));
+  }
+
+  /** Where these people are members of what others own, and as whom its access list has them. */
+  sharedWith(names: string[]): { runtime: string; who: string }[] {
+    const marks = names.map(() => "?").join(", ");
+    return this.#all(
+      `SELECT a.runtime, m.who FROM applications a JOIN application_members m ON m.application = a.id
+       WHERE a.owner NOT IN (${marks}) AND (m.who IN (${marks}) OR m.name IN (${marks}))`,
+      ...names,
+      ...names,
+      ...names,
+    ).map((row) => ({ runtime: String(row.runtime), who: String(row.who) }));
+  }
+
+  /** Everybody who may open what somebody else owns, and has not deleted. */
+  members(): { owner: string; who: string; name: string }[] {
+    return this.#all(
+      `SELECT a.owner, m.who, m.name FROM applications a
+       JOIN application_members m ON m.application = a.id
+       WHERE m.who <> a.owner AND m.name <> a.owner AND a.removed IS NULL`,
+    ).map((row) => ({ owner: String(row.owner), who: String(row.who), name: String(row.name) }));
+  }
+
+  /** What each owner's applications are together. */
+  byOwner(): Map<string, { applications: number; bytes: number; used: number }> {
+    return new Map(
+      this.#all(
+        "SELECT owner, count(*) AS n, sum(bytes) AS bytes, max(used) AS used FROM applications GROUP BY owner",
+      ).map((row) => [
+        String(row.owner),
+        { applications: Number(row.n), bytes: Number(row.bytes), used: Number(row.used) },
+      ]),
+    );
+  }
+
+  /** Everybody's applications, for a keeper of the host: those whose name, ID, kind, owner or member
+   * has `search` in it, the last used first, `AT_ONCE` from `from` on. With what each used in this
+   * month. */
+  search(search: string, from: number, now = Date.now()): FoundApplications {
+    const month = new Date(now).toISOString().slice(0, 7);
+    const asked = search.trim().toLowerCase();
+    const within = ["a.name", "a.id", "a.kind", "a.runtime", "a.owner"];
+    const found = (column: string) => `instr(lower(${column}), ?) > 0`;
+    const where = `WHERE (a.removed IS NULL OR a.removed > ?)
+      AND (${within.map(found).join(" OR ")} OR EXISTS (SELECT 1
+      FROM application_members m WHERE m.application = a.id AND ${found("m.name")}))`;
+    const values = [now, ...within.map(() => asked), asked];
+    const [all] = this.#all(
+      `SELECT count(*) AS n, sum(a.bytes) AS bytes FROM applications a ${where}`,
+      ...values,
+    );
+    return {
+      total: Number(all?.n ?? 0),
+      bytes: Number(all?.bytes ?? 0),
+      applications: this.#all(
+        `SELECT a.*, u.requests, u.modelTokens FROM applications a
+         LEFT JOIN (SELECT application, sum(requests) AS requests, sum(modelTokens) AS modelTokens
+                    FROM usage WHERE day BETWEEN ? AND ? GROUP BY application) u
+           ON u.application = a.id
+         ${where} ORDER BY a.used DESC, a.id LIMIT ${FOUND_AT_ONCE} OFFSET ?`,
+        ...[`${month}-01`, `${month}-31`, ...values, from],
+      ).map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        runtime: String(row.runtime),
+        kind: String(row.kind),
+        owner: String(row.owner),
+        members: this.#others(String(row.id), [String(row.owner)]),
+        created: Number(row.created),
+        used: Number(row.used),
+        bytes: Number(row.bytes),
+        requests: Number(row.requests ?? 0),
+        modelTokens: Number(row.modelTokens ?? 0),
+        ...(row.removed === null ? {} : { removed: Number(row.removed) }),
+      })),
+    };
   }
 
   /** The bytes that the applications of `owners` hold now, the deleted ones that can be restored too. */

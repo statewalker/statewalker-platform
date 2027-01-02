@@ -60,5 +60,9 @@
   "connection.what": "Il peut l’utiliser jusqu’à ce que vous la repreniez, au-dessus du champ de message. Les autres conversations ne l’ont pas.",
   "connection.give": "Donner",
   "connection.no": "Ne pas donner",
-  "error.no-conversation": "Aucune conversation à qui la donner"
+  "error.no-conversation": "Aucune conversation à qui la donner",
+  "settings.outside-tools.title": "Commandes données aux agents extérieurs",
+  "settings.outside-tools.description": "Un agent d’un autre programme (par MCP) reçoit quelques commandes et trouve les autres, ou les reçoit toutes dans une longue liste. Celui qui ajoute ?tools=all ou ?tools=find à l’adresse choisit lui-même.",
+  "settings.outside-tools.choices.find": "Celles qu’il trouve",
+  "settings.outside-tools.choices.all": "Toutes"
 }
