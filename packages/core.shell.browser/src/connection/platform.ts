@@ -29,7 +29,7 @@ import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
-import { browserPerson, personAt, type SignedIn } from "./person.js";
+import { personAt, type SignedIn } from "./person.js";
 import { responseOf } from "./worker-answer.js";
 import { workerUrl } from "./worker-url.js";
 
@@ -47,19 +47,40 @@ export let BASE = new URL(".", location.href);
  * the address names them, the runtime and the application. Called before anything is sent. */
 export function configurePage(defaults: { base: URL; runtime: string; application: string }) {
   BASE = defaults.base;
+  home = defaults.runtime.split("/")[0] ?? "";
   RUNTIME ||= defaults.runtime;
   APPLICATION ||= defaults.application;
 }
 
-/** In a tab, an application this browser has none of yet starts under the name its person has on
- * the server of this address: only so can it move there (moving.ts). `moved`: whether the one at the
+let home = "";
+/** Who owns the application that the page opens by default, where nobody signs in. */
+export const homeOwner = (): string => home;
+
+/** The page opens `runtime` (applications.ts). Called before anything is asked of one. */
+export function openOn(runtime: string): void {
+  RUNTIME = runtime;
+}
+
+/** Who owns what is made in this tab; "": whoever owns the page's default (a development host's, or a
+ * browser that keeps nothing). */
+let ownOwner = "";
+/** In a tab, who this browser is (person.ts `own`): only what is under that name can move to a server
+ * later. Called before the page chooses its application. */
+export async function nameThisBrowser(isForDevelopment: () => Promise<boolean>): Promise<void> {
+  if (HOST !== "browser" || params.get("debug") === "1") return;
+  const signed = await person.name().catch(() => undefined);
+  if (!signed && (await isForDevelopment())) return;
+  ownOwner = await person.own().catch(() => "");
+}
+/** The owner of a new application of this page's person. */
+export const newOwner = (): string => ownOwner || (RUNTIME.split("/")[0] ?? "");
+
+/** In a tab, an application this browser has none of yet starts under the browser's name, the one
+ * its person has on the server of this address if they have: only so can it move there (moving.ts). `moved`: whether the one at the
  * page's own address left this browser, or is leaving: it is this page's still. */
 export async function nameOwnRuntime(moved: () => Promise<boolean>): Promise<void> {
   if (HOST !== "browser" || params.get("runtime")) return;
-  const name = await browserPerson.get().then(
-    (kept) => kept?.name,
-    () => undefined, // this browser keeps nothing
-  );
+  const name = ownOwner;
   if (!name || RUNTIME.startsWith(`${name}/`) || (await moved())) return;
   const there = await rt("describe").then(
     () => true,
@@ -376,15 +397,22 @@ function drop(user: string): void {
 }
 
 let signedName = "";
+/** Every name that is the person's: theirs, and those of the visitors who signed in as them. */
+let names: readonly string[] = [];
+let visiting = false;
+/** Whether the person came by themselves, and nobody knows them yet. */
+export const isVisitor = (): boolean => visiting;
 /** Whether the person of this page owns its runtime. On a host that needs no login every call is
  * the owner's. */
 export const ownsRuntime = async (): Promise<boolean> =>
-  (await needsNoLogin()) || (!!signedName && RUNTIME.split("/")[0] === signedName);
+  (await needsNoLogin()) || names.includes(RUNTIME.split("/")[0] ?? "");
 
 /** The page runs as `signed` from now on: its own runtime is theirs, unless the address names
  * another. */
-export function signedInAs({ name, token, runtime }: SignedIn): void {
+export function signedInAs({ name, token, runtime, also = [], visitor = false }: SignedIn): void {
   signedName = name;
+  names = [name, ...also];
+  visiting = visitor;
   sessions.set(PERSON, { token: Promise.resolve(token), since: Date.now() });
   keepSessions();
   if (runtime) RUNTIME = runtime;
@@ -396,7 +424,7 @@ const auth = async (name: string) => bearer(await tokenFor(name));
 
 /** A request about runtime `name` under this page's session, sent again under another one when the
  * server refuses the token: it expired (the computer slept), or the server has new keys. */
-async function sendSigned(
+export async function sendSigned(
   name: string,
   path: string,
   init: Parameters<Send>[1],
@@ -505,17 +533,19 @@ export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
 type ConnectionKind = "runtime" | "events" | "storage";
 
 /** The status with which the server refuses `token`: 401, itself (it expired, or the server has new
- * keys); 403, its person here (they left, or were removed). Undefined when it does not: a failed
+ * keys); 403, its person here (they left, or were removed); 404, there is none any more (its owner deleted it). Undefined when it does not: a failed
  * WebSocket does not tell that from a server that is away, and a good token must be kept: while
  * the server still holds this page's lost connection, it takes the page back only under the same
  * token (core.host's `callerOf`). */
-async function refusal(name: string, token: string): Promise<401 | 403 | undefined> {
+async function refusal(name: string, token: string): Promise<401 | 403 | 404 | undefined> {
   try {
     const res = await send(apiPath("runtime", "describe", name), {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, args: [] }),
     });
+    // a 404 of the host itself, not of a web server in front of it
+    if (res.status === 404) return (await res.json()).error ? 404 : undefined;
     return res.status === 401 || res.status === 403 ? res.status : undefined;
   } catch {
     return undefined; // away
@@ -544,7 +574,7 @@ export async function connect(
   });
   if (!opened) {
     const status = await refusal(name, token);
-    let ended = status === 403;
+    let ended = status === 403 || status === 404;
     if (status === 401)
       await renewed(user, token).then(
         (fresh) => move(user, fresh, true),

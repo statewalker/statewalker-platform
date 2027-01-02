@@ -26,7 +26,16 @@ import { useT } from "./workbench.js";
 type Reasons = { message: string; optional?: true }[];
 type Moving = Pick<
   typeof moving,
-  "here" | "owner" | "elsewhere" | "ask" | "move" | "link" | "canTake" | "take" | "linkHere"
+  | "here"
+  | "owner"
+  | "elsewhere"
+  | "ask"
+  | "move"
+  | "link"
+  | "canTake"
+  | "take"
+  | "linkHere"
+  | "signInLink"
 >;
 const messageOf = (e: unknown) => String((e as Error)?.message ?? e);
 const go = (href: string) => location.assign(href);
@@ -187,7 +196,10 @@ function InTab({ place = moving, keeping = thisPage, go: to = go }: Props) {
       .then(async (found) => {
         if (!shown) return;
         setServer(found ?? null);
-        if (found?.away || found?.lent?.tookBack || found?.name !== place.owner()) return;
+        if (found?.away || found?.lent?.tookBack || !found) return;
+        // who only comes there by moving it is asked about it then
+        if (!found.name && found.open) setReasons([]);
+        if (!found.name || !found.mine) return;
         const answer = await place.ask();
         if (shown) setReasons(answer.reasons);
       })
@@ -212,41 +224,44 @@ function InTab({ place = moving, keeping = thisPage, go: to = go }: Props) {
           : t("place.tab", "It runs in this browser tab, and stops when you close it.")}
       </p>
       {back ? <WithoutNetwork keeping={keeping} /> : null}
-      {server === null
-        ? note(t("place.none", "This page has no server that the application could move to."))
-        : !server
-          ? null
-          : lent?.tookBack
-            ? note(
-                t(
-                  "place.tookBack",
-                  "{host} took its own copy back on {date}, so this one can't return there. It stays in this browser, with what you did in it, as an application of its own.",
-                  { host, date: moment(lent.tookBack) },
-                ),
-              )
-            : server.away
-              ? note(
-                  t("place.away", "{host} does not answer now: try again when you are online.", {
-                    host,
-                  }),
-                )
-              : name === undefined
-                ? note(
-                    t(
-                      "place.nobody",
-                      "To move it to {host}, first sign in there with this browser, by an invitation.",
-                      { host },
-                    ),
-                  )
-                : name !== place.owner()
-                  ? note(
-                      t(
-                        "place.other",
-                        "It belongs to “{owner}” in this browser, and you are “{name}” on {host}: only an application of your own can move there.",
-                        { owner: place.owner(), name, host },
-                      ),
-                    )
-                  : null}
+      {server === null ? (
+        note(t("place.none", "This page has no server that the application could move to."))
+      ) : !server ? null : lent?.tookBack ? (
+        note(
+          t(
+            "place.tookBack",
+            "{host} took its own copy back on {date}, so this one can't return there. It stays in this browser, with what you did in it, as an application of its own.",
+            { host, date: moment(lent.tookBack) },
+          ),
+        )
+      ) : server.away ? (
+        note(
+          t("place.away", "{host} does not answer now: try again when you are online.", {
+            host,
+          }),
+        )
+      ) : name === undefined && !server.open ? (
+        <>
+          {note(
+            t(
+              "place.nobody",
+              "To move it to {host}, first sign in there with this browser, by an invitation or a passkey.",
+              { host },
+            ),
+          )}
+          <Button size="sm" variant="outline" onClick={() => to(place.signInLink())}>
+            {t("place.signIn", "Sign In There")}
+          </Button>
+        </>
+      ) : name !== undefined && !server.mine ? (
+        note(
+          t(
+            "place.other",
+            "It belongs to “{owner}” in this browser, and you are “{name}” on {host}: only an application of your own can move there.",
+            { owner: place.owner(), name, host },
+          ),
+        )
+      ) : null}
       {reasons ? (
         <>
           {note(

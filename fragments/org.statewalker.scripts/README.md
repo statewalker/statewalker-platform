@@ -67,6 +67,7 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.build/project-template` | workspace | any |  |
 | `org.statewalker.scripts/made-data` | workspace | any |  |
+| `org.statewalker.scripts/databases` | workspace | any |  |
 | `org.statewalker.scripts/releases` | workspace | any |  |
 | `org.statewalker.build/problem-source` | workspace | any |  |
 | `org.statewalker.preview/source` | workspace | any |  |
@@ -253,6 +254,7 @@ export default async (question: string, { ai }: ScriptContext) => {
 - **Visitors.** The administrator also says how many tokens a day each who opens the project's page may use. Without that, a visitor who has no account gets no answer of the model. Visitors are told apart by their network address, which the connection or the web server in front gives and a visitor from the internet can't write ([Public addresses](../../docs/reference/http-api.md#public-addresses)), so someone with many addresses counts as many. A data file that a visitor's request has made counts as theirs. No address is kept, only a digest of it, for its day.
 - **A deployment** has a grant of its own, which starts empty: what was allowed to the project is not allowed to it.
 - **`ai.ask`** answers from the documents of a folder or a file of the project, of a collection in it, or of a data source that is a folder (`{ source: "papers" }`), and cites them by number. It needs the wiki in the application. Documents that a path rule hides from a member of the project are left out. A collection that names other projects' files is refused until an administrator connects their folder as a data source.
+- **`ai.extract`** answers typed rows from documents, one of each or, with `each`, one of each thing in them: `await ai.extract("invoices/**/*.pdf", [{ name: "total", type: "decimal" }], { about: "Amounts are in euros" })` gives `{ rows, problems, leftOut }`. Return the `rows` of a data script (`invoices.json.ts`) and they are a data file; insert them with `sql` and they are a store. It needs [`org.statewalker.extractions`](../org.statewalker.extractions#from-a-script) in the application, which checks each value and keeps what was read.
 - **`ai.data`** checks the answer against the schema, which has plain keywords alone: no `pattern`, no `$ref`.
 - The key, the address and the name of the model never enter the script's Worker. A run asks one thing at a time; each request is in its log with its tokens. The owner's own monthly limit (`system.agents/monthly-tokens`) holds over all.
 - **A notebook** has it through its project's page: a cell asks `fetch("/api/…")`, and the script answers. An application exported to run alone has no `ai`.
@@ -279,6 +281,7 @@ export default async (city: string, { sources }: ScriptContext) => {
 - **Where it is kept.** The project's manifest has names and kinds alone (`scripts.sources`), so they go with it to git and to a copy. The addresses and the keys stay here: a copied project names its sources and has none connected. Another address takes its key anew.
 - Only an administrator connects or removes one, with the view "Variables and grant" or `set-source`, and never an agent. Members and agents see names, kinds and whether each is connected. What a run sends or writes through one is in its log and counts among its 1000 acts.
 - A locked vault holds a run as a secret does, for the sources that its files name. Whoever may change the scripts uses the sources.
+- **For other fragments** the adapter `ProjectDatabases` runs statements on a database of the project, all or none. `org.statewalker.extractions` writes its tables so.
 
 **Scripts that came built.** The adapter `Releases` takes the version in use of a project and puts it in use in another one, of the nature `org.statewalker.scripts/built`, which no build makes: [`org.statewalker.deploy`](../org.statewalker.deploy) deploys projects with it. Such a project runs its scripts where the application has no builders. `Releases.standalone`
 gives a project's scripts as the modules, configuration and data of a Worker that runs them with no
@@ -368,5 +371,5 @@ An application lists `org.statewalker.scripts` in its `Application.fragments`, a
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
+- Used by: [`org.statewalker.deploy`](../org.statewalker.deploy), [`org.statewalker.extractions`](../org.statewalker.extractions), [`org.statewalker.sql-pages`](../org.statewalker.sql-pages), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`org.statewalker.workers`](../org.statewalker.workers), [`apps/code-studio`](../../apps/code-studio), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

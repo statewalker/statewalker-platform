@@ -360,8 +360,9 @@ const answers = (model: Parameters<typeof translatePieces>[0], wanted: Wanted, c
     () => false,
   );
 
-/** Whether this application has what translates: jobs, and a model that is set up. */
+/** Whether this application has what translates: jobs, and a place for a model. */
+export const canTranslate = (ws: Workspace) =>
+  ws.registry.has(Jobs.id) && ws.registry.has(Model.id);
+/** Whether its model is set up too. */
 export const translates = async (ws: Workspace) =>
-  ws.registry.has(Jobs.id) &&
-  ws.registry.has(Model.id) &&
-  (await ws.requireFor(Model, undefined).ready());
+  canTranslate(ws) && (await ws.requireFor(Model, undefined).ready());

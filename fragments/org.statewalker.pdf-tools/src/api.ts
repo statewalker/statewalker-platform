@@ -361,6 +361,7 @@ export const RedactPdf = command("redact", {
     ...notWorked,
     "no-page": notPages["no-page"],
     "nothing-said": error({}, "Say which words or which areas to black out"),
+    "none-left": error({}, "No place is left in the list, so nothing would be blacked out"),
     "nothing-found": error(
       { file: s.string(), unread: s.string() },
       "Nothing of it was found in {file}. Words in scans and pictures are not seen",
@@ -450,8 +451,8 @@ export const FillForm = command("fill-form", {
       'The field "{field}" does not take this. It takes: {takes}',
     ),
     "no-letters": error(
-      { field: s.string() },
-      'The field "{field}" has letters that can\'t be written here. Latin, Greek and Cyrillic ones can',
+      { field: s.string(), letters: s.string() },
+      'The field "{field}" has signs that can\'t be written here: {letters}. Latin, Greek and Cyrillic letters can',
     ),
   },
 });
@@ -516,6 +517,7 @@ export const SignPdf = command("sign", {
       {},
       "No PNG or JPEG picture lies beside the PDF. Put one of your signature there, or open the PDF and sign by hand in the viewer",
     ),
+    "picture-needed": error({}, "Choose the picture of your signature"),
   },
 });
 

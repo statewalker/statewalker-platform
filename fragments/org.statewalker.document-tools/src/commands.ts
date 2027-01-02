@@ -115,7 +115,7 @@ const lookOf = (format: Format, { paper, contents }: DocumentLook): DocumentLook
   format === "pdf" ? { ...(paper && { paper }), ...(contents && { contents }) } : {};
 
 const KEPT =
-  "Words, headings, lists, tables and links are kept. The layout is not, and pictures only those that Markdown names.";
+  "Words, headings, lists, tables, and links to the web are kept; a chart becomes its table. The layout is not kept, nor are links to files here, and pictures only when Markdown names them.";
 
 /** Why nothing is made of one document, while others can be. */
 const ITS_OWN = new Set(["not-readable", "too-large", "same-format"]);
@@ -134,7 +134,7 @@ async function convertEach(
 }> {
   const make = async (file: Chosen, folder: string) => {
     if (formatOf(file) === format) throw new Refusing("same-format", { file: file.name });
-    const markdown = await textOf(ctx, file, folder);
+    const markdown = await textOf(ctx, file, folder, { views: format === "md" });
     return makeDocument(ctx, { folder, stem: file.stem, format, markdown }, look);
   };
   const [first] = files;
@@ -259,7 +259,7 @@ const join = command(
           const texts: string[] = [];
           let letters = 0;
           for (const file of files) {
-            const text = await textOf(ctx, file, into, true);
+            const text = await textOf(ctx, file, into, { chapter: true, views: format === "md" });
             letters += text.length;
             if (letters > LIMITS.letters)
               throw new Refusing("too-large", { file: `${stem}.${format}` });

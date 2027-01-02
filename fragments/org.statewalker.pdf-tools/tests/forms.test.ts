@@ -194,7 +194,7 @@ test("what a field does not take is refused, and nothing is made", async () => {
     [{ size: "huge" }, "It takes: small, large"],
     [{ way: ["post", "fetch"] }, "It takes: post, fetch"],
     [{ gift: "yes" }, "It takes: true, false"],
-    [{ who: "王" }, 'The field "who" has letters that can\'t be written here'],
+    [{ who: "王" }, 'The field "Your name" has signs that can\'t be written here: 王'],
   ] as const)
     await expect(run.fillForm({ file, answers: answers as never }), why).rejects.toThrow(why);
   await expect(run.readForm({ file: `${AT}/a.pdf` })).rejects.toThrow("a.pdf has no fields");
@@ -259,6 +259,18 @@ test("a person is asked for each field, and only what was changed is written", a
     ["pipe", "glove"],
   ]);
   expect((await PDFDocument.load(await read(uri as string))).getPageCount()).toBe(2);
+
+  // what is needed and left empty is said, and a sign that can't be written is named, as on the form
+  const again = run.fillForm({ file, choose: true });
+  await tab.until(() => dialog()?.title === "Fill a PDF Form");
+  await answer({ ...given, field0: "Ann → Bob" });
+  await tab.until(() => dialog()?.problem);
+  expect(dialog().problem).toContain('The field "Your name" has signs');
+  expect(dialog().problem).toContain("here: →.");
+  await answer({ ...given, field0: "" });
+  await again;
+  const told = () => JSON.stringify(tab.model(view));
+  await tab.until(() => told()?.includes("Needed, and still empty: Your name"));
 }, 60_000);
 
 test("a picture of a signature goes where it was asked for, on pages turned and cut too", async () => {
@@ -343,7 +355,9 @@ test("the picture is chosen among those beside the PDF", async () => {
   await tab.until(() => dialog()?.title === "Place a Signature");
   expect(dialog().message).toContain("It is a picture, not a digital signature.");
   const [picture, page] = dialog().inputs;
+  expect(dialog().message).toContain("choose “Sign by hand”");
   expect(picture.options.map((o: { label: string }) => o.label)).toEqual([
+    "(choose one)",
     "house.jpg",
     "my signature.png",
   ]);
@@ -351,8 +365,11 @@ test("the picture is chosen among those beside the PDF", async () => {
   const values = { picture: picture.value, page: "9", corner: "top", width: "30", name: "" };
   const answer = (values: object) =>
     tab.act(view, "answer", { id: dialog().id, choice: "ok", values });
-  await answer(values);
+  await answer({ ...values, picture: "" });
   await tab.until(() => dialog()?.problem);
+  expect(dialog().problem).toBe("Choose the picture of your signature");
+  await answer(values);
+  await tab.until(() => dialog()?.problem?.startsWith("There"));
   expect(dialog().problem).toBe("There is no page 9: the file has 2");
   await answer({ ...values, page: "1" });
   expect((await made).uri).toBe(`${AT}/a, signed.pdf`);

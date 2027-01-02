@@ -2,8 +2,9 @@
 // at the first archive, and the same for good, also once the runtime is deleted. What a facet
 // reaches on a real host is devkit.app.node's tests/runtime-supervisor.test.ts.
 
+import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { runtimeSupervisor } from "../src/runtime-supervisor.js";
+import { RUNTIME_VARIABLES, runtimeSupervisor } from "../src/runtime-supervisor.js";
 
 const release = { modules: {}, catalog: "catalog", hash: "0" };
 const half = { file: "runtime.0123456789abcdef.js", hash: "0123456789abcdef", imports: [] };
@@ -382,4 +383,19 @@ test("the code that goes closes its connections before it is aborted, or is give
   const answered = stuck.object.call("describe");
   await answered;
   expect(stuck.called).toContain("abort");
+});
+
+test("gives the runtime each variable it reads, and not the key that signs tokens", () => {
+  const code = readFileSync(
+    new URL("../../core.host/src/runtime-cell.ts", import.meta.url),
+    "utf8",
+  );
+  const read = new Set(
+    [...code.matchAll(/#env\.([A-Z_]+)/g)]
+      .map((m) => m[1] as string)
+      .filter((name) => !["ADDRESSES", "FRAGMENT", "PROFILE", "RUNTIME", "STORE"].includes(name)),
+  );
+  expect(read).toContain("AUTH_OPEN");
+  expect([...read].filter((name) => !RUNTIME_VARIABLES.includes(name))).toEqual([]);
+  expect(RUNTIME_VARIABLES).not.toContain("AUTH_SECRET_KEY");
 });

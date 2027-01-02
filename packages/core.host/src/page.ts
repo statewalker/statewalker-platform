@@ -14,7 +14,9 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
 
+export { newApplicationId } from "./application-id.js";
 export { type Port, socketPort } from "./page-protocol.js";
+export { PEOPLE } from "./people.js";
 export {
   apiPath,
   connectionPath,
@@ -23,6 +25,7 @@ export {
   type Kind,
   runtimePrefix,
 } from "./rpc.js";
+export { ownNameOf } from "./visitor-names.js";
 export type { FramePort };
 
 /** What answers the runtime's vault requests (core.shell.browser's vaultAgent). */

@@ -14,7 +14,7 @@ import {
   typedUri,
   viewType,
 } from "@statewalker/core.sdk";
-import { FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
+import { FILE_ACTIONS_FOUND, FILES_FOUND, OpenResource } from "@statewalker/system.files/api";
 import { FindThings, ProjectChosen, Workbench } from "@statewalker/system.workbench/api";
 import { SearchIndex } from "./adapter.js";
 import {
@@ -252,7 +252,7 @@ export const views = () => [
               ctx.runtime.run(Search, { query, ...where, limit: 50 }),
               // what is no file is in no folder
               query.trim() && !under && ctx.workspace.registry.command(FindThings.id)
-                ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND] })
+                ? ctx.runtime.run(FindThings, { query, without: [FILES_FOUND, FILE_ACTIONS_FOUND] })
                 : { found: [] },
             ]);
             object.data.things = things.found;

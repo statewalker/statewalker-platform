@@ -165,6 +165,20 @@ test("when a job ends, its starter alone is notified, with a button that opens i
   });
 }, 60_000);
 
+test("what says that a job is at work goes when the job ends, well or not (#1213)", async () => {
+  const { alice, bob, ok, b, work, get } = await pages();
+  await ok(alice, ShowWorkbench);
+  const notes = () =>
+    (((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[]).map((n) => n.message);
+  const job = await work(bob, { title: "Export", steps: 1, gate: true, said: "Exporting" });
+  await b.until(() => notes().includes("Exporting"));
+  await ok(bob, Go, { job });
+  await until(async () => (await get(bob, job)).status === "complete");
+  await b.until(() => notes().length === 1 && !notes().includes("Exporting"));
+  await work(bob, { title: "Doomed", fail: true, said: "Exporting" });
+  await b.until(() => notes().length === 2 && !notes().includes("Exporting"));
+}, 60_000);
+
 test("a job that went well at once is not told, a failed one is", async () => {
   TOLD.after = 60_000;
   const { alice, bob, ok, b, work, get } = await pages();

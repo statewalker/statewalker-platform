@@ -74,6 +74,7 @@
     "@statewalker/core.host": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/devkit.app.node": "workspace:^",
+    "@statewalker/fragment.charts": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.office": "workspace:^",
     "@types/node": "catalog:",

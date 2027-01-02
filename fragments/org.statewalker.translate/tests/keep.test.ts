@@ -3,8 +3,8 @@
 
 import { expect, test } from "vitest";
 import { takenApart } from "../src/documents.js";
-import { aligned, fitted } from "../src/keep.js";
-import type { Piece } from "../src/marks.js";
+import { aligned, fingerprint, fitted, frameOf, type Made, planOf, printsOf } from "../src/keep.js";
+import type { Piece, Taken } from "../src/marks.js";
 import { Terms, termsOf, unfollowed } from "../src/terms.js";
 
 const pairs = (a: string, b: string) => [...aligned([...a], [...b])].map(([i, j]) => `${i}${j}`);
@@ -76,4 +76,22 @@ test("terms are found as words, the longest first, and followed in any form", ()
   expect(ok("кровля", "ремонт кровли")).toBe(true);
   expect(ok("Dach", "zwei Bedeckungen")).toBe(false);
   expect(ok("ACME", "von Acme", "ACME")).toBe(false);
+});
+
+test("a translation kept before its frame was steady is still known as untouched", async () => {
+  const pieces = [{ text: "Hallo" }] as Piece[];
+  const taken = {
+    pieces,
+    write: () => new TextEncoder().encode("its bytes"),
+    steady: () => "its words' places",
+  } as unknown as Taken;
+  const [print = ""] = await printsOf(pieces);
+  const made = (frame: string): Made => ({
+    ...{ uri: "a", source: "b", to: "de", use: "fast", frame },
+    pieces: [[print, print, "asked"]],
+  });
+  const more = async (frame: string) => (await planOf(taken, taken, made(frame))).more;
+  expect(await more(await frameOf(taken))).toBe(false);
+  expect(await more(await fingerprint(new TextEncoder().encode("its bytes")))).toBe(false);
+  expect(await more("another")).toBe(true);
 });

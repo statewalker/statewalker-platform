@@ -63,7 +63,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
     abstract kind: Kind;
 
     /** Where this object's alarm goes: the `alarms` option's port, else its own storage's. */
-    protected alarmPort(kind: "runtime" | "fragment"): AlarmPort {
+    protected alarmPort(kind: AlarmContext["kind"]): AlarmPort {
       return alarmPortOf(this.ctx, this.env, kind, options);
     }
 
@@ -155,7 +155,15 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
 
   class ProfileDO extends Cell {
     kind = "profile" as const;
-    cell = new ProfileCell(this.ctx.storage);
+    cell = new ProfileCell(this.ctx.storage, {
+      alarms: this.alarmPort("profile"),
+      env: cellEnv(this.env),
+    });
+
+    /** The Durable Object's alarm: the clean-up of the night (profile-cell.ts). */
+    alarm() {
+      return this.cell.alarm();
+    }
   }
 
   /** The host's archive store (statewalker/statewalker-root#980), one object named "host": an
@@ -225,7 +233,7 @@ export interface AlarmContext {
     storage: { setAlarm(at: number): Promise<void>; deleteAlarm(): Promise<void> };
   };
   env: unknown;
-  kind: "runtime" | "fragment";
+  kind: "runtime" | "fragment" | "profile";
 }
 
 /** Options of `runtimeWorker` and `fragmentWorker`. */

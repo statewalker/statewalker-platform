@@ -1,7 +1,8 @@
 // What others shared with a person names their first key, whichever device they use today
 // (../profile-cell.ts `person`), and goes on naming it after that key is lost. So a key is the person
 // of one name only, for good: with a second one, whoever has a lost key would be its person again.
-// The profile object named after the key keeps that name.
+// The profile object named after the key keeps that name. A visitor who signs in as somebody (people.ts
+// `join`) is no second name: theirs ends, and what it was given is that person's.
 
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { Env } from "../index.js";

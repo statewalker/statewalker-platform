@@ -45,7 +45,8 @@ export const SESSION_TTL = 3_600_000;
  * holds a place in an access list like a user, and its membership is never copied into a runtime.
  * `person`: the public key the user proved. It stands beside the teams, as one more principal the
  * user is (`principalOf`), so what an access list or a path rule gives to a key reaches them
- * wherever a team's would. */
+ * wherever a team's would. `also`: names that are this same user's (visitors who signed in as them),
+ * with the key each proved: what is theirs is the user's, their profiles too. */
 export function issueToken(
   secretKey: string,
   user: string,
@@ -54,11 +55,22 @@ export function issueToken(
     now = Date.now(),
     teams = [],
     person,
-  }: { ttl?: number; now?: number; teams?: readonly string[]; person?: string } = {},
+    also = [],
+  }: {
+    ttl?: number;
+    now?: number;
+    teams?: readonly string[];
+    person?: string;
+    also?: readonly { name: string; key?: string }[];
+  } = {},
 ): string {
   const code = datalog`user(${user});`.add`session(${crypto.randomUUID()});`
     .add`expires(${new Date(now + ttl)});`;
   for (const team of person ? [...teams, principalOf(person)] : teams) code.add`team(${team});`;
+  for (const { name, key } of also) {
+    code.add`team(${name}); also(${name});`;
+    if (key) code.add`team(${principalOf(key)});`;
+  }
   code.raw("check if time($t), expires($e), $t < $e;");
   return Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
 }
@@ -336,7 +348,9 @@ export function authorizeProfileWrite(
   if (revoked?.length && verified.isRevoked(new Set(revoked)))
     throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`operation(${"profile-write"}); profile(${owner});`
-    .add`time(${new Date(now)});`.raw("allow if user($u), profile($u);");
+    .add`time(${new Date(now)});`.raw(
+    "allow if user($u), profile($u); allow if also($u), profile($u);",
+  );
   if (runtime !== undefined) code.add`runtime(${runtime});`;
   if (verified.authorize(code.source, { params: code.params }).kind !== "ok")
     throw new AuthError(403, `${user} may not write ${owner}'s profile`, user);
@@ -444,6 +458,8 @@ export interface Invite {
   name: string;
   /** When it ends (ms since the epoch). */
   expires: number;
+  /** When it was made, to the second; 0 for one made before invites said so. */
+  made: number;
   /** Whether it gives a taken name to a new key: for a person who lost theirs. What others shared
    * with them stays theirs. */
   recover: boolean;
@@ -483,6 +499,7 @@ export function issueInvite(
   if (reassign) code.add`invite_anew(${true});`;
   if (runtime !== undefined) code.add`invite_to(${runtime});`;
   if (keeper) code.add`invite_keeper(${true});`;
+  code.add`invite_made(${new Date(now)});`;
   return signed(secretKey, code);
 }
 
@@ -494,10 +511,12 @@ export function readInvite(text: string, publicKey: string, now = Date.now()): I
   const expires = Number(ends) * 1000; // a date term: seconds since the epoch
   if (expires <= now) throw new AuthError(401, "The invite has expired");
   const [runtime] = factIn(text, publicKey, "invite_to", 1) ?? [];
+  const [made] = factIn(text, publicKey, "invite_made", 1) ?? [];
   return {
     id,
     name,
     expires,
+    made: typeof made === "bigint" ? Number(made) * 1000 : 0,
     recover: recover === true,
     reassign: factIn(text, publicKey, "invite_anew", 1)?.[0] === true,
     keeper: factIn(text, publicKey, "invite_keeper", 1)?.[0] === true,

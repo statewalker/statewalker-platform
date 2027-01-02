@@ -99,6 +99,7 @@ The files of every application: reading and writing the storage behind each Moun
 | `system.files/storage-type` | workspace | any |  |
 | `system.files/storage-type` | workspace | any |  |
 | `system.workbench/findable` | workspace | any |  |
+| `system.workbench/findable` | workspace | any |  |
 
 **Settings**
 

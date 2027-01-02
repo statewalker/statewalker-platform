@@ -27,7 +27,7 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime, PRIVATE_NETWORK } from "@statewalker/cellb/browser";
 import { departureRoutes, departures, type MovingHost } from "@statewalker/core.host/moving";
-import { connectionPath } from "@statewalker/core.host/page";
+import { connectionPath, PEOPLE } from "@statewalker/core.host/page";
 import { isUserName } from "@statewalker/core.sdk/access/sign-in";
 import { hex, issueToken } from "@statewalker/core.sdk/access/tokens";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -200,6 +200,13 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       port.onmessage = (e) => ws.send(e.data);
     };
 
+    const object: MovingHost["object"] = (kind, name) =>
+      (
+        runtime.env[kind.toUpperCase()] as {
+          getByName(n: string): ReturnType<MovingHost["object"]>;
+        }
+      ).getByName(name);
+
     // The page's application moved between this tab and a server, running (core.host moving.ts). What
     // it left half way when the tab closed is undone, or waits for its last step, before anything
     // here runs again.
@@ -207,12 +214,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       {
         fetch: async (request) => (await runtime.fetch(request)) as Response,
         moves: runtime.moves as unknown as MovingHost["moves"],
-        object: (kind, name) =>
-          (
-            runtime.env[kind.toUpperCase()] as {
-              getByName(n: string): ReturnType<MovingHost["object"]>;
-            }
-          ).getByName(name),
+        object,
         read: imageReader(sqlite3),
       },
       moveLog(`${pool}-moves`),
@@ -224,8 +226,11 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
      * lives (statewalker-platform#599): only this page asks for it and keeps it, in its memory. */
     const signIn = async (body: BodyInit | undefined) => {
       const { user } = await new Response(body).json();
+      // all that is here is of whoever uses this browser, under whatever names they had
+      const all = (await object("profile", PEOPLE).call("hostOwners", [])) as string[];
+      const also = all.filter((name) => name !== user).map((name) => ({ name }));
       return isUserName(user)
-        ? Response.json({ token: issueToken(hex(keys.secretKey), user, { ttl: TAB_TTL }) })
+        ? Response.json({ token: issueToken(hex(keys.secretKey), user, { ttl: TAB_TTL, also }) })
         : Response.json({ error: { code: "invalid", message: "local: user" } }, { status: 400 });
     };
 

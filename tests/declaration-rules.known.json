@@ -38,10 +38,7 @@
   ],
   "a place of an application names commands that there are": [],
   "a command that opens a view says by a tag what the view is for": [],
-  "a menu item is in Title Case": [
-    "org.statewalker.file-sync/show: File sync",
-    "org.statewalker.mcp-servers/show: MCP servers"
-  ],
+  "a menu item is in Title Case": ["org.statewalker.mcp-servers/show: MCP servers"],
   "an icon that a menu names is drawn": [],
   "a command asks before it removes something": [],
   "a command that agents may run and that asks says when nobody is there to ask": []

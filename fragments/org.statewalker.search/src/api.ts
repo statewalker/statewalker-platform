@@ -9,7 +9,7 @@ import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
 export const ID = "org.statewalker.search";
-const { command, key } = declare(ID);
+const { adapter, command, key } = declare(ID);
 
 /** The setting that turns search by meaning on (true by default). */
 export const MEANING = "meaning";
@@ -37,6 +37,17 @@ export interface IndexChoice {
   /** Not the files at or under these paths in the project. */
   exclude?: string[];
 }
+
+/** How close texts are in meaning, for other fragments: code that tests every text by itself, where a
+ * search answers the best ones. Nothing is kept of them. */
+export interface MeaningApi {
+  /** Names the model that tells it: another one tells otherwise. Undefined where there is none. */
+  model(): Promise<string | undefined>;
+  /** Of each of `phrases`, how close the closest part of `text` is (a cosine: an answer to a question is
+   * about 0.5, a text on something else under 0.2). */
+  closest(phrases: string[], text: string): Promise<number[]>;
+}
+export const Meaning = adapter<MeaningApi>("meaning");
 
 /** The default and the largest number of results a search answers. */
 export const LIMIT = 10;

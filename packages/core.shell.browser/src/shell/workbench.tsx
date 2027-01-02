@@ -1013,6 +1013,7 @@ function commandPicker(
           id: `${m.id}:page:${i}`,
           label: entry.label,
           detail: m.title,
+          words: entry.words,
           icon: entry.icon,
           hint: entry.hint,
           choose: entry.onSelect,

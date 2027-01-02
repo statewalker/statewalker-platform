@@ -284,7 +284,7 @@ export const ServeWrite = command("serve-write", {
 
 /** Opens the caller's Sync view. */
 export const ShowSync = command("show", {
-  title: "File sync",
+  title: "Sync with Another Server",
   categories: ["Sharing"],
   tags: ["sync", "sharing"],
   access: "read",

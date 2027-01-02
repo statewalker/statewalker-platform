@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { CommandAccess, RuntimeApi, Workspace } from "@statewalker/core.sdk";
-import { declare, Members, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
+import { declare, Jobs, Members, ON_PAGE, Settings, Views } from "@statewalker/core.sdk";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -200,9 +200,11 @@ export class WorkbenchState implements WorkbenchApi {
   }
 
   notify(level: Level, message: string | MemberText, options?: NotifyOptions): void {
+    const { job } = options ?? {};
+    const its = options?.key ?? (job ? `${ID}/job/${job}` : undefined);
     const more = {
       ...(options?.actions?.length ? { actions: options.actions } : {}),
-      ...(options?.key ? { key: options.key } : {}),
+      ...(its ? { key: its } : {}),
     };
     const user = options?.user || undefined;
     // the texts are worked out now, whatever the setting says: a sender may count on its
@@ -219,8 +221,13 @@ export class WorkbenchState implements WorkbenchApi {
     const add = (quiet: boolean) => {
       for (const { member, note } of notes) this.#add(quiet ? { ...note, quiet } : note, member);
     };
+    const over = () => {
+      if (!job || !its) return;
+      for (const { member } of notes) this.#untilEnded(job, its, member);
+    };
     if (!options?.setting) {
       add(false);
+      over();
       return;
     }
     this.#workspace
@@ -228,7 +235,9 @@ export class WorkbenchState implements WorkbenchApi {
       .get(options.setting)
       .catch((e) => console.error(`${ID}: ${options.setting} was not read:`, e))
       .then((shown) => {
-        if (shown !== "off") add(shown === "bell");
+        if (shown === "off") return;
+        add(shown === "bell");
+        over();
       });
   }
 
@@ -238,6 +247,24 @@ export class WorkbenchState implements WorkbenchApi {
       this.notifications = [...others(this.notifications), note].slice(-KEEP);
     else this.#mine.set(member, [...others(this.#mine.get(member) ?? []), note].slice(-KEEP));
     this.#show(member);
+  }
+
+  /** Takes the notification `key` back when `job` ends, or now if it has. */
+  #untilEnded(job: string, key: string, user?: string): void {
+    const { registry } = this.#workspace;
+    if (!registry.has(Jobs.id)) return;
+    const jobs = this.#workspace.require(Jobs);
+    const off = jobs.onChange(({ job: { id }, ended }) => {
+      if (ended && id === job) over();
+    });
+    const over = () => {
+      off();
+      this.withdraw(key, user);
+    };
+    jobs.get(job).then(
+      ({ ended }) => ended !== undefined && over(),
+      () => over(), // gone already
+    );
   }
 
   withdraw(key: string, user?: string): void {

@@ -6,9 +6,11 @@ import { Alert, AlertDescription, Button, Icon } from "@statewalker/core.ui.view
 import { useEffect, useState } from "react";
 import {
   isOnlyWay,
+  isVisitor,
   needsNoLogin,
   type PersonDevice,
   person,
+  visitorAdded,
   type Ways,
 } from "../connection/index.js";
 import { LinkDevice, type LinkDeviceProps } from "./link-device.js";
@@ -20,11 +22,20 @@ export interface YouSettingsProps {
   open?: () => Promise<boolean>;
   who?: Pick<
     typeof person,
-    "name" | "forget" | "ways" | "removeDevice" | "hasPasskeys" | "addPasskey" | "removePasskey"
+    | "name"
+    | "forget"
+    | "ways"
+    | "removeDevice"
+    | "hasPasskeys"
+    | "addPasskey"
+    | "removePasskey"
+    | "openWithPasskey"
   > &
     LinkDeviceProps["who"];
   /** What follows a sign-out: the page starts again, at its sign-in. */
   restart?: () => void;
+  /** Whether they came by themselves: signing in as somebody then adds what they made here. */
+  visiting?: () => boolean;
 }
 
 const when = (ms: number) =>
@@ -37,6 +48,7 @@ export function YouSettings({
   open = needsNoLogin,
   who = person,
   restart = () => location.reload(),
+  visiting = isVisitor,
 }: YouSettingsProps) {
   const t = useT();
   // null: nobody signs in here
@@ -65,6 +77,16 @@ export function YouSettings({
   const signOut = async () => {
     try {
       await who.forget();
+      restart();
+    } catch (e) {
+      setError(passkeyMessage(t, e));
+    }
+  };
+  /** Signs in as somebody they are here already, who gets what was made in this browser. */
+  const joinMe = async () => {
+    setError("");
+    try {
+      visitorAdded((await who.openWithPasskey()).added);
       restart();
     } catch (e) {
       setError(passkeyMessage(t, e));
@@ -176,6 +198,20 @@ export function YouSettings({
                     { name },
                   )}
                 </p>
+              ) : null}
+              {visiting() && last && who.hasPasskeys() ? (
+                <>
+                  <p className="text-muted-foreground">
+                    {t(
+                      "you.join",
+                      "If you already have another name on this server, sign in with its passkey: the applications you made here are added to it, and “{name}” ends.",
+                      { name },
+                    )}
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => void joinMe()}>
+                    {t("you.join.do", "Sign In with a Passkey")}
+                  </Button>
+                </>
               ) : null}
               {linking ? (
                 <LinkDevice who={who} onLinked={refresh} onClose={() => setLinking(false)} />

@@ -13,6 +13,7 @@ export const findCommand = () =>
     const { workspace } = ctx;
     const scope: FindScope = {
       run: (token, args) => ctx.runtime.run(token, args),
+      ...(ctx.caller !== undefined && { caller: ctx.caller }),
       texts: (fragment) => workspace.require(L10n).translator(fragment),
     };
     const found = await Promise.all(

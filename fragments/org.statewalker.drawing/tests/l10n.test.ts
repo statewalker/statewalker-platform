@@ -20,7 +20,9 @@ const errors = Object.values(api).flatMap((token) =>
 );
 const labels = Object.keys(LABELS).map((key) => `drawing.${key}`);
 const help = ["keywords", "text", "title"].map((key) => `help.drawing.${key}`);
-const KEYS = [...new Set([...asked, ...errors, ...labels, ...help])].sort();
+const KEYS = [
+  ...new Set([`menus.file.${api.NewDrawing.id}`, ...asked, ...errors, ...labels, ...help]),
+].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
   const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<

@@ -328,14 +328,22 @@ export type Edited = Infer<typeof Made>;
 export const NewDrawing = command("new", {
   title: "New Drawing",
   description:
-    "Makes a drawing: a .drawing or .svg file of shapes, texts and arrows, empty or with what `steps` make. It overwrites no file.",
+    "Makes a drawing: a .drawing or .svg file of shapes, texts and arrows, empty or with what `steps` make. It overwrites no file. Without `file` it gets a free name in the folder in front, and is opened.",
   categories: ["Files"],
   tags: ["drawings.write"],
   keywords: ["draw", "diagram", "sketch", "shape", "picture", "vector", "create"],
   expose: ["agent", "mcp"],
-  input: s.strict({ file: File, steps: s.optional(Steps) }),
+  input: s.strict({
+    file: s.optional(File),
+    folder: s.optional(s.string({ description: "The folder for it, by its URI, without `file`" })),
+    name: s.optional(
+      s.string({ description: "What it is called there, without its ending, when that is free" }),
+    ),
+    steps: s.optional(Steps),
+  }),
   output: Made,
   errors: {
+    "no-place": s.object({ reason: s.string() }, { description: "{reason}" }),
     exists: s.object({ file: s.string() }, { description: '"{file}" exists' }),
     "not-a-drawing": NotADrawing,
     ...stepping,
