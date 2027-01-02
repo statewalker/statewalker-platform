@@ -568,10 +568,11 @@ export const PlaceViews = command("place-views", {
     perspective: s.string({ minLength: 1, maxLength: 128, description: "Its id" }),
     views: s.record(s.array(s.string({ maxLength: 128 }), { maxItems: 24 }), {
       description:
-        "All the caller's: by the command that opens a view, the ids of the places it stands in (none: in no place). Empty: as its author made it",
+        "Those to put elsewhere: by the command that opens a view, the ids of the places it stands in (none: in no place). Empty: every view as its author has it",
     }),
   },
   output: s.object({ perspective: s.string() }),
+  errors: { "too-many": s.object({}, { description: "No room for more of your own" }) },
 });
 
 const PlaceOf = s.object({
@@ -633,6 +634,10 @@ export const SavePerspective = command("save-perspective", {
     ),
     "too-many": s.object({}, { description: "No room for more perspectives: delete one first" }),
     "not-yours": s.object({}, { description: "Somebody else made this perspective" }),
+    "no-such-perspective": s.object(
+      {},
+      { description: "No perspective of yours has this id: leave it out for a new one" },
+    ),
     "no-page": s.object({}, { description: "No page is open to ask on: give a title" }),
   },
 });

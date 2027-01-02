@@ -7,6 +7,7 @@ import {
   OF_MEMBERS,
   type PlaceView,
   placesIn,
+  type Registry,
   type SavedPerspective,
   Settings,
   viewCommands,
@@ -31,13 +32,15 @@ export interface Saved {
 }
 /** Where views stand in a perspective: by the command that opens one, the ids of its places. */
 export type Placed = Record<string, string[]>;
-interface Own {
+export interface Own {
   placed: Record<string, Placed>;
   saved: Saved[];
 }
 
-/** How many a member keeps. */
+/** How many a member keeps, and how long all that is theirs may be as JSON: the members' are in one
+ * value. */
 export const MOST = 20;
+export const LONGEST = 64_000;
 
 const NONE: Own = { placed: {}, saved: [] };
 
@@ -115,6 +118,18 @@ const only = (place: ApplicationPlace, known: ReadonlySet<string>): ApplicationP
   }),
 });
 
+/** The places somebody made with the views that run, and those their tags take: what opens no view is
+ * in none, by its name or by a tag. */
+export function viewsIn(
+  places: readonly ApplicationPlace[],
+  registry: Registry,
+  without: readonly string[] = [],
+): ApplicationPlace[] {
+  const known = new Set(viewCommands(registry));
+  const named = places.map((place) => only(place, known));
+  return placesIn(named, registry, without).map((place) => only(place, known));
+}
+
 /** `shown` with the places of `all` that have no view now: one may be put there. */
 const withEmpty = (all: readonly ApplicationPlace[], shown: readonly ApplicationPlace[]) =>
   all.map((place) => shown.find((one) => one.id === place.id) ?? { ...place, views: [] });
@@ -144,14 +159,8 @@ export async function perspectivesFor(
         title,
         icon,
         // what somebody else saved opens views and runs nothing else
-        places: withEmpty(
-          places,
-          placesIn(
-            places.map((place) => only(place, known)),
-            registry,
-            without,
-          ),
-        ),
+        places: withEmpty(places, viewsIn(places, registry, without)),
+        without,
         mine: who === user,
         shared,
       }))

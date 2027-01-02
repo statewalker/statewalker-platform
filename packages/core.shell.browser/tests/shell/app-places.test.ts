@@ -225,6 +225,7 @@ const mine = (id: string, places: typeof PLACES, more: object = {}) => ({
   places,
   mine: true,
   shared: false,
+  without: [],
   ...more,
 });
 
@@ -273,6 +274,10 @@ it("one that the person saves comes to the front as it stood; one deleted gives 
   places.own(more, "own:1");
   expect([places.saved()?.id, places.front()?.id]).toEqual(["own:1", "build"]);
   expect(places.toggled("x/notes", "build")).toEqual({ "x/notes": ["build", "notes"] });
+  // a copy leaves out what the one it is made from leaves out
+  places.own({ ...more, perspectives: [mine("own:1", PLACES, { without: ["x/git"] })] });
+  expect(places.without()).toEqual(["x/git"]);
+  places.own(more);
   // the page loaded again, before it is told
   const again = new AppPlaces();
   again.start(described, "alice/a");

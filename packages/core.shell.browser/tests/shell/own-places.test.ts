@@ -43,7 +43,7 @@ const texts = {
   locale: "fr",
 };
 const perspective = { id: "app", title: "App", icon: "code", places: PLACES };
-const mine = { ...perspective, id: "own:1", title: "Mine", mine: true, shared: false };
+const mine = { ...perspective, id: "own:1", title: "Mine", mine: true, shared: false, without: [] };
 
 beforeEach(() => {
   localStorage.clear();

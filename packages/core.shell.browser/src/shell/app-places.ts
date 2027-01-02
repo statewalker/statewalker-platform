@@ -239,14 +239,13 @@ export class AppPlaces {
     }));
   }
 
-  /** Where the person wants views to stand in the perspective in front, with that of `command` put in
-   * `place` or taken out of it: what `PlaceViews` keeps. */
+  /** Where the view of `command` stands once it is put in `place`, or taken out of it: what
+   * `PlaceViews` is told. */
   toggled(command: string, place: string): Record<string, readonly string[]> {
     const at = this.placesFor(command)
       .filter(({ place: { id }, has }) => (id === place ? !has : has))
       .map(({ place: { id } }) => id);
-    const placed = this.saved()?.mine ? {} : this.#own.placed[this.current()?.id ?? ""];
-    return { ...placed, [command]: at };
+    return { [command]: at };
   }
 
   /** Whether the person put a view elsewhere in the perspective in front. */
@@ -254,9 +253,10 @@ export class AppPlaces {
     return !!Object.keys(this.#own.placed[this.current()?.id ?? ""] ?? {}).length;
   }
 
-  /** The views that the person put where they stand, so that no tag takes them elsewhere. */
+  /** The views that somebody put where they stand, so that no tag takes them elsewhere. */
   without(): string[] {
-    return Object.keys(this.#own.placed[this.current()?.id ?? ""] ?? {});
+    const placed = this.#own.placed[this.current()?.id ?? ""] ?? {};
+    return [...new Set([...(this.saved()?.without ?? []), ...Object.keys(placed)])];
   }
 
   get #ownKey() {

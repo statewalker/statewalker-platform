@@ -112,6 +112,7 @@ test("one saved is its maker's until they share it, and opens views only", async
     icon: "layout-grid",
     mine: true,
     shared: false,
+    without: [],
     places: [
       {
         ...desk,
@@ -204,5 +205,63 @@ test("what an agent proposes is kept once its person says yes", async () => {
   ]);
   expect(list.views).toContainEqual({ command: at("git"), title: "git", tags: ["development"] });
   expect(list.views.map((v: Json) => v.command)).not.toContain(at("erase"));
+  app.sleep();
+});
+
+test("what reaches other people's pages is checked, and nobody fills the store", async () => {
+  const { app, page } = await open();
+  const [bob, carol] = [await page("bob"), await page("carol")];
+  const wishes = [null, { zone: "x" }, { zone: "main", width: -1, more: 1 }, { beside: "a" }];
+  const group = { title: "Both", icon: "link", tabs: [at("notes")], takes: ["trash"] };
+  const places = [
+    // a tag that commands have which open no view
+    { title: "Spy", views: [], takes: ["trash", "appearance"] },
+    {
+      id: "desk",
+      title: "Desk",
+      views: [
+        { command: at("git"), place: wishes },
+        { ...group, place: { zone: "main" } },
+      ],
+    },
+  ];
+  await app.runAs("bob", SavePerspective, { title: "Desk", places, shared: true });
+  await carol.tab.until(() => carol.mine().length === 1);
+  const main = [{ zone: "main" }];
+  expect(carol.mine()[0]?.places.map(({ views }) => views)).toEqual([
+    [],
+    [
+      { command: at("git"), place: main },
+      { ...group, place: main },
+    ],
+  ]);
+
+  // an application's perspective is nobody's own
+  for (const args of [{ perspective: "org.example.app" }, { perspective: "org.example.app/x" }])
+    await expect(
+      app.runAs("carol", SavePerspective, { title: "Mine", places, ...args }),
+    ).rejects.toMatchObject({ code: expect.stringContaining("no-such-perspective") });
+  const much = Object.fromEntries(
+    Array.from({ length: 2000 }, (_, i) => [`x/${i}-`.repeat(8), []]),
+  );
+  await expect(
+    app.runAs("carol", PlaceViews, { perspective: "p", views: much }),
+  ).rejects.toMatchObject({ code: expect.stringContaining("too-many") });
+
+  // one move after another: both stand
+  await app.runAs("carol", PlaceViews, { perspective: "p", views: { [at("git")]: [] } });
+  await app.runAs("carol", PlaceViews, { perspective: "p", views: { [at("notes")]: ["desk"] } });
+  await carol.tab.until(() => Object.keys(carol.model().placed.p ?? {}).length === 2);
+
+  // while the agent's question stands, its maker stops sharing it
+  const [{ id } = { id: "" }] = bob.mine();
+  const args = { perspective: id, title: "Desk", places: [{ title: "New", views: [at("git")] }] };
+  const saving = app.runAs("bob", Propose, { args });
+  await bob.tab.until(() => !!bob.model().dialog);
+  await app.runAs("bob", SharePerspective, { perspective: id, shared: false });
+  await bob.tab.act(dialogsView("bob"), "answer", { id: bob.model().dialog.id, choice: "save" });
+  await saving;
+  await bob.tab.until(() => bob.mine()[0]?.places.length === 1);
+  expect(bob.mine()[0]?.shared).toBe(false);
   app.sleep();
 });
