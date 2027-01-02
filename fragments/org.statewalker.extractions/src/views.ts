@@ -1,19 +1,10 @@
 // What a definition opens in: how its tables stand, whether they follow their files and what is
 // missing for it, and what can be done. One for all who read the file, and a view is loaded as the
-// runtime: it holds numbers, never the names of files, which not all of them may read.
+// runtime: it holds numbers, never the names of files, which not all of them may read. The rows are
+// read by each page as its member (client/).
 
 import { type Ctx, provide, type View, viewType } from "@statewalker/core.sdk";
-import {
-  act,
-  bind,
-  column,
-  Editor,
-  editorHead,
-  editorRef,
-  row,
-  text,
-  watchesOwn,
-} from "@statewalker/core.sdk/a2ui";
+import { Editor, editorRef, watchesOwn } from "@statewalker/core.sdk/a2ui";
 import { declare } from "@statewalker/core.sdk/schema";
 import type { ViewRef } from "@statewalker/core.sdk/views";
 import { modelMoves } from "@statewalker/system.agents/no-model";
@@ -24,13 +15,14 @@ import {
   DEFINITION_TYPE,
   ExtractionsChanged,
   Forbid,
+  GRID_PANEL,
   ID,
   type Standing,
   Status,
   SUFFIX,
 } from "./api.js";
 import { definitionAt, folderOf } from "./fill.js";
-import { TEXTS } from "./texts.js";
+import { LABELS, TEXTS } from "./texts.js";
 
 /** What opens a definition's file. */
 const DefinitionEditor = declare(ID).adapter<View<ViewRef>>("editor");
@@ -189,6 +181,11 @@ export const views = () => [
     on: [ExtractionsChanged, ...modelMoves()],
     data: [
       "title",
+      "uri",
+      "rev",
+      "usable",
+      "working",
+      "attention",
       "name",
       "files",
       "find",
@@ -203,14 +200,14 @@ export const views = () => [
     async load({ data, params }, ctx) {
       const uri = String(params.uri);
       data.title = ctx.workspace.resource(uri).path;
-      data.labels = {
-        fill: await ctx.t("view.fill", "Fill…"),
-        allow: await ctx.t("view.allow", "Allow automatic updates…"),
-        limit: await ctx.t("view.change-limit", "Change the limit…"),
-        forbid: await ctx.t("view.forbid", "Stop automatic updates"),
-        folder: await ctx.t("view.folder", "Show the tables"),
-        edit: await ctx.t("view.edit", "Edit the definition"),
-      };
+      data.uri = uri;
+      data.labels = Object.fromEntries(
+        await Promise.all(
+          Object.entries(LABELS).map(async ([key, text]) => [key, await ctx.t(key, text)]),
+        ),
+      );
+      // the page reads the rows as its member
+      data.rev = Number(data.rev ?? 0) + 1;
       data.status ??= "";
       const found = await definitionAt(ctx, uri);
       const broken = !found
@@ -220,9 +217,13 @@ export const views = () => [
         data.name = await ctx.t("view.broken", "This definition can't be used yet");
         data.files = broken.join("\n");
         Object.assign(data, { find: "", cost: "", to: "", auto: "", used: "", may: {} });
+        data.usable = false;
         return;
       }
+      data.usable = true;
       const now = await ctx.command(Status)({ definition: uri });
+      data.working = !!now.job;
+      data.attention = !!(now.auto?.waits || now.auto?.stopped || now.unsent);
       data.name = (found && !found.problems && found.definition.title) || "";
       [data.files, data.cost] = await statesOf(ctx, now);
       [data.auto, data.used] = await autoLines(ctx, now.auto);
@@ -239,49 +240,7 @@ export const views = () => [
       };
     },
     watches: watchesOwn,
-    components: ({ data }) => {
-      const may = (data.may ?? {}) as { allow?: boolean; change?: boolean };
-      return [
-        column("root", [
-          "head",
-          "name",
-          "files",
-          ...(data.find ? ["find"] : []),
-          "cost",
-          ...(data.to ? ["to"] : []),
-          "auto",
-          "used",
-          "status",
-          "does",
-        ]),
-        ...editorHead(bind("/title")),
-        text("name", bind("/name"), "h4"),
-        text("files", bind("/files")),
-        ...(data.find ? [text("find", bind("/find"))] : []),
-        text("cost", bind("/cost"), "caption"),
-        ...(data.to ? [text("to", bind("/to"))] : []),
-        text("auto", bind("/auto")),
-        text("used", bind("/used"), "caption"),
-        text("status", bind("/status"), "caption"),
-        row("does", [
-          "fill",
-          ...(may.allow ? ["allow"] : []),
-          ...(may.change ? ["limit", "forbid"] : []),
-          "folder",
-          "edit",
-        ]),
-        ...act("fill", bind("/labels/fill"), "fill", {}, "primary"),
-        ...(may.allow ? act("allow", bind("/labels/allow"), "allow") : []),
-        ...(may.change
-          ? [
-              ...act("limit", bind("/labels/limit"), "allow"),
-              ...act("forbid", bind("/labels/forbid"), "forbid"),
-            ]
-          : []),
-        ...act("folder", bind("/labels/folder"), "folder"),
-        ...act("edit", bind("/labels/edit"), "edit"),
-      ];
-    },
+    components: () => [{ id: "root", component: GRID_PANEL }],
     readerActions: ["folder", "edit"],
     actions: {
       async fill({ object, ctx }) {

@@ -17,6 +17,10 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 | `allow` | Allow Automatic Updates of Tables | admin |  | `not-found`, `not-a-definition` |
 | `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-a-number` |
 | `forbid` | Stop Automatic Updates of Tables | admin |  |  |
+| `grid` | Tables from Files: Rows | read |  | `not-found`, `not-a-definition`, `no-table` |
+| `change-column` | Change a Column of Tables from Files | write |  | `not-found`, `not-a-definition`, `no-table`, `no-column`, `no-change`, `nobody-to-ask` |
+| `locate` | Tables from Files: Find a Value's Words | read |  |  |
+| `export` | Export Tables from Files | read |  | `not-found`, `not-a-definition`, `no-table`, `out-of-reach` |
 
 **View types**
 
@@ -37,6 +41,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 **Halves**
 
 - Server part (its fragment instance): `missing`, `get`, `put`, `words`, `keepWords`, `scores`, `score`, `use`, `stood`, `stand`, `home`, `used`, `drop`, `forgetFailed`, `followed`, `note`, `spend`, `start`.
+- Client half (`../client/client.tsx`): the components `ExtractionGrid`.
 - Host bindings (its server part's context): `ctx.workflows`.
 
 **Requires**
@@ -48,7 +53,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 - **`run`** starts at once, as a job of its caller: they can follow and stop it, and it keeps to their token limit. It answers what it will read, and how many files it leaves out.
 - **`status`** asks no model: how each file stands, what a run would read, and which files are left out. **`try`** reads up to 5 files, answers their rows with the words behind them, and keeps nothing.
 - **Tables that follow their files**, with `"update": "auto"`: an administrator allows it for a definition, with the most tokens of a month (`allow`; `ask-allow` asks for them in a dialog), and takes it back (`forbid`). See [below](#tables-that-follow-their-files).
-- **The view of a definition**, which its file opens in: how many files are read, what the rest costs, whether the tables follow their files and what is missing for it. **Edit the definition** opens its text.
+- **The grid**, which a definition's file opens in: its files as rows and its fields as columns, with what filling the tables would cost over them. See [below](#the-grid). `grid`, `change-column`, `locate` and `export` are what it asks, for other views too.
 - The problems of the definitions of a project, in the Problems view: one that can't be used, files that failed, updates that stopped. A definition is listed there once its tables were filled or its updates allowed.
 - **For agents**: `run`, `try`, `suggest` and `status` are open to agents and MCP, and the skill `extract` explains them. **`suggest`** reads up to 3 sample files and proposes a definition for what is wanted, with the owner's strong model; it writes nothing. An agent held to some files reads no others, and fills no tables whose definition names more than these, as the others' rows would be lost. It can't give the permission for automatic updates.
 - **For scripts**: `ai.extract` ([below](#from-a-script)).
@@ -67,6 +72,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 - `Meaning` (`org.statewalker.search`), where `find` has phrases; without it only patterns are taken.
 - `ProjectDatabases` (`org.statewalker.scripts`), where a definition names a database; an application without it can't write to one.
 - `org.statewalker.sql-tables`, for the form of the `.database.json`; an application that lists it can query the tables. `org.statewalker.collections`, for the rules of `files`.
+- `org.statewalker.office`, for the form of the Excel workbook that is exported.
 - `hyparquet-writer` writes Parquet in plain JavaScript, so that no host needs DuckDB to fill tables.
 
 ## Use
@@ -166,6 +172,19 @@ It keeps to the grant of the project's scripts ([the model](../org.statewalker.s
 
 Every value may be `null`: the document does not say it. A `false` is there only when the document says no.
 
+## The grid
+
+A definition's file opens as a grid; **Edit the definition** opens its text.
+
+- **Columns.** **Add Column…** takes a name and what to find, and the type with what it needs (options, a unit, bounds). The menu in a column's head changes, moves and removes it. Each change is written into the definition's file, and nothing else of the file changes. A new or reworded column shows `Not read yet`; one that was only moved keeps its values. Searches under `find` that name a renamed column follow it. After a removal the answers are kept until the tables are filled again, so the same column has them back.
+- **Cost first.** The line over the grid tells how much the model would read, and **Fill…** asks before it starts. **Try on Three Files** shows the rows of three files with the columns as they are now, and keeps nothing.
+- **Suggest Columns…** has the model read up to three of the files, and offers the columns that the table has not.
+- **Each value opens its document** at the words it was copied from, marked there as [a search marks what it found](../../docs/reference/found-text.md). Words that are there no more are said so.
+- **Why a cell is empty** can be seen: a dash where the document does not say it, a red text where the answer did not pass the checks, `Not opened` where no search matches the file, `Not read yet`. A file without text, one of another kind and one that failed say so beside their name.
+- **Exports**: this table as CSV, or all tables and the state of each file as an Excel workbook. They hold what the tables have now and ask no model. A text that a program for tables would take for a formula has an apostrophe before it in the CSV.
+
+The view itself holds numbers and no names, as it is one for all who read the definition. Each page reads the rows as its member, so nobody sees those of a file they may not read.
+
 ## The tables
 
 They are in a folder with the definition's name, beside it:
@@ -259,6 +278,8 @@ A provider that fails, or a token limit that is reached, throws. A model that an
 - `tests/find.test.ts`: what the searches choose, the sample and what it tells, what is tested again after a change, the kind of a file.
 - `tests/targets.test.ts`: CSV and JSON lines, and a database: what is written after each change, one that is out of reach, tables of somebody else.
 - `tests/formats.test.ts`: PDF, Word, Excel, HTML and recognized pictures.
+- `tests/grid.test.ts`: the rows by file and what is missing in them, a column changed in the definition's file, a value's place in its document, the exports. `tests/columns.test.ts`: what a change does to the text of a definition, and the words as a drawn document has them.
+- `tests/client.test.tsx`: the grid in jsdom: what each kind of cell shows, the menus and the form of a column, a trial.
 - `tests/l10n.test.ts`: every text in German, French and Russian.
 - `tests/definition.test.ts`: a definition and the place of each error in it, the columns, a JSON Schema taken as fields.
 - `tests/values.test.ts`: what is taken of an answer for each type, the words that must stand in the document, and how a long text is cut.
@@ -279,6 +300,6 @@ MODEL_ENDPOINT=http://127.0.0.1:8790/v1 pnpm exec tsx --conditions=source \
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.collections`](../org.statewalker.collections), [`org.statewalker.office`](../org.statewalker.office), [`org.statewalker.scripts`](../org.statewalker.scripts), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.sites`](../org.statewalker.sites), [`org.statewalker.sql-tables`](../org.statewalker.sql-tables), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.jobs`](../system.jobs), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

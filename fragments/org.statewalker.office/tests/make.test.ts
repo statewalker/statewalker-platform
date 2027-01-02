@@ -4,7 +4,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test } from "vitest";
 import { officeDocument } from "../src/content/index.js";
-import { makeExcel } from "../src/make/excel.js";
+import { excelOf, makeExcel } from "../src/make/excel.js";
 import { makePowerPoint } from "../src/make/powerpoint.js";
 import { blocksOf } from "../src/make/text.js";
 
@@ -164,3 +164,8 @@ test("an empty text makes files that open", async () => {
   expect(partsOf(makeExcel(" ").bytes)["xl/workbook.xml"]).toContain("Sheet 1");
   expect(titles((await makePowerPoint(" ", none)).bytes)).toEqual(["1"]);
 });
+
+test("a table of more rows than a call takes arguments becomes a sheet", () => {
+  const rows = Array.from({ length: 200_000 }, () => ["x"]);
+  expect(excelOf([{ name: "long", columns: [{ name: "a" }], rows }]).length).toBeGreaterThan(1000);
+}, 60_000);

@@ -102,6 +102,7 @@ export function rightsOf({ workspace: ws, caller }: Scope) {
   const may = caller && access ? access.of({ caller }) : undefined;
   return {
     reads: (uri: string) => may?.(uri) !== "hidden",
+    writes: (uri: string) => !may || ["write", "admin"].includes(may(uri)),
     /** Whether all who may read `folder` may read `uri` too: its words go there. */
     shown: (uri: string, folder: string) => access?.covers?.(uri, folder) ?? true,
     /** Throws what a command of theirs would. */
@@ -118,13 +119,15 @@ export const folderOf = (uri: string) => uri.slice(0, -SUFFIX.length);
 /** The database that names the tables of the definition at `uri`. */
 const databaseAt = (uri: string) =>
   childUri(folderOf(uri), `${nameOf(folderOf(uri))}.database.json`);
-const nameOf = (uri: string) => plainUri(uri.slice(uri.lastIndexOf("/") + 1));
+export const nameOf = (uri: string) => plainUri(uri.slice(uri.lastIndexOf("/") + 1));
 
 /** The definition at `uri`, as the one asking may read it. */
 export async function definitionAt(
   scope: Scope,
   uri: string,
 ): Promise<ReturnType<typeof readDefinition> | undefined> {
+  // a path that an agent wrote in place of the address is no file, and the command says so
+  if (!uri.startsWith("resource://")) return undefined;
   rightsOf(scope).assert(uri, "read");
   if (!uri.endsWith(SUFFIX)) return undefined;
   const content = scope.workspace.resource(uri).require(FileContent);
@@ -263,7 +266,7 @@ interface Found {
 }
 
 /** The project, or else the mount, whose chain reads `uri`, and its path in it. */
-function placeOf(ws: Workspace, uri: string): { project: string; path: string } {
+export function placeOf(ws: Workspace, uri: string): { project: string; path: string } {
   const { mount } = ws.resource(uri);
   const project = plainUri(ws.projectOf(uri)?.root ?? mount.root).replace(/\/+$/, "");
   return { project, path: plainUri(uri).slice(project.length + 1) };
@@ -444,7 +447,7 @@ const nameOfUnit = ({ table, asked }: Unit) =>
   asked.each === undefined ? `${table}.${asked.fields[0]?.name}` : table;
 
 /** Whether `unit` is asked of a text. */
-const isAsked = ({ found }: Plan, text: string, { key }: Unit) =>
+export const isAsked = ({ found }: Plan, text: string, { key }: Unit) =>
   !found?.sought.has(key) || found.hits.has(text) || found.sample.has(text);
 
 /** The fingerprint of a text's words, and of the pages they stand on. */
@@ -493,7 +496,7 @@ async function keyByWords(scope: Scope, documents: readonly Document[]): Promise
   return sure.length === fresh.length;
 }
 
-const store = (scope: Scope) => scope.workspace.requireFor(Store, undefined);
+export const store = (scope: Scope) => scope.workspace.requireFor(Store, undefined);
 
 /** The texts of a plan, each once. */
 export const textsIn = (plan: Plan) => [
@@ -579,7 +582,7 @@ export async function readFiles(scope: Scope, plan: Plan, uri?: string): Promise
       const one = kept.get(from)?.[i];
       if (one) tables.set(table, [...(tables.get(table) ?? []), one]);
     });
-    return { path, ...its, kept: tables, text: from };
+    return { path, ...its, kept: tables, text: from, answers: kept.get(from) ?? [] };
   });
 }
 
