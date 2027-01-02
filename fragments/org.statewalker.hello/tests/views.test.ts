@@ -34,6 +34,8 @@ test("the fragment has no client half: its tab's title and icon come with its su
     type: Hello.type,
     title: "Hello",
     icon: "info",
+    // a person may put any view of the View menu in a place of theirs
+    by: ShowHello.id,
   });
 }, 60_000);
 

@@ -37,15 +37,15 @@ The files of every application: reading and writing the storage behind each Moun
 | `new-file` | New File… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-name`, `exists`, `no-editor`, `not-its-editor` |
 | `new-folder` | New Folder… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-name`, `exists` |
 | `rename` | Rename… | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `not-a-name`, `exists`, `cannot-move`, `rename-root` |
-| `move` | Move | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `exists`, `not-moved` |
+| `move` | Move | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `nobody-to-ask`, `declined`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `exists`, `not-moved` |
 | `delete` | Delete | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
 | `delete-for-good` | Delete for Good… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-selection`, `delete-root`, `not-deleted` |
-| `duplicate` | Duplicate | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-selection`, `not-duplicated` |
+| `duplicate` | Duplicate | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `nobody-to-ask`, `declined`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-selection`, `not-duplicated` |
 | `copy` | Copy | read |  | `no-selection` |
 | `cut` | Cut | write |  | `no-selection` |
-| `paste` | Paste | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-project`, `nothing-to-paste` |
-| `copy-to` | Copy to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
-| `move-to` | Move to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
+| `paste` | Paste | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `nobody-to-ask`, `declined`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy`, `no-project`, `nothing-to-paste` |
+| `copy-to` | Copy to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `nobody-to-ask`, `declined`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
+| `move-to` | Move to a folder | write | agent, mcp | `bad-uri`, `storage-unavailable`, `unavailable`, `nobody-to-ask`, `declined`, `not-found`, `not-a-folder`, `move-root`, `into-itself`, `cannot-move`, `cannot-copy` |
 | `upload` | Upload Files… | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-folder`, `not-a-name` |
 | `place-files` | Names for an upload | write |  | `bad-uri`, `storage-unavailable`, `unavailable`, `no-project`, `not-a-folder`, `not-a-name` |
 | `download` | Download | read |  | `bad-uri`, `storage-unavailable`, `no-selection`, `not-a-file`, `too-large` |

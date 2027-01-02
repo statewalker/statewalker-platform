@@ -1,4 +1,6 @@
 {
+  "error.nobody-to-ask": "Une personne doit d’abord accepter, et il n’y a personne à qui demander : rien n’a été modifié",
+  "error.declined": "La personne a refusé : rien n’a été modifié",
   "action.make": "Nouvelle base SQL à partir de ces fichiers",
   "action.query": "Interroger en SQL",
   "answer.all": "Réponses",
@@ -99,6 +101,9 @@
   "view.nodatabase": "Ce fichier n'est pas une base de fichiers : {reason}",
   "view.noengine": "Le moteur SQL n'a pas pu être chargé : {reason}",
   "view.nofiles": "Il n'y a pas de fichiers de données à côté de cette requête.",
+  "replace.title": "Remplacer {name} ?",
+  "replace.message": "Un agent demande à écrire la réponse d'une requête à la place de ce fichier. Son contenu actuel sera perdu.",
+  "replace.ok": "Remplacer",
   "view.reading": "Lecture des fichiers…",
   "view.title": "SQL : {name}",
   "view.unread": "Le fichier n'a pas pu être lu.",

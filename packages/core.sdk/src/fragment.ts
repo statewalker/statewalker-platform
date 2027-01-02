@@ -592,7 +592,16 @@ export interface CommandScope {
   target?: ViewTarget;
   /** What the call is embedded in (`CallPlace.within`): the runtime's own. */
   within?: unknown;
+  /** The call came as a tool's (MCP), whatever token its client holds: an agent's act, never its
+   * person's own (`byAgent`). A command it runs gets the same. */
+  tool?: true;
 }
+
+/** Whether an agent acts here, and not the person themselves: the caller's token is an agent's, or
+ * the call came as a tool's. A command that takes a person's own act for their yes asks first when
+ * this is true. */
+export const byAgent = (scope: Pick<CommandScope, "caller" | "tool" | "runtime">): boolean =>
+  !!scope.tool || (!!scope.caller && !!scope.runtime.principal({ caller: scope.caller }).agent);
 
 /** A question for the caller's person: `fields` names the text answers asked for; none asks to
  * accept or decline (an approval). */
@@ -669,7 +678,8 @@ export function withCaller(
 ): CommandScope {
   const given = { ...(ask ? { ask } : {}), ...(page ? { page } : {}), ...at };
   if (!caller) {
-    if (at.target === undefined && at.within === undefined) return { ...scope, ...given };
+    if (at.target === undefined && at.within === undefined && !at.tool)
+      return { ...scope, ...given };
     // the runtime's own work: its commands keep the place too
     const run = async (command: { id: string }, args: unknown, options?: RunOptions) => {
       const c = scope.workspace.registry.command(command.id);
@@ -738,7 +748,8 @@ export async function runAt<R>(
   if (!admitted) return undefined;
   const { end, show, ...place } = admitted;
   try {
-    const result = await go(place);
+    // wherever it shows its result, it stays the act of whoever made the running call
+    const result = await go(at.tool ? { ...place, tool: true } : place);
     // the call is done: that its answer can't be drawn is no failure of its own
     await show?.(result).catch(() => {});
     return result;

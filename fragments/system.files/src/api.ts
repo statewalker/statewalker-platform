@@ -10,6 +10,7 @@
 import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 import type { FileInfo, FilesApi } from "@statewalker/webrun-files";
 import type { FileMovesApi } from "./moves.js";
 
@@ -377,6 +378,7 @@ const asking = { unavailable: Unavailable } as const;
 const transferring = {
   ...storage,
   ...asking,
+  ...AGENT_ASKED,
   "not-found": NotFound,
   "not-a-folder": NotAFolder,
   "move-root": MoveRoot,

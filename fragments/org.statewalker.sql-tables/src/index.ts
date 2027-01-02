@@ -14,6 +14,7 @@ import { AgentPlugin } from "@statewalker/fragment.assistant/api";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
+import { agentMay } from "@statewalker/system.workbench/undo";
 import {
   COMMAND_ROWS,
   ID,
@@ -36,6 +37,7 @@ import { sqlHelp } from "./help.js";
 import { Refused, refusing } from "./refused.js";
 import { queryResult } from "./result.js";
 import { sites } from "./sites.js";
+import { TEXTS } from "./texts.js";
 import { databaseEditor, fileActions, openSql, sqlView } from "./view.js";
 
 export default defineFragment({
@@ -86,6 +88,12 @@ export default defineFragment({
             throw new Refused("exists", { file });
         };
         await free();
+        if (replace && (await target.files.exists(target.path)))
+          await agentMay(ctx, async () => ({
+            title: await ctx.t("replace.title", TEXTS["replace.title"], { name: file }),
+            message: await ctx.t("replace.message", TEXTS["replace.message"]),
+            yes: await ctx.t("replace.ok", TEXTS["replace.ok"]),
+          }));
         const asked = await questionOf(ctx, files, sql);
         const { bytes } = await onEngine(
           ctx,

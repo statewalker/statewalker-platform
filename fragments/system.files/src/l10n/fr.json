@@ -1,4 +1,6 @@
 {
+  "error.nobody-to-ask": "Une personne doit d’abord accepter, et il n’y a personne à qui demander : rien n’a été modifié",
+  "error.declined": "La personne a refusé : rien n’a été modifié",
   "editor.body": "Texte",
   "editor.saved": "{name} enregistré",
   "settingsGroups.files.title": "Fichiers",
@@ -63,6 +65,8 @@
   "error.exists": "{uri} existe déjà",
   "error.not-a-folder": "{uri} n'est pas un dossier",
   "error.into-itself": "Impossible de placer {name} dans lui-même",
+  "clash.ask": "Remplacer des fichiers dans {folder} ?",
+  "clash.ask.message": "Un agent demande à remplacer : {names}.",
   "clash.title": "« {name} » existe",
   "clash.replace": "Remplacer",
   "clash.keep": "Garder les deux",

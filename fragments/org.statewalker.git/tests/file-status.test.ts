@@ -102,7 +102,7 @@ test("a commit, a restore and a switch are seen at once", async () => {
   put(dir, "a.txt", "three\n");
   await ok(alice, Switch, { project: "p", name: "side", create: true });
   expect(await statuses(alice, "a.txt")).toEqual({ "a.txt": [["changed", "Changed"]] });
-  await ok(alice, Restore, { project: "p", paths: ["a.txt"] });
+  await ok(alice, Restore, { project: "p", paths: ["a.txt"], confirm: false });
   expect(await statuses(alice, "a.txt")).toEqual({});
 });
 

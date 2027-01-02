@@ -7,6 +7,7 @@
 import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 import type { ScriptGrant } from "./grant.js";
 import type { MadeDataApi } from "./made-data.js";
 
@@ -1034,7 +1035,7 @@ export const ChangeData = command("change-data", {
   ...tools,
   input: { project, sql: statement, values },
   output: RowsSchema,
-  errors: { "not-found": notFound, "bad-sql": badSql },
+  errors: { "not-found": notFound, "bad-sql": badSql, ...AGENT_ASKED },
 });
 
 const noBlob = s.object({ key: s.string() }, { description: 'No blob "{key}"' });
@@ -1060,7 +1061,7 @@ export const DeleteBlob = command("delete-blob", {
   ...tools,
   input: { project, key },
   output: s.object({}),
-  errors: { "not-found": notFound, "no-blob": noBlob },
+  errors: { "not-found": notFound, "no-blob": noBlob, ...AGENT_ASKED },
 });
 
 /** Every table and blob, for good. The runs and the versions stay. */

@@ -16,6 +16,7 @@ export * from "./jobs.js";
 export * from "./json-schema.js";
 export * from "./keys.js";
 export * from "./objects.js";
+export * from "./places.js";
 export * from "./platform.js";
 export * from "./registry.js";
 export * from "./runtime-api.js";

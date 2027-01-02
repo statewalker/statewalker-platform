@@ -959,7 +959,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return this.#show({ ...ref, id }, filling);
   }
 
-  /** Whether a place of the application names a command (`Application.places`). */
+  /** Whether a command opens a view that a place may hold (`Application.places`). */
   inPlace: (command: string) => boolean = () => false;
   /** Hears that an action failed, with its error and whose it was. */
   failed: (e: unknown, caller: string | undefined) => void = () => {};
