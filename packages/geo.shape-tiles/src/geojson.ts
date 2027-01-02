@@ -216,6 +216,15 @@ function shapeOf(geometry: unknown, p: Projection): Shape | undefined {
   switch (geometry.type) {
     case "Point":
       return shape("point", [line([all])]);
+    case "MultiPoint":
+      // a drawing's point is one: there they stay in the file, and are not shown
+      return (
+        p.world &&
+        shape(
+          "point",
+          (all as Places).map((place) => line([place])),
+        )
+      );
     case "LineString":
       return shape("line", [line(all)]);
     case "MultiLineString":
@@ -228,7 +237,7 @@ function shapeOf(geometry: unknown, p: Projection): Shape | undefined {
     case "MultiPolygon":
       return shape("area", (all as Places[][]).flatMap(area));
     default:
-      // several points, or several geometries in one: they stay in the file, and are not shown
+      // several geometries in one: they stay in the file, and are not shown
       return undefined;
   }
 }
@@ -238,7 +247,10 @@ function geometryOf({ form, rings }: Shape, p: Projection): Json {
     for (let i = 0; i < at.length; i += 2) out.push(back(p, at[i] as number, at[i + 1] as number));
     return out;
   };
-  if (form === "point") return { type: "Point", coordinates: line(rings[0] as Ring)[0] };
+  if (form === "point")
+    return rings.length === 1
+      ? { type: "Point", coordinates: line(rings[0] as Ring)[0] }
+      : { type: "MultiPoint", coordinates: rings.map((ring) => line(ring)[0]) };
   if (form === "line")
     return rings.length === 1
       ? { type: "LineString", coordinates: line(rings[0] as Ring) }

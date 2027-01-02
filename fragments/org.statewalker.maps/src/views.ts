@@ -14,6 +14,12 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import type { ViewRef } from "@statewalker/core.sdk/views";
+import {
+  GeoLayers,
+  ID as LAYERS,
+  LayerChanged,
+  type Opened,
+} from "@statewalker/fragment.geo-layers/api";
 import { BaseMaps, BaseMapsChanged, type Drawn } from "@statewalker/fragment.map-archives/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import {
@@ -27,14 +33,28 @@ import {
   ReadMap,
 } from "./api.js";
 import { LABELS, type Label } from "./labels.js";
-import type { MapFile } from "./map-file.js";
-import { readMap } from "./maps.js";
+import { type MapFile, uriOf } from "./map-file.js";
+import { problemOf as layerProblem, readMap } from "./maps.js";
 
 const { adapter } = declare(ID);
 /** What opens a map's file, and what shows one in a note. */
 const Editing = adapter<View<ViewRef>>("editor");
 const InNote = adapter<View<ViewRef>>("note");
 
+/** What a page is given of a layer beside what the map's file says. What its shapes are, each reader
+ * asks as they may: they all see this. */
+export interface LayerModel {
+  id: string;
+  /** Its file. */
+  uri: string;
+  /** Why it is not drawn. */
+  problem: string;
+  /** Where its tiles are, asked from the fragment's routes as the page's member. */
+  tiles?: string;
+  deepest?: number;
+  rev: number;
+  recent: Opened["recent"];
+}
 /** What a page is given. */
 export interface MapModel {
   title: string;
@@ -45,6 +65,7 @@ export interface MapModel {
   /** Why there is no map. */
   problem: string;
   map?: MapContent | null;
+  layers: LayerModel[];
   drawn?: Drawn;
 }
 
@@ -55,13 +76,33 @@ const problemOf = async (ctx: Ctx, answer: unknown): Promise<string> => {
   return ctx.t(`error.${code}`, english, data as Record<string, unknown>);
 };
 
+async function layersOf(ctx: Ctx, uri: string, { map }: MapFile): Promise<LayerModel[]> {
+  return Promise.all(
+    map.layers.map(async ({ id, file }): Promise<LayerModel> => {
+      const its = uriOf(uri, file) ?? file;
+      const opened = await ctx.get(GeoLayers).open(its);
+      // the page shows the shapes by itself once they are read: nobody has to ask again
+      const reading = isFailed(opened) && opened["~failed"].code === "reading";
+      const problem = reading
+        ? await ctx.t("map.reading", LABELS.reading)
+        : await layerProblem(ctx, opened);
+      const model = { id, uri: its, problem, rev: 0, recent: [] };
+      if (isFailed(opened)) return model;
+      const { tiles, deepest, rev, recent } = opened as Opened;
+      return { ...model, tiles: `fragment://${LAYERS}/${tiles}`, deepest, rev, recent };
+    }),
+  );
+}
+
 const shownBy = (type: string, component: string) =>
   viewType({
     type,
     icon: "map",
-    data: ["title", "uri", "labels", "locked", "problem", "map", "drawn"],
-    on: [BaseMapsChanged],
-    watches: watchesOwn,
+    data: ["title", "uri", "labels", "locked", "problem", "map", "layers", "drawn"],
+    on: [BaseMapsChanged, LayerChanged],
+    watches: (object, uri) =>
+      watchesOwn(object, uri) ||
+      !!(object.data.layers as LayerModel[] | undefined)?.some((layer) => layer.uri === uri),
     async load(object, ctx) {
       const { uri } = object.params;
       const resource = ctx.workspace.resource(uri);
@@ -79,6 +120,7 @@ const shownBy = (type: string, component: string) =>
         locked: resource.mount.require(ProjectFiles).readOnly,
         problem: await problemOf(ctx, read),
         map: isFailed(read) ? null : (read as MapFile).map,
+        layers: isFailed(read) ? [] : await layersOf(ctx, uri, read as MapFile),
         drawn: await ctx.get(BaseMaps).drawn(),
       };
       Object.assign(object.data, model);

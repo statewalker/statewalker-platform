@@ -1,5 +1,6 @@
 // The contract of the maps: what a `.map.json` file holds, and the commands that make, read and change
-// one. What they are drawn on are the base maps of org.statewalker.map-archives.
+// one. What they are drawn on are the base maps of org.statewalker.map-archives, and their layers are
+// those of org.statewalker.geo-layers.
 
 import type { Failed } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
@@ -18,6 +19,7 @@ export const LOOKS = ["auto", "light", "dark", "white", "grayscale", "black"] as
 export type MapLook = (typeof LOOKS)[number];
 /** The most places of a map: more of them are a layer's. */
 export const MAX_PLACES = 2_000;
+export const MAX_LAYERS = 30;
 export const MAX_ZOOM = 20;
 
 export const At = s.array(s.number(), {
@@ -34,6 +36,28 @@ export const Place = s.object({
 });
 export type Place = Infer<typeof Place> & { at: [number, number] };
 
+const Color = s.string({ maxLength: 50, description: 'As CSS writes it: "#2f6fd0"' });
+const LayerFile = s.string({
+  maxLength: 2000,
+  description:
+    "A GeoJSON file (.geojson): its path from the map's folder, or as resource://<project>/<path>",
+});
+const By = s.string({
+  maxLength: 200,
+  description: "A property of its shapes: each value, or each fifth of numbers, has a color",
+});
+const Opacity = s.number({ minimum: 0, maximum: 1 });
+export const Layer = s.object({
+  id: s.string({ maxLength: 100 }),
+  file: LayerFile,
+  name: s.optional(s.string({ maxLength: 200 })),
+  color: s.optional(Color),
+  by: s.optional(By),
+  opacity: s.optional(Opacity),
+  hidden: s.optional(s.boolean()),
+});
+export type Layer = Infer<typeof Layer>;
+
 const Look = s.enum(LOOKS, {
   description: "How it looks; auto: light or dark, as the page that shows it",
 });
@@ -48,6 +72,7 @@ export const MapContent = s.object({
   zoom: Zoom,
   look: Look,
   places: s.array(Place),
+  layers: s.array(Layer, { description: "From the lowest to the one above all" }),
 });
 export type MapContent = Omit<Infer<typeof MapContent>, "center" | "places"> & {
   center: [number, number];
@@ -78,6 +103,30 @@ const Puts = s.array(Put, {
   description: "Places to put on it, or to change: a new one needs `at`",
 });
 
+/** A layer put on the map; one of an `id` that is there is changed, and keeps what is not named. */
+const PutLayer = s.strict({
+  id: s.optional(
+    s.string({
+      maxLength: 100,
+      description: "One that is there is changed; a new one when absent",
+    }),
+  ),
+  file: s.optional(LayerFile),
+  name: s.optional(s.string({ maxLength: 200 })),
+  color: s.optional(Color),
+  by: s.optional(By),
+  opacity: s.optional(Opacity),
+  hidden: s.optional(s.boolean()),
+  index: s.optional(
+    s.integer({ minimum: 0, description: "Where it is among the layers: 0 is the lowest" }),
+  ),
+});
+export type PutLayer = Infer<typeof PutLayer>;
+const Layers = s.array(PutLayer, {
+  maxItems: MAX_LAYERS,
+  description: "GeoJSON files to draw on it, or layers to change: a new one needs `file`",
+});
+
 const named = (description: string) => s.object({ file: s.string() }, { description });
 const errors = {
   "not-a-map": named(`"{file}" is no map: its name has to end with ${EXTENSION}`),
@@ -89,6 +138,15 @@ const errors = {
   "too-many": s.object(
     { max: s.number() },
     { description: "A map has at most {max} places of its own" },
+  ),
+  "no-file": named("A new layer needs `file`, a GeoJSON file"),
+  "bad-layer": s.object(
+    { file: s.string(), reason: s.string() },
+    { description: 'No layer can be made of "{file}": {reason}' },
+  ),
+  "too-many-layers": s.object(
+    { max: s.number() },
+    { description: "A map has at most {max} layers" },
   ),
 } as const;
 const reading = {
@@ -122,9 +180,10 @@ export const NewMap = command("new", {
     zoom: s.optional(Zoom),
     look: s.optional(Look),
     places: s.optional(Puts),
+    layers: s.optional(Layers),
   }),
   output: s.union([
-    s.object({ file: s.string(), ids: s.array(s.string()) }),
+    s.object({ file: s.string(), ids: s.array(s.string()), layers: s.array(s.string()) }),
     s.object({ cancelled: s.boolean() }),
   ]),
   errors: {
@@ -136,7 +195,7 @@ export const NewMap = command("new", {
 
 export const ReadMap = command("read", {
   title: "Read a Map",
-  description: "Says what a map shows: its center, its zoom, its look and its places.",
+  description: "Says what a map shows: its center, its zoom, its look, its places and its layers.",
   categories: ["Files"],
   tags: ["maps.read"],
   keywords: ["map", "places", "pins", "coordinates"],
@@ -157,24 +216,32 @@ const change = {
   remove: s.optional(
     s.array(s.string(), { maxItems: MAX_PLACES, description: "The ids of places to take away" }),
   ),
+  layers: s.optional(Layers),
+  removeLayers: s.optional(
+    s.array(s.string(), {
+      maxItems: MAX_LAYERS,
+      description: "The ids of layers to take away: their files stay",
+    }),
+  ),
 };
 const Change = s.strict(change, {
-  description: "An empty title, name, text or color takes it away",
+  description: "An empty title, name, text, color or property takes it away",
 });
 export type Change = Infer<typeof Change>;
 
 export const ChangeMap = command("change", {
   title: "Change a Map",
   description:
-    "Changes what a map shows: where it looks at first, its look, its title, and its places, which are put, changed and taken away by their ids. All that is not named stays. `undo` of the answer takes it back: give it as the next change.",
+    "Changes what a map shows: where it looks at first, its look, its title, its places and its layers of GeoJSON files, which are put, changed and taken away by their ids. All that is not named stays. `undo` of the answer takes it back: give it as the next change.",
   categories: ["Files"],
   tags: ["maps.write"],
-  keywords: ["map", "places", "pins", "add", "move", "edit"],
+  keywords: ["map", "places", "pins", "layers", "geojson", "add", "move", "edit"],
   expose: ["agent", "mcp"],
   input: s.strict({ file: File, ...change }),
   output: s.object({
     file: s.string(),
     ids: s.array(s.string(), { description: "The places that were put, in their order" }),
+    layers: s.array(s.string(), { description: "And the layers that were put" }),
     undo: Change,
   }),
   errors: { ...reading, ...errors },
@@ -188,7 +255,10 @@ export type NotChanged =
   | NotRead
   | Failed<"no-area", { area: string }>
   | Failed<"no-at", { file: string }>
-  | Failed<"too-many", { max: number }>;
+  | Failed<"too-many", { max: number }>
+  | Failed<"no-file", { file: string }>
+  | Failed<"bad-layer", { file: string; reason: string }>
+  | Failed<"too-many-layers", { max: number }>;
 
 /** The editor of a map's file, and a map in a note. */
 export const EDITOR = key("editor");

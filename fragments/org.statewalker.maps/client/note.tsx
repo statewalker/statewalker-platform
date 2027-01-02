@@ -11,6 +11,8 @@ import type { MapContent } from "../src/api.js";
 import { LABELS, type Label } from "../src/labels.js";
 import type { MapModel } from "../src/views.js";
 import { Board, pin } from "./board.js";
+import type { ToDraw } from "./layers.js";
+import { useLayers } from "./panel.js";
 
 const Editor = lazy(() => import("./editor.js"));
 
@@ -30,7 +32,11 @@ interface Taken {
 let turn: Promise<unknown> = Promise.resolve();
 function taken(
   context: ClientContext,
-  { map, drawn }: { map: MapContent; drawn: NonNullable<MapModel["drawn"]> },
+  {
+    map,
+    drawn,
+    layers,
+  }: { map: MapContent; drawn: NonNullable<MapModel["drawn"]>; layers: readonly ToDraw[] },
   width: number,
   wanted: () => boolean,
 ): Promise<Taken | undefined> {
@@ -45,6 +51,7 @@ function taken(
         context,
         container,
         drawn,
+        layers,
         map: { ...map, places: [] },
         still: true,
         unnamed: "",
@@ -101,14 +108,22 @@ export default function MapNote(props: ComponentProps & { page: ClientContext })
     };
   }, []);
 
-  const key = JSON.stringify([map, drawn?.rev, width, look]);
+  const all = useLayers(page, map, shared.layers);
+  // what a layer's colors are is known a while after it
+  const layers = all.map(({ layer, model, values }): ToDraw => ({ layer, model, values }));
+  const waits = all.some(
+    ({ layer, model, values, problem }) =>
+      !!layer.by && !layer.hidden && !!model?.tiles && !values && !problem,
+  );
+  const key = JSON.stringify([map, drawn?.rev, width, look, layers]);
   useEffect(() => {
-    if (!seen || working || !width) return;
-    const [map] = JSON.parse(key) as [MapContent | null];
+    if (!seen || working || !width || waits) return;
+    const its = JSON.parse(key) as [MapContent | null, ...unknown[]];
+    const [map, layers] = [its[0], its[4] as ToDraw[]];
     const drawn = (client.model(surfaceId) as unknown as MapModel).drawn;
     if (!map || !drawn) return;
     let over = false;
-    taken(page, { map, drawn }, width, () => !over).then(
+    taken(page, { map, drawn, layers }, width, () => !over).then(
       (its) => its && !over && setPicture(its),
       (e) => {
         console.warn("The map:", e);
@@ -118,7 +133,7 @@ export default function MapNote(props: ComponentProps & { page: ClientContext })
     return () => {
       over = true;
     };
-  }, [client, surfaceId, page, seen, working, width, key]);
+  }, [client, surfaceId, page, seen, working, width, waits, key]);
 
   // `here`: whoever worked in it goes on from its picture, and is not where they went instead
   const done = (here: boolean) => {

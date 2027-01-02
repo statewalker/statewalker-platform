@@ -3,6 +3,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DescribeLayer } from "@statewalker/fragment.geo-layers/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { LABELS } from "../src/labels.js";
@@ -18,10 +19,13 @@ const errors = Object.values(api).flatMap((token) =>
     ? Object.keys(token.errors ?? {}).map((code) => `error.${code}`)
     : [],
 );
+// why a layer of org.statewalker.geo-layers is not drawn
+const layers = Object.keys(DescribeLayer.errors ?? {}).map((code) => `error.layer.${code}`);
 const KEYS = [
   ...new Set([
     ...asked,
     ...errors,
+    ...layers,
     ...Object.keys(LABELS).map((key) => `map.${key}`),
     "providers.org.statewalker.maps/editor",
     `menus.file.${api.NewMap.id}`,

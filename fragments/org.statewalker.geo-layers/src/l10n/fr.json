@@ -1,0 +1,10 @@
+{
+  "error.bad-shape": "La forme {number} ne peut pas être placée : {reason}",
+  "error.no-shape": "Pas de forme « {id} » dans ce fichier",
+  "error.not-a-layer": "« {file} » n’est pas une couche de carte : son nom doit finir par .geojson",
+  "error.not-found": "Pas de fichier « {file} »",
+  "error.reading": "« {file} » est grand et en cours de lecture : {done} % sont faits. Réessayez dans un instant",
+  "error.too-large": "« {file} » fait {size} Mo. Une couche peut faire {max} Mo",
+  "error.too-many": "Plus de {max} formes se trouvent là : choisissez une zone plus petite",
+  "error.unreadable": "« {file} » est illisible, ligne {line} : {reason}"
+}

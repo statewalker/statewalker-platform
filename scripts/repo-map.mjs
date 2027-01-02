@@ -41,6 +41,7 @@ export function repoMap(root) {
   const libraries = packages(root, "packages");
   const core = CORE.map((name) => libraries.find((m) => m.folder === name)).filter(Boolean);
   const other = libraries.filter((m) => m.folder.startsWith("core.") && !CORE.includes(m.folder));
+  const shared = libraries.filter((m) => m.folder.startsWith("geo."));
   const tooling = libraries.filter((m) => m.folder.startsWith("devkit."));
   const modelFragments = packages(root, "fragments");
   const sidecar = (m) => /\.l10n(-[a-z]{2,3})?$/.test(m.folder) && m.folder !== "system.l10n";
@@ -70,6 +71,11 @@ export function repoMap(root) {
     ...(other.length > 0
       ? ["**Other platform libraries** (not core):", "", ...other.map(line), ""]
       : []),
+    ...(shared.length > 0
+      ? ["**Shared code** (family `geo`: what several fragments are built with):", ""]
+      : []),
+    ...shared.map(line),
+    ...(shared.length > 0 ? [""] : []),
     "**Tooling** (family `devkit`: building and running applications, never loaded by one):",
     "",
     ...tooling.map(line),

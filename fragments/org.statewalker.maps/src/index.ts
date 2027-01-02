@@ -1,5 +1,6 @@
 // The maps' runtime half: their commands and the views of their files. It has no server part: a map is
-// its file, and what it is drawn on belongs to org.statewalker.map-archives.
+// its file, and what it is drawn on belongs to org.statewalker.map-archives and
+// org.statewalker.geo-layers.
 
 import {
   command,
@@ -10,6 +11,7 @@ import {
   provide,
   Views,
 } from "@statewalker/core.sdk";
+import { GeoLayers } from "@statewalker/fragment.geo-layers/api";
 import { BaseMaps } from "@statewalker/fragment.map-archives/api";
 import { OpenResource } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -29,7 +31,7 @@ const refuse = (token: { id: string }, answer: unknown): never => {
 export default defineFragment({
   id: ID,
   title: "Maps",
-  requires: [L10n, Views, BaseMaps],
+  requires: [L10n, Views, BaseMaps, GeoLayers],
   client: { source: "../client/client.tsx", components: [MAP_EDITOR, MAP_NOTE] },
   contributes: [
     command(
@@ -63,7 +65,8 @@ export default defineFragment({
         if (isFailed(made)) return refuse(NewMap, made);
         // who was asked for its name goes on in it
         if (!file) await ctx.command(OpenResource)({ uri });
-        return { file: uri, ids: (made as { ids: string[] }).ids };
+        const { ids, layers } = made as { ids: string[]; layers: string[] };
+        return { file: uri, ids, layers };
       },
       { menu: { menu: "file", group: "new", order: 3, icon: "map" } },
     ),
@@ -74,7 +77,7 @@ export default defineFragment({
     command(ChangeMap, async (ctx, { file, ...change }) => {
       const made = await changeMap(ctx, file, change);
       if (isFailed(made)) return refuse(ChangeMap, made);
-      return { file, ...(made as { ids: string[]; undo: object }) };
+      return { file, ...(made as { ids: string[]; layers: string[]; undo: object }) };
     }),
     ...views(),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => help }) }),

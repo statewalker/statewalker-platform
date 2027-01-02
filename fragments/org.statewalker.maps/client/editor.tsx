@@ -5,6 +5,7 @@
 import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
 import { useDocument, useInstanceState, useModel, useSeen } from "@statewalker/core.shell.browser";
 import { Button, Icon, Input, Textarea } from "@statewalker/core.ui.view-shadcn";
+import type { GeoBox } from "@statewalker/fragment.geo-layers/api";
 import { ShowBaseMaps } from "@statewalker/fragment.map-archives/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
@@ -12,6 +13,8 @@ import { type Change, ChangeMap, LOOKS, type Place } from "../src/api.js";
 import { LABELS, type Label } from "../src/labels.js";
 import type { MapModel } from "../src/views.js";
 import { Board, type Camera } from "./board.js";
+import type { Shape } from "./layers.js";
+import { LayersPanel, ShapeCard, useLayers } from "./panel.js";
 
 const newId = () => crypto.randomUUID().slice(0, 8);
 const isCamera = (v: unknown): v is Camera => {
@@ -36,6 +39,9 @@ export default function MapEditor({
   const [wrong, setWrong] = useState("");
   const [selected, setSelected] = useState<string>();
   const [placing, setPlacing] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [shape, setShape] = useState<Shape>();
+  const layers = useLayers(page, map, shared.layers);
   const [, tell] = useReducer((n: number) => n + 1, 0);
   const back = useRef<Change[]>([]);
   const forth = useRef<Change[]>([]);
@@ -54,10 +60,12 @@ export default function MapEditor({
         const { undo } = (await page.run(ChangeMap.id, { file: uri, ...its })) as { undo: Change };
         onto.current = [...onto.current, undo].slice(-STEPS);
         if (!keep) forth.current = [];
+        tell();
+        return true;
       } catch (e) {
         setWrong(String((e as Error)?.message ?? e));
+        return false;
       }
-      tell();
     },
     [page, uri],
   );
@@ -72,8 +80,8 @@ export default function MapEditor({
   );
 
   /** What the board calls, as it is now. */
-  const hand = useRef({ placing, change, locked });
-  hand.current = { placing, change, locked };
+  const hand = useRef({ placing, change, locked, layers });
+  hand.current = { placing, change, locked, layers };
   const there = useSeen(host) && !!map && !!drawn;
   useEffect(() => {
     const container = host.current;
@@ -89,16 +97,23 @@ export default function MapEditor({
       container,
       drawn,
       map,
+      layers: hand.current.layers,
       ...(isCamera(kept) && { camera: kept }),
       unnamed: LABELS.unnamed,
       looked() {
         state.changed();
         tell();
       },
-      select: (id) => setSelected(id),
+      select(id) {
+        setShape(undefined);
+        setSelected(id);
+      },
       moved: (id, at) => void hand.current.change({ put: [{ id, at }] }),
-      pressed(at) {
-        if (!hand.current.placing) return setSelected(undefined);
+      pressed(at, shape) {
+        if (!hand.current.placing) {
+          setSelected(undefined);
+          return setShape(shape);
+        }
         const id = newId();
         setPlacing(false);
         setSelected(id);
@@ -128,8 +143,9 @@ export default function MapEditor({
   }, [client, surfaceId, page, state, there]);
 
   useEffect(() => {
-    if (map && drawn) board?.show(map, drawn, !locked);
-  }, [board, map, drawn, locked]);
+    if (map && drawn) board?.show(map, drawn, layers, !locked);
+  }, [board, map, drawn, layers, locked]);
+  useEffect(() => board?.choose(shape), [board, shape]);
   useEffect(() => board?.select(selected), [board, selected]);
   useEffect(() => {
     if (board) board.map.getCanvasContainer().style.cursor = placing ? "crosshair" : "grab";
@@ -144,6 +160,18 @@ export default function MapEditor({
   const place = map?.places.find((p) => p.id === selected);
   const look = map?.look ?? "auto";
   const [undos, redos] = [back.current.length, forth.current.length];
+  const where = JSON.stringify(
+    layers.flatMap(({ layer, about }) => (about?.box && !layer.hidden ? [about.box] : [])),
+  );
+  const boxes = useMemo(() => JSON.parse(where) as GeoBox[], [where]);
+  // a layer that was just added is looked at, once it is known where it is
+  const added = useRef(false);
+  const last = layers.at(-1);
+  useEffect(() => {
+    if (!added.current || !last?.about) return;
+    added.current = false;
+    if (last.about.box) board?.all([last.about.box], []);
+  }, [board, last]);
   const tools = useMemo<EditorTool[] | undefined>(
     () =>
       board && [
@@ -206,7 +234,17 @@ export default function MapEditor({
           icon: "map",
           group: "zoom",
           menu: "view",
-          run: () => board.all(),
+          run: () => board.all(boxes),
+        },
+        {
+          id: "layers",
+          label: t("layers"),
+          icon: "layers",
+          key: "L",
+          group: "map",
+          menu: "view",
+          pressed: panel,
+          run: () => setPanel(!panel),
         },
         {
           id: "start",
@@ -231,7 +269,7 @@ export default function MapEditor({
           },
         },
       ],
-    [board, t, placing, locked, look, undos, redos, change, step],
+    [board, t, placing, locked, look, undos, redos, change, step, panel, boxes],
   );
   const places = map?.places;
   const outline = useMemo(
@@ -263,7 +301,8 @@ export default function MapEditor({
         ref={host}
         className="absolute inset-0"
         onKeyDown={(e) => {
-          if (e.key === "Escape" && (placing || selected)) {
+          if (e.key === "Escape" && (placing || selected || shape)) {
+            setShape(undefined);
             e.preventDefault();
             setPlacing(false);
             setSelected(undefined);
@@ -305,6 +344,41 @@ export default function MapEditor({
         <p className="pointer-events-none absolute end-0 bottom-0 bg-white/80 px-1.5 py-0.5 text-[11px] text-black">
           {drawn.credits}
         </p>
+      )}
+      {panel && map && board && (
+        <LayersPanel
+          page={page}
+          uri={uri}
+          layers={map.layers}
+          all={layers}
+          locked={locked}
+          t={t}
+          put={(its) => {
+            added.current = !!its.file;
+            void change({ layers: [its] }).then((done) => {
+              if (!done) added.current = false;
+            });
+          }}
+          remove={(id) => void change({ removeLayers: [id] })}
+          show={(box) => box && board.all([box], [])}
+          close={() => {
+            setPanel(false);
+            board.map.getCanvas().focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {shape && board && !place && (
+        <ShapeCard
+          key={`${shape.layer}/${shape.id}`}
+          page={page}
+          shape={shape}
+          of={layers.find(({ layer }) => layer.id === shape.layer)}
+          t={t}
+          close={() => {
+            setShape(undefined);
+            board.map.getCanvas().focus({ preventScroll: true });
+          }}
+        />
       )}
       {place && at && size && (
         <Card

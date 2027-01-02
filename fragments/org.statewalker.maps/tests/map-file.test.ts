@@ -1,7 +1,15 @@
 // A map's file: what it holds, what a person may leave out, and what a change leaves as it was.
 
 import { expect, test } from "vitest";
-import { changed, lookAt, type MapFile, parsed, written } from "../src/map-file.js";
+import {
+  changed,
+  fileFrom,
+  lookAt,
+  type MapFile,
+  parsed,
+  uriOf,
+  written,
+} from "../src/map-file.js";
 
 const file = (json: object) => parsed(JSON.stringify(json)) as MapFile;
 
@@ -11,6 +19,7 @@ test("an empty file is a map of the world, and one written by hand may leave mos
     zoom: 1,
     look: "auto",
     places: [],
+    layers: [],
   });
   const { map } = file({
     zoom: 99,
@@ -91,4 +100,19 @@ test("an area is seen whole", () => {
   expect(zoom).toBeGreaterThan(8);
   expect(zoom).toBeLessThan(10);
   expect(lookAt([-180, -85, 180, 85]).zoom).toBe(0);
+});
+
+test("a layer's file is a path from the map's folder, and never above its project", () => {
+  const map = "resource://notes/trips/paris.map.json";
+  for (const [file, uri] of [
+    ["shops.geojson", "resource://notes/trips/shops.geojson"],
+    ["../data/shops.geojson", "resource://notes/data/shops.geojson"],
+    ["resource://other/a.geojson", "resource://other/a.geojson"],
+  ] as const) {
+    expect(uriOf(map, file)).toBe(uri);
+    expect(fileFrom(map, uri)).toBe(file);
+  }
+  expect(uriOf(map, "/a.geojson")).toBe("resource://notes/a.geojson");
+  expect(uriOf(map, "../../a.geojson")).toBeUndefined();
+  expect(uriOf(map, "https://example.com/a.geojson")).toBeUndefined();
 });

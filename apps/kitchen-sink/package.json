@@ -56,6 +56,7 @@
     "@statewalker/fragment.floor-plan": "workspace:^",
     "@statewalker/fragment.folder-sync": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",
+    "@statewalker/fragment.geo-layers": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.household": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",

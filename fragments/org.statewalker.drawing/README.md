@@ -133,6 +133,6 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`geo.shape-tiles`](../../packages/geo.shape-tiles), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.floor-plan`](../org.statewalker.floor-plan), [`org.statewalker.svg`](../org.statewalker.svg), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

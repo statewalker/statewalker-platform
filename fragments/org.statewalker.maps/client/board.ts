@@ -1,7 +1,8 @@
-// A map file drawn in an element: the base map, and its places as buttons that stand on it, so that
+// A map file drawn in an element: the base map, its layers (./layers.ts), and its places as buttons that stand on it, so that
 // the keys and a screen reader reach them as any others.
 
 import type { ClientContext } from "@statewalker/core.sdk/client";
+import type { GeoBox } from "@statewalker/fragment.geo-layers/api";
 import type { Drawn, Flavor } from "@statewalker/fragment.map-archives/api";
 import {
   baseStyle,
@@ -10,8 +11,15 @@ import {
   mapIn,
   onLook,
 } from "@statewalker/fragment.map-archives/map";
-import { type LngLatLike, type Map as MapLibre, Marker } from "maplibre-gl";
+import {
+  type LngLatLike,
+  type Map as MapLibre,
+  Marker,
+  type StyleSpecification,
+  type VectorTileSource,
+} from "maplibre-gl";
 import type { MapContent, Place } from "../src/api.js";
+import { type Shape, shapeOf, sourceOf, type ToDraw, withLayers, wrongSince } from "./layers.js";
 
 export interface Camera {
   center: [number, number];
@@ -50,6 +58,7 @@ export interface BoardOptions {
   container: HTMLElement;
   drawn: Drawn;
   map: MapContent;
+  layers: readonly ToDraw[];
   camera?: Camera;
   /** A picture is made of it: nothing in it is to be taken hold of. */
   still?: boolean;
@@ -59,8 +68,8 @@ export interface BoardOptions {
   looked?(): void;
   select?(id: string | undefined): void;
   moved?(id: string, at: [number, number]): void;
-  /** Somebody pressed on the map itself, at a place. */
-  pressed?(at: [number, number]): void;
+  /** Somebody pressed on the map itself, at a place, and maybe on a shape of a layer there. */
+  pressed?(at: [number, number], shape?: Shape): void;
 }
 
 interface Shown {
@@ -75,6 +84,13 @@ export class Board {
   #drawn: Drawn;
   #styled = 0;
   #style: string;
+  /** The base map's style, without the layers. */
+  #base: StyleSpecification;
+  #layers: readonly ToDraw[];
+  /** The style's layers as they are drawn, and the change of each that its tiles show. */
+  #drawnAs: string;
+  #seen = new Map<string, { tiles: string; rev: number }>();
+  #chosen: Shape | undefined;
   #over = false;
   #unlook: () => void;
   #movable = false;
@@ -82,14 +98,17 @@ export class Board {
 
   private constructor(
     private readonly o: BoardOptions,
-    style: Awaited<ReturnType<typeof baseStyle>>,
+    base: StyleSpecification,
     key: string,
   ) {
+    this.#base = base;
+    this.#layers = o.layers;
+    this.#drawnAs = this.#layersKey();
     this.#content = o.map;
     this.#drawn = o.drawn;
     this.#style = key;
     const { center, zoom } = o.camera ?? o.map;
-    this.map = mapIn(o.context, o.container, style, {
+    this.map = mapIn(o.context, o.container, this.#whole(), {
       center: center as LngLatLike,
       zoom,
       maxZoom: 20,
@@ -100,8 +119,9 @@ export class Board {
     this.map.on("click", (e) => {
       if ((e.originalEvent.target as Element).closest("[data-map-place]")) return;
       const at = e.lngLat.wrap();
-      o.pressed?.([rounded(at.lng), rounded(at.lat)]);
+      o.pressed?.([rounded(at.lng), rounded(at.lat)], this.#shapeAt(e.point));
     });
+    this.#see();
     this.#unlook = onLook(() => this.#restyle());
     this.#places();
   }
@@ -120,11 +140,13 @@ export class Board {
     };
   }
 
-  show(map: MapContent, drawn: Drawn, movable: boolean) {
+  show(map: MapContent, drawn: Drawn, layers: readonly ToDraw[], movable: boolean) {
     this.#content = map;
     this.#drawn = drawn;
     this.#movable = movable;
+    this.#layers = layers;
     if (keyOf(drawn, map.look) !== this.#style) this.#restyle();
+    this.#draw();
     this.#places();
   }
 
@@ -133,9 +155,94 @@ export class Board {
     this.#style = key;
     const turn = ++this.#styled;
     void baseStyle(this.o.context, this.#drawn, flavorIn(this.#content.look), languageOf()).then(
-      (style) => !this.#over && turn === this.#styled && this.map.setStyle(style),
+      (base) => {
+        if (this.#over || turn !== this.#styled) return;
+        this.#base = base;
+        this.#drawnAs = "";
+        this.#draw();
+      },
       (e) => console.warn("The map:", e),
     );
+  }
+
+  #whole() {
+    return withLayers(this.#base, this.#content.layers, this.#layers, this.#chosen);
+  }
+  /** All that the style's layers are made of; a change of their shapes alone is not. */
+  #layersKey() {
+    const its = this.#layers.map(({ layer, model, values }) => [layer, model?.tiles, values]);
+    return JSON.stringify([its, this.#chosen]);
+  }
+  /** What the tiles show now. */
+  #see() {
+    this.#seen = new Map(
+      this.#layers.flatMap(({ layer, model }) =>
+        model?.tiles && !layer.hidden
+          ? [[layer.id, { tiles: `${model.tiles}/${layer.by}`, rev: model.rev }]]
+          : [],
+      ),
+    );
+  }
+  #draw() {
+    const key = this.#layersKey();
+    if (key !== this.#drawnAs) {
+      this.#drawnAs = key;
+      this.map.setStyle(this.#whole());
+    }
+    const seen = this.#seen;
+    this.#see();
+    for (const { layer, model } of this.#layers) {
+      const was = seen.get(layer.id);
+      // one that was not here begins with the tiles as they are
+      if (!model || !was || was.tiles !== this.#seen.get(layer.id)?.tiles) continue;
+      const wrong = wrongSince(was.rev, model);
+      if (wrong.length) this.#refresh(sourceOf(layer.id), wrong);
+    }
+  }
+  #refresh(source: string, wrong: "all" | string[]) {
+    const its = this.map.getSource<VectorTileSource>(source);
+    // the style is being read: it is made once it is there
+    if (!its) {
+      this.map.once("styledata", () => !this.#over && this.#refresh(source, wrong));
+      return;
+    }
+    if (wrong === "all") its.setTiles(its.tiles);
+    else
+      this.map.refreshTiles(
+        source,
+        wrong.map((name) => {
+          const [z = 0, x = 0, y = 0] = name.split("/").map(Number);
+          return { z, x, y };
+        }),
+      );
+  }
+
+  /** The shape of a layer at a point of the element, the highest first. */
+  #shapeAt({ x, y }: { x: number; y: number }): Shape | undefined {
+    const near = 4;
+    const layers = this.map
+      .getStyle()
+      .layers.filter(({ id }) => id.startsWith("layer:"))
+      .map(({ id }) => id);
+    if (!layers.length) return undefined;
+    const found = [
+      ...this.map.queryRenderedFeatures([x, y], { layers }),
+      // a line is thin, and a point small
+      ...this.map.queryRenderedFeatures(
+        [
+          [x - near, y - near],
+          [x + near, y + near],
+        ],
+        { layers },
+      ),
+    ];
+    return found[0] && shapeOf(found[0]);
+  }
+  /** Marks a shape of a layer. */
+  choose(shape: Shape | undefined) {
+    if (JSON.stringify(shape) === JSON.stringify(this.#chosen)) return;
+    this.#chosen = shape;
+    this.#draw();
   }
 
   #places() {
@@ -232,13 +339,16 @@ export class Board {
   zoom(by: number) {
     this.map.zoomTo(Math.round(this.map.getZoom()) + by, { duration: 200 });
   }
-  /** All places, or the map as it opens when it has none. */
-  all() {
-    const { places } = this.#content;
-    if (!places.length) return this.look(this.#content, false);
-    const [lngs, lats] = [places.map((p) => p.at[0]), places.map((p) => p.at[1])];
+  /** All places and what lies in `boxes`, or the map as it opens when there is nothing. */
+  all(boxes: readonly GeoBox[] = [], places = this.#content.places) {
+    const all = [...boxes, ...places.map(({ at: [x, y] }): GeoBox => [x, y, x, y])];
+    if (!all.length) return this.look(this.#content, false);
+    const edge = (i: number) => all.map((box) => box[i] as number);
     this.map.fitBounds(
-      [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)],
+      [
+        ...[Math.min(...edge(0)), Math.min(...edge(1))],
+        ...[Math.max(...edge(2)), Math.max(...edge(3))],
+      ] as GeoBox,
       { padding: 70, maxZoom: 15, duration: 400 },
     );
   }

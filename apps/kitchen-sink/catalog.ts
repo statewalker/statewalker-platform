@@ -102,6 +102,10 @@ import fsmProcessPackage from "@statewalker/fragment.fsm-process/package.json" w
   type: "json",
 };
 import { server as fsmProcessServer } from "@statewalker/fragment.fsm-process/server";
+import geoLayersRuntime from "@statewalker/fragment.geo-layers";
+import geoLayersTexts from "@statewalker/fragment.geo-layers/l10n";
+import geoLayersPackage from "@statewalker/fragment.geo-layers/package.json" with { type: "json" };
+import { server as geoLayersServer } from "@statewalker/fragment.geo-layers/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -338,6 +342,9 @@ const extractions = withServer(extractionsRuntime, extractionsServer, {
   version: extractionsPackage.version,
 });
 const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
+const geoLayers = withServer(geoLayersRuntime, geoLayersServer, {
+  version: geoLayersPackage.version,
+});
 const mapArchives = withServer(mapArchivesRuntime, mapArchivesServer, {
   version: mapArchivesPackage.version,
 });
@@ -414,6 +421,7 @@ export const catalog = newCatalog(
     extractions,
     drawing,
     mapArchives,
+    geoLayers,
     maps,
     floorPlan,
     notes,
@@ -481,6 +489,7 @@ export const catalog = newCatalog(
     extractionsTexts,
     drawingTexts,
     mapArchivesTexts,
+    geoLayersTexts,
     mapsTexts,
     floorPlanTexts,
     notesTexts,

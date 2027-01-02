@@ -14,6 +14,7 @@ export {
 } from "./files.js";
 export {
   back,
+  featureOf,
   HEAD,
   type Looks,
   type Projection,
@@ -33,6 +34,7 @@ export {
   FINE,
   FORMS,
   type Form,
+  pack,
   part,
   type Ring,
   type Shape,

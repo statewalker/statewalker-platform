@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.maps`: maps in `.map.json` files, with places on them, drawn on the base maps of the server; their editor, and a map inside a note, on every host.",
+  "description": "The fragment `org.statewalker.maps`: maps in `.map.json` files, with places and layers of shapes on them, drawn on the base maps of the server; their editor, and a map inside a note, on every host.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -58,6 +58,7 @@
     "@statewalker/core.sdk": "workspace:^",
     "@statewalker/core.shell.browser": "workspace:^",
     "@statewalker/core.ui.view-shadcn": "workspace:^",
+    "@statewalker/fragment.geo-layers": "workspace:^",
     "@statewalker/fragment.map-archives": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

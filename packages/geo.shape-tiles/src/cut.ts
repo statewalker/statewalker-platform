@@ -181,7 +181,15 @@ export class Cutter {
     const reach = shape.form === "point" ? OVER : OVER / 2;
     if (r < -reach || l > EXTENT + reach || b < -reach || t > EXTENT + reach) return;
     if (shape.form === "point") {
-      if (this.#dot(inner, l, t) && name && this.#zoom >= 1 / 8)
+      let first = true;
+      for (const { at } of this.plain ? shape.rings : []) {
+        const [px, py] = [(at[0] as number) * k - this.#left, (at[1] as number) * k - this.#top];
+        if (px < -OVER || px > EXTENT + OVER || py < -OVER || py > EXTENT + OVER) continue;
+        if (this.#dot(inner, px, py) && name && first && this.#zoom >= 1 / 8)
+          this.#name(id, name, px, py);
+        first = false;
+      }
+      if (!this.plain && this.#dot(inner, l, t) && name && this.#zoom >= 1 / 8)
         this.#name(id, name, l, t + this.#dotSize * PIXEL * 1.1);
       return;
     }

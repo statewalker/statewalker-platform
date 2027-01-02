@@ -11,12 +11,37 @@ import {
   nameOf,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { DescribeLayer, GeoLayers } from "@statewalker/fragment.geo-layers/api";
 import { BaseMaps } from "@statewalker/fragment.map-archives/api";
 import { FileContent } from "@statewalker/system.files/api";
-import { type Change, EXTENSION, MAX_PLACES, type NotChanged, type NotRead } from "./api.js";
-import { changed, EMPTY, lookAt, type MapFile, parsed, written } from "./map-file.js";
+import {
+  type Change,
+  EXTENSION,
+  MAX_LAYERS,
+  MAX_PLACES,
+  type NotChanged,
+  type NotRead,
+} from "./api.js";
+import {
+  changed,
+  EMPTY,
+  fileFrom,
+  lookAt,
+  type MapFile,
+  parsed,
+  uriOf,
+  written,
+} from "./map-file.js";
 
 export const isMap = (file: string) => file.toLowerCase().endsWith(EXTENSION);
+
+/** Why a layer's file can't be drawn, in the language of who asks; empty when it can. */
+export async function problemOf(ctx: Ctx, opened: unknown): Promise<string> {
+  if (!isFailed(opened)) return "";
+  const { code, data } = opened["~failed"];
+  const english = DescribeLayer.errors?.[code as "not-found"]?.description ?? code;
+  return ctx.t(`error.layer.${code}`, english, data as Record<string, unknown>);
+}
 
 const may = (ctx: Ctx, file: string, what: "read" | "write") => {
   if (ctx.caller) ctx.get(Access).assert(file, what, ctx);
@@ -60,15 +85,42 @@ async function placed(ctx: Ctx, { area, ...change }: Change) {
   return best ? { ...lookAt(best.box), ...change } : failed("no-area", { area });
 }
 
-type Made = { ids: string[]; undo: Change };
+/** The layers that are put, each new one of a file that is one; an address in the map's own project is
+ * told as a path. */
+async function layersOf(ctx: Ctx, file: string, layers: NonNullable<Change["layers"]>) {
+  const out: typeof layers = [];
+  for (const layer of layers) {
+    // one that is put back may have lost its file
+    if (layer.file && layer.id === undefined) {
+      const bad = (reason: string) =>
+        failed("bad-layer", { file: nameOf(layer.file as string), reason });
+      const uri = uriOf(file, layer.file);
+      if (!uri) return bad("it is no path in a project");
+      const opened = await ctx.get(GeoLayers).open(uri);
+      if (isFailed(opened) && opened["~failed"].code !== "reading")
+        return bad(await problemOf(ctx, opened));
+    }
+    out.push(layer.file ? { ...layer, file: fileFrom(file, layer.file) } : layer);
+  }
+  return out;
+}
+
+type Made = { ids: string[]; layers: string[]; undo: Change };
 async function change(ctx: Ctx, file: string, was: MapFile, wanted: Change) {
   const its = await placed(ctx, wanted);
   if (isFailed(its)) return its as Failed<"no-area", { area: string }>;
-  const made = changed(was, its as Omit<Change, "area">);
+  const layers = wanted.layers && (await layersOf(ctx, file, wanted.layers));
+  if (isFailed(layers)) return layers as Failed<"bad-layer", { file: string; reason: string }>;
+  const made = changed(was, {
+    ...(its as Omit<Change, "area">),
+    ...(layers && { layers }),
+  } as Change);
   if (made === "no-at") return failed("no-at", { file: nameOf(file) });
+  if (made === "no-file") return failed("no-file", { file: nameOf(file) });
   if (made === "too-many") return failed("too-many", { max: MAX_PLACES });
+  if (made === "too-many-layers") return failed("too-many-layers", { max: MAX_LAYERS });
   await ctx.workspace.resource(file).require(FileContent).write(written(made.file));
-  return { ids: made.ids, undo: made.undo };
+  return { ids: made.ids, layers: made.layers, undo: made.undo };
 }
 
 export async function changeMap(
