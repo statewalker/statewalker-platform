@@ -21,11 +21,28 @@ export default defineFragment({
     return undefined;
   },
   contributes: [
-    adapter(Servers, forward("list", "look", "add", "refresh", "remove", "restore", "call")),
+    adapter(
+      Servers,
+      forward(
+        "list",
+        "look",
+        "add",
+        "refresh",
+        "remove",
+        "restore",
+        "connect",
+        "disconnect",
+        "reconnect",
+        "call",
+      ),
+    ),
     // an agent is told its tools once the outside ones are there
     provide(AgentCommands, {
       level: "workspace",
-      create: (workspace) => ({ ready: async () => outsideOf(workspace)?.ready() }),
+      create: (workspace) => ({
+        ready: async () => outsideOf(workspace)?.ready(),
+        choiceOf: (id) => outsideOf(workspace)?.choiceOf(id),
+      }),
     }),
     ...commands(),
     ...views(),

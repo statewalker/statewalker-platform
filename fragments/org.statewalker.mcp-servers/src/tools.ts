@@ -14,7 +14,8 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError, agentOf } from "@statewalker/core.sdk/access";
 import { OUTSIDE } from "@statewalker/fragment.assistant/api";
-import { AnswerSchema, CATEGORY, ID, TOOL_ERRORS } from "./api.js";
+import { AnswerSchema, CATEGORY, type Choice, ID, TOOL_ERRORS } from "./api.js";
+import { type Offer, offered } from "./connections.js";
 import { type KeptServer, Servers } from "./servers.js";
 import type { OutsideTool } from "./tool-schema.js";
 
@@ -22,8 +23,8 @@ import type { OutsideTool } from "./tool-schema.js";
 export const keyOf = (id: string) => `${ID}/${id}.key`;
 
 /** Two hyphens, which neither part holds: no two servers' tools make one id. */
-export const commandId = (server: KeptServer, tool: OutsideTool) =>
-  `${ID}/${server.slug}--${tool.key}`;
+export const commandId = (server: KeptServer, tool: OutsideTool, by?: { slug: string }) =>
+  `${ID}/${(by ?? server).slug}--${tool.key}`;
 
 /** A server's key, for one call. Throws the vault's reason (locked: no page to open it). */
 export const secretOf = async (ctx: Ctx, server: KeptServer): Promise<{ key?: string }> =>
@@ -31,19 +32,20 @@ export const secretOf = async (ctx: Ctx, server: KeptServer): Promise<{ key?: st
 
 export const reasonOf = (e: unknown) => String((e as Error)?.message ?? e);
 
-/** The command of a server's tool. `ctx`: the runtime's own; whose call it is is checked here. */
-function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
-  const id = commandId(server, tool);
+/** The command of a tool, a server's or a connection's. `ctx`: the runtime's own; whose call it is is
+ * checked here. */
+function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): Command {
+  const id = commandId(server, tool, connection);
   const no = (code: keyof typeof TOOL_ERRORS, reason: string): never => {
     throw new CommandFailure(id, { code, message: reason, data: { reason } });
   };
   return {
     id,
     source: ID,
-    title: `${tool.title} (${server.name})`,
+    title: `${tool.title} (${connection ? `${server.name}, ${connection.name}` : server.name})`,
     description: tool.description,
     categories: [CATEGORY],
-    tags: [`${OUTSIDE}.${server.slug}`],
+    tags: [`${OUTSIDE}.${(connection ?? server).slug}`],
     access: tool.reads ? "read" : "write",
     expose: ["agent"],
     ...(server.user === undefined ? {} : { only: server.user }),
@@ -56,13 +58,20 @@ function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
       if ((server.user !== undefined && user !== server.user) || agentOf(agent).within.length)
         throw new AuthError(404, `No command "${id}"`);
       const key = await secretOf(ctx, server).catch((e) => no("vault", reasonOf(e)));
-      const answer = await ctx
-        .get(Servers)
-        .call(
-          { id: server.id, tool: tool.key, args: (args ?? {}) as Record<string, unknown> },
-          key,
-        );
-      return isFailed(answer) ? no("no-answer", answer["~failed"].data.reason) : answer;
+      const answer = await ctx.get(Servers).call(
+        {
+          id: server.id,
+          ...(connection ? { connection: connection.id } : {}),
+          tool: tool.key,
+          args: (args ?? {}) as Record<string, unknown>,
+        },
+        key,
+      );
+      if (!isFailed(answer)) return answer;
+      const { code, data } = answer["~failed"];
+      return code === "hidden"
+        ? no("hidden", TOOL_ERRORS.hidden.description ?? code)
+        : no("no-answer", data.reason);
     },
   };
 }
@@ -71,6 +80,8 @@ function commandOf(ctx: Ctx, server: KeptServer, tool: OutsideTool): Command {
 interface Outside {
   /** Brings them up to date with the servers. */
   sync(): Promise<void>;
+  /** What a connection says of the command of its tool. */
+  choiceOf(id: string): Choice | undefined;
   /** Ends once they are there; tries again when the last time failed. */
   ready(): Promise<void>;
 }
@@ -83,14 +94,33 @@ export const outsideOf = (workspace: Workspace) => outside.get(workspace);
 export function addTools(ctx: Ctx): void {
   const { registry } = ctx.workspace;
   const held = new Map<string, { as: string; remove: () => void }>();
+  let choices = new Map<string, Choice>();
   const put = async () => {
     const servers = await ctx.get(Servers).list();
     const now = new Map(
       servers.flatMap((server) =>
-        server.tools.map((tool) => [
-          commandId(server, tool),
-          { as: JSON.stringify([server, tool]), server, tool },
+        offered(server).map((offer) => [
+          commandId(server, offer.tool, offer.connection),
+          // a change of its server's or its connection's makes it anew, another connection's does not
+          {
+            as: JSON.stringify([{ ...server, tools: [], connections: [] }, offer]),
+            server,
+            offer,
+          },
         ]),
+      ),
+    );
+    choices = new Map(
+      [...now].flatMap(
+        ([
+          id,
+          {
+            offer: { connection, tool },
+          },
+        ]) => {
+          const choice = tool.reads ? connection?.reads : connection?.writes;
+          return choice ? [[id, choice]] : [];
+        },
       ),
     );
     for (const [id, { as, remove }] of held)
@@ -98,9 +128,9 @@ export function addTools(ctx: Ctx): void {
         remove();
         held.delete(id);
       }
-    for (const [id, { as, server, tool }] of now)
+    for (const [id, { as, server, offer }] of now)
       if (!held.has(id) && !registry.command(id))
-        held.set(id, { as, remove: registry.addCommand(commandOf(ctx, server, tool)) });
+        held.set(id, { as, remove: registry.addCommand(commandOf(ctx, server, offer)) });
   };
   let last: Promise<void> | undefined;
   const sync = () => {
@@ -108,6 +138,10 @@ export function addTools(ctx: Ctx): void {
     last = next;
     return next;
   };
-  outside.set(ctx.workspace, { sync, ready: () => (last ?? sync()).catch(sync) });
+  outside.set(ctx.workspace, {
+    sync,
+    choiceOf: (id) => choices.get(id),
+    ready: () => (last ?? sync()).catch(sync),
+  });
   sync().catch((e) => console.error(`${ID}: the tools were not added:`, e));
 }

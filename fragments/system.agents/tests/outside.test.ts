@@ -9,7 +9,7 @@ import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/s
 import { Subscriber } from "@statewalker/core.host/testing";
 import { type Host, runOnHost } from "@statewalker/devkit.app.node/hosts";
 import { ID as ASSISTANT, RunTurn, Send } from "@statewalker/fragment.assistant/api";
-import { AddServer, RemoveServer } from "@statewalker/fragment.mcp-servers/api";
+import { AddServer, RemoveServer, SaveConnection } from "@statewalker/fragment.mcp-servers/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { outsideApp } from "./app/application.ts";
@@ -143,6 +143,24 @@ test.each(HOSTS)(
       await run(alice, SetSetting, { key, value: "block", scope: "user" });
       expect(await said(alice, call(read, { page: "Home" }))).toMatch(/blocked by your policy/);
       expect(calls).toHaveLength(2);
+
+      // a connection: its page is fixed, and it says what its reads do, whatever reads do elsewhere
+      await run(alice, SetSetting, {
+        key: `${ASSISTANT}/policy-read`,
+        value: "ask",
+        scope: "user",
+      });
+      const fixed = { page: "Mine" };
+      const part = { server: server.id, tools: ["read_page"], fixed };
+      const save = (more: object) => run(alice, SaveConnection, { ...part, ...more });
+      const made = (await save({ reads: "allow" })).server.connections[0];
+      const mine = made.tools[0].command;
+      expect(await said(alice, call(mine, {}))).toContain("PAGE Mine");
+      expect(await said(alice, call(mine, { page: "Home" }))).not.toContain("PAGE Home");
+      await save({ id: made.id, reads: "block" });
+      expect(await said(alice, call(mine, {}))).toMatch(/blocked by your policy/);
+      expect(calls.splice(2)).toEqual(["read_page Mine"]);
+      await run(alice, SetSetting, { key: `${ASSISTANT}/policy-read`, value: null, scope: "user" });
 
       // the owner's own, not for everyone: no tool of bob's agent
       await run(alice, RemoveServer, { id: server.id, confirm: false });

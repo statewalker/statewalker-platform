@@ -961,6 +961,9 @@ export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
  * waited for before an agent is told its tools. */
 export interface AgentCommandsApi {
   ready(): Promise<void>;
+  /** What its owner chose for one of them where it was added. It stands in place of the policy of its
+   * level, and the choice for the command in the settings in place of it. */
+  choiceOf?(command: string): "allow" | "review" | "ask" | "block" | undefined;
 }
 export const AgentCommands = adapter<AgentCommandsApi>("commands");
 

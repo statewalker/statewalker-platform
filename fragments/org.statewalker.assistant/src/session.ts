@@ -125,13 +125,21 @@ async function commandsReady({ workspace }: Turn): Promise<void> {
   );
 }
 
+/** What the fragment that added the command `id` says of it (`AgentCommandsApi.choiceOf`). */
+export const choiceWith = ({ workspace }: Pick<CommandScope, "workspace">, id: string) =>
+  workspace.registry
+    .match(workspace, AgentCommands.id)
+    .map((p) => (p.create(workspace) as AgentCommandsApi).choiceOf?.(id))
+    .find((choice) => choice !== undefined);
+
 const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
 const asDecision = (v: unknown): Decision | undefined => STRICTNESS.find((d) => d === v);
 
 /** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
 export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
 
-/** The policy for a call: what is chosen for its command (`id`), else for its level, and at least Ask
+/** The policy for a call: what is chosen for its command (`id`), else where the command was added
+ * (`choiceWith`), else for its level, and at least Ask
  * for a command that asks first (`ASK_FIRST`). The owner's
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
  * an editor of the runtime writes it (gate of #302). A read is not kept for review: its answer is all
@@ -147,7 +155,8 @@ async function chosenPolicy(scope: CommandScope, level: string, id?: string): Pr
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
   const chosen = asDecision(byCommand?.user);
-  const own = chosen ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
+  const added = id ? asDecision(choiceWith(scope, id)) : undefined;
+  const own = chosen ?? added ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
   const asks = id && scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST);
   const decided = [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
