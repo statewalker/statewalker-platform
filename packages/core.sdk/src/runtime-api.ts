@@ -180,9 +180,9 @@ export interface ViewsApi {
   close(id: string): void;
   /** The ids of the open objects. */
   list(): Promise<string[]>;
-  /** The resource `from` moved to `to`, or is gone (no `to`), with all that is under it. Unsaved
-   * typing in views that could not open since the runtime started (`list` leaves them out: their
-   * storage is locked, or away) goes with it. */
+  /** The resource `from` moved to `to`, or is gone (no `to`), with all that is under it. Its editors
+   * that are not open again yet since the runtime started, and unsaved typing in those that could
+   * not open (`list` leaves them out: their storage is slow, locked, or away), go with it. */
   moveUnsaved?(from: string, to?: string): Promise<void>;
   /** An open object's current values, or undefined. */
   get(id: string): Promise<View | undefined>;

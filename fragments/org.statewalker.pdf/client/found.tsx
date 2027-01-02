@@ -77,8 +77,11 @@ export function lettersOf(letters: readonly string[]) {
 export function useFound(engine: Engine, pdf: PdfDocumentObject) {
   const [shown, setShown] = useState<FoundOnPage>();
   const turn = useRef(0);
+  const stop = useRef<(() => void) | undefined>(undefined);
   const clear = useCallback(() => {
     turn.current++;
+    stop.current?.();
+    stop.current = undefined;
     setShown(undefined);
   }, []);
   /** Marks `found` on `page`; `then` hears where the match is that the reader was shown. */
@@ -112,7 +115,15 @@ export function useFound(engine: Engine, pdf: PdfDocumentObject) {
     },
     [engine, pdf, clear],
   );
-  return useMemo(() => ({ shown, show, clear }), [shown, show, clear]);
+  /** Waits in `view` for the reader to move on, also once the page is scrolled away and not drawn. */
+  const watch = useCallback(
+    (view: HTMLElement) => {
+      stop.current ??= untilMovedOn(view, clear);
+    },
+    [clear],
+  );
+  useEffect(() => () => stop.current?.(), []);
+  return useMemo(() => ({ shown, show, watch }), [shown, show, watch]);
 }
 
 /** The boxes of one page, over it. */
@@ -121,14 +132,14 @@ export function FoundLayer(p: {
   documentId: string;
   page: number;
 }) {
-  const { shown, clear } = p.found;
+  const { shown, watch } = p.found;
   const scale = useDocumentState(p.documentId)?.scale ?? 1;
   const layer = useRef<HTMLDivElement>(null);
   const here = shown?.page === p.page ? shown : undefined;
   useEffect(() => {
     const view = here && layer.current?.closest<HTMLElement>("[data-keeps-scroll]");
-    return view ? untilMovedOn(view, clear) : undefined;
-  }, [here, clear]);
+    if (view) watch(view);
+  }, [here, watch]);
   if (!here) return null;
   return (
     <div ref={layer} data-found="" className="pointer-events-none absolute inset-0">

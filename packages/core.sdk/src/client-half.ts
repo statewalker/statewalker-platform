@@ -18,6 +18,7 @@ export {
   type FoundText,
   foundIn,
   foundInParts,
+  movedOn,
   nearestFound,
   rangeBetween,
   untilMovedOn,

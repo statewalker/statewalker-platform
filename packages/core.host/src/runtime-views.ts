@@ -1065,7 +1065,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       });
     return [
       ...kept.reverse().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) })),
-      ...[...this.#unsaved.values()].filter(({ id }) => !this.hub.get(id)),
+      ...[...this.#waiting.values(), ...this.#unsaved.values()].filter(
+        ({ id }) => !this.hub.get(id),
+      ),
     ];
   }
 
@@ -1091,17 +1093,25 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
           ...(by ? { by } : {}),
         });
     this.expect(snapshot);
-    for (const entry of snapshot)
-      if (!this.#expected.has(entry)) await super.restore([entry]);
-      // (else it was opened, moved or deleted meanwhile)
-      else if (this.#unsaved.has(entry.id)) await this.#comeBack(entry.id);
+    // (one that waits no more was opened, moved or deleted meanwhile)
+    for (const { id } of snapshot)
+      if (this.#unsaved.has(id)) await this.#comeBack(id);
+      else await this.#openWaiting(id);
+    // those that moved
+    for (const id of [...this.#waiting.keys()]) await this.#openWaiting(id);
     // a view that no longer loads takes with it what it held
     for (const { id, filling } of snapshot)
       if (!this.hub.get(id)) this.#forgetPlace(id);
       else if (filling && !this.hub.get(filling.in)) this.hub.remove(id);
   }
 
-  // ---- unsaved typing whose view did not load ------------------------------------------------
+  // ---- views that are not open again yet -----------------------------------------------------
+
+  /** The views `restore` has not come to yet, as the snapshot had them, but for those in
+   * `#unsaved`. */
+  readonly #waiting = new Map<string, RuntimeSnapshot[number]>();
+  /** Those whose file was moved or deleted. */
+  readonly #departed = new WeakSet<RuntimeSnapshot[number]>();
 
   /** The views with unsaved typing that did not open since the hub came back, as the snapshot had
    * them, and why each did not load. */
@@ -1109,17 +1119,26 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   readonly #failures = new Map<string, unknown>();
   readonly #comingBack = new Map<string, Promise<void>>();
 
-  /** The unsaved typing of `snapshot`, which `restore` brings back later: a view opened before then
-   * has it already. */
+  /** The views of `snapshot`, which `restore` opens later: until then `snapshot()` has them too, and
+   * one opened before has its unsaved typing already. */
   expect(snapshot: RuntimeSnapshot): void {
-    for (const entry of snapshot)
-      if (entry.unsaved && !entry.filling && !this.#expected.has(entry)) {
-        this.#expected.add(entry);
-        this.#unsaved.set(entry.id, entry);
-      }
+    for (const entry of snapshot) {
+      if (this.#expected.has(entry)) continue;
+      this.#expected.add(entry);
+      (entry.unsaved && !entry.filling ? this.#unsaved : this.#waiting).set(entry.id, entry);
+    }
   }
   /** The entries `expect` took, each once. */
   readonly #expected = new WeakSet<RuntimeSnapshot[number]>();
+
+  /** Opens the view `id` if it waits; it is dropped when it does not load. */
+  async #openWaiting(id: string): Promise<void> {
+    const entry = this.#waiting.get(id);
+    if (!entry) return;
+    await super.restore([entry]);
+    if (this.#departed.has(entry)) this.hub.remove(id);
+    else this.#waiting.delete(id);
+  }
 
   /** Opens the view `id` with its unsaved typing; it stays kept when it does not load. */
   #comeBack(id: string): Promise<void> {
@@ -1148,16 +1167,20 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** `ViewsApi.moveUnsaved`. */
   moveUnsaved(from: string, to?: string): void {
     let changed = false;
-    for (const [id, entry] of [...this.#unsaved]) {
-      const uri = entry.params?.uri;
-      if (typeof uri !== "string" || !within(uri, from)) continue;
-      this.#unsaved.delete(id);
-      changed = true;
-      if (to === undefined) continue;
-      const at = to + uri.slice(from.length);
-      const moved = { ...entry, id: id.replace(uri, at), params: { ...entry.params, uri: at } };
-      this.#unsaved.set(moved.id, moved);
-    }
+    for (const views of [this.#unsaved, this.#waiting])
+      for (const [id, entry] of [...views]) {
+        const uri = entry.params?.uri;
+        if (typeof uri !== "string" || !within(uri, from)) continue;
+        // of the views with nothing unsaved only the editors follow their file
+        if (views === this.#waiting && !id.startsWith("editor:")) continue;
+        views.delete(id);
+        this.#departed.add(entry);
+        changed = true;
+        if (to === undefined) continue;
+        const at = to + uri.slice(from.length);
+        const moved = { ...entry, id: id.replace(uri, at), params: { ...entry.params, uri: at } };
+        views.set(moved.id, moved);
+      }
     if (changed) for (const listener of [...this.#snapshotListeners]) listener();
   }
 
@@ -1193,7 +1216,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         throw this.#failures.get(ref.id) ?? new Error(`View "${ref.id}" does not open`);
       return ref.id;
     }
-    return super.open(ref, fields);
+    const id = await super.open(ref, fields);
+    // `restore` has nothing left to do for it, closed again or not
+    this.#waiting.delete(id);
+    return id;
   }
 
   override async resourceChanged(uri: string): Promise<void> {

@@ -102,8 +102,16 @@ export function foundInParts(
   return { matches, nearest: nearestFound(whole, kept, found.near) };
 }
 
+const MOVED_ON = "sw-moved-on";
+
+/** Tells the page that the reader goes to another place by what stands beside a document: its
+ * outline, its thumbnails, its page number. What was marked goes (`untilMovedOn`). */
+export function movedOn(): void {
+  document.dispatchEvent(new Event(MOVED_ON));
+}
+
 /** Calls `done` once, when the reader moves on from what was shown in `shown`: they press in it, write
- * in it, or press Escape anywhere. Scrolling is not moving on. What shows one document twice (its
+ * in it, press Escape anywhere, or go elsewhere by what stands beside it (`movedOn`). Scrolling is not moving on. What shows one document twice (its
  * source and its preview) has the attribute `data-one-document`: a press in either is in both.
  * Returns what stops it. */
 export function untilMovedOn(shown: HTMLElement, done: () => void): () => void {
@@ -113,6 +121,7 @@ export function untilMovedOn(shown: HTMLElement, done: () => void): () => void {
     root.removeEventListener("pointerdown", pressed, true);
     root.removeEventListener("beforeinput", over, true);
     page.removeEventListener("keydown", key, true);
+    page.removeEventListener(MOVED_ON, over);
   };
   const over = () => {
     stop();
@@ -133,6 +142,7 @@ export function untilMovedOn(shown: HTMLElement, done: () => void): () => void {
   root.addEventListener("pointerdown", pressed, true);
   root.addEventListener("beforeinput", over, true);
   page.addEventListener("keydown", key, true);
+  page.addEventListener(MOVED_ON, over);
   return stop;
 }
 

@@ -292,6 +292,29 @@ it("sets a new server up: a name, its passkey, and in", async () => {
   expect(addPasskey).toHaveBeenCalledOnce();
 });
 
+it("lets the first person in when their passkey is not made, under the name they took", async () => {
+  const setUp = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {
+    throw new PasskeyError("cancelled");
+  });
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      setUp={setUp}
+      enroll={async () => signed}
+      addPasskey={addPasskey}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "alice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText(/You are in/);
+  expect(screen.queryByLabelText("Your name")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continue without a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(setUp).toHaveBeenCalledOnce();
+});
+
 it("asks for an invite once somebody else set the server up first", async () => {
   const setUp = async () => {
     throw Object.assign(new Error("This server has its keeper already"), { status: 409 });

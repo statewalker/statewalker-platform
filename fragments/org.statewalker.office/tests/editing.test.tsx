@@ -833,9 +833,10 @@ async function shownDocument(
   uri: string,
   getDocxBytes: () => Promise<ArrayBuffer>,
   write = vi.fn(async (_uri: string, _bytes: Uint8Array) => {}),
+  model: object = {},
 ) {
   shown.editor = {
-    model: { nodes: [], text: "Hello" },
+    model: { nodes: [], text: "Hello", ...model },
     isImporting: false,
     status: "",
     availableParagraphStyles: [],
@@ -847,8 +848,8 @@ async function shownDocument(
   );
   start({ run, content: { read: async () => word("Hello"), write } } as never);
   const client = new ClientStub("test");
-  const model = { uri, title: "shown.docx", rev: "1" };
-  vi.spyOn(client, "model").mockImplementation((() => model) as never);
+  const file = { uri, title: "shown.docx", rev: "1" };
+  vi.spyOn(client, "model").mockImplementation((() => file) as never);
   render(
     <DocumentViewer
       {...({ client, surfaceId: uri, props: {}, node: {} } as unknown as ComponentProps)}
@@ -926,4 +927,38 @@ test("the outline marks the entry gone to, until the reader goes elsewhere by an
   act(() => told.outline?.go(three?.id ?? ""));
   act(() => told.goTo?.({ section: "One" }));
   expect(told.outline?.active).toBe(one?.id);
+});
+
+test("what was found is marked in a table no paragraph is before, and goes by the page number", async () => {
+  const marks = new Map<string, Set<Range>>();
+  vi.stubGlobal("CSS", { ...globalThis.CSS, highlights: marks });
+  vi.stubGlobal("Highlight", Set);
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  Element.prototype.scrollTo = vi.fn() as never;
+  Element.prototype.scrollBy = vi.fn() as never;
+  const paragraph = (text: string, style = {}) => ({
+    type: "paragraph",
+    style,
+    children: [{ type: "text", text }],
+  });
+  const table = { type: "table", rows: [{ cells: [{ nodes: [paragraph("The lamp")] }] }] };
+  const nodes = [table, paragraph("After a lamp"), paragraph("More", { headingLevel: 1 })];
+  await shownDocument("resource://notes/table.docx", async () => buffer(word("Hello")), undefined, {
+    nodes,
+  });
+  const drawn = document.createElement("div");
+  drawn.innerHTML = `<div data-docx-table-index="0"><table><tbody><tr data-docx-table-index="0" data-docx-row-index="0"><td>The lamp</td></tr></tbody></table></div>
+    <p data-docx-paragraph-node-index="1">After a lamp</p>
+    <p data-docx-paragraph-node-index="2">More lamps</p>`;
+  screen.getByTestId("pages").append(drawn);
+  const marked = (name: string) => [...(marks.get(name) ?? [])].map(String);
+  act(() => told.goTo?.({ section: "", found: { pattern: "lamp", near: "The lamp" } }));
+  await waitFor(() => expect(marked("sw-found-nearest")).toEqual(["lamp"]));
+  expect(marked("sw-found")).toEqual(["lamp"]);
+  const [nearest] = marks.get("sw-found-nearest") ?? [];
+  expect(nearest?.startContainer.parentElement?.tagName).toBe("TD");
+  // the page number is gone to beside the document
+  act(() => told.tools.find((tool) => tool.id === "next-page")?.run?.());
+  expect([...marked("sw-found-nearest"), ...marked("sw-found")]).toEqual([]);
+  vi.unstubAllGlobals();
 });

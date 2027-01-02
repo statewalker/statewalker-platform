@@ -6,6 +6,7 @@ import {
   type ClientContext,
   type DocumentPages,
   type EditorTool,
+  movedOn,
   PAGE_THUMBNAIL,
 } from "@statewalker/core.sdk/client";
 import { ToolControls, useModel } from "@statewalker/core.shell.browser";
@@ -250,7 +251,10 @@ export function useViewTools(
       run,
       ...more,
     });
-    const go = (n: number) => live.current.pages?.onGo(n);
+    const go = (n: number) => {
+      movedOn();
+      live.current.pages?.onGo(n);
+    };
     const step = (by: number) => () =>
       go(Math.min(count, Math.max(1, (live.current.pages?.page ?? 1) + by)));
     const to = (level: Zoom | undefined) => () =>
@@ -438,7 +442,10 @@ export function Thumbnails(p: {
             type="button"
             aria-label={`${p.item} ${row.index + 1}`}
             aria-current={row.index + 1 === p.active ? "page" : undefined}
-            onClick={() => p.onGo(row.index + 1)}
+            onClick={() => {
+              movedOn();
+              p.onGo(row.index + 1);
+            }}
             className="group absolute inset-x-0 top-0 flex flex-col items-center gap-1 pt-2 text-xs text-muted-foreground outline-none"
             style={{ transform: `translateY(${row.start}px)`, height: row.size }}
           >
