@@ -14,6 +14,7 @@ import {
 } from "@statewalker/core.sdk";
 import { AuthError } from "@statewalker/core.sdk/access";
 import { Workbench } from "@statewalker/system.workbench/api";
+import { agentMay } from "@statewalker/system.workbench/undo";
 import {
   AddRemote,
   Clone,
@@ -28,7 +29,19 @@ import {
 } from "./api.js";
 import { accessOf, projectNamed, projectOf, serial, tellWritten } from "./project.js";
 import { perform, Refused, withRepo } from "./repositories.js";
-import { TOKEN } from "./texts.js";
+import { CONFIRM, TOKEN } from "./texts.js";
+
+/** Asks about an agent's act on the remote `name`, once it may do it (`AGENT_ASKED`). */
+const agentAsks = async (scope: Ctx, project: string, what: "force" | "remote", name: string) => {
+  const text = (key: "title" | "message" | "ok") =>
+    scope.t(`${what}.${key}`, CONFIRM[`${what}.${key}`], { name });
+  await withRepo(scope, project, "write", async () => {});
+  await agentMay(scope, async () => ({
+    title: await text("title"),
+    message: await text("message"),
+    yes: await text("ok"),
+  }));
+};
 
 /** The token a remote is given. A `vault:<key>` one is the owner's vault's secret, which the
  * vault hands to whoever asks: only the owner themselves (not their agent) may name one, else any
@@ -116,10 +129,12 @@ export const remoteCommands = () => [
   command(AddRemote, async (scope, { project, name, url }) =>
     withRepo(scope, project, "write", (repo) => repo.run("addRemote", { name, url })),
   ),
-  command(RemoveRemote, async (scope, { project, name }) =>
-    withRepo(scope, project, "write", (repo) => repo.run("removeRemote", { name })),
-  ),
+  command(RemoveRemote, async (scope, { project, name }) => {
+    await agentAsks(scope, project, "remote", name);
+    return withRepo(scope, project, "write", (repo) => repo.run("removeRemote", { name }));
+  }),
   command(Push, async (scope, { project, remote = "origin", branch, force, token }) => {
+    if (force) await agentAsks(scope, project, "force", remote);
     const to = await urlOf(scope, project, remote, true);
     return withToken(scope, to, token, (secret) =>
       withRepo(scope, project, "write", (repo) =>

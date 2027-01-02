@@ -199,7 +199,11 @@ test("who may write the project manages its index, agents too; a project not the
     expect((await run(alice, command, { project: "resource://notes" })).code).toBe("not-a-project");
   }
   expect(await stored()).toEqual(before);
-  expect((await run(agent, RemoveIndex, { project: "Site", confirm: false })).status).toBe(200);
+  // an agent may too, but its word is no person's yes
+  const asked = await run(agent, RemoveIndex, { project: "Site", confirm: false });
+  expect(asked.code).toBe("nobody-to-ask");
+  expect(await stored()).toEqual(before);
+  await ok(alice, RemoveIndex, { project: "Site", confirm: false });
   expect((await run(alice, UpdateIndex, { project: "Site", kinds: [] })).code).toBe("no-index");
   await owner("setRules", [{ path: SITE, mode: "read", agent: true }]);
   expect((await run(agent, CreateIndex, { project: "Site" })).status).not.toBe(200);

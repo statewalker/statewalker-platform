@@ -189,7 +189,14 @@ test("a tool's call that replaces a version asks first, though no assistant is h
   ).rejects.toMatchObject({
     code: "nobody-to-ask",
   });
+  // the person's own token says nothing of it: the call is a tool's all the same
+  await expect(it.call("tool", toolName(ResolveConflict.id), agent, token)).rejects.toMatchObject({
+    code: "nobody-to-ask",
+  });
   expect(await it.read(`${B}/m.md`)).toBe("theirs");
+  // the person themselves is not asked
+  await it.run(ResolveConflict, agent);
+  await has(it, `${B}/m.md`, "mine");
 }, 60_000);
 
 test("many files deleted at once stay in the other folder until a person says", async () => {

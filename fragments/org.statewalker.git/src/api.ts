@@ -9,6 +9,7 @@
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 
 export const ID = "org.statewalker.git";
 const { command, adapter, key } = declare(ID);
@@ -348,9 +349,10 @@ export const Restore = command("restore", {
     paths,
     source: s.optional(described("A commit or branch to restore from (the index by default)")),
     staged: flag("Restore the index instead of the working tree"),
+    confirm,
   },
   output: s.object({ paths: s.array(s.string()) }),
-  errors: onRepo,
+  errors: { ...onRepo, ...asking },
 });
 
 /** Puts changes in the index (`git add`): with no paths, every change. A conflicting file staged is
@@ -560,7 +562,7 @@ export const RemoveRemote = command("remote-remove", {
   ...tools,
   input: { project, name: remote },
   output: s.object({ name: s.string() }),
-  errors: onRepo,
+  errors: { ...onRepo, ...AGENT_ASKED },
 });
 /** Pushes a branch (the current one by default) to the remote's branch of the same name. */
 export const Push = command("push", {
@@ -580,6 +582,7 @@ export const Push = command("push", {
   output: s.object({ updates: s.array(s.object({ ref: s.string(), status: s.string() })) }),
   errors: {
     ...onRepo,
+    ...AGENT_ASKED,
     "unknown-remote": errors["unknown-remote"],
     "needs-token": errors["needs-token"],
     detached: errors.detached,

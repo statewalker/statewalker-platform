@@ -669,7 +669,8 @@ with the system through them (copy, read, delete, move, …).
   it. An agent answers the same way the page does, and scenario step 14 does exactly that. So
   the JSON API and agents never have to answer, each command takes its answer as an argument:
   - `name` for new-file, new-folder and rename;
-  - `confirm: false` for delete, unmount and remove-connection;
+  - `confirm: false` for delete, unmount and remove-connection (not from an agent where no policy asks
+    about its calls);
   - `onClash` for copy-to, move-to and paste;
   - `op` for drop;
   - `editor` for open-with;
@@ -1221,7 +1222,8 @@ agents over commands, MCP), test-first.
 - **A dialog with nobody to answer fails at once:** `Workbench.ask` throws
   `unavailable: no page to ask "…"` when the view hub has no connection (`Views.connections()`,
   counted by `RuntimeViews.serve`). It used to wait forever. The agent passes the answer as an
-  argument (`files/delete` with `confirm: false`, `files/new-file` with `name`).
+  argument (`files/new-file` with `name`), except a yes: an agent's `confirm: false` is taken only
+  where a policy (`AgentGate`) asks about agents' calls (statewalker-platform#912).
 - Exposed now: `files/read`, `stat`, `list`, `mime-type` (read), `files/write`, `files/delete`,
   `files/new-file` (write).
 - Tests: `test/mcp.test.ts`, with the official MCP SDK client (`@modelcontextprotocol/sdk`, a

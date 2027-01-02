@@ -9,6 +9,15 @@ import type { CommandToken } from "@statewalker/core.sdk";
 import { declare, s } from "@statewalker/core.sdk/schema";
 
 export const ID = "system.workbench";
+
+/** What a command that asks about agents' calls alone (`agentMay`) may end with, besides. */
+export const AGENT_ASKED = {
+  "nobody-to-ask": s.object(
+    {},
+    { description: "A person must agree first, and nobody is there to ask: nothing was changed" },
+  ),
+  declined: s.object({}, { description: "The person said no: nothing was changed" }),
+};
 const { adapter, change, command, key } = declare(ID);
 /** The page's theme, "light", "dark" or "system" (as the device's): a setting, set in the User scope.
  * There it is the caller's own: in the owner's profile, and for any other member in this workspace. */

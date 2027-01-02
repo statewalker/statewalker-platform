@@ -1,6 +1,7 @@
 // The public contract of the SQL fragment: data files as tables, asked in SQL.
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
+import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 
 export const ID = "org.statewalker.sql-tables";
 const { command, adapter, key } = declare(ID);
@@ -234,6 +235,7 @@ export const SaveAnswer = command("save", {
   output: s.object({ uri: s.string(), size: s.integer() }),
   errors: {
     ...asking,
+    ...AGENT_ASKED,
     "not-saved-so": s.object(
       { file: s.string() },
       { description: "{file} is neither .csv nor .parquet, the files an answer is saved as" },

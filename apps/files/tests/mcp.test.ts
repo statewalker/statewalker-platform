@@ -110,20 +110,28 @@ test("a command without mcp exposure is refused by name; wrong arguments before 
   expect(typed.isError).toBe(true);
 });
 
-test("asking with no page connected fails unavailable; confirm: false runs", async () => {
-  const { alice, client } = await setup();
+test("a deletion asks a person: with no page connected it fails, also with confirm: false", async () => {
+  const { h, alice, client } = await setup();
   const mcp = await client(alice);
   const asked = await mcp.callTool({
     name: "system_files__delete",
     arguments: { uri: "resource://notes/a.md", confirm: true },
   });
   expect(asked.isError).toBe(true);
-  expect((asked.content as Json)[0].text).toMatch(/unavailable/);
-  const deleted = await mcp.callTool({
+  // the answer says what to do next
+  expect((asked.content as Json)[0].text).toMatch(/nothing was changed.*Open the application/);
+  const call = {
     name: "system_files__delete",
     arguments: { uri: "resource://notes/a.md", confirm: false },
-  });
-  expect(json(deleted).deleted).toEqual(["resource://notes/a.md"]);
+  };
+  expect((await mcp.callTool(call)).isError).toBe(true);
+  // the person's page is asked, and waited for
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const deleting = mcp.callTool(call);
+  const dialog = () => tab.model("workbench")?.dialog;
+  await tab.until(() => dialog());
+  await tab.act("workbench", "answer", { id: dialog().id, choice: "delete" });
+  expect(json(await deleting).deleted).toEqual(["resource://notes/a.md"]);
 });
 
 test("tool calls carry the agent's token: N1's checks apply", async () => {
