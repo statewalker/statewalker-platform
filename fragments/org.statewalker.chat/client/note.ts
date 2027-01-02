@@ -1,7 +1,8 @@
 // An answer as it is kept as a note: beside its links, the sources they lead to, numbered, each with
 // the words of its section that the answer rests on (statewalker-platform#1167).
 
-import { GetBlock, nearest } from "@statewalker/fragment.search/api";
+import { GetBlock } from "@statewalker/fragment.search/api";
+import { nearest } from "@statewalker/fragment.search/nearest";
 
 /** A Markdown link to a section of a document: its name, its address, its section. */
 const SOURCE = /(?<!!)\[((?:\\.|[^\]\\])+)\]\((resource:\/\/[^)\s#]+)#([^)\s]+)\)/g;

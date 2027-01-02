@@ -3,7 +3,7 @@
 
 import type { Answer } from "./api.js";
 
-export { nearest } from "@statewalker/fragment.search/api";
+export { nearest } from "@statewalker/fragment.search/nearest";
 
 const CITE = /\[\[\/[^\]]+\]\]/g;
 
