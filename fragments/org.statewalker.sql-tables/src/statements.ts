@@ -7,6 +7,11 @@ const TOKEN =
 
 export interface Statement {
   sql: string;
+  /** Where it stands in the text: its first character, and the one after its last. */
+  from: number;
+  to: number;
+  /** Where what belongs to it begins: the comments above it, from a line of their own. */
+  lead: number;
   /** The line it starts on, from 1. */
   line: number;
   /** The names it uses as `$name`, each once, as they are first written. */
@@ -27,17 +32,19 @@ function commentEnd(text: string, from: number): number {
 /** What stands in `text` from its start to its end, with its place: a comment or a text is read whole. */
 function* wordsOf(
   text: string,
-): Generator<{ word: string; name?: string | undefined; at: number }> {
+): Generator<{ word: string; name?: string | undefined; at: number; end: number }> {
   const token = new RegExp(TOKEN);
   for (let m = token.exec(text); m; m = token.exec(text)) {
     const [word, name] = m;
-    if (word === "/*") token.lastIndex = commentEnd(text, m.index);
+    let end = token.lastIndex;
+    if (word === "/*") end = commentEnd(text, m.index);
     // a text between two `$tag$`
     else if (/^\$.*\$$/.test(word)) {
-      const close = text.indexOf(word, token.lastIndex);
-      token.lastIndex = close < 0 ? text.length : close + word.length;
+      const close = text.indexOf(word, end);
+      end = close < 0 ? text.length : close + word.length;
     }
-    yield { word, name, at: m.index };
+    token.lastIndex = end;
+    yield { word, name, at: m.index, end };
   }
 }
 
@@ -54,28 +61,56 @@ export function withNames(sql: string, as: (name: string) => string | undefined)
   return out + sql.slice(from);
 }
 
-/** The statements of `text`, without the `;` between them and what is comment alone. */
+/** The statements of `text`, without the `;` between them, the comments around them and what is
+ * comment alone. */
 export function statementsOf(text: string): Statement[] {
   const all: Statement[] = [];
   let start = -1;
+  let to = 0;
+  let lead = -1;
+  /** Where the last `;` stands; what follows it on its line belongs to the statement before it. */
+  let ended = -1;
   let names = new Map<string, string>();
-  const end = (at: number) => {
+  const end = () => {
     if (start >= 0)
       all.push({
-        sql: text.slice(start, at).trimEnd(),
+        sql: text.slice(start, to),
+        from: start,
+        to,
+        lead: lead < 0 ? start : lead,
         line: text.slice(0, start).split("\n").length,
         names: [...names.values()],
       });
     start = -1;
+    lead = -1;
     names = new Map();
   };
-  for (const { word, name, at } of wordsOf(text)) {
-    if (word === ";") end(at);
-    else if (word.trim() && word !== "/*" && !word.startsWith("--")) {
+  for (const { word, name, at, end: after } of wordsOf(text)) {
+    if (word === ";") {
+      end();
+      ended = at;
+    } else if (word === "/*" || word.startsWith("--")) {
+      if (start < 0 && lead < 0 && (ended < 0 || text.slice(ended, at).includes("\n"))) lead = at;
+    } else if (word.trim()) {
       if (start < 0) start = at;
+      to = after;
       if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }
   }
-  end(text.length);
+  end();
   return all;
 }
+
+/** The statement a cursor at `at` belongs to: the one it stands in, or whose comments above it; in
+ * the gap after a statement that one, where a cursor is left once it is written. As Duck-UI does,
+ * https://github.com/caioricciuti/duck-ui (MIT), but for the comments. */
+export const statementAt = (all: readonly Statement[], at: number): Statement | undefined =>
+  all.findLast((s) => s.lead <= at) ?? all[0];
+
+/** DuckDB's message on a statement that starts on the line `from` of its text, with that text's
+ * lines; the mark under DuckDB's copy of the line stays in its place. */
+export const inText = (message: string, from: number): string =>
+  message.replace(/\bLINE (\d+):(.*\n)?( *\^)?/g, (_, line, copy = "", mark) => {
+    const now = String(Number(line) + from - 1);
+    return `LINE ${now}:${copy}${mark ? " ".repeat(now.length - line.length) + mark : ""}`;
+  });
