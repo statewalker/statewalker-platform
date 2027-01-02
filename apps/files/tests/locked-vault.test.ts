@@ -24,6 +24,12 @@ class Bucket extends MemFilesApi {
   full = false;
   /** It does not answer. */
   away = false;
+  /** Its reads wait for it. */
+  slow: Promise<void> | undefined;
+  override async *read(...args: Parameters<MemFilesApi["read"]>) {
+    await this.slow;
+    yield* super.read(...args);
+  }
   override async write(...args: Parameters<MemFilesApi["write"]>) {
     if (this.full) throw new Error("the bucket is full");
     return super.write(...args);
@@ -180,4 +186,51 @@ test("what changes while the open files come back is remembered, should the runt
   expect(woken.model(surfaceId).text).toBe("typed");
   await woken.until(() => woken.model(other)?.text === "saved");
   h.sleep();
+}, 60_000);
+
+/** A wake of `asleepWithTyping` in which the file's read does not end before `answer`. */
+async function wokenSlowly() {
+  const at = await asleepWithTyping();
+  let answer = () => {};
+  at.bucket.slow = new Promise((done) => {
+    answer = done;
+  });
+  at.page(async () => "correct horse");
+  const uri = "resource://notes/meanwhile.txt";
+  await at.run(WriteFile, { uri, text: "saved" });
+  await at.run(OpenResource, { uri });
+  const late = async () => {
+    answer();
+    await new Promise((r) => setTimeout(r, 300));
+  };
+  return { ...at, late };
+}
+
+test("a runtime that slept stores nothing over what the one after it stored", async () => {
+  const { h, bucket, page, surfaceId, late } = await wokenSlowly();
+  h.sleep();
+  bucket.slow = undefined;
+  page(async () => "correct horse");
+  const second = new Subscriber("second", h.connect(RT));
+  await second.until(() => second.model(surfaceId)?.text === "typed");
+  expect(await second.write(surfaceId, "/text", "typed more")).toEqual({ ok: true });
+  await late();
+  h.sleep();
+
+  page(async () => "correct horse");
+  const third = new Subscriber("third", h.connect(RT));
+  await third.until(() => third.model(surfaceId)?.text !== undefined);
+  expect(third.model(surfaceId).text).toBe("typed more");
+  h.sleep();
+}, 60_000);
+
+test("a host closed while the open files come back ends with no error of theirs", async () => {
+  const { h, late } = await wokenSlowly();
+  const errors: unknown[] = [];
+  const hear = (e: unknown) => errors.push(e);
+  process.on("uncaughtException", hear);
+  await h.close();
+  await late();
+  process.off("uncaughtException", hear);
+  expect(errors).toEqual([]);
 }, 60_000);

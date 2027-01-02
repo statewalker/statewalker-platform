@@ -1379,7 +1379,18 @@ export class RuntimeCell {
       hub.onServed = () => this.#membersChanged();
       const kept = this.kv.get<ViewSnapshot>("views") ?? [];
       hub.expect(kept);
-      const save = () => this.kv.put("views", hub.snapshot());
+      // An instance that slept, or was closed, may still have a load under way: what it stores then
+      // would undo what the one after it stored.
+      const own = crypto.randomUUID();
+      this.kv.put("views-of", own);
+      const save = () => {
+        try {
+          if (this.kv.get("views-of") === own) this.kv.put("views", hub.snapshot());
+        } catch (e) {
+          // (nobody waits for it: thrown, it would end the host's process)
+          console.warn(`The open views were not stored: ${(e as Error)?.message ?? e}`);
+        }
+      };
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
       // typing included (it changes no field: the hub's events alone would miss it).
       // Once for all that changes in one go: a click changes ten fields, and the snapshot copies
