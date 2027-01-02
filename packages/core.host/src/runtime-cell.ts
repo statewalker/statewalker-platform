@@ -265,7 +265,7 @@ import {
   type ToolReply,
 } from "./tool-input.js";
 import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE } from "./trust.js";
-import { FULL, Meter, metered, type Room, weigh } from "./use.js";
+import { FULL, isFull, Meter, metered, type Room, weigh } from "./use.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -1037,7 +1037,7 @@ export class RuntimeCell {
     if (name) this.#busy.add(name);
     if (this.#reporting !== undefined) return;
     // while it waits the host can't put it to sleep: with nobody connected, hardly at all
-    const open = this.#room && this.#room.left <= 0 ? 5_000 : 30_000;
+    const open = isFull(this.#room) ? 5_000 : 30_000;
     this.#reporting = setTimeout(() => this.#tell(), this.#connections.size ? open : 100);
     // (on Node) it keeps no process alive
     (this.#reporting as { unref?: () => void }).unref?.();
@@ -1104,13 +1104,13 @@ export class RuntimeCell {
       const left = await this.#host().call("hostUse", [
         ...[id, bytes, counts, this.#env.AUTH_OPEN === "1"],
       ] as Parameters<ProfileCell["hostUse"]>);
-      this.#room = left === undefined || left === null ? undefined : { left, at: Date.now() };
+      this.#room = { left: left ?? null, at: Date.now() };
     } catch (e) {
       this.#meter.add(counts); // told the next time
       throw e;
     }
-    if (this.#room) this.kv.put(ROOM, this.#room);
-    else if (this.kv.get(ROOM)) this.kv.delete(ROOM);
+    if (this.#room.left !== null || this.kv.get<Room>(ROOM)?.left !== null)
+      this.kv.put(ROOM, this.#room);
     this.#meter.hold(this.#room, () => databaseSize(this.#storage));
   }
 
@@ -3168,15 +3168,20 @@ export class RuntimeCell {
     };
   }
 
-  /** An open host makes a visitor of a key that comes by itself, and visitors own nothing of others:
-   * the owners of an application that came here whose key has no name yet edit it. */
+  /** An open host makes a visitor of a key that comes by itself, and visitors own nothing of others
+   * (`share`): in an application that came here, its owners whose key has no name yet edit it, and
+   * those whom no keeper trusts. */
   async #strangersEdit() {
     const { config } = this;
     if (this.#env.AUTH_OPEN !== "1" || !config.access) return;
     const access = { ...config.access };
     for (const [who, level] of Object.entries(access))
-      if (level === "admin" && who.startsWith(KEY_PREFIX))
-        if (!(await this.#env.PROFILE.getByName(who).call("keyOf", []))) access[who] = "write";
+      if (level === "admin") {
+        const named =
+          !who.startsWith(KEY_PREFIX) ||
+          (await this.#env.PROFILE.getByName(who).call("isNamed", []));
+        if (!named || !(await this.#trusts(who))) access[who] = "write";
+      }
     this.kv.put("config", { ...this.config, access });
   }
 
@@ -3186,7 +3191,9 @@ export class RuntimeCell {
     // what it says of its own size is another host's word, or anybody's
     const sizes = this.kv.list(SIZES).map(([k]) => k);
     for (const flag of ["indexed", "addressed", ROOM, ...sizes]) this.kv.delete(flag);
-    this.#room = undefined;
+    // nothing is known to limit it here: what was full there isn't, until this host says so
+    this.#room = { left: null, at: Date.now() };
+    this.#meter.hold(this.#room, () => databaseSize(this.#storage));
     this.#indexChecked = false;
     await this.#strangersEdit();
     await this.#backfillIndex();

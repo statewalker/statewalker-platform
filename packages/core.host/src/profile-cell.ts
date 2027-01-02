@@ -448,6 +448,9 @@ export class ProfileCell {
     return this.kv.get<string>("identity/key-of");
   }
 
+  /** Whether the key has a name here. */
+  isNamed = (): boolean => this.keyOf() !== undefined;
+
   /** Keeps `name` as that name, unless there is one; answers with the one it has. */
   keepKeyOf(name: string): string {
     const kept = this.keyOf();

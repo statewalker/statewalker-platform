@@ -176,6 +176,7 @@ export const METHODS = {
       "alarm",
       "mayHave",
       "expectRuntime",
+      "isNamed",
       "hostTrusts",
       "hostRuntimeOf",
       "hostMayForget",

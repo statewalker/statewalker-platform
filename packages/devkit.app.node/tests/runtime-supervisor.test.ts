@@ -12,7 +12,7 @@
 
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BuiltArchive } from "@statewalker/core.host";
+import { type BuiltArchive, PEOPLE } from "@statewalker/core.host";
 import { afterAll, expect, test } from "vitest";
 import { cellbHost, type HostApp, runOnHost, type Scenario } from "../src/hosts/index.js";
 import { devLogin, viaFetch } from "../src/hosts/kit.js";
@@ -118,6 +118,7 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       await bob("uploadArchive", v1);
       await bob("install", LOADED);
       const reach = async (rt: string, me: string, other: string, theirs: string) => {
+        const facts = { kind: supervisedApp.id, members: {} };
         const calls = {
           ownSettings: ["PROFILE", me, "settings"],
           ownArchives: ["STORE", "host", "list", me],
@@ -137,6 +138,13 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
           address: ["ADDRESSES", "host", "take", theirs, { fragment: LOADED, key: "k", name: "x" }],
           free: ["ADDRESSES", "host", "free", theirs, other],
           whoseAddress: ["ADDRESSES", "host", "target", other],
+          ownListing: ["PROFILE", PEOPLE, "hostApplication", rt, { ...facts, owner: me }],
+          listedAsTheirs: ["PROFILE", PEOPLE, "hostApplication", rt, { ...facts, owner: other }],
+          listing: ["PROFILE", PEOPLE, "hostApplication", theirs, { ...facts, owner: me }],
+          use: ["PROFILE", PEOPLE, "hostUse", theirs, 1, {}, true],
+          limits: ["PROFILE", PEOPLE, "hostLimits", other, true],
+          named: ["PROFILE", "key:k", "isNamed"],
+          nameOfKey: ["PROFILE", "key:k", "keyOf"],
         };
         const answers = (await run.api("runtime", rt, "run", `${LOADED}/reach`, {
           calls: Object.values(calls),
@@ -248,6 +256,14 @@ for (const host of ["workerd", "cellb", "browser", "cloudflare"] as const)
       address: refused,
       free: refused,
       whoseAddress: refused,
+      ownListing: "ok",
+      // what it uses would count as the other's
+      listedAsTheirs: refused,
+      listing: refused,
+      use: refused,
+      limits: refused,
+      named: "ok",
+      nameOfKey: refused,
     };
     expect(out.aliceReaches).toEqual(reaches);
     expect(out.bobReaches).toEqual(reaches);
