@@ -86,6 +86,7 @@ Rules worth knowing:
 | `storage` | The instance's SQLite database, for tables of your own. Do not touch the platform's tables (`kv`, and those that start with `_`), and give yours distinct names |
 | `envelope` | Who calls |
 | `access.check` | What the caller may do at a URI |
+| `standing()` | How the caller stands on the host, for what all its users share: `"keeper"`, `"person"` or `"visitor"` |
 | `files(spec)` | Opens a storage |
 | `reopen(spec)` | Opens it anew: what was kept of it is dropped |
 | `watch(spec, onChange)` | The host's watcher of a storage; `undefined` where it has none |
@@ -96,6 +97,7 @@ Rules worth knowing:
 | `jobs`, `workflows` | See [Long work](#long-work) |
 | `objects` | The namespaces of the Durable Object classes the fragment declares |
 | `shipped` | The files the application ships for the fragment ([below](#shipped-files)) |
+| `bigFiles` | A store on the host for files too big for the instance ([below](#big-files)) |
 | `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none. `loader: "own"` declares one for nothing but the code the fragment ships. With `true`, which is for code that people write or choose too, `get` throws for a visitor whom [no keeper trusts](http-api.md#entering-without-an-invite) |
 
 `failed(code, data)` returns a declared error from a server method. The storage survives sleep and restarts; removing the fragment from a runtime, or the runtime itself, erases it.
@@ -134,6 +136,43 @@ const part = await ctx.shipped?.read("model/table-0.bin", { offset: 4096, length
 - `ctx.shipped` is the same object on every call of every instance in an isolate, so a `WeakMap` keyed by it can keep what was made of the files.
 - A file has at most 25 MB, Cloudflare's limit. A host may read a whole file to answer a part of it, so cut files that are read in parts into small ones.
 - For a page that runs in the tab, they are served beside the page, to anyone who can open it. They must hold no secret.
+
+## Big files
+
+A fragment that declares `bindings: { bigFiles: true }` has a store on the host for files that do not fit its instance, such as a map of a country: R2 on Cloudflare, workerd's and CellB's own R2 elsewhere, in the host's data folder or the browser's storage. Server methods reach it as `ctx.bigFiles`, a Workflow as `this.env.bigFiles`:
+
+```ts
+const info = await ctx.bigFiles?.put("fonts/Noto Sans/0-255.pbf", bytes, { license: "OFL" });
+const head = await ctx.bigFiles?.read("maps/paris.pmtiles", { offset: 0, length: 16384 });
+
+const upload = await files.begin("maps/paris.pmtiles");
+const parts = [await files.putPart("maps/paris.pmtiles", upload, 1, first) /* , … */];
+await files.complete("maps/paris.pmtiles", upload, parts);
+```
+
+- The files are the fragment's on this host: every app runtime and every user has the same ones, and removing an app runtime leaves them. The fragment decides who may read, add and delete them, and keeps nothing private there.
+- A file written in parts can't be read before `complete`. All parts but the last have one size, from 5 to 64 MiB. `read` answers at most 64 MiB.
+- `ctx.bigFiles` is `undefined` for a fragment installed at run time, and on Cloudflare where the deployment names no bucket (the build's `bucket`).
+
+`@statewalker/core.sdk/big-files` has the Workflow that downloads a file of the web into the store, as a [job](../../packages/core.sdk/README.md):
+
+```ts
+import { Download } from "@statewalker/core.sdk/big-files";
+
+const server = defineServer(
+  {
+    fetchMap: async (ctx, url: string) =>
+      ctx.jobs?.start(Download, { title: "Map", params: { url, to: "maps/world.pmtiles" } }),
+  },
+  { workflows: { download: Download } },
+);
+```
+
+- Each part is a step: a broken connection repeats that part, and a host that starts again goes on with the missing ones. One part is in memory at a time.
+- A source that changes meanwhile ends the download, and a download that fails or is cancelled leaves nothing. `texts` gives the reasons in the person's language.
+- `writePlan(files, name, ranges, front)` notes which ranges of the source to take, and what to put before them; the download given it as `plan` takes only those. That is how a region is cut out of a map of the world.
+- `download(env, step, id, params)` is the same in a Workflow that does more. Such a Workflow gives a static `cancelled` that calls `dropDownload`, for a job cancelled while it rests.
+- The host sends the requests. A fragment that takes addresses from people decides which ones to allow.
 
 ## Long work
 

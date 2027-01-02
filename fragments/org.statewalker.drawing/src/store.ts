@@ -4,6 +4,14 @@
 
 import type { ServerContext } from "@statewalker/core.sdk";
 import { s } from "@statewalker/core.sdk/schema";
+import {
+  batches,
+  Kept,
+  type Meta,
+  type Sql,
+  type Tile,
+  type Wronged,
+} from "@statewalker/geo.shape-tiles";
 import { generateNKeysBetween } from "fractional-indexing";
 import {
   type Completed,
@@ -27,7 +35,6 @@ import {
   rubbed,
   selectedOf,
 } from "./hand.js";
-import { batches, Kept, type Sql, type Wronged } from "./kept.js";
 import { reversed, takeBack } from "./model/back.js";
 import { runStep, Wrong } from "./model/edits.js";
 import { FRAME, type Frame, lineOf, nodeOf, type Read, written } from "./model/file.js";
@@ -38,8 +45,7 @@ import { pick, taken, within } from "./model/pick.js";
 import { type Change, type Node, Scene } from "./model/scene.js";
 import { type Dealt, deal, differing } from "./model/slots.js";
 import { svgOf } from "./model/svg.js";
-import { cut, type Tile } from "./model/tiles.js";
-import type { Meta } from "./shapes/store.js";
+import { cut } from "./model/tiles.js";
 
 /** Its stored values, beside its tables. */
 export const state = {
@@ -55,7 +61,7 @@ export const state = {
   digest: s.string({ default: "" }),
   page: s.nullable(s.json<Box>({ type: "object" }), { default: null }),
   rev: s.integer({ default: 0 }),
-  /** It is a file of very many shapes, and what is known of them (src/shapes/store.ts). */
+  /** It is a file of very many shapes, and what is known of them (@statewalker/geo.shape-tiles). */
   many: s.boolean({ default: false }),
   shapes: s.optional(s.json<Meta>({ type: "object" })),
 };
@@ -67,7 +73,8 @@ const LONG = 4000;
 export interface Answer {
   changed: number;
   rev: number;
-  slots: number;
+  /** One when it is not said. */
+  slots?: number;
   tiles: string[];
   /** Objects of other fragments' kinds that changed or are gone: those fragments are to be asked
    * what became of them (`complete`). */

@@ -283,6 +283,11 @@ export class People {
     return !!person?.keeper && !person.blocked;
   }
 
+  /** Whether the host has a keeper: one in a browser tab, or of a single person, has none. */
+  isKept(): boolean {
+    return this.#all().some((p) => p.keeper);
+  }
+
   /** What `name` is here: "unknown" only where the list is whole, and for the name of a visitor who
    * is somebody else now. */
   standing(name: string): "ok" | "blocked" | "unknown" {

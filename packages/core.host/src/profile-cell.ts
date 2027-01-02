@@ -467,6 +467,7 @@ export class ProfileCell {
   /** With code of their own; with `folders`, with the folders of the host's machine. */
   hostTrusts = (name: string, folders?: boolean) =>
     folders ? this.#host.keeps(name) : this.#host.trusts(name);
+  hostIsKept = () => this.#host.isKept();
   hostGone = (name: string) => this.#host.gone(name);
   hostStanding = (name: string) => this.#host.standing(name);
   hostJoin = (person: string, into: string) => this.#host.join(person, into);

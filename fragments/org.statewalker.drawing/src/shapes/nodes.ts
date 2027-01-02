@@ -2,17 +2,23 @@
 // dragging and the steps of a change are then the same as in a drawing. What a step made of an object
 // is a shape again.
 
+import {
+  dotAt,
+  FINE,
+  type Looks,
+  part,
+  type Ring,
+  type Shape,
+  seenAs,
+  unit,
+} from "@statewalker/geo.shape-tiles";
 import { Wrong } from "../model/edits.js";
 import { kindOf } from "../model/kinds.js";
 import { spots } from "../model/knife.js";
-import { at, type Point } from "../model/matrix.js";
+import { at, type Matrix, type Point } from "../model/matrix.js";
 import { flat } from "../model/outline.js";
 import { cleaned } from "../model/parts.js";
 import type { Node, Style } from "../model/scene.js";
-import { seenAs } from "./cut.js";
-import { dotAt } from "./dot.js";
-import type { Looks } from "./geojson.js";
-import { carried, FINE, part, type Shape, unit } from "./rings.js";
 
 /** What an object of the tables was: by its `props`, which a copy of it shares. */
 export interface Origin {
@@ -68,6 +74,17 @@ export function nodeOf(from: Origin, { zoom = 1, dot = dotAt(zoom) / zoom }: As 
   origins.set(props, from);
   return { ...common, kind: "path", m: [1, 0, 0, 1, 0, 0], props };
 }
+
+/** The same shape where `m` puts it. */
+const carried = (rings: readonly Ring[], m: Matrix): Ring[] =>
+  rings.map(({ at: places, hole }) => {
+    const out: number[] = [];
+    for (let i = 0; i < places.length; i += 2) {
+      const p = at(m, unit(places[i] as number), unit(places[i + 1] as number));
+      out.push(part(p.x), part(p.y));
+    }
+    return { at: out, ...(hole && { hole }) };
+  });
 
 const MAKES = ["path", "rectangle", "ellipse"];
 /** What a file of shapes can't hold is refused before it is tried. */

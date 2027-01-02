@@ -15,6 +15,7 @@ import {
   type ServerOf,
 } from "@statewalker/core.sdk";
 import { sameAgentAs } from "@statewalker/core.sdk/access";
+import { isTile, Unread as NoGeoJson, type Tile } from "@statewalker/geo.shape-tiles";
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Completed,
@@ -31,8 +32,6 @@ import type { Drop, Lifted, Made, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
-import { isTile, type Tile } from "./model/tiles.js";
-import { Unread as NoGeoJson } from "./shapes/geojson.js";
 import { Shapes } from "./shapes/store.js";
 import { type Answer, type Ctx, Store, state, type Touched, WrongStep } from "./store.js";
 
@@ -86,7 +85,7 @@ function byAddress(ctx: Ctx, nodes: unknown): { address: string } | undefined {
 const whoOf = ({ envelope: { principal = "", agent } }: Ctx) =>
   agent === undefined ? principal : `${principal}|${sameAgentAs(agent)}`;
 
-const tell = (ctx: Ctx, file: string, { rev, slots, tiles }: Answer) =>
+const tell = (ctx: Ctx, file: string, { rev, slots = 1, tiles }: Answer) =>
   ctx.emit(changed(DrawingChanged, { file, rev, slots, tiles }));
 /** The tiles of a change that is told of once other fragments said what became of their objects. */
 const untold = new WeakMap<object, string[]>();
@@ -147,8 +146,10 @@ const methods = {
     }
     return key;
   },
-  /** Files were renamed or moved: their drawings go with them. */
-  async moved(ctx, moves: FileMove[]): Promise<void> {
+  /** Files were renamed or moved: their drawings go with them. Answers those whose file is of another
+   * kind now, which are to be `dropped` once all of theirs is in it. */
+  async moved(ctx, moves: FileMove[]): Promise<{ from: string; file: string; key: string }[]> {
+    const left: { from: string; file: string; key: string }[] = [];
     const [keys, files] = [ctx.state.map("keys"), ctx.state.map("files")];
     for (const { from, to } of moves)
       for (const [file, key] of keys.list(from)) {
@@ -160,13 +161,15 @@ const methods = {
         // what is held of it is of another kind
         if (ending(file) !== ending(now)) {
           files.delete(key);
-          await ctx.instances.delete(key);
+          left.push({ from: file, file: now, key });
           continue;
         }
         keys.put(now, key);
         files.put(key, now);
       }
+    return left;
   },
+  dropped: (ctx, key: string): Promise<void> => ctx.instances.delete(key),
   fileOf: ({ state }, key: string): string | undefined => state.map("files").get(key),
   /** Nothing is known of the file any more: another is made in its place. */
   async forget(ctx, file: string): Promise<void> {

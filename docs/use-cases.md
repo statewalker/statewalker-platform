@@ -177,6 +177,19 @@ She wants to show Bob where the stove goes.
 **Done when** the drawing's file holds the walls, the door, the stove and the arrow, the arrow still ends at the stove, and the door has Bob's colour. In the second plan the door went with its wall, in the drawing and in 3D.
 Fragments: `org.statewalker.drawing`, `org.statewalker.floor-plan`.
 
+#### D7. Plan a trip on a map (Alice)
+
+She wants a map in her notes that works without the internet.
+
+1. View › Base Maps: find a city, see how large its map is, and download it. Draw an area elsewhere and read its size, without downloading it.
+2. Make a map of that city, and put three places on it: one by hand, two by asking the assistant. Name them, move one, then take that back.
+3. Put the map in a note, and add a place to it there.
+4. Open the map "A day in Paris" of the samples and its layers. Color the layer by another property, click a shape and read its card. Ask the assistant which shapes lie near the Louvre.
+5. Turn the page dark.
+
+**Done when** the map's file holds the places, the note shows the map with its streets and names, and the page asked no other server for anything. The credits of OpenStreetMap are on every map.
+Fragments: `org.statewalker.map-archives`, `org.statewalker.maps`, `org.statewalker.geo-layers`.
+
 ### Find and ask
 
 #### F1. Where was that written? (Alice)
@@ -410,11 +423,14 @@ A finding names the use case and the step, what was expected, what happened, how
 | [`org.statewalker.floor-plan`](../fragments/org.statewalker.floor-plan) | D6 |
 | [`org.statewalker.folder-sync`](../fragments/org.statewalker.folder-sync) | K1 |
 | [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) | K3 |
+| [`org.statewalker.geo-layers`](../fragments/org.statewalker.geo-layers) | D7 |
 | [`org.statewalker.git`](../fragments/org.statewalker.git) | S5, F4, M2 |
 | [`org.statewalker.household`](../fragments/org.statewalker.household) | S4, S5 |
 | [`org.statewalker.image`](../fragments/org.statewalker.image) | S3, D3, D4 |
 | [`org.statewalker.image-tools`](../fragments/org.statewalker.image-tools) | D4 |
 | [`org.statewalker.javascript`](../fragments/org.statewalker.javascript) | M1 |
+| [`org.statewalker.map-archives`](../fragments/org.statewalker.map-archives) | D7 |
+| [`org.statewalker.maps`](../fragments/org.statewalker.maps) | D7 |
 | [`org.statewalker.markdown`](../fragments/org.statewalker.markdown) | S1, D2, D3 |
 | [`org.statewalker.matrix`](../fragments/org.statewalker.matrix) | K4 |
 | [`org.statewalker.mcp-servers`](../fragments/org.statewalker.mcp-servers) | F4 |

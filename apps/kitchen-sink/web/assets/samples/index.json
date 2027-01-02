@@ -8,6 +8,8 @@
   "documents/roof-offer.docx",
   "documents/stove-manual.pdf",
   "documents/sweep-order.pdf",
+  "documents/trip-walk.geojson",
+  "documents/trip.map.json",
   "lab/.project/manifest.json",
   "lab/data/now.json.ts",
   "lab/data/paris.csv",

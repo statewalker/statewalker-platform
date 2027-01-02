@@ -1,0 +1,10 @@
+{
+  "error.bad-shape": "Form {number} lässt sich nicht ablegen: {reason}",
+  "error.no-shape": "In dieser Datei gibt es keine Form „{id}“",
+  "error.not-a-layer": "„{file}“ ist keine Kartenebene: Der Name muss auf .geojson enden",
+  "error.not-found": "Die Datei „{file}“ gibt es nicht",
+  "error.reading": "„{file}“ ist groß und wird gelesen: {done} % sind geschafft. Versuchen Sie es gleich noch einmal",
+  "error.too-large": "„{file}“ hat {size} MB. Eine Kartenebene darf {max} MB haben",
+  "error.too-many": "Dort liegen mehr als {max} Formen: Wählen Sie ein kleineres Gebiet",
+  "error.unreadable": "„{file}“ ist nicht lesbar, Zeile {line}: {reason}"
+}

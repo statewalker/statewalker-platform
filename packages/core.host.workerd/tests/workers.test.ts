@@ -19,6 +19,8 @@ import {
   fragmentsOverServices,
   LOADED_WORKER_MEMORY_MB,
   runtimeOf,
+  wantsBigFiles,
+  withWranglerBigFiles,
   workerdConfig,
 } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
@@ -334,4 +336,41 @@ test("the local workerd configuration binds a Worker Loader as LOADER only when 
   expect(limitOf(0)).toContain(limited(0));
   expect(limitOf()).toContain(limited(LOADED_WORKER_MEMORY_MB));
   expect(loading.args("c.capnp")).toEqual(["serve", "c.capnp", "--experimental"]);
+});
+
+test("a store for big files is bound where a fragment keeps some, on Cloudflare once it has a bucket", () => {
+  const keeps = defineFragment({
+    id: "org.example.maps",
+    bindings: { bigFiles: true },
+    server: defineServer({ x: () => 1 }),
+  });
+  const plain = defineFragment({ id: "org.example.plain", server: defineServer({ x: () => 1 }) });
+  const both = newCatalog([], [keeps, plain]);
+  const none = newCatalog([], [plain]);
+  expect([wantsBigFiles(both), wantsBigFiles(none)]).toEqual([true, false]);
+
+  const bound = { r2_buckets: [{ binding: "BIG_FILES", bucket_name: "big-files" }] };
+  expect(withWranglerBigFiles(both, {})).toEqual(bound);
+  expect(withWranglerBigFiles(both, bound, "another")).toBe(bound);
+  expect(withWranglerBigFiles(none, {})).toEqual({});
+
+  const options = { prefix: "pm", compatibilityDate: "2026-11-01" };
+  const buckets = (bucket?: string) =>
+    cloudflareConfig(both, { ...options, ...(bucket ? { bucket } : {}) }).fragments.flatMap(
+      ({ id, config }) => (config.r2_buckets ? [[id, config.r2_buckets]] : []),
+    );
+  expect(buckets()).toEqual([]);
+  expect(buckets("maps")).toEqual([[keeps.id, [{ binding: "BIG_FILES", bucket_name: "maps" }]]]);
+
+  const base = {
+    name: "app",
+    modules: [{ name: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8799",
+    data: "/tmp/data",
+  };
+  expect(workerdConfig(base).capnp).not.toContain("BIG_FILES");
+  const { capnp, args } = workerdConfig({ ...base, bigFiles: true });
+  expect(capnp).toContain('name = "BIG_FILES", r2Bucket');
+  expect(args("c.capnp")).toContain("--experimental");
 });

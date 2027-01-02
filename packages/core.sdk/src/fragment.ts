@@ -25,6 +25,7 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
+import { type BigFiles, type BigFilesBucket, bigFilesIn } from "./big-files.js";
 import { type Call, type Calls, callOf, commandsOf } from "./calls.js";
 import { type ApplicationPlace, checkPlaces, type LayoutView } from "./catalog.js";
 import { type Failed, fail, fillParams, isChangeEvent, isFailed } from "./errors.js";
@@ -153,6 +154,8 @@ export interface SqlStorage {
 //                                                     statewalker-root#940)
 //   bindings: { shipped: true }                    -> ctx.shipped        (files the application
 //                                                     ships for the server half: shipped.ts)
+//   bindings: { bigFiles: true }                   -> ctx.bigFiles       (the fragment's big files
+//                                                     on this host: big-files.ts)
 
 /** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
  * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
@@ -222,6 +225,9 @@ export interface BindingDeclarations {
   /** The files the application ships for its server half (its folder `shipped/<fragment id>/`), as
    * `ctx.shipped` (shipped.ts). */
   shipped?: true;
+  /** A store for files too big for the instance, shared by every app runtime of the host, as
+   * `ctx.bigFiles` and a Workflow's `this.env.bigFiles` (big-files.ts). */
+  bigFiles?: true;
 }
 
 /** What a host has of the bindings fragments may declare, by name. */
@@ -235,7 +241,24 @@ export interface HostBindings {
   objects?: Readonly<Record<string, ObjectNamespace>>;
   /** The application's `shipped/` folder, each fragment's files under its id. */
   shipped?: ShippedFetcher;
+  /** The host's bucket of big files, each fragment's under its id. */
+  bigFiles?: BigFilesBucket;
 }
+
+/** What a server method's context holds of the host's bindings. */
+type BoundContext = Pick<
+  ServerContext,
+  "loader" | "facets" | "workflows" | "objects" | "shipped" | "bigFiles"
+>;
+
+/** `fragment`'s big files in the host's bucket, when it declares them and the host has one. */
+export const fragmentBigFiles = (
+  fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
+  bucket: BigFilesBucket | undefined,
+): BigFiles | undefined =>
+  fragment?.id && fragment.bindings?.bigFiles && bucket
+    ? bigFilesIn(bucket, fragment.id)
+    : undefined;
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
  * of them when app runtime `appRuntime` calls. A host's cell spreads this into each call's
@@ -245,8 +268,8 @@ export function bindingsOf(
   host: HostBindings | undefined,
   appRuntime?: string,
   creating?: (workflow: string, ids: string[]) => void,
-): Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> {
-  const out: Pick<ServerContext, "loader" | "facets" | "workflows" | "objects" | "shipped"> = {};
+): BoundContext {
+  const out: BoundContext = {};
   if (fragment?.bindings?.loader && host?.loader) {
     out.loader = host.loader;
     if (host.facets) out.facets = host.facets;
@@ -254,6 +277,8 @@ export function bindingsOf(
   const id = fragment?.id;
   if (id && fragment?.bindings?.shipped && host?.shipped)
     out.shipped = shippedFiles(host.shipped, id);
+  const bigFiles = fragmentBigFiles(fragment, host?.bigFiles);
+  if (bigFiles) out.bigFiles = bigFiles;
   const bound = (name: string) => (id ? host?.workflows?.[workflowBindingOf(id, name)] : undefined);
   if (id && appRuntime !== undefined && fragment?.bindings?.workflows?.some((w) => bound(w.name)))
     out.workflows = {
@@ -275,6 +300,11 @@ export function bindingsOf(
   if (Object.keys(objects).length) out.objects = objects;
   return out;
 }
+
+/** What somebody is to the host: a `keeper` of it (in an application that a keeper owns; the owner,
+ * where nobody keeps the host, as in a browser tab), a `person` whom a keeper let in, or a
+ * `visitor` who came by themselves and whom no keeper trusts yet. */
+export type Standing = "keeper" | "person" | "visitor";
 
 /** What a server method gets first: the instance's own storage and the host's files backends.
  * `D`: the server part's stored state, as declared (`defineServer(methods, { state })`), which
@@ -299,6 +329,14 @@ export interface ServerContext<D = {}> {
    * a file is then undefined too. The same object on every call, of every instance in an isolate:
    * a cache of what is made of the files is keyed by it. */
   shipped?: ShippedFiles;
+  /** The fragment's big files on this host, when it declares `bindings: { bigFiles: true }` and the
+   * host has a store for them; undefined otherwise, as for a fragment installed at run time. They
+   * are the same for every app runtime and every user: the fragment decides who may do what. */
+  bigFiles?: BigFiles;
+  /** What the caller, or the app runtime's owner for its own work, is to the host: for what is the
+   * host's and not one application's, such as `bigFiles`. Undefined for a fragment installed at run
+   * time. */
+  standing?(): Promise<Standing>;
   /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
    * runtime's job index as the call's principal's (and agent's), followed and cancelled through
    * the `Jobs` adapter; undefined where `workflows` is. */

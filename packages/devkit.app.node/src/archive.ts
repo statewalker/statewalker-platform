@@ -482,17 +482,26 @@ export function modulesFor(
   return out;
 }
 
-/** The platform modules the runtime half of the fragment in `folder` imports. */
+/** The platform modules the runtime half and the server part of the fragment in `folder` import. */
 export async function hostImportsOf(folder: string): Promise<string[]> {
   const root = resolve(folder);
-  const { imports, optional } = await bundle(
-    root,
-    join(root, "src", "index.ts"),
-    "neutral",
-    (id) => isBuiltin(id) || (isBare(id) && isHostSpecifier(id)),
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as FragmentPackage;
+  const { runtime, server } = halfEntries(pkg, {});
+  const halves = await Promise.all(
+    [runtime, server].map((entry) =>
+      entry
+        ? bundle(
+            root,
+            join(root, entry),
+            "neutral",
+            (id) => isBuiltin(id) || (isBare(id) && isHostSpecifier(id)),
+          )
+        : undefined,
+    ),
   );
   // one reached by `import()` must be in the map too
-  return [...imports, ...optional].filter(isHostSpecifier);
+  const kept = halves.flatMap((h) => (h ? [...h.imports, ...h.optional] : []));
+  return [...new Set(kept.filter(isHostSpecifier))];
 }
 
 /** What `buildRepositoryArchives` built: the shared map and each fragment's archive or error. */

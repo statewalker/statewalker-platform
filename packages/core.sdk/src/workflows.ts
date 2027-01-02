@@ -33,6 +33,7 @@
 // core.sdk imports no Worker API: `WorkflowEntrypoint` here is the platform's base class, with
 // the shape of `cloudflare:workers`' (ctx, env, run), so the same code could extend Cloudflare's.
 
+import type { BigFiles } from "./big-files.js";
 import type { Catalog } from "./catalog.js";
 import type { JobHandle } from "./jobs.js";
 
@@ -123,6 +124,8 @@ export interface WorkflowEnv {
    * instance `workflowOf(ctx, …)` created. Call it from inside a `step.do`, so a run that restarts does
    * not run a completed one again. */
   runtime?: (method: string, ...args: unknown[]) => Promise<unknown>;
+  /** The fragment's big files on this host, as its server methods' `ctx.bigFiles` (big-files.ts). */
+  bigFiles?: BigFiles;
 }
 
 /** A fragment's Workflow: Cloudflare's `WorkflowEntrypoint` shape, its env the platform's. */
@@ -137,10 +140,15 @@ export abstract class WorkflowEntrypoint<P = unknown, E = WorkflowEnv> {
 }
 
 /** A class a fragment declares as a Workflow. */
-export type WorkflowClass = abstract new (
+export type WorkflowClass = (abstract new (
   ctx: unknown,
   env: WorkflowEnv,
-) => { run(event: WorkflowEvent<never>, step: WorkflowStep): Promise<unknown> };
+) => { run(event: WorkflowEvent<never>, step: WorkflowStep): Promise<unknown> }) & {
+  /** Undoes what a job's run began, when the job is cancelled while the run rests (it sleeps, waits
+   * for an event, or to try a step again): the run is then ended and hears nothing of it. A run
+   * that works hears it by itself (`JobCancelled`). `id` is the run's `event.instanceId`. */
+  cancelled?(env: Pick<WorkflowEnv, "bigFiles">, id: string): Promise<void>;
+};
 
 /** A Workflow's params, as its class's `run` takes them (`WorkflowEntrypoint<P>`, `workflow<P>`). */
 export type WorkflowParams<H> = H extends abstract new (

@@ -27,6 +27,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.sdk/a2ui";
 import { connectionViewId, type ViewRef } from "@statewalker/core.sdk/views";
+import { DEEPEST } from "@statewalker/geo.shape-tiles";
 import { OpenResource, Picture, ProjectFiles } from "@statewalker/system.files/api";
 import {
   DrawingChanged,
@@ -51,7 +52,6 @@ import { LABELS, type Label } from "./labels.js";
 import { LAYERS, type SlotLayer } from "./layers.js";
 import type { Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
-import { DEEPEST } from "./model/tiles.js";
 import { type NamedKind, namesOf } from "./others.js";
 
 const { adapter } = declare(ID);

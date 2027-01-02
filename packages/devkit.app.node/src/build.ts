@@ -66,6 +66,7 @@ import {
   cloudflareConfig,
   FACET_SPECIFIER,
   shippedAssets,
+  withWranglerBigFiles,
   withWranglerObjects,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
@@ -137,10 +138,21 @@ function wasmBeside(dir: string) {
 }
 
 /** What a Worker's build may hold beyond a deployment's. */
+/** What of an application's wrangler.jsonc a page's build adds to. */
+type WranglerJson = Parameters<typeof withWranglerObjects>[1] & {
+  r2_buckets?: { binding: string; bucket_name: string }[];
+  main?: string;
+  compatibility_flags?: string[];
+  workflows?: object[];
+};
+
 export interface BuildOptions {
   /** Keeps the development sign-in (`POST /auth/dev-login`, which `AUTH_DEV` turns on), for a host
    * run on this machine. A build has none unless asked: no setting opens it on a deployment. */
   devLogin?: boolean;
+  /** A Cloudflare deployment's R2 bucket for big files (core.sdk big-files.ts), which the account
+   * has to have. Without it, no fragment keeps big files there. */
+  bucket?: string;
 }
 
 async function bundle(
@@ -408,7 +420,10 @@ export { default } from "${entry}";
     const own = wranglerJson();
     const workflows = [...(own.workflows ?? []), ...wranglerWorkflows(catalog)];
     const runtime = {
-      ...withWranglerObjects(catalog, own),
+      ...withWranglerObjects(
+        catalog,
+        options?.bucket ? withWranglerBigFiles(catalog, own, options.bucket) : own,
+      ),
       name: prefix,
       main: "index.js",
       no_bundle: true as const,
@@ -469,6 +484,7 @@ export { default } from "${entry}";
       prefix,
       compatibilityDate: "2026-11-01",
       ships: (id) => existsSync(`${root}shipped/${id}`),
+      ...(options?.bucket ? { bucket: options.bucket } : {}),
     });
     const write = (name: string, wrangler: object) => {
       mkdirSync(`${out}/${name}`, { recursive: true });
@@ -626,7 +642,8 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       JSON.stringify(
         // the fragments' Durable Object classes, bound as on the other CellB hosts (#940, #942)
         withWranglerObjects(catalog, {
-          ...wrangler,
+          // the big files in the browser's storage, beside the rest (core.sdk big-files.ts)
+          ...withWranglerBigFiles(catalog, wrangler as WranglerJson),
           main: "worker.js",
           // the Worker's variables stay out of `process.env`, which CellB shares with loaded code
           compatibility_flags: nodeCompat

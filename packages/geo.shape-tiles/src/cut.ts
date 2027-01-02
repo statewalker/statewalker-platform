@@ -5,10 +5,10 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { fromGeojsonVt } from "@maplibre/vt-pbf";
 import { clipPolygon, clipPolyline } from "lineclip";
 import { PbfReader } from "pbf";
-import { type Tile, ZOOM } from "../model/tiles.js";
 import { dotAt } from "./dot.js";
 import type { Looks } from "./geojson.js";
 import { type Edges, type Shape, WIDE } from "./rings.js";
+import { type Tile, ZOOM } from "./square.js";
 
 /** Parts of a tile's side, and of a pixel. */
 const EXTENT = 8192;
@@ -38,12 +38,15 @@ export interface Seen {
   edges: Edges;
   shape: Shape;
   looks: Looks;
+  /** The value of the property that is asked for. */
+  v?: string | number | null | undefined;
 }
+type Tags = Record<string, string | number>;
 type Pair = [number, number];
 interface Feature {
   type: 1 | 2 | 3;
   geometry: Pair[] | Pair[][];
-  tags: Record<string, string | number>;
+  tags: Tags;
 }
 
 /** Douglas and Peucker's way, on x, y, x, y … */
@@ -98,11 +101,15 @@ export class Cutter {
     t0: { features: [] },
   };
 
-  /** `rough`: only some of the shapes come: each of them is seen, however small. */
-  constructor(
-    { z, x, y }: Tile,
-    readonly rough = false,
-  ) {
+  /** Only some of the shapes come: each of them is seen, however small. */
+  readonly rough: boolean;
+  /** A tile of a map: it says how a shape looks only where the file does, with widths in pixels, and a
+   * point is a point. Else all is as it is drawn. */
+  readonly plain: boolean;
+
+  constructor({ z, x, y }: Tile, { rough = false, plain = false } = {}) {
+    this.rough = rough;
+    this.plain = plain;
     this.#k = (EXTENT * 2 ** z) / WIDE;
     this.#left = x * EXTENT;
     this.#top = y * EXTENT;
@@ -110,7 +117,7 @@ export class Cutter {
     this.#dotSize = dotAt(this.#zoom);
   }
 
-  #square(id: string, c: string, o: number, x: number, y: number, size: number): void {
+  #square(tags: Tags, x: number, y: number, size: number): void {
     this.#dust += size;
     if (this.#dust < DUST * DUST && !this.rough) return;
     this.#dust = this.rough ? 0 : this.#dust - DUST * DUST;
@@ -122,19 +129,23 @@ export class Cutter {
       [l, t + DUST],
       [l, t],
     ];
-    this.#layers.f0.features.push({ type: 3, geometry: [ring], tags: { id, c, o } });
+    this.#layers.f0.features.push({ type: 3, geometry: [ring], tags });
   }
 
-  #dot(id: string, c: string, o: number, x: number, y: number): boolean {
+  #dot(tags: Tags, x: number, y: number): boolean {
     const own = Math.floor(x / APART) * 65536 + Math.floor(y / APART);
     if (this.#dots.has(own)) return false;
     this.#dots.add(own);
+    if (this.plain) {
+      this.#layers.g0.features.push({ type: 1, geometry: whole([[x, y]]), tags });
+      return true;
+    }
     const r = (this.#dotSize * PIXEL) / 2;
     const ring = Array.from({ length: 13 }, (_, i): Pair => {
       const turn = (i % 12) * (Math.PI / 6);
       return [Math.round(x + r * Math.cos(turn)), Math.round(y + r * Math.sin(turn))];
     });
-    this.#layers.g0.features.push({ type: 3, geometry: [ring], tags: { id, c, o } });
+    this.#layers.g0.features.push({ type: 3, geometry: [ring], tags });
     return true;
   }
 
@@ -144,20 +155,41 @@ export class Cutter {
     this.#layers.t0.features.push({
       type: 1,
       geometry: whole([[x, y]]),
-      tags: { id, c: "#1f2933", o: 1, t, z: LETTER / this.#zoom, r: 0, b: 0, e: 0 },
+      tags: this.plain
+        ? { id, t }
+        : { id, c: "#1f2933", o: 1, t, z: LETTER / this.#zoom, r: 0, b: 0, e: 0 },
     });
   }
 
-  add({ id: number, edges, shape, looks }: Seen): void {
+  add({ id: number, edges, shape, looks, v }: Seen): void {
     const id = String(number);
     const k = this.#k;
     const [l, t] = [edges.x * k - this.#left, edges.y * k - this.#top];
     const [r, b] = [edges.r * k - this.#left, edges.b * k - this.#top];
     const { fill, stroke, width = 1, opacity: o = 1, name } = seenAs(shape, looks);
+    const tags = (c: string | undefined, own: boolean): Tags =>
+      this.plain
+        ? {
+            id,
+            ...(c !== undefined && own && { c }),
+            ...(looks.opacity !== undefined && { o }),
+            ...(v !== undefined &&
+              v !== null && { v: typeof v === "string" ? v.slice(0, 200) : v }),
+          }
+        : { id, c: c as string, o };
+    const inner = tags(fill, looks.fill !== undefined);
     const reach = shape.form === "point" ? OVER : OVER / 2;
     if (r < -reach || l > EXTENT + reach || b < -reach || t > EXTENT + reach) return;
     if (shape.form === "point") {
-      if (this.#dot(id, fill ?? "#000000", o, l, t) && name && this.#zoom >= 1 / 8)
+      let first = true;
+      for (const { at } of this.plain ? shape.rings : []) {
+        const [px, py] = [(at[0] as number) * k - this.#left, (at[1] as number) * k - this.#top];
+        if (px < -OVER || px > EXTENT + OVER || py < -OVER || py > EXTENT + OVER) continue;
+        if (this.#dot(inner, px, py) && name && first && this.#zoom >= 1 / 8)
+          this.#name(id, name, px, py);
+        first = false;
+      }
+      if (!this.plain && this.#dot(inner, l, t) && name && this.#zoom >= 1 / 8)
         this.#name(id, name, l, t + this.#dotSize * PIXEL * 1.1);
       return;
     }
@@ -165,7 +197,7 @@ export class Cutter {
     const area = shape.form === "area";
     const filled = area && !!fill && fill !== "none";
     if (area && wide * high < DUST * DUST) {
-      if (filled) this.#square(id, fill, o, l, t, wide * high);
+      if (filled) this.#square(inner, l, t, wide * high);
       return;
     }
     if (Math.max(wide, high) < DUST) return;
@@ -201,13 +233,18 @@ export class Cutter {
       this.#layers.f0.features.push({
         type: 3,
         geometry: areas,
-        tags: { id, c: fill as string, o },
+        tags: inner,
       });
     if (lines.length)
       this.#layers.l0.features.push({
         type: 2,
         geometry: lines,
-        tags: { id, c: stroke as string, o, w: width / this.#zoom },
+        tags: {
+          ...tags(stroke, looks.stroke !== undefined),
+          ...(!this.plain
+            ? { w: width / this.#zoom }
+            : looks.width !== undefined && { w: looks.width }),
+        },
       });
     if (area && name && wide > name.length * 0.6 * LETTER * PIXEL && high > 1.4 * LETTER * PIXEL)
       this.#name(id, name, (l + r) / 2, (t + b) / 2);
@@ -223,12 +260,8 @@ export class Cutter {
       for (let n = 0; n < (layer?.length ?? 0); n++) {
         const feature = layer?.feature(n);
         if (!feature) continue;
-        const { id, c, o, w } = feature.properties as {
-          id: string;
-          c: string;
-          o: number;
-          w: number;
-        };
+        const tags = feature.properties as Tags;
+        const id = tags.id as string;
         if (cutOff.has(id)) continue;
         const rings = feature.loadGeometry();
         let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -246,12 +279,12 @@ export class Cutter {
         const [mx, my] = [(l + r) / 2, (t + b) / 2];
         const inside = mx >= 0 && my >= 0 && mx < EXTENT && my < EXTENT;
         if (name === "g0") {
-          if (inside) this.#dot(id, c, o, (mx + i * EXTENT) / 2, (my + j * EXTENT) / 2);
+          if (inside) this.#dot(tags, (mx + i * EXTENT) / 2, (my + j * EXTENT) / 2);
           continue;
         }
         const [wide, high] = [(r - l) / 2, (b - t) / 2];
         if (name === "f0" && wide * high < DUST * DUST) {
-          if (inside) this.#square(id, c, o, x, y, wide * high);
+          if (inside) this.#square(tags, x, y, wide * high);
           continue;
         }
         if (Math.max(wide, high) < DUST) continue;
@@ -276,7 +309,7 @@ export class Cutter {
           type: name === "f0" ? 3 : 2,
           geometry,
           // as thick on the screen as it was
-          tags: { id, c, o, ...(name === "l0" && { w: w * 2 }) },
+          tags: name === "l0" && !this.plain ? { ...tags, w: (tags.w as number) * 2 } : tags,
         });
       }
     }

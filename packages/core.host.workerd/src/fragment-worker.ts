@@ -23,6 +23,7 @@ import {
 } from "@statewalker/core.host";
 import {
   type AnyFragment,
+  type BigFilesBucket,
   type InstanceFacets,
   newCatalog,
   objectBindings,
@@ -39,6 +40,8 @@ interface FragmentEnv {
   LOADER?: WorkerLoader;
   /** Its shipped files, bound when it declares them and the application ships some. */
   SHIPPED?: ShippedFetcher;
+  /** The host's big files, bound when it declares them and the deployment has a bucket. */
+  BIG_FILES?: BigFilesBucket;
   /** The binding back to the app runtime's Worker (cloudflare.ts `cloudflareConfig`, #428). */
   RUNTIME_SERVICE?: RuntimeService;
 }
@@ -82,6 +85,7 @@ export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {
         loader: this.env.LOADER,
         facets: (this.ctx as unknown as { facets?: InstanceFacets }).facets,
         shipped: shippedOf(this.env),
+        bigFiles: this.env.BIG_FILES,
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),
       },

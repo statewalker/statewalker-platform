@@ -6,6 +6,7 @@ let page: ClientContext | undefined;
 export const setPage = (context: ClientContext) => {
   page = context;
 };
+export const pageOf = () => page;
 
 /** What `path` of the routes of `fragment` answers, as the page's member. */
 export async function routed(fragment: string, path: string): Promise<ArrayBuffer> {
