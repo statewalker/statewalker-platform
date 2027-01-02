@@ -56,6 +56,7 @@ import {
   KeepViewState,
   OpenViewStates,
   PLACE_VIEW,
+  ShowOutline,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -179,6 +180,7 @@ import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
 import { hideOpening, isOpening, keepOpening } from "./opening.js";
+import { isOutline, outlineComes } from "./outline-comes.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
@@ -211,17 +213,19 @@ import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
 import { apartFrom, filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
-import { pageTools } from "./tools.js";
+import { pageTools, panelAt } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import type { ChosenZone } from "./view-place.js";
 import { useKeptScroll } from "./view-scroll.js";
 import { viewStates } from "./view-states.js";
 import {
   argsOf,
+  askedHere,
   commandList,
   focusRequest,
   type MenuItem,
   OnlyReadNote,
+  openBehind,
   PAGE,
   PageItems,
   PageTexts,
@@ -606,8 +610,14 @@ function useFocus(
   latest.current = (asked, model) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id, takesKeys(model));
-    onFile(pageTabs.show(id), takesKeys(model));
+    if (!isEditor(id)) {
+      if (askedHere(model)) outlineComes.use(id);
+      return show(id, takesKeys(model));
+    }
+    const tab = pageTabs.show(id);
+    // one an agent opens, or another page, was not asked for here
+    if (askedHere(model)) pageTabs.opened(tab);
+    onFile(tab, takesKeys(model));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -750,16 +760,18 @@ function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
 }
 
 /** The side a view the application's layout opens is folded at: what stands at the end and below
- * waits for its icon (at the start too, in the assistant's page), unless that side is open already. */
+ * waits for its icon (at the start too, in the assistant's page), unless that side is open already.
+ * So does an Outline that another page opened by itself. */
 function foldsAt(surfaceId: string, zone: string): Side | undefined {
-  if (!pageSurfaces.laidOut().includes(surfaceId)) return undefined;
+  const waits = outlineComes.waits(surfaceId);
+  if (!waits && !pageSurfaces.laidOut().includes(surfaceId)) return undefined;
   const side =
     zone === "aside"
       ? "end"
       : zone === "below"
         ? "below"
         : // its names are in the assistant's column
-          zone === "side" && pageFrame() === "assistant"
+          zone === "side" && (waits || pageFrame() === "assistant")
           ? "start"
           : undefined;
   return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
@@ -962,6 +974,7 @@ function Dock({
   const restored = useRef(false);
   const dock = useRef<HTMLDivElement>(null);
   const bring = (id: string, keys = false) => {
+    outlineComes.shown(id);
     if (pageSurfaces.inColumn(id)) column.set(true);
     const panel = api?.getPanel(id);
     if (appPlaces.on && !panel) {
@@ -984,6 +997,37 @@ function Dock({
   });
   useReveal(bring);
   useEffect(followWriting, []);
+  useEffect(
+    () =>
+      api &&
+      outlineComes.connect({
+        api,
+        outlines: pageOutlines,
+        sides: pageSides,
+        runtime: RUNTIME,
+        mayOpen: () =>
+          mode === "desktop" &&
+          pageFrame() === "workbench" &&
+          (!appPlaces.on || appPlaces.commands().includes(ShowOutline.id)),
+        open: () => openBehind(client, ShowOutline.id),
+      }),
+    [api, client, mode],
+  );
+  useEffect(() => pageTabs.onOpened((tab, changes) => outlineComes.opened(tab, changes)), []);
+  // the views the person uses: one they use at its side stays in front
+  useEffect(() => {
+    const element = dock.current;
+    const used = (e: Event) => {
+      const at = e.target as Element;
+      const tab = at.closest(".dv-tab")?.querySelector<HTMLElement>("[data-tab]");
+      outlineComes.use(tab?.dataset.panelId ?? panelAt(at));
+    };
+    const events = ["pointerdown", "keydown"];
+    for (const type of events) element?.addEventListener(type, used, true);
+    return () => {
+      for (const type of events) element?.removeEventListener(type, used, true);
+    };
+  }, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -1279,13 +1323,14 @@ function Dock({
       const folds = was ? undefined : foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot, assistant);
+      const quiet = outlineComes.behind(surfaceId);
       const added = addBeside(
         api,
         () =>
           api.addPanel({
             id,
             ...(half ? { initialWidth: half } : {}),
-            ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
+            ...(quiet || opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
             component: "surface",
             title: titleOf(surfaceId, t, client),
             tabComponent: "surface",
@@ -1301,6 +1346,7 @@ function Dock({
         spot,
         dir,
       );
+      if (quiet) outlineComes.arrived(added);
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
@@ -1402,6 +1448,7 @@ function Dock({
     const off = api?.onDidRemovePanel((panel) => {
       if (panel.id === CENTRE || closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home)
         return;
+      outlineComes.closed(panel);
       if (pageTabs.get(panel.id)) pageTabs.close(panel.id);
       else if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
     });
@@ -1655,7 +1702,15 @@ function DockRail({
       icon: icon(id),
       pressed,
       apart: i > 0 && side !== shown[i - 1]?.side,
-      onClick: () => (pressed ? pageSides.fold(side) : bring(id)),
+      onClick: () => {
+        if (pressed) {
+          outlineComes.folds(side);
+          pageSides.fold(side);
+        } else {
+          bring(id);
+          outlineComes.use(id);
+        }
+      },
       onMenu: (at) => openMenu(id, at),
     }),
   );
@@ -1876,7 +1931,15 @@ function Stack({
     const saved = first
       ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
-    const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
+    const next = stackFront({
+      ids,
+      seen,
+      active,
+      home,
+      saved,
+      layout: pageSurfaces.laidOut(),
+      behind: isOutline,
+    });
     // the views there at the start open no drawer; of those that come with a place, the one asked for
     // is shown, not the last
     const asked = !!awaited && ids.includes(awaited.id);
@@ -2229,6 +2292,13 @@ const sideIcon = (side: Side, dir: TextDirection) =>
 const useSide = (side: Side) =>
   useSyncExternalStore(pageSides.subscribe, () => pageSides.stateOf(side));
 
+/** The person folds a side, or shows it again. */
+function toggleSide(side: Side) {
+  if (!pageSides.isFolded(side)) outlineComes.folds(side);
+  pageSides.toggle(side);
+  if (!pageSides.isFolded(side)) outlineComes.unfolds(side);
+}
+
 /** Folds a side of the page away, and back; nothing where there is no such side. */
 function SideButton({ side, className }: { side: Side; className?: string }) {
   const t = useT();
@@ -2244,7 +2314,7 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
       aria-label={label}
       aria-pressed={state === "open"}
       title={label}
-      onClick={() => pageSides.toggle(side)}
+      onClick={() => toggleSide(side)}
     >
       <Icon name={sideIcon(side, dir)} className="size-4" />
     </Button>
@@ -2335,7 +2405,7 @@ function usePageItems(): Record<string, Placed[]> {
             icon: sideIcon(side, dir),
             group: "appearance",
             order: 10 + i,
-            onSelect: () => pageSides.toggle(side),
+            onSelect: () => toggleSide(side),
           },
         ]
       : [],

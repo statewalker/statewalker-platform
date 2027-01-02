@@ -19,7 +19,11 @@ export const workbenchHelp: HelpContribution = {
 
 Each window has its own tabs of files. A link in a file opens in the same tab: the arrows before the tabs go back (\`Ctrl+Alt+Left\`) and forward (\`Ctrl+Alt+Right\`). Ctrl+click opens the link in a new tab, and \`Alt+W\` closes the tab.
 
-The page remembers where you put your views. The button at each end of the header folds the views at that side away, and brings them back. On a phone the files you opened are in the row at the top, and the bar at the bottom opens the explorer and the other views over them.`,
+The page remembers where you put your views. The button at each end of the header folds the views at that side away, and brings them back.
+
+When you open a file, the Outline comes forward beside it with the document's structure. Close it or fold its side away, and it stays away until you open it again from the View menu.
+
+On a phone the files you opened are in the row at the top, and the bar at the bottom opens the explorer and the other views over them.`,
       keywords: [
         "tab",
         "panel",
