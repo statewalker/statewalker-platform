@@ -87,6 +87,7 @@ import {
   Image,
   Info,
   Italic,
+  Languages,
   Laptop,
   Layers,
   LayoutGrid,
@@ -220,6 +221,7 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   database: Database,
   "hard-drive": HardDrive,
   server: Server,
+  languages: Languages,
   laptop: Laptop,
   "app-window": AppWindow,
   // chrome
