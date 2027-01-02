@@ -12,7 +12,7 @@ import {
   Settings,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { chosen } from "@statewalker/core.sdk/access";
+import { agentOf, chosen } from "@statewalker/core.sdk/access";
 import { Products } from "@statewalker/fragment.build/api";
 import { MAX_BYTES } from "@statewalker/fragment.charts/api";
 import { rowsOf, tooLarge } from "@statewalker/fragment.charts/rows";
@@ -408,7 +408,7 @@ export class Sites {
       .require(Jobs)
       .get(job)
       .catch(() => undefined);
-    return { user: info?.starter ?? "", ...(info?.agent && { agent: info.agent }) };
+    return { user: info?.starter ?? "", ...(info?.agent && { agent: agentOf(info.agent).name }) };
   }
 
   /** What is proposed for a site, as far as it can still be done. */

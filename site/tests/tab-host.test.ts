@@ -23,6 +23,7 @@ test("a command runs on CellB, and its count survives the objects' sleep", async
   expect(host.awake().sort()).toEqual([
     "fragment:alice/template/org.statewalker.hello",
     "profile:alice",
+    "profile:host:people",
     "runtime:alice/template",
   ]);
   await host.restart();

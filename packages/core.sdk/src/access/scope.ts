@@ -14,6 +14,9 @@ export type Files = readonly string[];
 export interface HeldAgent {
   name: string;
   within: Files[];
+  /** The connections to outside services it was given (`withConnections`, ./tokens), each set by its
+   * ids: it may use those in all of them. Absent: nothing says which. */
+  outside?: string[][];
   /** It only reads (`onlyReading`, ./tokens), whatever its user may do. */
   reads?: true;
 }
@@ -31,32 +34,63 @@ const SEPARATOR = "\n";
 /** In the name, one that only reads. Where it is not known, it is a set that holds no file. */
 const READS = JSON.stringify("reads");
 
-/** The agent `name` held to `within`, or to reading, as one name. */
-export const heldAgent = ({ name, within, reads }: HeldAgent): string =>
-  [name, ...(reads ? [READS] : []), ...within.map((files) => JSON.stringify(files))].join(
-    SEPARATOR,
-  );
+/** In the name, a set of connections: where it is not known, it is a set that holds no file. */
+const OUTSIDE = '{"outside":';
 
-const isFiles = (value: unknown): value is string[] =>
+/** The agent `name` held to `within`, to connections, or to reading, as one name. */
+export const heldAgent = ({ name, within, outside = [], reads }: HeldAgent): string =>
+  [
+    name,
+    ...(reads ? [READS] : []),
+    ...outside.map((ids) => JSON.stringify({ outside: ids })),
+    ...within.map((files) => JSON.stringify(files)),
+  ].join(SEPARATOR);
+
+const isNames = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
 /** What `heldAgent` made one name of. A set that can't be read holds no file at all. */
 export function agentOf(agent: string): HeldAgent {
   const [name = "", ...held] = agent.split(SEPARATOR);
-  const sets = held.filter((set) => set !== READS);
+  const given = held.filter((set) => set.startsWith(OUTSIDE));
+  const sets = held.filter((set) => set !== READS && !given.includes(set));
   return {
     name,
-    ...(sets.length < held.length ? { reads: true as const } : {}),
+    ...(held.includes(READS) ? { reads: true as const } : {}),
+    ...(given.length ? { outside: given.map(connectionsIn) } : {}),
     within: sets.map((set) => {
       try {
         const files: unknown = JSON.parse(set);
-        return isFiles(files) ? files : [];
+        return isNames(files) ? files : [];
       } catch {
         return [];
       }
     }),
   };
 }
+
+/** The connections of a set in an agent's name. One that can't be read holds none. */
+function connectionsIn(set: string): string[] {
+  try {
+    const { outside } = JSON.parse(set) as { outside?: unknown };
+    return isNames(outside) ? outside : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether `agent` may use the connection `id` to an outside service: one its conversation was given,
+ * or any where no conversation says which (an outside client's agent, under the policy alone). */
+export const mayConnect = (agent: string, id: string): boolean =>
+  (agentOf(agent).outside ?? []).every((ids) => ids.includes(id));
+
+/** The agent's name without its connections, which change as its conversation goes on while it is
+ * the same agent: to keep something under it. */
+export const sameAgentAs = (agent: string): string => heldAgent({ ...agentOf(agent), outside: [] });
+
+/** Whether two names are of one agent held to the same files (`sameAgentAs`). */
+export const sameAgent = (a: string | undefined, b: string | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && sameAgentAs(a) === sameAgentAs(b));
 
 /** A resource as the masks name it: `<project>/<path>`. */
 export function pathOf(resource: string): string {

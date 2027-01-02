@@ -24,7 +24,7 @@ export default defineFragment({
   id: ID,
   title: "PDF Tools",
   requires: [FileContent, L10n, Workbench],
-  bindings: { loader: true, shipped: true },
+  bindings: { loader: "own", shipped: true },
   // its server part asks for ranges of the files, and gives back what was made
   answer,
   steps,

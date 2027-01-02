@@ -53,6 +53,23 @@ afterAll(async () => {
   await Promise.all(sleeps.values());
 });
 
+/** The Worker's classes, imported once. Cloudflare's plugin imports their module again at every call
+ * of an object, and Vitest asks its main thread for the module's address each time: an object that
+ * still works after the last test then fails the run ("Closing rpc while "resolve" was pending"). */
+const { moduleRunner } = (
+  globalThis as unknown as {
+    __vitest_mocker__: { moduleRunner: { import(id: string): Promise<unknown> } };
+  }
+).__vitest_mocker__;
+const MAIN = /\/vitest\/workerd\/main\.[jt]s$/;
+const imported = moduleRunner.import.bind(moduleRunner);
+let main: unknown;
+moduleRunner.import = async (id) => {
+  if (!MAIN.test(id)) return await imported(id);
+  main ??= await imported(id);
+  return main;
+};
+
 /** The archive of the fragment under test as another version of it: the same server part under
  * another hash, so that going from one to the other loads other code and restarts its facet. */
 async function otherVersion({ manifest, files }: BuiltArchive): Promise<BuiltArchive> {

@@ -61,6 +61,7 @@ export const METHODS = {
     internal: [
       "alarm",
       "accessCheck",
+      "trusts",
       "instanceEvent",
       "objectCall",
       "resolvedOf",
@@ -138,6 +139,8 @@ export const METHODS = {
       "hostIsEmpty",
       "hostMayClaim",
       "hostClaim",
+      "hostMayEnter",
+      "hostEnter",
       "hostStanding",
       "hostSeen",
       "hostMayJoin",
@@ -148,6 +151,8 @@ export const METHODS = {
     public: [],
     internal: [
       "principal",
+      "hostTrusts",
+      "reserveRuntime",
       "runtimes",
       "listRuntime",
       "unlistRuntime",

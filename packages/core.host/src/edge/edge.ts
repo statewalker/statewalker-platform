@@ -74,7 +74,7 @@ import {
 } from "../index.js";
 import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
-import { signIn } from "./sign-in.js";
+import { isOpen, signIn } from "./sign-in.js";
 import { visit } from "./visits.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE" | "STORE" | "ADDRESSES"> = {
@@ -538,6 +538,7 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
     env.AUTH_SETUP === "1" &&
     !peer &&
     (await env.PROFILE.getByName(PEOPLE).call("hostIsEmpty", []));
+  const enter = !peer && !setup && (await isOpen(env));
   return {
     platform: "statewalker",
     host: { bindings, limits: { runtimeRemovalDays: removalDays(env) } },
@@ -554,6 +555,8 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
       ...(env.AUTH_SECRET_KEY && env.AUTH_INVITES === "1" && !peer
         ? { invite: "/auth/invite" }
         : {}),
+      // whoever comes may start, without an invite
+      ...(enter ? { enter: "/auth/enter" } : {}),
       // nobody is here yet: the first visitor keeps the host
       ...(setup ? { setup: "/auth/setup" } : {}),
     },

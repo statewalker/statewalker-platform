@@ -96,7 +96,7 @@ Rules worth knowing:
 | `jobs`, `workflows` | See [Long work](#long-work) |
 | `objects` | The namespaces of the Durable Object classes the fragment declares |
 | `shipped` | The files the application ships for the fragment ([below](#shipped-files)) |
-| `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none |
+| `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none. `loader: "own"` declares one for nothing but the code the fragment ships. With `true`, which is for code that people write or choose too, `get` throws for a visitor whom [no keeper trusts](http-api.md#entering-without-an-invite) |
 
 `failed(code, data)` returns a declared error from a server method. The storage survives sleep and restarts; removing the fragment from a runtime, or the runtime itself, erases it.
 

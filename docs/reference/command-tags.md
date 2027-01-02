@@ -122,7 +122,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 
 | Capability | Exposed to agents or programs | For people and code only |
 | --- | --- | --- |
-| `assistant.read` | `org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
+| `assistant.manage` |  | `org.statewalker.assistant/give-connections` |
+| `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
 | `assistant.run` |  | `org.statewalker.assistant/send`<br>`org.statewalker.assistant/stop`<br>`org.statewalker.assistant/turn` |
 | `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run` |
 | `build.manage` | `org.statewalker.build/configure-builder` |  |
@@ -202,7 +203,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `scripts.run` | `org.statewalker.scripts/run`<br>`org.statewalker.scripts/stop` | `org.statewalker.scripts/resume`<br>`org.statewalker.scripts/run-file` |
 | `scripts.write.data` | `org.statewalker.scripts/change-data`<br>`org.statewalker.scripts/copy-data`<br>`org.statewalker.scripts/delete-blob` | `org.statewalker.scripts/erase-data` |
 | `search.read` | `org.statewalker.search/block`<br>`org.statewalker.search/find-similar`<br>`org.statewalker.search/search-pattern`<br>`org.statewalker.search/search` |  |
-| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove`<br>`org.statewalker.mcp-servers/restore` |
+| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove-connection`<br>`org.statewalker.mcp-servers/remove`<br>`org.statewalker.mcp-servers/restore-connection`<br>`org.statewalker.mcp-servers/restore`<br>`org.statewalker.mcp-servers/save-connection` |
 | `servers.read` |  | `org.statewalker.mcp-servers/list` |
 | `settings.write` |  | `system.workbench/set-language`<br>`system.workbench/set-setting`<br>`system.workbench/toggle-theme` |
 | `sites.read` | `org.statewalker.sites/list`<br>`org.statewalker.sites/status` |  |

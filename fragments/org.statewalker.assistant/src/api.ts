@@ -575,7 +575,7 @@ export interface WaitingCallsApi {
   ): Promise<void>;
   /** Forgets decided calls: their agent was told. */
   forget(user: string, ids: string[]): Promise<void>;
-  /** Forgets every call of a conversation, which is gone. */
+  /** Forgets every call of a conversation, which is gone, and the connections it was given. */
   dropCalls(user: string, thread: string): Promise<void>;
 }
 export const WaitingCalls = adapter<WaitingCallsApi>("waiting-calls");
@@ -726,6 +726,67 @@ export const AskUser = command("ask-user", {
   errors: {
     unavailable: s.object({}, { description: "No page to ask the user" }),
   },
+});
+
+const Conversation = s.optional(
+  s.string({
+    description: "The conversation, as `turn` names it; the caller's own session if none",
+  }),
+);
+const ConnectionsSchema = s.object({
+  connections: s.array(
+    s.object({
+      id: s.string(),
+      title: s.string({ description: "What it is called" }),
+      about: s.string({ description: "What it reaches" }),
+      given: s.boolean({ description: "Whether the conversation has it" }),
+    }),
+  ),
+});
+/** A connection to an outside service, and whether a conversation was given it. */
+export type GivenConnection = Infer<typeof ConnectionsSchema>["connections"][number];
+/** The ways to outside services there are for the caller, and which of them a conversation has. */
+export const ListConnections = command("connections", {
+  title: "Connections of a Conversation",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
+  access: "read",
+  input: { thread: Conversation },
+  output: ConnectionsSchema,
+});
+/** Gives a conversation connections, or takes them back. Not exposed: an agent asks for one. */
+export const GiveConnections = command("give-connections", {
+  title: "Give a Conversation Connections",
+  categories: ["Assistant"],
+  tags: ["assistant.manage"],
+  input: {
+    thread: Conversation,
+    ids: s.array(s.string(), { maxItems: 100, description: "The connections" }),
+    give: s.boolean({ description: "false: takes them back" }),
+  },
+  output: ConnectionsSchema,
+});
+/** An agent's question for a connection it was not given. Answered in its turn, which knows its
+ * conversation (src/outside.ts): an outside client's agent has none. */
+export const AskConnection = command("ask-connection", {
+  title: "Ask for a Connection",
+  description:
+    "Asks the person to give this conversation a connection to an outside service, and waits for the answer. Use it before a command of a connection you were not given, and only when the request needs it.",
+  categories: ["Assistant"],
+  tags: ["assistant.read"],
+  keywords: ["service", "access", "permission", "outside", "connect"],
+  access: "read",
+  expose: ["agent"],
+  input: {
+    connection: s.string({ description: "Its id, as you were told" }),
+    why: s.string({
+      minLength: 1,
+      maxLength: 500,
+      description: "What you need it for, in a sentence the person reads",
+    }),
+  },
+  output: s.object({ given: s.boolean() }),
+  errors: { "no-conversation": s.object({}, { description: "No conversation to give it to" }) },
 });
 
 /** A command as whoever is to call it gets it (core.sdk's `commandCard`). Written here, not taken from
@@ -961,12 +1022,48 @@ export const AgentRunHooks = adapter<AgentRunHook>("run-hook");
  * waited for before an agent is told its tools. */
 export interface AgentCommandsApi {
   ready(): Promise<void>;
+  /** What its owner chose for one of them where it was added. It stands in place of the policy of its
+   * level, and the choice for the command in the settings in place of it. */
+  choiceOf?(command: string): "allow" | "review" | "ask" | "block" | undefined;
+  /** The ways to outside services that its commands are, for `user`, who calls with `caller`. */
+  connections?(user: string, caller?: string): Promise<OutsideConnection[]>;
 }
 export const AgentCommands = adapter<AgentCommandsApi>("commands");
+
+/** A way to an outside service: what a conversation is given, or not. Its commands have the tag
+ * `outside.<id>`. */
+export interface OutsideConnection {
+  id: string;
+  /** What people call it. */
+  title: string;
+  /** What it reaches, in a line. */
+  about: string;
+}
+/** The connections each of a member's conversations was given (`thread`, "": their own session). Only
+ * a person gives one: by a command of theirs, or by their answer to the agent that asks. */
+export interface GrantsApi {
+  given(user: string, thread: string): Promise<string[]>;
+  /** Gives the connections `ids`, or takes them back; those it has then. */
+  give(user: string, thread: string, ids: string[], on: boolean): Promise<string[]>;
+}
+export const Grants = adapter<GrantsApi>("grants");
+/** A member's conversation was given a connection, or lost one. */
+export const GrantsChanged = change<{ user: string }>("grants-changed");
+
+/** The connections there are for a member, each with whether their conversation `thread` has it: for
+ * the view of a conversation. */
+export interface ConnectionsApi {
+  of(user: string, thread: string, caller?: string): Promise<GivenConnection[]>;
+}
+export const Connections = adapter<ConnectionsApi>("connections-of");
 
 /** The tag group of commands that answer with text from outside the application (`outside.<server>`).
  * The agent calls them as tools only: in the shell a pipe would drop the mark that says so. */
 export const OUTSIDE = "outside";
+
+/** The connection a command belongs to; undefined for one that reaches no outside service. */
+export const connectionOf = ({ tags }: { tags?: readonly string[] }): string | undefined =>
+  tags?.find((tag) => tag.startsWith(`${OUTSIDE}.`))?.slice(OUTSIDE.length + 1);
 
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */

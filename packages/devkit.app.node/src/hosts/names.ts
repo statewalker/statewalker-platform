@@ -1,6 +1,7 @@
 // The names of a server on the internet. Anybody may ask to sign in as any name, and asking for one
 // makes its profile, which takes room on the disk. So the server keeps a list of the names it was
-// asked to let in, by an invite that the host signed or as its first visitor, and answers for every
+// asked to let in, by an invite that the host signed or as its first visitor, and of those that the
+// host made for its visitors, and answers for every
 // other name itself.
 
 import { appendFileSync, readFileSync } from "node:fs";
@@ -33,6 +34,12 @@ export function forNames(
   return async (request) => {
     const { pathname, hostname } = new URL(request.url);
     if (publicNameAt(sites?.origin, hostname, sites?.own) !== undefined) return fetch(request);
+    if (pathname === "/auth/enter") {
+      const reply = await fetch(request);
+      const { name } = reply.ok ? ((await reply.clone().json()) as { name?: unknown }) : {};
+      if (isUserName(name)) add(name);
+      return reply;
+    }
     const enrolls = pathname === "/auth/enroll";
     const setsUp = pathname === "/auth/setup";
     if (!enrolls && !setsUp && !BY_NAME.test(pathname)) return fetch(request);

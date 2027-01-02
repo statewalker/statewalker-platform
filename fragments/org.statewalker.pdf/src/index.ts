@@ -43,7 +43,7 @@ export default defineFragment({
   id: ID,
   title: "PDF",
   requires: [FileContent, L10n],
-  bindings: { loader: true },
+  bindings: { loader: "own" },
   // its server part reads the files by ranges
   answer: answerRange,
   client: { source: "../client/client.tsx", components: [PDF_VIEWER] },

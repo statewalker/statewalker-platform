@@ -68,3 +68,16 @@ it("shows nobody to who is no keeper", async () => {
   await screen.findByText(/Only the keepers of this server see its people/);
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("trusts who came without an invite, once asked", async () => {
+  const people = show(async () => ({
+    ...all,
+    people: [...all.people, { name: "quiet-harbour-4821", visitor: true, added }],
+  }));
+  expect(await screen.findByText(/came without an invite/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Trust bob…" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Trust quiet-harbour-4821…" }));
+  expect(screen.getByText(/will run on this server/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Trust quiet-harbour-4821" }));
+  await waitFor(() => expect(people).toHaveBeenLastCalledWith("trust", "quiet-harbour-4821"));
+});

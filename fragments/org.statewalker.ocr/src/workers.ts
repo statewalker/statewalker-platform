@@ -1,5 +1,5 @@
 // The two Workers as the server part runs them, on the host's Worker Loader (`bindings: { loader:
-// true }`): neither PDF.js nor Tesseract can be interrupted, and a file is not trusted. Tesseract and
+// "own" }`): neither PDF.js nor Tesseract can be interrupted, and a file is not trusted. Tesseract and
 // its languages are files the application ships (scripts/ship-ocr.ts): nothing is downloaded, and no
 // picture leaves the host.
 
