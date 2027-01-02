@@ -210,8 +210,7 @@ it("somebody deleted does not come back: not as the first visitor, nor by an inv
   await create(annToken, "ann/one");
   await create(annToken, "ann/two");
   const toCarl = async (runtime: string) =>
-    (await post("/auth/invite", { runtime, name: "carl", role: "editor" }, annToken)).body
-      .invite;
+    (await post("/auth/invite", { runtime, name: "carl", role: "editor" }, annToken)).body.invite;
   const [one, two] = [await toCarl("ann/one"), await toCarl("ann/two")];
   expect((await take(invite, bob)).status).toBe(200);
   const carl = await generatePersonKey();
@@ -244,9 +243,12 @@ it("leaves visitors who share an application with somebody known", async () => {
   await api(one.token, `${one.name}/shared`, "share", "ann", "editor");
   await api(two.token, `${two.name}/shared`, "share", three.name, "editor");
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY });
-  const { idle } = (await keeper("clean-up", { days: 30, now: true })).body;
+  const { idle } = (await keeper("clean-up", { days: 30 })).body;
   expect(idle.map((i: { name: string }) => i.name).sort()).toEqual([two.name, three.name].sort());
-  expect((await find()).applications).toMatchObject([{ runtime: `${one.name}/shared` }]);
+  // whoever's share ends with the other's account has had a change today: they go the next time
+  await keeper("clean-up", { days: 30, now: true });
+  expect((await people()).map((p) => p.name)).toContain(one.name);
+  expect((await find(one.name)).total).toBe(1);
 });
 
 it("tells a keeper the limits that hold", async () => {

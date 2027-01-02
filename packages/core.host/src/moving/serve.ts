@@ -3,8 +3,8 @@
 
 import { publicNameAt } from "../addresses.js";
 import type { Env } from "../env.js";
-import { PEOPLE } from "../people.js";
 import { arrivalsOf, type RuntimeParts } from "../parts.js";
+import { PEOPLE } from "../people.js";
 import { checkArrival } from "./check.js";
 import {
   type Ask,
