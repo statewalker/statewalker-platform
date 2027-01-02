@@ -123,6 +123,7 @@ const answerLabels = async (ctx: Ctx) => ({
   lines: await ctx.t("viewer.lines", "lines {start}–{end}"),
   page: await ctx.t("viewer.page", "page {page}"),
   slide: await ctx.t("viewer.slide", "slide {slide}"),
+  time: await ctx.t("viewer.time", "at {time}"),
   rows: await ctx.t("viewer.rows", "{sheet}, rows {start}–{end}"),
   notCovered: await ctx.t(
     "viewer.notCovered",

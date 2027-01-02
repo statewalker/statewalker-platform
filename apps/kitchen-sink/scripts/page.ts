@@ -1,6 +1,7 @@
 // The kitchen sink's page in a browser: what a new workspace opens on, and the sample files in
 // their viewers. `pageChecks` clicks through them; `SHOTS` are the screenshots of its README.
 
+import { existsSync, readFileSync } from "node:fs";
 import type { HostPage, PageShot } from "@statewalker/devkit.app.node/hosts";
 import type { Page } from "playwright-core";
 
@@ -244,6 +245,12 @@ export async function pageChecks({ page, open }: HostPage) {
   console.log("   a part of a picture marked in its viewer, and hidden");
   await joined(page, run);
   console.log("   three documents joined into one PDF, in the dialog");
+  if (HEARS) {
+    await transcribed(page, run);
+    console.log("   a recording transcribed, and its text open");
+    await played(page, run);
+    console.log("   the recording played from a phrase, which is marked");
+  }
   await askInSql(page, run);
   console.log("   the budget asked in SQL, in the page");
   await severalQueries(page, run);
@@ -513,6 +520,57 @@ async function joined(page: Page, run: ReturnType<typeof runIn>) {
   await page.getByText("The roof.pdf", { exact: true }).first().waitFor({ timeout: 60_000 });
 }
 
+/** The recording that is transcribed, played from its first phrase: a click on it. */
+async function played(page: Page, run: ReturnType<typeof runIn>) {
+  await run("system.files/open", { uri: `${NOTES}/documents/speech.mp3` });
+  const phrase = page.getByRole("button", { name: /ask not what your country/i }).first();
+  await phrase.click({ timeout: 30_000 });
+  await page.locator("[aria-current=true]", { hasText: /ask not/i }).waitFor();
+  const video = page.frameLocator('iframe[title="Player"]').locator("video");
+  await video.evaluate(
+    (its: HTMLVideoElement) =>
+      new Promise<void>((done) => {
+        if (its.currentTime > 0.5) done();
+        its.addEventListener("timeupdate", () => its.currentTime > 0.5 && done());
+      }),
+  );
+  await video.evaluate((its: HTMLVideoElement) => its.pause());
+}
+
+/** Whether the speech model is shipped (`pnpm speech`). */
+const HEARS = existsSync(
+  new URL("../shipped/org.statewalker.transcripts/manifest.json", import.meta.url),
+);
+/** A recording transcribed as the explorer's menu does, by the dialog, and its text opened. */
+async function transcribed(page: Page, run: ReturnType<typeof runIn>) {
+  const file = `${NOTES}/documents/speech.mp3`;
+  const sound = "../../../fragments/org.statewalker.transcripts/tests/fixtures/speech.mp3";
+  const base64 = readFileSync(new URL(sound, import.meta.url)).toString("base64");
+  await run("system.files/write", { uri: file, base64 });
+  // it answers once the dialog is
+  void run("org.statewalker.transcripts/transcribe", { file, choose: true }).catch(() => {});
+  const dialog = page.getByRole("dialog");
+  // it is found out when nothing is chosen
+  await dialog.getByLabel("Language spoken").getByText("Find it out").waitFor();
+  await dialog.getByLabel("Language spoken").click();
+  // the list takes keys once one of its languages has the focus
+  const focused = page.locator('[role="option"]:focus');
+  await focused.waitFor();
+  // a hundred languages: the first letters find one
+  await page.keyboard.type("engl");
+  await focused.filter({ hasText: "English" }).waitFor();
+  await page.keyboard.press("Enter");
+  await dialog.getByLabel("Language spoken").getByText("English").waitFor();
+  await dialog.getByLabel("Name of the new file").fill("Inaugural address");
+  await dialog.getByRole("button", { name: "Transcribe", exact: true }).click();
+  await page.getByText("speech.mp3 is transcribed").first().waitFor({ timeout: 90_000 });
+  await run("system.files/open", { uri: `${NOTES}/documents/Inaugural address.md` });
+  await page
+    .getByText(/ask not what your country/i)
+    .first()
+    .waitFor();
+}
+
 export const SHOTS: PageShot[] = [
   // a new workspace: what the samples are, with a chart; the app built and running beside it
   shot("1-start", async () => {}),
@@ -571,6 +629,8 @@ export const SHOTS: PageShot[] = [
   shot("9-hide", markPicture),
   // documents of three types about to become one
   shot("9-join", joining),
+  // what is said in a recording, where the speech model is shipped
+  ...(HEARS ? [shot("9-transcribe", transcribed)] : []),
   // the plan of the cabin as a drawing, its stove selected
   shot("10-drawing", drawPlan),
   // the same plan worked in inside a note

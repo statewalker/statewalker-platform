@@ -6,9 +6,10 @@
 // its registry (core.shell.browser/src/components.tsx).
 
 import type { FoundText } from "./found.js";
-import type { Contribution, RuntimeLink } from "./index.js";
+import type { ContentRange, Contribution, RuntimeLink } from "./index.js";
 import { mergeTexts } from "./text-merge.js";
 
+export { clock } from "./clock.js";
 export {
   FOUND_HIGHLIGHT,
   FOUND_NEAREST_HIGHLIGHT,
@@ -59,6 +60,10 @@ export interface ResourceContent {
   /** The bytes; undefined when the resource has none. */
   read(uri: string): Promise<Uint8Array | undefined>;
   write(uri: string, bytes: Uint8Array): Promise<void>;
+  /** At most `length` bytes from `start` and the size of all of them, without loading the rest (a
+   * video); undefined when the resource has none. The answer may hold fewer: ask for the next ones
+   * then. Optional: a page that only reads whole files has none. */
+  range?(uri: string, start: number, length: number): Promise<ContentRange | undefined>;
 }
 
 /** The runtime's answer to a write of a bound property. */
@@ -140,6 +145,8 @@ export interface DocumentPlace {
   page?: number;
   /** A slide, from 1. */
   slide?: number;
+  /** A time of a recording or a video, in seconds from its start. */
+  time?: number;
   /** A sheet of a workbook, by its name, and rows of it, from 1. */
   sheet?: string;
   startRow?: number;

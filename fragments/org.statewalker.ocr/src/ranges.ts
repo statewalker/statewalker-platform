@@ -11,6 +11,8 @@ import type { ServerContext } from "@statewalker/core.sdk";
 import type { FileContent } from "@statewalker/system.files/api";
 import type { FileWorker } from "./ranges-worker.js";
 
+export { turns } from "./turns.js";
+
 /** A file the runtime half lends to the server part of its fragment. */
 export interface LentFile {
   /** Names it while it is lent. */
@@ -57,6 +59,33 @@ export async function lending<T>(
   } finally {
     lent.delete(token);
   }
+}
+
+/** A file so large is known by samples of it, its size and its date: reading it all takes long. */
+const LARGE = 30 * 1024 * 1024;
+const SAMPLES = 16;
+const SAMPLE = 64 * 1024;
+
+async function hashOf(...parts: BlobPart[]): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What tells a file's content from another's, and its size; undefined when it is not there. */
+export async function identify(
+  content: FileContent,
+): Promise<{ size: number; hash: string } | undefined> {
+  const stats = await content.files.stats(content.path);
+  if (stats?.kind !== "file") return undefined;
+  const { size, lastModified } = stats;
+  if (size <= LARGE) {
+    const bytes = await content.bytes();
+    return bytes && { size: bytes.length, hash: await hashOf(bytes as BlobPart) };
+  }
+  const parts: Uint8Array[] = [new TextEncoder().encode(`${size} ${lastModified}`)];
+  for (let i = 0; i < SAMPLES; i++)
+    parts.push(await readRange(content, Math.floor(((size - SAMPLE) * i) / (SAMPLES - 1)), SAMPLE));
+  return { size, hash: await hashOf(...(parts as BlobPart[])) };
 }
 
 const RANGE = "range";

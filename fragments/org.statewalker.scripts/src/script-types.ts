@@ -54,11 +54,12 @@ export interface AiAnswer {
     source?: string;
     title: string;
     snippet: string;
-    /** Its place: lines, a page, a slide, or rows of a sheet. */
+    /** Its place: lines, a page, a slide, a second of a recording, or rows of a sheet. */
     startLine?: number;
     endLine?: number;
     page?: number;
     slide?: number;
+    time?: number;
     sheet?: string;
     startRow?: number;
     endRow?: number;

@@ -59,7 +59,8 @@ export function placeOf({
   startRow,
   endRow,
   slide,
+  time,
 }: SectionPlace): SectionPlace {
-  const place = { startLine, endLine, page, sheet, startRow, endRow, slide };
+  const place = { startLine, endLine, page, sheet, startRow, endRow, slide, time };
   return Object.fromEntries(Object.entries(place).filter(([, v]) => v !== undefined));
 }

@@ -23,6 +23,7 @@
   "viewer.page": "Seite {page}",
   "viewer.rows": "{sheet}, Zeilen {start}–{end}",
   "viewer.slide": "Folie {slide}",
+  "viewer.time": "bei {time}",
   "viewer.noSaved": "Keine gespeicherten Antworten oder Berichte",
   "viewer.none": "Noch kein Wiki: Jeder oberste Ordner eines Projekts ist eines.",
   "viewer.open": "Öffnen",
