@@ -57,7 +57,7 @@ import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
 import { CODE_OFF, codeIsOff, folderRefused, isOfHost, noLoader, UNTRUSTED } from "./trust.js";
-import { type Counts, Meter, metered, type Room } from "./use.js";
+import { type Counts, isFull, Meter, metered, type Room } from "./use.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -442,10 +442,10 @@ export class FragmentCell {
 
   /** Holds the instance to the room that is left, which a call of the runtime says. */
   #hold(room: Room | undefined) {
-    if (!room) return;
+    if (!room || room.at === this.#room?.at) return;
     this.#room = room;
     this.#meter.hold(room, () => databaseSize(this.#storage));
-    const full = room.left <= 0;
+    const full = isFull(room);
     if (full !== !!this.kv.get(IS_FULL))
       if (full) this.kv.put(IS_FULL, true);
       else this.kv.delete(IS_FULL);

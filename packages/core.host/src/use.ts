@@ -26,11 +26,16 @@ export const COUNTED = [
 export type Counted = (typeof COUNTED)[number];
 export type Counts = Partial<Record<Counted, number>>;
 
-/** The room an application's owner has left for all they keep here, as the host said `at` a time. */
+/** The room an application's owner has left for all they keep here, as the host said `at` a time;
+ * `left` is null where nothing limits them, which has to be said too: a limit may have held before. */
 export interface Room {
-  left: number;
+  left: number | null;
   at: number;
 }
+
+/** Whether the owner has used all they may. */
+export const isFull = (room: Room | undefined): boolean =>
+  typeof room?.left === "number" && room.left <= 0;
 
 /** What people read when there is none. */
 export const FULL =
@@ -90,7 +95,8 @@ export class Meter {
   hold(room: Room | undefined, size: () => number): void {
     if (room?.at === this.#at) return;
     this.#at = room?.at;
-    this.ceiling = room && size() + Math.max(0, room.left);
+    const left = room?.left ?? undefined;
+    this.ceiling = left === undefined ? undefined : size() + Math.max(0, left);
   }
 }
 
