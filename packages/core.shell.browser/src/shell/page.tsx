@@ -193,6 +193,7 @@ import {
   type Spot,
   spotFor,
   spotOpposite,
+  stoodCentred,
   viewIn,
   workedIn,
   zoneOf,
@@ -236,6 +237,7 @@ import {
   arrangementOf,
   asViews,
   bringsFirst,
+  Centred,
   centreViews,
   isHere,
   openedBy,
@@ -1056,9 +1058,13 @@ function Dock({
     [texts],
   );
   const places = useAppPlaces(client, open, withModel, mode);
+  const [centred] = useState(() => new Centred(stoodCentred(layouts.load(RUNTIME, mode, dir))));
+  centred.keep(open);
   const ids = shownHere(open, client, (id) => {
     const panel = api?.getPanel(id);
-    return panel && (zoneOf(panel) === "main" || panel.group.api.location.type === "floating");
+    const stands =
+      panel && (zoneOf(panel) === "main" || panel.group.api.location.type === "floating");
+    return centred.of(id, stands, () => chosenFor(client, RUNTIME, mode, pageTabs.surfaceOf(id)));
   });
   /** The place drawn, by its version. */
   const drawn = useRef(places.version);

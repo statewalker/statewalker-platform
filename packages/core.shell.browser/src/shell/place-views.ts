@@ -58,6 +58,38 @@ export function shownHere(
     .map(({ id }) => id);
 }
 
+/** Whether views stand in the centre of a dock. One the dock closed, as it stood at a side and is of
+ * another place, stays known for that: asked where it would open instead, it might come back to the
+ * centre's views, be drawn at its side and be closed again, without end. */
+export class Centred {
+  readonly #stood = new Map<string, boolean>();
+  readonly #kept: (id: string) => boolean | undefined;
+
+  /** `kept`: whether a view stood there in the arrangement the dock comes back with. */
+  constructor(kept: (id: string) => boolean | undefined = () => undefined) {
+    this.#kept = kept;
+  }
+
+  /** `stands`: whether its panel is there, undefined without one; `chosen`: the zone the person wants
+   * the views of its type in. Undefined when nothing tells. */
+  of(
+    id: string,
+    stands: boolean | undefined,
+    chosen: () => ChosenZone | undefined,
+  ): boolean | undefined {
+    if (stands !== undefined) this.#stood.set(id, stands);
+    const known = this.#stood.get(id) ?? this.#kept(id);
+    if (known !== undefined) return known;
+    const zone = chosen();
+    return zone && (zone === "main" || zone === "floating");
+  }
+
+  /** The views open still: what the others were is forgotten. */
+  keep(ids: readonly string[]): void {
+    for (const id of this.#stood.keys()) if (!ids.includes(id)) this.#stood.delete(id);
+  }
+}
+
 /** The views of the place in the centre, among the documents; `shown`: in front there. */
 export const centreViews = (
   api: Pick<DockviewApi, "groups">,

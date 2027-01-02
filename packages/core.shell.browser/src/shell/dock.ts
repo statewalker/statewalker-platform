@@ -27,6 +27,20 @@ export const viewIn = (panel: Panel): string => panel.params?.surfaceId ?? panel
 export const zoneOf = (panel: Panel): PanelZone =>
   panel.params?.zone ?? pageSurfaces.zone(viewIn(panel));
 
+/** Whether a panel stood in the centre, or in a window of its own, in the arrangement `kept` (DockView's
+ * `toJSON()`); undefined for one that it does not hold. */
+export function stoodCentred(kept: unknown): (id: string) => boolean | undefined {
+  const { panels, floatingGroups } = (kept ?? {}) as {
+    panels?: Record<string, Panel>;
+    floatingGroups?: unknown;
+  };
+  const windows = JSON.stringify(floatingGroups ?? []);
+  return (id) => {
+    const panel = panels?.[id];
+    return panel && (zoneOf(panel) === "main" || windows.includes(JSON.stringify(id)));
+  };
+}
+
 /** Whether a view is worked in (the Outline and the toolbox follow it): it is in the centre. A
  * window over the others (the help) is beside the work, unless it shows a file. */
 export const isWorkedIn = (panel: IDockviewPanel): boolean =>
