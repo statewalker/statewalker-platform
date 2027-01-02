@@ -133,9 +133,28 @@ export const attribute = (part: Part, name: string): string | undefined =>
 /** Attributes to write, by name; undefined takes one away. */
 export type Changes = Readonly<Record<string, string | undefined>>;
 
+/** What stands at a place, to be replaced. */
+export interface Edit {
+  at: Span;
+  to: string;
+}
+/** The text with all `edits` made, none of which is in another. */
+export function applied(text: string, edits: readonly Edit[]): string {
+  let out = "";
+  let from = 0;
+  for (const { at, to } of [...edits].sort((a, b) => a.at[0] - b.at[0])) {
+    out += text.slice(from, at[0]) + to;
+    from = at[1];
+  }
+  return out + text.slice(from);
+}
+
 /** The text with the attributes of `part` changed. What follows it moves; it doesn't. */
-export function withAttributes(text: string, part: Part, changes: Changes): string {
-  const edits: { at: Span; to: string }[] = [];
+export const withAttributes = (text: string, part: Part, changes: Changes): string =>
+  applied(text, attributeEdits(text, part, changes));
+
+export function attributeEdits(text: string, part: Part, changes: Changes): Edit[] {
+  const edits: Edit[] = [];
   let added = "";
   for (const [name, value] of Object.entries(changes)) {
     const own = part.attributes.find((a) => a.name === name);
@@ -149,9 +168,7 @@ export function withAttributes(text: string, part: Part, changes: Changes): stri
     } else if (value !== undefined) added += ` ${name}="${encode(value)}"`;
   }
   if (added) edits.push({ at: [part.room, part.room], to: added });
-  return edits
-    .sort((a, b) => b.at[0] - a.at[0])
-    .reduce((out, { at, to }) => out.slice(0, at[0]) + to + out.slice(at[1]), text);
+  return edits;
 }
 
 /** A change, and where the element it is about begins in the new text. */
@@ -161,7 +178,7 @@ export interface Changed {
 }
 
 /** The spaces before `at`, the first thing on its line; undefined when it isn't. */
-const indentAt = (text: string, at: number): string | undefined =>
+export const indentAt = (text: string, at: number): string | undefined =>
   /(?:^|\n)([ \t]*)$/.exec(text.slice(0, at))?.[1];
 
 /** The text with `markup` as the last child of `into`: over what is there. */
@@ -186,7 +203,7 @@ export function withChild(text: string, into: Part, markup: string): Changed {
 }
 
 /** The place of a part with the spaces before it, its line going with it. */
-const withLine = (text: string, { at }: Part): Span => {
+export const withLine = (text: string, { at }: Part): Span => {
   const indent = indentAt(text, at[0]);
   const from = indent === undefined ? at[0] : at[0] - indent.length;
   return [from > 0 && text[from - 1] === "\n" ? from - 1 : from, at[1]];

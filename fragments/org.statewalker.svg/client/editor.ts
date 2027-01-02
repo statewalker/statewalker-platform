@@ -9,8 +9,14 @@ import type {
   OutlineEntry,
 } from "@statewalker/core.sdk/client";
 import type { Label } from "../src/labels.js";
-import { Canvas } from "./canvas.js";
-import { type Matrix, type Point, readTransform, shift, times, writeTransform } from "./matrix.js";
+import {
+  type Matrix,
+  type Point,
+  readTransform,
+  shift,
+  times,
+  writeTransform,
+} from "../src/matrix.js";
 import {
   around,
   type Box,
@@ -34,7 +40,7 @@ import {
   seenPaint,
   shapeBetween,
   sized,
-} from "./shapes.js";
+} from "../src/shapes.js";
 import {
   attribute,
   type Changed,
@@ -48,7 +54,8 @@ import {
   withChild,
   without,
   withWords,
-} from "./source.js";
+} from "../src/source.js";
+import { Canvas } from "./canvas.js";
 
 export type Translate = (key: Label) => string;
 type Hand = "select" | NewShape | "text";
