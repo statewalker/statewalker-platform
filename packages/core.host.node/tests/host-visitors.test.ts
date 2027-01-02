@@ -23,9 +23,10 @@ import {
 } from "@statewalker/core.sdk/access/sign-in";
 import { s } from "@statewalker/core.sdk/schema";
 import { generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { localHost } from "../src/index.js";
 
+const DISK = { backend: "node", root: import.meta.dirname };
 const Ask = (id: string) =>
   commandToken(`${id}/ask`, {
     title: "Ask",
@@ -41,7 +42,7 @@ const server = defineServer({
         .fetch("http://x/")
     )?.text() ?? "none",
   disk: async (ctx) => {
-    const files = await ctx.files({ backend: "node", root: import.meta.dirname });
+    const files = await ctx.files(DISK);
     return String(await files.exists("/host-visitors.test.ts"));
   },
 });
@@ -53,7 +54,11 @@ const fragment = (id: string, loader: true | "own") =>
     server,
     contributes: [
       adapter<Remote<typeof server>, typeof server>(Server(id), (f) => f.server),
-      command(Ask(id), (ctx, { what }) => ctx.get(Server(id))[what as "load" | "disk"]()),
+      command(Ask(id), async (ctx, { what }) => {
+        if (what !== "mount") return ctx.get(Server(id))[what as "load" | "disk"]();
+        await ctx.runtime?.addMount({ name: "disk", files: DISK });
+        return "mounted";
+      }),
     ],
   });
 const theirs = fragment("org.example.theirs", true);
@@ -63,6 +68,8 @@ const loader: WorkerLoader = {
   get: () => ({ getEntrypoint: () => ({ fetch: async () => new Response("ran") }) }),
 };
 
+const KEEPERS = /Only a keeper of this server opens its folders/;
+
 let host: ReturnType<typeof localHost>;
 const open = (env: Record<string, string> = {}) => {
   host = localHost(newCatalog([app], [theirs, own]), {
@@ -71,7 +78,10 @@ const open = (env: Record<string, string> = {}) => {
   });
 };
 beforeEach(() => open());
-afterEach(() => host.close());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  host.close();
+});
 
 const post = async (path: string, body: object, token?: string, from = "203.0.113.7") => {
   const res = await host.fetch(
@@ -168,7 +178,7 @@ it("runs no code of a visitor's, and reads no folder of the machine, until they 
   await create(token, id);
   const trusted = /keeper of this server trusts/;
   expect((await ask(token, id, theirs.id, "load")).error.message).toMatch(trusted);
-  expect((await ask(token, id, theirs.id, "disk")).error.message).toMatch(trusted);
+  expect((await ask(token, id, theirs.id, "disk")).error.message).toMatch(KEEPERS);
   // the fragment's own code, which it ships, does its work
   expect((await ask(token, id, own.id, "load")).value).toBe("ran");
   // they make nobody else a person the host trusts, nor bring an application with its data
@@ -181,7 +191,7 @@ it("runs no code of a visitor's, and reads no folder of the machine, until they 
   const after = (await asks("ann", ann, "trust", name)).body.people;
   expect(after.find((p: { name: string }) => p.name === name).visitor).toBeUndefined();
   expect((await ask(token, id, theirs.id, "load")).value).toBe("ran");
-  expect((await ask(token, id, theirs.id, "disk")).value).toBe("true");
+  expect((await ask(token, id, theirs.id, "disk")).error.message).toMatch(KEEPERS);
   expect((await signIn(name, mine)).body.visitor).toBeUndefined();
   // trust lets nobody in again who is blocked, and takes no role
   await asks("ann", ann, "block", name);
@@ -203,7 +213,46 @@ it("runs no code for a visitor in somebody else's application either", async () 
   const shared = { args: [guest.name, "editor"] };
   expect((await post("/runtimes/ann/one/api/share", shared, token)).status).toBe(200);
   expect((await ask(guest.token, "ann/one", theirs.id, "load")).error.code).toBe("internal");
-  expect((await ask(guest.token, "ann/one", theirs.id, "disk")).error.message).toMatch(/trusts/);
+  expect((await ask(guest.token, "ann/one", theirs.id, "disk")).error.message).toMatch(KEEPERS);
+});
+
+it("runs no code of a project where the operator turned it off, whoever asks", async () => {
+  vi.stubEnv("STATEWALKER_SCRIPTS", "off");
+  host.close();
+  open({ AUTH_SETUP: "1" });
+  const { token } = (await setUp("ann", await key())).body;
+  await create(token, "ann/one");
+  const off = (await ask(token, "ann/one", theirs.id, "load")).error.message;
+  expect(off).toMatch(/STATEWALKER_SCRIPTS=on/);
+  expect((await ask(token, "ann/one", own.id, "load")).value).toBe("ran");
+});
+
+it("opens folders of the machine in a keeper's applications only, those mounted before too", async () => {
+  host.close();
+  open({ AUTH_SETUP: "1" });
+  const ann = await key();
+  const keeper = (await setUp("ann", ann)).body.token;
+  await create(keeper, "ann/one");
+  expect((await ask(keeper, "ann/one", theirs.id, "mount")).value).toBe("mounted");
+  expect((await ask(keeper, "ann/one", theirs.id, "disk")).value).toBe("true");
+
+  const mine = await key();
+  const { name, token } = (await enter(mine)).body;
+  await asks("ann", ann, "trust", name);
+  const id = `${name}/one`;
+  // as an application had it from before
+  const options = { id, owner: name, application: app.id, mounts: [{ name: "old", files: DISK }] };
+  expect((await post(`/runtimes/${id}/api/create`, { args: [options] }, token)).status).toBe(200);
+  expect((await ask(token, id, theirs.id, "mount")).error.message).toMatch(KEEPERS);
+  expect((await ask(token, id, theirs.id, "disk")).error.message).toMatch(KEEPERS);
+  // who is trusted reads what a keeper mounted and shared, and mounts nothing there
+  const shared = { args: [name, "editor"] };
+  await post("/runtimes/ann/one/api/share", shared, keeper);
+  expect((await ask(token, "ann/one", theirs.id, "disk")).value).toBe("true");
+  expect((await ask(token, "ann/one", theirs.id, "mount")).error.message).toMatch(KEEPERS);
+
+  await asks("ann", ann, "make-keeper", name);
+  expect((await ask(token, id, theirs.id, "disk")).value).toBe("true");
 });
 
 it("keeps three applications for a visitor, all under their own name", async () => {

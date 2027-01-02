@@ -56,7 +56,7 @@ import { databaseSize, type InstanceParts } from "./parts.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
-import { folderRefused, isOfHost, noLoader } from "./trust.js";
+import { CODE_OFF, codeIsOff, folderRefused, isOfHost, noLoader, UNTRUSTED } from "./trust.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -255,17 +255,21 @@ export class FragmentCell {
       );
     }
     // Workflows and jobs start from the main instance only (their runs call it back)
-    /** Whether code and folders that people chose are theirs to use here (trust.ts). */
-    const trusted = async () =>
+    /** Whether code that people chose is theirs to run here; with `folders`, whether the folders
+     * of this machine are theirs to open (trust.ts). */
+    const trusted = async (folders = false) =>
       !runtimes ||
-      ((await runtimes.getByName(appRuntime).call("trusts", [envelope.principal])) as boolean);
+      ((await runtimes
+        .getByName(appRuntime)
+        .call("trusts", [envelope.principal, folders])) as boolean);
     const loads = fragment?.bindings?.loader === true && this.#bindings.loader;
-    const host =
-      loads && !(await trusted())
-        ? { ...this.#bindings, loader: noLoader, facets: undefined }
-        : this.#bindings;
+    const withheld =
+      loads && (codeIsOff() ? CODE_OFF : (await trusted()) ? undefined : UNTRUSTED);
+    const host = withheld
+      ? { ...this.#bindings, loader: noLoader(withheld), facets: undefined }
+      : this.#bindings;
     const open = async (spec: FilesSpec) => {
-      if (isOfHost(spec.backend) && !(await trusted())) throw folderRefused();
+      if (isOfHost(spec.backend) && !(await trusted(true))) throw folderRefused();
       return this.#open(spec);
     };
     const { workflows, facets, ...others } = bindingsOf(

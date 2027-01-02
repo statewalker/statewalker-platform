@@ -372,7 +372,9 @@ export class ProfileCell {
   hostClaim = (name: string, person: string) => this.#host.claim(name, person);
   hostMayEnter = (person: string, network: string) => this.#host.mayEnter(person, network);
   hostEnter = (person: string) => this.#host.enter(person);
-  hostTrusts = (name: string) => this.#host.trusts(name);
+  /** With code of their own; with `folders`, with the folders of the host's machine. */
+  hostTrusts = (name: string, folders?: boolean) =>
+    folders ? this.#host.keeps(name) : this.#host.trusts(name);
   hostStanding = (name: string) => this.#host.standing(name);
   hostSeen = (name: string) => this.#host.seen(name);
   hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);

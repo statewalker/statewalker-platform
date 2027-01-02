@@ -36,7 +36,7 @@ docker compose run --rm --entrypoint sh app -c 'sed -i \
 | `SESSION_ZONE` | The domain of the projects' own pages. Empty: no Preview opens |
 | `PUBLIC_ORIGIN` | The addresses of deployments opened to visitors, such as `https://{name}.sites.example.org`, best on another domain. They need a DNS record, a certificate and a block in the Caddyfile, as those of `SESSION_ZONE`. Empty: a deployment opens to nobody but its members |
 | `TRUSTED_PROXIES` | The address (or the networks, `172.64.0.0/13`, by commas) of the web server in front, if it is neither on this machine nor on its private network. It is believed on where a visitor comes from |
-| `STATEWALKER_SCRIPTS` | `on`: scripts of projects run here |
+| `STATEWALKER_SCRIPTS` | `on`: code of projects runs here: scripts, tests, Workers, Astro sites and fragments. `off`: none of it |
 | `STATEWALKER_INSTALLS` | `on`: fragments can be installed from git repositories while it runs |
 | `AUTH_SETUP` | `1`: while nobody has come yet, whoever opens the address first becomes the server's keeper |
 | `AUTH_OPEN` | `1`: whoever opens the address may start without an invite, once the server has its keeper. No code of theirs runs here until a keeper trusts them in Settings > People. Their storage has no limit yet. Not with `PRIVATE_NETWORK=1` |

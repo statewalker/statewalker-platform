@@ -70,6 +70,7 @@ export interface RuntimeRelease {
 const RUNTIME_VARIABLES = [
   "AUTH_PUBLIC_KEY",
   "AUTH_ARRIVALS",
+  "AUTH_DEV",
   "RUNTIME_REMOVAL_DAYS",
   "PUBLIC_ORIGIN",
 ];

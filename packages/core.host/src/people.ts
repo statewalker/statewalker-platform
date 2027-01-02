@@ -166,6 +166,12 @@ export class People {
     return !this.#person(name)?.visitor;
   }
 
+  /** Whether `name` keeps the host now. */
+  keeps(name: string): boolean {
+    const person = this.#person(name);
+    return !!person?.keeper && !person.blocked;
+  }
+
   /** What `name` is here: "unknown" only where the list is whole. */
   standing(name: string): "ok" | "blocked" | "unknown" {
     const person = this.#person(name);

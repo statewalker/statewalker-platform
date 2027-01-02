@@ -183,7 +183,8 @@ export async function startServer(
   const release = hold(folder);
   // somebody came by an invite before the host kept its people: it has no first visitor any more
   if (readFileSync(join(folder, "names.txt"), "utf8").trim()) delete settings.AUTH_SETUP;
-  for (const name of SWITCHES) if (settings[name]) process.env[name] = settings[name];
+  // said both ways: where it is off, no fragment runs code of a project (core.host's trust.ts)
+  for (const name of SWITCHES) process.env[name] = settings[name] === "on" ? "on" : "off";
   try {
     const passed = PASSED.flatMap((name) => (settings[name] ? [[name, settings[name]]] : []));
     const host = await cellbHost(
