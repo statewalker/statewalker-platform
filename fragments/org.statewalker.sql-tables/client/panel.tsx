@@ -30,11 +30,14 @@ import {
   languageOf,
 } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChangeDatabase, MAX_ROWS, MakeDatabase, OpenSql, type SqlAnswer } from "../src/api.js";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChangeDatabase, MAX_ROWS, MakeDatabase, OpenSql } from "../src/api.js";
 import { isTable, kindOf, madeName, nameIn, PAGE_BYTES } from "../src/engine/kinds.js";
 import type { Source } from "../src/sources.js";
+import { inText, type Statement, statementsOf } from "../src/statements.js";
 import { TEXTS, type TextKey } from "../src/texts.js";
+import { type Aim, aimOf, aims } from "./aim.js";
+import { Answers, type Ran } from "./answers.js";
 import { AnswerChart, KINDS } from "./chart.js";
 import { completes } from "./completion.js";
 import { EngineProblem, type Opened } from "./engine.js";
@@ -115,8 +118,13 @@ export default function SqlPanel(props: ComponentProps) {
   const [tries, setTries] = useState(0);
   const [running, setRunning] = useState(false);
   const [reading, setReading] = useState(true);
-  const [answer, setAnswer] = useState<SqlAnswer>();
-  const [problem, setProblem] = useState("");
+  /** The queries run last, each with what came of it, and which of them is shown. */
+  const [ran, setRan] = useState<readonly Ran[]>([]);
+  const [at, setAt] = useState(0);
+  /** How many run together, and the one that runs now. */
+  const [going, setGoing] = useState({ at: 1, count: 1 });
+  const [aim, setAim] = useState<{ of: Aim["of"]; count: number }>();
+  const panel = useId();
   const [files] = useState(() => new OpenFiles());
   const editor = useRef<CodeEditor | undefined>(undefined);
   const parent = useRef<HTMLDivElement>(null);
@@ -129,30 +137,56 @@ export default function SqlPanel(props: ComponentProps) {
   const mayChange =
     useAllowed(client, [{ access: ChangeDatabase.access ?? ("write" as const) }]).length > 0;
 
+  /** What was run last, and of which text. */
+  const last = useRef<{ statements: readonly Statement[]; of: string }>(undefined);
+  /** The turn whose queries are not to go on. */
+  const ended = useRef(0);
+
+  /** Runs the statements one after the other, by themselves what Run is to run. One that fails does
+   * not keep the next from being run, as each only reads. */
   const run = useCallback(
-    async (asked?: string) => {
-      const now = (asked ?? text.current).trim().replace(/[\s;]+$/, "");
-      const at = files.engine;
-      if (!at || !now) return;
+    async (asked?: readonly Statement[]) => {
+      const view = editor.current?.view;
+      const statements = asked ?? (view ? aimOf(view.state, view.hasFocus).statements : []);
+      const engine = files.engine;
+      if (!engine || !statements.length) return;
+      last.current = { statements, of: text.current };
       // the answer of a query asked before is not shown any more
       const turn = ++turns.current;
+      const live = () => files.engine === engine && turn === turns.current;
+      const got: Ran[] = [];
       setRunning(true);
-      setProblem("");
-      try {
-        const got = await at.query(now, MAX_ROWS);
-        if (files.engine === at && turn === turns.current) setAnswer(got);
-      } catch (e) {
-        if (files.engine !== at || turn !== turns.current) return;
-        setAnswer(undefined);
-        setProblem(told(e as EngineProblem, sayRef.current));
-      } finally {
-        if (files.engine === at && turn === turns.current) setRunning(false);
+      for (const { sql, line } of statements) {
+        setGoing({ at: got.length + 1, count: statements.length });
+        let one: Ran;
+        let stopped = ended.current === turn;
+        try {
+          if (stopped) throw new EngineProblem("stopped", "");
+          one = { sql, answer: await engine.query(sql, MAX_ROWS) };
+        } catch (e) {
+          stopped ||= (e as EngineProblem).code === "stopped";
+          one = { sql, problem: inText(told(e as EngineProblem, sayRef.current), line) };
+        }
+        if (!live()) return;
+        got.push(one);
+        setRan([...got]);
+        if (got.length === 1) setAt(0);
+        if (stopped) break;
       }
+      setRunning(false);
     },
     [files],
   );
-  const runRef = useRef(run);
-  runRef.current = run;
+  /** Runs again what was run last, or the query at the cursor once the text is another one. */
+  const again = useCallback(() => {
+    const before = last.current;
+    const view = editor.current?.view;
+    return run(
+      before?.of === text.current ? before.statements : view && aimOf(view.state, true).statements,
+    );
+  }, [run]);
+  const runRef = useRef({ run, again });
+  runRef.current = { run, again };
 
   /** Whether the query's file ends its lines as Windows does. */
   const windows = useRef(false);
@@ -201,6 +235,12 @@ export default function SqlPanel(props: ComponentProps) {
     },
     [setSql],
   );
+  /** What Run is to run now; a cursor moved within its query changes nothing. */
+  const aimed = useCallback(
+    ({ of, statements: { length: count } }: Aim) =>
+      setAim((now) => (now?.of === of && now.count === count ? now : { of, count })),
+    [],
+  );
   const title = say("query.title");
   useEffect(() => {
     if (!parent.current) return;
@@ -214,9 +254,10 @@ export default function SqlPanel(props: ComponentProps) {
         label: title,
         extensions: [
           completing.of([]),
+          aims(aimed),
           Prec.highest(
             keymap.of([
-              { key: "Mod-Enter", run: () => !!runRef.current() },
+              { key: "Mod-Enter", run: () => !!runRef.current.run() },
               { key: "Mod-s", preventDefault: true, run: () => !!keepRef.current() },
             ]),
           ),
@@ -224,16 +265,22 @@ export default function SqlPanel(props: ComponentProps) {
       },
     );
     editor.current = created;
+    aimed(aimOf(created.view.state, created.view.hasFocus));
     return () => {
       created.dispose();
       editor.current = undefined;
     };
-  }, [state, title, written, completing]);
+  }, [state, title, written, completing, aimed]);
   /** Another query in the place of the one written, which Undo brings back. */
   const write = useCallback(
     (now: string) => {
       const view = editor.current?.view;
-      if (view) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: now } });
+      if (view)
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: now },
+          // what was selected is no part of this one
+          selection: { anchor: 0 },
+        });
       else written(now);
     },
     [written],
@@ -286,13 +333,13 @@ export default function SqlPanel(props: ComponentProps) {
       }
       if (!text.current.trim() && !query && (asked || first))
         write(asked || firstRows((first as { name: string }).name));
-      await runRef.current();
+      await runRef.current.again();
     })().catch((e: Error) => {
       if (!live()) return;
       files.close();
       setReading(false);
       setOpened(undefined);
-      setAnswer(undefined);
+      setRan([]);
       setFailed(e instanceof EngineProblem ? unopened(e, sayRef.current) : e.message);
     });
   }, [uri, rev, wanted, wrong, query, tries, files, write, takeText]);
@@ -346,13 +393,22 @@ export default function SqlPanel(props: ComponentProps) {
     if (as === "sql") return new TextEncoder().encode(text.current);
     if (!files.engine) throw new Error(say("view.unread"));
     try {
-      return await files.engine.save(text.current.trim().replace(/[\s;]+$/, ""), as);
+      // the rows that are shown; a query not run yet otherwise
+      const sql = shownNow?.sql ?? statementsOf(text.current)[0]?.sql;
+      return await files.engine.save(sql ?? "", as);
     } catch (e) {
       throw new Error(told(e as EngineProblem, say));
     }
   };
 
+  const shownNow = ran[at];
+  const { answer, problem } = shownNow ?? {};
   const count = answer?.rows.length ?? 0;
+  /** What is shown is the run before. */
+  const old = running && going.at === 1;
+  const every = aim?.of === "all" && aim.count > 1;
+  /** The editor keeps its cursor, which says what is run, while the pointer presses a button. */
+  const keepCursor = (e: { preventDefault(): void }) => e.preventDefault();
   const alert = failed || refused;
   return (
     <div className="sw-fill sw-flush @container flex min-w-0 flex-col overflow-hidden bg-background">
@@ -399,7 +455,7 @@ export default function SqlPanel(props: ComponentProps) {
                 setBase(theirs);
                 write(theirs);
                 setTheirs(undefined);
-                void run();
+                void again();
               }}
             >
               {say("query.theirs")}
@@ -415,9 +471,10 @@ export default function SqlPanel(props: ComponentProps) {
               say={say}
               files={(sources?.length ?? 0) > 1 || !!database}
               onOpen={(name) => {
-                if (query) return void run(firstRows(name));
-                write(firstRows(name));
-                void run();
+                const first = statementsOf(firstRows(name));
+                // what is written stays where it is a file's, or several queries
+                if (!query && statementsOf(text.current).length < 2) write(firstRows(name));
+                void run(first);
               }}
               making={making}
               onMake={mayChange ? (at) => void make(at) : undefined}
@@ -479,19 +536,34 @@ export default function SqlPanel(props: ComponentProps) {
           <div ref={parent} className="h-2/5 max-h-72 min-h-24 shrink-0 overflow-hidden" />
           <div className="flex items-center gap-2 border-y px-2 py-1 text-xs">
             {running ? (
-              <Button size="xs" variant="outline" onClick={() => void files.engine?.stop()}>
+              <Button
+                size="xs"
+                variant="outline"
+                onMouseDown={keepCursor}
+                onClick={() => {
+                  ended.current = turns.current;
+                  void files.engine?.stop();
+                }}
+              >
                 <Icon name="square" plain />
                 {say("query.stop")}
               </Button>
             ) : (
               <Button
                 size="xs"
-                disabled={reading || !opened || !sql.trim()}
-                title={`${say("query.run")} (Ctrl+Enter)`}
+                disabled={reading || !opened || !aim?.count}
+                title={every ? say("query.run.all.hint") : `${say("query.run.hint")} (Ctrl+Enter)`}
+                onMouseDown={keepCursor}
                 onClick={() => void run()}
               >
                 <Icon name="play" plain />
-                {say("query.run")}
+                {say(
+                  every
+                    ? "query.run.all"
+                    : aim?.of === "selection"
+                      ? "query.run.selection"
+                      : "query.run",
+                )}
               </Button>
             )}
             {query && mayChange ? (
@@ -509,7 +581,9 @@ export default function SqlPanel(props: ComponentProps) {
               {reading
                 ? say("view.reading")
                 : running
-                  ? say("query.running")
+                  ? going.count > 1
+                    ? say("query.running.of", going)
+                    : say("query.running")
                   : answer
                     ? `${say(answer.more ? "answer.more" : "answer.count", { count: count.toLocaleString() })} · ${say("answer.took", { time: answer.took.toLocaleString() })}`
                     : null}
@@ -564,23 +638,35 @@ export default function SqlPanel(props: ComponentProps) {
               onClose={() => setSaving(false)}
             />
           ) : null}
-          {problem ? (
-            <Alert variant="destructive" className="rounded-none border-0">
-              <AlertDescription className="overflow-auto whitespace-pre-wrap font-mono text-xs">
-                {problem}
-              </AlertDescription>
-            </Alert>
-          ) : answer && !count ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">{say("answer.none")}</p>
-          ) : answer ? (
-            <div className={cn("flex min-h-0 flex-1", running && "opacity-60")}>
-              {shown === "chart" ? (
-                <AnswerChart {...props} answer={answer} kind={kind} />
-              ) : (
-                <Rows answer={answer} label={say("answer.title")} />
-              )}
-            </div>
+          {ran.length > 1 ? (
+            <Answers ran={ran} at={at} say={say} panel={panel} choose={setAt} />
           ) : null}
+          <div
+            id={panel}
+            className="flex min-h-0 flex-1 flex-col"
+            {...(ran.length > 1 && { role: "tabpanel", "aria-labelledby": `${panel}-${at}` })}
+          >
+            {problem ? (
+              <Alert
+                variant="destructive"
+                className={cn("rounded-none border-0", old && "opacity-60")}
+              >
+                <AlertDescription className="overflow-auto whitespace-pre-wrap font-mono text-xs">
+                  {problem}
+                </AlertDescription>
+              </Alert>
+            ) : answer && !count ? (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">{say("answer.none")}</p>
+            ) : answer ? (
+              <div className={cn("flex min-h-0 flex-1", old && "opacity-60")}>
+                {shown === "chart" ? (
+                  <AnswerChart {...props} answer={answer} kind={kind} />
+                ) : (
+                  <Rows key={at} answer={answer} label={say("answer.title")} />
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -594,7 +680,8 @@ const told = ({ code, message }: EngineProblem, say: Say) =>
 function unopened({ code, message }: EngineProblem, say: Say): string {
   if (code === "no-files") return say("view.nofiles");
   if (code === "too-large") return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
-  if (code === "not-made") return say("tables.made.none", { reason: message });
+  if (code === "not-made" || code === "not-built")
+    return say("tables.made.none", { reason: message });
   if (code === "unread") return say("view.unread");
   return code === "engine" ? say("view.noengine", { reason: message }) : message;
 }

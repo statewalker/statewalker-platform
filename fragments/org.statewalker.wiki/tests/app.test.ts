@@ -117,13 +117,15 @@ test("a new chat is offered questions about the documents, never about hidden or
 test("a search indexes the wiki first: sections of its Markdown and text files, cited", async () => {
   const { run } = await wikiRuntime();
   const { results } = await run(SearchWiki, { query: "vector index", wiki: "notes/guide" });
+  // a link that works outside the wiki, in a chat's answer and the note kept of it
+  // (statewalker-platform#1167)
+  expect(results[0].cite).toBe("[Vector index](resource://notes/guide/setup.md#vector-index)");
   expect(results[0]).toMatchObject({
     wiki: "notes/guide",
     uri: "resource://notes/guide/setup.md",
     path: "setup.md",
     section: "vector-index",
     title: "Vector index",
-    cite: "[[/setup.md#vector-index]]",
     startLine: 4,
   });
   expect(results[0].snippet).toContain("persists embeddings");
@@ -185,7 +187,7 @@ test("search is an agent's and MCP's read", async () => {
   expect(tools).not.toContain("org_statewalker_wiki__reindex");
   // a chat session's agent calls it, told by the wiki's instructions: apps/chat/tests/agents.test.ts
   expect((await run(SearchWiki, { query: "rayleigh" })).results[0].cite).toContain(
-    "[[/faq/sky.txt#p",
+    "/faq/sky.txt#p",
   );
 });
 

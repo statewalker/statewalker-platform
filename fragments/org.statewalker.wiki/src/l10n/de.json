@@ -23,6 +23,7 @@
   "viewer.page": "Seite {page}",
   "viewer.rows": "{sheet}, Zeilen {start}–{end}",
   "viewer.slide": "Folie {slide}",
+  "viewer.time": "bei {time}",
   "viewer.noSaved": "Keine gespeicherten Antworten oder Berichte",
   "viewer.none": "Noch kein Wiki: Jeder oberste Ordner eines Projekts ist eines.",
   "viewer.open": "Öffnen",
@@ -60,5 +61,8 @@
   "viewer.deleted": "Gespeicherte Antwort gelöscht: {title}",
   "found.kind": "Gespeicherte Antwort",
   "viewer.delete.title": "Gespeicherte Antwort „{title}“ löschen?",
-  "viewer.delete.yes": "Antwort löschen"
+  "viewer.delete.yes": "Antwort löschen",
+  "commands.search.title": "Dokumente durchsuchen",
+  "commands.ask.title": "Die Wikis fragen",
+  "commands.wikis.title": "Wikis"
 }

@@ -380,3 +380,52 @@ test("a model that obeys the document changes only the document's own answers", 
     expect(text).not.toContain(mark);
   }
 });
+
+test("the wrong entry of a list is asked for alone; the right ones stay", async () => {
+  const text = ["100", "200", "1,234.50"]
+    .map((n) => `Fee ${n} EUR. ${"Nothing of interest. ".repeat(150)}`)
+    .join("\n\n");
+  const tables: Tables = { t: { fields: [{ name: "fees", type: "decimal", list: true }] } };
+  const bad = say("1,234.50", "Fee 1,234.50 EUR");
+  const reader = (again: unknown) =>
+    standIn(({ name }) =>
+      name === "tables"
+        ? { t: { fees: [say("100", "Fee 100 EUR"), say("200", "Fee 200 EUR"), bad] } }
+        : { q1: again },
+    );
+  const good = say("1234.50", "Fee 1,234.50 EUR");
+  const fees = ["100.00", "200.00", "1234.50"];
+  const larger = standIn(() => ({ q1: [good] }));
+  const mended = await extractRows(reader([bad]), { text, tables }, { larger });
+  expect(mended.tables.t?.[0]?.fees).toEqual(fees);
+  expect(mended.evidence).toHaveLength(3);
+  expect(mended.problems).toEqual([]);
+  expect(larger.asked[0]?.user).toContain('["100.00","200.00"]');
+  const alone = await extractRows(reader([good]), { text, tables });
+  expect(alone.tables.t?.[0]?.fees).toEqual(fees);
+  const none = await extractRows(reader([]), { text, tables });
+  expect(none.tables.t?.[0]?.fees).toEqual(["100.00", "200.00"]);
+});
+
+test("words that stand in several places are shown where they were read, or at each", async () => {
+  const text = long("Delivery of 3 March\nChairs 12", "Delivery of 9 May\nChairs 12");
+  const tables: Tables = { lines: { each: "a line", fields: [{ name: "item", type: "text" }] } };
+  const model = standIn(({ name, user }) =>
+    name === "tables"
+      ? { lines: [{ item: say("Chairs", "Chairs 12") }] }
+      : { q1: !(user.includes("3 March") && user.includes("9 May")) },
+  );
+  const got = await extractRows(model, { text, tables });
+  expect(got.tables.lines).toHaveLength(2);
+
+  const filler = "Nothing of interest. ".repeat(150);
+  const page = `Audit rights: Yes.\n\n${filler}\n\nInsurance kept: Yes.`;
+  const larger = standIn(({ user }) => ({ q1: user.includes("Insurance kept") ? true : null }));
+  const yes = await extractRows(
+    standIn(() => ({ t: { insured: say(true, "Yes") } })),
+    { text: page, tables: { t: { fields: [{ name: "insured", type: "boolean" }] } } },
+    { larger },
+  );
+  expect(yes.tables.t).toEqual([{ insured: true }]);
+  expect(larger.asked[0]?.user).not.toContain(page);
+});

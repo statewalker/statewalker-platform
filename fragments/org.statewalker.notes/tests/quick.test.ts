@@ -9,8 +9,10 @@ import files from "@statewalker/system.files";
 import {
   Delete,
   ListFiles,
+  ListTrash,
   Mount,
   ReadFile,
+  RestoreFromTrash,
   Unmount,
   WriteFile,
 } from "@statewalker/system.files/api";
@@ -66,6 +68,12 @@ test("a note is a Markdown file named after its first line; one alike has a name
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
   expect(await run(RemoveNote, { id: bread.id, confirm: false })).toEqual({ id: bread.id });
   expect(await names()).toEqual(["apples.md", "buy bread 2.md", "buy bread 3.md"]);
+  // a file as any other: the trash has it (statewalker-platform#1165), and gives it back
+  const { entries: items } = await run(ListTrash);
+  expect(items).toMatchObject([{ uri: bread.id }]);
+  await run(RestoreFromTrash, { refs: [items[0].ref] });
+  expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);
+  await run(RemoveNote, { id: bread.id, confirm: false });
   // put back: its own file, in its place in the order
   await run(RestoreNote, { id: bread.id, text: "changed", at: bread.at });
   expect(await texts()).toEqual(["changed", "buy bread", "buy bread", "apples"]);

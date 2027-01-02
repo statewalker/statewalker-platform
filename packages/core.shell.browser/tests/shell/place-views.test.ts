@@ -2,8 +2,19 @@
 // in the bar, its entries in the View menu.
 
 import { beforeEach, expect, it, vi } from "vitest";
-import { appPlaces, inLocale, menuOfPlaces } from "../../src/shell/app-places.js";
-import { type OpenView, placeButtons, shownHere, sizeLeft } from "../../src/shell/place-views.js";
+import {
+  appPlaces,
+  inLocale,
+  menuOfPlaces,
+  PERSPECTIVE_GROUP,
+} from "../../src/shell/app-places.js";
+import {
+  bringsFirst,
+  type OpenView,
+  placeButtons,
+  shownHere,
+  sizeLeft,
+} from "../../src/shell/place-views.js";
 
 const PLACES = [
   { id: "files", title: { en: "Files", fr: "Fichiers" }, icon: "files", views: ["x/explorer"] },
@@ -85,9 +96,11 @@ it("the View menu has a submenu for each place, one in it for its tabs; the rest
       { command: "x/theme", title: "Theme", group: "appearance" },
     ],
   };
-  const { groups, items } = menuOfPlaces(menu, PLACES, "fr", "Autres");
+  const titles = { others: "Autres", perspective: "Perspective" };
+  const { groups, items } = menuOfPlaces(menu, PLACES, "fr", titles);
   expect(groups).toEqual([
     { id: "places" },
+    { id: PERSPECTIVE_GROUP, title: "Perspective", icon: "layout-grid", submenu: true },
     { id: "places.files", title: "Fichiers", icon: "files", submenu: true },
     { id: "places.build", title: "Build", icon: "hammer", submenu: true },
     { id: "places.build.1", title: "Scripts", icon: "braces", submenu: true },
@@ -101,7 +114,7 @@ it("the View menu has a submenu for each place, one in it for its tabs; the rest
     "places.files",
     "appearance",
   ]);
-  expect(menuOfPlaces(menu, [], "fr", "Autres")).toBe(menu);
+  expect(menuOfPlaces(menu, [], "fr", titles)).toBe(menu);
 });
 
 it("a title is in the page's language, else in English; a side has the size it was left with", () => {
@@ -113,4 +126,12 @@ it("a title is in the page's language, else in English; a side has the size it w
     {},
     {},
   ]);
+});
+
+// With Search open over the files, the icon of Files did nothing (statewalker-platform#1145).
+it("brings a place's first view when its icon is used again, else the place as it was left", () => {
+  expect(bringsFirst({ again: true, has: true, left: true })).toBe(true);
+  expect(bringsFirst({ again: false, has: true, left: true })).toBe(false);
+  expect(bringsFirst({ again: false, has: false, left: true })).toBe(true);
+  expect(bringsFirst({ again: false, has: true, left: false })).toBe(true);
 });

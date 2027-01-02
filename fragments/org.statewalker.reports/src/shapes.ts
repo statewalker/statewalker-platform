@@ -5,8 +5,9 @@
 
 import type { JsonSchema } from "@statewalker/core.sdk";
 import {
-  type Computed,
+  COMPUTED,
   codeCheck,
+  computedOf,
   escaped,
   type Fact,
   type Statement,
@@ -59,11 +60,6 @@ const object = (properties: Record<string, JsonSchema>, required = Object.keys(p
   required,
 });
 const FACTS = { ...list(int), description: "The numbers of the facts it rests on" };
-const COMPUTED = {
-  ...object({ op: { enum: ["sum", "difference", "count"] }, of: list(str), result: str }),
-  description:
-    "For a total or a difference that no fact states: the numbers it is made of as the facts write them, and the result as the text writes it",
-};
 const STATEMENT = object(
   { text: { ...str, description: "One sentence" }, facts: FACTS, computed: COMPUTED },
   ["text", "facts"],
@@ -145,8 +141,6 @@ export const SCHEMAS: Record<Shape, { schema: ReturnType<typeof object>; how: st
   },
 };
 
-const OPS = ["sum", "difference", "count"];
-
 /** The model's answer as a draft; what names no fact, or numbers its facts do not hold, is refused
  * at once. */
 export function draftOf(
@@ -167,11 +161,7 @@ export function draftOf(
     const ids = (Array.isArray(row.facts) ? row.facts : []).flatMap(
       (n) => facts[Number(n) - 1]?.id ?? [],
     );
-    const c = row.computed as Row | undefined;
-    const computed: Computed | undefined =
-      c && typeof c === "object" && OPS.includes(String(c.op))
-        ? { op: c.op as Computed["op"], of: texts(c.of), result: text(c.result) }
-        : undefined;
+    const computed = computedOf(row.computed);
     const unit: Unit = {
       text: said,
       facts: [...new Set(ids)],

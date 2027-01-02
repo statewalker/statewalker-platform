@@ -7,6 +7,8 @@ import { viewStateId } from "@statewalker/core.sdk/views";
 import { FirstQuestions, ReadSkill } from "@statewalker/fragment.assistant/api";
 import { Build } from "@statewalker/fragment.build/api";
 import { DRAFT, ListSessions, SessionHistory } from "@statewalker/fragment.chat/api";
+import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Check, Fix, MAX_RULES } from "../src/api.js";
 import { SITE, start } from "./app.js";
@@ -86,6 +88,15 @@ test("the first questions are about the project in front, and about its failure"
   await write("a.txt", "an ERROR\n");
   await run(Build, { project: "site" });
   expect((await run(FirstQuestions)).questions[0]).toBe("Why does “site” not build? Correct it");
+});
+
+test("the first questions are in the interface language (statewalker-platform#1170)", async () => {
+  const { app, run, workOn } = await start();
+  await app.run(SetSetting, { key: LOCALE_SETTING, value: "de" });
+  await workOn(SITE);
+  expect((await run(FirstQuestions)).questions[0]).toBe(
+    "Erkläre, was das Projekt „site“ tut und wie es gebaut wird",
+  );
 });
 
 test("Fix opens a chat with the errors written, and sends nothing", async () => {

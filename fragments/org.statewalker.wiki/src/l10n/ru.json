@@ -23,6 +23,7 @@
   "viewer.page": "страница {page}",
   "viewer.rows": "{sheet}, строки {start}–{end}",
   "viewer.slide": "слайд {slide}",
+  "viewer.time": "на {time}",
   "viewer.noSaved": "Нет сохранённых ответов и отчётов",
   "viewer.none": "Вики пока нет: каждая папка верхнего уровня проекта — это вики.",
   "viewer.open": "Открыть",
@@ -60,5 +61,8 @@
   "viewer.deleted": "Сохранённый ответ удалён: {title}",
   "found.kind": "Сохранённый ответ",
   "viewer.delete.title": "Удалить сохранённый ответ «{title}»?",
-  "viewer.delete.yes": "Удалить ответ"
+  "viewer.delete.yes": "Удалить ответ",
+  "commands.search.title": "Поиск в документах",
+  "commands.ask.title": "Вопрос к вики",
+  "commands.wikis.title": "Вики"
 }

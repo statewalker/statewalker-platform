@@ -35,6 +35,7 @@ import pdfTexts from "@statewalker/fragment.pdf/l10n";
 import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "json" };
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import portableText from "@statewalker/fragment.portable-text";
+import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
 import searchRuntime from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search/l10n";
 import searchPackage from "@statewalker/fragment.search/package.json" with { type: "json" };
@@ -105,6 +106,7 @@ export const catalog = newCatalog(
     search,
     markdown,
     portableText,
+    portableTextTexts,
     image,
     explorer,
     pdf,

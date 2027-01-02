@@ -35,6 +35,7 @@ import {
   ownView,
   ShownChanged,
 } from "./api.js";
+import { Listings } from "./listings.js";
 import { kindOf, locate, parentUri, within } from "./paths.js";
 import { above, holds, type Listing, pathTo, TOP } from "./tree.js";
 
@@ -55,6 +56,9 @@ export const EXPLORER_WINDOW_TYPE = key("explorer-window");
 
 /** Another storage stopped answering, or answers again: the settings' list of mounts reloads. */
 export const MountsChecked = change("mounts-checked");
+
+/** A folder that an explorer went on without is there: the explorers draw it. */
+export const FoldersListed = change("folders-listed");
 
 /** Which folders of an explorer's tree are open: those of its top unless they are in `closed`, the
  * others when they are in `expanded`. The function says whether `uri` is open; with `change`, it
@@ -218,6 +222,10 @@ export class FilesState {
   /** Each panel's folder as listed (`key`: the folder and the generation), so that what other
    * fragments say about files changes without listing it again. */
   readonly listings = new Map<string, { key: string; listing: Listing }>();
+  /** How many folders came after a view went on without them: its rows are made again. */
+  listed = 0;
+  /** What the storages listed last, for all of them. */
+  readonly stored: Listings;
   /** The explorers whose cursor the keys moved since a file was clicked or followed there: a file
    * that comes to the front late does not take it away. */
   readonly steered = new Set<string>();
@@ -232,13 +240,21 @@ export class FilesState {
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
-    workspace.onChange(() => {
+    this.stored = new Listings(workspace, () => {
+      this.listed++;
+      workspace.publish(FoldersListed, {});
+    });
+    workspace.onChange((uri) => {
+      this.stored.changed(uri);
       this.generation++;
     });
     workspace.onPublish((change) => {
       // (a setting may choose what is said)
       if (change === FileInfoChanged.id || change === SettingChanged.id) this.#said++;
-      if (change === FilesRefreshed.id) this.generation++;
+      if (change === FilesRefreshed.id) {
+        this.stored.clear();
+        this.generation++;
+      }
     });
     // the page reports the view it shows in front; File Properties follows one with a file
     workspace.require(Workbench).onActive(async (id, user) => {

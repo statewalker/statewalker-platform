@@ -172,7 +172,9 @@ export async function needsNoLogin(): Promise<boolean> {
 }
 
 /** How people sign in to this page's host, as it says (asked once). */
-let asked: Promise<{ devLogin?: string; signIn?: string; invite?: string }> | undefined;
+let asked:
+  | Promise<{ devLogin?: string; signIn?: string; invite?: string; setup?: string }>
+  | undefined;
 function hostAuth() {
   asked ??= send("/.well-known/host.json", { method: "GET" }).then(
     async (res) => (await res.json()).auth ?? {},
@@ -182,6 +184,14 @@ function hostAuth() {
   });
   return asked;
 }
+
+/** Whether nobody has come to this page's host yet: whoever does first keeps it. */
+export const isNewHost = async (): Promise<boolean> =>
+  !(await needsNoLogin()) && !!(await hostAuth()).setup;
+
+/** The link of an invite to this page's host: this page, without the runtime it is on. */
+export const hostInviteLink = (name: string, invite: string): string =>
+  inviteLink(new URL(location.pathname, location.href), name, invite);
 
 /** Whether an owner may bring people in to this page's host. */
 export const mayInvite = async (): Promise<boolean> =>
@@ -432,6 +442,25 @@ export const content = {
     if (res.status === 404) return undefined;
     if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
     return new Uint8Array(await res.arrayBuffer());
+  },
+  async range(
+    uri: string,
+    start: number,
+    length: number,
+  ): Promise<{ bytes: Uint8Array; size: number } | undefined> {
+    const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), {
+      method: "GET",
+      headers: { range: `bytes=${start}-${start + length - 1}` },
+    });
+    if (res.status === 404) return undefined;
+    const size = Number(/\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1]);
+    if (res.status === 416) return { bytes: new Uint8Array(), size };
+    if (!res.ok) throw failureOf(await res.json().catch(() => undefined), res.status);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // a server of an older version answers with the whole
+    if (res.status === 200)
+      return { bytes: bytes.subarray(start, start + length), size: bytes.length };
+    return { bytes, size };
   },
   async write(uri: string, bytes: Uint8Array): Promise<void> {
     const res = await sendSigned(RUNTIME, contentPath(RUNTIME, uri), {

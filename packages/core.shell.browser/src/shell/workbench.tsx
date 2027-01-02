@@ -50,12 +50,12 @@ import { DialogView } from "./dialog-form.js";
 import { pageFrame } from "./frame.js";
 import { matches, typesNothing, typing } from "./keys.js";
 import { allowed, memberOf, onRefused, useAllowed, useLevel, useMemberView } from "./member.js";
-import { arrange, type MenuGroupModel, type Placed, unfolded } from "./menus.js";
+import { arrange, type MenuGroupModel, type Placed, showsMenus, unfolded } from "./menus.js";
 import { Notices, noticeKey } from "./notices.js";
 import { tellOnlyKey } from "./only-key.js";
 import { openPicker, PickerDialog, type PickerItem, picking } from "./picker.js";
 import { editText, textStore } from "./text-edit.js";
-import { frontView, keyOwner, useTools } from "./tools.js";
+import { choicesOf, frontView, keyOwner, useTools } from "./tools.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -167,17 +167,27 @@ function follows(answer: boolean) {
     for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
   });
 }
+/** The view that the call made right after this brings to the front takes the keys: for a button of a
+ * view or a client half whose command shows where the person goes on (New Chat, Edit as Text). A menu's
+ * commands do so by themselves (`runOn` "run"). */
+export const keysFollow = (): void => follows(true);
 /** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
  * asked for it, once (`ran`), or this page's own call did (`own`), which goes on with the answer just
- * given here. One that comes from elsewhere meanwhile (a file clicked just before the command) does
+ * given here or with what was pressed (`keysFollow`). One that comes from elsewhere meanwhile (a file clicked just before the command) does
  * not. Never on a touch screen, where a field that takes them opens the keyboard. */
-export function takesKeys(model: unknown): boolean {
+export function takesKeys(model: unknown, member = false): boolean {
   const focus = (model as Json)?.focus;
-  if (!focus?.ran && !(focus?.own && answered)) return false;
+  // a client half's call names no page: what it shows its member is in their own view (`member`)
+  const own = focus?.own || (member && focus?.page === undefined);
+  if (!focus?.ran && !(own && answered)) return false;
   const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
   stays();
   return takes;
 }
+
+/** Whether the view that comes to the front now was asked for on this page, by a click in a view or a
+ * command: what comes from elsewhere (an agent, another page) names no page, or another. */
+export const askedHere = (model: unknown): boolean => (model as Json)?.focus?.page === PAGE;
 
 /** Runs an action of a view object; answers whether the runtime took it. */
 export const askOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) => {
@@ -198,6 +208,13 @@ export function runCommand(client: ClientStub, surfaceId: string, context: Json)
   const shown = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const asked = context.command === TOGGLE_THEME ? { ...context, args: { shown } } : context;
   return askOn(client, view && level === "read" ? view : surfaceId, "run", asked);
+}
+
+/** Runs a command that opens a view, which comes to the front nowhere. */
+export function openBehind(client: ClientStub, command: string): void {
+  const { view, level } = memberOf(client);
+  const context = { command, args: {}, page: "" };
+  void client.run(view && level === "read" ? view : "workbench", { name: "run", context });
 }
 
 /** `askOn`, its answer left to the page, which tells a refusal. */
@@ -542,7 +559,10 @@ function toolEntries(
   tools: readonly EditorTool[] = [],
   t: ReturnType<typeof useT>,
 ): BarEntry[] {
-  const own = tools.filter((i) => i.menu === menu);
+  // a number and a text say something in the toolbox: a menu has nothing to do with them
+  const own = tools.filter(
+    (i) => i.menu === menu && (!i.value || i.value.type === "choice" || menu === "statusbar"),
+  );
   const none = (id: string, label: readonly [string, string], icon: string, key: string) =>
     own.some((i) => i.id === id)
       ? []
@@ -562,7 +582,8 @@ function toolEntries(
     group: tool.group,
     disabled: tool.enabled === false,
     checked: tool.pressed,
-    onSelect: () => tool.run(),
+    items: choicesOf(tool),
+    onSelect: () => tool.run?.(),
   }));
 }
 
@@ -758,6 +779,8 @@ export function useToasts(
       },
       withdrawn,
     );
+    // what is over, such as "Working on it…", is not left beside what came of it
+    for (const key of withdrawn ?? []) if (seen.current.delete(key)) toast.dismiss(key);
     for (const n of notes)
       if (!seen.current.has(noticeKey(n))) {
         seen.current.add(noticeKey(n));
@@ -951,6 +974,16 @@ function commandPicker(
   const items = all.flatMap((m: Json) => [
     ...toolEntries(m.id, tools, t)
       .filter((entry) => !entry.disabled)
+      // a tool with a value is one entry for each thing it can be: "Zoom: Fit Width"
+      .flatMap((entry) =>
+        entry.items
+          ? entry.items.map((choice) => ({
+              ...entry,
+              label: `${entry.label}: ${choice.label}`,
+              onSelect: choice.onSelect,
+            }))
+          : [entry],
+      )
       .map(
         (entry, i): PickerItem => ({
           id: `${m.id}:tool:${i}`,
@@ -967,6 +1000,7 @@ function commandPicker(
         label: item.title,
         detail: m.title,
         words: item.keywords,
+        acts: !!item.access && item.access !== "read",
         icon: item.icon,
         hint: item.key,
         choose: () => run(item),
@@ -1024,6 +1058,7 @@ function viewPicker(
       label: item.title,
       ...(detail ? { detail } : {}),
       words: item.keywords,
+      acts: !!item.access && item.access !== "read",
       icon: item.icon,
       hint: item.key,
       choose: () => run(item),
@@ -1070,9 +1105,13 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
     )
     .map((m: Json) =>
       m.id === "view"
-        ? menuOfPlaces(m, appPlaces.list(), locale, t("places.others", "Other Views"))
+        ? menuOfPlaces(m, appPlaces.list(), locale, {
+            others: t("places.others", "Other Views"),
+            perspective: t("perspective", "Perspective"),
+          })
         : m,
     );
+  useEffect(() => showsMenus(bar as Parameters<typeof showsMenus>[0]));
   const page: Record<string, Placed[]> = {
     ...given,
     view: [
@@ -1139,7 +1178,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       }
       if (tool) {
         e.preventDefault();
-        return tool.run();
+        return tool.run?.();
       }
       const item = (inDocument ? everywhere : keyed).find((i) => i.key && matches(i.key, e));
       if (!item) return;

@@ -88,6 +88,16 @@ test("its menu items and keys, and the groups of the View menu", () => {
       icon: "list-tree",
       source: "system.workbench",
     },
+    {
+      command: "system.workbench/properties",
+      access: "read",
+      title: "Properties",
+      menu: "view",
+      group: "files",
+      order: 3,
+      icon: "sliders-horizontal",
+      source: "system.workbench",
+    },
   ]);
   expect(registry.menus("file")).toEqual([
     {

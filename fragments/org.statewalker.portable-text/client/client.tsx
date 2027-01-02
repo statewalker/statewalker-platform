@@ -15,14 +15,18 @@ import {
   EventListenerPlugin,
   NodePlugin,
 } from "@portabletext/editor/plugins";
+import { getSelectedTextBlocks } from "@portabletext/editor/selectors";
 import { MarkdownShortcutsPlugin } from "@portabletext/plugin-markdown-shortcuts";
 import {
   type ClientRenderer,
   draftText,
   type EditorTool,
+  FoundMarks,
+  type FoundText,
   headingEntries,
   type InstanceContext,
   mergeTexts,
+  rangeBetween,
 } from "@statewalker/core.sdk/client";
 import { headingAt, isNote, sectionIn, slugsOf } from "@statewalker/system.files/addresses";
 import { MARKDOWN_EDITOR_SETTING, OpenResource } from "@statewalker/system.files/api";
@@ -32,8 +36,8 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ID, PAGE_SLOT, RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
-import { BlockMenu, BlockMenus, dragging, type MenuAt, SelectionBar } from "./block-tools.js";
-import { focusCode, startUnder, typing, writeAtEnd } from "./blocks.js";
+import { BlockMenu, BlockMenus, dragging, type MenuAt, menuOf } from "./block-tools.js";
+import { focusCode, pathAtCursor, startUnder, typing, writeAtEnd } from "./blocks.js";
 import { CellsOfNote, type CellsState, type Tell } from "./cells/page.js";
 import { drawCells } from "./cells/preview.js";
 import {
@@ -46,10 +50,12 @@ import {
   readDocument,
   writeDocument,
 } from "./document.js";
+import { setTexts } from "./i18n.js";
 import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
 import { Page } from "./page-context.js";
+import { pageProperties } from "./page-properties.js";
 import { Properties } from "./properties-view.js";
 import { schemaDefinition } from "./schema.js";
 import { type KeptSelection, keptSelection, moved, selectionOf } from "./selection.js";
@@ -72,7 +78,9 @@ export function publishOutline(
   editor: Pick<Editor, "getSnapshot" | "send" | "dom">,
   context: InstanceContext,
   /** Goes to a line of the note's Markdown. */
-  toLine?: (line: number) => void,
+  toLine?: (line: number, found?: FoundText) => void,
+  /** Marks what was found from the block `first` up to the block `end` (the note's, without). */
+  mark?: (found: FoundText | undefined, first?: string, end?: string) => void,
 ) {
   const { value, selection } = editor.getSnapshot().context;
   const headings = headingsOf(value);
@@ -89,9 +97,9 @@ export function publishOutline(
       goTo(editor, headings[ids.indexOf(id)]?.key);
     },
   });
-  context.places?.(({ section, startLine }) => {
+  context.places?.(({ section, startLine, found }) => {
     if (section === undefined) {
-      if (startLine) toLine?.(startLine);
+      if (startLine) toLine?.(startLine, found);
       return;
     }
     const now = editor.getSnapshot().context.value;
@@ -99,7 +107,15 @@ export function publishOutline(
     const headings = now.filter((b) => keys.has(b._key));
     // a section's key is of its heading's source
     const sources = headings.map((b) => blocksToMarkdown([b]).replace(/^#+\s*/, ""));
-    goTo(editor, section ? headings[headingAt(section, sources)]?._key : now[0]?._key);
+    const at = section ? headingAt(section, sources) : -1;
+    // a section that is no more: where its lines were, with nothing marked
+    if (section && at < 0) {
+      mark?.(undefined);
+      if (startLine) toLine?.(startLine);
+      return;
+    }
+    goTo(editor, section ? headings[at]?._key : now[0]?._key);
+    mark?.(found, headings[at]?._key, headings[at + 1]?._key);
   });
 }
 
@@ -247,7 +263,21 @@ function RichText({
     outline();
     return taken.document;
   };
-  const toLine = (line: number) => {
+  const marks = useRef<FoundMarks>(undefined);
+  const mark = (found: FoundText | undefined, first?: string, end?: string) => {
+    const text = root.current?.querySelector<HTMLElement>("[data-testid=pt-editable]");
+    if (!text) return;
+    if (marks.current?.root !== text) {
+      marks.current?.clear();
+      marks.current = new FoundMarks(text);
+    }
+    const drawn = (key?: string) =>
+      key === undefined
+        ? undefined
+        : (text.querySelector(`[data-pt-path="${CSS.escape(`[_key=="${key}"]`)}"]`) ?? undefined);
+    marks.current.show(found, () => rangeBetween(text, drawn(first), drawn(end)));
+  };
+  const toLine = (line: number, sought?: FoundText) => {
     const at = editor.current;
     if (!at) return;
     const top = front.current;
@@ -255,6 +285,8 @@ function RichText({
     const found = blockAtLine(held.current, top ? [top, ...value] : value, line);
     if (!found) return;
     goTo(at, found.block._key);
+    const next = value[value.findIndex((b) => b._key === found.block._key) + 1];
+    mark(sought, found.block._key, next?._key);
     // a code block's own field, whose code opens as the block is selected
     if (found.block._type === "code")
       focusCode(root.current ?? undefined, found.block._key, found.line);
@@ -268,7 +300,7 @@ function RichText({
     clearTimeout(outlined.current);
     outlined.current = setTimeout(() => {
       if (!editor.current) return;
-      publishOutline(editor.current, context, toLine);
+      publishOutline(editor.current, context, toLine, mark);
       tell.current?.(editor.current.getSnapshot().context.value, frontMatter(front.current));
     }, 150);
   };
@@ -281,6 +313,7 @@ function RichText({
     gone.current = false;
     return () => {
       gone.current = true;
+      marks.current?.clear();
       clearTimeout(outlined.current);
       clearTimeout(pending.current);
     };
@@ -314,7 +347,27 @@ function RichText({
     ...cursorKept,
     ...typing(() => root.current ?? undefined),
   ]);
+  const setFront = (markdown: string) => {
+    front.current = markdown ? propertiesBlock(markdown, front.current) : undefined;
+    setProperties(markdown);
+    changed();
+    outline();
+  };
+  const changeFront = useRef(setFront);
+  changeFront.current = setFront;
+  useEffect(() => {
+    context.properties?.(pageProperties(properties, reading, (m) => changeFront.current(m)));
+  }, [context, properties, reading]);
   const [closeMenu] = useState(() => () => setMenu(undefined));
+  /** The tools of the block with the cursor; false when it is in none. */
+  const openBlock = () => {
+    const path = editor.current && pathAtCursor(editor.current);
+    const { anchorNode: at } = document.getSelection() ?? {};
+    const element = at instanceof Element ? at : at?.parentElement;
+    if (!editor.current || !path || !element || !root.current?.contains(element)) return false;
+    setMenu(menuOf(editor.current, path, element));
+    return true;
+  };
   const page = useMemo(
     () => ({
       follow: card.follow,
@@ -338,6 +391,19 @@ function RichText({
         addEventListener("pointerup", () => (pressed.current = false), { once: true });
       }}
       onKeyDownCapture={(e) => {
+        // the tools of the block with the cursor, as in the page's other editors
+        if (e.altKey && e.key === "F10" && !reading) {
+          if (!openBlock()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        // with a block chosen that is no text (a picture, a chart), the library takes Tab for the
+        // level of a list and does nothing: it goes on to what is in the block, and out of it
+        if (e.key === "Tab" && editor.current && typedIn(e.target) === "text") {
+          if (!getSelectedTextBlocks(editor.current.getSnapshot()).length) e.stopPropagation();
+          return;
+        }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);
         if (!where || !keys.press?.(e.nativeEvent, where)) return;
@@ -391,7 +457,9 @@ function RichText({
                 <BehaviorPlugin behaviors={behaviors} />
                 <MarkdownShortcutsPlugin {...shortcuts} />
                 {reading ? null : <Suggestions links={links} root={root} />}
-                {menu && !reading ? <BlockMenu menu={menu} root={root} close={closeMenu} /> : null}
+                {menu && !reading ? (
+                  <BlockMenu menu={menu} tools={tools} root={root} close={closeMenu} />
+                ) : null}
                 {edited ? (
                   <LinkField edited={edited} links={links} close={() => setEdited(undefined)} />
                 ) : null}
@@ -401,7 +469,15 @@ function RichText({
                   reading={reading}
                   setReading={setReading}
                   addProperty={() => setAdding(true)}
+                  openBlock={openBlock}
                   editLink={() => editor.current && setEdited(editedLink(editor.current))}
+                  openLink={() => {
+                    const href = editor.current && editedLink(editor.current)?.link?.href;
+                    const { anchorNode: at } = document.getSelection() ?? {};
+                    const beside = at instanceof Element ? at : at?.parentElement;
+                    const link = beside?.closest<HTMLElement>("a") ?? beside ?? root.current;
+                    if (href && link) void card.follow(href, link as HTMLElement);
+                  }}
                   onSave={save}
                   openSource={openSource}
                   first={opensFirst}
@@ -416,7 +492,6 @@ function RichText({
                   onTools={setTools}
                 />
                 <BlockMenus.Provider value={setMenu}>
-                  {reading || menu || edited ? null : <SelectionBar tools={tools} root={root} />}
                   <div className="min-h-0 flex-1 overflow-auto">
                     <CellsOfNote ask={shown.ask} tell={tell} codes={codes} onState={setCells}>
                       <div className="mx-auto flex min-h-full max-w-3xl flex-col px-8 py-6">
@@ -425,14 +500,7 @@ function RichText({
                           reading={reading}
                           adding={adding}
                           setAdding={setAdding}
-                          onChange={(markdown) => {
-                            front.current = markdown
-                              ? propertiesBlock(markdown, front.current)
-                              : undefined;
-                            setProperties(markdown);
-                            changed();
-                            outline();
-                          }}
+                          onChange={setFront}
                         />
                         <PortableTextEditable
                           className="sw-pt flex-1 outline-none"
@@ -566,6 +634,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.define(
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {
+      setTexts(props.texts);
       const element = document.createElement("div");
       const text = document.createElement("div");
       const root = createRoot(text);
@@ -708,6 +777,7 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
+          if (setTexts(next.texts)) render();
           if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
@@ -734,6 +804,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page", "texts"],
   );
 }

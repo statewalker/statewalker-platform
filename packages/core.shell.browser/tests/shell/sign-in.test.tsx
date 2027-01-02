@@ -171,3 +171,157 @@ it("offers no passkey to who opens an invite, nor where the browser has none", (
   );
   expect(screen.queryByRole("button", { name: /Passkey/ })).toBeNull();
 });
+
+const invited = { name: "alice", invite: "i1" };
+
+it("makes a passkey as an invite is taken, the name first", async () => {
+  const done: string[] = [];
+  render(
+    <SignIn
+      invited={invited}
+      enroll={async () => {
+        done.push("name");
+        return signed;
+      }}
+      addPasskey={async () => done.push("passkey")}
+      onSignedIn={() => done.push("in")}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(done).toEqual(["name", "passkey", "in"]));
+});
+
+it("keeps who cancelled the passkey in, to try again or go on without", async () => {
+  const enroll = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {});
+  addPasskey.mockRejectedValueOnce(new PasskeyError("cancelled"));
+  addPasskey.mockRejectedValueOnce(new PasskeyError("cancelled"));
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn invited={invited} enroll={enroll} addPasskey={addPasskey} onSignedIn={onSignedIn} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText("You are in, alice");
+  expect(onSignedIn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(addPasskey).toHaveBeenCalledTimes(2));
+  const without = screen.getByRole("button", { name: "Continue without a Passkey" });
+  await waitFor(() => expect((without as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(without);
+  expect(onSignedIn).toHaveBeenCalledWith(signed);
+  expect(enroll).toHaveBeenCalledTimes(1); // an invite works once
+});
+
+it("goes in when the device has a passkey for the name already", async () => {
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      invited={invited}
+      enroll={async () => signed}
+      addPasskey={async () => {
+        throw new PasskeyError("known");
+      }}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+});
+
+it("asks for no passkey when the invite did not work, or the person wants none", async () => {
+  const addPasskey = vi.fn(async () => {});
+  const enroll = vi.fn(async () => signed);
+  enroll.mockRejectedValueOnce(new Error("This invite has been used"));
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn invited={invited} enroll={enroll} addPasskey={addPasskey} onSignedIn={onSignedIn} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText("This invite has been used");
+  // another link, pasted, offers the same choice
+  fireEvent.change(screen.getByLabelText("Invite link"), {
+    target: { value: "https://app.example/#invite=alice.i2" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue without a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(enroll).toHaveBeenLastCalledWith({ name: "alice", invite: "i2" });
+  expect(addPasskey).not.toHaveBeenCalled();
+});
+
+it("tells each person who comes without an invite what to do", () => {
+  const { rerender } = render(
+    <SignIn enroll={async () => signed} passkey={async () => signed} onSignedIn={() => {}} />,
+  );
+  expect(screen.getByText(/been here before, use your passkey/)).toBeTruthy();
+  expect(screen.getByText(/New here\? Open the invite link/)).toBeTruthy();
+  expect(screen.getByText(/run this application yourself/)).toBeTruthy();
+  rerender(
+    <SignIn
+      refused="alice"
+      enroll={async () => signed}
+      passkey={async () => signed}
+      onSignedIn={() => {}}
+    />,
+  );
+  expect(screen.getByText(/no longer opens “alice”. Sign in with your passkey/)).toBeTruthy();
+});
+
+it("sets a new server up: a name, its passkey, and in", async () => {
+  const setUp = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {});
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      setUp={setUp}
+      enroll={async () => signed}
+      addPasskey={addPasskey}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  expect(screen.getByRole("heading").textContent).toBe("Set up this server");
+  const name = screen.getByLabelText("Your name");
+  fireEvent.change(name, { target: { value: "Al ice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText(/A name has 1 to 64/);
+  expect(setUp).not.toHaveBeenCalled();
+  fireEvent.change(name, { target: { value: "Alice " } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(setUp).toHaveBeenCalledWith("alice");
+  expect(addPasskey).toHaveBeenCalledOnce();
+});
+
+it("lets the first person in when their passkey is not made, under the name they took", async () => {
+  const setUp = vi.fn(async () => signed);
+  const addPasskey = vi.fn(async () => {
+    throw new PasskeyError("cancelled");
+  });
+  const onSignedIn = vi.fn();
+  render(
+    <SignIn
+      setUp={setUp}
+      enroll={async () => signed}
+      addPasskey={addPasskey}
+      onSignedIn={onSignedIn}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "alice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create a Passkey" }));
+  await screen.findByText(/You are in/);
+  expect(screen.queryByLabelText("Your name")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continue without a Passkey" }));
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(signed));
+  expect(setUp).toHaveBeenCalledOnce();
+});
+
+it("asks for an invite once somebody else set the server up first", async () => {
+  const setUp = async () => {
+    throw Object.assign(new Error("This server has its keeper already"), { status: 409 });
+  };
+  render(<SignIn setUp={setUp} enroll={async () => signed} onSignedIn={() => {}} />);
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "alice" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("This server has its keeper already");
+  expect(screen.getByLabelText("Invite link")).toBeTruthy();
+});

@@ -157,6 +157,7 @@ async function closeShown(workspace: Workspace, uri: string) {
 export async function closeEditors(workspace: Workspace, uri: string) {
   const views = workspace.require(Views);
   for (const id of await openEditorsOf(workspace, uri)) views.close(id);
+  await views.moveUnsaved?.(uri);
   await closeShown(workspace, uri);
 }
 
@@ -165,6 +166,7 @@ export async function closeEditors(workspace: Workspace, uri: string) {
 export async function followEditors(workspace: Workspace, from: string, to: string) {
   const views = workspace.require(Views);
   await closeShown(workspace, from);
+  await views.moveUnsaved?.(from, to);
   for (const id of await openEditorsOf(workspace, from)) {
     const [old = "", kept] = id.slice("editor:".length).split("#");
     const resource = workspace.resource(old.replace(from, to));

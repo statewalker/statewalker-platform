@@ -1,0 +1,7 @@
+{
+  "unexpose.title": "Diesen Arbeitsbereich für {peer} schließen?",
+  "unexpose.title.any": "Diesen Arbeitsbereich für andere Computer schließen?",
+  "unexpose.yes": "Schließen",
+  "unexposed": "{peer} erreicht diesen Arbeitsbereich nicht mehr",
+  "unexposed.any": "Andere Computer erreichen diesen Arbeitsbereich nicht mehr"
+}

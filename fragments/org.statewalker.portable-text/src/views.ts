@@ -39,6 +39,7 @@ import {
   RICH_TEXT_EDITOR,
   RUN_CELLS,
 } from "./api.js";
+import { pageTexts } from "./texts.js";
 
 const RichText = declare(PORTABLE_TEXT).adapter<View<ViewRef>>("editor");
 export const EDITOR = RichText.id;
@@ -74,6 +75,7 @@ export const views = () => [
           "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
         ),
         keepMine: await ctx.t("editor.keepMine", "Keep mine"),
+        texts: await pageTexts(ctx),
         takeTheirs: await ctx.t("editor.takeTheirs", "Take theirs"),
       };
       const resource = ctx.workspace.resource(object.params.uri);
@@ -122,6 +124,7 @@ export const views = () => [
         source: bind("/options/source"),
         first: bind("/options/first"),
         page: bind("/options/shows"),
+        texts: bind("/labels/texts"),
       },
       text("status", bind("/status"), "caption"),
       slot("below", BELOW_FILE),

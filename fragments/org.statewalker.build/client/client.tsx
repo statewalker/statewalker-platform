@@ -5,6 +5,7 @@
 // and runs the view's actions; its texts are the view's `labels`, in the interface language.
 // When a build moves on, the runtime marks the view stale and the panel reads it again.
 
+import type { FailedCommand } from "@statewalker/core.sdk";
 import type { ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button, Icon, Status } from "@statewalker/core.ui.view-shadcn";
@@ -23,6 +24,8 @@ interface Model {
    * has its texts alone. */
   builds?: BuildInfo[];
   problems?: ProjectProblem[];
+  /** The commands this member ran that failed lately. */
+  failures?: FailedCommand[];
   error?: string;
   /** A build moved on (the runtime marks the view): the panel reads it again. */
   stale?: number;
@@ -52,6 +55,7 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
   const act = (action: string, input: Record<string, unknown> = {}) =>
     runOn(client, surfaceId, action, input);
   const builds = m.builds ?? [];
+  const failures = m.failures ?? [];
   const problems = [...(m.problems ?? [])].sort(
     (a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"),
   );
@@ -75,6 +79,23 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
         </Alert>
       ) : null}
       <ul aria-label={t("problems.title", "Problems")}>
+        {failures.map((f) => (
+          <li key={f.id} className="flex items-start gap-2 border-b px-2 py-1">
+            <span title={t("severity.error", "Error")}>
+              <Icon name="circle-x" plain className="text-destructive" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+              <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.message}</span>
+              <span className="text-muted-foreground">{f.title}</span>
+              <time className="ms-auto text-muted-foreground">
+                {new Date(f.at).toLocaleTimeString()}
+              </time>
+            </span>
+            {button("x", t("problems.dismiss", "Take off the list"), () =>
+              act("dismiss", { id: f.id }),
+            )}
+          </li>
+        ))}
         {problems.map((p, i) => (
           <li key={`${p.project}|${p.builder}|${p.path}|${p.line}|${i}`} className="border-b">
             <button
@@ -113,7 +134,7 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
             </button>
           </li>
         ))}
-        {problems.length ? null : (
+        {problems.length || failures.length ? null : (
           <li className="border-b px-2 py-1.5 text-muted-foreground">
             {t("view.empty", "No problems.")}
           </li>

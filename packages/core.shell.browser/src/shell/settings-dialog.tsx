@@ -39,6 +39,7 @@ import {
 import { THEME_SETTING } from "@statewalker/system.workbench/api";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useState } from "react";
+import { useLevel } from "./member.js";
 import { cameHere } from "./place-settings.js";
 import { PAGE, runOn, useLook, useModel, useT } from "./workbench.js";
 
@@ -172,6 +173,7 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
   const set = (s: Json, value: unknown) =>
     runOn(client, surfaceId, "set", { key: s.key, value, scope: scopeOf(s) });
   const onPage = q ? found : settings.filter((s) => shown.some((g) => g.id === s.group));
+  const level = useLevel(client);
   /** Whether what is shown differs between the user and the workspace. */
   const scoped = onPage.some((s) => s.scope !== "user");
 
@@ -297,7 +299,11 @@ function OpenSettings({ client, surfaceId }: ComponentProps) {
             )}
             {onPage.length && !scoped ? (
               <p className="text-sm text-muted-foreground max-md:order-last max-md:ms-2">
-                {t("settings.ownOnly", "Your own settings")}
+                {!q && current?.everyone
+                  ? level === "admin"
+                    ? t("settings.byYou", "You set this for everyone here")
+                    : t("settings.byOwner", "The owner sets this for everyone here")
+                  : t("settings.ownOnly", "Your own settings")}
               </p>
             ) : (
               <Tabs
@@ -410,6 +416,7 @@ function SettingRow({ s, scope, set }: { s: Json; scope: Scope; set(value: unkno
           {s.title}
         </p>
         {s.description ? <p className="text-sm text-muted-foreground">{s.description}</p> : null}
+        {s.lacks ? <p className="text-sm">{s.lacks}</p> : null}
         {note ? <p className="text-xs text-muted-foreground italic">{note}</p> : null}
       </div>
       {modified ? (

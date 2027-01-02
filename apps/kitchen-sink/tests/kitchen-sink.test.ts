@@ -15,7 +15,6 @@ const LEFT_OUT = {
   "org.statewalker.tally": "an example of a fragment that keeps state",
   "org.statewalker.planner": "an example of tools for an agent",
   "org.statewalker.sandbox": "a trial of scripts in a frame",
-  "org.statewalker.extractions": "only functions for other code: it has no command or view yet",
 };
 
 const folder = join(root, "../../fragments");

@@ -208,8 +208,11 @@ export class Links {
   async placeOf(href: string, base = this.#uri): Promise<Place | undefined> {
     const { root } = await this.project();
     const path = pathOf(href, pathOf(base, "", root) ?? "", root);
+    const [address, rest] = splitHref(href);
+    // a document of another storage, as the source of an answer kept from a chat may be
+    if (!path && /^resource:\/\/[^/]+\/./.test(address))
+      return { path: nameIn(address), uri: address, part: partIn(rest) };
     if (!path) return undefined;
-    const rest = splitHref(href)[1];
     return { path, uri: uriOf(root, path), part: partIn(rest) };
   }
 
@@ -317,6 +320,16 @@ export function partIn(rest: string): string {
     return decodeURIComponent(rest.slice(at + 1));
   } catch {
     return rest.slice(at + 1);
+  }
+}
+
+/** The name of the file at a whole address. */
+function nameIn(address: string): string {
+  const name = address.slice(address.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
   }
 }
 

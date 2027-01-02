@@ -610,13 +610,15 @@ export async function cellbSocket(fetcher: Fetcher, name: string, kind: string, 
 
 /** The application's Worker as built, on CellB in this process over `data`, for `servePage`.
  * `privateNetwork`: it may call this machine and its network too (a model served there), not
- * public addresses only. */
+ * public addresses only. `prepared`: the folder CellB keeps the Worker's bundle in, which it takes
+ * instead of bundling again while the Worker is the same. */
 export async function cellbHost(
   app: HostApp,
   folder: string,
   data: string,
   vars?: Record<string, string>,
   privateNetwork = true,
+  prepared?: string,
 ): Promise<{ fetch: Fetcher; connect: Connect; close(): Promise<void> }> {
   const { loadProject, PRIVATE_NETWORK } = await import("@statewalker/cellb/node");
   mkdirSync(data, { recursive: true });
@@ -625,6 +627,7 @@ export async function cellbHost(
   const project = await loadProject(cellbProject(app.root, folder, vars, app.catalog), {
     data,
     ...(privateNetwork ? { network: PRIVATE_NETWORK } : {}),
+    ...(prepared ? { prepared } : {}),
   });
   const worker: Fetcher = (req) => project.fetch(req);
   // whole applications moved to and from here, running (core.host moving.ts), where AUTH_ARRIVALS lets them

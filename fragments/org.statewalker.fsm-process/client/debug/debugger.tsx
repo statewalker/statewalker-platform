@@ -8,7 +8,8 @@
 //           spawn/event breakpoints
 // The session is the server's (src/debug-view.ts): every command is the view's action.
 
-import { runOn, useModel } from "@statewalker/core.shell.browser";
+import type { EditorTool } from "@statewalker/core.sdk/client";
+import { runOn, useDocument, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -17,28 +18,11 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-  ToggleGroup,
-  ToggleGroupItem,
   TooltipProvider,
 } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import {
-  AppWindow,
-  ArrowDown,
-  ArrowUp,
-  ChevronRight,
-  CircleDot,
-  GitFork,
-  Pause,
-  Play,
-  Plus,
-  Redo2,
-  RotateCcw,
-  Trash2,
-  Undo2,
-  X,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { AppWindow, ChevronRight, CircleDot, GitFork, Plus, Trash2, X } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Run } from "../../src/debug-run.js";
 import { FlameTracks, type Scale } from "./flame-tracks.js";
 import { defOf, eventsOf, findNode, instOf, stepAt, walk } from "./model.js";
@@ -46,26 +30,83 @@ import { type DebugModel, DebugSession, inDebugger } from "./session.js";
 import { StateView } from "./state-view.js";
 import { ActorBadge, ConditionInput, DataTree, fmtMs, short } from "./ui.js";
 
-/** F5 continue / pause, F10 over, F11 into, Shift+F11 out, F9 back (the VS / VS Code keys), in
- * the debugger that has the focus: never page-wide, and one debugger of two side by side. The
- * session changes with each model: the keys read the latest. */
-function useMultiKeys(session: DebugSession) {
+/** The debugger's tools, drawn by the page in the toolbox over the view: the run's control, which a
+ * person may drag out to float over the tracks, and how the tracks are looked at. The page runs
+ * their keys (those of VS Code) while the focus is in this debugger. */
+function useDebugTools(
+  surfaceId: string,
+  session: DebugSession,
+  view: { scale: Scale; setScale(s: Scale): void; ghost: boolean; setGhost(on: boolean): void },
+) {
+  const { run, cursor, running } = session.state;
+  // the session changes with each model: the tools act on the latest
   const latest = useRef(session);
   latest.current = session;
+  // nothing to step to: the end of a recorded run, or the live edge of a running one (pause first)
+  const last = cursor === run.steps.length - 1 && (!session.live || running);
+  const first = cursor < 0;
+  const { scale, setScale, ghost, setGhost } = view;
+  const tools = useMemo((): EditorTool[] => {
+    const control = (
+      id: string,
+      label: string,
+      icon: string,
+      key: string | undefined,
+      enabled: boolean,
+      act: (session: DebugSession) => void,
+    ): EditorTool => ({
+      id,
+      label,
+      icon,
+      ...(key ? { key } : {}),
+      group: "run",
+      menu: "run",
+      enabled,
+      run: () => act(latest.current),
+    });
+    return [
+      running
+        ? control("continue", "Pause", "pause", "F5", true, (s) => s.pause())
+        : control("continue", "Continue", "play", "F5", !last, (s) => s.continue()),
+      control("step-over", "Step Over", "step-over", "F10", !last, (s) => s.stepOver()),
+      control("step-into", "Step Into", "arrow-down", "F11", !last, (s) => s.stepInto()),
+      control("step-out", "Step Out", "arrow-up", "Shift+F11", !last, (s) => s.stepOut()),
+      control("step-back", "Step Back", "undo-2", "F9", !first, (s) => s.stepBack()),
+      control("restart", "Restart", "rotate-ccw", undefined, true, (s) => s.restart()),
+      {
+        id: "scale",
+        label: "Scale",
+        group: "tracks",
+        menu: "view",
+        value: {
+          type: "choice",
+          is: scale,
+          choices: [
+            { id: "time", label: "Wall Time" },
+            { id: "events", label: "Per Event" },
+          ],
+          set: (id) => setScale(id as Scale),
+        },
+      },
+      {
+        id: "ghost",
+        label: "Ghost the Future",
+        icon: "eye",
+        group: "tracks",
+        menu: "view",
+        pressed: ghost,
+        run: () => setGhost(!ghost),
+      },
+    ];
+  }, [running, last, first, scale, setScale, ghost, setGhost]);
+  useDocument(surfaceId, { tools });
+  // a key whose tool has nothing to do now is still the debugger's: F5 never loads the page anew
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!inDebugger(e, latest.current.root)) return;
-      const session = latest.current;
-      if (e.key === "F5") session.state.running ? session.pause() : session.continue();
-      else if (e.key === "F10") session.stepOver();
-      else if (e.key === "F11" && e.shiftKey) session.stepOut();
-      else if (e.key === "F11") session.stepInto();
-      else if (e.key === "F9") session.stepBack();
-      else return;
-      e.preventDefault();
+    const own = (e: KeyboardEvent) => {
+      if (/^F(5|9|10|11)$/.test(e.key) && inDebugger(e, latest.current.root)) e.preventDefault();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", own);
+    return () => window.removeEventListener("keydown", own);
   }, []);
 }
 
@@ -94,30 +135,6 @@ function Pane({
       </button>
       {open && <div className="py-1">{children}</div>}
     </div>
-  );
-}
-
-function Btn({
-  onClick,
-  title,
-  children,
-  disabled,
-}: {
-  onClick: () => void;
-  title: string;
-  children: ReactNode;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded p-1 text-sky-600 hover:bg-accent disabled:opacity-30 dark:text-sky-400"
-    >
-      {children}
-    </button>
   );
 }
 
@@ -367,49 +384,8 @@ function DebugPanel({ session }: { session: DebugSession }) {
   const step = cursor >= 0 ? stepAt(run, cursor) : undefined;
   const mine = step?.instance === focus ? step.changes : [];
   const changed = new Set(mine.map((c) => c.key));
-  // nothing to step to: the end of a recorded run, or the live edge of a running one (pause first)
-  const last = cursor === run.steps.length - 1 && (!session.live || running);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-0.5 border-b px-1 py-0.5">
-        {running ? (
-          <Btn onClick={session.pause} title="Pause (F5)">
-            <Pause className="size-4" />
-          </Btn>
-        ) : (
-          <Btn onClick={session.continue} title="Continue (F5)" disabled={last}>
-            <Play className="size-4" />
-          </Btn>
-        )}
-        <Btn
-          onClick={session.stepOver}
-          title="Step over: the next event of the focused process, its children run (F10)"
-          disabled={last}
-        >
-          <Redo2 className="size-4" />
-        </Btn>
-        <Btn
-          onClick={session.stepInto}
-          title="Step into: the next event of any process (F11)"
-          disabled={last}
-        >
-          <ArrowDown className="size-4" />
-        </Btn>
-        <Btn
-          onClick={session.stepOut}
-          title="Step out: until the focused process leaves its parent state (⇧F11)"
-          disabled={last}
-        >
-          <ArrowUp className="size-4" />
-        </Btn>
-        <span className="mx-1 h-4 w-px bg-border" />
-        <Btn onClick={session.stepBack} title="Step back (F9)" disabled={cursor < 0}>
-          <Undo2 className="size-4" />
-        </Btn>
-        <Btn onClick={session.restart} title="Restart: before the first event">
-          <RotateCcw className="size-4" />
-        </Btn>
-      </div>
       <div
         className={cn(
           "border-b px-2 py-1 text-xs",
@@ -558,12 +534,12 @@ function ExecutionBar({ session }: { session: DebugSession }) {
   );
 }
 
-function FlameDebugger({ session }: { session: DebugSession }) {
+function FlameDebugger({ session, surfaceId }: { session: DebugSession; surfaceId: string }) {
   const { run, cursor, pinned, selectedPath } = session.state;
   const [scale, setScale] = useState<Scale>("time");
   const [ghost, setGhost] = useState(false);
   const [bottomLeft, setBottomLeft] = useState<"states" | "log">("states");
-  useMultiKeys(session);
+  useDebugTools(surfaceId, session, { scale, setScale, ghost, setGhost });
   // picking a track, block or state shows it in the State view
   useEffect(() => {
     if (pinned) setBottomLeft("states");
@@ -580,26 +556,7 @@ function FlameDebugger({ session }: { session: DebugSession }) {
           {alive} / {Object.keys(run.instances).length} processes · {fmtMs(step?.at ?? 0)} of{" "}
           {fmtMs(run.duration)}
         </span>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          className="ms-auto"
-          value={scale}
-          onValueChange={(v) => v && setScale(v as Scale)}
-        >
-          <ToggleGroupItem value="time" className="h-7 px-2 text-xs">
-            wall time
-          </ToggleGroupItem>
-          <ToggleGroupItem value="events" className="h-7 px-2 text-xs">
-            per event
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <label className="flex items-center gap-1 text-muted-foreground">
-          <input type="checkbox" checked={ghost} onChange={(e) => setGhost(e.target.checked)} />{" "}
-          ghost the future
-        </label>
-        <span className="text-muted-foreground">
+        <span className="ms-auto text-muted-foreground">
           wheel zoom · drag pan · ⇧wheel scroll · W/S/A/D
         </span>
       </div>
@@ -701,7 +658,7 @@ export function ProcessDebugger(props: ComponentProps) {
           </Alert>
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col">
-          <FlameDebugger session={session} />
+          <FlameDebugger session={session} surfaceId={props.surfaceId} />
         </div>
       </div>
     </TooltipProvider>

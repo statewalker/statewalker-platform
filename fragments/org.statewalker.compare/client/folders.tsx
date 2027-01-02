@@ -130,6 +130,18 @@ const COLOURS: Record<string, string> = {
 /** The column of a row's menu button, which is larger under a finger, and a row's height there. */
 const MENU = "flex w-7 shrink-0 justify-center pointer-coarse:w-11";
 const ROW = "group pe-1 pointer-coarse:min-h-11";
+/** The names of two folders by the state of what is in one of them alone: neither comes from the
+ * other, so that nothing was made or deleted, as it was since a base. */
+interface SideNames {
+  new: string;
+  deleted: string;
+}
+const ALONE = {
+  new: "text-sky-700 dark:text-sky-400",
+  deleted: "text-violet-700 dark:text-violet-400",
+};
+/** What is said of a file of two folders, in words: each name is one of theirs. */
+const SAID = "max-w-[45%] shrink-0 truncate pe-2 text-end";
 const LETTERS: Record<string, string> = { changed: "M", new: "A", deleted: "D" };
 
 /** What the comparison of files needs of the folders' names: the last part, or the whole path where
@@ -166,7 +178,7 @@ export function FolderComparison({ client, surfaceId }: ComponentProps) {
       {
         id: "swap-folders",
         label: swapLabel,
-        icon: "arrow-sides",
+        icon: "arrow-left-right",
         group: "folders",
         menu: "view",
         run: () => swap.current(),
@@ -208,6 +220,7 @@ export function FolderComparison({ client, surfaceId }: ComponentProps) {
           surfaceId={surfaceId}
           found={found}
           threeWay={!!base}
+          sideNames={{ new: name(left), deleted: name(right) }}
           t={t}
           onOpen={(file, pair) => {
             const side = (role: Role): Side => {
@@ -289,12 +302,14 @@ function Files({
   surfaceId,
   found,
   threeWay,
+  sideNames,
   t,
   onOpen,
 }: {
   surfaceId: string;
   found: Found;
   threeWay: boolean;
+  sideNames: SideNames;
   t: Text;
   onOpen(file: ComparedFile, pair: Pair): void;
 }) {
@@ -337,6 +352,7 @@ function Files({
           ? t("folders.equal")
           : "";
   const sides = threeWay ? (["left", "right"] as const) : (["left"] as const);
+  const alone = threeWay ? undefined : sideNames;
   return (
     <>
       <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1 [scrollbar-width:none]">
@@ -349,9 +365,19 @@ function Files({
               onPressedChange={() => setFilter(f)}
               className="h-7 gap-1 px-2 font-normal"
             >
-              {t(`folders.${f}`)}
+              {!threeWay && (f === "new" || f === "deleted") ? (
+                <span className="max-w-48 truncate">
+                  {t("folders.only", { folder: sideNames[f] })}
+                </span>
+              ) : (
+                t(`folders.${f}`)
+              )}
               <span
-                className={cn("tabular-nums", (counts[f] && COLOURS[f]) || "text-muted-foreground")}
+                className={cn(
+                  "tabular-nums",
+                  (counts[f] && (alone ? { ...COLOURS, ...ALONE } : COLOURS)[f]) ||
+                    "text-muted-foreground",
+                )}
               >
                 {counts[f] ?? 0}
               </span>
@@ -369,8 +395,11 @@ function Files({
         <div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-background py-1 ps-3 pe-1 text-muted-foreground text-xs">
           <span className="flex-1">{t("folders.name")}</span>
           {sides.map((side) => (
-            <span key={side} className="w-14 shrink-0 text-center pointer-coarse:w-10">
-              {t(`folders.${side}`)}
+            <span
+              key={side}
+              className={alone ? SAID : "w-14 shrink-0 text-center pointer-coarse:w-10"}
+            >
+              {alone ? "" : t(`folders.${side}`)}
             </span>
           ))}
           {threeWay ? <span className={MENU} /> : null}
@@ -390,7 +419,13 @@ function Files({
             turn([...is]);
           }}
         >
-          <Folder node={tree} sides={sides} t={t} onMenu={threeWay ? setMenu : undefined} />
+          <Folder
+            node={tree}
+            sides={sides}
+            alone={alone}
+            t={t}
+            onMenu={threeWay ? setMenu : undefined}
+          />
         </Tree>
       </div>
       {menu ? (
@@ -411,6 +446,8 @@ function Files({
 
 type RowProps = {
   sides: readonly ("left" | "right")[];
+  /** With two folders, their names. */
+  alone: SideNames | undefined;
   t: Text;
   /** Offers the pairs of versions there are of a file, when there are several. */
   onMenu?(at: { x: number; y: number; file: ComparedFile }): void;
@@ -418,14 +455,15 @@ type RowProps = {
 
 /** A folder's entries, the folders first. */
 function Folder({ node, ...p }: RowProps & { node: FolderNode }): ReactNode {
-  const { sides, t } = p;
+  const { sides, alone, t } = p;
+  const colours = alone ? { ...COLOURS, ...ALONE } : COLOURS;
   return (
     <>
       {node.folders.map((folder) => (
         <TreeItem key={`${folder.path}/`} value={`${folder.path}/`}>
           <TreeItemContent className={ROW}>
             <Icon name="folder" />
-            <span className={cn("truncate", folder.state && COLOURS[folder.state])}>
+            <span className={cn("truncate", folder.state && colours[folder.state])}>
               {folder.name}
             </span>
             <span className="flex-1" />
@@ -434,7 +472,10 @@ function Folder({ node, ...p }: RowProps & { node: FolderNode }): ReactNode {
               <span
                 key={side}
                 aria-hidden="true"
-                className="w-14 shrink-0 text-center pointer-coarse:w-10 text-amber-700 dark:text-amber-400"
+                className={cn(
+                  alone ? SAID : "w-14 shrink-0 text-center pointer-coarse:w-10",
+                  "text-amber-700 dark:text-amber-400",
+                )}
               >
                 {folder[side] ? "•" : ""}
               </span>
@@ -463,8 +504,9 @@ const Conflict = ({ count, t }: { count?: number; t: Text }) => (
   </span>
 );
 
-function FileRow({ file, sides, t, onMenu }: RowProps & { file: ComparedFile }) {
+function FileRow({ file, sides, alone, t, onMenu }: RowProps & { file: ComparedFile }) {
   const { path, state, merges, error } = file;
+  const colours = alone ? { ...COLOURS, ...ALONE } : COLOURS;
   const name = path.slice(path.lastIndexOf("/") + 1);
   return (
     <TreeItem value={path}>
@@ -480,8 +522,8 @@ function FileRow({ file, sides, t, onMenu }: RowProps & { file: ComparedFile }) 
         <span
           className={cn(
             "truncate",
-            state === "same" ? "text-muted-foreground" : state && COLOURS[state],
-            state === "deleted" && "line-through",
+            state === "same" ? "text-muted-foreground" : state && colours[state],
+            state === "deleted" && !alone && "line-through",
           )}
         >
           {name}
@@ -496,6 +538,16 @@ function FileRow({ file, sides, t, onMenu }: RowProps & { file: ComparedFile }) 
         ) : null}
         {sides.map((side) => {
           const is = file[side] ?? "same";
+          if (alone)
+            return (
+              <span key={side} className={cn(SAID, "text-xs", colours[is])}>
+                {!state || is === "same"
+                  ? ""
+                  : is === "new" || is === "deleted"
+                    ? t("state.only", { folder: alone[is] })
+                    : t(`state.${is}`)}
+              </span>
+            );
           const says = `${t(`folders.${side}`)}: ${t(`state.${is}`)}`;
           return (
             <span

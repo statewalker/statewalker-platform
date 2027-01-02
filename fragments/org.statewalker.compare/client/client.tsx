@@ -13,11 +13,10 @@ import {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ClientContext, ClientRenderer, EditorTool } from "@statewalker/core.sdk/client";
-import { ToolControls, useDocument, useModel } from "@statewalker/core.shell.browser";
-import { Alert, AlertDescription, Button, cn } from "@statewalker/core.ui.view-shadcn";
+import { useDocument, useModel } from "@statewalker/core.shell.browser";
+import { Alert, AlertDescription, cn } from "@statewalker/core.ui.view-shadcn";
 import { codeAppearance, languageOf } from "@statewalker/system.files/code-editor";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { COMPARISON, FOLDERS, ReadSide, type Side, type SideText } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -219,20 +218,41 @@ function Sides(p: {
   const { onTools } = p;
   const step = useRef(go);
   step.current = go;
+  const said =
+    count === undefined || (count === 0 && p.before.kind !== p.after.kind)
+      ? ""
+      : count > 0
+        ? p.t("compare.count").replace("{count}", String(count))
+        : p.t(
+            document
+              ? "compare.sameText"
+              : before !== after
+                ? "compare.lineEnds"
+                : p.before.encoding !== p.after.encoding
+                  ? "compare.encoding"
+                  : "compare.same",
+          );
   const tools = useMemo<EditorTool[]>(
-    () =>
-      [
+    () => [
+      {
+        id: "said",
+        label: said,
+        group: "said",
+        menu: "view",
+        value: { type: "text", is: said },
+      },
+      ...[
         { id: "previous-change", label: previous, icon: "arrow-up", to: goToPreviousChunk },
         { id: "next-change", label: next, icon: "arrow-down", to: goToNextChunk },
       ].map(({ to, ...tool }) => ({
         ...tool,
         group: "changes",
         menu: "view",
-        menuOnly: true,
         enabled: !!count,
         run: () => step.current(to),
       })),
-    [previous, next, count],
+    ],
+    [previous, next, count, said],
   );
   useEffect(() => {
     onTools(tools);
@@ -240,43 +260,6 @@ function Sides(p: {
   }, [onTools, tools]);
   return (
     <div className="sw-fill flex min-w-0 flex-col overflow-hidden">
-      <ToolControls surfaceId={p.surfaceId}>
-        <span role="status" className="text-sm text-muted-foreground">
-          {count === undefined || (count === 0 && p.before.kind !== p.after.kind)
-            ? ""
-            : count > 0
-              ? p.t("compare.count").replace("{count}", String(count))
-              : p.t(
-                  document
-                    ? "compare.sameText"
-                    : before !== after
-                      ? "compare.lineEnds"
-                      : p.before.encoding !== p.after.encoding
-                        ? "compare.encoding"
-                        : "compare.same",
-                )}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={!count}
-          aria-label={p.t("compare.previous")}
-          title={p.t("compare.previous")}
-          onClick={() => go(goToPreviousChunk)}
-        >
-          <ArrowUpIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={!count}
-          aria-label={p.t("compare.next")}
-          title={p.t("compare.next")}
-          onClick={() => go(goToNextChunk)}
-        >
-          <ArrowDownIcon />
-        </Button>
-      </ToolControls>
       <div
         className={cn(
           "border-b bg-muted/40 text-sm font-medium",

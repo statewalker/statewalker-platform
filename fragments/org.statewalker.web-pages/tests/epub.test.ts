@@ -72,10 +72,13 @@ test("books that can't be read", () => {
 });
 
 test("a small file made to be a large book is refused in time", () => {
-  const from = performance.now();
-  expect(reasonOf(epub({ "a.xhtml": `<p>${"a ".repeat(20_000_000)}</p>` }))).toBe("too-large");
+  // made before the clock starts: packing them takes longer than refusing them
+  const large = epub({ "a.xhtml": `<p>${"a ".repeat(20_000_000)}</p>` });
   // the same chapter, again and again
   const refs = Array.from({ length: 50_000 }, () => '<itemref idref="c0"/>').join("");
-  expect(reasonOf(epub({ "a.xhtml": "<p>a</p>" }, { spine: refs }))).toBeUndefined();
+  const repeated = epub({ "a.xhtml": "<p>a</p>" }, { spine: refs });
+  const from = performance.now();
+  expect(reasonOf(large)).toBe("too-large");
+  expect(reasonOf(repeated)).toBeUndefined();
   expect(performance.now() - from).toBeLessThan(5000);
 });

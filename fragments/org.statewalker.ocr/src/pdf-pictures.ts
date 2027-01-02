@@ -5,9 +5,9 @@
 import { type getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import type { Limits } from "./limits.js";
 import { type Gray, grayFrom, grayFromBits } from "./pixels.js";
+import { type Matrix, times } from "./places.js";
 
 type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
-type Matrix = [number, number, number, number, number, number];
 /** What PDF.js gives for a picture: `kind` 1: a bit a pixel; 2: RGB; 3: RGBA. */
 interface Decoded {
   width: number;
@@ -15,22 +15,17 @@ interface Decoded {
   kind?: number;
   data?: Uint8Array | Uint8ClampedArray | string;
 }
-/** A picture and the box it fills on the page. */
-interface Placed {
+/** A picture of a page, and where it stands there, in the page's own units. */
+export interface PagePicture {
   gray: Gray;
+  place: Matrix;
+}
+/** With the box it fills. */
+interface Placed extends PagePicture {
   left: number;
   bottom: number;
   top: number;
 }
-
-const times = (m: Matrix, n: Matrix): Matrix => [
-  m[0] * n[0] + m[2] * n[1],
-  m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3],
-  m[1] * n[2] + m[3] * n[3],
-  m[0] * n[4] + m[2] * n[5] + m[4],
-  m[1] * n[4] + m[3] * n[5] + m[5],
-];
 
 function grayOf({ data, width, height, kind }: Decoded, mask: boolean): Gray | undefined {
   if (!data || typeof data === "string") return undefined;
@@ -46,7 +41,7 @@ export async function picturesOf(
   pdf: Pdf,
   n: number,
   { pixels, smallest }: Limits,
-): Promise<Gray[]> {
+): Promise<PagePicture[]> {
   const { OPS } = await getResolvedPDFJS();
   const page = await pdf.getPage(n);
   try {
@@ -84,10 +79,16 @@ export async function picturesOf(
       const [a, b, c, d, e, f] = at;
       const xs = [e, e + a, e + c, e + a + c];
       const ys = [f, f + b, f + d, f + b + d];
-      found.push({ gray, left: Math.min(...xs), bottom: Math.min(...ys), top: Math.max(...ys) });
+      found.push({
+        gray,
+        place: at,
+        left: Math.min(...xs),
+        bottom: Math.min(...ys),
+        top: Math.max(...ys),
+      });
     }
     found.sort((a, b) => b.top - a.top);
-    const pictures: Gray[] = [];
+    const pictures: PagePicture[] = [];
     let before: Placed | undefined;
     for (const each of found) {
       const last = pictures.at(-1);
@@ -95,18 +96,25 @@ export async function picturesOf(
       const strip =
         last &&
         before &&
-        last.width === gray.width &&
+        last.gray.width === gray.width &&
         Math.abs(before.left - each.left) < 1 &&
         Math.abs(before.bottom - each.top) < 1;
       if (strip) {
-        const data = new Uint8Array(last.data.length + gray.data.length);
-        data.set(last.data);
-        data.set(gray.data, last.data.length);
-        pictures[pictures.length - 1] = { ...last, height: last.height + gray.height, data };
-      } else pictures.push(gray);
+        const { width, height, data: above } = last.gray;
+        const data = new Uint8Array(above.length + gray.data.length);
+        data.set(above);
+        data.set(gray.data, above.length);
+        const [a, b, c, d] = last.place;
+        const [, , c2, d2, e, f] = each.place;
+        pictures[pictures.length - 1] = {
+          gray: { width, height: height + gray.height, data },
+          // it stands on the lower one, and is as high as both
+          place: [a, b, c + c2, d + d2, e, f],
+        };
+      } else pictures.push({ gray, place: each.place });
       before = each;
     }
-    return pictures.filter((p) => p.width >= smallest && p.height >= smallest);
+    return pictures.filter(({ gray }) => gray.width >= smallest && gray.height >= smallest);
   } finally {
     page.cleanup();
   }

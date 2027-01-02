@@ -11,11 +11,16 @@ import {
   useDocxPageThumbnails,
   useDocxTrackChanges,
 } from "@extend-ai/react-docx";
-import { type DocumentPlace, type EditorTool, headingEntries } from "@statewalker/core.sdk/client";
+import {
+  type DocumentPlace,
+  type EditorTool,
+  FoundMarks,
+  foundInParts,
+  headingEntries,
+  rangeBetween,
+} from "@statewalker/core.sdk/client";
 import { useDocument, useViewState } from "@statewalker/core.shell.browser";
-import { Toggle } from "@statewalker/core.ui.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { FileDiffIcon, MessageSquareIcon } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -27,14 +32,10 @@ import {
   useState,
 } from "react";
 import {
-  Asked,
   contextMenu,
   isRefused,
   LinkDialog,
-  NotSaved,
   PictureField,
-  Saved,
-  StyleControl,
   useEditing,
   useEditingTools,
 } from "./editing.js";
@@ -44,21 +45,22 @@ import {
   isZoom,
   Loading,
   type OfficeFile,
-  PageControl,
+  sizesIn,
   THUMBNAIL,
   Thumbnails,
-  ThumbnailsToggle,
   type Translate,
   tell,
   useAsked,
   useDark,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
-  ZoomControl,
 } from "./frame.js";
-import { headingsOf, sectionStart } from "./headings.js";
+import { headingsOf, type Nodes, sectionEnd, sectionStart, textOf } from "./headings.js";
 import { leaving, useLastKey } from "./leave.js";
+import { type Drawn, useParagraphPlace } from "./paragraph.js";
+import { Asked, NotSaved, useSavedTool, useShown } from "./saving.js";
 
 export default function DocumentViewer(props: ComponentProps) {
   const { reading, t } = useFile(props);
@@ -70,28 +72,54 @@ export default function DocumentViewer(props: ComponentProps) {
 const PAGE = '[data-docx-page-wrapper="true"]';
 
 const NODE = "data-docx-paragraph-node-index";
-/** Shows the paragraph `node` at the top. Only the pages in sight are mounted: from where it should
+const DRAWN: Drawn = {
+  page: PAGE,
+  paragraph: `[${NODE}], [data-docx-paragraph-host]`,
+  text: `[${NODE}], [data-docx-numbering-label], table`,
+  id: NODE,
+};
+const TABLE = "data-docx-table-index";
+/** What is drawn of the body's parts: its paragraphs, and its tables (their rows and cells have the
+ * table's index too). */
+const PARTS = `[${NODE}], [${TABLE}]:not([data-docx-row-index])`;
+const partOf = (e: Element) => Number(e.getAttribute(NODE) ?? e.getAttribute(TABLE));
+
+/** Shows the paragraph or the table `node` at the top. Only the pages in sight are mounted: from where it should
  * be, a view's height at a time towards it until its page is there. */
-function showParagraph(scroller: HTMLElement, node: number, count: number) {
+function showParagraph(
+  scroller: HTMLElement,
+  node: number,
+  count: number,
+  /** Called once it is shown. */
+  then?: () => void,
+) {
+  const parts = () => [...scroller.querySelectorAll(PARTS)];
   const step = (left: number) => {
-    const element = scroller.querySelector(`[${NODE}="${node}"]`);
-    if (element)
-      return scroller.scrollBy({
+    const element = parts().find((e) => partOf(e) === node);
+    if (element) {
+      scroller.scrollBy({
         top: element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16,
       });
+      return then?.();
+    }
     if (!left) return;
-    const mounted = [...scroller.querySelectorAll(`[${NODE}]`)].map((e) =>
-      Number(e.getAttribute(NODE)),
-    );
+    const mounted = parts().map(partOf);
     if (mounted.length)
       scroller.scrollBy({
         top: (Math.min(...mounted) > node ? -0.8 : 0.8) * scroller.clientHeight,
       });
     requestAnimationFrame(() => requestAnimationFrame(() => step(left - 1)));
   };
-  if (!scroller.querySelector(`[${NODE}="${node}"]`))
+  if (!parts().some((e) => partOf(e) === node))
     scroller.scrollTo({ top: (scroller.scrollHeight * node) / Math.max(1, count) });
   requestAnimationFrame(() => requestAnimationFrame(() => step(40)));
+}
+
+/** The part to go to for the one `at`: a paragraph itself, for a table the last paragraph before it,
+ * or the table where there is none. */
+function paragraphBy(nodes: Nodes, at: number): number {
+  for (let i = at; i >= 0; i--) if (nodes[i]?.type === "paragraph") return i;
+  return at;
 }
 
 /** Typing after a click in a paragraph the engine does not let change does nothing: it is told. */
@@ -112,17 +140,16 @@ function useFixedParagraph(t: Translate) {
   };
 }
 
-/** Whether `element` is in sight, its tab in front; undefined until it is known. */
-function useShown(element: HTMLElement | null): boolean | undefined {
-  const [shown, setShown] = useState<boolean>();
-  useEffect(() => {
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((seen) => setShown(seen.at(-1)?.isIntersecting));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return shown;
-}
+type Thumb = ReturnType<typeof useDocxPageThumbnails>["thumbnails"][number];
+const PageThumbnail = ({ of }: { of: Thumb | undefined }) =>
+  of ? (
+    <canvas
+      ref={of.canvasRef}
+      width={of.pixelWidthPx}
+      height={of.pixelHeightPx}
+      style={{ width: of.widthPx, height: of.heightPx }}
+    />
+  ) : null;
 
 function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t: Translate }) {
   const dark = useDark();
@@ -148,6 +175,16 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     maxHeightPx: THUMBNAIL.height,
     pixelRatio: 2,
     renderWindow: { visiblePageIndexes: inSight },
+  });
+
+  // each canvas has a thumbnail of its own: the engine paints one of a page
+  const [listedInSight, setListedInSight] = useState<readonly number[]>([]);
+  const { thumbnails: listed } = useDocxPageThumbnails(editor, {
+    maxWidthPx: THUMBNAIL.width,
+    maxHeightPx: THUMBNAIL.height,
+    pixelRatio: 2,
+    renderWindow: { visiblePageIndexes: listedInSight },
+    disabled: !listedInSight.length,
   });
 
   const editing = useEditing(editor, file, t, useShown(scroller));
@@ -233,6 +270,22 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     [scroller, count, ask],
   );
 
+  const shape = state === "shown" ? listed.map((p) => `${p.widthPx}x${p.heightPx}`).join() : "";
+  const sizes = useMemo(() => sizesIn(shape), [shape]);
+  const {
+    pages,
+    drawn: shown,
+    inSight: wanted,
+  } = useOutlinePages({
+    t,
+    of: "page",
+    sizes,
+    active: page,
+    onGo: go,
+    render: (i) => <PageThumbnail of={listed[i]} />,
+  });
+  useEffect(() => setListedInSight(wanted), [wanted]);
+
   const { nodes } = editor.model;
   const headings = useMemo(() => {
     const found = headingsOf(nodes);
@@ -249,19 +302,41 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
         ask(heading.node);
         showParagraph(scroller, heading.node, nodes.length);
       },
+      pages,
     }),
-    [headings, active, state, scroller, nodes, ask],
+    [headings, active, state, scroller, nodes, ask, pages],
   );
+  const marks = useMemo(() => scroller && new FoundMarks(scroller), [scroller]);
+  useEffect(() => () => marks?.clear(), [marks]);
   const goTo = useCallback(
-    ({ section }: DocumentPlace) => {
+    ({ section, found }: DocumentPlace) => {
       if (section === undefined || !scroller) return;
       ask(undefined);
+      marks?.clear();
       const start = sectionStart(nodes, section);
+      if (found && start !== undefined && start !== "end") {
+        const first = start === "start" ? 0 : start;
+        const end = sectionEnd(nodes, start);
+        const { matches, nearest } = foundInParts(nodes.slice(first, end).map(textOf), found);
+        const match = matches[nearest];
+        if (match) {
+          // only the pages in sight are drawn: first to the match's own, where the marks then are
+          const drawn = (from: number) =>
+            [...scroller.querySelectorAll(PARTS)].find((e) => partOf(e) >= from);
+          return showParagraph(scroller, paragraphBy(nodes, first + match.part), nodes.length, () =>
+            marks?.show(found, () => {
+              const start = drawn(first);
+              // scrolled to pages above it: nothing of theirs
+              return start ? rangeBetween(scroller, start, drawn(end)) : document.createRange();
+            }),
+          );
+        }
+      }
       if (start === "start") scroller.scrollTo({ top: 0 });
       else if (start === "end") scroller.scrollTo({ top: scroller.scrollHeight });
       else if (start !== undefined) showParagraph(scroller, start, nodes.length);
     },
-    [nodes, scroller, ask],
+    [nodes, scroller, ask, marks],
   );
   const viewing = useViewTools(t, {
     strip: { on: strip, onChange: setStrip },
@@ -269,14 +344,22 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
     zoom: { zoom, percent, fits: true, onZoom: setZoom },
   });
   const beside = useBesideTools(t, comments, changes);
+  const saved = useSavedTool(editing, t);
   const tools = useMemo(
-    () => [...editingTools, ...viewing, ...beside],
-    [editingTools, viewing, beside],
+    () => [...editingTools, ...viewing, ...beside, ...saved],
+    [editingTools, viewing, beside, saved],
+  );
+  const selection = useParagraphPlace(
+    editable ? scroller : null,
+    DRAWN,
+    nodes,
+    `${percent} ${comments.showComments} ${changes.showTrackedChanges}`,
   );
   useDocument(surfaceId, {
     outline,
     tools,
     goTo: state === "shown" && scroller ? goTo : undefined,
+    selection,
   });
   const live = useRef(editor);
   live.current = editor;
@@ -295,43 +378,6 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
       uri={file.uri}
       top={<Asked editing={editing} t={t} />}
       foot={<NotSaved editing={editing} t={t} />}
-      bar={
-        <>
-          {editable ? <StyleControl editor={editor} t={t} /> : null}
-          <ThumbnailsToggle t={t} on={strip} onChange={setStrip} />
-          <PageControl
-            t={t}
-            label={t("viewer.page")}
-            page={page}
-            count={ready ? count : 0}
-            onGo={go}
-          />
-          {comments.comments.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.comments")}
-              title={t("viewer.comments")}
-              pressed={comments.showComments}
-              onPressedChange={comments.setShowComments}
-            >
-              <MessageSquareIcon />
-            </Toggle>
-          ) : null}
-          {changes.trackedChanges.length ? (
-            <Toggle
-              size="sm"
-              aria-label={t("viewer.changes")}
-              title={t("viewer.changes")}
-              pressed={changes.showTrackedChanges}
-              onPressedChange={changes.setShowTrackedChanges}
-            >
-              <FileDiffIcon />
-            </Toggle>
-          ) : null}
-          <ZoomControl t={t} zoom={zoom} percent={percent} fits onZoom={setZoom} />
-          <Saved editing={editing} t={t} />
-        </>
-      }
     >
       {strip && ready ? (
         <Thumbnails
@@ -342,19 +388,10 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
           onWindow={setInSight}
           onGo={go}
         >
-          {(i) => {
-            const p = thumbnails[i];
-            return p ? (
-              <canvas
-                ref={p.canvasRef}
-                width={p.pixelWidthPx}
-                height={p.pixelHeightPx}
-                style={{ width: p.widthPx, height: p.heightPx }}
-              />
-            ) : null;
-          }}
+          {(i) => <PageThumbnail of={thumbnails[i]} />}
         </Thumbnails>
       ) : null}
+      {shown}
       {editable ? <PictureField field={picture} editor={editor} /> : null}
       {linking ? <LinkDialog t={t} editor={editor} onClose={() => setLinking(false)} /> : null}
       <div
@@ -406,7 +443,7 @@ function Document({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile;
   );
 }
 
-/** What is shown beside the pages, when the document has some, as entries of the View menu. */
+/** What is shown beside the pages, when the document has some, as switches. */
 function useBesideTools(
   t: Translate,
   { comments, showComments, setShowComments }: ReturnType<typeof useDocxComments>,
@@ -420,7 +457,7 @@ function useBesideTools(
   const set = useRef({ setShowComments, setShowTrackedChanges });
   set.current = { setShowComments, setShowTrackedChanges };
   return useMemo(() => {
-    const entry = { group: "beside", menu: "view", menuOnly: true };
+    const entry = { group: "beside", menu: "view" };
     return [
       ...(some
         ? [

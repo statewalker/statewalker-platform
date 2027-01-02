@@ -97,6 +97,14 @@ export const Vault = adapterToken<VaultApi>("runtime/vault");
 export interface ContentApi {
   bytes(): Promise<Uint8Array | undefined>;
   write(bytes: Uint8Array): Promise<void>;
+  /** `length` bytes from `start`, fewer at the end, and the size of all of them, without reading the
+   * rest; undefined when it has none. Optional: without it, the runtime cuts them out of `bytes`. */
+  range?(start: number, length: number): Promise<ContentRange | undefined>;
+}
+/** A part of a resource's bytes, and the size of the whole. */
+export interface ContentRange {
+  bytes: Uint8Array;
+  size: number;
 }
 export const Content = adapterToken<ContentApi>("runtime/content");
 
@@ -174,6 +182,10 @@ export interface ViewsApi {
   close(id: string): void;
   /** The ids of the open objects. */
   list(): Promise<string[]>;
+  /** The resource `from` moved to `to`, or is gone (no `to`), with all that is under it. Its editors
+   * that are not open again yet since the runtime started, and unsaved typing in those that could
+   * not open (`list` leaves them out: their storage is slow, locked, or away), go with it. */
+  moveUnsaved?(from: string, to?: string): Promise<void>;
   /** An open object's current values, or undefined. */
   get(id: string): Promise<View | undefined>;
   /** Writes fields of an open object (as the app; with `copies`, of its copies in slots too, those
@@ -519,6 +531,31 @@ export interface PageFilesApi {
 export const REOPEN_STORAGE = "reopen";
 
 export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");
+
+/** A command that failed for a reason its declaration does not foresee. */
+export interface FailedCommand {
+  id: string;
+  /** The command, and its title. */
+  command: string;
+  title: string;
+  /** What its caller was answered. */
+  message: string;
+  /** When (ms since the epoch). */
+  at: number;
+}
+
+/** The commands that members ran and that failed lately (`internal`, `storage-refused`), kept in
+ * memory until they are cleared or the runtime restarts. An agent's are not among them: it is told. */
+export interface FailedCommandsApi {
+  /** The caller's own, the newest first. */
+  list(options: { caller?: string }): FailedCommand[];
+  /** Forgets the caller's own: the one of `id`, or all. */
+  clear(options: { caller?: string; id?: string }): void;
+  /** Hears that somebody's list changed. */
+  subscribe(listener: () => void): () => void;
+}
+
+export const FailedCommands = adapterToken<FailedCommandsApi>("runtime/failed-commands");
 
 /** Which peers of an HTTPeers mesh may reach this runtime (statewalker/statewalker-root#834): a
  * runtime answers a request a peer sends (the edge passes the peer HTTPeers proved) only when a

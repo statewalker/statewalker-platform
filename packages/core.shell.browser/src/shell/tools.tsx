@@ -2,11 +2,18 @@
 // (toolbox.tsx). The menu bar and the keys follow the document worked in, as the Outline does
 // (followed.ts).
 
-import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import type {
+  DocumentOutline,
+  DocumentProperties,
+  EditorTool,
+  GoToPlace,
+  SelectionPlace,
+} from "@statewalker/core.sdk/client";
 import { SameScope } from "@statewalker/core.ui.view-shadcn";
 import { isEditor } from "@statewalker/system.workbench/api";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { pageProperties } from "./document-properties.js";
 import { FollowedViews } from "./followed.js";
 import { matches, typing } from "./keys.js";
 import { pageOutlines } from "./outlines.js";
@@ -14,6 +21,7 @@ import { pageTabs } from "./page-tabs.js";
 import { usePanelId } from "./panel.js";
 import { pagePlaces } from "./places.js";
 import { fileOf } from "./recent.js";
+import { pageSelections } from "./selections.js";
 
 /** A view's tools, and the component that told them. */
 type Told = { panelId: string; by: object; value: readonly EditorTool[] };
@@ -44,9 +52,10 @@ export class Tools extends FollowedViews<readonly EditorTool[]> {
   }
 
   override inFront(panelId: string, worked: boolean): void {
-    const before = this.current();
+    const before = [this.current(), this.#file];
+    if (worked || fileOf(pageTabs.surfaceOf(panelId))) this.#file = panelId;
     super.inFront(panelId, worked);
-    if (this.current() !== before) this.emit();
+    if (this.current() !== before[0] || this.#file !== before[1]) this.emit();
   }
 
   /** `by` is no longer drawn: its tools would act on nothing. */
@@ -56,6 +65,17 @@ export class Tools extends FollowedViews<readonly EditorTool[]> {
     for (const p of [...this.published.values()])
       if (p.by === by) this.publish(p.panelId, by, undefined);
   }
+
+  /** The view whose file is worked in, also while a panel with tools of its own is. */
+  #file: string | undefined;
+  override keep(panelIds: readonly string[]): void {
+    const closed = this.#file !== undefined && !panelIds.includes(this.#file);
+    if (closed) this.#file = undefined;
+    super.keep(panelIds);
+    if (closed) this.emit();
+  }
+  file = (): string | undefined =>
+    this.#file === undefined ? undefined : fileOf(pageTabs.surfaceOf(this.#file));
 
   slot = (panelId: string): HTMLElement | null => this.#slots.get(panelId) ?? null;
   setSlot = (panelId: string, slot: HTMLElement | null): void => {
@@ -73,6 +93,16 @@ export const titleOfTool = (
   t: (key: string, english: string, params?: Record<string, unknown>) => string,
 ): string => (typeof tool.label === "string" ? tool.label : t(...tool.label));
 
+/** The choices of a tool's value, as entries of the submenu it is in a menu. */
+export const choicesOf = ({ value }: EditorTool) =>
+  value?.type === "choice"
+    ? value.choices.map(({ id, label }) => ({
+        label,
+        checked: id === value.is,
+        onSelect: () => value.set(id),
+      }))
+    : undefined;
+
 const NONE: readonly EditorTool[] = [];
 
 /** The tools of the document worked in; undefined without one. */
@@ -88,10 +118,7 @@ export function useToolsOf(panelId: string, tools = pageTools): readonly EditorT
 /** The file whose editor or viewer is the one worked in (`resource://…`), for a panel that tells of
  * it; undefined without one. */
 export function useWorkedFile(tools = pageTools): string | undefined {
-  return useSyncExternalStore(tools.subscribe, () => {
-    const shown = tools.followed();
-    return shown === undefined ? undefined : fileOf(pageTabs.surfaceOf(shown));
-  });
+  return useSyncExternalStore(tools.subscribe, tools.file);
 }
 
 /** The view in front. */
@@ -101,8 +128,8 @@ export function frontView(tools = pageTools): string | undefined {
 }
 
 /** What a view's component drawn by the page's React tells of the document it shows: its tools,
- * its outline and, once it can, how to go to a place of it, as a client half's DOM component does
- * with `context.tools`, `context.outline` and `context.places`.
+ * its outline, where its selection is and, once it can, how to go to a place of it, as a client half's DOM component does
+ * with `context.tools`, `context.outline`, `context.selection` and `context.places`.
  * Give values that change only when what they say does (`useMemo`). */
 export function useDocument(
   surfaceId: string,
@@ -110,12 +137,22 @@ export function useDocument(
     tools = NONE,
     outline,
     goTo,
-  }: { tools?: readonly EditorTool[]; outline?: DocumentOutline; goTo?: GoToPlace },
+    selection,
+    properties,
+  }: {
+    tools?: readonly EditorTool[];
+    outline?: DocumentOutline;
+    goTo?: GoToPlace;
+    selection?: SelectionPlace;
+    properties?: DocumentProperties;
+  },
 ): void {
   const by = useRef({}).current;
   const panel = usePanelId(surfaceId);
   useEffect(() => pageTools.publish(panel, by, tools), [panel, by, tools]);
   useEffect(() => pageOutlines.publish(panel, by, outline), [panel, by, outline]);
+  useEffect(() => pageProperties.publish(panel, by, properties), [panel, by, properties]);
+  useEffect(() => pageSelections.publish(panel, by, selection), [panel, by, selection]);
   useEffect(
     () => pagePlaces.publish({ panelId: panel, surfaceId }, by, goTo),
     [panel, surfaceId, by, goTo],
@@ -125,6 +162,8 @@ export function useDocument(
       pageTools.retire(by);
       pageOutlines.retire(by);
       pagePlaces.retire(by);
+      pageSelections.retire(by);
+      pageProperties.retire(by);
     },
     [by],
   );
@@ -141,8 +180,8 @@ export function usePanelTools(surfaceId: string, tools: readonly EditorTool[] | 
   useEffect(() => () => pageTools.retire(by), [by]);
 }
 
-/** Controls of a view's own (a page number, a zoom) in its panel's toolbox: drawn there, in its
- * component's tree. Its component calls `useDocument`. */
+/** Controls of a view's own in its panel's toolbox that no tool says (a field to find in the
+ * document): drawn there, in its component's tree. A zoom or a page number is a tool's `value`. Its component calls `useDocument`. */
 export function ToolControls({ surfaceId, children }: { surfaceId: string; children: ReactNode }) {
   const panel = usePanelId(surfaceId);
   const slot = useSyncExternalStore(pageTools.subscribe, () => pageTools.slot(panel));
@@ -169,7 +208,7 @@ export function keyOwner(e: KeyboardEvent, tools = pageTools) {
   return {
     document,
     tool: mine
-      ? current?.value.find((i) => i.key && i.enabled !== false && matches(i.key, e))
+      ? current?.value.find((i) => i.key && i.run && i.enabled !== false && matches(i.key, e))
       : undefined,
   };
 }

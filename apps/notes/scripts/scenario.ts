@@ -632,6 +632,7 @@ export async function scenario({
       "notes",
       "search",
       "you",
+      "people",
       "place",
       "browser-data",
     ],

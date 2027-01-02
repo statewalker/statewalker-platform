@@ -5,7 +5,7 @@
 // (statewalker/statewalker-root#834):
 //   POST <prefix>/api/<method>  { args } -> { value } | { error: { code, message, data? } }
 //        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
-//   GET  <prefix>/content?uri=<resource uri>   a resource's bytes, typed
+//   GET  <prefix>/content?uri=<resource uri>   a resource's bytes, typed; a range of them (`Range`)
 //   PUT  <prefix>/content?uri=…                body: its new bytes
 //   POST <prefix>/attach  -> { value: AttachSnapshot }   a client's attach (#739)
 //   GET  <prefix>/ws/runtime|events|storage   the WebSocket upgrades (the view hub, an attached
@@ -68,6 +68,7 @@ import {
   isKind,
   isPublic,
   type Kind,
+  PEOPLE,
   publicNameAt,
   runtimeRoute,
 } from "../index.js";
@@ -341,6 +342,19 @@ async function debug(request: Request, env: Env, kind: Kind, method: string) {
   }
 }
 
+/** The most bytes of one answer to a request for a range: a player asks for the next ones. */
+const MAX_RANGE = 4 * 1024 * 1024;
+/** The range a request asks for, one from a byte on; undefined for none, or one of another kind,
+ * whose answer is the whole, as HTTP allows. */
+function rangeOf(request: Request): { start: number; length: number } | undefined {
+  const [, from, to] =
+    /^bytes=(\d{1,15})-(\d{0,15})$/.exec(request.headers.get("range") ?? "") ?? [];
+  if (!from) return undefined;
+  const start = Number(from);
+  const length = to ? Number(to) - start + 1 : MAX_RANGE;
+  return length > 0 ? { start, length: Math.min(length, MAX_RANGE) } : undefined;
+}
+
 async function content(
   request: Request,
   url: URL,
@@ -353,12 +367,24 @@ async function content(
   if (!name || !uri) return failed("content: name and uri", 400);
   try {
     if (request.method === "GET") {
-      const reply = await enter(env, caller, name, "readContent", [uri]);
+      const range = rangeOf(request);
+      const reply = await enter(env, caller, name, "readContent", range ? [uri, range] : [uri]);
       if ("status" in reply) return refused(reply);
-      const found = reply.value as { bytes: Uint8Array; mime: string } | undefined;
+      const found = reply.value as { bytes: Uint8Array; mime: string; size?: number } | undefined;
       if (!found) return failed(`No content at ${uri}`, 404);
-      return new Response(found.bytes as Uint8Array<ArrayBuffer>, {
-        headers: { "content-type": found.mime },
+      const { mime, size } = found;
+      const bytes = found.bytes as Uint8Array<ArrayBuffer>;
+      if (!range || size === undefined)
+        return new Response(bytes, { headers: { "content-type": mime } });
+      if (!bytes.length)
+        return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+      const last = range.start + bytes.length - 1;
+      return new Response(bytes, {
+        status: 206,
+        headers: {
+          "content-type": mime,
+          "content-range": `bytes ${range.start}-${last}/${size}`,
+        },
       });
     }
     if (request.method === "PUT") {
@@ -507,6 +533,11 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
         ...caller.teams,
       ])
     : undefined;
+  const setup =
+    !!env.AUTH_SECRET_KEY &&
+    env.AUTH_SETUP === "1" &&
+    !peer &&
+    (await env.PROFILE.getByName(PEOPLE).call("hostIsEmpty", []));
   return {
     platform: "statewalker",
     host: { bindings, limits: { runtimeRemovalDays: removalDays(env) } },
@@ -523,6 +554,8 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
       ...(env.AUTH_SECRET_KEY && env.AUTH_INVITES === "1" && !peer
         ? { invite: "/auth/invite" }
         : {}),
+      // nobody is here yet: the first visitor keeps the host
+      ...(setup ? { setup: "/auth/setup" } : {}),
     },
     ...(caller ? { caller } : {}),
   };

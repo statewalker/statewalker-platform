@@ -11,10 +11,10 @@ export const help: HelpContribution = {
       id: "web-pages",
       group: "web-pages",
       title: "Web pages and pasted text",
-      text: `A web page is kept as a Markdown file: its main text, without menus, pictures and advertisements, with its address and the date it was read. Choose **File › New › Web Page…**, or right-click a folder, and give the address.
+      text: `A web page is kept as a Markdown file: its main text, without menus, pictures and advertisements, with its address and the date it was read. Choose **File › New › Add a Web Page…**, or right-click a folder, and give the address.
 
 - Only public addresses are read, and without your accounts: a page that asks to sign in is not.
-- Some pages show their text only once a browser has run their scripts. You are told so: open the page, copy its text, and choose **File › New › Pasted Text…**.
+- Some pages show their text only once a browser has run their scripts. You are told so: open the page, copy its text, and choose **File › New › Add Pasted Text…**.
 - **Read the Page Again**, in the file's context menu, brings the file up to date and tells how many paragraphs were added and removed. If you edited the file, it asks first. A page that did not change leaves the file as it is.
 
 Pasted text becomes a Markdown file too, under the title you give it, or its first line.`,

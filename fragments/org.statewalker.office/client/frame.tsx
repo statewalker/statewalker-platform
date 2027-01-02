@@ -2,7 +2,13 @@
 // theme, and the frame around an engine (a bar with the page number and the zoom, a strip of
 // thumbnails, a message instead of the file).
 
-import type { ClientContext, EditorTool } from "@statewalker/core.sdk/client";
+import {
+  type ClientContext,
+  type DocumentPages,
+  type EditorTool,
+  movedOn,
+  PAGE_THUMBNAIL,
+} from "@statewalker/core.sdk/client";
 import { ToolControls, useModel } from "@statewalker/core.shell.browser";
 import {
   Alert,
@@ -13,21 +19,21 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  NativeSelect,
-  Toggle,
 } from "@statewalker/core.ui.view-shadcn";
 import { type FileAction, FileActionsFor } from "@statewalker/system.files/api";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { EllipsisIcon } from "lucide-react";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  EllipsisIcon,
-  PanelLeftIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-} from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { LABELS, type LabelKey } from "../src/labels.js";
 
 /** The page's context (its content route, as its member), once the page shows its runtime. */
@@ -121,13 +127,13 @@ export function Failed({ children }: { children: ReactNode }) {
   );
 }
 
-/** The viewer's box: all the height its panel leaves, `children` side by side, `foot` below. Its
- * controls, `bar`, are in the page's toolbox while its file is the one worked in. */
+/** The viewer's box: all the height its panel leaves, `children` side by side, `foot` below. `bar`
+ * is what it has in the page's toolbox beside its tools. */
 export function Frame(p: {
   surfaceId: string;
   t: Translate;
   uri: string;
-  bar: ReactNode;
+  bar?: ReactNode;
   /** Above the file: a question it waits on. */
   top?: ReactNode;
   foot?: ReactNode;
@@ -183,65 +189,6 @@ export const tell = (level: "info" | "error", message: string) =>
 /** An action that fails says so, as a menu's does. */
 export const notify = (e: Error) => tell("error", e.message);
 
-export function ThumbnailsToggle(p: { t: Translate; on: boolean; onChange(on: boolean): void }) {
-  const label = p.t("viewer.thumbnails");
-  return (
-    <Toggle size="sm" pressed={p.on} onPressedChange={p.onChange} aria-label={label} title={label}>
-      <PanelLeftIcon />
-    </Toggle>
-  );
-}
-
-/** "‹ 3 / 12 ›": where the reader is, and the way to another page. */
-export function PageControl(p: {
-  t: Translate;
-  label: string;
-  page: number;
-  count: number;
-  onGo(page: number): void;
-}) {
-  const [typed, setTyped] = useState<string>();
-  const go = (n: number) => p.onGo(Math.min(p.count, Math.max(1, n)));
-  const take = () => {
-    const n = Number.parseInt(typed ?? "", 10);
-    setTyped(undefined);
-    if (n) go(n);
-  };
-  return (
-    <div className="flex items-center gap-1 text-sm tabular-nums">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={p.t("viewer.previous")}
-        disabled={p.page <= 1}
-        onClick={() => go(p.page - 1)}
-      >
-        <ChevronLeftIcon />
-      </Button>
-      <input
-        aria-label={p.label}
-        inputMode="numeric"
-        className="h-7 w-10 rounded-md border bg-transparent text-center"
-        value={typed ?? (p.count ? p.page : "")}
-        disabled={!p.count}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={take}
-        onKeyDown={(e) => e.key === "Enter" && take()}
-      />
-      <span className="text-muted-foreground">/ {p.count || "–"}</span>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={p.t("viewer.next")}
-        disabled={p.page >= p.count}
-        onClick={() => go(p.page + 1)}
-      >
-        <ChevronRightIcon />
-      </Button>
-    </div>
-  );
-}
-
 /** What the reader asked to see (an outline's entry, a slide), kept until they move the file
  * themselves: near the file's end it cannot come to the top, and what is there instead would be
  * taken for it. `moves` goes on the element the file scrolls in. */
@@ -267,7 +214,8 @@ const STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
 const lower = (percent: number) => STEPS.filter((s) => s < Math.round(percent)).at(-1);
 const higher = (percent: number) => STEPS.find((s) => s > Math.round(percent));
 
-/** The controls of the toolbox as entries of the View menu: the same words, the same acts. */
+/** The viewers' tools, in the toolbox and the View menu: the thumbnails, the page, the zoom
+ * (`percent` is the level in force, a fitted one's too). */
 export function useViewTools(
   t: Translate,
   controls: {
@@ -285,6 +233,7 @@ export function useViewTools(
   const last = !pages || pages.page >= pages.count;
   const [down, up] = [lower(zoom.percent), higher(zoom.percent)];
   const { fits, zoom: level } = zoom;
+  const [page, count, percent] = [pages?.page ?? 0, pages?.count ?? 0, Math.round(zoom.percent)];
   return useMemo(() => {
     const tool = (
       group: string,
@@ -299,14 +248,15 @@ export function useViewTools(
       ...(icon ? { icon } : {}),
       group,
       menu: "view",
-      menuOnly: true,
       run,
       ...more,
     });
-    const step = (by: number) => () => {
-      const now = live.current.pages;
-      now?.onGo(Math.min(now.count, Math.max(1, now.page + by)));
+    const go = (n: number) => {
+      movedOn();
+      live.current.pages?.onGo(n);
     };
+    const step = (by: number) => () =>
+      go(Math.min(count, Math.max(1, (live.current.pages?.page ?? 1) + by)));
     const to = (level: Zoom | undefined) => () =>
       level === undefined ? undefined : live.current.zoom.onZoom(level);
     return [
@@ -314,7 +264,7 @@ export function useViewTools(
         ? []
         : [
             tool(
-              "pages",
+              "strip",
               "thumbnails",
               "viewer.thumbnails",
               "panel-left",
@@ -332,6 +282,13 @@ export function useViewTools(
               step(-1),
               { enabled: !first },
             ),
+            {
+              id: "page",
+              label: t(of === "slide" ? "viewer.slide" : "viewer.page"),
+              group: "pages",
+              menu: "view",
+              value: { type: "number", is: count ? page : undefined, min: 1, max: count, set: go },
+            } satisfies EditorTool,
             tool(
               "pages",
               "next-page",
@@ -342,82 +299,109 @@ export function useViewTools(
             ),
           ]
         : []),
-      tool("zoom", "zoom-in", "viewer.zoomIn", "zoom-in", to(up), { enabled: up !== undefined }),
       tool("zoom", "zoom-out", "viewer.zoomOut", "zoom-out", to(down), {
         enabled: down !== undefined,
       }),
-      tool("zoom", "zoom-100", "viewer.actualSize", undefined, to(100)),
-      ...(fits
-        ? [
-            tool("zoom", "fit-width", "viewer.fitWidth", undefined, to("fit-width"), {
-              pressed: level === "fit-width",
-            }),
-            tool("zoom", "fit-page", "viewer.fitPage", undefined, to("fit-page"), {
-              pressed: level === "fit-page",
-            }),
-          ]
-        : []),
+      {
+        id: "zoom",
+        label: t("viewer.zoom"),
+        group: "zoom",
+        menu: "view",
+        value: {
+          type: "choice",
+          is: level === "fit-width" || level === "fit-page" ? level : String(percent),
+          choices: [
+            ...(fits
+              ? [
+                  { id: "fit-width", label: t("viewer.fitWidth") },
+                  { id: "fit-page", label: t("viewer.fitPage") },
+                ]
+              : []),
+            ...[...new Set([...STEPS, percent])]
+              .sort((a, b) => a - b)
+              .map((s) => ({ id: String(s), label: `${s}%` })),
+          ],
+          set: (id) => to(id === "fit-width" || id === "fit-page" ? id : Number(id))(),
+        },
+      } satisfies EditorTool,
+      tool("zoom", "zoom-in", "viewer.zoomIn", "zoom-in", to(up), { enabled: up !== undefined }),
     ];
-  }, [t, on, of, first, last, down, up, fits, level]);
-}
-
-/** Zoom out, the level, zoom in. `percent` is the level in force (a fitted one's too). */
-export function ZoomControl(p: {
-  t: Translate;
-  zoom: Zoom;
-  percent: number;
-  fits?: boolean;
-  onZoom(zoom: Zoom): void;
-}) {
-  const percent = Math.round(p.percent);
-  const down = lower(percent);
-  const up = higher(percent);
-  const fitted = p.zoom === "fit-width" || p.zoom === "fit-page";
-  return (
-    <div className="flex items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={p.t("viewer.zoomOut")}
-        disabled={down === undefined}
-        onClick={() => down && p.onZoom(down)}
-      >
-        <ZoomOutIcon />
-      </Button>
-      <NativeSelect
-        aria-label={p.t("viewer.zoom")}
-        className="h-7 w-auto py-0 text-sm"
-        value={fitted ? String(p.zoom) : String(percent)}
-        onChange={(e) => {
-          const value = e.target.value;
-          p.onZoom(value === "fit-width" || value === "fit-page" ? value : Number(value));
-        }}
-      >
-        {p.fits ? <option value="fit-width">{p.t("viewer.fitWidth")}</option> : null}
-        {p.fits ? <option value="fit-page">{p.t("viewer.fitPage")}</option> : null}
-        {[...new Set([...STEPS, percent])]
-          .sort((a, b) => a - b)
-          .map((s) => (
-            <option key={s} value={s}>
-              {s}%
-            </option>
-          ))}
-      </NativeSelect>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={p.t("viewer.zoomIn")}
-        disabled={up === undefined}
-        onClick={() => up && p.onZoom(up)}
-      >
-        <ZoomInIcon />
-      </Button>
-    </div>
-  );
+  }, [t, on, of, page, count, first, last, down, up, percent, fits, level]);
 }
 
 /** The width a thumbnail may take. */
-export const THUMBNAIL = { width: 112, height: 150 };
+export const THUMBNAIL = PAGE_THUMBNAIL;
+
+/** The size of a thumbnail in that room, of a page or a slide of this shape. */
+export function fitted({ width, height }: { width: number; height: number }) {
+  const scale = Math.min(THUMBNAIL.width / width, THUMBNAIL.height / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+const NONE: readonly number[] = [];
+
+/** The sizes a text like "112x63,112x63" says: an engine gives new objects each time it draws. */
+export const sizesIn = (shape: string): DocumentPages["sizes"] =>
+  (shape ? shape.split(",") : []).map((size) => {
+    const [width = 0, height = 0] = size.split("x").map(Number);
+    return { width, height };
+  });
+
+/** The document's pages for the page's Outline, where the engine draws a thumbnail in any element. */
+export function usePages(p: {
+  t: Translate;
+  of: "page" | "slide";
+  sizes: DocumentPages["sizes"];
+  active: number;
+  onGo(page: number): void;
+  draw: DocumentPages["draw"];
+}): DocumentPages {
+  const { t, of, sizes, active, draw } = p;
+  const onGo = useRef(p.onGo);
+  onGo.current = p.onGo;
+  return useMemo<DocumentPages>(
+    () => ({
+      title: t(of === "slide" ? "viewer.slides" : "viewer.pages"),
+      item: t(of === "slide" ? "viewer.slide" : "viewer.page"),
+      sizes,
+      active,
+      draw,
+      go: (page) => onGo.current(page),
+    }),
+    [t, of, sizes, active, draw],
+  );
+}
+
+/** The document's pages for the page's Outline, by thumbnails that `render` (an index, from 0)
+ * draws in the viewer's own tree. `drawn` goes in what the viewer draws; `inSight`: the indexes of
+ * those the Outline shows now. */
+export function useOutlinePages(p: {
+  t: Translate;
+  of: "page" | "slide";
+  sizes: DocumentPages["sizes"];
+  active: number;
+  onGo(page: number): void;
+  render(index: number): ReactNode;
+}): { pages: DocumentPages; drawn: ReactNode; inSight: readonly number[] } {
+  const { t, of, sizes, active } = p;
+  const [hosts, setHosts] = useState<ReadonlyMap<number, HTMLElement>>(new Map());
+  const draw = useCallback((page: number, into: HTMLElement) => {
+    const index = page - 1;
+    setHosts((all) => new Map(all).set(index, into));
+    return () =>
+      setHosts((all) => {
+        // drawn in another element by now
+        if (all.get(index) !== into) return all;
+        const rest = new Map(all);
+        rest.delete(index);
+        return rest;
+      });
+  }, []);
+  const pages = usePages({ t, of, sizes, active, draw, onGo: p.onGo });
+  const inSight = useMemo(() => (hosts.size ? [...hosts.keys()] : NONE), [hosts]);
+  const drawn = [...hosts].map(([index, host]) => createPortal(p.render(index), host, index));
+  return { pages, drawn, inSight };
+}
 
 /** The strip of thumbnails: only those in sight are drawn (`onWindow` names them). */
 export function Thumbnails(p: {
@@ -458,7 +442,10 @@ export function Thumbnails(p: {
             type="button"
             aria-label={`${p.item} ${row.index + 1}`}
             aria-current={row.index + 1 === p.active ? "page" : undefined}
-            onClick={() => p.onGo(row.index + 1)}
+            onClick={() => {
+              movedOn();
+              p.onGo(row.index + 1);
+            }}
             className="group absolute inset-x-0 top-0 flex flex-col items-center gap-1 pt-2 text-xs text-muted-foreground outline-none"
             style={{ transform: `translateY(${row.start}px)`, height: row.size }}
           >

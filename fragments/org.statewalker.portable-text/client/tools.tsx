@@ -9,7 +9,7 @@ import {
   isActiveDecorator,
 } from "@portabletext/editor/selectors";
 import type { EditorTool, InstanceContext } from "@statewalker/core.sdk/client";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 import {
   BLOCKS,
   deleteBlock,
@@ -18,7 +18,7 @@ import {
   moveBlock,
   type Path,
   pathAtCursor,
-  startPicture,
+  startTyped,
 } from "./blocks.js";
 import type { CellsState } from "./cells/page.js";
 
@@ -51,6 +51,15 @@ export const LISTS = [
   { name: "number", id: "numbered-list", title: "Numbered List", icon: "list-ordered" },
   { name: "task", id: "task-list", title: "Task List", icon: "list-checks" },
 ] as const;
+
+/** Where a block has no handle beside it (./styles.css): its tools are among the others. */
+const narrow = () => globalThis.matchMedia?.("(pointer: coarse), (max-width: 640px)");
+const noHandle = () => !!narrow()?.matches;
+const onRoom = (listener: () => void) => {
+  const query = narrow();
+  query?.addEventListener?.("change", listener);
+  return () => query?.removeEventListener?.("change", listener);
+};
 
 const apple = () =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
@@ -89,6 +98,8 @@ export function PageTools({
   setReading,
   addProperty,
   editLink,
+  openBlock,
+  openLink,
   onSave,
   openSource,
   first,
@@ -105,6 +116,10 @@ export function PageTools({
   setReading(on: boolean): void;
   addProperty(): void;
   editLink(): void;
+  /** Opens the tools of the block with the cursor. */
+  openBlock(): void;
+  /** Follows the link that the cursor is in. */
+  openLink(): void;
   onSave(): void;
   /** Opens the same file as its Markdown, where there is an editor of that. */
   openSource?: () => void;
@@ -138,6 +153,8 @@ export function PageTools({
     setReading,
     addProperty,
     editLink,
+    openBlock,
+    openLink,
     onSave,
     openSource,
     setCodes,
@@ -149,6 +166,8 @@ export function PageTools({
     setReading,
     addProperty,
     editLink,
+    openBlock,
+    openLink,
     onSave,
     openSource,
     setCodes,
@@ -156,6 +175,7 @@ export function PageTools({
     first,
     page,
   };
+  const touch = useSyncExternalStore(onRoom, noHandle, () => false);
   const opensFirst = first?.on;
   const beside = page?.on;
   useEffect(() => {
@@ -193,6 +213,17 @@ export function PageTools({
         key: "Ctrl+Shift+Z",
         run: act(() => editor.send({ type: "history.redo" })),
       },
+      ...(touch
+        ? [
+            {
+              id: "of-paragraph",
+              label: ["tools.ofParagraph", "Paragraph Tools"],
+              icon: "grip-vertical",
+              group: "undo",
+              run: () => now.current.openBlock(),
+            } satisfies EditorTool,
+          ]
+        : []),
       ...MARKS.map(
         (mark): EditorTool => ({
           id: mark.id,
@@ -215,6 +246,19 @@ export function PageTools({
         pressed: active.has("link"),
         run: () => now.current.editLink(),
       },
+      ...(active.has("link")
+        ? [
+            {
+              id: "open-link",
+              label: ["tools.open-link", "Open Link"] as const,
+              group: "marks",
+              menu: "format",
+              menuOnly: true,
+              key: "Ctrl+Enter",
+              run: () => now.current.openLink(),
+            },
+          ]
+        : []),
       ...STYLES.map(
         (style): EditorTool => ({
           id: style.id,
@@ -293,7 +337,16 @@ export function PageTools({
         group: "insert",
         menu: "insert",
         // as one types it: the project's pictures are listed there
-        run: act(() => startPicture(editor)),
+        run: act(() => startTyped(editor, "![")),
+      },
+      {
+        id: "link-to",
+        label: ["tools.link-to", "Link to a Note or File…"],
+        icon: "link",
+        group: "insert",
+        menu: "insert",
+        menuOnly: true,
+        run: act(() => startTyped(editor, "[[")),
       },
       {
         id: "property",
@@ -391,12 +444,12 @@ export function PageTools({
     keys.press = (e, where) => {
       const tool = pressed.find((x) => isKey(x.key as string, e));
       if (where === "field" && tool !== save && tool !== view) return false;
-      if (tool) tool.run();
+      if (tool) tool.run?.();
       return !!tool;
     };
     // one who only reads has nothing to change or save
     onTools(tools);
     context.tools?.(context.reading ? tools.filter((tool) => tool.group === "cells") : tools);
-  }, [editor, context, keys, on, reading, cells, codes, opensFirst, beside, onTools]);
+  }, [editor, context, keys, on, reading, cells, codes, touch, opensFirst, beside, onTools]);
   return null;
 }

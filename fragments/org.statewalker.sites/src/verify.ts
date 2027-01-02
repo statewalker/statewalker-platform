@@ -1,8 +1,9 @@
 // The checks code makes, without a model: every reference still holds its exact words, every
 // number of a statement stands in them, and a total is what its numbers make.
 
+import { checkComputed, stepsOf } from "./computed.js";
 import type { Fact, Statement } from "./page.js";
-import { numberOf, numbersIn, unknownNames, unknownNumbers } from "./words.js";
+import { numbersIn, unknownNames, unknownNumbers } from "./words.js";
 
 /** What stands above a fact's words, when nothing else knows it. */
 const ownHeads = (fact: Fact): readonly string[] => fact.heads ?? [];
@@ -21,31 +22,14 @@ export function codeCheck(
   const gone = own.find((f) => !stands(f));
   if (gone) return `${gone.path} does not hold the words quoted.`;
   const known = numbersIn(own.map((f) => f.quote).join("\n"));
-  const { computed } = statement;
-  if (computed) {
-    const result = numberOf(computed.result);
-    const of = computed.of.map(numberOf);
-    if (computed.op !== "count" && unknownNumbers(computed.of.join("\n"), known).length)
-      return `The numbers it computes from (${computed.of.join(", ")}) are not all in its sources.`;
-    let right: number | undefined;
-    if (computed.op === "count") right = own.length;
-    else if (of.length > 1 && of.every((n) => n !== undefined)) {
-      const [first = 0, ...rest] = of as number[];
-      right = rest.reduce((n, m) => (computed.op === "sum" ? n + m : n - m), first);
-    }
-    if (right === undefined || result === undefined || !same(right, result))
-      return `${computed.result} is not what its numbers make${right === undefined ? "" : ` (${right})`}.`;
-    for (const n of numbersIn(computed.result)) known.add(n);
-  }
+  const wrong = statement.computed && checkComputed(statement.computed, known, own.length);
+  if (wrong) return wrong;
   // a date or a name may stand in the heading alone
   for (const n of numbersIn(own.flatMap(headsOf).join("\n"))) known.add(n);
   const unknown = unknownNumbers(statement.text, known);
   if (unknown.length) return `${unknown.join(", ")} does not stand in its sources.`;
   return undefined;
 }
-
-/** A difference may be told without its sign ("spent 200 less"). */
-const same = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) < 1e-6;
 
 /** A statement with the words it rests on, as it is given to whoever judges it. */
 export function claimOf(
@@ -85,13 +69,11 @@ export function noteOf(
     ...(names.length
       ? [`These words do not stand in the texts as they are: ${names.join(", ")}.`]
       : []),
-    ...(statement.computed && statement.computed.op !== "count"
-      ? [
-          `${statement.computed.result} was worked out from ${statement.computed.of.join(" and ")}, and the result is right; judge whether adding or comparing them makes sense.`,
-        ]
-      : statement.computed
-        ? ["The number of texts was counted, and is right."]
-        : []),
+    ...(statement.computed ? stepsOf(statement.computed) : []).map(({ op, of, result }) =>
+      op === "count"
+        ? "The number of texts was counted, and is right."
+        : `${result} was worked out (${op}) from ${of.join(" and ")}, and the result is right; judge whether it makes sense to work it out so.`,
+    ),
   ];
   return notes.join(" ") || undefined;
 }

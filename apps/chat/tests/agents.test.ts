@@ -200,7 +200,7 @@ test.each(HOSTS)(
       expect(step?.tools).toEqual(
         expect.arrayContaining(GUIDE_TOOLS.map((id) => id.replace(/[./]/g, "_"))),
       );
-      expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
+      expect(searched.at(-1)).toContain("(resource://notes/physics/sky.md#sky)");
 
       // the call and its answer are kept as data, so the session's view shows what was found, drawn
       // by the search's own view and with no second search; another member's page cannot

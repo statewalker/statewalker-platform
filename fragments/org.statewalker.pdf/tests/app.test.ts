@@ -14,7 +14,7 @@ import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
-import { AreaTool } from "../src/api.js";
+import { type PageTool, PageTools } from "../src/api.js";
 import pdf from "../src/index.js";
 
 // the fragments built in halves (a runtime half, a `./server` entry), paired
@@ -70,27 +70,27 @@ test("a PDF has a preview in its details, drawn by the page; a list is told noth
   expect(list).toEqual([]);
 }, 60_000);
 
-test("what is marked on the pages goes to the command of another fragment, which its viewer has a button for", async () => {
+test("what is drawn on the pages goes to the command of another fragment, which the viewer has a button for", async () => {
   const given: Json[] = [];
   const Take = declare("org.example.areas").command("take", {
     title: "Take",
     input: s.strict({
       file: s.string(),
-      areas: s.array(s.object({ page: s.integer() })),
+      areas: s.optional(s.array(s.object({ page: s.integer() }))),
+      strokes: s.optional(s.array(s.object({ page: s.integer() }))),
       choose: s.boolean(),
     }),
   });
+  const runs = [{ label: "Take", command: Take.id }];
+  const tools: PageTool[] = [
+    { draws: "boxes", label: "Mark", runs },
+    { draws: "lines", label: "Draw", runs },
+  ];
   const taker = defineFragment({
     id: "org.example.areas",
     contributes: [
       command(Take, async (_, input) => void given.push(input)),
-      provide(AreaTool, {
-        level: "workspace",
-        create: () => ({
-          command: Take.id,
-          labels: async () => ({ mark: "Mark", run: "Take" }),
-        }),
-      }),
+      provide(PageTools, { level: "workspace", create: () => ({ tools: async () => tools }) }),
     ],
   });
   const app = await testApplication([l10n, workbench, files, pdf, taker], { owner: "alice" });
@@ -98,9 +98,16 @@ test("what is marked on the pages goes to the command of another fragment, which
   await run(WriteFile, { uri: DOC, text: PDF });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(OpenResource, { uri: DOC });
-  await tab.until(() => tab.model(surfaceId)?.areas);
-  expect(tab.model(surfaceId).areas).toEqual({ mark: "Mark", run: "Take" });
+  await tab.until(() => tab.model(surfaceId)?.tools);
+  expect(tab.model(surfaceId).tools).toEqual(tools);
   const areas = [{ page: 1, left: 1, top: 2, width: 3, height: 4 }];
-  await tab.act(surfaceId, "areas", { areas });
-  expect(given).toEqual([{ file: DOC, areas, choose: true }]);
+  await tab.act(surfaceId, "drawn", { command: Take.id, areas });
+  const strokes = [{ page: 1, points: [1, 2, 3, 4] }];
+  await tab.act(surfaceId, "drawn", { command: Take.id, strokes });
+  // the page names no other command than those
+  await tab.act(surfaceId, "drawn", { command: WriteFile.id, areas });
+  expect(given).toEqual([
+    { file: DOC, areas, choose: true },
+    { file: DOC, strokes, choose: true },
+  ]);
 }, 60_000);

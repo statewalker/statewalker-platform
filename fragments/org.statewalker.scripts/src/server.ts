@@ -1085,10 +1085,16 @@ async function load(
   file: string,
   by: Answering,
   headers: ScriptRequest["headers"],
-): Promise<PageAnswer> {
+): Promise<Told> {
   const asker = await askerFor(ctx, by, headers);
   const found = await madeNow(ctx, file, { limits: by.limits, asker });
-  if (!found) return { status: 404, headers: [] };
+  if (!found) {
+    if (inUse(ctx)) return { status: 404, headers: [] };
+    // the project was never built: whoever asks can have that done
+    const code = ctx.state.get("built") ? "not-used" : "not-built";
+    const { headers, ...answer } = told(503, whyNot(ctx, { code, data: { file } }));
+    return { ...answer, headers: [...headers, ["x-why", code]] };
+  }
   const { makes, its, bytes, refused } = found;
   if (!bytes) return refused ?? told(500, failureOf(its));
   const at = its?.at ?? 0;

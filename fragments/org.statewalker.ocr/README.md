@@ -22,7 +22,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 
 **Halves**
 
-- Server part (its fragment instance): `find`, `start`, `waits`, `turn`, `read`, `recognize`, `told`, `later`, `forget`.
+- Server part (its fragment instance): `languages`, `find`, `prepare`, `places`, `start`, `waits`, `turn`, `read`, `recognize`, `told`, `later`, `forget`.
 - Host bindings (its server part's context): `ctx.loader`, `ctx.shipped`, `ctx.workflows`.
 
 **Requires**
@@ -32,6 +32,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 
 - **A picture is a document.** A `MarkdownAdapter` (system.files) for `image/png` and `image/jpeg` gives the text in it as one section, `picture`. `read-document`, the search and the wikis read it as they read Markdown. A picture without text is refused as `not-text`, as before.
 - **Scanned pages.** `TextRecognition` (`./api`) gives the text of a file's pictures, and `org.statewalker.pdf` asks it for the pages of a PDF that hold no text of their own. A PDF of typed and scanned pages reads as one document.
+- **Where each word stands.** `TextRecognition.prepare` has a file's text recognized with the places of its lines and words, and `places` gives them, in the units of the PDF's page: `org.statewalker.pdf-tools` lays the text over a scan with them. Who asks for it gets it also where the setting is off.
 - **It works in the background.** A page takes seconds, so nobody waits for it: what is not known yet is refused as `recognizing`, and a job, "Recognize the text of scanned pages and pictures", reads it. When a file is done, the chain of `org.statewalker.build` reads it again, and the search finds it. The job goes on after a restart of the host.
 - **The text is kept by the file's content**, in the server part's SQL storage: a copy or a moved file is known at once, and a file that changed is read anew.
 - **Languages** are those the application ships. With more than one, the first page with text is read in each, and the one that Tesseract is surest of reads the rest of the file. A file is read in one language.
@@ -46,6 +47,7 @@ Recognizes the text of scanned PDF pages and of pictures (PNG and JPEG), so that
 | `src/server.ts` | The server part: keeps the texts and what waits, and hands each picture to a lane |
 | `src/workflow.ts` | The job, a Workflow: one step for each half minute of pages |
 | `src/workers.ts`, `src/turns.ts` | The two Workers as the server part loads them, and how many run at once |
+| `src/background.ts`, `src/background-server.ts` | Files that wait, read a part at a time by one job, and read again by the chain once their text is known; `org.statewalker.transcripts` hears recordings with them |
 | `src/ranges.ts`, `src/ranges-worker.ts` | A file read by ranges by a Worker that has no access to it, and a PDF opened that way; `org.statewalker.pdf` reads its text with them |
 | `src/extractor.ts`, `src/pdf-pictures.ts` | The first Worker: takes the pictures out of the file with PDF.js, one after the other, and makes them gray |
 | `src/worker.ts`, `src/recognize.ts` | The second Worker: runs Tesseract on one picture |
@@ -128,5 +130,5 @@ const found = await workspace
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.sdk`](../../packages/core.sdk), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
-- Used by: [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/research`](../../apps/research).
+- Used by: [`org.statewalker.document-tools`](../org.statewalker.document-tools), [`org.statewalker.image-tools`](../org.statewalker.image-tools), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.pdf-tools`](../org.statewalker.pdf-tools), [`org.statewalker.transcripts`](../org.statewalker.transcripts), [`apps/chat`](../../apps/chat), [`apps/kitchen-sink`](../../apps/kitchen-sink), [`apps/notes`](../../apps/notes), [`apps/research`](../../apps/research).
 <!-- layer:end -->

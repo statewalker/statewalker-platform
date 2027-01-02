@@ -12,7 +12,7 @@ export const LABELS = {
   "compare.encoding": "Both versions have the same text, in another encoding.",
   "compare.sameText":
     "Both versions have the same text. Formatting, images or other content may differ.",
-  "compare.absent": "This version has no such file.",
+  "compare.absent": "There is no such file.",
   "compare.binary": "One of the versions has no text to compare.",
   "compare.too-large": "One of the versions is too large to compare.",
   "compare.unchanged": "$ unchanged lines",
@@ -37,6 +37,7 @@ export const FOLDER_LABELS = {
   "folders.new": "New",
   "folders.deleted": "Deleted",
   "folders.same": "Same",
+  "folders.only": "Only in {folder}",
   "folders.none": "No such files.",
   "folders.empty": "There are no files in these folders.",
   "folders.equal": "The folders are the same.",
@@ -49,6 +50,7 @@ export const FOLDER_LABELS = {
   "state.changed": "changed",
   "state.new": "new",
   "state.deleted": "deleted",
+  "state.only": "only in {folder}",
   "state.conflict": "Conflict: both sides changed it",
   "state.merges": "Both sides changed it, in different places: git would merge it",
 } as const;

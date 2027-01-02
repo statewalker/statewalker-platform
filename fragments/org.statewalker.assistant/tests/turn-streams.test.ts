@@ -29,12 +29,12 @@ it("publishes only to the listeners of the same member", () => {
   expect(streams.has("k", "alice")).toBe(true);
 });
 
-it("gives a member's turn no progress on another member's key", () => {
+it("gives a member's turn no progress on another member's key", async () => {
   const streams = turnStreams();
   const shown: SessionEvent[][] = [];
   streams.listen("k", "alice", (events) => shown.push(events));
-  expect(progressOf(scopeOf(streams, "bob"), "k")).toBeUndefined();
-  const own = progressOf(scopeOf(streams, "alice"), "k");
+  expect(await progressOf(scopeOf(streams, "bob"), "k")).toBeUndefined();
+  const own = await progressOf(scopeOf(streams, "alice"), "k");
   own?.(said("hello"));
   expect(shown).toEqual([said("hello")]);
 });

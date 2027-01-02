@@ -62,6 +62,7 @@ test("its tokens are those of the API before declare(ID) and core.sdk's schemas"
     "RestoreFromTrash",
     "ShowTrash",
     "TrashChanged",
+    "Picture",
   ];
   const known = tokens.filter(([name]) => !since.includes(name));
   expect(known.map(([name]) => name).sort()).toEqual(
@@ -88,6 +89,8 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "poll",
     "unwatch",
     "reopen",
+    "histories",
+    "adopt",
     "wakeForTrash",
     "alarm",
     "export",

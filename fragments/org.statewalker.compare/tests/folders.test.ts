@@ -17,7 +17,14 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test } from "vitest";
-import { type ComparedFile, CompareFolders, CompareWith, ID, ShowFolders } from "../src/api.js";
+import {
+  Compare,
+  type ComparedFile,
+  CompareFolders,
+  CompareWith,
+  ID,
+  ShowFolders,
+} from "../src/api.js";
 import compare from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model and a command's answer are any JSON
@@ -131,6 +138,20 @@ test("the menu of folders offers it: one asks for the other, two or three are co
   ]);
   expect(await offered(left, `${N}/base/a.txt`)).toEqual([]);
   expect(await offered(left, right, base, N)).toEqual([]);
+});
+
+test("two comparisons of one file are told apart by their titles", async () => {
+  const { h, run } = await start(THREE);
+  const tab = new Subscriber("alice", await h.connectWith(await h.login("alice"), RT));
+  const uri = `${N}/base/a.txt`;
+  const titleOf = async (label: string, other: string) => {
+    const before = { uri: other, label };
+    const { surfaceId } = await run(Compare, { before, after: { uri } });
+    await tab.until(() => !!(tab.model(surfaceId) as Json)?.title);
+    return (tab.model(surfaceId) as Json).title;
+  };
+  expect(await titleOf("Agreed", `${N}/base/b.txt`)).toBe("Compare: a.txt (Agreed ↔ Now)");
+  expect(await titleOf("Version 2", `${N}/base/c/d.txt`)).toBe("Compare: a.txt (Version 2 ↔ Now)");
 });
 
 test("the view names the folders, takes other roles, and is read again when a file changes", async () => {

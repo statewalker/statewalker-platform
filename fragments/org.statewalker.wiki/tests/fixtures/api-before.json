@@ -88,6 +88,9 @@
               },
               "cite": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite"]
@@ -554,7 +557,7 @@
   "SearchWiki": {
     "kind": "command",
     "id": "org.statewalker.wiki/search",
-    "title": "Search the Wikis",
+    "title": "Search the Documents",
     "description": "Finds the sections of the wikis that match some words best, each with its citation.",
     "categories": ["Assistant"],
     "tags": ["wikis.read"],
@@ -642,6 +645,9 @@
               },
               "text": {
                 "type": "string"
+              },
+              "time": {
+                "type": "number"
               }
             },
             "required": ["wiki", "uri", "path", "section", "title", "snippet", "cite", "score"]

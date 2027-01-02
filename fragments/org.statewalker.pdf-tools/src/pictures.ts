@@ -42,35 +42,41 @@ export class Album {
   /** Adds a page with the picture as large as it fits, in the middle. */
   async add(bytes: Uint8Array, paper: Paper) {
     const { document } = this;
-    const jpeg = jpegInfo(bytes);
-    const png = jpeg ? undefined : pngSize(bytes);
-    const size = jpeg ?? png;
-    if (!size?.width || !size.height) throw new Refused("bad-picture");
-    // a PNG is unpacked to go in
-    if (png && png.width * png.height > PIXELS) throw new Refused("too-large");
-    const whole = jpeg ? bytes : await plainPng(bytes);
-    const picture = await (jpeg ? document.embedJpg(whole) : document.embedPng(whole)).catch(() => {
-      throw new Refused("bad-picture");
-    });
-    const turn = jpeg?.turn ?? 1;
-    const [width, height] = turn > 4 ? [size.height, size.width] : [size.width, size.height];
+    const { ref, width, height, laid } = await embedded(document, bytes);
     const own = Math.min(72 / DOTS, LONGEST / Math.max(width, height));
     const upright = paper === "picture" ? [width * own, height * own] : PAPERS[paper];
     const [w = 0, h = 0] = paper !== "picture" && width > height ? [...upright].reverse() : upright;
     const page = document.addPage([w, h]);
     const scale = Math.min(w / width, h / height);
     const [wide, tall] = [width * scale, height * scale];
-    const [a, b, c, d, e, f] = LAID[turn] as (typeof LAID)[number];
     page.pushOperators(
       pushGraphicsState(),
       concatTransformationMatrix(wide, 0, 0, tall, (w - wide) / 2, (h - tall) / 2),
-      concatTransformationMatrix(a, b, c, d, e, f),
-      drawObject(page.node.newXObject("Picture", picture.ref)),
+      concatTransformationMatrix(...laid),
+      drawObject(page.node.newXObject("Picture", ref)),
       popGraphicsState(),
     );
-    // written now, so that the file it came of can go
-    await picture.embed();
   }
+}
+
+/** A PNG or JPEG in a document: its size as it stands upright, and how it is laid for that in a
+ * place of one by one. */
+export async function embedded(document: PDFDocument, bytes: Uint8Array) {
+  const jpeg = jpegInfo(bytes);
+  const png = jpeg ? undefined : pngSize(bytes);
+  const size = jpeg ?? png;
+  if (!size?.width || !size.height) throw new Refused("bad-picture");
+  // a PNG is unpacked to go in
+  if (png && png.width * png.height > PIXELS) throw new Refused("too-large");
+  const whole = jpeg ? bytes : await plainPng(bytes);
+  const picture = await (jpeg ? document.embedJpg(whole) : document.embedPng(whole)).catch(() => {
+    throw new Refused("bad-picture");
+  });
+  const turn = jpeg?.turn ?? 1;
+  const [width, height] = turn > 4 ? [size.height, size.width] : [size.width, size.height];
+  // written now, so that the file it came of can go
+  await picture.embed();
+  return { ref: picture.ref, width, height, laid: LAID[turn] as (typeof LAID)[number] };
 }
 
 function pngSize(bytes: Uint8Array): { width: number; height: number } | undefined {

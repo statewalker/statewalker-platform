@@ -22,6 +22,8 @@ import {
   type Workspace,
   within,
 } from "@statewalker/core.sdk";
+import { Editor } from "@statewalker/core.sdk/a2ui";
+import type { ViewRef } from "@statewalker/core.sdk/views";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { offerUndo } from "@statewalker/system.workbench/undo";
 import {
@@ -48,6 +50,7 @@ import {
   MoveTo,
   NewFile,
   NewFolder,
+  NO_VIEWER,
   OpenFile,
   OpenResource,
   OpenWith,
@@ -77,7 +80,7 @@ import {
 import { Refusal, refusing, resourceAt } from "./failures.js";
 import { movesOf } from "./moves.js";
 import { ask, childUri, isRoot, kindOf, locate, nameOf, parentUri, transfer } from "./ops.js";
-import { changeMount, secretsOf } from "./storages.js";
+import { changeMount, keepsHistories, secretsOf } from "./storages.js";
 import { toTrash } from "./trash.js";
 import { fitting, INLINE_BYTES, incomingOf, inMB, place, writeAll } from "./uploads.js";
 
@@ -468,6 +471,9 @@ const deletion =
     return { ...done, failed: failed.map((f) => f.uri) };
   };
 
+/** The largest file read while its editor is chosen, in bytes. */
+const READ_AHEAD = 256 * 1024;
+
 export const operations = () => [
   command(
     OpenResource,
@@ -476,9 +482,17 @@ export const operations = () => [
         return { surfaceId: await openRendition(ctx, uri, focus) };
       const target = await targetOf(ctx, uri);
       const at = locate(ctx, target);
-      const kind = await kindOf(at);
+      const stats = isRoot(at) ? undefined : await at.files.stats(at.path);
+      const kind = isRoot(at) ? "directory" : stats?.kind;
+      const size = stats?.kind === "file" ? stats.size : 0;
       if (!kind) return fail(OpenResource, "not-found", { uri: at.uri });
       if (kind === "directory") return { surfaceId: (await reveal(ctx, at.uri)) ?? "" };
+      // its editor asks for the text right after: it is on its way while the editor is chosen
+      if (size <= READ_AHEAD)
+        void resourceAt(ctx.workspace, at.uri)
+          .require(FileContent)
+          .bytes()
+          .catch(() => {});
       const surfaceId = await openEditor(ctx, at.uri, editor, focus);
       if (show) await reveal(ctx, at.uri);
       const place = section && (await placeOf(ctx.workspace, at.uri, section));
@@ -589,9 +603,20 @@ export const operations = () => [
     refusing(EditorsFor, async ({ workspace }, { uri }) => {
       const resource = resourceAt(workspace, uri);
       const def = await defaultEditor(workspace, resource);
+      // one that would only say that it can't show the file (a .zip in the text editor) is none
+      const shows = await Promise.all(
+        editorsOf(resource).map(async (e) => {
+          // (why an editor can't open the file is told when it is asked to)
+          const ref = await resource
+            .view<ViewRef>(Editor)
+            .openWith(e.id)
+            .catch(() => undefined);
+          return ref?.type === NO_VIEWER ? [] : [e];
+        }),
+      );
       return {
         editors: await Promise.all(
-          editorsOf(resource).map(async (e) => ({
+          shows.flat().map(async (e) => ({
             id: e.id,
             name: await editorName(workspace, e),
             source: e.source,
@@ -918,12 +943,19 @@ export const operations = () => [
       if (!workspace.mounts().some((p) => p.name === name))
         return fail(Unmount, "no-mount", { name });
       if (confirm) {
+        const stays = await ctx.t(
+          "unmount.message",
+          "Its files stay in their storage; it leaves this workspace.",
+        );
+        const history =
+          (await keepsHistories(workspace.mount(name)).catch(() => false)) &&
+          (await ctx.t(
+            "unmount.history",
+            "Its git history stays in this workspace, and is there again when this folder is mounted again.",
+          ));
         const answer = await ask(ctx, {
           title: await ctx.t("unmount.title", "Unmount {name}?", { name }),
-          message: await ctx.t(
-            "unmount.message",
-            "Its files stay in their storage; it leaves this workspace.",
-          ),
+          message: history ? `${stays}\n\n${history}` : stays,
           choices: [
             { id: "unmount", label: await ctx.t("unmount.ok", "Unmount"), variant: "destructive" },
             { id: "cancel", label: await ctx.t("dialog.cancel", "Cancel") },

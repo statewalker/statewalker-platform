@@ -3,16 +3,29 @@
 // layout, which jsdom lacks): it registers the three viewers, each reads its file through the page's
 // content route, and says so when it cannot be read; a new revision is read again.
 
-import type { DocumentOutline, EditorTool, GoToPlace } from "@statewalker/core.sdk/client";
+import type {
+  DocumentOutline,
+  EditorTool,
+  GoToPlace,
+  ToolValue,
+} from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { type ComponentType, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
-import { OfferedActions, PageControl, ZoomControl } from "../client/frame.js";
-import { type Nodes, sectionStart } from "../client/headings.js";
+import { OfferedActions, useViewTools } from "../client/frame.js";
+import { type Nodes, sectionEnd, sectionStart } from "../client/headings.js";
 import { SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
 import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -32,6 +45,7 @@ const book = vi.hoisted(() => {
       for (const draw of drawn) draw();
     },
     highlightRanges: vi.fn(),
+    clearHighlightedRanges: vi.fn(),
   };
   return made;
 });
@@ -84,6 +98,7 @@ vi.mock("@extend-ai/react-xlsx", () => ({
     activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),
     setActiveTabIndex: book.show,
     highlightRanges: book.highlightRanges,
+    clearHighlightedRanges: book.clearHighlightedRanges,
   }),
   useXlsxViewerZoom: () => ({ zoomScale: 100, setZoomScale() {} }),
 }));
@@ -198,6 +213,17 @@ test("goes to the rows of a CSV a line is in: a field may hold line breaks", asy
   book.highlightRanges.mockClear();
   act(() => told.goTo?.({ startLine: 4, endLine: 6 }));
   expect(book.highlightRanges.mock.calls).toEqual([["'Costs'!2:4"]]);
+  // what was found there: its cells alone, the one that was shown first
+  act(() => told.goTo?.({ startLine: 1, endLine: 6, found: { pattern: "[xy]|two", near: "c,y" } }));
+  expect(book.highlightRanges).toHaveBeenLastCalledWith(["'Costs'!B4", "'Costs'!B2", "'Costs'!B3"]);
+  // until the reader moves on
+  book.clearHighlightedRanges.mockClear();
+  fireEvent.pointerDown(screen.getByText("grid"));
+  fireEvent.pointerDown(screen.getByText("grid"));
+  expect(book.clearHighlightedRanges).toHaveBeenCalledTimes(1);
+  // no more there: the rows, as without it
+  act(() => told.goTo?.({ startLine: 4, endLine: 6, found: { pattern: "gone" } }));
+  expect(book.highlightRanges).toHaveBeenLastCalledWith("'Costs'!2:4");
 });
 
 test("goes to a slide once the first one is drawn, the last one for one there is not", async () => {
@@ -221,9 +247,9 @@ test("the slides are in the View menu, and the slide asked for stays the one rea
   await screen.findByText("slides");
   const { onLoad, onSlideChange } = deck.props;
   act(() => onLoad?.({ document: { slides: [{ nodes: [] }, { nodes: [] }, { nodes: [] }] } }));
-  expect(told.tools.every((tool) => tool.menu === "view" && tool.menuOnly)).toBe(true);
+  expect(told.tools.every((tool) => tool.menu === "view")).toBe(true);
   expect(entry("previous-page")).toMatchObject({ label: "Previous slide", enabled: false });
-  act(() => entry("next-page")?.run());
+  act(() => entry("next-page")?.run?.());
   expect(deck.goToSlide).toHaveBeenLastCalledWith(1, expect.anything());
   act(() => told.outline?.go("3"));
   // the last slide cannot come to the top: the engine says another is read
@@ -233,10 +259,12 @@ test("the slides are in the View menu, and the slide asked for stays the one rea
   // until the reader scrolls
   fireEvent.wheel(screen.getByText("slides"));
   expect(told.outline?.active).toBe("2");
-  act(() => entry("thumbnails")?.run());
   expect(entry("thumbnails")?.pressed).toBe(false);
-  act(() => entry("fit-page")?.run());
-  expect(entry("fit-page")?.pressed).toBe(true);
+  act(() => entry("thumbnails")?.run?.());
+  expect(entry("thumbnails")?.pressed).toBe(true);
+  const level = () => entry("zoom")?.value as Extract<ToolValue, { type: "choice" }>;
+  act(() => level().set("fit-page"));
+  expect(level().is).toBe("fit-page");
 });
 
 test("a section of a Word document starts at its heading, its notes at the end", () => {
@@ -255,6 +283,10 @@ test("a section of a Word document starts at its heading, its notes at the end",
     sectionStart(nodes, key),
   );
   expect(starts).toEqual(["start", 1, 3, "end", "end", undefined]);
+  // each ends at the next heading
+  expect([sectionEnd(nodes, "start"), sectionEnd(nodes, 1), sectionEnd(nodes, 3)]).toEqual([
+    1, 3, 4,
+  ]);
 });
 
 test("a file that cannot be read says so, in the view's language", async () => {
@@ -265,26 +297,24 @@ test("a file that cannot be read says so, in the view's language", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("Illisible.");
 });
 
-test("a typed page number goes there, kept within the document", () => {
-  const go = vi.fn();
-  render(<PageControl t={t} label="Page" page={2} count={8} onGo={go} />);
-  const field = screen.getByRole("textbox", { name: "Page" });
-  fireEvent.change(field, { target: { value: "99" } });
-  fireEvent.keyDown(field, { key: "Enter" });
-  expect(go).toHaveBeenLastCalledWith(8);
-  fireEvent.change(field, { target: { value: "x" } });
-  fireEvent.blur(field);
-  expect(go).toHaveBeenCalledTimes(1);
-  expect((field as HTMLInputElement).value).toBe("2");
-});
-
 test("zooming goes to the next step from the level in force, a fitted one's too", () => {
-  const zoom = vi.fn();
-  render(<ZoomControl t={t} zoom="fit-width" percent={87.4} fits onZoom={zoom} />);
-  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-  expect(zoom).toHaveBeenLastCalledWith(100);
-  fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
-  expect(zoom).toHaveBeenLastCalledWith(75);
+  const onZoom = vi.fn();
+  const { result } = renderHook(() =>
+    useViewTools(t, { zoom: { zoom: "fit-width", percent: 87.4, fits: true, onZoom } }),
+  );
+  const tool = (id: string) => result.current.find((one) => one.id === id);
+  tool("zoom-in")?.run?.();
+  expect(onZoom).toHaveBeenLastCalledWith(100);
+  tool("zoom-out")?.run?.();
+  expect(onZoom).toHaveBeenLastCalledWith(75);
+  const level = tool("zoom")?.value;
+  if (level?.type !== "choice") throw new Error("the zoom is a choice");
+  expect(level.is).toBe("fit-width");
+  expect(level.choices.map((c) => c.label)).toContain("87%");
+  level.set("150");
+  expect(onZoom).toHaveBeenLastCalledWith(150);
+  level.set("fit-page");
+  expect(onZoom).toHaveBeenLastCalledWith("fit-page");
 });
 
 test("the menu lists what other fragments offer on the file, and runs the chosen one", async () => {

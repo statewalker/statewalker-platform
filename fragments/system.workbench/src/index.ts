@@ -29,11 +29,15 @@ import {
   OUTLINE_TYPE,
   outlineView,
   PageTabs,
+  PEOPLE_VIEW,
   PLACE_VIEW,
+  PROPERTIES_TYPE,
+  propertiesView,
   SETTINGS_VIEW,
   SetLanguage,
   SetSetting,
   ShowOutline,
+  ShowProperties,
   ShowSettings,
   ShowWorkbench,
   THEME_SETTING,
@@ -46,11 +50,17 @@ import {
 import { findCommand } from "./find.js";
 import { chooseLook, LOOKS_SETTING, lookPart, ownLook, sharedLook } from "./look.js";
 import { menuGroups } from "./menus.js";
-import { choosePerspective, PERSPECTIVES_SETTING } from "./perspective.js";
+import { ownPerspectives } from "./own-perspectives.js";
+import {
+  choosePerspective,
+  OWN_PERSPECTIVES_SETTING,
+  PERSPECTIVES_SETTING,
+} from "./perspective.js";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.js";
 import {
   APPEARANCE_TYPE,
   BROWSER_DATA_TYPE,
+  PEOPLE_TYPE,
   PLACE_TYPE,
   SETTINGS_TYPE,
   views,
@@ -99,7 +109,7 @@ export default defineFragment({
     // (the explorer's hidden files, the default editor)
     command(SetSetting, async (ctx, { key, value, scope = "workspace" }) => {
       // what each member chose is theirs alone to change
-      if (key === LOOKS_SETTING || key === PERSPECTIVES_SETTING)
+      if ([LOOKS_SETTING, PERSPECTIVES_SETTING, OWN_PERSPECTIVES_SETTING].includes(key))
         throw new Error(`No setting "${key}"`);
       if (scope === "user" && lookPart(key)) {
         await chooseLook(ctx, callerOf(ctx), key, value);
@@ -140,6 +150,7 @@ export default defineFragment({
       await choosePerspective(ctx, callerOf(ctx), perspective);
       return { perspective };
     }),
+    ...ownPerspectives(),
     settingsGroup({
       id: "appearance",
       title: "Appearance",
@@ -175,6 +186,14 @@ export default defineFragment({
       description: "Who you are on this server, for everyone you work with",
       order: 80,
       view: { id: YOU_VIEW, type: YOU_TYPE },
+    }),
+    settingsGroup({
+      id: "people",
+      title: "People",
+      icon: "users",
+      description: "Who has a name on this server, and inviting others",
+      order: 82,
+      view: { id: PEOPLE_VIEW, type: PEOPLE_TYPE },
     }),
     settingsGroup({
       id: "place",
@@ -251,6 +270,20 @@ export default defineFragment({
         };
       },
       { menu: { menu: "view", order: 2, icon: "list-tree" } },
+    ),
+    command(
+      ShowProperties,
+      async (ctx) => {
+        const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+        return {
+          surfaceId: await ctx.get(Views).open({
+            id: propertiesView(user),
+            type: PROPERTIES_TYPE,
+            params: user ? { user } : {},
+          }),
+        };
+      },
+      { menu: { menu: "view", order: 3, icon: "sliders-horizontal" } },
     ),
     command(
       ShowSettings,

@@ -6,13 +6,13 @@ import { expect, test } from "vitest";
 import {
   answerRange,
   converse,
+  identify,
   type LentFile,
   lending,
   readRange,
   StorageFailed,
 } from "../src/ranges.js";
 import { type RangeFile, type Send, working } from "../src/ranges-worker.js";
-import { identify } from "../src/recognition.js";
 
 const MB = 1024 * 1024;
 

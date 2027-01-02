@@ -63,13 +63,16 @@ import { tags as t } from "@lezer/highlight";
 import { nameOf } from "@statewalker/core.sdk";
 import {
   type DocumentOutline,
+  type DocumentPlace,
   type EditorTool,
   type GoToPlace,
   type InstanceState,
+  type SelectionPlace,
   textEdits,
 } from "@statewalker/core.sdk/client";
 import { askAgain, type Baseline, changeBars } from "./change-bars.js";
 import { changesState, cursorFor, keepState, startState } from "./editor-state.js";
+import { foundMarks, showPlace } from "./found-text.js";
 import { outlineExtension } from "./outline.js";
 import { tabWalk } from "./tab-walk.js";
 
@@ -369,6 +372,36 @@ const PAIRED = new Set<EditorLanguage["id"]>([
   "sql",
 ]);
 
+/** Room before the line numbers for the handle of the paragraph's tools. */
+const HANDLE = 22;
+const roomForHandle = EditorView.theme({
+  ".cm-lineNumbers .cm-gutterElement": { paddingInlineStart: `${HANDLE}px` },
+});
+
+/** The lines around the cursor up to an empty one, with their numbers. */
+function placeOf(view: EditorView): SelectionPlace {
+  return {
+    kind: "text",
+    within: view.scrollDOM,
+    rect() {
+      const { doc, selection } = view.state;
+      let first = doc.lineAt(selection.main.from);
+      let last = doc.lineAt(selection.main.to);
+      if (first.text.trim())
+        while (first.number > 1 && doc.line(first.number - 1).text.trim())
+          first = doc.line(first.number - 1);
+      if (last.text.trim())
+        while (last.number < doc.lines && doc.line(last.number + 1).text.trim())
+          last = doc.line(last.number + 1);
+      const { left, width } = view.scrollDOM.getBoundingClientRect();
+      const top = view.documentTop + view.lineBlockAt(first.from).top;
+      const bottom = view.documentTop + view.lineBlockAt(last.to).bottom;
+      return new DOMRect(left + HANDLE, top, width - HANDLE, bottom - top);
+    },
+    focus: () => view.focus(),
+  };
+}
+
 /** How long the status bar waits for the cursor to rest, in ms. */
 const REST = 120;
 
@@ -389,13 +422,16 @@ export interface CodeEditorOptions {
    * editor passes to its page's `context.tools`. `more` are the fragment's own, after them. */
   tools?(tools: readonly EditorTool[]): void;
   more?: readonly EditorTool[];
+  /** Hears where the paragraph with the cursor is, as both change: what an editor of a text made of
+   * paragraphs passes to its page's `context.selection`, for the tools `atSelection`. */
+  selection?(place: SelectionPlace): void;
   /** What the fragment's editor does to its text, by a menu and by keys, typing or not. */
   acts?: readonly EditorAct[];
   /** What the fragment says of the text in the page's status bar, beside the cursor's line and the
    * language: read again as the editor changes. */
   status?(view: EditorView): readonly EditorTool[];
-  /** Hears how to go to a line of the text: what an editor passes to its page's
-   * `context.places`. */
+  /** Hears how to go to a line of the text, and mark what was found there: what an editor passes to
+   * its page's `context.places`. */
   places?(go: GoToPlace): void;
   /** Where the editor keeps its cursor, its folds and what can be undone, and starts from: its
    * page's `context.state`. */
@@ -428,10 +464,14 @@ export function createCodeEditor(
         resting = undefined;
         tellTools(true);
       }, REST);
+    if (update.docChanged || update.selectionSet || update.geometryChanged) tellPlace(update.view);
     if (changesState(update)) options.state?.changed();
     if (update.selectionSet && callbacks.onCursor)
       callbacks.onCursor(update.state.doc.lineAt(update.state.selection.main.head).number);
   });
+  const tellPlace = (view: EditorView) => {
+    if (!options.readOnly) options.selection?.(placeOf(view));
+  };
   /** Where the cursor is and what the text is written in, for the page's status bar. */
   const statusOf = ({ state }: EditorView): EditorTool[] => {
     const { head } = state.selection.main;
@@ -597,7 +637,9 @@ export function createCodeEditor(
       mode.of([]),
       language.id === "markdown" ? EditorView.lineWrapping : [],
       theme,
+      options.selection && !options.readOnly ? roomForHandle : [],
       EditorView.contentAttributes.of({ "aria-label": options.label ?? "Text" }),
+      foundMarks,
       listener,
       ...(options.extensions ?? []),
       options.outline ? outlineExtension(language.id, options.outline) : [],
@@ -609,19 +651,15 @@ export function createCodeEditor(
   pending = start.pending;
   const unkeep = options.state && keepState(view, options.state);
   tellTools();
-  // the line asked for before its text came
-  let wanted: number | undefined;
-  const goTo = (startLine: number) => {
-    const { doc } = view.state;
-    wanted = doc.length ? undefined : startLine;
-    const at = doc.line(Math.min(startLine, doc.lines)).from;
-    view.dispatch({
-      selection: { anchor: at },
-      effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }),
-    });
+  tellPlace(view);
+  // the place asked for before its text came
+  let wanted: DocumentPlace | undefined;
+  const goTo = (place: DocumentPlace) => {
+    wanted = view.state.doc.length ? undefined : place;
+    view.dispatch(showPlace(view.state, place));
     view.focus();
   };
-  options.places?.(({ startLine }) => startLine && goTo(startLine));
+  options.places?.((place) => (place.startLine || place.found) && goTo(place));
   let gone = false;
   void languageSupport(language.id).then(
     (support) => {

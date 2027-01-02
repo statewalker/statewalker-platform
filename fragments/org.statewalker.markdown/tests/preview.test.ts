@@ -210,10 +210,10 @@ test("the live cells are drawn by who runs them, in places that stay while the t
   expect(shown.at(-1)?.places[0]).toBe(place);
   // the layouts are tools: one is on
   const on = () => tools.filter((t) => t.group === "layout" && t.pressed).map((t) => t.id);
-  tools.find((t) => t.id === "layout-preview")?.run();
+  tools.find((t) => t.id === "layout-preview")?.run?.();
   expect(on()).toEqual(["layout-preview"]);
   expect(editor.element.querySelector<HTMLElement>("[data-preview]")?.hidden).toBe(false);
-  tools.find((t) => t.id === "layout-edit")?.run();
+  tools.find((t) => t.id === "layout-edit")?.run?.();
   expect(on()).toEqual(["layout-edit"]);
   expect(editor.element.querySelector<HTMLElement>("[data-preview]")?.hidden).toBe(true);
   editor.dispose?.();
@@ -246,7 +246,7 @@ test("the editor of a note a build makes a page of: the page in place of the pre
   expect(own(paged.element)?.hidden).toBe(true);
   told()
     .find((t) => t.id === "breakpoint")
-    ?.run();
+    ?.run?.();
   expect(breakpointsOf(HERE)).toEqual([1]);
   // a reader who is refused the page has the preview, whatever the layout
   const place = embed.mock.calls.find(([, slot]) => slot === PAGE_SLOT)?.[0] as HTMLElement;

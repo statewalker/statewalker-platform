@@ -12,7 +12,7 @@ import {
   CommandShortcut,
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 type Label = readonly [key: string, english: string];
 
@@ -24,6 +24,9 @@ export interface PickerItem {
   detail?: string;
   /** Other words it is found by, not shown. */
   words?: readonly string[] | undefined;
+  /** It makes or changes something: what is found by name comes before it when only a word of `words`
+   * names it. */
+  acts?: boolean;
   icon?: string;
   /** The keys that do the same. */
   hint?: string;
@@ -79,30 +82,50 @@ const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-/** The items holding every word of `query` in their label or detail, letter case and accents
- * aside: those whose label starts with it first, or that one of their other `words` is, then those
- * with a word in the label that does, then those whose label holds it; in their own order among
- * equals. */
-export function found(items: readonly PickerItem[], query: string): readonly PickerItem[] {
+/** How well `item` is found by `query`, the best first; undefined when it lacks a word of it. Letter
+ * case and accents aside: its name is the query (a file's, without its extension), its name starts
+ * with it or one of its other `words` is it, a word of its name starts with it, its name holds it,
+ * only a word names a command that `acts`, the rest. */
+function rankOf(item: PickerItem, wanted: string, words: string[]): number | undefined {
+  const label = plain(item.label);
+  const others = (item.words ?? []).map(plain);
+  const whole = [item.detail ? plain(item.detail) : "", label, ...others].join("/");
+  if (!words.every((w) => whole.includes(w))) return undefined;
+  if (label === wanted || label.replace(/(?<=.)\.[^.\s]+$/, "") === wanted) return 0;
+  const at = label.indexOf(wanted);
+  const named = others.includes(wanted);
+  if (at === 0 || (named && !item.acts)) return 1;
+  if (at > 0) return /[\p{L}\p{N}]/u.test(label[at - 1] ?? "") ? 3 : 2;
+  return named ? NAMED : words.every((w) => label.includes(w)) ? NAMED + 1 : NAMED + 2;
+}
+/** From here on, the query is not in the name as it is typed. */
+const NAMED = 4;
+
+/** The items holding every word of `query`, the best first (`rankOf`) and in their own order among
+ * equals, at most `most`; `more` is what was found by other means: what it names comes before those
+ * that the query is not in the name of, the rest of it last. */
+export function found(
+  items: readonly PickerItem[],
+  query: string,
+  more: readonly PickerItem[] = [],
+  most = Number.POSITIVE_INFINITY,
+): readonly PickerItem[] {
   const wanted = plain(query).trim();
-  if (!wanted) return items;
+  if (!wanted) return [...items.slice(0, most), ...more];
   const words = wanted.split(/\s+/);
-  const rank = (label: string) => {
-    const at = label.indexOf(wanted);
-    if (at === 0) return 0;
-    if (at > 0) return /[\p{L}\p{N}]/u.test(label[at - 1] ?? "") ? 2 : 1;
-    return words.every((w) => label.includes(w)) ? 3 : 4;
-  };
-  return items
+  const last = NAMED + 3;
+  const ranked = items
     .flatMap((item) => {
-      const label = plain(item.label);
-      const others = (item.words ?? []).map(plain);
-      const whole = [item.detail ? plain(item.detail) : "", label, ...others].join("/");
-      if (!words.every((w) => whole.includes(w))) return [];
-      return [{ item, rank: others.includes(wanted) ? 0 : rank(label) }];
+      const rank = rankOf(item, wanted, words);
+      return rank === undefined ? [] : [{ item, rank }];
     })
     .sort((a, b) => a.rank - b.rank)
-    .map(({ item }) => item);
+    .slice(0, most);
+  const others = more.map((item) => {
+    const rank = rankOf(item, wanted, words) ?? last;
+    return { item, rank: rank === 0 ? 0 : rank < NAMED ? NAMED - 1 : last };
+  });
+  return [...ranked, ...others].sort((a, b) => a.rank - b.rank).map(({ item }) => item);
 }
 
 type Translate = (key: string, english: string) => string;
@@ -169,13 +192,18 @@ function Shown({
   }, [picker, asks, wanted]);
   const searching = asks && more?.of !== wanted;
   const shown = useMemo(
-    () => [
-      ...found(items ?? [], query).slice(0, DRAWN),
-      // until the answer for this text comes, what was found for the one before stays in place
-      ...(asks ? (more?.items ?? []) : []),
-    ],
+    // until the answer for this text comes, what was found for the one before stays in place
+    () => found(items ?? [], query, asks ? more?.items : undefined, DRAWN),
     [items, query, asks, more],
   );
+  // the first is the one that Enter takes, also when a better one comes later, until the person goes
+  // to another
+  const [at, setAt] = useState("");
+  const moved = useRef(false);
+  const first = shown[0]?.id ?? "";
+  useEffect(() => {
+    if (!moved.current) setAt(first);
+  }, [first]);
   const icons = shown.some((i) => i.icon) || items?.some((i) => i.icon);
   const choose = ({ choose }: PickerItem) => {
     open.set(undefined);
@@ -194,9 +222,27 @@ function Shown({
       // near the top, so that it stays in place as the list shortens and above a phone's keyboard
       className="top-[8dvh] max-h-[84dvh] translate-y-0 [&>button]:hidden"
       shouldFilter={false}
+      value={at}
+      onValueChange={(id) => setAt(moved.current ? id : first)}
     >
-      <CommandInput value={query} onValueChange={setQuery} placeholder={t(...picker.placeholder)} />
-      <CommandList className="max-h-[min(24rem,60dvh)] p-1">
+      <CommandInput
+        value={query}
+        onKeyDown={(e) => {
+          if (/^(Arrow(Up|Down)|Home|End)$/.test(e.key) || e.ctrlKey) moved.current = true;
+        }}
+        onValueChange={(typed) => {
+          moved.current = false;
+          setQuery(typed);
+          setAt(first);
+        }}
+        placeholder={t(...picker.placeholder)}
+      />
+      <CommandList
+        className="max-h-[min(24rem,60dvh)] p-1"
+        onPointerMoveCapture={() => {
+          moved.current = true;
+        }}
+      >
         <CommandEmpty>{none}</CommandEmpty>
         {shown.map((item) => (
           <CommandItem key={item.id} value={item.id} onSelect={() => choose(item)}>

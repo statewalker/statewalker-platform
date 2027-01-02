@@ -88,7 +88,7 @@ test("its own commands carry their menu items, as before (titles, groups, keys, 
   expect(own(api.FileInfo.id)).toEqual([
     {
       menu: api.CONTEXT_MENU,
-      title: "File Info",
+      title: "File Properties",
       group: "about",
       key: undefined,
       icon: "info",

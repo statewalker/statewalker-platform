@@ -4,7 +4,13 @@
 
 import { failureOf } from "@statewalker/core.sdk";
 import { passkeyChallenge, passkeyName } from "@statewalker/core.sdk/access/passkey";
-import { deviceSubject, type ProofSubject, proofOf } from "@statewalker/core.sdk/access/sign-in";
+import {
+  deviceSubject,
+  type KeeperAsk,
+  type ProofSubject,
+  proofOf,
+  setupSubject,
+} from "@statewalker/core.sdk/access/sign-in";
 import { exportPersonKey, generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 import { browserPasskeys, PasskeyError } from "./passkey.js";
 
@@ -101,13 +107,30 @@ export interface SignedIn {
   token: string;
   /** The app runtime they were invited to. */
   runtime?: string;
+  /** They keep the host: they invite others and block them. */
+  keeper?: boolean;
+}
+
+/** The people of the host and the invites that wait, as a keeper sees them. */
+export interface HostPeople {
+  people: { name: string; keeper?: boolean; added: number; seen?: number; blocked?: number }[];
+  invites: {
+    id: string;
+    name: string;
+    by: string;
+    expires: number;
+    keeper?: boolean;
+    recover?: boolean;
+  }[];
+  /** What was made, when asked to invite: the only time it is told. */
+  invite?: string;
 }
 
 /** What an invite gives, as the host says before anybody takes it. */
 export interface Invitation {
   name: string;
-  /** The app runtime it was made in, who made it, and the level it gives there; none for an invite
-   * of the host's keeper. */
+  /** The app runtime it was made in, who made it, and the level it gives there. An invite to the
+   * host alone has at most who made it. */
   runtime?: string;
   by?: string;
   level?: "read" | "write" | "admin";
@@ -255,6 +278,39 @@ export function personAt(
       passkeys?: PersonPasskey[];
     };
     return { devices: devices.map((d) => ({ ...d, here: d.key === here })), passkeys };
+  };
+  /** Takes `name` for this browser's key, made now unless it has one that the host takes: `take` asks
+   * the host, with that key. The key is kept before the host hears of it, beside who this browser
+   * was: an answer lost on the way loses nothing. */
+  const become = async (
+    name: string,
+    take: (key: PersonKey) => Promise<SignedIn>,
+  ): Promise<SignedIn> => {
+    const kept = await store.get();
+    const before = kept?.before ?? (kept && { name: kept.name, key: kept.key });
+    let key = kept?.key ?? (await newKey());
+    const asked = async () => {
+      await store.put({ name, key, ...(before ? { before } : {}) });
+      return take(key);
+    };
+    const signed = await asked()
+      .catch(async (e) => {
+        // the key kept here was somebody else's (422): the name takes a new one
+        if (!before || e.status !== 422) throw e;
+        key = await newKey();
+        return asked();
+      })
+      .catch(async (e) => {
+        // refused: this browser stays who it was
+        if (refusedBy(e)) await (before ? store.put(before) : store.delete());
+        throw e;
+      });
+    // the host's word on the name, over the link's
+    if (before || signed.name !== name) await store.put({ name: signed.name, key });
+    // whoever they were becoming, they are this name now
+    await store.setPending(undefined);
+    keep();
+    return signed;
   };
   return {
     /** The name this browser signs in under; undefined when it has none. */
@@ -410,36 +466,28 @@ export function personAt(
     async decline(invite: string): Promise<void> {
       await ask("/auth/decline", { invite });
     },
-    /** Takes the name of `invite` for this browser's key, made now unless it has one that the host
-     * takes. The key is kept before the host hears of it, beside who this browser was: an answer lost
-     * on the way loses nothing. */
-    async enroll({ name, invite }: { name: string; invite: string }): Promise<SignedIn> {
-      const kept = await store.get();
-      const before = kept?.before ?? (kept && { name: kept.name, key: kept.key });
-      let key = kept?.key ?? (await newKey());
-      const body = { invite, label: label() };
-      const asked = async () => {
-        await store.put({ name, key, ...(before ? { before } : {}) });
-        return (await prove("/auth/enroll", key, "enroll", invite, body)) as SignedIn;
-      };
-      const signed = await asked()
-        .catch(async (e) => {
-          // the key kept here was somebody else's (422): the name takes a new one
-          if (!before || e.status !== 422) throw e;
-          key = await newKey();
-          return asked();
-        })
-        .catch(async (e) => {
-          // refused: this browser stays who it was
-          if (before && refusedBy(e)) await store.put(before);
-          throw e;
-        });
-      // the host's word on the name, over the link's
-      if (before || signed.name !== name) await store.put({ name: signed.name, key });
-      // whoever they were becoming, they are this name now
-      await store.setPending(undefined);
-      keep();
-      return signed;
-    },
+    /** Takes the name of `invite` in this browser. */
+    enroll: ({ name, invite }: { name: string; invite: string }): Promise<SignedIn> =>
+      become(
+        name,
+        async (key) =>
+          (await prove("/auth/enroll", key, "enroll", invite, {
+            invite,
+            label: label(),
+          })) as SignedIn,
+      ),
+    /** Takes `name` on a new host that nobody has come to, as its keeper. */
+    setUp: (name: string): Promise<SignedIn> =>
+      become(
+        name,
+        async (key) =>
+          (await prove("/auth/setup", key, "enroll", setupSubject(name), {
+            name,
+            label: label(),
+          })) as SignedIn,
+      ),
+    /** What a keeper asks of the host's people, `about` a name or an invite's id. */
+    people: async (what: KeeperAsk, about = ""): Promise<HostPeople> =>
+      (await asDevice("/auth/people", what, { ask: what, about }, about)) as HostPeople,
   };
 }

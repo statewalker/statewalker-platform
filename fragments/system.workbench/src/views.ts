@@ -34,6 +34,7 @@
 //   you      (a group of the settings dialog)  no data: who the page's browser signs in as (You).
 //   outline (one per member, `params.user`)  no data: the parts of the document worked in, which
 //            its editor gives the page (core.sdk/client's `outline`); the page draws it (Outline).
+//   properties (one per member)  no data either: the values of what is selected in it (Properties).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
@@ -58,6 +59,7 @@ import {
   type MoreSettingsApi,
   noticeOf,
   OUTLINE_TYPE,
+  PROPERTIES_TYPE,
   SetSetting,
   STARTBAR,
   STATUSBAR,
@@ -67,7 +69,7 @@ import {
   WorkbenchChanged,
 } from "./api.js";
 import { chooseLook, ownLook, sharedLook } from "./look.js";
-import { perspectiveOf } from "./perspective.js";
+import { perspectiveOf, perspectivesFor } from "./perspective.js";
 import { DIALOGS_TYPE, levelOf, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
@@ -75,6 +77,7 @@ export const APPEARANCE_TYPE = declare(WORKBENCH).key("appearance");
 export const BROWSER_DATA_TYPE = declare(WORKBENCH).key("browser-data");
 export const PLACE_TYPE = declare(WORKBENCH).key("place");
 export const YOU_TYPE = declare(WORKBENCH).key("you");
+export const PEOPLE_TYPE = declare(WORKBENCH).key("people");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow, but for those shown
  * elsewhere: the settings' pages, and what only the list of commands (Ctrl+P) has. */
@@ -307,6 +310,9 @@ export const views = () => [
       "look",
       "chosen",
       "perspective",
+      "perspectives",
+      "placed",
+      "placeable",
     ],
     async load(object, ctx) {
       const user = object.params.user;
@@ -320,6 +326,12 @@ export const views = () => [
       object.data.moves = member ? state.movesOf(member) : [];
       object.data.level = member ? (levelOf(ctx.runtime, member) ?? null) : null;
       object.data.perspective = await perspectiveOf(ctx, member);
+      Object.assign(
+        object.data,
+        member
+          ? await perspectivesFor(ctx, ctx.workspace, member)
+          : { perspectives: [], placed: {}, placeable: [] },
+      );
       // how the page looks to them, and what of it they chose themselves
       object.data.chosen = member ? await ownLook(ctx, member) : {};
       object.data.look = { ...(await sharedLook(ctx)), ...(object.data.chosen as object) };
@@ -386,8 +398,12 @@ export const views = () => [
           const key = `settings.${spec.key.slice(spec.source.length + 1)}`;
           const choices =
             typeof spec.choices === "function" ? await spec.choices(workspace) : spec.choices;
+          const { lacks, ...shown } = spec as SettingSpec & typeof spec;
+          // the other settings are shown though one can't tell
+          const lacking = lacks && (await lacks.when(workspace).catch(() => false));
           return {
-            ...spec,
+            ...shown,
+            ...(lacking ? { lacks: t(`${key}.lacks`, lacks.text) } : {}),
             title: t(`${key}.title`, spec.title),
             ...(spec.description ? { description: t(`${key}.description`, spec.description) } : {}),
             ...(choices
@@ -469,6 +485,12 @@ export const views = () => [
     components: () => [{ id: "root", component: "You" }],
   }),
   viewType({
+    type: PEOPLE_TYPE,
+    title: "People",
+    data: [],
+    components: () => [{ id: "root", component: "People" }],
+  }),
+  viewType({
     type: OUTLINE_TYPE,
     title: "Outline",
     icon: "list-tree",
@@ -476,5 +498,13 @@ export const views = () => [
     place: { zone: "aside", width: 280 },
     data: [],
     components: () => [{ id: "root", component: "Outline" }],
+  }),
+  viewType({
+    type: PROPERTIES_TYPE,
+    title: "Properties",
+    icon: "sliders-horizontal",
+    place: { zone: "aside", width: 280 },
+    data: [],
+    components: () => [{ id: "root", component: "Properties" }],
   }),
 ];

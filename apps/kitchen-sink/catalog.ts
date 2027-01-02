@@ -68,10 +68,28 @@ import docVersionsPackage from "@statewalker/fragment.doc-versions/package.json"
   type: "json",
 };
 import { server as docVersionsServer } from "@statewalker/fragment.doc-versions/server";
+import documentToolsRuntime from "@statewalker/fragment.document-tools";
+import documentToolsTexts from "@statewalker/fragment.document-tools/l10n";
+import documentToolsPackage from "@statewalker/fragment.document-tools/package.json" with {
+  type: "json",
+};
+import { server as documentToolsServer } from "@statewalker/fragment.document-tools/server";
+import drawingRuntime from "@statewalker/fragment.drawing";
+import drawingTexts from "@statewalker/fragment.drawing/l10n";
+import drawingPackage from "@statewalker/fragment.drawing/package.json" with { type: "json" };
+import { server as drawingServer } from "@statewalker/fragment.drawing/server";
+import extractionsRuntime from "@statewalker/fragment.extractions";
+import extractionsTexts from "@statewalker/fragment.extractions/l10n";
+import extractionsPackage from "@statewalker/fragment.extractions/package.json" with {
+  type: "json",
+};
+import { server as extractionsServer } from "@statewalker/fragment.extractions/server";
 import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import floorPlan from "@statewalker/fragment.floor-plan";
+import floorPlanTexts from "@statewalker/fragment.floor-plan/l10n";
 import folderSyncRuntime from "@statewalker/fragment.folder-sync";
 import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
 import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
@@ -91,6 +109,12 @@ import { server as gitServer } from "@statewalker/fragment.git/server";
 import household from "@statewalker/fragment.household";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image/l10n";
+import imageToolsRuntime from "@statewalker/fragment.image-tools";
+import imageToolsTexts from "@statewalker/fragment.image-tools/l10n";
+import imageToolsPackage from "@statewalker/fragment.image-tools/package.json" with {
+  type: "json",
+};
+import { server as imageToolsServer } from "@statewalker/fragment.image-tools/server";
 import javascript from "@statewalker/fragment.javascript";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
@@ -133,6 +157,7 @@ import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import portableText from "@statewalker/fragment.portable-text";
+import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import reportsRuntime from "@statewalker/fragment.reports";
@@ -162,9 +187,18 @@ import summariesRuntime from "@statewalker/fragment.summaries";
 import summariesTexts from "@statewalker/fragment.summaries/l10n";
 import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
 import { server as summariesServer } from "@statewalker/fragment.summaries/server";
+import svg from "@statewalker/fragment.svg";
+import svgTexts from "@statewalker/fragment.svg/l10n";
 import todosRuntime from "@statewalker/fragment.todos";
+import todosTexts from "@statewalker/fragment.todos/l10n";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
+import transcriptsRuntime from "@statewalker/fragment.transcripts";
+import transcriptsTexts from "@statewalker/fragment.transcripts/l10n";
+import transcriptsPackage from "@statewalker/fragment.transcripts/package.json" with {
+  type: "json",
+};
+import { server as transcriptsServer } from "@statewalker/fragment.transcripts/server";
 import typescriptRuntime from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript/l10n";
 import typescriptPackage from "@statewalker/fragment.typescript/package.json" with { type: "json" };
@@ -204,6 +238,7 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import members from "@statewalker/system.members";
 import membersTexts from "@statewalker/system.members/l10n";
 import peersRuntime from "@statewalker/system.peers";
+import peersTexts from "@statewalker/system.peers/l10n";
 import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
 import { server as peersServer } from "@statewalker/system.peers/server";
 import s3 from "@statewalker/system.s3";
@@ -224,6 +259,15 @@ const typescript = withServer(typescriptRuntime, typescriptServer, {
   version: typescriptPackage.version,
 });
 const pdf = withServer(pdfRuntime, pdfServer, { version: pdfPackage.version });
+const transcripts = withServer(transcriptsRuntime, transcriptsServer, {
+  version: transcriptsPackage.version,
+});
+const documentTools = withServer(documentToolsRuntime, documentToolsServer, {
+  version: documentToolsPackage.version,
+});
+const imageTools = withServer(imageToolsRuntime, imageToolsServer, {
+  version: imageToolsPackage.version,
+});
 const pdfTools = withServer(pdfToolsRuntime, pdfToolsServer, { version: pdfToolsPackage.version });
 const ocr = withServer(ocrRuntime, ocrServer, { version: ocrPackage.version });
 const git = withServer(gitRuntime, gitServer, { version: gitPackage.version });
@@ -275,6 +319,10 @@ const reports = withServer(reportsRuntime, reportsServer, { version: reportsPack
 const summaries = withServer(summariesRuntime, summariesServer, {
   version: summariesPackage.version,
 });
+const extractions = withServer(extractionsRuntime, extractionsServer, {
+  version: extractionsPackage.version,
+});
+const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -296,14 +344,20 @@ export const catalog = newCatalog(
     explorer,
     s3,
     peers,
+    peersTexts,
     fragments,
     markdown,
     portableText,
+    portableTextTexts,
     typescript,
     javascript,
     image,
+    svg,
     office,
     pdf,
+    imageTools,
+    documentTools,
+    transcripts,
     pdfTools,
     ocr,
     charts,
@@ -338,9 +392,13 @@ export const catalog = newCatalog(
     sites,
     reports,
     summaries,
+    extractions,
+    drawing,
+    floorPlan,
     notes,
     notesExport,
     todos,
+    todosTexts,
     fsmProcess,
     matrix,
     household,
@@ -358,8 +416,12 @@ export const catalog = newCatalog(
     markdownTexts,
     typescriptTexts,
     imageTexts,
+    svgTexts,
     officeTexts,
     pdfTexts,
+    imageToolsTexts,
+    documentToolsTexts,
+    transcriptsTexts,
     pdfToolsTexts,
     ocrTexts,
     chartsTexts,
@@ -394,6 +456,9 @@ export const catalog = newCatalog(
     sitesTexts,
     reportsTexts,
     summariesTexts,
+    extractionsTexts,
+    drawingTexts,
+    floorPlanTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,

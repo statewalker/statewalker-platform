@@ -5,6 +5,7 @@
 import type { SectionPlace } from "@statewalker/system.files/api";
 import { linesOf, linkTo, webAddress } from "./addresses.js";
 import { cellOf, notYours, type PageChart } from "./charts.js";
+import type { Computed } from "./computed.js";
 import type { SitePage, Topic } from "./contents.js";
 import { flowBlock, LEAST, modulesOf, notTheirs, type PageFlow } from "./diagrams.js";
 import type { Repository } from "./repository.js";
@@ -25,13 +26,6 @@ export interface Fact {
   heads?: string[];
   /** The commit it was read from, and where that commit's files are on the web. */
   at?: { commit: string; web?: string };
-}
-
-/** A total or a difference that stands in no file: code works it out again. */
-export interface Computed {
-  op: "sum" | "difference" | "count";
-  of: string[];
-  result: string;
 }
 
 /** A sentence of a page, with the facts it rests on. */

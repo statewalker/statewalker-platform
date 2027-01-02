@@ -23,6 +23,7 @@
   "viewer.page": "page {page}",
   "viewer.rows": "{sheet}, lignes {start}–{end}",
   "viewer.slide": "diapositive {slide}",
+  "viewer.time": "à {time}",
   "viewer.noSaved": "Aucune réponse ni rapport enregistré",
   "viewer.none": "Pas encore de wiki : chaque dossier de premier niveau d'un projet en est un.",
   "viewer.open": "Ouvrir",
@@ -60,5 +61,8 @@
   "viewer.deleted": "Réponse enregistrée supprimée : {title}",
   "found.kind": "Réponse enregistrée",
   "viewer.delete.title": "Supprimer la réponse enregistrée « {title} » ?",
-  "viewer.delete.yes": "Supprimer la réponse"
+  "viewer.delete.yes": "Supprimer la réponse",
+  "commands.search.title": "Chercher dans les documents",
+  "commands.ask.title": "Interroger les wikis",
+  "commands.wikis.title": "Wikis"
 }

@@ -50,6 +50,9 @@ test("what is wrong is told with its place", () => {
   );
   expect(at((d) => (d.files = []))).toEqual(["/files"]);
   expect(at((d) => (d.tables = {}))).toEqual(["/tables"]);
+  // the files by the collections' rules
+  expect(at((d) => d.files.push("../other"))).toEqual(["/files/2"]);
+  expect(at((d) => (d.larger = "yes"))).toEqual(["/larger"]);
 });
 
 test("names are columns of SQL, once each", () => {

@@ -47,7 +47,7 @@ A fragment of ours takes its words from this list, kept in `scripts/command-word
 
 | Category | About | Subjects |
 | --- | --- | --- |
-| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
+| **Files** | files, and what is found and read in them | `charts`: charts made of tables<br>`drawings`: drawings of shapes, texts and arrows<br>`extractions`: tables filled from files by a model<br>`files`: files and folders<br>`indexes`: the indexes that searches use<br>`links`: links, mentions and tags between notes<br>`projects`: projects, their kinds and templates<br>`search`: searches in files<br>`storages`: storages where folders are kept<br>`summaries`: summaries of folders<br>`tables`: data files and databases asked in SQL<br>`trash`: deleted files, until they are gone for good<br>`versions`: versions of documents, and comparisons |
 | **Notes** | what a person writes down | `notes`: notes<br>`todos`: todos |
 | **Assistant** | the assistant, and what it makes from documents | `assistant`: the assistant's session and its approvals<br>`chats`: chats<br>`collections`: collections of documents that a chat rests on<br>`commands`: the commands themselves, and skills<br>`models`: the model, its key and its usage<br>`reports`: reports<br>`servers`: outside servers that bring tools<br>`sites`: sites written from files<br>`wikis`: wikis, and answers from them |
 | **Development** | making programs | `build`: builders, builds and their problems<br>`code`: source code as its language sees it<br>`deploy`: deployments and their releases<br>`git`: git repositories<br>`preview`: the page of a project, running<br>`scripts`: scripts, their runs, data and rights<br>`tests`: tests of a project<br>`workers`: the Worker of a project |
@@ -142,12 +142,17 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `deploy.read` | `org.statewalker.deploy/list` |  |
 | `deploy.share` | `org.statewalker.deploy/deploy`<br>`org.statewalker.deploy/use-release` | `org.statewalker.deploy/visitors` (admin) |
 | `deploy.write` |  | `org.statewalker.deploy/export` (admin) |
+| `drawings.read` | `org.statewalker.drawing/read`<br>`org.statewalker.floor-plan/show` |  |
+| `drawings.write` | `org.statewalker.drawing/edit`<br>`org.statewalker.drawing/new`<br>`org.statewalker.drawing/redo`<br>`org.statewalker.drawing/save-svg`<br>`org.statewalker.drawing/undo` |  |
+| `extractions.read` |  | `org.statewalker.extractions/status` |
+| `extractions.run` |  | `org.statewalker.extractions/ask`<br>`org.statewalker.extractions/run`<br>`org.statewalker.extractions/try` |
 | `files.manage` |  | `system.files/configure-default-editor` |
-| `files.read.content` | `org.statewalker.office/read-cells`<br>`system.files/read-document`<br>`system.files/read` | `system.files/baseline`<br>`system.files/download` |
+| `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `org.statewalker.transcripts/read-phrases`<br>`system.files/baseline`<br>`system.files/download` |
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |
-| `files.write.content` | `system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
+| `files.write.content` | `org.statewalker.document-tools/convert`<br>`org.statewalker.document-tools/join`<br>`org.statewalker.transcripts/transcribe`<br>`system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
 | `files.write.organize` | `system.files/copy-to`<br>`system.files/delete`<br>`system.files/duplicate`<br>`system.files/move-to`<br>`system.files/move`<br>`system.files/new-file`<br>`system.files/new-folder`<br>`system.files/rename` | `system.explorer/drop`<br>`system.files/copy`<br>`system.files/cut`<br>`system.files/paste`<br>`system.files/place-files`<br>`system.files/upload` |
-| `files.write.pdf` | `org.statewalker.pdf-tools/arrange`<br>`org.statewalker.pdf-tools/compress`<br>`org.statewalker.pdf-tools/from-pictures`<br>`org.statewalker.pdf-tools/merge`<br>`org.statewalker.pdf-tools/redact`<br>`org.statewalker.pdf-tools/split`<br>`org.statewalker.pdf-tools/to-pictures` | `org.statewalker.pdf-tools/protect`<br>`org.statewalker.pdf-tools/unprotect` |
+| `files.write.pdf` | `org.statewalker.pdf-tools/arrange`<br>`org.statewalker.pdf-tools/compress`<br>`org.statewalker.pdf-tools/fill-form`<br>`org.statewalker.pdf-tools/from-pictures`<br>`org.statewalker.pdf-tools/make-searchable`<br>`org.statewalker.pdf-tools/merge`<br>`org.statewalker.pdf-tools/redact`<br>`org.statewalker.pdf-tools/split`<br>`org.statewalker.pdf-tools/to-pictures` | `org.statewalker.pdf-tools/protect`<br>`org.statewalker.pdf-tools/sign`<br>`org.statewalker.pdf-tools/unprotect` |
+| `files.write.pictures` | `org.statewalker.image-tools/clean`<br>`org.statewalker.image-tools/convert`<br>`org.statewalker.image-tools/edit`<br>`org.statewalker.image-tools/hide`<br>`org.statewalker.image-tools/watermark` |  |
 | `files.write.web` | `org.statewalker.web-pages/add-page`<br>`org.statewalker.web-pages/add-text`<br>`org.statewalker.web-pages/read-again` |  |
 | `fragments.manage` |  | `org.statewalker.build-fragment/run-here`<br>`system.fragments/add-repository` (admin)<br>`system.fragments/block` (admin)<br>`system.fragments/dismiss` (admin)<br>`system.fragments/install` (admin)<br>`system.fragments/remove-repository` (admin)<br>`system.fragments/remove` (admin)<br>`system.fragments/rollback` (admin) |
 | `fragments.read` | `system.fragments/list`<br>`system.fragments/plan`<br>`system.fragments/proposals`<br>`system.fragments/repositories`<br>`system.fragments/search` |  |
@@ -169,7 +174,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `links.read` | `org.statewalker.notes/links`<br>`org.statewalker.notes/map`<br>`org.statewalker.notes/mentions`<br>`org.statewalker.notes/tagged`<br>`org.statewalker.notes/tags` |  |
 | `members.manage` |  | `system.members/cancel-invitation` (admin)<br>`system.members/leave`<br>`system.members/remove` (admin)<br>`system.members/set-role` (admin) |
 | `members.read` |  | `system.members/invitations` (admin)<br>`system.members/list` |
-| `models.manage` |  | `system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
+| `models.manage` |  | `org.statewalker.transcripts/forget-service-key` (admin)<br>`org.statewalker.transcripts/set-service-key` (admin)<br>`system.agents/clear-key` (admin)<br>`system.agents/set-key` (admin) |
 | `models.read` |  | `system.agents/missing`<br>`system.agents/status`<br>`system.agents/usage` (admin) |
 | `notes.read` | `org.statewalker.markdown/recent`<br>`org.statewalker.notes-export/list`<br>`org.statewalker.notes/list` | `org.statewalker.markdown/outline`<br>`org.statewalker.notes/copy` |
 | `notes.write` | `org.statewalker.notes/add`<br>`org.statewalker.notes/daily-note`<br>`org.statewalker.notes/remove` | `org.statewalker.markdown/save`<br>`org.statewalker.notes/new-note`<br>`org.statewalker.notes/restore` |
@@ -226,8 +231,9 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `wikis.read` | `org.statewalker.wiki/ask`<br>`org.statewalker.wiki/search`<br>`org.statewalker.wiki/wikis` | `org.statewalker.wiki/snapshot`<br>`org.statewalker.wiki/snapshots` |
 | `wikis.run` |  | `org.statewalker.wiki/reindex` |
 | `wikis.write` |  | `org.statewalker.wiki/delete-snapshot`<br>`org.statewalker.wiki/restore-snapshot`<br>`org.statewalker.wiki/run-report`<br>`org.statewalker.wiki/save-answer` |
-| `workbench.read` |  | `system.workbench/find-things` |
-| `workbench.write` |  | `system.workbench/choose-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs` |
+| `workbench.read` | `system.workbench/list-perspectives` | `system.workbench/find-things` |
+| `workbench.share` |  | `system.workbench/share-perspective` |
+| `workbench.write` | `system.workbench/save-perspective` | `system.workbench/choose-perspective`<br>`system.workbench/delete-perspective`<br>`system.workbench/keep-view-state`<br>`system.workbench/notify`<br>`system.workbench/page-tabs`<br>`system.workbench/place-views` |
 | `workers.manage` |  | `org.statewalker.workers/remove-variable`<br>`org.statewalker.workers/set-variable` |
 | `workers.read` | `org.statewalker.workers/log`<br>`org.statewalker.workers/state` |  |
 | `workers.write` |  | `org.statewalker.workers/clear-log`<br>`org.statewalker.workers/erase-data`<br>`org.statewalker.workers/restore-log` |

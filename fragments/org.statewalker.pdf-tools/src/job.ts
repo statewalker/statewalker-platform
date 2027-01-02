@@ -1,7 +1,9 @@
 // What the Worker is asked to do with the PDFs it is given, and what it answers. Its files come as
 // one, each after the other (joined.ts), so it is told their sizes.
 
+import type { JobOf, RefusalOf } from "./lend.js";
 import type { Limits } from "./limits.js";
+import { RefusedBy } from "./refused.js";
 
 /** The turns of a page, in degrees to the right. */
 export const TURNS = [90, 180, 270] as const;
@@ -40,7 +42,62 @@ export type Task =
       areas: Area[];
       matches?: number[];
       look?: boolean;
+    }
+  /** Says which fields a form has. */
+  | { do: "fields" }
+  /** Writes answers by the names of their fields; `fixed`: they become a part of the pages. */
+  | { do: "fill"; answers: Record<string, Answer>; fixed: boolean }
+  /** Lays recognized text over its pages: the second file, `TextOfPage[]` as JSON (layer.ts). */
+  | { do: "layer" }
+  /** Puts a picture, the second file, in `area`, or so many points wide in a corner of `page` (the
+   * last when absent); or `strokes` drawn by hand. */
+  | {
+      do: "stamp";
+      area?: Area;
+      page?: number;
+      corner: Corner;
+      width: number;
+      strokes?: Stroke[];
     };
+/** What is given for a field: a text, one of its options, several, or whether it is checked. */
+export type Answer = string | boolean | string[];
+/** A field of a form. */
+export interface Field {
+  name: string;
+  /** What a person is told it is. */
+  label?: string;
+  type: "text" | "check" | "choice" | "choices";
+  value: Answer;
+  options?: string[];
+  /** Something else than one of the options may be given. */
+  other?: boolean;
+  /** A text of several lines. */
+  lines?: boolean;
+  /** So many letters at most. */
+  most?: number;
+  required?: boolean;
+  /** It can't be changed. */
+  fixed?: boolean;
+  page?: number;
+}
+export const CORNERS = [
+  "bottom-right",
+  "bottom",
+  "bottom-left",
+  "right",
+  "middle",
+  "left",
+  "top-right",
+  "top",
+  "top-left",
+] as const;
+export type Corner = (typeof CORNERS)[number];
+/** A line drawn by hand on a page as it is shown: x and y of each point, one after the other, in
+ * points from its upper left corner. */
+export interface Stroke {
+  page: number;
+  points: number[];
+}
 /** A part of a page as it is shown, in points from its upper left corner. */
 export interface Area {
   page: number;
@@ -74,11 +131,7 @@ export interface Report {
 /** What PDFium does, in a Worker of its own. */
 export const BY_PDFIUM: readonly Task["do"][] = ["draw", "unlock", "redact"];
 
-export interface Job {
-  sizes: number[];
-  task: Task;
-  limits: Limits;
-}
+export type Job = JobOf<Task, Limits>;
 
 /** Why the Worker made nothing. */
 export type Reason =
@@ -98,15 +151,18 @@ export type Reason =
   /** A word, or what stood in an area, would still be in the file. */
   | "still-there"
   | "nothing-found"
+  /** No text was recognized on its pages. */
+  | "no-text"
+  | "no-fields"
+  | "no-field"
+  | "read-only-field"
+  | "bad-answer"
+  /** No font here has all the letters. */
+  | "no-letters"
   /** Its storage, or the host, gave up. */
   | "busy"
   | "not-on-this-host";
-export interface Refusal {
-  reason: Reason;
-  /** Which of the files it was. */
-  file?: number;
-  data?: Record<string, string | number>;
-}
+export type Refusal = RefusalOf<Reason>;
 
 /** What comes with the bytes of a file made, piece by piece. */
 export interface Piece {
@@ -116,17 +172,11 @@ export interface Piece {
   count: number;
   last: boolean;
   report?: Report;
+  fields?: Field[];
+  /** It had a digital signature, which a changed copy can't have. */
+  signed?: boolean;
 }
 export type Head = { refused: Refusal } | { count: number } | Piece;
 
 /** A task that can't be done, said by the Worker. */
-export class Refused extends Error {
-  /** Which of the files it was. */
-  file?: number;
-  constructor(
-    readonly reason: Reason,
-    readonly data: Record<string, string | number> = {},
-  ) {
-    super(reason);
-  }
-}
+export class Refused extends RefusedBy<Reason> {}

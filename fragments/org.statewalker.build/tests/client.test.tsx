@@ -150,3 +150,14 @@ test("a view not read yet is read, and does not say that no project has a builde
   render(<BuildProblems {...clientWith({ labels: TEXTS, builds: [] }).props} />);
   expect(screen.getByText("No project here has a builder.")).toBeTruthy();
 });
+
+test("a command that failed is listed with its reason, and taken off the list", () => {
+  const message = "Git: Init: something went wrong: no space left";
+  const failures = [{ id: "f1", command: "git/init", title: "Git: Init", message, at: 1 }];
+  const { props, run } = clientWith({ ...model, problems: [], failures });
+  render(<BuildProblems {...props} />);
+  expect(screen.getByText(message)).toBeTruthy();
+  expect(screen.queryByText(TEXTS["view.empty"])).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: TEXTS["problems.dismiss"] }));
+  expect(run).toHaveBeenCalledWith(ID, { name: "dismiss", context: { id: "f1" } });
+});

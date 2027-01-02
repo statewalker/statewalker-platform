@@ -22,6 +22,8 @@ export interface RichTextEditorProps {
   source?: string;
   /** "yes" when Markdown files open in this editor. */
   first?: string;
+  /** The texts of the interface language, as JSON (texts.ts). */
+  texts?: string;
   /** "yes" when a build makes a page of the note: it is shown beside it, its cells run there. */
   page?: string;
 }

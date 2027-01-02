@@ -7,7 +7,10 @@ export const TEXTS = {
   "view.changed": "Changed since the last version.",
   "view.same": "Nothing changed since the last version.",
   "view.unsaved":
-    "The document has changes that are not saved in its file yet. Saving a version saves them first.",
+    "The document has changes that are not saved in its file yet. Saving a version or comparing one with the document saves them first.",
+  "view.closed":
+    "The document has changes you have not saved, and it is closed. Open it again to save them.",
+  "view.open": "Open the Document",
   "view.saveFirst": "The document could not be saved. Look at what it asks, then try again.",
   "view.unreadable":
     "This file isn't a readable document now. Its earlier versions are still here.",

@@ -129,3 +129,18 @@ export async function inside(bytes: Uint8Array): Promise<string> {
 }
 /** As pdf-lib writes a text on a page. */
 export const hex = (text: string) => Buffer.from(text).toString("hex").toUpperCase();
+
+/** What draws a page. */
+export async function drawingOf(document: PDFDocument, at: number): Promise<string> {
+  const { decodePDFRawStream, PDFArray, PDFRawStream } = await import("@cantoo/pdf-lib");
+  const contents = document.getPage(at).node.Contents();
+  const all = contents instanceof PDFArray ? contents.asArray() : [contents];
+  return all
+    .map((each) => document.context.lookup(each))
+    .map((its) =>
+      its instanceof PDFRawStream
+        ? Buffer.from(decodePDFRawStream(its).decode()).toString("latin1")
+        : "",
+    )
+    .join("\n");
+}
