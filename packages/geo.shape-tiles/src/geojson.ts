@@ -1,8 +1,8 @@
-// GeoJSON: a file read piece by piece, each of its features as a shape on the drawing's square, and a
+// GeoJSON: a file read piece by piece, each of its features as a shape on the square, and a
 // changed shape as the feature it came from.
 
-import { SIDE } from "../model/tiles.js";
-import { FINE, type Form, type Ring, type Shape } from "./rings.js";
+import { FINE, type Form, type Ring, type Shape, WIDE } from "./rings.js";
+import { SIDE } from "./square.js";
 
 /** What a shape looks like, as far as the file says it (simplestyle): widths are in pixels. */
 export interface Looks {
@@ -26,6 +26,8 @@ export class Unread extends Error {
     super(reason);
   }
 }
+/** The most bytes of one feature, and of what stands around them all: an instance takes no longer row. */
+const LONGEST = 1_900_000;
 const QUOTE = 34;
 const BACK = 92;
 const [OPEN, CLOSE, LIST, END, LINE] = [123, 125, 91, 93, 10];
@@ -45,14 +47,29 @@ export class Features {
   #where: "head" | "features" | "tail" = "head";
   /** The bytes of what is being read that came before. */
   #parts: Uint8Array[] = [];
-  #text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: false });
+  #held = 0;
+  // letters that are not understood would be lost when the file is written again
+  #text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
   #taken(bytes: Uint8Array): string {
-    const text =
-      this.#parts.map((p) => this.#text.decode(p, { stream: true })).join("") +
-      this.#text.decode(bytes);
-    this.#parts = [];
-    return text;
+    this.#holds(bytes.length);
+    try {
+      return (
+        this.#parts.map((p) => this.#text.decode(p, { stream: true })).join("") +
+        this.#text.decode(bytes)
+      );
+    } catch {
+      throw new Unread(this.line, "its text is not in UTF-8");
+    } finally {
+      this.#parts = [];
+      this.#held = 0;
+    }
+  }
+  /** So many bytes more are kept until what they belong to is whole. */
+  #holds(more: number): void {
+    this.#held += more;
+    if (this.#held > LONGEST)
+      throw new Unread(this.line, "one shape, or the text around all of them, is over 1.9 MB");
   }
 
   *push(bytes: Uint8Array): Generator<string> {
@@ -88,7 +105,10 @@ export class Features {
       }
     }
     // between two features there is nothing to keep
-    if (this.#where !== "features" || this.#depth > 2) this.#parts.push(bytes.slice(from));
+    if (this.#where !== "features" || this.#depth > 2) {
+      this.#holds(bytes.length - from);
+      this.#parts.push(bytes.slice(from));
+    }
   }
 
   /** The file is over. One without a list of features is one feature, or its geometry alone. */
@@ -134,6 +154,8 @@ export interface Projection {
   /** Units in the width of the world, or in one of the file's numbers. */
   k: number;
   step: number;
+  /** All the world is on the square, and what is beyond its edge on that edge. */
+  world?: true;
 }
 /** Some place is too far from the first one for units of this size. */
 export class TooFar extends Error {}
@@ -150,21 +172,32 @@ export function projectionAt([x = 0, y = 0]: readonly number[], step: number): P
   const k = (EARTH * Math.cos((Math.min(80, Math.abs(y)) * Math.PI) / 180)) / step;
   return { flat: false, x: x / 360, y: down(y), k, step };
 }
-function there(
+/** As the maps of the web are laid: a tile of the square is the one they have there. */
+export const WORLD: Projection = { flat: false, x: 0, y: 0.5, k: SIDE, step: 1, world: true };
+
+/** Where a place is on the square, in parts. */
+export function there(
   p: Projection,
   [x = Number.NaN, y = Number.NaN]: readonly number[],
 ): [number, number] {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("a place is two numbers");
+  if (p.world && (Math.abs(x) > 360 || Math.abs(y) > 90))
+    throw new Error("its places are no longitudes and latitudes (WGS 84)");
   const [u, v] = p.flat ? [x - p.x, p.y - y] : [x / 360 - p.x, down(y) - p.y];
   const at: [number, number] = [
     Math.round((u * p.k + SIDE / 2) * FINE),
     Math.round((v * p.k + SIDE / 2) * FINE),
   ];
+  if (p.world) {
+    const on = (n: number) => Math.max(0, Math.min(WIDE - 1, n));
+    return [on(at[0]), on(at[1])];
+  }
   // a shape can be moved to the edge still
   if (!at.every((n) => n >= 0 && n < SIDE * FINE)) throw new TooFar();
   return at;
 }
-function back(p: Projection, x: number, y: number): [number, number] {
+/** And back. */
+export function back(p: Projection, x: number, y: number): [number, number] {
   const [u, v] = [(x / FINE - SIDE / 2) / p.k, (y / FINE - SIDE / 2) / p.k];
   if (p.flat) {
     const digits = Math.max(0, Math.ceil(Math.log10(FINE * p.k)));
@@ -203,6 +236,15 @@ function shapeOf(geometry: unknown, p: Projection): Shape | undefined {
   switch (geometry.type) {
     case "Point":
       return shape("point", [line([all])]);
+    case "MultiPoint":
+      // a drawing's point is one: there they stay in the file, and are not shown
+      return (
+        p.world &&
+        shape(
+          "point",
+          (all as Places).map((place) => line([place])),
+        )
+      );
     case "LineString":
       return shape("line", [line(all)]);
     case "MultiLineString":
@@ -215,7 +257,7 @@ function shapeOf(geometry: unknown, p: Projection): Shape | undefined {
     case "MultiPolygon":
       return shape("area", (all as Places[][]).flatMap(area));
     default:
-      // several points, or several geometries in one: they stay in the file, and are not shown
+      // several geometries in one: they stay in the file, and are not shown
       return undefined;
   }
 }
@@ -225,7 +267,10 @@ function geometryOf({ form, rings }: Shape, p: Projection): Json {
     for (let i = 0; i < at.length; i += 2) out.push(back(p, at[i] as number, at[i + 1] as number));
     return out;
   };
-  if (form === "point") return { type: "Point", coordinates: line(rings[0] as Ring)[0] };
+  if (form === "point")
+    return rings.length === 1
+      ? { type: "Point", coordinates: line(rings[0] as Ring)[0] }
+      : { type: "MultiPoint", coordinates: rings.map((ring) => line(ring)[0]) };
   if (form === "line")
     return rings.length === 1
       ? { type: "LineString", coordinates: line(rings[0] as Ring) }

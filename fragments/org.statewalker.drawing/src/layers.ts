@@ -2,7 +2,7 @@
 // sent the layers of one and how many slots there are: each of them stands for `f0`, `f1`, …, in the
 // order slot by slot.
 
-import { ZOOM } from "./model/tiles.js";
+import { ZOOM } from "@statewalker/geo.shape-tiles";
 
 /** A layer of MapLibre's style, its `source-layer` without the slot's number. */
 export interface SlotLayer {

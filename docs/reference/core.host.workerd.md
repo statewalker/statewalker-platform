@@ -28,6 +28,7 @@ The detail behind [`@statewalker/core.host.workerd`](../../packages/core.host.wo
 | `AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY` | The keys that check and sign session tokens |
 | `LOADER` | A Worker Loader, when a fragment declares `bindings: { loader: true }`. A workerd run by yourself never stops a loaded Worker that keeps busy: see [Serve it with workerd](../../packages/core.host.workerd/README.md#serve-it-with-workerd) |
 | `SHIPPED` | The application's [shipped files](core.sdk.md#shipped-files): a static assets binding, or a disk on workerd |
+| `BIG_FILES` | The store of [big files](core.sdk.md#big-files): an R2 bucket |
 | `SHIPPED_URL` | Where they are served instead, for a page that runs in the tab |
 | `STORE` | The archive store, when fragments are installed at run time |
 | `ADDRESSES` | The class `AddressesDO`, on a host with [public addresses](http-api.md#public-addresses) |
@@ -51,6 +52,7 @@ It returns the text of a configuration for `workerd serve`. You write the file.
 | `network` | Which addresses it may call. Public ones only, by default |
 | `loader` | Whether it has a Worker Loader. `{ memoryMb }` sets the most memory each Worker it loads may use, in MiB: 512 by default (`LOADED_WORKER_MEMORY_MB`), 0 for no limit. It needs workerd 1.20261217 or later |
 | `shipped` | The folder of the application's [shipped files](core.sdk.md#shipped-files), bound read-only as `SHIPPED` |
+| `bigFiles` | Whether the Worker has a store for [big files](core.sdk.md#big-files), bound as `BIG_FILES`, in `<data>/big-files` (`wantsBigFiles(catalog)` tells whether a fragment asks for one) |
 
 | Result | Is |
 | --- | --- |
@@ -72,6 +74,7 @@ CellB reads a wrangler configuration. `wranglerWorkflows(catalog)` gives its `wo
 | `compatibilityDate` | The Workers compatibility date |
 | `main` | The file each Worker starts from. `index.js` by default |
 | `ships(id)` | Whether the application ships files for that fragment. Its Worker then binds the folder `shipped` beside its configuration as `SHIPPED`, and answers no request with them |
+| `bucket` | The R2 bucket for [big files](core.sdk.md#big-files), which the account has to have. Without it, no Worker has a store for them |
 
 It returns the configuration of the runtime's Worker and one for each fragment with a server part.
 

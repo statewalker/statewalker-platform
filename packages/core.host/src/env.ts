@@ -2,7 +2,7 @@
 // RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
 // Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
 
-import type { ShippedFetcher, WorkerLoader } from "@statewalker/core.sdk";
+import type { BigFilesBucket, ShippedFetcher, WorkerLoader } from "@statewalker/core.sdk";
 import type { AddressesCell } from "./addresses.js";
 import type { ArchiveStoreCell } from "./archive-store.js";
 import type { FragmentCell } from "./fragment-cell.js";
@@ -41,6 +41,9 @@ export interface Env {
   SHIPPED?: ShippedFetcher;
   /** Where they are served instead, in a tab: beside its page. */
   SHIPPED_URL?: string;
+  /** The host's big files (core.sdk big-files.ts): an R2 bucket, for the fragments that declare
+   * `bindings: { bigFiles: true }`. Absent on a host that binds none. */
+  BIG_FILES?: BigFilesBucket;
   /** "1": the edge serves the debug routes (./edge). */
   DEBUG_API?: string;
   /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.sdk/access). */

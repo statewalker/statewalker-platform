@@ -12,6 +12,17 @@ import {
   type Workspace,
 } from "@statewalker/core.sdk";
 import {
+  AT_ONCE,
+  TAIL as CLOSES,
+  isStill,
+  HEAD as OPENS,
+  Readings,
+  stampOf,
+  turnsOf,
+  writeFrom,
+  writeLast,
+} from "@statewalker/geo.shape-tiles";
+import {
   type FileContent as Content,
   FileContent,
   type FileMove,
@@ -48,39 +59,19 @@ import type { Box, Point } from "./model/matrix.js";
 import type { Reach } from "./model/reach.js";
 import { othersOf } from "./others.js";
 import type { server } from "./server.js";
-import { TAIL as CLOSES, HEAD as OPENS } from "./shapes/geojson.js";
 import type { Touched } from "./store.js";
 
 const MB = 1_000_000;
-/** A GeoJSON file is read in pieces of this size. */
-const PIECE = 4 * MB;
-/** One up to this size is read while its reader waits. */
-const WAITED = 8 * MB;
-/** And one up to this size is written again before a change is answered: a larger one some seconds
- * after the last change (src/shapes/store.ts). */
-const AT_ONCE = 2 * MB;
 
-/** What is done to a file comes one after another, whoever does it. */
-const turns = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
-function inTurn<T>(workspace: Workspace, file: string, run: () => Promise<T>): Promise<T> {
-  const files = turns.get(workspace) ?? new Map<string, Promise<unknown>>();
-  turns.set(workspace, files);
-  const mine = (files.get(file) ?? Promise.resolve()).then(run, run);
-  const over = mine
-    .catch(() => {})
-    .then(() => {
-      if (files.get(file) === over) files.delete(file);
-    });
-  files.set(file, over);
-  return mine;
+/** Who reads a large file now. */
+const readings = new WeakMap<Workspace, Readings>();
+function of<T>(all: WeakMap<Workspace, T>, workspace: Workspace, make: () => T): T {
+  const its = all.get(workspace) ?? make();
+  all.set(workspace, its);
+  return its;
 }
-
-/** How a file is now: another text has another one. Undefined when there is no file. */
-async function stampOf({ files, path }: Content) {
-  const stats = await files.stats(path);
-  if (stats?.kind !== "file") return undefined;
-  return { stamp: `${stats.lastModified}-${stats.size}`, size: stats.size };
-}
+const inTurn = <T>(workspace: Workspace, file: string, run: () => Promise<T>): Promise<T> =>
+  turnsOf(workspace).take(file, run);
 
 /** The text of a file as it is in its storage, and its stamp. What the resource keeps of it is older
  * when somebody else wrote it, such as git: nobody may have told the workspace yet. */
@@ -98,10 +89,6 @@ async function textOf(content: Content): Promise<{ text: string; stamp: string }
       return { text, stamp: its.stamp };
   }
 }
-/** Whether the file is as it was at `stamp`. */
-const isStill = async (content: Content, stamp: string) =>
-  (await stampOf(content))?.stamp === stamp;
-
 /** Said by an instance whose file is to be written. */
 export interface Unsaved {
   unsaved: string;
@@ -138,83 +125,6 @@ export interface HandsApi {
 export const Hands = declare(ID).adapter<HandsApi>("hands");
 
 type Drawing = ReturnType<AdapterLink<typeof server>["instance"]>["server"];
-
-/** Files that are read while nobody waits for them, and how far that is, in percent. */
-const readings = new WeakMap<Workspace, Map<string, number>>();
-/** Why the storage did not give one: told for so long, in ms, then it is read again. Each time that
- * fails it is twice as long, up to `SELDOM`. */
-const TOLD = 5000;
-const SELDOM = 300_000;
-const failures = new WeakMap<
-  Workspace,
-  Map<string, { reason: string; until: number; n: number }>
->();
-
-/** Gives a GeoJSON file to its instance, piece by piece. */
-async function readInto(
-  drawing: Drawing,
-  { files, path }: Content,
-  file: string,
-  { stamp, size }: { stamp: string; size: number },
-  far?: (done: number) => void,
-): Promise<void> {
-  await drawing.begin();
-  for (let at = 0; ; ) {
-    let answer: Awaited<ReturnType<Drawing["more"]>>;
-    if (at < size) {
-      const length = Math.min(PIECE, size - at);
-      const bytes = new Uint8Array(length);
-      let had = 0;
-      for await (const chunk of files.read(path, { start: at, length })) {
-        bytes.set(chunk.subarray(0, length - had), had);
-        had += chunk.length;
-      }
-      if (had < length) throw new Error(`"${file}" became shorter while it was read`);
-      far?.(Math.floor((100 * at) / size));
-      answer = await drawing.more(file, bytes, at);
-      at += length;
-    } else {
-      answer = await drawing.end(stamp);
-      if (!("again" in answer) && !("reason" in answer)) return;
-    }
-    if ("reason" in answer) return drawing.wrong(stamp, answer);
-    if (answer.again) at = 0;
-  }
-}
-
-/** Writes what a GeoJSON file's instance has into it, beside it first: nobody finds half a file.
- * False when somebody else wrote the file since `stamp`: that stays. */
-async function writeFrom(
-  drawing: Drawing,
-  content: Content,
-  stamp: string,
-  changed: () => void,
-): Promise<boolean> {
-  const { files, path } = content;
-  const partial = path.replace(/[^/]*$/, (name) => `.${name}.part`);
-  const encoder = new TextEncoder();
-  let page = await drawing.page();
-  const { edits } = page;
-  await files.write(
-    partial,
-    (async function* () {
-      for (;;) {
-        yield encoder.encode(page.text);
-        if (page.next === undefined) return;
-        page = await drawing.page(page.next);
-      }
-    })(),
-  );
-  if (!(await isStill(content, stamp))) {
-    await files.remove(partial);
-    return false;
-  }
-  if (!(await files.move(partial, path))) throw new Error(`"${path}" can't be written`);
-  changed();
-  const its = await stampOf(content);
-  if (its) await drawing.filed(edits, its.stamp);
-  return true;
-}
 
 /** What the name of a file that holds a drawing ends with; undefined for another file. */
 const endingOf = (workspace: Workspace, file: string) =>
@@ -273,48 +183,19 @@ function filed(f: AdapterLink<typeof server>) {
       return failed("too-large", { file: name, size: Math.ceil(its.size / MB), max: max / MB });
     const key = await f.server.keyOf(file);
     const drawing = f.instance(key).server;
-    const all = readings.get(workspace) ?? new Map<string, number>();
-    readings.set(workspace, all);
-    const done = all.get(key);
-    if (done !== undefined) return failed("reading", { file: name, done });
-    const failure = failures.get(workspace)?.get(key);
-    if (failure && failure.until > Date.now())
-      return failed("unreadable", { file: name, line: 1, reason: failure.reason });
+    const all = of(readings, workspace, () => new Readings(ID));
+    const going = all.of(key);
+    if (going && "done" in going) return failed("reading", { file: name, done: going.done });
+    if (going) return failed("unreadable", { file: name, line: 1, reason: going.reason });
     let { stamp } = its;
     let now = await drawing.at(its.stamp, others.kinds);
     if (!now && hasShapes(file)) {
-      const told = async () => {
-        const now = await drawing.at(stamp);
+      const told = async (read: boolean) => {
+        const now = read ? await drawing.at(stamp) : { rev: 0 };
         if (now) workspace.publish(DrawingChanged, { file, rev: now.rev, slots: 1, tiles: [] });
       };
-      if (its.size > WAITED) {
-        all.set(key, 0);
-        void readInto(drawing, content, file, its, (done) => all.set(key, done))
-          .then(() => failures.get(workspace)?.delete(key))
-          .catch((e) => {
-            console.error(`${ID}: a file was not read:`, e);
-            // the storage failed, not the file: it is tried again
-            const failed = failures.get(workspace) ?? new Map();
-            failures.set(workspace, failed);
-            const n = (failure?.n ?? 0) + 1;
-            const wait = Math.min(SELDOM, TOLD * 2 ** (n - 1));
-            failed.set(key, { reason: String(e?.message ?? e), until: Date.now() + wait, n });
-            // a page that shows it says why, and asks again when it may
-            const again = () =>
-              workspace.publish(DrawingChanged, { file, rev: 0, slots: 1, tiles: [] });
-            setTimeout(again, wait + 10);
-            return again;
-          })
-          .then(async (failed) => {
-            all.delete(key);
-            if (typeof failed === "function") failed();
-            else await told();
-          })
-          .catch(() => {});
+      if (!(await all.take(key, drawing, content, file, its, told)))
         return failed("reading", { file: name, done: 0 });
-      }
-      await readInto(drawing, content, file, its);
-      await told();
       now = await drawing.at(stamp);
     }
     if (now?.problem) return failed("unreadable", { file: name, ...now.problem });
@@ -382,7 +263,7 @@ function filed(f: AdapterLink<typeof server>) {
     const format = formatOf(workspace, file);
     const put = async (stamp: string): Promise<boolean> => {
       if (hasShapes(file))
-        return writeFrom(drawing, content, stamp, () => workspace.resource(file).changed());
+        return writeFrom(drawing, content, stamp, () => workspace.resource(file).changed(), ID);
       if (format) return patch(format, drawing, content, stamp);
       const { text, rev } = await drawing.text();
       if (!(await isStill(content, stamp))) return false;
@@ -468,7 +349,15 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
   return {
     async moved(moves) {
       if (caller) throw new Error("Only the runtime tells what moved");
-      await f.server.moved([...moves]);
+      for (const { from, file, key } of await f.server.moved([...moves]))
+        await inTurn(workspace, file, async () => {
+          const its = workspace.resource(file);
+          const drawing = f.instance(key).server;
+          const changed = () => its.changed();
+          // any other kind is written before a change of it is answered
+          if (hasShapes(from)) await writeLast(drawing, its.require(FileContent), changed, ID);
+          await f.server.dropped(key);
+        });
     },
     open: (file) =>
       readable(file, async ({ key, now }) => ({

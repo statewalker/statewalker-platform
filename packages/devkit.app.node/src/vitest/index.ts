@@ -114,6 +114,7 @@ async function workerdProject(
           ),
           workflows: { WORKFLOW: { name: "test-workflow", className: "TestWorkflow" } },
           workerLoaders: { LOADER: {} },
+          r2Buckets: { BIG_FILES: "big-files" },
           // a test imports a WebAssembly file as a Worker does, compiled, also as `x.wasm?module`
           modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm", "**/*.wasm?module"] }],
         },

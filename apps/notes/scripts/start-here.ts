@@ -59,9 +59,11 @@ export async function startHereCheck(browser: Browser) {
     await run(AddNote, { text: "Made on my own" });
     await menu();
     await page.getByText(/^On localhost/).waitFor();
+    // the address changes first and the page loads again after it: wait for the page that comes
+    await page.evaluate(() => ((window as Json).leaving = true));
     await page.getByRole("menuitem", { name: "New Application" }).click();
     await page.waitForURL((url) => !url.hash.endsWith(first));
-    await page.waitForLoadState();
+    await page.waitForFunction(() => !(window as Json).leaving);
     const second = await booted();
     assert.doesNotMatch(await notes(), /Made on my own/);
     await run(AddNote, { text: "The second one" });

@@ -102,6 +102,10 @@ import fsmProcessPackage from "@statewalker/fragment.fsm-process/package.json" w
   type: "json",
 };
 import { server as fsmProcessServer } from "@statewalker/fragment.fsm-process/server";
+import geoLayersRuntime from "@statewalker/fragment.geo-layers";
+import geoLayersTexts from "@statewalker/fragment.geo-layers/l10n";
+import geoLayersPackage from "@statewalker/fragment.geo-layers/package.json" with { type: "json" };
+import { server as geoLayersServer } from "@statewalker/fragment.geo-layers/server";
 import gitRuntime from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git/l10n";
 import gitPackage from "@statewalker/fragment.git/package.json" with { type: "json" };
@@ -116,6 +120,14 @@ import imageToolsPackage from "@statewalker/fragment.image-tools/package.json" w
 };
 import { server as imageToolsServer } from "@statewalker/fragment.image-tools/server";
 import javascript from "@statewalker/fragment.javascript";
+import mapArchivesRuntime from "@statewalker/fragment.map-archives";
+import mapArchivesTexts from "@statewalker/fragment.map-archives/l10n";
+import mapArchivesPackage from "@statewalker/fragment.map-archives/package.json" with {
+  type: "json",
+};
+import { server as mapArchivesServer } from "@statewalker/fragment.map-archives/server";
+import maps from "@statewalker/fragment.maps";
+import mapsTexts from "@statewalker/fragment.maps/l10n";
 import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
@@ -330,6 +342,12 @@ const extractions = withServer(extractionsRuntime, extractionsServer, {
   version: extractionsPackage.version,
 });
 const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
+const geoLayers = withServer(geoLayersRuntime, geoLayersServer, {
+  version: geoLayersPackage.version,
+});
+const mapArchives = withServer(mapArchivesRuntime, mapArchivesServer, {
+  version: mapArchivesPackage.version,
+});
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -402,6 +420,9 @@ export const catalog = newCatalog(
     summaries,
     extractions,
     drawing,
+    mapArchives,
+    geoLayers,
+    maps,
     floorPlan,
     notes,
     notesExport,
@@ -467,6 +488,9 @@ export const catalog = newCatalog(
     summariesTexts,
     extractionsTexts,
     drawingTexts,
+    mapArchivesTexts,
+    geoLayersTexts,
+    mapsTexts,
     floorPlanTexts,
     notesTexts,
     notesExportTexts,

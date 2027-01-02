@@ -42,6 +42,10 @@
 @source "../../../fragments/org.statewalker.svg/client";
 @source "../../../fragments/org.statewalker.drawing/client";
 @source "../../../fragments/org.statewalker.drawing/src";
+@source "../../../fragments/org.statewalker.map-archives/client";
+@source "../../../fragments/org.statewalker.map-archives/src";
+@source "../../../fragments/org.statewalker.maps/client";
+@source "../../../fragments/org.statewalker.maps/src";
 @source "../../../fragments/org.statewalker.floor-plan/client";
 @source "../../../fragments/org.statewalker.floor-plan/src";
 @source "../../../fragments/org.statewalker.javascript/src";

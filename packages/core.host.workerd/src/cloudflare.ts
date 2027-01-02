@@ -37,6 +37,7 @@ import {
   workflowNameOf,
 } from "@statewalker/core.sdk";
 import {
+  bigFilesBucket,
   checkWorkflows,
   shippedAssets,
   type WorkflowDeclaration,
@@ -64,6 +65,8 @@ export interface WranglerConfig {
   worker_loaders?: { binding: string }[];
   /** The Worker's shipped files (`shippedAssets`). */
   assets?: WranglerAssets;
+  /** The bucket of its big files (`bigFilesBucket`). */
+  r2_buckets?: { binding: string; bucket_name: string }[];
   /** The Workflows the Worker runs (statewalker/statewalker-root#877): Cloudflare's own engine. */
   workflows?: { binding: string; name: string; class_name: string }[];
 }
@@ -82,6 +85,9 @@ export interface CloudflareOptions {
   /** Whether the application ships files for the fragment `id` (core.sdk shipped.ts): its Worker
    * then binds the folder `shipped` beside its configuration. */
   ships?(id: string): boolean;
+  /** The R2 bucket of the big files (core.sdk big-files.ts), which the account has to have: bound to
+   * the Workers of the fragments that declare them. Without it, they have no store here. */
+  bucket?: string;
 }
 
 /** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
@@ -100,6 +106,7 @@ export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
 export const RUNTIME_SERVICE_METHODS: readonly string[] = [
   "accessCheck",
   "trusts",
+  "standing",
   "instanceEvent",
   "objectCall",
   "jobStarted",
@@ -131,7 +138,7 @@ export const fragmentBinding = (id: string) =>
 
 /** The configurations of the app runtime's Worker and of each fragment Worker, from the catalog. */
 export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): CloudflareConfig {
-  const { prefix, compatibilityDate, main = "index.js", ships } = options;
+  const { prefix, compatibilityDate, main = "index.js", ships, bucket } = options;
   const named = (name: string) => {
     if (!WORKER_NAME.test(name))
       throw new Error(`"${name}" is not a Worker name (lowercase letters, digits, hyphens, ≤ 63)`);
@@ -163,6 +170,7 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
         ...(f.bindings?.shipped && ships?.(f.id) ? { assets: shippedAssets("shipped") } : {}),
+        ...(f.bindings?.bigFiles && bucket ? { r2_buckets: [bigFilesBucket(bucket)] } : {}),
       };
       // its Workflows (statewalker/statewalker-root#879), each named after the deployment, as a
       // Workflow's name is the account's; its class of fragment-worker.ts `workflows` runs each
@@ -175,6 +183,7 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         checkWorkflows(declared, [
           "INSTANCE",
           "SHIPPED",
+          "BIG_FILES",
           ...(f.bindings?.loader ? ["LOADER"] : []),
         ]);
         config.workflows = declared.map((w) => ({

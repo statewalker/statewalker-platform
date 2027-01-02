@@ -46,6 +46,7 @@ const server = defineServer({
     const files = await ctx.files(DISK);
     return String(await files.exists("/host-visitors.test.ts"));
   },
+  standing: async (ctx) => String(await ctx.standing?.()),
 });
 const Server = (id: string) => adapterToken<Remote<typeof server>>(`${id}/server`);
 const fragment = (id: string, loader: true | "own") =>
@@ -56,7 +57,7 @@ const fragment = (id: string, loader: true | "own") =>
     contributes: [
       adapter<Remote<typeof server>, typeof server>(Server(id), (f) => f.server),
       command(Ask(id), async (ctx, { what }) => {
-        if (what !== "mount") return ctx.get(Server(id))[what as "load" | "disk"]();
+        if (what !== "mount") return ctx.get(Server(id))[what as "load" | "disk" | "standing"]();
         await ctx.runtime?.addMount({ name: "disk", files: DISK });
         return "mounted";
       }),
@@ -332,4 +333,36 @@ it("keeps three applications for a visitor, all under their own name", async () 
   const byKey = `key:${mine.id}`;
   expect((await create(token, `${byKey}/a`, byKey)).status).toBe(403);
   expect((await create(token, `${name}/e`, byKey)).status).toBe(403);
+});
+
+it("says what who asks is to the host: a keeper in a keeper's application alone", async () => {
+  // where nobody keeps the host, whose application it is does, but for a visitor
+  const first = (await enter(await key())).body;
+  await create(first.token, `${first.name}/one`);
+  expect((await ask(first.token, `${first.name}/one`, own.id, "standing")).value).toBe("visitor");
+  const options = { id: "zoe/one", owner: "zoe", application: app.id };
+  await host.api("runtime", "zoe/one", "create", options);
+  expect(await host.api("runtime", "zoe/one", "standing")).toBe("keeper");
+  expect(await host.api("runtime", "zoe/one", "standing", "max")).toBe("person");
+
+  host.close();
+  open({ AUTH_SETUP: "1" });
+  const ann = await key();
+  const keeper = (await setUp("ann", ann)).body.token;
+  await create(keeper, "ann/one");
+  const { name, token } = (await enter(await key())).body;
+  const id = `${name}/one`;
+  await create(token, id);
+  const standing = async (who: string, where: string) =>
+    (await ask(who, where, own.id, "standing")).value;
+  expect(await standing(keeper, "ann/one")).toBe("keeper");
+  expect(await standing(token, id)).toBe("visitor");
+  await post("/runtimes/ann/one/api/share", { args: [name, "editor"] }, keeper);
+  await post(`/runtimes/${id}/api/share`, { args: ["ann", "editor"] }, token);
+  expect(await standing(token, "ann/one")).toBe("visitor");
+  expect(await standing(keeper, id)).toBe("visitor");
+  await asks("ann", ann, "trust", name);
+  expect(await standing(token, "ann/one")).toBe("person");
+  expect(await standing(token, id)).toBe("person");
+  expect(await standing(keeper, id)).toBe("person");
 });

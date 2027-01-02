@@ -38,6 +38,8 @@ import {
   catalogWorkflows,
   RUNTIME_DURABLE_OBJECTS,
   shippedAssets,
+  wantsBigFiles,
+  withWranglerBigFiles,
   withWranglerObjects,
   workerdConfig,
   wranglerWorkflows,
@@ -154,7 +156,7 @@ export function cellbProject(
   mkdirSync(folder, { recursive: true });
   // the fragments' Durable Object classes, bound (statewalker/statewalker-root#940)
   const config = catalog
-    ? withWranglerObjects(catalog, wranglerConfig(root))
+    ? withWranglerBigFiles(catalog, withWranglerObjects(catalog, wranglerConfig(root)))
     : wranglerConfig(root);
   writeFileSync(
     `${folder}/wrangler.json`,
@@ -188,6 +190,7 @@ const wranglerConfig = (
   durable_objects?: { bindings?: { name: string; class_name: string }[] };
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   workflows?: { binding: string; name: string; class_name: string }[];
+  r2_buckets?: { binding: string; bucket_name: string }[];
 } => JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
 /** The Worker Loader the application's wrangler.jsonc binds as `LOADER`, with its memory limit. */
@@ -314,6 +317,7 @@ function workerdServer(app: HostApp, port: number, data: string, vars: Record<st
     // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
     ...(shippedTo(app.root, app.catalog).length ? { shipped: `${app.root}shipped` } : {}),
     loader: workerLoader(app.root),
+    bigFiles: wantsBigFiles(app.catalog),
   });
   for (const disk of disks) mkdirSync(disk, { recursive: true });
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);

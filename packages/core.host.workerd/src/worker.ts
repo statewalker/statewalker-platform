@@ -131,6 +131,7 @@ export function runtimeWorker(catalog: Catalog, options: WorkerOptions = {}): Ru
         loader: this.env.LOADER,
         facets: (this.ctx as unknown as { facets?: InstanceFacets }).facets,
         shipped: shippedOf(this.env),
+        bigFiles: this.env.BIG_FILES,
         workflows: workflowBindings(catalog, this.env),
         objects: objectBindings(catalog, this.env),
       },

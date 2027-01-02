@@ -73,9 +73,11 @@ export async function applicationsCheck(browser: Browser) {
     await menu(page).click();
     await page.getByRole("menuitem", { name: /Open here/ }).waitFor();
     await shot(page, "applications");
+    // the address changes first and the page loads again after it: wait for the page that comes
+    await page.evaluate(() => Object.assign(window, { leaving: true }));
     await page.getByRole("menuitem", { name: "New Application" }).click();
     await page.waitForURL((url) => !!ID.exec(url.hash) && !url.hash.endsWith(first));
-    await page.waitForLoadState();
+    await page.waitForFunction(() => !("leaving" in window));
     const second = await ready(page);
     assert.notEqual(second, first);
 
