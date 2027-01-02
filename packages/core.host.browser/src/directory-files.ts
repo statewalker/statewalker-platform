@@ -8,7 +8,12 @@
 
 import { StorageError } from "@statewalker/core.sdk";
 import type { NamesFirst } from "@statewalker/core.sdk/files";
-import { type FileInfo, type ListOptions, listInPathOrder } from "@statewalker/webrun-files";
+import {
+  type FileInfo,
+  type ListOptions,
+  listInPathOrder,
+  normalizePath,
+} from "@statewalker/webrun-files";
 import { BrowserFilesApi, type BrowserFilesApiOptions } from "@statewalker/webrun-files-browser";
 
 /** How many files are asked at once by all listings together; and while somebody asks for a file
@@ -40,6 +45,8 @@ export class DirectoryFiles extends BrowserFilesApi {
   /** The calls for a file itself on their way, and when the last one ended. */
   #wanted = 0;
   #last = Number.NEGATIVE_INFINITY;
+  /** The moves on their way, as `copy` is asked for them where a folder can't be moved at once. */
+  readonly #moving = new Set<string>();
 
   constructor(options: BrowserFilesApiOptions) {
     super(options);
@@ -61,12 +68,67 @@ export class DirectoryFiles extends BrowserFilesApi {
     return super.createExclusive(...args).catch((e) => this.#refusal(args[0], e));
   }
 
-  override move(source: string, target: string): Promise<boolean> {
-    return this.#moved(source, target, super.move(source, target));
+  override async move(source: string, target: string): Promise<boolean> {
+    const moving = JSON.stringify([normalizePath(source), normalizePath(target)]);
+    this.#moving.add(moving);
+    try {
+      return await this.#moved(source, target, super.move(source, target));
+    } finally {
+      this.#moving.delete(moving);
+    }
   }
 
   override copy(source: string, target: string): Promise<boolean> {
+    if (this.#moving.has(JSON.stringify([source, target]))) return this.#copyWhole(source, target);
     return this.#moved(source, target, super.copy(source, target));
+  }
+
+  /** The copy whose source is deleted next: all of it, or an error. BrowserFilesApi passes over what
+   * it can't make, and a repository of the computer would lose its `.git`: that is asked first. What
+   * was copied before an error stays: others may have written there. */
+  async #copyWhole(source: string, target: string): Promise<boolean> {
+    if ((await this.stats(source))?.kind !== "directory") return super.copy(source, target);
+    const names = listInPathOrder(source, (dir) => this.#names(dir, new WeakMap()), {
+      recursive: true,
+    });
+    for await (const { kind, path } of names)
+      if (isGit(path.split("/").pop() ?? "")) {
+        await this.#mayHold(target + path.slice(source.length), kind);
+        break;
+      }
+    if (!(await super.copy(source, target))) return false;
+    const sizes = async (at: string) => {
+      const all = new Map<string, number>();
+      for await (const entry of this.list(at, { recursive: true }))
+        if (entry.kind === "file") all.set(entry.path.slice(at.length), entry.size);
+      return all;
+    };
+    const [before, after] = [await sizes(source), await sizes(target)];
+    for (const [path, size] of before)
+      if (after.get(path) !== size)
+        throw inGit(path) ? forbidden() : new Error(`Not copied whole: ${source}${path}`);
+    return true;
+  }
+
+  /** Makes `git`, a `.git` (a file in a worktree); where the browser forbids it, throws so, and the folders made
+   * on the way go again, unless something is in them by now. */
+  async #mayHold(git: string, kind: FileInfo["kind"]): Promise<void> {
+    const made: [FileSystemDirectoryHandle, string][] = [];
+    let folder = this.#root;
+    try {
+      const names = git.split("/").filter(Boolean);
+      const last = kind === "file" ? names.pop() : undefined;
+      for (const name of names) {
+        const there = await folder.getDirectoryHandle(name).catch(() => undefined);
+        if (!there) made.unshift([folder, name]);
+        folder = there ?? (await folder.getDirectoryHandle(name, { create: true }));
+      }
+      if (last) await folder.getFileHandle(last, { create: true });
+    } catch (e) {
+      // (not recursive: the browser removes an empty folder only)
+      for (const [parent, name] of made) await parent.removeEntry(name).catch(() => {});
+      throw isForbidden(e) ? forbidden() : e;
+    }
   }
 
   /** What a move or a copy into `path` answers; "not done" says nothing of a browser's refusal. */
