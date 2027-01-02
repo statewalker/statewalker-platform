@@ -107,7 +107,7 @@ test("a pattern that could take long is refused, with why", async () => {
   ).toEqual(expect.arrayContaining(["system.files/move-to", "system.files/copy-to"]));
   const refused = await app.run(app.agent, FindCommands, { pattern: "(a+)+$" });
   expect(refused).toMatchObject({ code: "bad-pattern", error: expect.stringMatching(/group/) });
-  for (const bad of ["(", "(a|a)*", ".*.*x", "a{2}b{3}", "a?a?a?a?", "\\p{L}", "x".repeat(201)])
+  for (const bad of ["(", "(a|a)*", ".*.*x", "a{2}b{3}", "a?a?a?a?", "\\p{L}", "x".repeat(301)])
     expect(refusedPattern(bad), bad).toBeTruthy();
   for (const good of ["git.*branch", "rename|move", "[(*+]", "files\\/new-\\w+", "colou?r"])
     expect(refusedPattern(good), good).toBeUndefined();

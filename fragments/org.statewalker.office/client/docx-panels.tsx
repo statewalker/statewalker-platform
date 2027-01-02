@@ -139,10 +139,10 @@ export function PageSetupDialog(p: { t: Translate; editor: Editor; onClose(): vo
             ))}
           </div>
           <DialogFooter>
+            <Button type="submit">{t("edit.apply")}</Button>
             <Button type="button" variant="outline" onClick={p.onClose}>
               {t("edit.cancel")}
             </Button>
-            <Button type="submit">{t("edit.apply")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

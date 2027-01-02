@@ -179,6 +179,8 @@
   "page.settings.overridden": "Задано и для всех здесь: действует это",
   "page.settings.alsoUser": "У вас есть и своё значение, здесь его заменяет это",
   "page.settings.ownOnly": "Ваши собственные настройки",
+  "page.settings.byYou": "Вы задаёте это для всех здесь",
+  "page.settings.byOwner": "Это задаёт владелец для всех здесь",
   "page.settings.reset": "Сбросить: {title}",
   "page.settings.resetIn": "Сбросить ({scope})",
   "menus.view.system.workbench/set-language": "Язык интерфейса…",

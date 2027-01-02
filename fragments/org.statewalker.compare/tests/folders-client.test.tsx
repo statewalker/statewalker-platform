@@ -81,6 +81,23 @@ test("the tree shows what each side did; folders with a change are open", async 
   await waitFor(() => expect(items()).toEqual(["docs/", "docs/a.md"]));
 });
 
+test("of two folders, a file that one of them has alone is said to be only there", async () => {
+  show({ ...model, base: "", folders: [model.left, model.right] }, [
+    { path: "a.md", state: "new", left: "new" },
+    { path: "b.md", state: "deleted", left: "deleted" },
+    { path: "c.md", state: "changed", left: "changed" },
+  ] as ComparedFile[]);
+  expect((await screen.findByText("a.md")).closest("[role=treeitem]")?.textContent).toBe(
+    "a.mdonly in mine",
+  );
+  expect(screen.getByText("only in theirs")).toBeTruthy();
+  expect(screen.getByText("b.md").className).not.toContain("line-through");
+  expect(screen.getByRole("button", { name: /^Only in theirs/ }).textContent).toBe(
+    "Only in theirs1",
+  );
+  expect(document.body.textContent).not.toMatch(/deleted|new/i);
+});
+
 test("a file opens the two versions that tell most, or the pair chosen", async () => {
   const run = show();
   fireEvent.click(await screen.findByText("c.md"));

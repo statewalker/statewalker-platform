@@ -9,6 +9,7 @@ type Save = () => Promise<boolean>;
 
 export class UnsavedEdits {
   readonly #held = new Map<string, Set<Save>>();
+  readonly #closed = new WeakSet<Save>();
   readonly #listeners = new Set<() => void>();
 
   /** The document `uri` has edits, until the returned function is called. */
@@ -24,6 +25,19 @@ export class UnsavedEdits {
   }
 
   has = (uri: string): boolean => this.#held.has(uri);
+
+  /** The document `uri` was closed and its edits kept, until the returned function is called. */
+  leave = (uri: string): (() => void) => {
+    const save: Save = async () => false;
+    this.#closed.add(save);
+    return this.hold(uri, save);
+  };
+
+  /** Whether `uri` has edits that no open document can save: it has to be opened first. */
+  left = (uri: string): boolean => {
+    const held = this.#held.get(uri);
+    return !!held && [...held].every((save) => this.#closed.has(save));
+  };
 
   /** Saves the edits of `uri`, if it has any; whether none is left. */
   async save(uri: string): Promise<boolean> {
@@ -45,3 +59,7 @@ export const unsavedEdits = new UnsavedEdits();
 /** Whether the document `uri` has edits its file does not hold. */
 export const useUnsaved = (uri: string): boolean =>
   useSyncExternalStore(unsavedEdits.subscribe, () => unsavedEdits.has(uri));
+
+/** Whether those edits are of a document that was closed with them (`UnsavedEdits.left`). */
+export const useUnsavedLeft = (uri: string): boolean =>
+  useSyncExternalStore(unsavedEdits.subscribe, () => unsavedEdits.left(uri));
