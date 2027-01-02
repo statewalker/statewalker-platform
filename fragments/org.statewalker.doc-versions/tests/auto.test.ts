@@ -60,15 +60,10 @@ test("a document with versions gets one once a burst of changes is over; one wit
 test("a version names the agent that wrote for a member", async () => {
   const { ok, alice, versionsOf } = await withDocument();
   await ok(alice, SaveVersion, { uri: DOC });
-  // the agent copies the other document over this one
   await ok(
     asAgent(alice, "assistant"),
-    { id: "system.files/copy-to" },
-    {
-      from: ["resource://p/sub/report.docx"],
-      to: "resource://p",
-      onClash: "replace",
-    },
+    { id: "system.files/write" },
+    { uri: DOC, base64: base64(docx("by the agent")) },
   );
   await settle();
   expect((await versionsOf()).map((v) => v.author)).toEqual(["alice (assistant)", "alice"]);
